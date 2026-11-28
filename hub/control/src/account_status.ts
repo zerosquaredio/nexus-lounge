@@ -77,6 +77,21 @@ export class AccountStatuses {
         return was !== shown;
     }
 
+    //  Whether the hub holds anything of |did|: a BBS registered here, a
+    //  listing in the directory, a person who has signed in, or an account
+    //  it already holds as not active. The stream tells of every account on
+    //  the network; only these are recorded.
+    concerns(did: string): boolean {
+        return !!this.db
+            .prepare(
+                `SELECT 1 WHERE EXISTS (SELECT 1 FROM bbs WHERE bbs_did = ?1)
+                 OR EXISTS (SELECT 1 FROM directory_entry WHERE did = ?1)
+                 OR EXISTS (SELECT 1 FROM profile WHERE did = ?1)
+                 OR EXISTS (SELECT 1 FROM account_status WHERE did = ?1)`
+            )
+            .get(did);
+    }
+
     list(): AccountState[] {
         return (
             this.db.prepare('SELECT * FROM account_status ORDER BY did').all() as {

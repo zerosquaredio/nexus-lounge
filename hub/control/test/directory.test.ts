@@ -503,6 +503,16 @@ describe('accounts that are not active', () => {
         assert.deepEqual(statuses.list(), []);
     });
 
+    it("concerns itself only with accounts the hub holds something of", () => {
+        const statuses = new AccountStatuses(registry.db);
+        assert.equal(statuses.concerns(BbsDid), false, 'a stranger');
+        registry.add('coolbbs', SysopDid);
+        registry.setBbsDid('coolbbs', BbsDid);
+        assert.equal(statuses.concerns(BbsDid), true, 'a BBS registered here');
+        directory.putListing(Other, 'cid1', listing());
+        assert.equal(statuses.concerns(Other), true, 'a listing in the directory');
+    });
+
     it("reads the stream's account events", () => {
         assert.deepEqual(accountEvent({ kind: 'account', did: BbsDid, account: { active: false, status: 'deleted', did: BbsDid } }), {
             did: BbsDid,

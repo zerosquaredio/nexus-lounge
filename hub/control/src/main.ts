@@ -49,7 +49,7 @@ let artChanged: (did: string) => void = () => {};
 //  what the hub took of them is let go
 const statuses = new AccountStatuses(registry.db);
 const accountChanged = (did: string, active: boolean, status: string | null) => {
-    if (!statuses.set(did, active, status)) {
+    if (!statuses.concerns(did) || !statuses.set(did, active, status)) {
         return;
     }
     log(`accounts: ${did} is ${active ? 'active again' : `not active (${status ?? 'no reason given'})`}`);
