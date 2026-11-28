@@ -75,15 +75,16 @@ Jetstream's account events and never asks an account's status, so it would
 keep showing a deleted board's listing, art and objects from its own
 copies. **Recommended:** follow account events, check status in the hourly
 sweep (`getRepoStatus`), hide while inactive and delete on `deleted`.
-Added to [known_bugs.md](known_bugs.md). *Confirmed.*
+Added to [known_bugs.md](known_bugs.md). *Confirmed.* **Fixed
+2026-11-28** (`account_status.ts`), not yet deployed.
 
 ### 3.2 Accounts that move host
 
 An identity event means a DID may have changed, including its host. The
 hub should look the DID up again on each one, so a board that moves to
 another host keeps being read ([sync spec](https://atproto.com/specs/sync)).
-*Confirmed; whether the hub already copes by looking DIDs up afresh is to
-check with 3.1.*
+*Confirmed.* **Already so:** the hub doesn't cache DID documents, so it
+looks each account's host up afresh every time it reads from it.
 
 ### 3.3 Jetstream v2
 

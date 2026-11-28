@@ -1,8 +1,9 @@
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import type { AtClient } from '../src/atproto.ts';
+import { atClient, type AtClient } from '../src/atproto.ts';
 import { makeConfig, type HubConfig } from '../src/config.ts';
 import { Directory } from '../src/directory.ts';
+import { accountEvent, AccountStatuses, checkAccounts } from '../src/account_status.ts';
 import { applyEvent, assetChange, streamUrl } from '../src/jetstream.ts';
 import { pointsAtHub, sanitizeListing, sanitizeStatus } from '../src/listing.ts';
 import { fetchPublicJson, isPublicAddress } from '../src/net.ts';
@@ -165,6 +166,21 @@ function setup(overrides: Partial<HubConfig['directory']> = {}) {
 
 describe('the directory', () => {
     beforeEach(() => setup());
+
+    it("neither takes nor shows the listing of an account that isn't active, and shows it again once it is", () => {
+        registry.add('coolbbs', SysopDid);
+        registry.setBbsDid('coolbbs', BbsDid);
+        directory.putListing(BbsDid, 'cid1', listing());
+        const statuses = new AccountStatuses(registry.db);
+        directory.statuses = statuses;
+        assert.equal(statuses.set(BbsDid, false, 'deactivated'), true);
+        assert.deepEqual(directory.entries(), []);
+        assert.equal(directory.forBbs(registry.mustGet('coolbbs')), null);
+        assert.equal(directory.putListing(BbsDid, 'cid2', listing()), false, 'not taken');
+        assert.equal(statuses.set(BbsDid, true, null), true);
+        assert.equal(directory.entries().length, 1);
+        assert.equal(directory.forBbs(registry.mustGet('coolbbs'))?.listing.name, 'Cool BBS');
+    });
 
     it('keeps a listing again when it reads more of the same record than before', () => {
         directory.putListing(BbsDid, 'cid1', listing());
@@ -341,6 +357,9 @@ describe('the first sweep', () => {
             async listRecords() {
                 return [];
             },
+            async getRepoStatus() {
+                return { active: true, status: null };
+            },
             async getBlob() {
                 throw new Error('no blobs here');
             },
@@ -459,5 +478,95 @@ describe('the directory on the hub site', () => {
             server.closeAllConnections();
             server.close();
         }
+    });
+});
+
+describe('accounts that are not active', () => {
+    beforeEach(() => setup());
+
+    it('keeps only those not active, and tells whether showing changed', () => {
+        const statuses = new AccountStatuses(registry.db, () => new Date('2026-11-28T12:00:00Z'));
+        assert.equal(statuses.set(BbsDid, true, null), false, 'active, as it was');
+        assert.equal(statuses.set(BbsDid, false, 'takendown'), true);
+        assert.equal(statuses.set(BbsDid, false, 'suspended'), false, 'still hidden');
+        assert.deepEqual(statuses.get(BbsDid), {
+            did: BbsDid,
+            active: false,
+            status: 'suspended',
+            updatedAt: '2026-11-28T12:00:00.000Z',
+        });
+        assert.equal(new AccountStatuses(registry.db).inactive(BbsDid), true, 'kept in the database');
+        //  the stream's own states don't hide an account
+        assert.equal(statuses.set(Other, false, 'throttled'), false);
+        assert.equal(statuses.inactive(Other), false);
+        assert.equal(statuses.set(BbsDid, true, null), true);
+        assert.deepEqual(statuses.list(), []);
+    });
+
+    it("reads the stream's account events", () => {
+        assert.deepEqual(accountEvent({ kind: 'account', did: BbsDid, account: { active: false, status: 'deleted', did: BbsDid } }), {
+            did: BbsDid,
+            active: false,
+            status: 'deleted',
+        });
+        assert.deepEqual(accountEvent({ kind: 'account', did: BbsDid, account: { active: true } }), {
+            did: BbsDid,
+            active: true,
+            status: null,
+        });
+        assert.equal(accountEvent({ kind: 'identity', did: BbsDid }), null);
+        assert.equal(accountEvent({ kind: 'account', did: BbsDid, account: {} }), null);
+    });
+
+    it("asks each account's host, passing on what each says and leaving those it can't ask", async () => {
+        const answers: Record<string, { active: boolean; status: string | null } | Error> = {
+            [BbsDid]: { active: false, status: 'deactivated' },
+            [Other]: new Error('host down'),
+        };
+        const at = {
+            async getRepoStatus(did: string) {
+                const a = answers[did];
+                if (a instanceof Error) throw a;
+                return a ?? { active: true, status: null };
+            },
+        } as unknown as AtClient;
+        const seen: string[] = [];
+        const result = await checkAccounts(at, [BbsDid, Other, BbsDid, SysopDid], (did, active, status) =>
+            seen.push(`${did} ${active} ${status}`)
+        , 0);
+        assert.deepEqual(result, { checked: 2, failed: 1 });
+        assert.deepEqual(seen, [`${BbsDid} false deactivated`, `${SysopDid} true null`]);
+    });
+});
+
+describe("asking an account's host whether it is active", () => {
+    const Pds = 'https://pds.example';
+    const client = (reply: { status: number; body: unknown }) =>
+        atClient(async (url: string) => {
+            if (url.startsWith('https://plc.directory/')) {
+                return { id: BbsDid, service: [{ id: '#atproto_pds', serviceEndpoint: Pds }] };
+            }
+            assert.equal(url, `${Pds}/xrpc/com.atproto.sync.getRepoStatus?did=${encodeURIComponent(BbsDid)}`);
+            return { status: reply.status, body: Buffer.from(JSON.stringify(reply.body)) };
+        }, 'https://relay.example');
+
+    it('reads active, or not with its reason, and an account the host lacks as not active', async () => {
+        assert.deepEqual(await client({ status: 200, body: { did: BbsDid, active: true } }).getRepoStatus(BbsDid), {
+            active: true,
+            status: null,
+        });
+        assert.deepEqual(
+            await client({ status: 200, body: { did: BbsDid, active: false, status: 'takendown' } }).getRepoStatus(BbsDid),
+            { active: false, status: 'takendown' }
+        );
+        assert.deepEqual(
+            await client({ status: 400, body: { error: 'RepoNotFound', message: 'no such repo' } }).getRepoStatus(BbsDid),
+            { active: false, status: 'not-found' }
+        );
+    });
+
+    it("throws when the host can't say, so nothing changes", async () => {
+        await assert.rejects(client({ status: 502, body: 'Bad gateway' }).getRepoStatus(BbsDid), /answered 502/);
+        await assert.rejects(client({ status: 200, body: { did: BbsDid } }).getRepoStatus(BbsDid));
     });
 });

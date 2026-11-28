@@ -82,17 +82,6 @@ that release and this moves to **Fixed**. The issue text as first drafted:
 > Fix that works for us: call `resetCaret()` in the input's `focus()`, after
 > `textarea.focus()`.
 
-### The hub keeps showing what deactivated or deleted accounts published
-
-Found 2026-11-28, in the AT Protocol review
-([at_protocol_review.md](at_protocol_review.md) §3.1). AT asks a service
-not to show anything of an account that is deactivated, taken down or
-deleted, and to remove it when deleted. The hub ignores Jetstream's account
-events and never asks an account's status, so a board whose account is
-deleted keeps its listing, art and live objects on the hub, from the hub's
-own copies, until its registration is removed. Fix: follow account events,
-check status in the hourly sweep, hide while inactive, delete on deleted.
-
 ### A program's source is published incomplete when it is more than one file
 
 Found 2026-11-28. A program's asset record carries one source file, but the
@@ -114,6 +103,23 @@ dependence in the tests, not the prompts. Until it's fixed, a failure there
 isn't a sign a change broke something; run it again on its own.
 
 ## Fixed
+
+### The hub keeps showing what deactivated or deleted accounts published
+
+Found 2026-11-28, in the AT Protocol review
+([at_protocol_review.md](at_protocol_review.md) §3.1). AT asks a service
+not to show anything of an account that is deactivated, taken down or
+deleted, and to remove it when deleted. The hub ignores Jetstream's account
+events and never asks an account's status, so a board whose account is
+deleted keeps its listing, art and live objects on the hub, from the hub's
+own copies, until its registration is removed. Fix: follow account events,
+check status in the hourly sweep, hide while inactive, delete on deleted.
+
+Fixed 2026-11-28 in the hub (`account_status.ts`, schema 16), not yet
+deployed: account events from the stream and an hourly question to each
+account's host; an inactive account counts as refused wherever art,
+models, objects and pictures are taken, and its listing leaves the
+directory (deleted when the account is).
 
 ### Connecting a board account again didn't publish its live objects
 

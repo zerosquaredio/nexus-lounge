@@ -5,6 +5,7 @@
 //  art accounts publish (asset records) are passed on to |onAsset|, which
 //  reads that account's art again (board_art.ts).
 
+import { accountEvent } from './account_status.ts';
 import { collections, type Directory } from './directory.ts';
 
 export interface JetstreamEvent {
@@ -86,7 +87,9 @@ export function assetChange(directory: Directory, event: JetstreamEvent): string
 export function followStream(
     directory: Directory,
     log: (line: string) => void,
-    onAsset: (did: string) => void = () => {}
+    onAsset: (did: string) => void = () => {},
+    //  an account became active or not (account_status.ts)
+    onAccount: (did: string, active: boolean, status: string | null) => void = () => {}
 ): { stop(): void } {
     let socket: WebSocket | null = null;
     let stopped = false;
@@ -119,6 +122,10 @@ export function followStream(
                 log(
                     `directory: ${String(event.commit?.operation)} ${String(event.commit?.collection)} from ${String(event.did)}`
                 );
+            }
+            const account = accountEvent(event);
+            if (account) {
+                onAccount(account.did, account.active, account.status);
             }
             const artFrom = assetChange(directory, event);
             if (artFrom) {

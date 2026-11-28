@@ -22,6 +22,9 @@ export interface AtClient {
     listRecords(did: string, collection: string, max?: number): Promise<{ rkey: string; cid: string; value: unknown }[]>;
     //  a file (blob) of an account, by its CID, up to |maxBytes|
     getBlob(did: string, cid: string, maxBytes: number): Promise<Buffer>;
+    //  whether the account is active, as its host says (account spec);
+    //  throws when its host can't be asked
+    getRepoStatus(did: string): Promise<{ active: boolean; status: string | null }>;
     //  one page of the accounts holding a record type, from a relay
     listRepos(collection: string, cursor?: string): Promise<{ dids: string[]; cursor?: string }>;
     resolveHandle(handle: string): Promise<string>;
@@ -124,6 +127,32 @@ export function atClient(fetchJson: JsonFetcher, relay: string): AtClient {
             const q = new URLSearchParams({ did, cid });
             const body = await fetchJson(`${pds}/xrpc/com.atproto.sync.getBlob?${q}`, { bytes: true, maxBytes });
             return body as Buffer;
+        },
+
+        async getRepoStatus(did) {
+            const pds = await this.resolvePds(did);
+            const q = new URLSearchParams({ did });
+            const reply = (await fetchJson(`${pds}/xrpc/com.atproto.sync.getRepoStatus?${q}`, {
+                reply: true,
+                maxBytes: 16 * 1024,
+            })) as { status: number; body: Buffer };
+            let body: Json = {};
+            try {
+                body = obj(JSON.parse(reply.body.toString('utf8')));
+            } catch {
+                //  not JSON
+            }
+            if (200 === reply.status && 'boolean' === typeof body.active) {
+                return {
+                    active: body.active,
+                    status: 'string' === typeof body.status ? body.status.slice(0, 32) : null,
+                };
+            }
+            //  its host doesn't have it: gone, or moving
+            if (400 === reply.status && 'RepoNotFound' === body.error) {
+                return { active: false, status: 'not-found' };
+            }
+            throw new HubError('status', `${did}'s host answered ${reply.status}`);
         },
 
         async listRepos(collection, cursor) {

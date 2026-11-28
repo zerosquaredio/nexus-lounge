@@ -371,6 +371,18 @@ lists models with the rest, and `asset block`, `asset refuse` and reports
 work on them as on art. Keep them off for BBSes other than your own until
 your terms cover them.
 
+### Accounts that aren't active
+
+When a BBS's account (or anyone's whose art or picture the hub shows) is
+deactivated, taken down, suspended or deleted, the hub stops showing
+anything of it, as AT asks: its listing leaves the directory, and its art,
+models, live objects and picture are let go at their next reading, as when
+you refuse an account. The hub hears of it from the network's stream, and
+asks each account's host hourly in case it missed it; the log says
+`accounts: <did> is not active (<why>)`. A deleted account's listing is
+deleted. When an account is active again, all of it comes back by itself
+within the hour.
+
 ### Live objects
 
 A **live object** is something a BBS publishes that the hub keeps up to

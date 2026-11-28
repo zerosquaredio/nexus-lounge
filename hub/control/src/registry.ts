@@ -42,7 +42,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 15;
+const SchemaVersion = 16;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -276,6 +276,14 @@ CREATE TABLE IF NOT EXISTS asset_publisher_block (
     did        TEXT PRIMARY KEY,
     reason     TEXT NOT NULL DEFAULT '',
     refused_at TEXT NOT NULL
+);
+--  accounts not active (deactivated, taken down, deleted...): nothing of
+--  theirs is shown (account_status.ts; schema 16)
+CREATE TABLE IF NOT EXISTS account_status (
+    did        TEXT PRIMARY KEY,
+    active     INTEGER NOT NULL,
+    status     TEXT,
+    updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS web_session (
     token_hash TEXT PRIMARY KEY,

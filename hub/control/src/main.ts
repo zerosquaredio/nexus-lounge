@@ -1,5 +1,6 @@
 //  Runs the control plane: node src/main.ts [config.json]
 
+import { AccountStatuses, checkAccounts } from './account_status.ts';
 import { dirname, join } from 'node:path';
 import { Chat, ChatSecretEnv, MinChatSecret } from './chat.ts';
 import { FrpsAdminPasswordEnv, loadConfig } from './config.ts';
@@ -44,7 +45,22 @@ let stream: { stop(): void } | null = null;
 //  an account's published art changed (the stream says so); set once the
 //  BBSes' art is set up below
 let artChanged: (did: string) => void = () => {};
+//  accounts not active (account_status.ts): nothing of theirs is shown, and
+//  what the hub took of them is let go
+const statuses = new AccountStatuses(registry.db);
+const accountChanged = (did: string, active: boolean, status: string | null) => {
+    if (!statuses.set(did, active, status)) {
+        return;
+    }
+    log(`accounts: ${did} is ${active ? 'active again' : `not active (${status ?? 'no reason given'})`}`);
+    if ('deleted' === status) {
+        directory?.deleteListing(did);
+    }
+    //  its art, models and objects are read again: let go, or taken back
+    artChanged(did);
+};
 if (directory) {
+    directory.statuses = statuses;
     //  sweep at first start, after a long time away (longer than the stream
     //  keeps), and daily; the stream brings changes in between
     const dayMs = 24 * 60 * 60 * 1000;
@@ -57,7 +73,19 @@ if (directory) {
         void sweep();
     }
     setInterval(sweep, dayMs).unref();
-    stream = followStream(directory, log, did => artChanged(did));
+    stream = followStream(directory, log, did => artChanged(did), accountChanged);
+    //  ask the accounts' hosts hourly too, in case the stream missed a change:
+    //  every account the hub holds anything of
+    const askHosts = () => {
+        const dids = [
+            ...registry.list().flatMap(b => (b.bbsDid ? [b.bbsDid] : [])),
+            ...directory.entries().map(e => e.did),
+            ...statuses.list().map(s => s.did),
+        ].slice(0, 2000);
+        void checkAccounts(at, dids, accountChanged).catch(e => log(`accounts: ${(e as Error).message}`));
+    };
+    setTimeout(askHosts, 60_000).unref();
+    setInterval(askHosts, 60 * 60_000).unref();
 }
 
 //  observed status (H6): check the tunnels, then publish what changed
@@ -162,7 +190,7 @@ if (config.assets.boardArt.length) {
                 at: atClient(fetchPublicJson, config.directory.relay),
                 linked: bbs => !!directory?.forBbs(bbs),
                 blocked,
-                refused: did => assetBlocks.refuses(did),
+                refused: did => assetBlocks.refuses(did) || statuses.inactive(did),
             },
             join(dirname(config.database), 'board-art')
         );
@@ -192,7 +220,7 @@ if (config.assets.models.enabled && config.assets.boardArt.length) {
                 at: atClient(fetchPublicJson, config.directory.relay),
                 linked: bbs => !!directory?.forBbs(bbs),
                 blocked,
-                refused: did => assetBlocks.refuses(did),
+                refused: did => assetBlocks.refuses(did) || statuses.inactive(did),
                 log,
             },
             join(dirname(config.database), 'board-models')
@@ -221,7 +249,7 @@ if (config.compute.enabled) {
                 at: atClient(fetchPublicJson, config.directory.relay),
                 linked: bbs => !!directory?.forBbs(bbs),
                 blocked,
-                refused: did => assetBlocks.refuses(did),
+                refused: did => assetBlocks.refuses(did) || statuses.inactive(did),
                 log,
             },
             join(dirname(config.database), 'board-objects')
@@ -261,7 +289,7 @@ const pictures =
         ? new Pictures(join(dirname(config.database), 'pictures'), at, log, Date.now, {
               ratings: config.directory.ratings,
               blocked,
-              refused: did => assetBlocks.refuses(did),
+              refused: did => assetBlocks.refuses(did) || statuses.inactive(did),
           })
         : null;
 if (pictures) {

@@ -4,6 +4,7 @@
 //  the live stream (jetstream.ts) brings only changes. Everything is kept
 //  in the hub's database, so restarts fetch nothing again.
 
+import type { AccountStatuses } from './account_status.ts';
 import type { AtClient } from './atproto.ts';
 import type { HubConfig } from './config.ts';
 import { sanitizeListing, sanitizeStatus, pointsAtHub, type Listing, type Status } from './listing.ts';
@@ -34,11 +35,17 @@ export class Directory {
     registry: Registry;
     config: HubConfig;
     now: () => Date;
+    //  accounts not active: their listings are neither taken nor shown
+    statuses: AccountStatuses | null = null;
 
     constructor(registry: Registry, config: HubConfig, now: () => Date = () => new Date()) {
         this.registry = registry;
         this.config = config;
         this.now = now;
+    }
+
+    inactive(did: string): boolean {
+        return this.statuses?.inactive(did) ?? false;
     }
 
     get db() {
@@ -51,7 +58,7 @@ export class Directory {
 
     //  only accounts that are this hub's own BBSes, in "hub" scope
     wanted(did: string): boolean {
-        if (this.isHidden(did)) {
+        if (this.isHidden(did) || this.inactive(did)) {
             return false;
         }
         return 'network' === this.config.directory.scope || null !== this.registry.getByDid(did);
@@ -116,7 +123,7 @@ export class Directory {
         if (!bbs.bbsDid) {
             return null;
         }
-        const entry = this.entry(bbs.bbsDid);
+        const entry = this.inactive(bbs.bbsDid) ? null : this.entry(bbs.bbsDid);
         return entry?.bbs?.name === bbs.name ? entry : null;
     }
 
@@ -128,6 +135,7 @@ export class Directory {
             )
             .all() as unknown as Row[];
         return rows
+            .filter(r => !this.inactive(r.did))
             .map(r => this.toEntry(r))
             .filter(e => this.config.directory.ratings.includes(e.listing.rating));
     }
