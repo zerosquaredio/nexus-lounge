@@ -208,12 +208,25 @@ development step only (no new dependency in the fork or the hub).
 
 ## 4. Stages
 
-0. **Does a permission set work?** (Your part: the project account and
-   `_lexicon.dev.cyberspace.nexus`.) Publish
-   `nexus.cyberspace.dev.authBoard`, naming today's `dev` types; point
-   test2's board at it; connect test2 again; publish. Then add a type to
-   the set and see test2 gain it without connecting again, within the
-   cache's day. Record the result in [trials.md](trials.md).
+0. **Does a permission set work?** (Your part: the project account,
+   `_lexicon.dev.cyberspace.nexus`, and running the publish script.)
+   Ready 2026-11-28: the account is `did:plc:pt2ljmqqyqktirjw5d74vikk`, its
+   TXT record is in, the set is the vision repo's
+   `lexicons/trial/authBoard.json`, and the fork asks for a set when
+   `atProto.publishing.permissionSet` names one (`0fd6a061`). The steps:
+   1. Publish `nexus.cyberspace.dev.authBoard`, naming today's `dev` types
+      but live objects.
+   2. Put test2 on a board image with `0fd6a061`, with `permissionSet` set,
+      and connect its account again: the approval screen should show the
+      set's title. Its listing and art should publish; note the granted
+      scope the session stores (the set itself, or the types it names).
+   3. Change test2's live object's title: the write should be refused, as
+      the set doesn't name live objects yet.
+   4. Add `nexus.cyberspace.dev.object` to the set and publish it again.
+      Within a day, without connecting again, the same change should go
+      through.
+
+   Record the result in [trials.md](trials.md).
 1. **The Lexicons:** every record's schema and the two permission sets,
    written and checked, with the review points of decision 5 settled.
    *Done 2026-11-28 (§5).*
