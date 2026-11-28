@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { artOnHub, resolveHash } from '../src/asset_blocks.ts';
@@ -18,6 +18,7 @@ const Prefix = 'nexus.cyberspace.dev';
 const Weather = join(import.meta.dirname, '..', '..', '..', 'programs', 'weather');
 const wasm = readFileSync(join(Weather, 'weather.wasm'));
 const source = readFileSync(join(Weather, 'weather.ts'));
+const json = readFileSync(join(Weather, 'json.ts'));
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 const Program = sha(wasm);
 const Did = 'did:plc:cool';
@@ -29,6 +30,18 @@ const blob = (b: Buffer, type: string) => ({
     mimeType: type,
     size: b.length,
 });
+
+//  a program's record with its source as named files
+const sourceVersion = (b: Buffer, name?: string) => ({
+    form: 'source',
+    ...(undefined === name ? {} : { name }),
+    file: { sha256: sha(b), size: b.length, mediaType: 'text/plain' },
+    blob: blob(b, 'text/plain'),
+});
+const withSources = (files: [Buffer, string?][]) => {
+    const r = programRecord();
+    return { ...r, versions: [r.versions[0], ...files.map(([b, name]) => sourceVersion(b, name))] };
+};
 
 function programRecord(module = wasm, src = source, extra: Record<string, unknown> = {}) {
     return {
@@ -124,10 +137,41 @@ describe('object and program records, as the hub reads them', () => {
         assert.equal(objectRecordOf(null, Prefix, 600), null);
     });
 
+    it('reads a source of several files, each by its name, in order', () => {
+        const p = programRecordOf(Program, withSources([[source, 'weather.ts'], [json, 'json.ts']]))!;
+        assert.deepEqual(
+            p.sources.map(f => [f.name, f.sha256]),
+            [
+                ['weather.ts', sha(source)],
+                ['json.ts', sha(json)],
+            ]
+        );
+    });
+
+    it('refuses a source whose files are unnamed, misnamed, named twice, too many or too large', () => {
+        const none = (files: [Buffer, string?][], why: string) =>
+            assert.equal(programRecordOf(Program, withSources(files)), null, why);
+        none([[source, 'weather.ts'], [json]], 'one of several unnamed');
+        none([[source, 'a.ts'], [json, 'a.ts']], 'a name twice');
+        none([[source, '../weather.ts']], 'a path, not a file name');
+        none([[source, 'dir/weather.ts']], 'a directory');
+        none([[source, '.hidden']], 'starting with a dot');
+        none(
+            Array.from({ length: 8 }, (_, i) => [Buffer.from(`// ${i}`), `f${i}.ts`] as [Buffer, string]),
+            'more than seven files'
+        );
+        const half = Buffer.alloc(129 * 1024, 'a');
+        none([[half, 'a.ts'], [Buffer.concat([half, Buffer.from('b')]), 'b.ts']], 'over 256 KB together');
+    });
+
     it('reads a program: its module, source and manifest', () => {
         const p = programRecordOf(Program, programRecord())!;
         assert.equal(p.module.sha256, Program);
-        assert.equal(p.source.sha256, sha(source));
+        assert.deepEqual(
+            p.sources.map(f => [f.name, f.sha256]),
+            [['source', sha(source)]],
+            'one unnamed file, as published before files were named'
+        );
         assert.deepEqual(p.fetch, ['api.open-meteo.com', 'geocoding-api.open-meteo.com']);
         assert.equal(p.values, 'weather');
         assert.deepEqual(p.dataCredit[0], { text: 'Weather data by Open-Meteo.com', url: 'https://open-meteo.com/' });
@@ -236,7 +280,7 @@ describe('the objects BBSes publish', () => {
             [['coolbbs', 'berlin', 'Weather in Berlin', Program]]
         );
         assert.equal(o.programs.get(Program)!.did, Author);
-        assert.equal(o.sourceOf(Program), source.toString('utf8'));
+        assert.deepEqual(o.sourcesOf(Program), [{ name: 'source', text: source.toString('utf8') }]);
         assert.ok(existsSync(join(dir, 'files', Program)));
         //  and the program it keeps runs
         const checked = o.checkedProgram(Program)!;
@@ -376,5 +420,46 @@ describe('the objects BBSes publish', () => {
         await b.refresh();
         assert.deepEqual(b.objects(), []);
         assert.ok(logs.some(l => /not UTF-8/.test(l)));
+    });
+
+    describe('a source of several files', () => {
+        it('fetches and keeps each, shows them by name, and stops the program when any is blocked', async () => {
+            programs.set(`${Author}/${Program}`, withSources([[source, 'weather.ts'], [json, 'json.ts']]));
+            blobs.set(`cid-${sha(json).slice(0, 16)}`, json);
+            const o = make();
+            await o.refresh();
+            assert.deepEqual(
+                o.sourcesOf(Program)!.map(f => f.name),
+                ['weather.ts', 'json.ts']
+            );
+            assert.equal(o.sourcesOf(Program)![1]!.text, json.toString('utf8'));
+            assert.ok(existsSync(join(dir, 'files', sha(json))));
+            blocked.add(sha(json));
+            assert.equal(o.runnable(Program), false, 'its second file blocked');
+        });
+
+        it('reads programs kept before files were named', () => {
+            writeFileSync(
+                join(dir, 'programs.json'),
+                JSON.stringify([
+                    {
+                        sha256: Program,
+                        did: Author,
+                        cid: 'bafyprogram',
+                        name: 'Weather',
+                        licence: { id: 'BSD-2-Clause' },
+                        credit: {},
+                        description: { short: 'Weather' },
+                        fetch: [],
+                        values: 'weather',
+                        dataCredit: [],
+                        source: sha(source),
+                        bytes: 1,
+                    },
+                ])
+            );
+            const o = make();
+            assert.deepEqual(o.programs.get(Program)!.sources, [{ name: 'source', sha256: sha(source) }]);
+        });
     });
 });

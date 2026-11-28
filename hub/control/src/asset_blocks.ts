@@ -97,7 +97,7 @@ export function artOnHub(dirs: {
     //  live objects' programs (board_objects.ts): the module and its source;
     //  blocking either stops every object that runs it
     const programs = (dirs.boardObjects ? read(join(dirs.boardObjects, 'programs.json')) : null) as
-        | { sha256: string; source: string; name: string; did: string }[]
+        | { sha256: string; source?: string; sources?: { sha256: string }[]; name: string; did: string }[]
         | null;
     for (const p of Array.isArray(programs) ? programs : []) {
         if (isSha256(String(p?.sha256))) {
@@ -105,7 +105,9 @@ export function artOnHub(dirs: {
                 owner: `${p.did}'s program`,
                 name: String(p.name),
                 id: p.sha256,
-                files: [p.sha256, p.source].filter(hash => isSha256(String(hash))),
+                files: [p.sha256, p.source, ...(Array.isArray(p.sources) ? p.sources.map(s => s?.sha256) : [])].filter(
+                    (hash): hash is string => isSha256(String(hash))
+                ),
             });
         }
     }

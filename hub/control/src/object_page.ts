@@ -14,7 +14,7 @@ export interface ObjectPageData {
     object: KeptObject;
     entity: ObjectEntity;
     program: KeptProgram;
-    source: string | null;
+    sources: { name: string; text: string }[] | null;
     status: { lastError: string | null; log: string[]; fuel: number } | null;
     //  the BBS it belongs to, as the directory names it
     from: string;
@@ -87,6 +87,15 @@ ${credit}
 ${log}
 <h2>Its source</h2>
 <p class="dim">As its author published it. The hub has not yet checked that this source builds into the module it runs, so the source is its author's word.</p>
-${d.source ? `<pre class="pre" style="font: 13px/1.4 ui-monospace, Consolas, monospace; overflow-x: auto;">${esc(d.source)}</pre>` : '<p class="dim">Not available.</p>'}
+${
+    d.sources && d.sources.length
+        ? d.sources
+              .map(
+                  s =>
+                      `${d.sources!.length > 1 ? `<h3><code>${esc(s.name)}</code></h3>\n` : ''}<pre class="pre" style="font: 13px/1.4 ui-monospace, Consolas, monospace; overflow-x: auto;">${esc(s.text)}</pre>`
+              )
+              .join('\n')
+        : '<p class="dim">Not available.</p>'
+}
 <p><a href="/space/map">The map</a></p>`;
 }

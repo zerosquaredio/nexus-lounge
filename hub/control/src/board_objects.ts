@@ -3,8 +3,9 @@
 //  (<nsidPrefix>.object): a title, the program it runs (by the hash of the
 //  program's module, and the record that publishes it), that program's
 //  input, and how often it updates. A program is an asset.item record of
-//  form "program", its module and its source as two versions, and its
-//  manifest beside them.
+//  form "program": its module, then its source, one version for each file
+//  (build spec of the source check, decision 1), and its manifest beside
+//  them.
 //
 //  The hub reads objects from the BBSes compute.owners names, linked to
 //  their accounts here; fetches each program they name from its own
@@ -27,7 +28,11 @@ import type { Bbs } from './registry.ts';
 import { checkProgram, type CheckedProgram } from './wasm_meter.ts';
 
 export const MaxModuleBytes = 1024 * 1024;
+//  a program's source, all its files together
 export const MaxSourceBytes = 256 * 1024;
+export const MaxSourceFiles = 7;
+//  a source file's name: a plain file name, no directories
+const SourceNameRe = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/;
 export const MaxInputBytes = 1024;
 //  the shared value types the hub knows (compute spec §1.1); the slice has one
 export const ValueTypes = ['weather'];
@@ -135,10 +140,13 @@ export function objectRecordOf(value: unknown, nsidPrefix: string, minInterval: 
     };
 }
 
+//  A source file, named
+export type SourceFile = Named & { name: string };
+
 //  A program's record, as the hub reads it
 export interface ProgramRecord {
     module: Named;
-    source: Named;
+    sources: SourceFile[];
     name: string;
     licence: { id: string; url?: string };
     credit: { author?: string };
@@ -151,8 +159,10 @@ export interface ProgramRecord {
 }
 
 //  A record, if it is a program the hub can take: keyed by its module's
-//  hash, with its source, and a manifest naming the sites it reads (host
-//  names, at most 8) and a value type the hub knows
+//  hash, with its source (one to seven files, each named, 256 KB together),
+//  and a manifest naming the sites it reads (host names, at most 8) and a
+//  value type the hub knows. A source of one file published before files
+//  were named is called "source".
 export function programRecordOf(rkey: string, value: unknown): ProgramRecord | null {
     const v = obj(value);
     const versions = Array.isArray(v.versions) ? v.versions.slice(0, 8).map(obj) : [];
@@ -160,10 +170,33 @@ export function programRecordOf(rkey: string, value: unknown): ProgramRecord | n
     if ('program' !== first.form) {
         return null;
     }
+    //  more versions than a record holds: not one to read in part
+    if (Array.isArray(v.versions) && v.versions.length > 8) {
+        return null;
+    }
     const module = namedFile(first, MaxModuleBytes, 'application/wasm');
-    const sourceVersion = versions.slice(1).find(version => 'source' === version.form);
-    const source = sourceVersion ? namedFile(sourceVersion, MaxSourceBytes, 'text/plain') : null;
-    if (!module || module.sha256 !== rkey || !source) {
+    const sourceVersions = versions.slice(1).filter(version => 'source' === version.form);
+    if (!module || module.sha256 !== rkey || !sourceVersions.length) {
+        return null;
+    }
+    const sources: SourceFile[] = [];
+    for (const version of sourceVersions.slice(0, MaxSourceFiles)) {
+        const file = namedFile(version, MaxSourceBytes, 'text/plain');
+        const name = undefined === version.name && 1 === sourceVersions.length ? 'source' : version.name;
+        if (
+            !file ||
+            'string' !== typeof name ||
+            !SourceNameRe.test(name) ||
+            sources.some(s => s.name === name)
+        ) {
+            return null;
+        }
+        sources.push({ ...file, name });
+    }
+    if (
+        sourceVersions.length > MaxSourceFiles ||
+        sources.reduce((n, s) => n + s.size, 0) > MaxSourceBytes
+    ) {
         return null;
     }
     const manifest = obj(v.manifest);
@@ -190,7 +223,7 @@ export function programRecordOf(rkey: string, value: unknown): ProgramRecord | n
     const name = str(v.name, 80) ?? 'A program';
     return {
         module,
-        source,
+        sources,
         name,
         licence: {
             id: str(licence.id, 64) ?? 'custom',
@@ -217,9 +250,13 @@ export interface KeptProgram {
     fetch: string[];
     values: string;
     dataCredit: ProgramRecord['dataCredit'];
-    source: string; //  its source's hash
-    bytes: number; //   of both files
+    //  its source's files, by name and hash, in the order published
+    sources: { name: string; sha256: string }[];
+    bytes: number; //   of all its files
 }
+
+//  A program as kept before sources had several files
+type OlderKeptProgram = Omit<KeptProgram, 'sources'> & { source?: string; sources?: KeptProgram['sources'] };
 
 //  An object the hub keeps
 export interface KeptObject {
@@ -261,8 +298,11 @@ export class BoardObjects {
             const path = join(dir, name);
             return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as T[]) : [];
         };
-        for (const p of read<KeptProgram>('programs.json')) {
-            this.programs.set(p.sha256, p);
+        for (const { source, ...p } of read<OlderKeptProgram>('programs.json')) {
+            this.programs.set(p.sha256, {
+                ...p,
+                sources: p.sources ?? (source ? [{ name: 'source', sha256: source }] : []),
+            });
         }
         for (const o of read<KeptObject>('objects.json')) {
             this.kept.set(keyOf(o.bbs, o.rkey), o);
@@ -289,14 +329,14 @@ export class BoardObjects {
     }
 
     //  whether a program kept may run: vetted by the admin, neither it nor
-    //  its source blocked, and its publisher not refused
+    //  any of its source blocked, and its publisher not refused
     runnable(sha256: string): boolean {
         const p = this.programs.get(sha256);
         return (
             !!p &&
             this.settings.programs.includes(sha256) &&
             !this.isBlocked(sha256) &&
-            !this.isBlocked(p.source) &&
+            !p.sources.some(s => this.isBlocked(s.sha256)) &&
             !(this.deps.refused?.(p.did) ?? false)
         );
     }
@@ -331,13 +371,16 @@ export class BoardObjects {
         return checked;
     }
 
-    //  A program's source, as text, for its page
-    sourceOf(sha256: string): string | null {
+    //  A program's source, its files as text, for its page
+    sourcesOf(sha256: string): { name: string; text: string }[] | null {
         const p = this.programs.get(sha256);
         if (!p || !this.runnable(sha256)) {
             return null;
         }
-        return readFileSync(join(this.dir, 'files', p.source), 'utf8');
+        return p.sources.map(s => ({
+            name: s.name,
+            text: readFileSync(join(this.dir, 'files', s.sha256), 'utf8'),
+        }));
     }
 
     refresh(only?: string[]): Promise<void> {
@@ -499,10 +542,11 @@ export class BoardObjects {
         if (!entry || !record) {
             throw new Error('its program has no record the hub can read');
         }
-        if (this.isBlocked(record.source.sha256)) {
+        if (record.sources.some(s => this.isBlocked(s.sha256))) {
             throw new Error("its program's source is blocked on this hub");
         }
-        this.spend(bbs, record.module.size + record.source.size);
+        const sourceBytes = record.sources.reduce((n, s) => n + s.size, 0);
+        this.spend(bbs, record.module.size + sourceBytes);
         const module = await at.getBlob(did, record.module.cid, MaxModuleBytes);
         if (module.length !== record.module.size || sha256Of(module) !== sha256) {
             throw new Error("the program isn't the module its record names");
@@ -511,17 +555,21 @@ export class BoardObjects {
             moduleBytes: MaxModuleBytes,
             memoryPages: this.settings.perStep.memoryPages,
         });
-        const source = await at.getBlob(did, record.source.cid, MaxSourceBytes);
-        if (source.length !== record.source.size || sha256Of(source) !== record.source.sha256) {
-            throw new Error("the program's source isn't the file its record names");
-        }
-        try {
-            new TextDecoder('utf-8', { fatal: true }).decode(source);
-        } catch {
-            throw new Error("the program's source is not UTF-8 text");
+        const sources: Buffer[] = [];
+        for (const s of record.sources) {
+            const body = await at.getBlob(did, s.cid, MaxSourceBytes);
+            if (body.length !== s.size || sha256Of(body) !== s.sha256) {
+                throw new Error(`the program's source file ${s.name} isn't the file its record names`);
+            }
+            try {
+                new TextDecoder('utf-8', { fatal: true }).decode(body);
+            } catch {
+                throw new Error(`the program's source file ${s.name} is not UTF-8 text`);
+            }
+            sources.push(body);
         }
         this.write(sha256, module);
-        this.write(record.source.sha256, source);
+        record.sources.forEach((s, i) => this.write(s.sha256, sources[i]!));
         this.checked.set(sha256, checked);
         this.programs.set(sha256, {
             sha256,
@@ -534,8 +582,8 @@ export class BoardObjects {
             fetch: record.fetch,
             values: record.values,
             dataCredit: record.dataCredit,
-            source: record.source.sha256,
-            bytes: module.length + source.length,
+            sources: record.sources.map(s => ({ name: s.name, sha256: s.sha256 })),
+            bytes: module.length + sourceBytes,
         });
         this.save();
         this.log(
@@ -570,7 +618,9 @@ export class BoardObjects {
         if (changed) {
             this.save();
         }
-        const files = new Set([...this.programs.values()].flatMap(p => [p.sha256, p.source]));
+        const files = new Set(
+            [...this.programs.values()].flatMap(p => [p.sha256, ...p.sources.map(s => s.sha256)])
+        );
         for (const name of readdirSync(join(this.dir, 'files'))) {
             if (!files.has(name)) {
                 rmSync(join(this.dir, 'files', name), { force: true });

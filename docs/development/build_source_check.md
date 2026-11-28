@@ -1,6 +1,6 @@
 # Build Spec: Checking a Program's Source
 
-Status: Draft, for decisions (2026-11-28)
+Status: Decided (2026-11-28): all five as recommended; being built
 Last updated: 2026-11-28
 
 Live objects round two, first part. A program is published as a
