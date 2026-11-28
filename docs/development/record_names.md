@@ -1,7 +1,8 @@
 # Final Record Names
 
-Status: Draft, for decisions (2026-11-27)
-Last updated: 2026-11-27
+Status: Decided (2026-11-28): all five recommendations; stage 0 waits on
+the project account
+Last updated: 2026-11-28
 
 Everything the framework publishes today is named `nexus.cyberspace.dev.*`,
 from one setting on each side (`atProto.publishing.nsidPrefix` in the fork,
@@ -99,7 +100,7 @@ and give live objects a group of their own:
 - **The live model's messages** become `nexus.cyberspace.space.*`, with no
   Lexicon published for them yet.
 
-*Recommended.* The alternative is fewer groups (everything flat under
+*Decided.* The alternative was fewer groups (everything flat under
 `nexus.cyberspace`). That needs one TXT record, not five, but the specs
 already chose groups by role (publishing.md §7), and groups keep each
 area's schemas apart.
@@ -127,7 +128,14 @@ The set's title and detail are what a sysop sees when approving, so they
 are written for them: "Publish this BBS to Cyberspace hubs: its listing,
 status, art, models and live objects."
 
-*Recommended, if stage 0 shows it works.* If Bluesky's hosts don't honour
+A sysop approves the set once and isn't asked again as it grows, so:
+the joining guide says the set gains new Cyberspace record types over
+time, the set's detail is kept true, and each addition is named in the
+fork's release notes. The set is republished before the release that uses
+a new type, and types are only added, not taken out, while boards use
+them (taking one out takes the permission away at the next refresh).
+
+*Decided, if stage 0 shows it works.* If Bluesky's hosts don't honour
 `include:` yet, boards ask for the final names one by one, as today, and
 switch to the set when hosts do (one more reconnect then).
 
@@ -166,7 +174,7 @@ their shapes are settled, each type by its own name. So the single
 `core/atproto/const.js`, a module of the hub's), with the prefix applied to
 the drafts and to everything on a development setup.
 
-*Recommended.* The alternative, outside boards on the `dev` names with a
+*Decided.* The alternative, outside boards on the `dev` names with a
 migration later and hubs reading both for a while, only makes sense if
 outside boards must publish before the shapes can be reviewed.
 
