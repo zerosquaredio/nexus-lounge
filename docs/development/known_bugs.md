@@ -82,6 +82,17 @@ that release and this moves to **Fixed**. The issue text as first drafted:
 > Fix that works for us: call `resetCaret()` in the input's `focus()`, after
 > `textarea.focus()`.
 
+### The hub keeps showing what deactivated or deleted accounts published
+
+Found 2026-11-28, in the AT Protocol review
+([at_protocol_review.md](at_protocol_review.md) §3.1). AT asks a service
+not to show anything of an account that is deactivated, taken down or
+deleted, and to remove it when deleted. The hub ignores Jetstream's account
+events and never asks an account's status, so a board whose account is
+deleted keeps its listing, art and live objects on the hub, from the hub's
+own copies, until its registration is removed. Fix: follow account events,
+check status in the hourly sweep, hide while inactive, delete on deleted.
+
 ### A program's source is published incomplete when it is more than one file
 
 Found 2026-11-28. A program's asset record carries one source file, but the
@@ -96,7 +107,8 @@ should: the module is complete. Fixed by stage 1 of
 Found 2026-11-28, in the fork's suite on the VM.
 `test/pause_prompt_input_focus.test.js` passes on some runs and fails one to
 three of its 13 tests on others (and `test/prompt_placement.test.js` one of
-its 2, now and then), with or without the change being tested
+its 2, and `test/ftn_tic_forward.test.js` one, now and then, in the full
+suite only), with or without the change being tested
 (four runs at `a73acd0c`: 13, 10, 12 and 13 passing). It looks like a timing
 dependence in the tests, not the prompts. Until it's fixed, a failure there
 isn't a sign a change broke something; run it again on its own.

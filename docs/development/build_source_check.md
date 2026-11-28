@@ -111,6 +111,8 @@ admin decides, as now. The page just says so.
    publishing a program's files (`source` as a list of paths), the hub
    reading and showing them. test2 publishes the weather program's two
    files.
+   *Built 2026-11-28 (the hub; fork `2833074c`; the vision repo's
+   Lexicons), but for test2, which waits for its next board image.*
 2. **The recipe:** `build` in the Lexicon and the fork's manifest; the hub
    reads and checks it.
 3. **The check:** the compiler in the hub, the sandboxed build,
