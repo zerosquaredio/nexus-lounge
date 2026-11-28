@@ -882,8 +882,7 @@ are things far cheaper to settle while every board is ours.
    part).
 4. **The operator's list:** a lawyer's review of the terms, the abuse
    address (`contact.abuse`) and an uptime monitor.
-5. **Record names:** decided in [record_names.md](record_names.md) (2026-11-28): final names under a permission set, switched outright; waiting on the project account. Final names, or outside boards on the development
-   names with a migration later (development plan §6).
+5. **Record names:** decided in [record_names.md](record_names.md) (2026-11-28): final names under a permission set, switched outright; waiting on the project account.
 6. ~~**The board account's permission list,**~~ **Done** (2026-11-26, with
    F21): listing, status, posts, the asset records (`asset.item`,
    `asset.catalogue`, `asset.view`) and blobs. Final record names (item 5)
