@@ -43,6 +43,7 @@
 //  POST /bbs/remove
 //  POST /signout
 
+import { SourceChecks } from './source_check.ts';
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
@@ -1980,6 +1981,7 @@ ${footer()}`,
                         entity,
                         program,
                         sources: objects.sourcesOf(object.program),
+                        check: new SourceChecks(objects.dir).get(program),
                         status: liveObjects.status(object),
                         from: bbsTitle(object.bbs),
                         hubSites: config.compute.fetch,

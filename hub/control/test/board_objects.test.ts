@@ -9,7 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { artOnHub, resolveHash } from '../src/asset_blocks.ts';
-import { BoardObjects, MaxInputBytes, objectRecordOf, programRecordOf } from '../src/board_objects.ts';
+import { BoardObjects, fetchProgramSource, findProgram, MaxInputBytes, objectRecordOf, programRecordOf } from '../src/board_objects.ts';
 import { makeConfig } from '../src/config.ts';
 import type { Bbs } from '../src/registry.ts';
 import { runStep } from '../src/program.ts';
@@ -162,6 +162,18 @@ describe('object and program records, as the hub reads them', () => {
         );
         const half = Buffer.alloc(129 * 1024, 'a');
         none([[half, 'a.ts'], [Buffer.concat([half, Buffer.from('b')]), 'b.ts']], 'over 256 KB together');
+    });
+
+    it("reads how a program is built, when its manifest says, and leaves out a build that isn't one", () => {
+        const build = { compiler: 'assemblyscript@0.28.20', entry: 'weather.ts', options: ['-O3'] };
+        const withBuild = (b: unknown) => {
+            const r = withSources([[source, 'weather.ts'], [json, 'json.ts']]);
+            return { ...r, manifest: { ...r.manifest, build: b } };
+        };
+        assert.deepEqual(programRecordOf(Program, withBuild(build))!.build, build);
+        assert.equal(programRecordOf(Program, withBuild({ ...build, entry: 'main.ts' }))!.build, undefined);
+        assert.equal(programRecordOf(Program, withBuild('asc weather.ts'))!.build, undefined);
+        assert.equal(programRecordOf(Program, programRecord())!.build, undefined, 'none said');
     });
 
     it('reads a program: its module, source and manifest', () => {
@@ -436,6 +448,21 @@ describe('the objects BBSes publish', () => {
             assert.ok(existsSync(join(dir, 'files', sha(json))));
             blocked.add(sha(json));
             assert.equal(o.runnable(Program), false, 'its second file blocked');
+        });
+
+        it("finds a program a BBS's object names, and fetches its source to check, keeping nothing", async () => {
+            programs.set(`${Author}/${Program}`, withSources([[source, 'weather.ts'], [json, 'json.ts']]));
+            blobs.set(`cid-${sha(json).slice(0, 16)}`, json);
+            const found = await findProgram(at as never, Prefix, Did, Program.slice(0, 12));
+            assert.deepEqual(found, { did: Author, sha256: Program });
+            assert.equal(await findProgram(at as never, Prefix, Did, 'ffffffffffff'), null);
+            const { files } = await fetchProgramSource(at as never, Prefix, Author, Program);
+            assert.deepEqual(files.map(f => f.name), ['weather.ts', 'json.ts']);
+            assert.equal(files[1]!.text, json.toString('utf8'));
+            assert.ok(!fetched.includes(`cid-${Program.slice(0, 16)}`), 'not the module');
+            assert.ok(!existsSync(join(dir, 'programs.json')), 'nothing kept');
+            blobs.set(`cid-${sha(json).slice(0, 16)}`, Buffer.from('not it'));
+            await assert.rejects(fetchProgramSource(at as never, Prefix, Author, Program), /json\.ts isn't the file its record names/);
         });
 
         it('reads programs kept before files were named', () => {

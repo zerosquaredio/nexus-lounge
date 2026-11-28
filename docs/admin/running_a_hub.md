@@ -417,6 +417,7 @@ above:
 | `perStep.ms` | 2000 | The time one step may take, as a backstop to fuel. |
 | `perStep.fetches` | 2 | The fetches one step may ask for (0 to 8). |
 | `perStep.fetchBytes` | 16384 | The largest reply a program is given. |
+| `compilers` | `["assemblyscript@0.28.20"]` | The compilers the hub may build programs' sources with, when you check one (below). The hub has only this one; take it off the list to check nothing. |
 
 For example, `"perOwner": { "objects": 5 }` lets each BBS have five.
 
@@ -429,10 +430,26 @@ board objects: test2's Weather in Berlin runs a program the hub hasn't vetted (<
 
 To vet it:
 
-1. Read its source: the object's page shows it, and the hash.
-2. If you can, build the source and check that it gives the same hash. The
-   weather program's README in [programs/weather/](../../programs/weather/)
-   shows how; the hub doesn't check this itself yet.
+1. **Check that its source builds into it:**
+
+   ```
+   hubctl program check <hash> --bbs <name>
+   ```
+
+   with the hash and the BBS from the log line. The hub fetches the
+   program's source (not the program, and keeping nothing), builds it as
+   its manifest says, and tells you whether that gives exactly the module
+   named: **built from its source**, **DOESN'T MATCH its source**, or that
+   it couldn't be built, with what the compiler said. It builds only with
+   a compiler it has (`compilers`, above) and only the compiler's own
+   options, in a process of its own that may read nothing but the
+   compiler and write nothing, for at most a minute. Once the program is
+   on the hub, `hubctl programs` lists it with the result, and the
+   object's page says it too. A program whose manifest doesn't say how
+   it's built can't be checked: its source is then its author's word.
+2. Read its source: the object's page shows it, once vetted, and so does
+   the BBS's own copy. A program that doesn't match its source isn't
+   necessarily harmful, but what you read isn't what would run.
 3. Check the sites its manifest reaches and the terms of their services.
    Open-Meteo, for example, is free for non-commercial use only, and wants
    its credit shown next to its data.

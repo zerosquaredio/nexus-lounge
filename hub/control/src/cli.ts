@@ -3,7 +3,7 @@
 //
 //  node src/cli.ts [--config FILE] COMMAND ...
 
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { HubAccount, HubAccountCallbackPath } from './hub_account.ts';
@@ -23,6 +23,8 @@ import { Profiles } from './profiles.ts';
 import { AbuseKinds, AbuseReports, type AbuseReport } from './abuse.ts';
 import { sizeText, Usage as UsageTrends } from './usage.ts';
 import { artOnHub, AssetBlocks, resolveHash } from './asset_blocks.ts';
+import { SourceChecks, type CheckedFiles, type SourceCheck } from './source_check.ts';
+import { fetchProgramSource, findProgram } from './board_objects.ts';
 
 const Usage = `Usage: node src/cli.ts [--config FILE] COMMAND
 
@@ -98,6 +100,19 @@ Art (takes effect within half a minute)
                          of what was taken (its BBS's splash, emblem and
                          art; or, for a person, their picture on the map)
   asset accept DID       take its art again
+
+Live objects' programs (the hub runs those in compute.programs)
+  programs               the programs BBSes' objects name: each by its
+                         module's hash, whether it is vetted, and whether
+                         its source has been checked
+  program check SHA256 [--bbs NAME]
+                         build the program's source as its manifest says,
+                         and see whether it gives the same module; the
+                         object's page then says so. SHA256 may be its
+                         first 12 or more digits. A program not vetted yet
+                         isn't on the hub: give the BBS whose object names
+                         it (as the hub's log does), and its source is
+                         fetched to be checked, not kept or run
 
 Abuse reports (from the report form on the hub's site, by anyone)
   abuse reports [--all]  open reports (--all: closed ones too)
@@ -261,6 +276,44 @@ function artDirs(config: HubConfig): {
         boardModels: join(dirname(config.database), 'board-models'),
         boardObjects: join(dirname(config.database), 'board-objects'),
     };
+}
+
+//  The programs board_objects.ts keeps, as a check needs them
+function keptPrograms(dir: string): (CheckedFiles & { name: string; did: string })[] {
+    const path = join(dir, 'programs.json');
+    if (!existsSync(path)) {
+        return [];
+    }
+    const all = JSON.parse(readFileSync(path, 'utf8')) as {
+        sha256: string;
+        name: string;
+        did: string;
+        source?: string;
+        sources?: { name: string; sha256: string }[];
+        build?: CheckedFiles['build'];
+    }[];
+    return all.map(p => ({
+        sha256: p.sha256,
+        name: p.name,
+        did: p.did,
+        sources: p.sources ?? (p.source ? [{ name: 'source', sha256: p.source }] : []),
+        ...(p.build ? { build: p.build } : {}),
+    }));
+}
+
+//  A check's result, in words
+function checkText(c: SourceCheck | null, p: CheckedFiles): string {
+    if (!c) {
+        return p.build ? 'its source not checked' : "its source can't be checked (its manifest doesn't say how it's built)";
+    }
+    const when = `${c.at.slice(0, 10)}, with ${c.compiler}`;
+    if ('built' === c.result) {
+        return `built from its source (checked ${when})`;
+    }
+    if ('differs' === c.result) {
+        return `DOESN'T MATCH its source: building it gives ${c.built} (checked ${when})`;
+    }
+    return `its source couldn't be built (checked ${when})`;
 }
 
 export async function run(argv: string[]): Promise<void> {
@@ -620,6 +673,82 @@ export async function run(argv: string[]): Promise<void> {
                     return;
                 }
                 throw new HubError('usage', `Unknown asset command "${what}"\n\n${Usage}`);
+            }
+            case 'programs': {
+                const dir = artDirs(config).boardObjects;
+                const checks = new SourceChecks(dir);
+                const kept = keptPrograms(dir);
+                if (!kept.length) {
+                    console.log("No programs: no BBS's live object names one the hub has taken.");
+                }
+                for (const p of kept) {
+                    const vetted = config.compute.programs.includes(p.sha256);
+                    console.log(
+                        `${p.sha256}  ${plain(p.name)}
+  ${plain(p.did)}'s; ${vetted ? 'vetted' : 'not vetted'}; ${checkText(checks.get(p), p)}`
+                    );
+                }
+                return;
+            }
+            case 'program': {
+                const what = need(positional, 1, 'check');
+                if ('check' !== what) {
+                    throw new HubError('usage', `Unknown program command "${what}"
+
+${Usage}`);
+                }
+                const dir = artDirs(config).boardObjects;
+                const given = need(positional, 2, 'SHA256').toLowerCase();
+                if (!/^[0-9a-f]{12,64}$/.test(given)) {
+                    throw new HubError('usage', "Give the first 12 or more digits of the program's hash");
+                }
+                const matches = keptPrograms(dir).filter(p => p.sha256.startsWith(given));
+                if (matches.length > 1) {
+                    throw new HubError('usage', `${given} is the start of more than one program's hash: give more of it`);
+                }
+                let p: CheckedFiles & { name: string };
+                let files: { name: string; text: string }[] | undefined;
+                if (matches.length) {
+                    p = matches[0]!;
+                } else {
+                    const bbs = options.bbs ? registry.get(options.bbs) : null;
+                    if (!bbs?.bbsDid) {
+                        throw new HubError(
+                            'usage',
+                            `No program the hub has taken has a hash starting ${given}. If it isn't vetted yet, give --bbs NAME, the BBS whose object names it (the hub's log says)`
+                        );
+                    }
+                    const at = atClient(fetchPublicJson, config.directory.relay);
+                    const prefix = config.directory.nsidPrefix;
+                    try {
+                        const found = await findProgram(at, prefix, bbs.bbsDid, given);
+                        if (!found) {
+                            throw new Error(`none of ${bbs.name}'s objects names a program whose hash starts ${given}`);
+                        }
+                        const fetched = await fetchProgramSource(at, prefix, found.did, found.sha256);
+                        files = fetched.files;
+                        p = {
+                            sha256: found.sha256,
+                            name: fetched.record.name,
+                            sources: fetched.record.sources.map(s => ({ name: s.name, sha256: s.sha256 })),
+                            ...(fetched.record.build ? { build: fetched.record.build } : {}),
+                        };
+                    } catch (e) {
+                        throw new HubError('usage', `Can't fetch it: ${(e as Error).message}`);
+                    }
+                }
+                console.log(`Building ${plain(p.name)} (${p.sha256.slice(0, 12)}) from its ${p.sources.length} source file(s)...`);
+                let check: SourceCheck;
+                try {
+                    check = await new SourceChecks(dir).check(p, config.compute.compilers, undefined, undefined, files);
+                } catch (e) {
+                    throw new HubError('usage', `Can't check it: ${(e as Error).message}`);
+                }
+                console.log(checkText(check, p));
+                if ('failed' === check.result && check.reason) {
+                    console.log(plain(check.reason));
+                }
+                return;
             }
             case 'abuse': {
                 const reports = new AbuseReports(registry.db);

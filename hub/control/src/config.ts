@@ -204,6 +204,9 @@ export interface HubConfig {
         maxObjects: number; //   objects in all
         perOwner: { objects: number };
         perStep: { fuel: number; memoryPages: number; ms: number; fetchBytes: number; fetches: number };
+        //  the compilers the hub may build programs' sources with, when the
+        //  admin checks one (hubctl program check; source_check.ts)
+        compilers: string[];
     };
 }
 
@@ -294,6 +297,7 @@ export const Defaults: HubConfig = {
         maxObjects: 50,
         perOwner: { objects: 3 },
         perStep: { fuel: 50_000_000, memoryPages: 16, ms: 2000, fetchBytes: 16 * 1024, fetches: 2 },
+        compilers: ['assemblyscript@0.28.20'],
     },
 };
 
@@ -536,6 +540,9 @@ function checkCompute(c: HubConfig['compute']): void {
     if (!whole(s.ms, 50, 60_000)) bad('perStep.ms is a whole number of milliseconds, 50 to 60000');
     if (!whole(s.fetchBytes, 1024, 4 * 1024 * 1024)) bad('perStep.fetchBytes is a whole number of bytes, 1 KB to 4 MB');
     if (!whole(s.fetches, 0, 8)) bad('perStep.fetches is a whole number from 0 to 8');
+    if (!Array.isArray(c.compilers) || c.compilers.some(x => 'string' !== typeof x)) {
+        bad('compilers is a list of compilers by name and version: [ "assemblyscript@0.28.20" ]');
+    }
 }
 
 export function loadConfig(path: string | undefined): HubConfig {

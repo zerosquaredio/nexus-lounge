@@ -9,17 +9,35 @@ import type { KeptObject, KeptProgram } from './board_objects.ts';
 import { esc } from './html.ts';
 import type { ObjectEntity } from './live_objects.ts';
 import { ValueTypes } from './object_types.ts';
+import type { SourceCheck } from './source_check.ts';
 
 export interface ObjectPageData {
     object: KeptObject;
     entity: ObjectEntity;
     program: KeptProgram;
     sources: { name: string; text: string }[] | null;
+    //  whether the hub has built the source into the module it runs
+    check: SourceCheck | null;
     status: { lastError: string | null; log: string[]; fuel: number } | null;
     //  the BBS it belongs to, as the directory names it
     from: string;
     //  the sites the hub lets programs reach
     hubSites: string[];
+}
+
+//  What the page says of the source, from the hub's check of it
+function checkLine(c: SourceCheck | null): string {
+    if (!c) {
+        return "<p class=\"dim\">As its author published it. This hub hasn't built it, so the source is its author's word.</p>";
+    }
+    const day = new Date(c.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+    if ('built' === c.result) {
+        return `<p><strong>Built from its source:</strong> checked on ${esc(day)}, with ${esc(c.compiler)}. Building the source below gives exactly the module this hub runs.</p>`;
+    }
+    if ('differs' === c.result) {
+        return `<p class="error"><strong>This program doesn't match its source:</strong> building it gives a different module (checked on ${esc(day)}, with ${esc(c.compiler)}). The source shown may not be what runs.</p>`;
+    }
+    return `<p class="error">Its source couldn't be built here (on ${esc(day)}, with ${esc(c.compiler)}), so it may not be what runs.</p>`;
 }
 
 function valueText(name: string, value: number | boolean | string, type: string): string {
@@ -86,7 +104,7 @@ ${credit}
 <p class="dim">This hub runs only programs its admin has checked, by their hash, each step within limits on its computing, memory and time, and reaching only sites both the program and the hub allow.</p>
 ${log}
 <h2>Its source</h2>
-<p class="dim">As its author published it. The hub has not yet checked that this source builds into the module it runs, so the source is its author's word.</p>
+${checkLine(d.check)}
 ${
     d.sources && d.sources.length
         ? d.sources

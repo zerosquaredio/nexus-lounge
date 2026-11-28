@@ -20,6 +20,7 @@
         "typescript": "7.0.2"
     },
     "dependencies": {
-        "@atproto/oauth-client-node": "0.5.13"
+        "@atproto/oauth-client-node": "0.5.13",
+        "assemblyscript": "0.28.20"
     }
 }

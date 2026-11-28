@@ -25,6 +25,7 @@ import { join } from 'node:path';
 import type { AtClient } from './atproto.ts';
 import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
+import type { Build } from './source_check.ts';
 import { checkProgram, type CheckedProgram } from './wasm_meter.ts';
 
 export const MaxModuleBytes = 1024 * 1024;
@@ -156,6 +157,26 @@ export interface ProgramRecord {
     fetch: string[];
     values: string;
     dataCredit: { text: string; url: string }[];
+    //  how it's built from its source, if its manifest says (shape only:
+    //  source_check.ts decides whether the hub will build it)
+    build?: Build;
+}
+
+//  A manifest's "build", if it has the shape of one
+function buildOf(value: unknown, names: string[]): Build | undefined {
+    const b = obj(value);
+    const options = Array.isArray(b.options) ? b.options : [];
+    if (
+        'string' !== typeof b.compiler ||
+        b.compiler.length > 64 ||
+        'string' !== typeof b.entry ||
+        !names.includes(b.entry) ||
+        options.length > 32 ||
+        options.some(o => 'string' !== typeof o || o.length > 200)
+    ) {
+        return undefined;
+    }
+    return { compiler: b.compiler, entry: b.entry, options: options as string[] };
 }
 
 //  A record, if it is a program the hub can take: keyed by its module's
@@ -234,6 +255,10 @@ export function programRecordOf(rkey: string, value: unknown): ProgramRecord | n
         fetch: [...new Set((fetch as string[]).map(h => h.toLowerCase()))],
         values: manifest.values as string,
         dataCredit,
+        ...(() => {
+            const build = buildOf(manifest.build, sources.map(s => s.name));
+            return build ? { build } : {};
+        })(),
     };
 }
 
@@ -253,6 +278,7 @@ export interface KeptProgram {
     //  its source's files, by name and hash, in the order published
     sources: { name: string; sha256: string }[];
     bytes: number; //   of all its files
+    build?: Build;
 }
 
 //  A program as kept before sources had several files
@@ -584,6 +610,7 @@ export class BoardObjects {
             dataCredit: record.dataCredit,
             sources: record.sources.map(s => ({ name: s.name, sha256: s.sha256 })),
             bytes: module.length + sourceBytes,
+            ...(record.build ? { build: record.build } : {}),
         });
         this.save();
         this.log(
@@ -643,6 +670,57 @@ export class BoardObjects {
         write('programs.json', [...this.programs.values()]);
         write('objects.json', [...this.kept.values()]);
     }
+}
+
+//
+//  For checking a program's source before it is vetted (hubctl program
+//  check): the program a BBS's object names, by the start of its hash, and
+//  the account that publishes it; null when none of its objects names one
+//  like it
+//
+export async function findProgram(
+    at: AtClient,
+    prefix: string,
+    bbsDid: string,
+    start: string
+): Promise<{ did: string; sha256: string } | null> {
+    for (const entry of await at.listRecords(bbsDid, `${prefix}.object`, 50)) {
+        const o = objectRecordOf(entry.value, prefix, 600);
+        if (o && o.program.sha256.startsWith(start)) {
+            return { did: o.program.did, sha256: o.program.sha256 };
+        }
+    }
+    return null;
+}
+
+//  A program's record and its source's files, fetched and checked by hash,
+//  but not kept: for checking its source. The module isn't fetched: a
+//  build is compared with the hash the record is keyed by, which the hub
+//  checks the module against when it takes it.
+export async function fetchProgramSource(
+    at: AtClient,
+    prefix: string,
+    did: string,
+    sha256: string
+): Promise<{ record: ProgramRecord; files: { name: string; text: string }[] }> {
+    const entry = await at.getRecord(did, `${prefix}.asset.item`, sha256);
+    const record = entry ? programRecordOf(sha256, entry.value) : null;
+    if (!record) {
+        throw new Error('the program has no record the hub can read');
+    }
+    const files: { name: string; text: string }[] = [];
+    for (const s of record.sources) {
+        const body = await at.getBlob(did, s.cid, MaxSourceBytes);
+        if (body.length !== s.size || sha256Of(body) !== s.sha256) {
+            throw new Error(`its source file ${s.name} isn't the file its record names`);
+        }
+        try {
+            files.push({ name: s.name, text: new TextDecoder('utf-8', { fatal: true }).decode(body) });
+        } catch {
+            throw new Error(`its source file ${s.name} is not UTF-8 text`);
+        }
+    }
+    return { record, files };
 }
 
 const keyOf = (bbs: string, rkey: string) => `${bbs}:${rkey}`;
