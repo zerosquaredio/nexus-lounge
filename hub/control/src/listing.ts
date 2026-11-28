@@ -215,7 +215,7 @@ function fileRef(value: unknown): { sha256: string; size: number } | null {
 export function sanitizeStatus(value: unknown): Status | null {
     const v = obj(value);
     const state = text(v.state, 24).toLowerCase();
-    if (!/^[a-z][a-z-]*$/.test(state)) {
+    if (!/^[a-z][a-z0-9-]*$/.test(state)) {
         return null;
     }
     return {

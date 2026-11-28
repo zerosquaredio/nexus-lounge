@@ -82,11 +82,12 @@ that release and this moves to **Fixed**. The issue text as first drafted:
 > Fix that works for us: call `resetCaret()` in the input's `focus()`, after
 > `textarea.focus()`.
 
-### The fork's pause prompt tests fail at random
+### Some of the fork's prompt tests fail at random
 
 Found 2026-11-28, in the fork's suite on the VM.
 `test/pause_prompt_input_focus.test.js` passes on some runs and fails one to
-three of its 13 tests on others, with or without the change being tested
+three of its 13 tests on others (and `test/prompt_placement.test.js` one of
+its 2, now and then), with or without the change being tested
 (four runs at `a73acd0c`: 13, 10, 12 and 13 passing). It looks like a timing
 dependence in the tests, not the prompts. Until it's fixed, a failure there
 isn't a sign a change broke something; run it again on its own.

@@ -98,7 +98,13 @@ export function pieceOf(rkey: string, value: unknown): Piece | null {
         size: size as number,
         cid: ref.$link,
         name: str(v.name, 80) ?? '',
-        rating: Ratings.includes(v.rating as string) ? (v.rating as string) : 'general',
+        //  none given: general; one it doesn't know: the strictest it knows
+        rating:
+            undefined === v.rating
+                ? 'general'
+                : Ratings.includes(v.rating as string)
+                  ? (v.rating as string)
+                  : 'adult',
         licence: {
             id: str(licence.id, 64) ?? 'custom',
             ...(url && /^https:\/\//.test(url) ? { url } : {}),

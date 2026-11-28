@@ -125,7 +125,13 @@ export function modelRecordOf(rkey: string, value: unknown, maxBytes: number): M
         model,
         image,
         name,
-        rating: Ratings.includes(v.rating as string) ? (v.rating as string) : 'general',
+        //  none given: general; one it doesn't know: the strictest it knows
+        rating:
+            undefined === v.rating
+                ? 'general'
+                : Ratings.includes(v.rating as string)
+                  ? (v.rating as string)
+                  : 'adult',
         licence: {
             id: str(licence.id, 64) ?? 'custom',
             ...(url && /^https:\/\/[^\s"'<>]+$/.test(url) ? { url } : {}),

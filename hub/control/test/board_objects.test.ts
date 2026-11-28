@@ -83,6 +83,21 @@ describe('object and program records, as the hub reads them', () => {
         assert.equal(o.title, 'Weather in Berlin');
     });
 
+    it('reads the look as the Lexicon has it, an object, or as boards wrote it before, and a program with its cid', () => {
+        const cid = 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm';
+        const o = objectRecordOf(
+            objectRecord({
+                look: { kind: 'badge' },
+                program: { sha256: Program, uri: `at://${Author}/${Prefix}.asset.item/${Program}`, cid },
+            }),
+            Prefix,
+            600
+        )!;
+        assert.equal(o.look, 'badge');
+        assert.deepEqual(o.program, { sha256: Program, did: Author, rkey: Program });
+        assert.equal(objectRecordOf(objectRecord(), Prefix, 600)!.look, 'badge');
+    });
+
     it("keeps intervals within the hub's limits, and text plain and short", () => {
         assert.equal(objectRecordOf(objectRecord({ interval: 5 }), Prefix, 600)!.interval, 600);
         assert.equal(objectRecordOf(objectRecord({ interval: 999999 }), Prefix, 600)!.interval, 86400);

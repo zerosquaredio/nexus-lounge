@@ -278,7 +278,8 @@ added when it is built. So:
 - **Record keys:** `self` for the listing, status and catalogue; any key
   for the rest (a hash, a DID, an object's name).
 
-**Code changes for stage 2,** beyond the names and the permission set:
+**Code changes for stage 2,** beyond the names and the permission set.
+All done 2026-11-28 (fork `794cb207`, and the hub), not yet deployed:
 
 | Where | Change |
 |---|---|

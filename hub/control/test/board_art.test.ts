@@ -532,8 +532,10 @@ describe('the art BBSes publish from their accounts', () => {
         const big = { ...versions[0], file: { ...(versions[0]!.file as object), size: 100 * 1024 } };
         assert.equal(pieceOf(ok.rkey, { ...v, versions: [big] }), null);
         const odd = pieceOf(ok.rkey, { ...v, rating: 'spicy', licence: { url: 'javascript:alert(1)' } })!;
-        assert.equal(odd.rating, 'general');
+        assert.equal(odd.rating, 'adult', 'a rating it does not know: the strictest');
         assert.deepEqual(odd.licence, { id: 'custom' });
+        const { rating: _r, ...unrated } = v as Record<string, unknown>;
+        assert.equal(pieceOf(ok.rkey, unrated)!.rating, 'general', 'none given: general');
     });
 });
 

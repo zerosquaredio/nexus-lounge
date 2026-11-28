@@ -101,7 +101,7 @@ describe('model records, as the hub reads them', () => {
         assert.ok(!/[‮\u0000]/.test(m.name));
         assert.equal(m.name.length, 80);
         assert.equal(m.licence.url, undefined);
-        assert.equal(m.rating, 'general');
+        assert.equal(m.rating, 'adult', 'a rating it does not know: the strictest');
     });
 });
 

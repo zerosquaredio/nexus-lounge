@@ -142,6 +142,7 @@ describe('listings from the network', () => {
             }
         );
         assert.equal(sanitizeStatus({ state: 'Up Now!' }), null);
+        assert.equal(sanitizeStatus({ state: 'v2-migration' })!.state, 'v2-migration', 'digits, as the board allows');
     });
 
     it("knows whether a listing names a BBS's address on this hub", () => {
