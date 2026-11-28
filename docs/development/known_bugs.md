@@ -82,6 +82,15 @@ that release and this moves to **Fixed**. The issue text as first drafted:
 > Fix that works for us: call `resetCaret()` in the input's `focus()`, after
 > `textarea.focus()`.
 
+### A program's source is published incomplete when it is more than one file
+
+Found 2026-11-28. A program's asset record carries one source file, but the
+weather program is two (`weather.ts` and `json.ts`). test2 publishes
+`weather.ts` alone, so its object's page shows only part of the source, and
+nobody could rebuild the module from it. The program itself runs as it
+should: the module is complete. Fixed by stage 1 of
+[build_source_check.md](build_source_check.md) (several source files).
+
 ### Some of the fork's prompt tests fail at random
 
 Found 2026-11-28, in the fork's suite on the VM.
