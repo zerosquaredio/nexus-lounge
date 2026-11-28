@@ -153,7 +153,7 @@ together.
 
 Making it is yours: an account on Bluesky's host (or any), with a handle
 such as `lexicons.cyberspace.nexus`, and a recovery key added to its DID
-(the hub's own account was made the same way). Five DNS TXT records then
+(with Bluesky's `goat` tool, as the first of its rotation keys). Five DNS TXT records then
 name its DID, one for each group: `_lexicon.cyberspace.nexus` (the
 permission sets), `_lexicon.leaf.cyberspace.nexus`,
 `_lexicon.hub.cyberspace.nexus`, `_lexicon.asset.cyberspace.nexus`,
