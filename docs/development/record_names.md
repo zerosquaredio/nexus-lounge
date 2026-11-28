@@ -2,7 +2,7 @@
 
 Status: Decided (2026-11-28): all five recommendations; stage 0 waits on
 the project account
-Last updated: 2026-11-28
+Last updated: 2026-11-28 (stage 1 done)
 
 Everything the framework publishes today is named `nexus.cyberspace.dev.*`,
 from one setting on each side (`atProto.publishing.nsidPrefix` in the fork,
@@ -114,7 +114,8 @@ atproto include:nexus.cyberspace.authBoard repo:app.bsky.feed.post blob:*/*
 ```
 
 with `authBoard` naming `leaf.listing`, `leaf.status`, `asset.item`,
-`asset.catalogue`, `asset.view` and `world.object`. `blob:*/*` is what the
+`asset.catalogue` and `world.object`. (`asset.view` stays a draft until a
+view is built, and joins the set then: §5.) `blob:*/*` is what the
 board asks for today; a set can't carry it, and listing each kind of file
 would mean a reconnect for every new one. The hub's account asks for
 `include:nexus.cyberspace.authHub`, naming `hub.observedStatus`.
@@ -215,6 +216,7 @@ development step only (no new dependency in the fork or the hub).
    cache's day. Record the result in [trials.md](trials.md).
 1. **The Lexicons:** every record's schema and the two permission sets,
    written and checked, with the review points of decision 5 settled.
+   *Done 2026-11-28 (§5).*
 2. **The code:** the table of names in the fork and the hub; boards ask
    for the set (or the names one by one, if stage 0 failed); the hub reads
    and writes the final names. Tests on both sides.
@@ -226,7 +228,59 @@ development step only (no new dependency in the fork or the hub).
    name the final names; the joining guide shows the sysop's approval
    screen.
 
-## 5. Open questions
+## 5. The shapes, settled (stage 1)
+
+Done 2026-11-28. The schemas are in the vision repo's
+[`lexicons/`](https://github.com/zerosquaredio/cyberspace-framework/tree/main/lexicons),
+checked with AT's own library against sample records, as drafts until
+stage 3. They were written from an inventory of what the fork writes and
+the hub reads, field by field.
+
+**The rule:** a schema holds only what is built. Limits and required
+fields can never change once published, and new fields can only be
+optional, so what the specs plan but nothing writes yet is left out, to be
+added when it is built. So:
+
+- **Left out for now:** the listing's `banner`; the asset view
+  (`asset.view` stays a draft, out of the final set, until a view is
+  built); the catalogue's description and sections; most of the program
+  manifest (only `fetch`, `values` and `credit` are built); asset `role`,
+  `source` and `change`; version `data`, `budget` and `url`; the
+  permissions `share` and `commercial` and the words `members` and `named`.
+- **Shared definitions** go in `nexus.cyberspace.defs`: a file named by its
+  hash (`fileRef`: `sha256`, `size`, `mediaType`), a licence, a credit.
+  The listing's `splash` and `emblem` are `fileRef`s, as written today
+  (publishing.md's strong reference for the emblem was never built).
+- **Limits** are the hub's, counted in graphemes, with bytes at ten times
+  that, as Bluesky's schemas do: names 80, descriptions 300 or 500, rules
+  2000, tags 10 of 32, endpoints 16, an object's title 60, its interval 60
+  to 86400 seconds, a version list 1 to 8, a manifest's hosts 8 and credits 3.
+- **Words** are open lists (`knownValues`): ratings, states, policies,
+  protocols, kinds, forms, model classes, permissions, value types, looks.
+  Only the listing's days of the week are a closed list.
+- **An asset's `kind`** is `object` for a 3D model (the assets spec's word;
+  the fork writes `art` today), `program` for a program.
+- **A live object's `look`** is `{ kind: "badge" }`; `program` gains an
+  optional `cid`.
+- **Record keys:** `self` for the listing, status and catalogue; any key
+  for the rest (a hash, a DID, an object's name).
+
+**Code changes for stage 2,** beyond the names and the permission set:
+
+| Where | Change |
+|---|---|
+| Fork | Cut what it writes to the schemas' limits: the listing's name, description, tags, rules, how to join, hours and endpoints; the status message; an asset's generated name and description; the catalogue's name |
+| Fork | Check the listing's hours (days, `HH:MM`) and leave out an empty `weekly` |
+| Fork | Write `kind: "object"` for models and `look: { kind: "badge" }` for objects |
+| Fork | Keep an object's interval within 60 to 86400 (today under 60 becomes 600 and there's no top) |
+| Fork | Refuse an asset with a misspelt rating, as the listing does, rather than publish it as `general` |
+| Fork | Cap a model's preview picture at 2 MB, as the hub does; a licence's link must be https; publish no `http:` web address |
+| Fork | Stop asking for `asset.view` |
+| Hub | Read an unknown rating as `adult` for assets too (today `general`), as it does for listings |
+| Hub | Allow digits in a status's state, as the fork does |
+| Hub | Accept `look` as an object and an optional `program.cid` |
+
+## 6. Open questions
 
 - Whether hosts other than Bluesky's honour permission sets. A board on
   another host that doesn't may need the names one by one.
