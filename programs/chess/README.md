@@ -31,12 +31,16 @@ A manifest for it:
   "moreValues": ["status"],
   "actions": [
     { "name": "sit", "label": "Sit down", "who": "near",
-      "args": { "side": { "kind": "choice", "of": ["white", "black"] } } },
+      "args": { "side": { "kind": "choice", "of": ["white", "black"] } },
+      "say": "{by} sits down at {object}" },
     { "name": "move", "label": "Move", "who": "anyone",
-      "args": { "move": { "kind": "text", "maxLength": 10 } } },
-    { "name": "stand", "label": "Stand up", "who": "anyone" },
+      "args": { "move": { "kind": "text", "maxLength": 10 } },
+      "say": "{by} plays {move}" },
+    { "name": "stand", "label": "Stand up", "who": "anyone",
+      "say": "{by} gets up from {object}" },
     { "name": "reset", "label": "Reset the board", "who": "near",
-      "confirm": "Set the pieces up for a new game?" }
+      "confirm": "Set the pieces up for a new game?",
+      "say": "{by} sets up {object} for a new game" }
   ]
 }
 ```

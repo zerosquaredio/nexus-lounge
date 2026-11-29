@@ -6,7 +6,9 @@ deployed (2026-11-29), the door waits for the next board image. Stage 2
 built and deployed (2026-11-29): the `chess` type and `programs/chess`
 (§6.2), the program vetted on the public hub. Stage 3 built (2026-11-29):
 the grid look, the map's object panel, and the board as text in the door
-(fork `301330df`; §6.3); not yet deployed
+(fork `301330df`; §6.3); deployed, and test2 publishes a chessboard and a
+counter (2026-11-29). Actions' lines and limits built (2026-11-29, fork
+`c699098c`; §6.4); not yet deployed
 Last updated: 2026-11-29
 
 Today a live object only changes on a timer: the hub runs its program
@@ -215,7 +217,8 @@ quota, as a timer's run does.
   the start of its title, and may be several words. An action with
   `confirm` is done by saying it again within 30 seconds.
 - **Not in stage 1:** the `say` lines of §4, the map's actions (§4), and
-  the per-person and per-owner limits of §5 (the live stream's 20
+  the per-person and per-owner limits of §5 (all three built since:
+  §6.3, §6.4) (the live stream's 20
   messages a minute, and 30 uses a minute from an object's page, hold).
 - **The test program** is [programs/counter](../../programs/counter/README.md):
   `add` (an amount) and `reset`, refusing past a billion and resetting 0.
@@ -292,6 +295,35 @@ quota, as a timer's run does.
   `"interval": "none"` in its entry, and asks for the grid look with
   `"look": "grid"` (fork `301330df`): before, the fork always gave an
   interval, so a chessboard would also have run every ten minutes.
+
+### 6.4 What actions' lines and limits settled
+
+- **An action's line** is its declaration's `say`, at most 120
+  characters, naming `{by}` (who did it, as the program is told), `{object}`
+  (its title) and the action's own arguments: `"{by} plays {move}"`. A
+  manifest with any other placeholder is refused whole, by the hub and by
+  the board before it publishes (fork `c699098c`; the schema's `say`). An
+  argument not given is left out; a yes or no says `yes` or `no`; the line
+  is cleaned as chat is, and cut to 200 characters.
+- **Said only when done:** a refusal, the hub's or the program's, says
+  nothing to anyone else. The line goes to each viewer standing in the
+  object's place (in the world, not someone only watching), as an `acted`
+  message on the live stream, but not to those who muted whoever did it
+  ([live model](live_model.md)). The chat page shows it as a line of the
+  place's talk, the door in cyan, and the map's panel when that object is
+  open. It isn't sent to the place's IRC channel, so an IRC client
+  doesn't see it.
+- **Limits** (§5), settings beside `compute`: `perPerson.actions`, 20 a
+  minute for one person on any objects, and `perOwner.actions`, 120 a
+  minute on one board's objects in all, counted when the hub's checks pass
+  (a refused program still counts), on top of the one action a second and
+  four waiting for each object. Beyond them the person is told to try
+  again in a minute.
+- **The chessboard and the counter** declare lines: "{by} sits down at
+  {object}", "{by} plays {move}", "{by} gets up from {object}", "{by} sets
+  up {object} for a new game"; "{by} adds {amount} to {object}", "{by}
+  resets {object}". A side not said can't be named (the program picks
+  it), so the line for sitting doesn't say which.
 
 ## 7. The chessboard
 

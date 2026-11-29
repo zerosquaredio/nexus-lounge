@@ -323,6 +323,10 @@ export const MapScript = String.raw`(function () {
             setStatus(clip(message.text, 200));
             if (shown) { shown.said.textContent = clip(message.text, 200); }
             return;
+        } else if (/\.acted$/.test(message.$type) && 'string' === typeof message.text) {
+            //  something done to an object here: said in its panel, if open
+            if (shown && shown.id === message.object) { shown.said.textContent = clip(message.text, 200); }
+            return;
         } else {
             return;
         }

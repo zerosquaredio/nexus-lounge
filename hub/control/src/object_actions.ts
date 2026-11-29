@@ -23,6 +23,9 @@ export interface ActionSpec {
     who: Who;
     //  a question a view asks first
     confirm?: string;
+    //  a line said in the object's place when it's done, filled from {by}
+    //  (who did it), {object} (its title) and its arguments: "{by} moves {move}"
+    say?: string;
 }
 
 export type ActionArgs = Record<string, number | string | boolean>;
@@ -34,6 +37,11 @@ export const MaxArgChars = 200;
 export const MaxArgsBytes = 1024;
 //  what a program may say when it refuses
 export const MaxRefusal = 120;
+//  an action's line, as declared and as said
+export const MaxSay = 120;
+export const MaxSaid = 200;
+//  a placeholder in an action's line
+const PlaceholderRe = /\{([^{}]*)\}/g;
 //  numbers an argument's limits may reach
 const Big = 1e15;
 const NameRe = /^[a-z][a-z0-9-]{0,23}$/;
@@ -118,6 +126,7 @@ export function actionsOf(value: unknown): ActionSpec[] | null {
         }
         const label = 'string' === typeof a.label ? plainText(a.label, 40) : '';
         const confirm = 'string' === typeof a.confirm ? plainText(a.confirm, 80) : '';
+        const say = 'string' === typeof a.say ? plainText(a.say, MaxSay) : '';
         const given = undefined === a.args ? {} : a.args;
         if (!given || 'object' !== typeof given || Array.isArray(given)) {
             return null;
@@ -134,7 +143,20 @@ export function actionsOf(value: unknown): ActionSpec[] | null {
             }
             args[argName] = checked;
         }
-        out.push({ name, label: label || name, args, who: a.who as Who, ...(confirm ? { confirm } : {}) });
+        //  a line names only who, the object, and its own arguments
+        for (const [, word] of say.matchAll(PlaceholderRe)) {
+            if ('by' !== word && 'object' !== word && !Object.hasOwn(args, word!)) {
+                return null;
+            }
+        }
+        out.push({
+            name,
+            label: label || name,
+            args,
+            who: a.who as Who,
+            ...(confirm ? { confirm } : {}),
+            ...(say ? { say } : {}),
+        });
     }
     return out;
 }
@@ -211,4 +233,23 @@ export function whoWords(who: Who, title: string): string {
         case 'owner':
             return `${title}'s owner`;
     }
+}
+
+//  An action's line, when it declares one, as said once it's done: its
+//  placeholders filled, an argument not given left out, cleaned as chat is
+export function sayLine(action: ActionSpec, by: string, object: string, args: ActionArgs): string | null {
+    if (!action.say) {
+        return null;
+    }
+    const filled = action.say.replace(PlaceholderRe, (_, word: string) => {
+        if ('by' === word) {
+            return by;
+        }
+        if ('object' === word) {
+            return object;
+        }
+        const v = args[word];
+        return undefined === v ? '' : 'boolean' === typeof v ? (v ? 'yes' : 'no') : String(v);
+    });
+    return plainText(filled, MaxSaid) || null;
 }

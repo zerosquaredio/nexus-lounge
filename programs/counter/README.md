@@ -25,8 +25,10 @@ A manifest for it:
   "values": "counter",
   "actions": [
     { "name": "add", "label": "Add one", "who": "near",
-      "args": { "amount": { "kind": "number", "min": -100, "max": 100 } } },
-    { "name": "reset", "label": "Reset", "who": "near", "confirm": "Back to 0?" }
+      "args": { "amount": { "kind": "number", "min": -100, "max": 100 } },
+      "say": "{by} adds {amount} to {object}" },
+    { "name": "reset", "label": "Reset", "who": "near", "confirm": "Back to 0?",
+      "say": "{by} resets {object}" }
   ]
 }
 ```

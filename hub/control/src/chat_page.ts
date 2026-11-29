@@ -601,6 +601,9 @@ export const ChatScript = String.raw`(function () {
                 showPlace();
             } else if (/\.notice$/.test(m.$type) && 'string' === typeof m.text) {
                 system(clean(m.text));
+            } else if (/\.acted$/.test(m.$type) && 'string' === typeof m.text) {
+                //  something done to an object here, as it says it (build_object_actions.md §4)
+                if (!muted[String(m.by || '').replace(/^person:/, '')]) { system(clean(m.text)); }
             } else if (live && /\.moved$/.test(m.$type)) {
                 moved(m);
             }

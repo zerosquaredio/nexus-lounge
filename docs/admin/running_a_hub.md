@@ -477,6 +477,8 @@ above:
 | `minInterval` | 600 | The fewest seconds between an object's updates (60 to 86400). |
 | `maxObjects` | 50 | Objects in all (0 to 10000). |
 | `perOwner.objects` | 3 | Objects from one BBS (0 to 1000). |
+| `perOwner.actions` | 120 | Actions people may use a minute on one BBS's objects, in all (0 to 100000). |
+| `perPerson.actions` | 20 | Actions one person may use a minute, on any objects (0 to 10000). |
 | `perStep.fuel` | 50000000 | Instructions in one step of a program, counted as it runs. |
 | `perStep.memoryPages` | 16 | A program's memory, in 64 KB pages (1 MB). |
 | `perStep.ms` | 2000 | The time one step may take, as a backstop to fuel. |

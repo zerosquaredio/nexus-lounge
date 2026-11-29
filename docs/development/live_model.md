@@ -171,7 +171,19 @@ The hub checks the object, its action, who may use it (`who`: anyone,
 anyone in its place, anyone near it, or its owner, who always may), and
 the arguments, then runs its program. What follows reaches everyone as
 a change to the object's values; a refusal, the hub's or the program's,
-is a `notice` to that viewer alone.
+is a `notice` to that viewer alone. An action whose declaration has a
+line (`say`) is also said to each viewer standing in the object's place,
+but those who muted whoever did it (added 2026-11-29, §6.4 there):
+
+```json
+{ "$type": "nexus.cyberspace.dev.space.acted", "version": 1, "seq": 15,
+  "object": "object:did:plc:…/chessboard", "by": "person:did:plc:…",
+  "text": "@ana.example plays e2e4" }
+```
+
+The hub also holds each person, and the objects of each board, to so
+many actions a minute (`compute.perPerson.actions`, 20, and
+`compute.perOwner.actions`, 120); beyond that the answer is a `notice`.
 
 ## Who appears
 

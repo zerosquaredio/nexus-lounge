@@ -208,7 +208,10 @@ export interface HubConfig {
         fetch: string[];
         minInterval: number; //  seconds between an object's updates, at least
         maxObjects: number; //   objects in all
-        perOwner: { objects: number };
+        //  objects one BBS may have, and actions on its objects a minute, in
+        //  all; actions one person may use a minute (build_object_actions.md §5)
+        perOwner: { objects: number; actions: number };
+        perPerson: { actions: number };
         perStep: { fuel: number; memoryPages: number; ms: number; fetchBytes: number; fetches: number };
         //  the compilers the hub may build programs' sources with, when the
         //  admin checks one (hubctl program check; source_check.ts)
@@ -301,7 +304,8 @@ export const Defaults: HubConfig = {
         fetch: [],
         minInterval: 600,
         maxObjects: 50,
-        perOwner: { objects: 3 },
+        perOwner: { objects: 3, actions: 120 },
+        perPerson: { actions: 20 },
         perStep: { fuel: 50_000_000, memoryPages: 16, ms: 2000, fetchBytes: 16 * 1024, fetches: 2 },
         compilers: ['assemblyscript@0.28.20'],
     },
@@ -350,6 +354,10 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
             perOwner: {
                 ...Defaults.compute.perOwner,
                 ...((overrides.compute as { perOwner?: object } | undefined)?.perOwner ?? {}),
+            },
+            perPerson: {
+                ...Defaults.compute.perPerson,
+                ...((overrides.compute as { perPerson?: object } | undefined)?.perPerson ?? {}),
             },
             perStep: {
                 ...Defaults.compute.perStep,
@@ -548,6 +556,8 @@ function checkCompute(c: HubConfig['compute']): void {
     if (!whole(c.minInterval, 60, 86400)) bad('minInterval is a whole number of seconds, 60 to 86400');
     if (!whole(c.maxObjects, 0, 10000)) bad('maxObjects is a whole number from 0 to 10000');
     if (!whole(c.perOwner.objects, 0, 1000)) bad('perOwner.objects is a whole number from 0 to 1000');
+    if (!whole(c.perOwner.actions, 0, 100_000)) bad('perOwner.actions is a whole number a minute, 0 to 100000');
+    if (!whole(c.perPerson.actions, 0, 10_000)) bad('perPerson.actions is a whole number a minute, 0 to 10000');
     const s = c.perStep;
     if (!whole(s.fuel, 1000, 10_000_000_000)) bad('perStep.fuel is a whole number from 1000 to 10 billion');
     if (!whole(s.memoryPages, 1, 1024)) bad('perStep.memoryPages is a whole number of 64 KB pages, 1 to 1024');

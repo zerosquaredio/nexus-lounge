@@ -16,7 +16,7 @@ import type { Chat } from '../src/chat.ts';
 import { makeConfig } from '../src/config.ts';
 import { Live } from '../src/live.ts';
 import { LiveObjects, type ObjectEntity } from '../src/live_objects.ts';
-import { actionsOf, checkArgs, type ActionSpec } from '../src/object_actions.ts';
+import { actionsOf, checkArgs, sayLine, type ActionSpec } from '../src/object_actions.ts';
 import { checkValues } from '../src/object_types.ts';
 import { Presence } from '../src/presence.ts';
 import { Profiles } from '../src/profiles.ts';
@@ -444,8 +444,9 @@ describe('running an object on actions', () => {
 });
 
 describe('who may act on an object', () => {
-    function setup() {
+    function setup(compute: Record<string, unknown> = {}) {
         const config = makeConfig({
+            compute,
             domain: 'hub.test',
             database: ':memory:',
             site: { publicUrl: 'https://hub.test' },
@@ -475,7 +476,7 @@ describe('who may act on an object', () => {
         const actions: ActionSpec[] = actionsOf([
             ...Actions,
             { name: 'look', who: 'anyone' },
-            { name: 'wave', who: 'here' },
+            { name: 'wave', who: 'here', say: '{by} waves at {object}' },
             { name: 'wind', who: 'owner' },
         ])!;
         const entity = {
@@ -502,8 +503,84 @@ describe('who may act on an object', () => {
             },
             { sessionValid: () => true }
         );
-        return { live, world, acted, entity };
+        return { live, world, acted, entity, presence };
     }
+
+    //  a viewer of the live stream, by their DID, and what it was sent
+    function viewerOf(did: string) {
+        const sent: Record<string, unknown>[] = [];
+        const viewer = {
+            you: `person:${did}`,
+            did,
+            bbs: null,
+            actor: did,
+            allowed: () => true,
+            why: () => '',
+            muter: did,
+            view: { entities: [], presence: [], groups: [], links: [] },
+            peer: {
+                send: (t: string) => sent.push(JSON.parse(t) as Record<string, unknown>),
+                backlog: () => 0,
+            },
+            at: null,
+            atSince: '',
+            acted: 0,
+            said: [],
+        };
+        return { viewer, sent };
+    }
+
+    it("says what was done in the object's place, to those there who didn't mute who did it", async () => {
+        const { live, world, entity, presence } = setup();
+        const ben = OtherSysopDid;
+        const watcher = 'did:plc:watcher';
+        const elsewhere = 'did:plc:elsewhere';
+        const muting = 'did:plc:muting';
+        const views = [ben, watcher, elsewhere, muting].map(viewerOf);
+        views.forEach(v => live.viewers.add(v.viewer as never));
+        world.enter(ben);
+        world.enter(watcher);
+        world.enter(muting);
+        world.enter(elsewhere);
+        world.go(elsewhere, 'north');
+        presence.moderation.mute(muting, `person:${ben}`, '@ben.example');
+        assert.equal(await live.use(ben, live.actorOf(ben), entity.id, 'wave', {}), null);
+        const lines = views.map(v => v.sent.filter(m => /\.acted$/.test(String(m.$type))));
+        assert.deepEqual(lines[0], [
+            {
+                $type: 'nexus.cyberspace.dev.space.acted',
+                version: 1,
+                seq: live.seq,
+                object: entity.id,
+                by: `person:${ben}`,
+                text: '@ben.example waves at Visitors',
+            },
+        ]);
+        assert.equal(lines[1]!.length, 1, 'someone else in the place');
+        assert.equal(lines[2]!.length, 0, 'someone elsewhere');
+        assert.equal(lines[3]!.length, 0, 'someone who muted them');
+        //  an action without a line says nothing
+        assert.equal(await live.use(ben, live.actorOf(ben), entity.id, 'look', {}), null);
+        assert.equal(views[1]!.sent.filter(m => /\.acted$/.test(String(m.$type))).length, 1);
+    });
+
+    it('holds each person, and the objects of each board, to so many actions a minute', async () => {
+        let clock = Date.parse('2026-11-29T12:00:00Z');
+        const { live, entity } = setup({ perPerson: { actions: 3 }, perOwner: { actions: 5 } });
+        live.now = () => clock;
+        const use = (did: string) => live.use(did, live.actorOf(did), entity.id, 'look', {});
+        for (let i = 0; i < 3; i++) {
+            assert.equal(await use(OtherSysopDid), null);
+        }
+        assert.equal(await use(OtherSysopDid), "You're doing that too often: try again in a minute.");
+        assert.equal(await use(SysopDid), null);
+        assert.equal(await use(SysopDid), null);
+        assert.equal(await use(SysopDid), 'Visitors and the objects beside it are busy: try again in a minute.');
+        //  a minute on, both may again
+        clock += 61_000;
+        assert.equal(await use(OtherSysopDid), null);
+        assert.equal(await use(SysopDid), null);
+    });
 
     it('checks the object, its action, who may, and its arguments, before its program runs', async () => {
         const { live, world, acted, entity } = setup();
@@ -587,5 +664,32 @@ describe('who may act on an object', () => {
         assert.equal(await live.use(SysopDid, live.actorOf(SysopDid), entity.id, 'wind', {}), null);
         assert.equal(await live.use(SysopDid, live.actorOf(SysopDid), entity.id, 'reset', {}), null);
         assert.equal(acted.length, 2);
+    });
+});
+
+describe("an action's line", () => {
+    it('is plain text naming who, the object, and its own arguments, or the manifest is refused', () => {
+        const [move] = actionsOf([
+            {
+                name: 'move',
+                who: 'anyone',
+                args: { move: { kind: 'text', maxLength: 10 }, fast: { kind: 'boolean' } },
+                say: '{by} moves\n {move} on {object}',
+            },
+        ])!;
+        assert.equal(move!.say, '{by} moves {move} on {object}');
+        assert.equal(sayLine(move!, '@ana.example', 'Chessboard', { move: 'e2e4' }), '@ana.example moves e2e4 on Chessboard');
+        assert.equal(sayLine(move!, '@ana', 'Board', {}), '@ana moves on Board', 'an argument not given left out');
+        assert.equal(
+            actionsOf([{ name: 'move', who: 'anyone', say: '{by} moves {to}' }]),
+            null,
+            'a placeholder it has no argument for'
+        );
+        assert.equal(sayLine({ name: 'x', label: 'x', args: {}, who: 'anyone' }, '@a', 'B', {}), null);
+        const [cheer] = actionsOf([
+            { name: 'cheer', who: 'anyone', args: { loud: { kind: 'boolean' } }, say: 'Loud: {loud}. {by}' },
+        ])!;
+        assert.equal(sayLine(cheer!, '@a‮b', 'B', { loud: true }), 'Loud: yes. @a b');
+        assert.equal(actionsOf([{ name: 'x', who: 'anyone', say: 'y'.repeat(300) }])![0]!.say!.length, 120);
     });
 });

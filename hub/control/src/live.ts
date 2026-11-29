@@ -35,7 +35,7 @@ import type { Chat } from './chat.ts';
 import type { HubConfig } from './config.ts';
 import type { Directory } from './directory.ts';
 import type { Actor, ObjectEntity } from './live_objects.ts';
-import { checkArgs, type ActionArgs, type ActionSpec } from './object_actions.ts';
+import { checkArgs, sayLine, type ActionArgs, type ActionSpec } from './object_actions.ts';
 import type { DoorAccess, Presence } from './presence.ts';
 import type { Profiles } from './profiles.ts';
 import type { Bbs, Registry } from './registry.ts';
@@ -427,6 +427,11 @@ export class Live {
     timer: NodeJS.Timeout | null = null;
     pokeTimer: NodeJS.Timeout | null = null;
     now: () => number;
+    //  when actions were used in the last minute, by whom (their DID) and
+    //  on whose objects (the owner's id), for the limits of
+    //  build_object_actions.md §5
+    private usedBy = new Map<string, number[]>();
+    private usedOn = new Map<string, number[]>();
 
     constructor(
         sources: LiveSources,
@@ -743,7 +748,62 @@ export class Live {
         if ('refused' in checked) {
             return checked.refused;
         }
-        return this.sources.act(object.id, action.name, checked.args, by);
+        const limits = this.sources.config.compute;
+        const mine = this.lastMinute(this.usedBy, actor);
+        const theirs = this.lastMinute(this.usedOn, object.owner);
+        if (mine.length >= limits.perPerson.actions) {
+            return "You're doing that too often: try again in a minute.";
+        }
+        if (theirs.length >= limits.perOwner.actions) {
+            return `${object.title} and the objects beside it are busy: try again in a minute.`;
+        }
+        mine.push(this.now());
+        theirs.push(this.now());
+        const refused = await this.sources.act(object.id, action.name, checked.args, by);
+        if (!refused) {
+            this.sayDone(object, action, by, checked.args);
+        }
+        return refused;
+    }
+
+    //  The times in |m| under |key| within the last minute, kept
+    private lastMinute(m: Map<string, number[]>, key: string): number[] {
+        const since = this.now() - 60_000;
+        for (const [k, times] of m) {
+            if (!times.length || times[times.length - 1]! <= since) {
+                m.delete(k);
+            }
+        }
+        const recent = (m.get(key) ?? []).filter(t => t > since);
+        m.set(key, recent);
+        return recent;
+    }
+
+    //  An action done, said in its object's place when it declares a line
+    //  (build_object_actions.md §4): to each viewer standing there, but
+    //  those who muted whoever did it
+    private sayDone(object: ObjectEntity, action: ActionSpec, by: Actor, args: ActionArgs): void {
+        const text = sayLine(action, by.label, object.title, args);
+        const world = this.sources.world;
+        if (!text || !object.zone || !world) {
+            return;
+        }
+        for (const v of this.viewers) {
+            const at = v.actor ? world.where.get(v.actor) : undefined;
+            if (!at || zoneId(at.place) !== object.zone || this.muted(v.muter).has(by.id)) {
+                continue;
+            }
+            v.peer.send(
+                JSON.stringify({
+                    $type: `${this.nsid}.acted`,
+                    version: LiveVersion,
+                    seq: this.seq,
+                    object: object.id,
+                    by: by.id,
+                    text,
+                })
+            );
+        }
     }
 
     //  Whether |actor| may use an action of |object| that |who| may: its
