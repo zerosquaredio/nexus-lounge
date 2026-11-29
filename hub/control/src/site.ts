@@ -1160,6 +1160,32 @@ the name the BBS gives, never as your own account.</p>
         return json(res, 200, { ok: true });
     }
 
+    //  A move the admin asked for from the command line: to a place, or
+    //  within theirs to stand near something there
+    function moveFromLog(did: string, detail: string): void {
+        let asked: { place?: unknown; near?: unknown } = {};
+        try {
+            asked = JSON.parse(detail) as typeof asked;
+        } catch {
+            return;
+        }
+        const place = 'string' === typeof asked.place ? asked.place : null;
+        let near = 'string' === typeof asked.near ? asked.near : null;
+        const at = world?.where.get(did);
+        if (near && at && (place === null || place === at.place)) {
+            const present = live?.presentWith(did, null) ?? new Set<string>();
+            const zone = world?.place(at.place);
+            if (!present.has(near) && !zone?.exits.some(e => `exit:${e.name}` === near)) {
+                log(`world: the admin's move of ${did}: nothing called ${near} where they are`);
+                near = null;
+            }
+        } else {
+            near = null;
+        }
+        const refused = world?.move(did, place, near, 'the admin');
+        log(`world: the admin moved ${did}${refused ? `: not done: ${refused}` : ` to ${place ?? at?.place}`}`);
+    }
+
     function reportFrom(res: ServerResponse, reporter: string, person: unknown, note: unknown): void {
         if (!moderation || !isPersonId(person)) {
             return json(res, 400, { error: 'Name someone to report.' });
@@ -2306,6 +2332,12 @@ ${footer()}`,
             ? setInterval(() => {
                   const version = moderation.version();
                   if (version !== seen) {
+                      //  moves the admin asked for (H23)
+                      for (const entry of moderation.since(seen)) {
+                          if ('move' === entry.action && world) {
+                              moveFromLog(entry.subject, entry.detail);
+                          }
+                      }
                       seen = version;
                       chat?.sweep();
                       live?.tick();

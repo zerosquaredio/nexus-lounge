@@ -18,6 +18,7 @@ import { atClient, claimedHandle } from './atproto.ts';
 import { Directory } from './directory.ts';
 import { fetchPublicJson } from './net.ts';
 import { isDid } from './rules.ts';
+import { PlaceIdRe } from './world.ts';
 import { describeSubject, Moderation, parseDuration, parseSubject, type Block } from './moderation.ts';
 import { Profiles } from './profiles.ts';
 import { AbuseKinds, AbuseReports, type AbuseReport } from './abuse.ts';
@@ -128,6 +129,7 @@ Usage (counted while the control plane runs; totals only, no DIDs)
 
 The common space: moderation (takes effect within seconds)
   space block WHO [--room] [--for 30m|12h|7d] [--reason TEXT]
+  space move DID [PLACE] [--near WHAT]   move someone in the world (they're told)
                          WHO is a DID, user@bbs (a BBS member without an AT
                          account) or *@bbs (all of that BBS's); from the whole
                          space, or with --room only its chat; for good unless
@@ -861,6 +863,21 @@ ${Usage}`);
                     }
                     return n;
                 };
+                if ('move' === what) {
+                    //  someone in the world (H23): to a place, or near
+                    //  something in theirs; the running hub does it
+                    const did = need(positional, 2, 'DID');
+                    if (!isDid(did)) {
+                        throw new HubError('usage', 'Name who to move by their DID');
+                    }
+                    const place = positional[3] ?? null;
+                    if (place && !PlaceIdRe.test(place)) {
+                        throw new HubError('usage', 'A place is named by its id, as in space.places');
+                    }
+                    moderation.requestMove(did, place, options.near ?? null);
+                    console.log(`Asked the running hub to move ${did}${place ? ` to ${place}` : ''}; its log says whether it did.`);
+                    return;
+                }
                 if ('block' === what) {
                     const subject = parseSubject(need(positional, 2, 'WHO'));
                     const block = moderation.block(subject, options.room ? 'room' : 'space', {

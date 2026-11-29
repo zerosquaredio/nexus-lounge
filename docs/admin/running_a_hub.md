@@ -313,6 +313,51 @@ sudo hubctl space close ID --outcome "blocked for a week"
 
 Closing a report lets go of what was said in it.
 
+### Places in the common space
+
+The common space can be several places joined by exits, each with its own
+chat room, so what is said is heard only in the place it's said in; and
+global channels, heard from anywhere ([build_places.md](../development/build_places.md)).
+Without any set, there is one place, the lounge, with the room
+(`space.chat.room`) as before. In the config:
+
+```json
+"space": {
+  "places": [
+    { "id": "entry", "title": "The Entryway", "description": "A wide hall.",
+      "exits": [{ "name": "north", "to": "garden", "back": "south" }] },
+    { "id": "garden", "title": "The Garden", "description": "Paths between tall hedges." }
+  ],
+  "channels": [{ "room": "#trade", "title": "Trading" }]
+}
+```
+
+- The first place is the **entryway**: where everyone arrives, and where
+  the boards are. It keeps `space.chat.room` as its room; the others get
+  `#p-<id>` unless you give a `room`.
+- An exit's `back` adds the way back, so a pair is written once. Every
+  place must be reachable from the entryway; the hub won't start
+  otherwise, and says why.
+- Up to 50 places, 12 exits each, and 10 channels; a title is up to 60
+  characters, a description up to 1000.
+- Changing places means restarting the hub. Where people stand is only in
+  its memory: after a restart everyone arrives at the entryway again.
+
+Someone is in the world while they have the chat open, on the hub's page or
+through their BBS's door; they move by an exit, or step up to someone or
+something in their place. To move someone yourself (they are told a
+moderator did):
+
+```sh
+sudo hubctl space move did:plc:... garden          # to a place
+sudo hubctl space move did:plc:... --near exit:north   # within theirs
+```
+
+The running hub acts on it within seconds; its log says whether it did.
+A block from the room (`--room`) is a block from all the talk: every
+place's room and every channel. A report carries what was said in the
+rooms the person reporting was in.
+
 ### Art
 
 The art on the hub, the hub's own library and what it took from BBSes

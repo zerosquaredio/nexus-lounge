@@ -221,6 +221,18 @@ export class Moderation {
             .run(this.stamp(), action, subject, detail);
     }
 
+    //  Ask the running hub to move someone in the world (H23, world.ts):
+    //  where people stand is kept only in the hub's memory, so the command
+    //  line leaves the request in the log, and the hub acts on it
+    requestMove(did: string, place: string | null, near: string | null): void {
+        this.log('move', did, JSON.stringify({ place, near }));
+    }
+
+    //  What was logged after entry |id|
+    since(id: number): LogEntry[] {
+        return this.db.prepare('SELECT * FROM moderation_log WHERE id > ? ORDER BY id').all(id) as unknown as LogEntry[];
+    }
+
     history(limit = 50): LogEntry[] {
         return (
             this.db.prepare('SELECT * FROM moderation_log ORDER BY id DESC LIMIT ?').all(limit) as unknown as LogEntry[]

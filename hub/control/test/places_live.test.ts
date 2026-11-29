@@ -7,6 +7,8 @@ import { Presence } from '../src/presence.ts';
 import { Profiles } from '../src/profiles.ts';
 import { Registry } from '../src/registry.ts';
 import { World } from '../src/world.ts';
+import { Moderation } from '../src/moderation.ts';
+import { createSite } from '../src/site.ts';
 import { OtherSysopDid, SysopDid } from './helpers.ts';
 
 const Ana = SysopDid;
@@ -159,5 +161,37 @@ describe('places in the live model', () => {
 
         world.move(Ana, 'entry', null, 'admin');
         assert.match(String(ana.sent.find(m => /moderator moved you to The Entryway/.test(String(m.text)))?.text), /moved you/);
+    });
+});
+
+describe("the admin's moves", () => {
+    it('are left in the log by the command line, and carried out by the running hub', async () => {
+        const { config, registry, world } = setup();
+        const chat = {
+            rooms: [] as string[], bind() {}, present: () => [], connected: () => [], sweep() {}, recent: () => [],
+            roomsOf: () => [], relocate() {}, activeAt: () => null, connections: () => 0,
+        };
+        const signin = {
+            async start() { return ''; }, async finish() { throw new Error('unused'); }, createSession() { return ''; },
+            session: () => null, endSession() {},
+        };
+        const logs: string[] = [];
+        const site = createSite({ config, registry, signin: signin as never, chat: chat as never, world, log: l => logs.push(l) });
+        await new Promise<void>(r => site.listen(0, '127.0.0.1', () => r()));
+        try {
+            world.enter(Ana);
+            const moderation = new Moderation(registry.db);
+            moderation.requestMove(Ana, 'garden', null);
+            moderation.requestMove(Ben, 'garden', null);
+            for (let i = 0; i < 40 && world.where.get(Ana)?.place !== 'garden'; i++) {
+                await new Promise(r => setTimeout(r, 100));
+            }
+            assert.equal(world.where.get(Ana)?.place, 'garden');
+            assert.ok(logs.some(l => l.includes(`the admin moved ${Ana} to garden`)));
+            assert.ok(logs.some(l => l.includes(`the admin moved ${Ben}: not done`)), 'not in the world');
+        } finally {
+            site.closeAllConnections();
+            await new Promise(r => site.close(r));
+        }
     });
 });

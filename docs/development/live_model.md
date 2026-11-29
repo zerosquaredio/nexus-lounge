@@ -88,8 +88,8 @@ grows within a version.
 |---|---|---|
 | `person` | `label`, `did`, `kind`, `picture` | `kind`: `account` (signed in to the hub, or a BBS they confirmed), `via` (a BBS's word, unconfirmed: `label` is "name via bbs", `did` is null), `vouched` (a BBS member with no AT account: "name@bbs"). `picture` is their Bluesky profile picture as the hub serves it (`url` on the hub, `width`, `height`), for `account` people who haven't turned it off, or null (added 2026-11-26, a field a version 1 viewer may ignore) |
 | `leaf` | `name`, `title`, `url`, `online`, `terminal`, `emblem` | A BBS on this hub. `title` comes from its listing, if it has one; `online` is whether its tunnel is up; `terminal` is the hub's web terminal for it, or null; `emblem` is its small picture for the map (`url` on the hub, `width`, `height`, `label`), or null (added 2026-11-26, F21; a field a version 1 viewer may ignore) |
-| `room` | `name` | The chat room |
-| `zone` | (planned) `name`, `title`, `owner`, `open`, `exits` | A zone of the common space ([compute spec](compute.md) §4.4; world.md §2.1): `owner` the person or group holding it, or null for the hub's own; `open` false while its place is away; `exits` the zones it leads to. Each viewer is sent the objects, presence and signals of their own zone, and the zones themselves |
+| `room` | `name`, `title` | The chat room, where the hub has no places; with places, a global channel (`title` its name), heard from anywhere, with nobody's presence in it |
+| `zone` | `name`, `title`, `description`, `owner`, `open`, `exits`, `room`, `entry` | A place of the common space (hub plan H23, [build_places.md](build_places.md); [compute spec](compute.md) §4.4): `name` its id; `owner` the person or group holding it, or null for the hub's own; `open` false while its place is away; `exits` `[{ name, to }]`, `to` a zone id; `room` its chat room; `entry` true for the entryway, where people arrive and the boards are. Built 2026-11-29 (stage 1: the hub's own, always open). *Planned:* each viewer sent only the objects, presence and signals of their own zone |
 | `object` | (planned) `owner`, `title`, `kind`, `zone`, `position`, `look`, `values`, `updatedAt`, `stale`, `record` | A live object ([compute spec](compute.md) §1.1, §1.2): `owner` is a person or leaf id; `kind` its shared value type, if it has one (`weather`); `zone` the zone it is in, or null for the common space; `look` what to draw (a model, a badge) with its credit; `values` its state, the settings its program sets (§5.2), checked against its record's declaration; `stale` once it has missed three updates; `record` its AT record's URI, for its page. Where its program runs is never sent. First built for the weather slice ([build_live_object_slice.md](build_live_object_slice.md)) |
 | `feed` | (planned) | A live data feed from a leaf, such as the weather in a town: its type, place and current values ([compute spec](compute.md) §10). Not built yet. In the compute spec's one model of a live object (§1.1) this is an `object` whose values come from the world, so it may be carried as one |
 
@@ -101,13 +101,18 @@ place and feed, the time and how long they stay news, never kept in the
 state. A signal goes to one zone, or, for the hub's own global ones, to
 everyone.
 
-**presence:** `person`, `place` (a leaf or room id), `since`, and
+**presence:** `person`, `place` (a leaf, room or zone id), `since`, and
 `source`: how the hub knows (`bbs`, the BBS's report; `hub`, a board opened
-from the hub's page; `chat`, the room). One item per person per place; when
-a BBS and the hub's page both say so, the BBS's report is the one shown.
+from the hub's page; `chat`, the room, where the hub has no places;
+`world`, where they stand, with places). One item per person per place;
+when a BBS and the hub's page both say so, the BBS's report is the one
+shown. Someone in the world is in one zone, and their item has `near`:
+what they stand by (`exit:<name>`, a person, leaf or object id), or null
+for the place's entrance. Leaves and live objects carry `zone`: the
+entryway's.
 
-**groups:** `place`, `members` (person ids). Who is together: for now,
-who is in the room.
+**groups:** `place`, `members` (person ids). Who is together: who is in
+the room, or, with places, one group per zone.
 
 **links:** `from`, `to`, `kind`. None yet; reserved for links between
 people and things. (*Planned, 2026-11-27*) The **technical view** draws
@@ -118,6 +123,40 @@ and the zone that takes its events). Links between objects, zones and
 sites go to anyone who may see both ends; a link to a **person** (the
 objects or agents they use) goes only to that person unless they make it
 public.
+
+## Moving, and what the hub says to a viewer (places)
+
+A viewer who is in the world (in its chat: signed in on the hub's page, or
+a door's member who confirmed their BBS) may move by sending:
+
+```json
+{ "$type": "nexus.cyberspace.dev.space.go", "exit": "north" }
+{ "$type": "nexus.cyberspace.dev.space.approach", "near": "person:did:plc:…" }
+```
+
+`go` takes an exit of their place (its name, or the start of only one);
+`approach` takes something in their place, an exit (`exit:<name>`), or
+null for the entrance. Arriving by an exit, they stand by the way back.
+
+What the hub can't do is answered to that viewer alone:
+
+```json
+{ "$type": "nexus.cyberspace.dev.space.notice", "version": 1, "seq": 14, "text": "There's no exit called west." }
+```
+
+and everyone who may see the person is told who moved, so views can say
+"Ana arrives from the south" or "Ana walks up to you":
+
+```json
+{ "$type": "nexus.cyberspace.dev.space.moved", "version": 1, "seq": 14,
+  "person": "person:did:plc:…",
+  "from": { "zone": "zone:entry", "near": null },
+  "to": { "zone": "zone:garden", "near": "exit:south" },
+  "exit": "north", "moderated": false }
+```
+
+`from` is null on arriving in the world, `to` on leaving it. Neither
+message changes the state; the change follows as usual.
 
 ## Who appears
 
