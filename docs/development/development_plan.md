@@ -857,7 +857,7 @@ in.
 | Track | **Fork-only** |
 | Depends on | F19; hub H23 |
 | Done when | A caller walks from the hub's room to another place by typing, and sees who is there and what they do, as someone on the map sees it drawn |
-| Status | Ideas (2026-11-25) |
+| Status | Ideas (2026-11-25). **Built** (2026-11-29, `6a2cfc84`; [build_places.md](build_places.md) §3.3): the member's place first on the door's map, the place said on arriving and going, who arrives, leaves and walks up, talk in the place's room, emotes both ways, the hub-wide channels; `/look`, `/go` (or `/north`), `/approach`, `/who`, `/channels`, `/join`, `/leave`, `/me`, `#channel text`. Not yet in a board image |
 
 ## 4. Milestones
 
