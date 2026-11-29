@@ -1,7 +1,8 @@
 # Interactive objects: actions
 
-Status: Stage 1 built in the hub (2026-11-29); the door's `/use` and the
-schema follow
+Status: Stage 1 built (2026-11-29): the hub, the door's `/use` (fork
+`7365e07a`) and the schema (an object's `interval` now optional); not yet
+deployed
 Last updated: 2026-11-29
 
 Today a live object only changes on a timer: the hub runs its program
