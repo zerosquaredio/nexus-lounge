@@ -65,24 +65,29 @@ if (directory) {
     //  keeps), and daily; the stream brings changes in between
     const dayMs = 24 * 60 * 60 * 1000;
     const lastSweep = Date.parse(directory.getState('lastSweep') ?? '') || 0;
-    const cursorUs = Number(directory.getState('cursor') ?? 0);
+    //  when the last event it saw happened (a cursor from before Jetstream
+    //  v2 was that time, in microseconds)
+    const cursor = Number(directory.getState('cursor') ?? 0);
+    const lastEvent = Date.parse(directory.getState('cursorAt') ?? '') || (cursor >= 1e15 ? cursor / 1000 : 0);
     const sweep = () =>
         directory.sweep(at, log).catch(e => log(`directory: sweep failed: ${(e as Error).message}`));
-    if (Date.now() - lastSweep > dayMs || Date.now() - cursorUs / 1000 > 12 * 60 * 60 * 1000) {
+    if (Date.now() - lastSweep > dayMs || Date.now() - lastEvent > 12 * 60 * 60 * 1000) {
         log('directory: sweeping the network in the background');
         void sweep();
     }
     setInterval(sweep, dayMs).unref();
-    stream = followStream(directory, log, did => artChanged(did), accountChanged);
+    stream = followStream(
+        directory,
+        log,
+        did => artChanged(did),
+        accountChanged,
+        () => statuses.concerned(),
+        () => void sweep()
+    );
     //  ask the accounts' hosts hourly too, in case the stream missed a change:
     //  every account the hub holds anything of
     const askHosts = () => {
-        const dids = [
-            ...registry.list().flatMap(b => (b.bbsDid ? [b.bbsDid] : [])),
-            ...directory.entries().map(e => e.did),
-            ...statuses.list().map(s => s.did),
-        ].slice(0, 2000);
-        void checkAccounts(at, dids, accountChanged).catch(e => log(`accounts: ${(e as Error).message}`));
+        void checkAccounts(at, statuses.concerned(), accountChanged).catch(e => log(`accounts: ${(e as Error).message}`));
     };
     setTimeout(askHosts, 60_000).unref();
     setInterval(askHosts, 60 * 60_000).unref();

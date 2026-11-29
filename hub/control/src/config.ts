@@ -243,7 +243,7 @@ export const Defaults: HubConfig = {
         scope: 'network',
         nsidPrefix: 'nexus.cyberspace.dev',
         relay: 'https://relay1.us-west.bsky.network',
-        jetstream: 'wss://jetstream2.us-west.bsky.network/subscribe',
+        jetstream: 'wss://jetstream.us-west.bsky.network/xrpc/network.bsky.jetstream.subscribeEvents',
         concurrency: 4,
         ratings: ['general'],
     },
@@ -406,6 +406,13 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
     }
     if (!Number.isInteger(live.maxConnections) || live.maxConnections < 1) {
         throw new HubError('config', 'space.live.maxConnections is 1 or more');
+    }
+    if (config.directory.enabled && !/^wss?:\/\/[^/]+\/xrpc\/network\.bsky\.jetstream\.subscribeEvents$/.test(config.directory.jetstream)) {
+        //  Jetstream v1's /subscribe speaks another wire
+        throw new HubError(
+            'config',
+            'directory.jetstream is a Jetstream v2 address, wss://<host>/xrpc/network.bsky.jetstream.subscribeEvents'
+        );
     }
     if (!['network', 'hub'].includes(config.directory.scope)) {
         throw new HubError('config', 'directory.scope is "network" or "hub"');

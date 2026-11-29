@@ -92,7 +92,19 @@ Jetstream v2 has run since August 2026 and is recommended for new
 projects: a resumable cursor, account and identity events by filter, and
 a replay archive; v1 runs "for a while"
 ([announcement](https://atproto.com/blog/introducing-bluesky-protocol-services)).
-**Recommended:** move to it with 3.1. *Confirmed.*
+**Recommended:** move to it with 3.1. *Confirmed.* **Done 2026-11-29**
+(`jetstream.ts`), not yet deployed. The live stream was checked on the day:
+the address is `wss://<host>/xrpc/network.bsky.jetstream.subscribeEvents`
+with the subprotocol `xrpc.v1.json`; the filters are `kinds`,
+`collections` (commits only) and `dids` (every kind); each frame is
+`{"$type": "message", "payload": {"$type": "…#commit", did, seq, time, …}}`;
+the cursor is the event's `seq`, and a v1 cursor (a time in microseconds)
+is still taken, so the hub's carries over; a cursor older than the stream
+keeps (about 36 hours) is refused before the socket opens, with
+`CursorTooOld` over HTTP. The hub now follows account events on a second
+socket, of only the accounts it holds something of (v1 sent everyone's),
+and takes identity events with its records only to keep its cursor
+current.
 
 ## 4. Worth building later
 

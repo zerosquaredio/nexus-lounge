@@ -4,7 +4,7 @@ import { atClient, type AtClient } from '../src/atproto.ts';
 import { makeConfig, type HubConfig } from '../src/config.ts';
 import { Directory } from '../src/directory.ts';
 import { accountEvent, AccountStatuses, checkAccounts } from '../src/account_status.ts';
-import { applyEvent, assetChange, streamUrl } from '../src/jetstream.ts';
+import { accountsUrl, AccountsInAddress, applyEvent, assetChange, readFrame, refusal, streamUrl } from '../src/jetstream.ts';
 import { pointsAtHub, sanitizeListing, sanitizeStatus } from '../src/listing.ts';
 import { fetchPublicJson, isPublicAddress } from '../src/net.ts';
 import { Registry } from '../src/registry.ts';
@@ -273,7 +273,7 @@ describe('following the network', () => {
 
     const commit = (did: string, collection: string, operation: string, record?: unknown) => ({
         did,
-        time_us: 1,
+        seq: 1,
         kind: 'commit',
         commit: { operation, collection, rkey: 'self', cid: `cid-${operation}`, record },
     });
@@ -313,22 +313,112 @@ describe('following the network', () => {
         assert.equal(assetChange(directory, { did: Other, kind: 'identity' }), null);
     });
 
-    it('asks for our record types, from a little before where it stopped', () => {
-        const url = new URL(streamUrl(directory, '1000000000')!);
-        assert.deepEqual(url.searchParams.getAll('wantedCollections'), [
+    it('asks for our record types, from where it stopped', () => {
+        const url = new URL(streamUrl(directory, '28727421697')!);
+        assert.equal(url.pathname, '/xrpc/network.bsky.jetstream.subscribeEvents');
+        assert.deepEqual(url.searchParams.getAll('kinds'), ['commit', 'identity']);
+        assert.deepEqual(url.searchParams.getAll('collections'), [
             ListingNsid,
             StatusNsid,
             'nexus.cyberspace.dev.asset.item',
         ]);
-        assert.equal(url.searchParams.get('cursor'), String(1_000_000_000 - 5_000_000));
+        assert.equal(url.searchParams.has('dids'), false, 'every account');
+        assert.equal(url.searchParams.get('cursor'), '28727421697');
         assert.equal(new URL(streamUrl(directory, null)!).searchParams.has('cursor'), false);
+        assert.equal(new URL(streamUrl(directory, '')!).searchParams.has('cursor'), false, 'cleared');
+        //  a cursor saved before v2, a time: a few seconds back
+        const old = new URL(streamUrl(directory, '1795907117231000')!);
+        assert.equal(old.searchParams.get('cursor'), String(1795907117231000 - 5_000_000));
     });
 
     it('in "hub" scope follows only its own BBSes, or nothing', () => {
         setup({ scope: 'hub' });
         assert.equal(streamUrl(directory, null), null);
         registry.add('coolbbs', SysopDid, BbsDid);
-        assert.deepEqual(new URL(streamUrl(directory, null)!).searchParams.getAll('wantedDids'), [BbsDid]);
+        assert.deepEqual(new URL(streamUrl(directory, null)!).searchParams.getAll('dids'), [BbsDid]);
+    });
+
+    it('asks for account events of the accounts it holds something of, or of everyone if too many', () => {
+        assert.equal(accountsUrl(directory, [], null), null);
+        const url = new URL(accountsUrl(directory, [BbsDid, Other, BbsDid], 42)!);
+        assert.deepEqual(url.searchParams.getAll('kinds'), ['account']);
+        assert.deepEqual(url.searchParams.getAll('dids'), [BbsDid, Other]);
+        assert.equal(url.searchParams.get('cursor'), '42');
+        const many = Array.from({ length: AccountsInAddress + 1 }, (_, i) => `did:plc:${String(i).padStart(24, 'a')}`);
+        const all = new URL(accountsUrl(directory, many, null)!);
+        assert.equal(all.searchParams.has('dids'), false);
+        assert.equal(all.searchParams.has('cursor'), false);
+    });
+
+    it("reads v2's frames", () => {
+        //  as the stream sends them (2026-11-29)
+        const { event } = readFrame({
+            $type: 'message',
+            payload: {
+                $type: 'network.bsky.jetstream.subscribeEvents#commit',
+                cid: 'bafyreibf5',
+                collection: ListingNsid,
+                did: Other,
+                operation: 'create',
+                record: listing(),
+                rev: '3n3fw6m26bl2g',
+                rkey: 'self',
+                seq: 28727421697,
+                time: '2026-11-29T00:04:23.397410Z',
+                witnessedAt: '2026-11-29T00:04:23.397410Z',
+            },
+        });
+        assert.deepEqual(event, {
+            did: Other,
+            seq: 28727421697,
+            time: '2026-11-29T00:04:23.397410Z',
+            kind: 'commit',
+            commit: { operation: 'create', collection: ListingNsid, rkey: 'self', cid: 'bafyreibf5', record: listing() },
+        });
+        assert.ok(applyEvent(directory, event!));
+        assert.equal(directory.entry(Other)?.listing.name, 'Cool BBS');
+
+        const account = readFrame({
+            $type: 'message',
+            payload: {
+                $type: 'network.bsky.jetstream.subscribeEvents#account',
+                account: { active: false, status: 'deactivated', did: Other, seq: 35979833702, time: '2026-11-29T00:04:24.311Z' },
+                did: Other,
+                seq: 28727422168,
+                time: '2026-11-29T00:04:24.604903Z',
+            },
+        }).event!;
+        assert.equal(account.seq, 28727422168);
+        assert.deepEqual(accountEvent(account), { did: Other, active: false, status: 'deactivated' });
+        assert.equal(applyEvent(directory, account), false);
+
+        assert.equal(readFrame({ $type: 'message', payload: { $type: 'something.else#commit' } }).event, undefined);
+        assert.deepEqual(readFrame({ $type: 'info', payload: { name: 'OutdatedCursor', message: 'resumed from 5' } }), {
+            note: 'OutdatedCursor: resumed from 5',
+        });
+        assert.deepEqual(readFrame({ error: 'ConsumerTooSlow', message: 'bye' }), { note: 'ConsumerTooSlow: bye' });
+        assert.deepEqual(readFrame(null), {});
+    });
+
+    it("takes only a Jetstream v2 address", () => {
+        assert.doesNotThrow(() => makeConfig({ directory: { jetstream: 'wss://js.example/xrpc/network.bsky.jetstream.subscribeEvents' } }));
+        for (const bad of ['wss://jetstream2.us-west.bsky.network/subscribe', 'https://js.example/']) {
+            assert.throws(() => makeConfig({ directory: { jetstream: bad } }), /Jetstream v2/, bad);
+        }
+    });
+
+    it('learns why the stream refused to open', async () => {
+        const asked: string[] = [];
+        const get = (async (url: string) => {
+            asked.push(url);
+            return new Response(JSON.stringify({ error: 'CursorTooOld', message: 'cursor too old' }), { status: 400 });
+        }) as unknown as typeof fetch;
+        assert.equal(await refusal('wss://js.example/xrpc/x?cursor=1', get), 'CursorTooOld');
+        assert.deepEqual(asked, ['https://js.example/xrpc/x?cursor=1']);
+        const down = (async () => {
+            throw new Error('no route');
+        }) as unknown as typeof fetch;
+        assert.equal(await refusal('wss://js.example/xrpc/x', down), null);
     });
 });
 
@@ -511,6 +601,9 @@ describe('accounts that are not active', () => {
         assert.equal(statuses.concerns(BbsDid), true, 'a BBS registered here');
         directory.putListing(Other, 'cid1', listing());
         assert.equal(statuses.concerns(Other), true, 'a listing in the directory');
+        statuses.set(Third, false, 'deleted');
+        assert.deepEqual(statuses.concerned().sort(), [BbsDid, Other, Third].sort());
+        assert.equal(statuses.concerned(1).length, 1);
     });
 
     it("reads the stream's account events", () => {

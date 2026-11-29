@@ -92,6 +92,23 @@ export class AccountStatuses {
             .get(did);
     }
 
+    //  Every account concerns() holds true of, as many as |limit|: whose
+    //  account events the stream is asked for, and whose hosts are asked
+    //  hourly
+    concerned(limit = 2000): string[] {
+        return (
+            this.db
+                .prepare(
+                    `SELECT bbs_did AS did FROM bbs WHERE bbs_did IS NOT NULL
+                     UNION SELECT did FROM directory_entry
+                     UNION SELECT did FROM profile
+                     UNION SELECT did FROM account_status
+                     LIMIT ?`
+                )
+                .all(limit) as { did: string }[]
+        ).map(r => r.did);
+    }
+
     list(): AccountState[] {
         return (
             this.db.prepare('SELECT * FROM account_status ORDER BY did').all() as {
