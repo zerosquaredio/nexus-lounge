@@ -70,6 +70,10 @@ export const ValueTypes: Record<string, Record<string, ValueSpec>> = {
 
 //  the shared types the hub knows, the first the slice's
 export const TypeNames = Object.keys(ValueTypes);
+//  the types a grid look draws, by the field holding the board
+//  (build_object_actions.md §6.3): chess as FEN, later draughts, Go and
+//  noughts and crosses
+export const GridTypes: Record<string, string> = { chess: 'board' };
 //  the most types an object may have: its first and three more
 export const MaxMoreTypes = 3;
 

@@ -56,6 +56,21 @@ export function mapPane(listHtml: string): string {
 .map .door, .map .step { cursor: pointer; }
 .map .door:hover rect, .map .door:focus rect { stroke-width: 3; }
 .map .near text { fill: var(--dim); font-size: 11px; }
+.map .badge rect.sq { stroke: none; }
+.map .badge rect.sq.l { fill: #e9dcc0; } .map .badge rect.sq.d { fill: #a8855e; }
+.map .badge rect.sq.l.last { fill: #f2e27c; } .map .badge rect.sq.d.last { fill: #c9ae45; }
+.map .badge circle.pw { fill: #fff; stroke: #000; stroke-width: .6; } .map .badge circle.pb { fill: #111; }
+.map .badge text.grid { font-size: 13px; }
+.space-object { border: 1px solid var(--line); border-radius: 6px; padding: .4rem .8rem; margin: .5rem 0; }
+.space-object h3 { margin: .2rem 0; font-size: 1rem; }
+.space-object h3 button { margin-left: .5rem; padding: .1rem .6rem; font-size: .85rem; }
+.space-object form { margin: .3rem 0; }
+.space-object form label { margin-right: .5rem; }
+.space-object .grid-tools { margin: .3rem 0; font-size: .9rem; }
+.chessboard button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 100%; cursor: pointer; touch-action: none; user-select: none; }
+.chessboard button:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.chessboard td.picked { box-shadow: inset 0 0 0 3px var(--accent); }
 .map .place:focus, .map .door:focus { outline: none; }
 .space-places button { margin: 0 .3rem .3rem 0; padding: .1rem .5rem; font-size: .85rem; }
 .space-places button[aria-pressed="true"] { font-weight: bold; }
@@ -68,6 +83,7 @@ export function mapPane(listHtml: string): string {
 <p class="dim"><span id="map-status" role="status">Connecting…</span></p>
 <p class="space-places" id="space-places" hidden></p>
 <svg id="map" class="map" viewBox="0 0 800 520" role="img" aria-label="Map of the common space" hidden></svg>
+<section id="space-object" class="space-object" aria-label="A live object" hidden></section>
 <div id="space-list" class="space-list" aria-live="polite">${listHtml}</div>
 <p class="space-units dim" id="space-units" hidden><label>Temperatures in <select id="units"><option value="c">°C</option><option value="f">°F</option></select></label></p>`;
 }
@@ -220,6 +236,47 @@ export const MapScript = String.raw`(function () {
         }
         return { symbol: '', text: o.kind && Object.keys(v).length ? clip(o.title, 8) : '…' };
     }
+    //  The grid look (build_object_actions.md §6.3): a board drawn from an
+    //  object's values. A chess position's squares from its FEN, rank 8
+    //  first and a to h, '' where empty; null if it isn't one
+    var FenRe = /^([pnbrqkPNBRQK1-8]{1,8}\/){7}[pnbrqkPNBRQK1-8]{1,8} [wb] /;
+    function gridSquares(o) {
+        var v = o.values || {};
+        if ('chess' !== o.kind || 'string' !== typeof v.board || !FenRe.test(v.board)) { return null; }
+        var out = [], ranks = v.board.split(' ')[0].split('/');
+        for (var i = 0; i < 8; i++) {
+            var row = [];
+            ranks[i].split('').forEach(function (c) {
+                if (/\d/.test(c)) { for (var n = 0; n < +c; n++) { row.push(''); } } else { row.push(c); }
+            });
+            if (8 !== row.length) { return null; }
+            out = out.concat(row);
+        }
+        return out;
+    }
+    function isGrid(o) { return !!(o.look && 'grid' === o.look.kind && gridSquares(o)); }
+    function squareName(i) { return 'abcdefgh'.charAt(i % 8) + (8 - Math.floor(i / 8)); }
+    //  the squares of a move said as e2e4, by index
+    function moveSquares(text) {
+        var m = /^([a-h])([1-8])([a-h])([1-8])/.exec(text || '');
+        if (!m) { return []; }
+        return [(8 - m[2]) * 8 + 'abcdefgh'.indexOf(m[1]), (8 - m[4]) * 8 + 'abcdefgh'.indexOf(m[3])];
+    }
+    var PieceGlyphs = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+    var PieceNames = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
+    function isWhite(c) { return !!c && c !== c.toLowerCase(); }
+    function squareSaid(squares, i) {
+        var c = squares[i];
+        return squareName(i) + (c ? ', ' + (isWhite(c) ? 'white ' : 'black ') + PieceNames[c.toLowerCase()] : '');
+    }
+    //  a drag from one square to another as the chessboard takes it,
+    //  e2e4: a pawn reaching the last rank becomes |promote| (q, r, b, n)
+    function moveText(squares, from, to, promote) {
+        var c = squares[from];
+        if (!c || from === to) { return null; }
+        var last = 'P' === c ? to < 8 : 'p' === c ? to >= 56 : false;
+        return squareName(from) + squareName(to) + (last ? promote || 'q' : '');
+    }
     //  an object's page, only one on this hub
     function pageOf(o) { return /^\/objects\/[a-z0-9-]+\/[A-Za-z0-9._:~%-]+$/.test(o.page) ? o.page : null; }
 
@@ -264,6 +321,7 @@ export const MapScript = String.raw`(function () {
         } else if (/\.notice$/.test(message.$type) && 'string' === typeof message.text) {
             //  the hub's answer to this viewer alone ("There's no exit…")
             setStatus(clip(message.text, 200));
+            if (shown) { shown.said.textContent = clip(message.text, 200); }
             return;
         } else {
             return;
@@ -474,8 +532,27 @@ export const MapScript = String.raw`(function () {
                     badge.addEventListener('keydown', function (e) { e.stopPropagation(); });
                 }
                 badge.appendChild(el('title', {}, describe(o)));
-                badge.appendChild(el('rect', { x: bx, y: by, width: bw, height: bh, rx: bh / 2 }));
+                //  one to use opens beside the map (§4), its page linked there
+                if ((o.actions || []).length || isGrid(o)) {
+                    if (!page) {
+                        badge.setAttribute('tabindex', '0');
+                        badge.setAttribute('role', 'button');
+                        badge.setAttribute('aria-label', describe(o));
+                        badge.addEventListener('keydown', function (e) {
+                            if ('Enter' === e.key || ' ' === e.key) { e.preventDefault(); e.stopPropagation(); openObject(o.id); }
+                        });
+                    }
+                    badge.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); openObject(o.id); });
+                }
+                var grid = isGrid(o);
+                badge.appendChild(el('rect', { x: bx, y: by, width: bw, height: bh, rx: grid ? 6 : bh / 2 }));
                 var parts = badgeParts(o), label = el('text', { x: bx + bw / 2, y: by + bh / 2, 'text-anchor': 'middle' });
+                if (grid) {
+                    //  a small board, and how it stands beside it
+                    drawSmallBoard(badge, o, bx + 4, by + 4, 4);
+                    label = el('text', { class: 'grid', x: bx + 36 + (bw - 36) / 2, y: by + bh / 2, 'text-anchor': 'middle' }, parts.text);
+                    parts = {};
+                }
                 if (parts.symbol) {
                     label.appendChild(el('tspan', { class: (parts.small ? '' : 'symbol ') + (parts.cls || '') }, parts.symbol));
                 }
@@ -505,6 +582,242 @@ export const MapScript = String.raw`(function () {
         });
         if (zone) { drawNear(zone, at, here); }
         drawList(p);
+        updateObject();
+    }
+
+    //  A grid look's board, small, in its badge: |s| a square's side
+    function drawSmallBoard(g, o, x, y, s) {
+        var squares = gridSquares(o), last = moveSquares((o.values || {}).lastMove);
+        squares.forEach(function (c, i) {
+            var f = i % 8, r = Math.floor(i / 8);
+            var shade = (f + r) % 2 ? 'd' : 'l';
+            g.appendChild(el('rect', { class: 'sq ' + shade + (last.indexOf(i) >= 0 ? ' last' : ''), x: x + f * s, y: y + r * s, width: s, height: s }));
+            if (c) { g.appendChild(el('circle', { class: isWhite(c) ? 'pw' : 'pb', cx: x + f * s + s / 2, cy: y + r * s + s / 2, r: s * 0.36 })); }
+        });
+    }
+
+    //  The object opened beside the map (build_object_actions.md §4): its
+    //  values in words, a grid look's board to play on, and a form for each
+    //  of its actions. Built when opened and kept, its board and words
+    //  brought up to date as the object changes, so what someone is typing
+    //  or the square they picked stays
+    var panel = byId('space-object'), shown = null;
+    function openObject(id) {
+        var o = state && state.entities.get(id);
+        if (!panel || !o) { return; }
+        while (panel.firstChild) { panel.removeChild(panel.firstChild); }
+        shown = { id: id, picked: null, from: null, turned: null, promote: 'q', actions: '' };
+        var h = html('h3', o.title);
+        var close = html('button', 'Close');
+        close.type = 'button';
+        close.addEventListener('click', closeObject);
+        h.appendChild(close);
+        panel.appendChild(h);
+        shown.words = html('p');
+        panel.appendChild(shown.words);
+        if (isGrid(o)) { buildBoard(); }
+        shown.said = html('p', '', 'dim');
+        shown.said.setAttribute('role', 'status');
+        panel.appendChild(shown.said);
+        shown.forms = html('div');
+        panel.appendChild(shown.forms);
+        var page = pageOf(o);
+        if (page) {
+            var more = html('p'), a = html('a', 'Its page: what it is, who made it, its program');
+            a.href = page;
+            more.appendChild(a);
+            panel.appendChild(more);
+        }
+        panel.hidden = false;
+        updateObject();
+        h.setAttribute('tabindex', '-1');
+        h.focus();
+    }
+    function closeObject() {
+        shown = null;
+        if (panel) { panel.hidden = true; while (panel.firstChild) { panel.removeChild(panel.firstChild); } }
+    }
+    function useAction(o, a, args) {
+        if (a.confirm && !window.confirm(a.confirm)) { return; }
+        if (!ws || 1 !== ws.readyState) { shown.said.textContent = 'Not connected just now; try again.'; return; }
+        shown.said.textContent = '';
+        send('use', { object: o.id, action: a.name, args: args });
+    }
+    function actionOf(o, name) { return (o.actions || []).filter(function (a) { return a.name === name; })[0] || null; }
+    //  a form for an action: its arguments, then a button saying it
+    var WhoSaid = { here: 'for those in this place', near: 'for those standing near it', owner: 'for its owner' };
+    function actionForm(o, a) {
+        var f = html('form'), names = Object.keys(a.args || {});
+        names.forEach(function (k) {
+            var spec = a.args[k], label = html('label', k + ' '), input;
+            if ('choice' === spec.kind) {
+                input = html('select');
+                [''].concat(spec.of || []).forEach(function (w) {
+                    var op = html('option', w || '(any)');
+                    op.value = w;
+                    input.appendChild(op);
+                });
+            } else {
+                input = html('input');
+                input.type = 'boolean' === spec.kind ? 'checkbox' : 'number' === spec.kind ? 'number' : 'text';
+                if ('number' === spec.kind) { input.min = spec.min; input.max = spec.max; }
+                if ('text' === spec.kind) { input.maxLength = spec.maxLength || 200; input.size = Math.min(20, spec.maxLength || 20); }
+            }
+            input.name = k;
+            label.appendChild(input);
+            f.appendChild(label);
+        });
+        var b = html('button', a.label || a.name);
+        b.type = 'submit';
+        f.appendChild(b);
+        if (WhoSaid[a.who]) { f.appendChild(html('span', ' ' + WhoSaid[a.who], 'dim')); }
+        f.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var args = {};
+            names.forEach(function (k) {
+                var input = f.elements[k];
+                args[k] = 'checkbox' === input.type ? input.checked : input.value;
+            });
+            useAction(o, a, args);
+            names.forEach(function (k) { if ('text' === f.elements[k].type) { f.elements[k].value = ''; } });
+        });
+        return f;
+    }
+    //  The board to play on: a square is a button; pick a piece and then
+    //  where it goes (by click, tap or keyboard), or drag it there. Its
+    //  move is the action "move", said as e2e4
+    function buildBoard() {
+        var table = html('table', undefined, 'chessboard'), cells = [];
+        var caption = html('caption', '', 'sr');
+        table.appendChild(caption);
+        for (var r = 0; r < 8; r++) {
+            var tr = html('tr'), th = html('th');
+            th.scope = 'row';
+            tr.appendChild(th);
+            for (var f = 0; f < 8; f++) {
+                var td = html('td'), b = html('button');
+                b.type = 'button';
+                td.appendChild(b);
+                tr.appendChild(td);
+                cells.push({ td: td, b: b, rank: th });
+            }
+            table.appendChild(tr);
+        }
+        var foot = html('tr');
+        foot.appendChild(html('td'));
+        var files = [];
+        for (var k = 0; k < 8; k++) { var fh = html('th'); fh.scope = 'col'; foot.appendChild(fh); files.push(fh); }
+        table.appendChild(foot);
+        //  cells[n] shows square at(n): the board turned, black at the foot
+        var at = function (n) { return shown.turned ? 63 - n : n; };
+        var buttons = cells.map(function (c) { return c.b; });
+        //  where a drag ends: the square under the pointer, if one
+        var under = function (e) {
+            var over = document.elementFromPoint(e.clientX, e.clientY);
+            return buttons.indexOf(over && over.closest ? over.closest('button') : null);
+        };
+        cells.forEach(function (cell, n) {
+            cell.b.addEventListener('pointerdown', function (e) {
+                if (0 !== e.button) { return; }
+                shown.from = at(n);
+                //  a touch holds its first element; let the end land where it's let go
+                if (cell.b.hasPointerCapture && cell.b.hasPointerCapture(e.pointerId)) { cell.b.releasePointerCapture(e.pointerId); }
+            });
+            cell.b.addEventListener('keydown', function (e) {
+                if ('Enter' === e.key || ' ' === e.key) { e.preventDefault(); pick(at(n)); }
+            });
+        });
+        table.addEventListener('pointerup', function (e) {
+            var from = shown.from, n = under(e);
+            shown.from = null;
+            if (null === from || n < 0) { return; }
+            if (at(n) === from) { pick(from); } else { shown.picked = null; play(from, at(n)); }
+        });
+        document.addEventListener('pointerup', function () { if (shown) { shown.from = null; } });
+        var tools = html('p', '', 'grid-tools'), turn = html('button', 'Turn the board');
+        turn.type = 'button';
+        turn.addEventListener('click', function () { shown.turned = !shown.turned; updateObject(); });
+        tools.appendChild(turn);
+        var promo = html('label', ' A pawn reaching the end becomes a ');
+        var select = html('select');
+        [['q', 'queen'], ['r', 'rook'], ['b', 'bishop'], ['n', 'knight']].forEach(function (x) {
+            var op = html('option', x[1]);
+            op.value = x[0];
+            select.appendChild(op);
+        });
+        select.addEventListener('change', function () { shown.promote = select.value; });
+        promo.appendChild(select);
+        tools.appendChild(promo);
+        panel.appendChild(table);
+        panel.appendChild(tools);
+        shown.board = { caption: caption, cells: cells, files: files, at: at };
+    }
+    //  a square chosen: a piece to move, or where the one picked goes
+    function pick(i) {
+        var o = state.entities.get(shown.id), squares = o && gridSquares(o);
+        if (!squares) { return; }
+        var p = shown.picked;
+        if (null === p) {
+            if (squares[i]) { shown.picked = i; }
+        } else if (p === i) {
+            shown.picked = null;
+        } else if (squares[i] && isWhite(squares[i]) === isWhite(squares[p])) {
+            shown.picked = i;
+        } else {
+            shown.picked = null;
+            play(p, i);
+        }
+        updateObject();
+    }
+    function play(from, to) {
+        var o = state.entities.get(shown.id), squares = o && gridSquares(o), a = o && actionOf(o, 'move');
+        var text = squares && moveText(squares, from, to, shown.promote);
+        if (!text) { return; }
+        var names = Object.keys((a && a.args) || {});
+        if (!a || !names.length) { shown.said.textContent = o.title + " doesn't take moves."; return; }
+        var args = {};
+        args[names[0]] = text;
+        useAction(o, a, args);
+        updateObject();
+    }
+    //  The panel brought up to date with its object; closed if it's gone
+    function updateObject() {
+        if (!shown) { return; }
+        var o = state && state.entities.get(shown.id);
+        if (!o) { closeObject(); return; }
+        shown.words.textContent = describe(o);
+        var squares = gridSquares(o), board = shown.board;
+        if (board && squares) {
+            var v = o.values || {};
+            if (null === shown.turned) {
+                //  black at the foot for someone seated at black alone
+                var me = state.entities.get(you), name = me ? String(me.label || '').replace(/^@/, '') : '';
+                var seat = function (x) { return 'string' === typeof x ? x.replace(/^@/, '') : ''; };
+                shown.turned = !!name && seat(v.black) === name && seat(v.white) !== name;
+            }
+            var last = moveSquares(v.lastMove);
+            board.caption.textContent = 'The board, ' + ('black' === v.turn ? 'black' : 'white') + ' to move' +
+                (v.lastMove ? '; the last move ' + v.lastMove : '');
+            board.cells.forEach(function (cell, n) {
+                var i = board.at(n), c = squares[i], f = i % 8, r = Math.floor(i / 8);
+                cell.td.className = ((f + r) % 2 ? 'd' : 'l') + (last.indexOf(i) >= 0 ? ' last' : '') + (shown.picked === i ? ' picked' : '');
+                cell.b.textContent = '';
+                if (c) {
+                    var span = html('span', PieceGlyphs[c.toLowerCase()] + '︎', isWhite(c) ? 'w' : 'b');
+                    span.setAttribute('aria-hidden', 'true');
+                    cell.b.appendChild(span);
+                }
+                cell.b.setAttribute('aria-label', squareSaid(squares, i) + (shown.picked === i ? ', picked' : ''));
+                if (0 === n % 8) { cell.rank.textContent = String(8 - Math.floor(i / 8)); }
+            });
+            board.files.forEach(function (th, n) { th.textContent = squareName(board.at(n)).charAt(0); });
+        }
+        var said = JSON.stringify(o.actions || []);
+        if (said !== shown.actions) {
+            shown.actions = said;
+            while (shown.forms.firstChild) { shown.forms.removeChild(shown.forms.firstChild); }
+            (o.actions || []).forEach(function (a) { shown.forms.appendChild(actionForm(o, a)); });
+        }
     }
 
     //  What someone in the shown place stands near, if anything

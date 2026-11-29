@@ -3,8 +3,10 @@
 Status: Stage 1 built (2026-11-29): the hub, the door's `/use` (fork
 `7365e07a`) and the schema (an object's `interval` now optional); the hub
 deployed (2026-11-29), the door waits for the next board image. Stage 2
-built (2026-11-29): the `chess` type and `programs/chess` (§6.2); not yet
-deployed
+built and deployed (2026-11-29): the `chess` type and `programs/chess`
+(§6.2), the program vetted on the public hub. Stage 3 built (2026-11-29):
+the grid look, the map's object panel, and the board as text in the door
+(fork `301330df`; §6.3); not yet deployed
 Last updated: 2026-11-29
 
 Today a live object only changes on a timer: the hub runs its program
@@ -134,7 +136,7 @@ quota, as a timer's run does.
 - **The map:** clicking an object you may act on opens its actions beside
   it, as clicking a person opens muting and reporting. A look may also
   map gestures to actions: on a grid look (§7.3), dragging from one square
-  to another is `move` with `from` and `to`.
+  to another is `move`, said as `e2e4` (§6.2, §6.3).
 - **The chat page and a board's door:** `/use NAME` lists an object's
   actions here, and `/use NAME ACTION [arg=value …]` uses one:
   `/use chessboard move from=e2 to=e4`. An object may also declare a
@@ -253,8 +255,43 @@ quota, as a timer's run does.
   the last move's squares marked, each square named for screen readers;
   the map's badge is a knight and whose move it is ("White", "Black+",
   "Mate", "Draw"). The door says the players and moves in words (fork
-  `af41c70f`); the
-  board as text comes with stage 3.
+  `af41c70f`); the board as text came with stage 3 (§6.3).
+
+### 6.3 What stage 3 settled
+
+- **An object asks for the grid look** in its record, `"look": { "kind":
+  "grid" }` (the schema's `look.kind` now knows `grid`); the hub draws it
+  only when the object's first type has a board, which today is chess
+  (its `board`, as FEN), and draws a badge otherwise, as for a look it
+  doesn't know. The live model's `look` is now `{ kind, credit }` (it was
+  `{ badge: true, credit }`). Draughts, Go and noughts and crosses each
+  need their own type first.
+- **On the map,** a grid look's badge is a small board (a dot for each
+  piece, the last move marked) and how it stands ("White", "Mate").
+  Clicking any object that has actions, or a grid, opens it beside the map
+  (§4): its values in words, the board to play on, a form for each
+  action (a choice with "(any)" first, for an argument left out), and a
+  link to its page. A refusal shows there as well as in the map's status.
+- **Playing on the map's board:** each square is a button. Drag a piece
+  to its square, or pick it and then where it goes, by click, tap or the
+  keyboard (Enter); picking another of your own pieces picks that one
+  instead. The board sends the action `move` with its one argument as
+  `e2e4`, so the program alone decides what is legal; nothing is
+  checked or moved before the program says. A pawn reaching the last rank
+  becomes what the panel's choice says, a queen unless changed. The
+  board is turned, black at the foot, for someone seated at black alone
+  (by their name), and a button turns it.
+- **The pieces are the type's glyphs,** the same as on the object's page;
+  a set of pictures from an asset (§7.3) waits for custom looks
+  ([value types](build_value_types.md) stage 3).
+- **In the door,** `/look NAME` on an object says its values, and for a
+  chessboard draws the board as text, ranks and files labelled, white's
+  pieces in capitals and bright, black's in red, the last move's squares
+  in yellow, turned for someone seated at black (fork `301330df`).
+- **A board publishes an object that runs only when used** with
+  `"interval": "none"` in its entry, and asks for the grid look with
+  `"look": "grid"` (fork `301330df`): before, the fork always gave an
+  interval, so a chessboard would also have run every ten minutes.
 
 ## 7. The chessboard
 
@@ -296,11 +333,12 @@ It also shows as a `status` ("White to move", "Checkmate: black wins").
 
 ### 7.3 Its look
 
-- **On the map,** with the grid look (stage 3): an 8 × 8 board, the piece
-  on each square drawn from `board`, the last move highlighted, and the
-  status beside it. The pieces are pictures from an asset (a set of
-  twelve), so a set can be remixed without touching the rules. Before
-  stage 3, its badge is its status ("White to move").
+- **On the map,** with the grid look (stage 3, §6.3): a small board in
+  its badge, and a large one beside the map to play on, the piece on each
+  square drawn from `board`, the last move highlighted, and the status
+  beside it. Later, the pieces could be pictures from an asset (a set of
+  twelve), so a set can be remixed without touching the rules; stage 3
+  draws the type's glyphs.
 - **In the door,** the board as text, ranks and files labelled:
 
   ```

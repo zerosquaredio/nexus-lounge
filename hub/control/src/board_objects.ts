@@ -106,8 +106,13 @@ export interface ObjectRecord {
     //  false when the record gives no interval: an object whose program
     //  has actions then runs only when someone acts (build_object_actions.md §2)
     timed: boolean;
-    look: 'badge';
+    look: Look;
 }
+
+//  How an object is drawn: a badge, or a grid (build_object_actions.md
+//  §6.3), a board drawn from its values, for a type that has one (chess);
+//  any other look, or none, is a badge
+export type Look = 'badge' | 'grid';
 
 //  A record, if it is an object the hub can take: a program named by its
 //  hash and by an asset.item record keyed by that hash, an input of at
@@ -144,7 +149,7 @@ export function objectRecordOf(value: unknown, nsidPrefix: string, minInterval: 
         input,
         interval: Math.min(86400, Math.max(minInterval, asked)),
         timed: undefined !== v.interval,
-        look: 'badge',
+        look: 'grid' === obj(v.look).kind ? 'grid' : 'badge',
     };
 }
 
@@ -331,7 +336,7 @@ export interface KeptObject {
     //  false: it runs only when someone acts, if its program has actions
     //  (kept before actions: timed)
     timed?: boolean;
-    look: 'badge';
+    look: Look;
 }
 
 export class BoardObjects {

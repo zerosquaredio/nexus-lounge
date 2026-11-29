@@ -54,8 +54,12 @@ wins", "Draw by threefold repetition".
 **Working state:** the position, the seats (each player by a hash of who
 they are, their name, and when they last acted), and the positions since
 the last capture or pawn move, as hashes, for repetitions: under 2 KB.
-Give its object record **no interval** and **no input**:
-`{ "title": "Chessboard", "program": …, "input": {} }`.
+Give its object record **no interval** and **no input**, and the grid
+look, so the map draws the board to play on:
+`{ "title": "Chessboard", "program": …, "input": {}, "look": { "kind":
+"grid" } }`. From an ENiGMA½ board, its entry under
+`atProto.publishing.objects` says `"interval": "none"` and
+`"look": "grid"`.
 
 **Files:** `chess.ts` (the step, the seats and the actions), `board.ts`
 (the rules), `json.ts` (the weather program's, unchanged).

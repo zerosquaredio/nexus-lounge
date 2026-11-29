@@ -13,11 +13,11 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { BoardObjects, KeptObject } from './board_objects.ts';
+import type { BoardObjects, KeptObject, Look } from './board_objects.ts';
 import type { HubConfig } from './config.ts';
 import type { FetchReply } from './net.ts';
 import type { ActionArgs, ActionSpec } from './object_actions.ts';
-import { checkObjectValues, type Values } from './object_types.ts';
+import { checkObjectValues, GridTypes, type Values } from './object_types.ts';
 import { allowedHosts, runStep, type Reply, type StepLimits, type StepResult } from './program.ts';
 
 //  how often the scheduler looks for objects due
@@ -55,7 +55,9 @@ export interface ObjectEntity {
     //  its zone (H23: the entryway, where its board is), or null where the
     //  hub has no places
     zone: string | null;
-    look: { badge: true; credit: { text: string; url: string }[] };
+    //  how to draw it: a badge, or a grid (a board drawn from its values),
+    //  when its record asks for one and its first type has one
+    look: { kind: Look; credit: { text: string; url: string }[] };
     //  what people may do with it (build_object_actions.md §2)
     actions: ActionSpec[];
     values: Values;
@@ -386,7 +388,10 @@ export class LiveObjects {
                 kinds: program ? [program.values, ...program.moreValues] : [],
                 more: s?.more ?? {},
                 zone: null,
-                look: { badge: true, credit: program?.dataCredit ?? [] },
+                look: {
+                    kind: 'grid' === o.look && program && GridTypes[program.values] ? 'grid' : 'badge',
+                    credit: program?.dataCredit ?? [],
+                },
                 actions: program?.actions ?? [],
                 values: s?.values ?? {},
                 updatedAt: s?.updatedAt ? new Date(s.updatedAt).toISOString() : null,
