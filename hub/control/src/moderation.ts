@@ -42,6 +42,8 @@ export interface RecentMessage {
     nick: string;
     text: string;
     time: string;
+    //  the room it was said in (a place's, or a channel), where known
+    room?: string;
 }
 
 export interface Report {

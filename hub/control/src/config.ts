@@ -2,6 +2,7 @@
 
 import { readFileSync } from 'node:fs';
 import { bandwidthBytes, DefaultReservedNames } from './rules.ts';
+import { checkWorld } from './world.ts';
 import { HubError } from './errors.ts';
 
 export interface HubConfig {
@@ -160,6 +161,11 @@ export interface HubConfig {
             //  in memory, by the hub's own connection to the room
             reportMinutes: number;
         };
+        //  places joined by exits, each with its own chat room (H23,
+        //  world.ts); the first is the entryway. None: one, today's room
+        places?: unknown[];
+        //  global chat channels, heard from any place
+        channels?: unknown[];
         //  the live model (H16), a stream of who is where, at /space/live
         live: {
             enabled: boolean;
@@ -397,6 +403,7 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
     if (!Number.isInteger(chat.reportMinutes) || chat.reportMinutes < 1 || chat.reportMinutes > 60) {
         throw new HubError('config', 'space.chat.reportMinutes is 1 to 60');
     }
+    checkWorld(config);
     const live = config.space.live;
     if ('boolean' !== typeof live.enabled) {
         throw new HubError('config', 'space.live.enabled is true or false');

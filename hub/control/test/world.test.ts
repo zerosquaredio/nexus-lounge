@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { ClientFrames, clientFrame } from '../src/chat.ts';
+import { makeConfig } from '../src/config.ts';
+import { findExit, placesOf, World, type Move } from '../src/world.ts';
+
+const Ana = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+const Ben = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
+
+const Places = [
+    {
+        id: 'entry',
+        title: 'The Entryway',
+        description: 'A wide hall.',
+        exits: [{ name: 'north', to: 'garden', back: 'south' }],
+    },
+    { id: 'garden', title: 'The Garden', exits: [{ name: 'the gate', to: 'lane', back: 'the gate' }] },
+    { id: 'lane', title: 'A Lane' },
+];
+
+const config = (space: Record<string, unknown> = {}) =>
+    makeConfig({ space: { enabled: true, places: Places, channels: [{ room: '#trade', title: 'Trading' }], ...space } });
+
+describe('places in the settings', () => {
+    it('without any, has one: the lounge, with the room it always had', () => {
+        const places = placesOf(makeConfig({ space: { enabled: true } }));
+        assert.equal(places.length, 1);
+        assert.deepEqual(
+            { id: places[0]!.id, room: places[0]!.room, entry: places[0]!.entry, exits: places[0]!.exits },
+            { id: 'lounge', room: '#space', entry: true, exits: [] }
+        );
+    });
+
+    it('gives each place its room, and adds the ways back', () => {
+        const places = placesOf(config());
+        assert.deepEqual(
+            places.map(p => [p.id, p.room, p.entry, p.exits.map(e => `${e.name}>${e.to}`)]),
+            [
+                ['entry', '#space', true, ['north>garden']],
+                ['garden', '#p-garden', false, ['the gate>lane', 'south>entry']],
+                ['lane', '#p-lane', false, ['the gate>garden']],
+            ]
+        );
+    });
+
+    it('refuses places it could not use', () => {
+        const bad: [unknown, RegExp][] = [
+            [[{ id: 'Bad Id', title: 'x' }], /id/],
+            [[{ id: 'a' }], /title/],
+            [[{ id: 'a', title: 'A', exits: [{ name: 'north', to: 'nowhere' }] }], /isn't a place/],
+            [[{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }], /can't be reached/],
+            [[{ id: 'a', title: 'A' }, { id: 'a', title: 'Again' }], /id of its own/],
+            [[{ id: 'a', title: 'A', exits: [{ name: 'up', to: 'a' }, { name: 'up', to: 'a' }] }], /two exits/],
+            [[{ id: 'a', title: 'A', description: 'x'.repeat(1001) }], /description/],
+        ];
+        for (const [places, why] of bad) {
+            assert.throws(() => makeConfig({ space: { enabled: true, places } }), why, JSON.stringify(places));
+        }
+        assert.throws(
+            () => makeConfig({ space: { enabled: true, places: Places, channels: [{ room: '#p-garden', title: 'Clash' }] } }),
+            /each chat room is used once/
+        );
+        assert.throws(() => makeConfig({ space: { enabled: true, channels: [{ room: 'trade', title: 'x' }] } }), /channels/);
+    });
+
+    it('finds an exit by its name, or the start of only one', () => {
+        const garden = placesOf(config())[1]!;
+        assert.equal(findExit(garden, 'South')?.to, 'entry');
+        assert.equal(findExit(garden, 's')?.to, 'entry');
+        assert.equal(findExit(garden, 'the')?.to, 'lane');
+        assert.equal(findExit(garden, 'west'), null);
+        assert.equal(findExit(garden, ' '), null);
+    });
+});
+
+describe('who stands where', () => {
+    function world() {
+        let clock = Date.UTC(2026, 10, 29, 12);
+        const w = new World(config(), () => clock);
+        const moves: Move[] = [];
+        w.onMove(m => moves.push(m));
+        return { w, moves, later: (ms: number) => (clock += ms) };
+    }
+
+    it('brings people in at the entryway, and moves them by exits to stand by the way back', () => {
+        const { w, moves } = world();
+        assert.deepEqual(w.enter(Ana), { place: 'entry', near: null, since: '2026-11-29T12:00:00.000Z' });
+        assert.deepEqual(w.roomsFor(Ana), ['#space', '#trade']);
+        assert.equal(w.go(Ana, 'n'), null);
+        assert.deepEqual(w.where.get(Ana), { place: 'garden', near: 'exit:south', since: '2026-11-29T12:00:00.000Z' });
+        assert.equal(w.roomOf(Ana), '#p-garden');
+        assert.deepEqual(
+            moves.map(m => [m.from?.place ?? null, m.to?.place ?? null, m.exit]),
+            [
+                [null, 'entry', null],
+                ['entry', 'garden', 'north'],
+            ]
+        );
+        assert.match(w.go(Ana, 'west')!, /no exit called west\. The ways out: the gate, south/);
+        assert.match(w.go(Ben, 'north')!, /not in the world/);
+    });
+
+    it('lets people step up to what is in their place, and nothing else', () => {
+        const { w } = world();
+        w.enter(Ana);
+        w.enter(Ben);
+        const here = new Set([`person:${Ben}`, 'leaf:coolbbs']);
+        assert.equal(w.approach(Ana, `person:${Ben}`, here), null);
+        assert.equal(w.where.get(Ana)?.near, `person:${Ben}`);
+        assert.equal(w.approach(Ana, 'exit:north', here), null);
+        assert.equal(w.approach(Ana, 'exit:west', here), "That isn't here.");
+        assert.equal(w.approach(Ana, 'leaf:elsewhere', here), "That isn't here.");
+        assert.equal(w.approach(Ana, `person:${Ana}`, here), "You're already there.");
+        assert.equal(w.approach(Ana, null, here), null);
+        assert.equal(w.where.get(Ana)?.near, null);
+    });
+
+    it('lets go of whoever stood near someone who left', () => {
+        const { w, moves } = world();
+        w.enter(Ana);
+        w.enter(Ben);
+        w.approach(Ana, `person:${Ben}`, new Set([`person:${Ben}`]));
+        w.go(Ben, 'north');
+        assert.equal(w.where.get(Ana)?.near, null);
+        assert.equal(moves.at(-1)?.did, Ana);
+    });
+
+    it('puts someone back where they were if they come back soon, at the entryway if not', () => {
+        const { w, later } = world();
+        w.enter(Ana);
+        w.go(Ana, 'north');
+        w.leave(Ana);
+        assert.equal(w.where.has(Ana), false);
+        assert.deepEqual(w.roomsFor(Ana), ['#trade'], 'only the channels, until back');
+        later(5 * 60_000);
+        assert.deepEqual(w.enter(Ana).place, 'garden');
+        assert.equal(w.where.get(Ana)?.near, 'exit:south');
+        w.leave(Ana);
+        later(11 * 60_000);
+        assert.equal(w.enter(Ana).place, 'entry');
+    });
+
+    it('lets a moderator move someone, saying who did', () => {
+        const { w, moves } = world();
+        w.enter(Ana);
+        assert.equal(w.move(Ana, 'lane', null, 'admin'), null);
+        assert.equal(w.where.get(Ana)?.place, 'lane');
+        assert.equal(moves.at(-1)?.by, 'admin');
+        assert.match(w.move(Ana, 'nowhere', null, 'admin')!, /no place called nowhere/);
+        assert.match(w.move(Ben, 'lane', null, 'admin')!, /aren't in the world/);
+    });
+});
+
+describe('talk by place', () => {
+    const lines = (...l: string[]) => {
+        const f = clientFrame(l.join('\r\n') + '\r\n');
+        return f;
+    };
+
+    it('lets a connection into its place and the channels only, following where it stands', () => {
+        let rooms = ['#space', '#trade'];
+        const f = new ClientFrames(Ana, () => rooms);
+        assert.ok(f.push(lines('NICK ana', 'JOIN #space', 'JOIN #trade', 'PRIVMSG #trade :selling a lamp')));
+        assert.deepEqual([...f.joined], ['#space', '#trade']);
+        rooms = ['#p-garden', '#trade'];
+        //  the hub moved them: what it sent for them, read as theirs
+        assert.ok(f.push(clientFrame('PART #space\r\nJOIN #p-garden\r\n')));
+        assert.deepEqual([...f.joined].sort(), ['#p-garden', '#trade']);
+        assert.ok(f.push(lines('PRIVMSG #p-garden :hello')));
+        assert.equal(new ClientFrames(Ana, () => rooms).push(lines('JOIN #space')), null, 'not the old place');
+        assert.equal(new ClientFrames(Ana, () => rooms).push(lines('PRIVMSG #space :hi')), null);
+    });
+});

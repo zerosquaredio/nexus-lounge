@@ -92,6 +92,7 @@ import type { Listing } from './listing.ts';
 import { Profiles, type Profile } from './profiles.ts';
 import { parseReport, Presence, type DoorAccess, type ReportedMember } from './presence.ts';
 import { isDid, labelForHost } from './rules.ts';
+import { World } from './world.ts';
 import { HubAccountMetadataPath, HubAccountWebCallbackPath, type HubAccountInfo } from './hub_account.ts';
 import {
     CallbackPath,
@@ -132,6 +133,8 @@ export interface SiteDeps {
     at?: AtClient | null;
     //  the common space's chat, if it's on
     chat?: Chat | null;
+    //  places (H23); made from the settings if not given
+    world?: World | null;
     //  art the hub offers (assets.library), if any
     art?: AssetLibrary | null;
     //  BBSes' own splash screens (board_art.ts), if any are taken
@@ -262,9 +265,28 @@ export function createSite(deps: SiteDeps): Site {
     const reportLimit = new Limiter(30, 60 * 1000, now);
     const chatLimit = new Limiter(30, 60 * 1000, now);
     const chat = presence ? (deps.chat ?? null) : null;
+    //  places, and who stands where (H23): someone is in the world while
+    //  they are in its chat
+    const world = chat ? (deps.world ?? new World(config, now)) : null;
+    if (chat && world) {
+        chat.rooms = [...world.places.map(p => p.room), ...world.channels.map(c => c.room)];
+        world.onMove(m => {
+            const from = m.from ? (world.place(m.from.place)?.room ?? null) : null;
+            const to = m.to ? (world.place(m.to.place)?.room ?? null) : null;
+            //  arriving and leaving are their own JOIN and closing
+            if (m.from && m.to) {
+                chat.relocate(m.did, from, to);
+            }
+        });
+    }
     chat?.bind({
         mayJoin: did => !!presence?.mayChat(did),
         sessionValid: session => !!signin.session(session),
+        roomsFor: did => world?.roomsFor(did) ?? [config.space.chat.room],
+        arrivalRoom: did =>
+            world ? (world.roomOf(did) ?? world.place(world.arrival(did).place)!.room) : config.space.chat.room,
+        entered: did => world?.enter(did),
+        left: did => world?.leave(did),
     });
     const live =
         presence && profiles && config.space.live.enabled
@@ -291,6 +313,7 @@ export function createSite(deps: SiteDeps): Site {
                       pictureOf: did =>
                           deps.pictures && profiles?.get(did)?.picture ? deps.pictures.pictureOf(did) : null,
                       objects: () => liveObjects?.entities() ?? [],
+                      world,
                   },
                   { sessionValid: session => !!signin.session(session) },
                   log,
@@ -1158,7 +1181,8 @@ the name the BBS gives, never as your own account.</p>
             subject: found.subject,
             label: found.label,
             note: text,
-            messages: chat?.recent() ?? [],
+            //  what was said where the reporter is
+            messages: chat ? (chat.roomsOf(reporter).length ? chat.recent(chat.roomsOf(reporter)) : chat.recent()) : [],
         });
         log(`moderation: report ${report.id} about ${person}`);
         return json(res, 200, { ok: true });

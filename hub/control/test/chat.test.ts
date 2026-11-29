@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer as createHttp, request, type Server } from 'node:http';
 import { createServer as createTcp, connect, type AddressInfo, type Server as TcpServer, type Socket } from 'node:net';
-import { Chat, chatHandle, chatNick, ClientFrames, MinChatSecret, parseIrc, signBroker } from '../src/chat.ts';
+import { Chat, chatHandle, clientFrame, chatNick, ClientFrames, MinChatSecret, parseIrc, signBroker } from '../src/chat.ts';
 import { Moderation } from '../src/moderation.ts';
 import { chatPane, ChatScript, ChatScriptPath } from '../src/chat_page.ts';
 import { WhoScript, WhoScriptPath } from '../src/moderation_page.ts';
@@ -12,6 +12,7 @@ import { Presence } from '../src/presence.ts';
 import { Profiles } from '../src/profiles.ts';
 import { Registry } from '../src/registry.ts';
 import type { WebSession } from '../src/signin.ts';
+import { World } from '../src/world.ts';
 import { createSite, type SignInLike } from '../src/site.ts';
 import { SysopDid, OtherSysopDid } from './helpers.ts';
 
@@ -56,6 +57,8 @@ class FakeFreeq {
     upgrades: Record<string, string | string[] | undefined>[] = [];
     upstream = new Set<Socket>();
     received = '';
+    //  the same, as bytes
+    raw: Buffer[] = [];
     botLines: string[] = [];
     botSockets = new Set<Socket>();
     //  whether the bot is given the room as its operator
@@ -87,6 +90,7 @@ class FakeFreeq {
             socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
             this.received += head.toString();
             socket.on('data', d => {
+                this.raw.push(Buffer.from(d));
                 this.received += d;
                 socket.write(`echo:${d}`);
             });
@@ -116,8 +120,9 @@ class FakeFreeq {
                 } else if ('CAP END' === line) {
                     reply(':x 001 hub :welcome');
                 } else if (line.startsWith('JOIN ')) {
-                    reply(`:x 353 hub = #space :${this.op ? '@hub' : 'hub @someone'}`);
-                    reply(':x 366 hub #space :end');
+                    const room = line.slice(5);
+                    reply(`:x 353 hub = ${room} :${this.op ? '@hub' : 'hub @someone'}`);
+                    reply(`:x 366 hub ${room} :end`);
                 }
             }
         });
@@ -367,6 +372,7 @@ describe('chat through the hub', () => {
     let sessions: Sessions;
     let presence: Presence;
     let bbsToken: string;
+    let world: World;
     const sockets = new Set<Socket>();
     const logs: string[] = [];
 
@@ -384,8 +390,17 @@ describe('chat through the hub', () => {
             domain: Domain,
             database: ':memory:',
             site: { publicUrl: Origin },
-            space: { enabled: true, chat: { enabled: true, ircPort: freeq.ircPort, webPort: freeq.webPort, maxConnections: 2 } },
+            space: {
+                enabled: true,
+                chat: { enabled: true, ircPort: freeq.ircPort, webPort: freeq.webPort, maxConnections: 2 },
+                //  two places (H23): the entryway keeps #space
+                places: [
+                    { id: 'entry', title: 'The Entryway', exits: [{ name: 'north', to: 'garden', back: 'south' }] },
+                    { id: 'garden', title: 'The Garden' },
+                ],
+            },
         });
+        world = new World(config);
         registry = new Registry(':memory:', config.registration);
         bbsToken = registry.add('coolbbs', SysopDid, null, { web: 8080, ws: 8810 }).token;
         presence = new Presence(registry, config, new Profiles(registry.db));
@@ -393,7 +408,7 @@ describe('chat through the hub', () => {
         sessions = new Sessions();
         logs.length = 0;
         chat = new Chat(config, Secret, line => logs.push(line));
-        site = createSite({ config, registry, signin: sessions, chat, log: line => logs.push(line) });
+        site = createSite({ config, registry, signin: sessions, chat, world, log: line => logs.push(line) });
         port = await listening(site);
         chat.start();
         await until(() => chat.ready, 'the hub to hold the room');
@@ -728,6 +743,23 @@ describe('chat through the hub', () => {
         assert.equal(chat.connections(Member), 0);
     });
 
+    it("holds every place's room, and moves someone's connection to the room of where they go", async () => {
+        assert.ok(freeq.botLines.includes('JOIN #space') && freeq.botLines.includes('JOIN #p-garden'));
+        const c = await open('member-session');
+        assert.match(c.status, / 101 /);
+        assert.equal(world.where.get(Member)?.place, 'entry', 'in the world while in its chat');
+        c.socket.write(frame('NICK alice\r\nJOIN #space\r\n'));
+        await until(() => freeq.received.includes('JOIN #space'), 'the join to reach freeq');
+        assert.equal(world.go(Member, 'north'), null);
+        const moved = clientFrame('PART #space\r\nJOIN #p-garden\r\n');
+        await until(() => Buffer.concat(freeq.raw).includes(moved), 'the hub to move them');
+        assert.deepEqual(chat.roomsOf(Member), ['#p-garden']);
+        //  the old place's room is closed to them now
+        c.socket.write(frame('PRIVMSG #space :still here?\r\n'));
+        await until(() => c.socket.destroyed || c.socket.readableEnded, 'the connection to close');
+        await until(() => !world.where.has(Member), 'them to leave the world');
+    });
+
     it('remembers what was said in the room for a while, and who said it', async () => {
         const bot = [...freeq.botSockets][0] as Socket;
         const at = new Date().toISOString();
@@ -735,7 +767,9 @@ describe('chat through the hub', () => {
         bot.write(':nobody!u@h PRIVMSG #elsewhere :not here\r\n');
         bot.write(`@time=${new Date(Date.now() - 60 * 60_000).toISOString()} :old!u@h PRIVMSG #space :long ago\r\n`);
         await until(() => chat.recentLines.length >= 2, 'the lines');
-        assert.deepEqual(chat.recent(), [{ did: Member, nick: 'alice-1a2b', text: 'hello', time: at }]);
+        assert.deepEqual(chat.recent(), [{ did: Member, nick: 'alice-1a2b', text: 'hello', time: at, room: '#space' }]);
+        assert.deepEqual(chat.recent(['#other']), [], 'only the rooms asked for');
+        assert.equal(chat.recent(['#SPACE']).length, 1);
         assert.ok(freeq.botLines.includes('CAP REQ :sasl message-tags server-time account-tag'));
     });
 

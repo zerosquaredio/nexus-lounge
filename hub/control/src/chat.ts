@@ -23,6 +23,11 @@
 //      for several of its members, and must not use one on another's door.
 //    - The hub's bot remembers what was said in the room for a few minutes,
 //      in memory only, so a report can carry it (H18, moderation.ts).
+//    - Places (H23, world.ts): each place has a room, and global channels
+//      are rooms too. The bot holds them all. A connection may be only in
+//      its place's room and the channels: when someone moves, the hub
+//      itself parts them from the old place's room and joins them to the
+//      new one, on each of their connections.
 
 import { createHash, createHmac } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
@@ -60,6 +65,14 @@ export interface ChatHooks {
     mayJoin(did: string): boolean;
     //  whether a browser session is still signed in
     sessionValid(session: string): boolean;
+    //  the rooms someone may be in now: their place's and the channels
+    //  (world.ts); without places, the one room
+    roomsFor?(did: string): string[];
+    //  the room of the place they would arrive in
+    arrivalRoom?(did: string): string;
+    //  their first connection opened, their last closed
+    entered?(did: string): void;
+    left?(did: string): void;
 }
 
 export interface ChatTicket {
@@ -68,7 +81,10 @@ export interface ChatTicket {
     nick: string;
     //  how to show them
     label: string;
+    //  the room of the place they arrive in
     room: string;
+    //  the global channels they may join
+    channels: string[];
     path: string;
 }
 
@@ -85,6 +101,22 @@ interface Link {
     client: Duplex;
     upstream: Socket;
     since: string;
+    frames: ClientFrames;
+}
+
+//  A text frame from a client to freeq, masked as clients' are: what the
+//  hub sends on someone's behalf when it moves them
+export function clientFrame(text: string, mask: Buffer = Buffer.from([0x5a, 0x17, 0xc3, 0x88])): Buffer {
+    const payload = Buffer.from(text, 'utf8');
+    const head =
+        payload.length < 126
+            ? Buffer.from([0x81, 0x80 | payload.length])
+            : Buffer.from([0x81, 0x80 | 126, payload.length >> 8, payload.length & 0xff]);
+    const masked = Buffer.from(payload);
+    for (let i = 0; i < masked.length; i++) {
+        masked[i] = (masked[i] as number) ^ (mask[i % 4] as number);
+    }
+    return Buffer.concat([head, mask, masked]);
 }
 
 function hash(value: string): string {
@@ -162,21 +194,25 @@ export function parseIrc(line: string): {
 //  returns. push() gives the bytes to pass on, or null to close
 //
 //  Only what the hub's chat page and BBS doors send gets through: signing in,
-//  entering, leaving and speaking in the one room. Not other rooms, private
-//  messages, topics, client tags (edits, reactions) or freeq's own commands,
-//  none of which the hub's moderation sees (hub plan §5.2, item 8).
+//  entering, leaving and speaking in the rooms they may be in (their
+//  place's, and the channels). Not other rooms, private messages, topics,
+//  client tags (edits, reactions) or freeq's own commands, none of which the
+//  hub's moderation sees (hub plan §5.2, item 8).
 export class ClientFrames {
     did: string;
-    room: string;
+    rooms: () => string[];
+    //  the rooms they have joined, as far as what they sent says
+    joined = new Set<string>();
     buffer: Buffer = Buffer.alloc(0);
     answer = '';
     signingIn = false;
     //  why the connection was refused, for the log: never what was said
     refused = '';
 
-    constructor(did: string, room = '#space') {
+    constructor(did: string, rooms: string | (() => string[]) = '#space') {
         this.did = did;
-        this.room = room.toLowerCase();
+        const fixed = 'string' === typeof rooms ? [rooms] : null;
+        this.rooms = fixed ? () => fixed : (rooms as () => string[]);
     }
 
     push(chunk: Buffer): Buffer | null {
@@ -258,7 +294,8 @@ export class ClientFrames {
         if (prefix || line.trimStart().startsWith(':')) {
             return refuse('a prefix');
         }
-        const inRoom = (target: string | undefined) => (target ?? '').toLowerCase() === this.room;
+        const inRoom = (target: string | undefined) =>
+            this.rooms().some(r => r.toLowerCase() === (target ?? '').toLowerCase());
         switch (command) {
             case 'CAP':
             case 'NICK':
@@ -267,11 +304,19 @@ export class ClientFrames {
             case 'PONG':
                 return true;
             case 'JOIN':
-                //  the room alone (not "JOIN 0", lists, or a key)
-                return 1 === params.length && inRoom(params[0]) ? true : refuse('JOIN elsewhere');
+                //  a room alone (not "JOIN 0", lists, or a key)
+                if (1 === params.length && inRoom(params[0])) {
+                    this.joined.add((params[0] ?? '').toLowerCase());
+                    return true;
+                }
+                return refuse('JOIN elsewhere');
             case 'PART':
                 //  without a parting message, which would be said outside the room's record
-                return 1 === params.length && inRoom(params[0]) ? true : refuse('PART with a message');
+                if (1 === params.length && (inRoom(params[0]) || this.joined.has((params[0] ?? '').toLowerCase()))) {
+                    this.joined.delete((params[0] ?? '').toLowerCase());
+                    return true;
+                }
+                return refuse('PART with a message');
             case 'PRIVMSG': {
                 if (2 !== params.length || !inRoom(params[0])) {
                     return refuse('PRIVMSG to someone or somewhere else');
@@ -344,6 +389,9 @@ export class Chat {
     recentLines: RecentMessage[] = [];
     //  when each person last spoke in the room, by DID (H19)
     spoke = new Map<string, number>();
+    //  the rooms the hub holds: every place's and every channel (H23);
+    //  set from world.ts, or the one room
+    rooms: string[] = [];
 
     constructor(config: HubConfig, secret: string, log: (line: string) => void = () => {}) {
         if (secret.length < MinChatSecret) {
@@ -356,6 +404,14 @@ export class Chat {
 
     get chat() {
         return this.config.space.chat;
+    }
+
+    get held(): string[] {
+        return (this.rooms.length ? this.rooms : [this.chat.room]).map(r => r.toLowerCase());
+    }
+
+    private roomsFor(did: string): string[] {
+        return this.hooks.roomsFor ? this.hooks.roomsFor(did) : [this.chat.room];
     }
 
     get botDid(): string {
@@ -396,12 +452,14 @@ export class Chat {
             throw new HubError('chat-unavailable', 'Chat is not available right now.');
         }
         const token = await this.loginToken(who.did, chatHandle(who.did, this.config.domain));
+        const room = (this.hooks.arrivalRoom?.(who.did) ?? this.chat.room).toLowerCase();
         return {
             token,
             did: who.did,
             nick: chatNick(who.handle, who.did),
             label: who.handle ? `@${who.handle}` : who.did,
-            room: this.chat.room,
+            room,
+            channels: this.hooks.roomsFor ? this.roomsFor(who.did).filter(r => r !== room) : [],
             path,
         };
     }
@@ -430,11 +488,20 @@ export class Chat {
         }
         const upstream = connect({ host: Host, port: this.chat.webPort });
         upstream.setTimeout(ConnectMs, () => upstream.destroy());
-        const link: Link = { person, client, upstream, since: new Date().toISOString() };
+        const first = 0 === mine;
+        //  in the world first, so the rooms they may join are their place's
+        if (first) {
+            this.hooks.entered?.(person.did);
+        }
+        const frames = new ClientFrames(person.did, () => this.roomsFor(person.did));
+        const link: Link = { person, client, upstream, since: new Date().toISOString(), frames };
         this.links.add(link);
         this.onChange();
         const close = () => {
             if (this.links.delete(link)) {
+                if (!this.connections(person.did)) {
+                    this.hooks.left?.(person.did);
+                }
                 this.onChange();
             }
             client.destroy();
@@ -444,7 +511,6 @@ export class Chat {
             side.once('close', close);
             side.once('error', close);
         }
-        const frames = new ClientFrames(person.did, this.chat.room);
         const pass = (chunk: Buffer): void => {
             const ok = frames.push(chunk);
             if (!ok) {
@@ -489,11 +555,39 @@ export class Chat {
         );
     }
 
-    //  What was said in the room in the last few minutes
-    recent(): RecentMessage[] {
+    //  What was said in the last few minutes: in |rooms|, if given
+    recent(rooms?: string[]): RecentMessage[] {
         const since = new Date(Date.now() - this.chat.reportMinutes * 60_000).toISOString();
         this.recentLines = this.recentLines.filter(m => m.time >= since);
-        return [...this.recentLines];
+        const want = rooms ? new Set(rooms.map(r => r.toLowerCase())) : null;
+        return this.recentLines.filter(m => !want || !m.room || want.has(m.room));
+    }
+
+    //  The rooms someone's connections have joined
+    roomsOf(did: string): string[] {
+        return [...new Set([...this.links].filter(l => l.person.did === did).flatMap(l => [...l.frames.joined]))];
+    }
+
+    //  Someone moved from one place's room to another's (world.ts): on each
+    //  of their connections that is in the old one, the hub parts it and
+    //  joins the new one for them. freeq answers as it would their own
+    relocate(did: string, from: string | null, to: string | null): void {
+        const was = from?.toLowerCase() ?? null;
+        const now = to?.toLowerCase() ?? null;
+        if (was === now) {
+            return;
+        }
+        for (const link of this.links) {
+            if (link.person.did !== did || !was || !link.frames.joined.has(was)) {
+                continue;
+            }
+            const lines = [`PART ${was}`, ...(now ? [`JOIN ${now}`] : [])];
+            link.frames.joined.delete(was);
+            if (now) {
+                link.frames.joined.add(now);
+            }
+            link.upstream.write(clientFrame(`${lines.join('\r\n')}\r\n`));
+        }
     }
 
     heard(m: RecentMessage): void {
@@ -600,32 +694,37 @@ export class Chat {
         if (this.stopped) {
             return;
         }
-        const room = this.chat.room.toLowerCase();
+        const rooms = new Set(this.held);
+        //  rooms not yet held as their operator
+        const waiting = new Set(rooms);
         const socket = connect({ host: Host, port: this.chat.ircPort });
         this.bot = socket;
         let buffer = '';
         let nick = BotNick;
-        let opped = false;
+        const opped = new Set<string>();
         const send = (line: string) => socket.write(`${line}\r\n`);
         const fail = (why: string) => {
             this.log(`chat: ${why}`);
             socket.destroy();
         };
-        const handshake = setTimeout(() => fail('the hub could not take the room in time'), BotHandshakeMs);
+        const handshake = setTimeout(() => fail('the hub could not take its rooms in time'), BotHandshakeMs);
         const onLine = (line: string) => {
             const { tags, prefix, command, params } = parseIrc(line);
             switch (command) {
-                case 'PRIVMSG':
-                    if (params[0]?.toLowerCase() === room) {
+                case 'PRIVMSG': {
+                    const target = params[0]?.toLowerCase() ?? '';
+                    if (rooms.has(target)) {
                         const time = tags.time && !Number.isNaN(Date.parse(tags.time)) ? tags.time : undefined;
                         this.heard({
                             did: tags.account || null,
                             nick: (prefix.split('!')[0] ?? '').slice(0, 64),
                             text: (params[1] ?? '').slice(0, 1000),
                             time: (time ? new Date(time) : new Date()).toISOString(),
+                            room: target,
                         });
                     }
                     return;
+                }
                 case 'PING':
                     return send(`PONG :${params.at(-1) ?? ''}`);
                 case 'CAP':
@@ -645,25 +744,36 @@ export class Chat {
                     return fail(`the hub could not sign in to chat (${command})`);
                 case '001':
                     nick = params[0] ?? nick;
-                    return send(`JOIN ${this.chat.room}`);
-                case '353':
-                    if (params[2]?.toLowerCase() === room) {
-                        opped ||= (params[3] ?? '')
+                    return [...rooms].forEach(r => send(`JOIN ${r}`));
+                case '353': {
+                    const r = params[2]?.toLowerCase() ?? '';
+                    if (
+                        rooms.has(r) &&
+                        (params[3] ?? '')
                             .split(' ')
-                            .some(n => /^[~&@%+]*@[~&@%+]*/.test(n) && n.replace(/^[~&@%+]+/, '') === nick);
+                            .some(n => /^[~&@%+]*@[~&@%+]*/.test(n) && n.replace(/^[~&@%+]+/, '') === nick)
+                    ) {
+                        opped.add(r);
                     }
                     return;
-                case '366':
-                    if (params[1]?.toLowerCase() !== room) {
+                }
+                case '366': {
+                    const r = params[1]?.toLowerCase() ?? '';
+                    if (!waiting.has(r)) {
                         return;
                     }
-                    if (!opped) {
-                        return fail(`the hub is not the operator of ${this.chat.room}`);
+                    if (!opped.has(r)) {
+                        return fail(`the hub is not the operator of ${r}`);
+                    }
+                    waiting.delete(r);
+                    if (waiting.size) {
+                        return;
                     }
                     clearTimeout(handshake);
                     this.ready = true;
                     this.retries = 0;
-                    return this.log(`chat: holding ${this.chat.room}`);
+                    return this.log(`chat: holding ${[...rooms].join(', ')}`);
+                }
             }
         };
         socket.setEncoding('utf8');

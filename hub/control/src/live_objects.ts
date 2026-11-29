@@ -36,8 +36,9 @@ export interface ObjectEntity {
     title: string;
     //  its shared value type
     kind: string;
-    //  its zone; the slice has only the common space
-    zone: null;
+    //  its zone (H23: the entryway, where its board is), or null where the
+    //  hub has no places
+    zone: string | null;
     look: { badge: true; credit: { text: string; url: string }[] };
     values: Values;
     updatedAt: string | null;

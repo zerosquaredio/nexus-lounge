@@ -17,6 +17,13 @@
 //  A BBS may also open the stream for one of its members, to show the space
 //  inside the BBS (F19, the door): see Presence.doorAccess for who.
 //
+//  Places (H23, world.ts): each place is a zone, with its exits and room;
+//  someone in the world (in its chat) is in one zone, near something. A
+//  viewer who is in the world may move: by an exit (go), or to stand near
+//  something in their place (approach), from the hub's page or a door; the
+//  hub answers what it can't do with a notice to them alone, and tells
+//  everyone who moved where (moved).
+//
 //  What each viewer sees differs only by whom they muted (H18): those people
 //  are left out of their state, and nobody else's. Someone the hub's admin
 //  blocked is in nobody's, and their own stream is closed, saying so.
@@ -33,6 +40,7 @@ import type { Profiles } from './profiles.ts';
 import type { Bbs, Registry } from './registry.ts';
 import { WebTermPath } from './webterm.ts';
 import { acceptWebSocket, isUpgrade, type WsPeer } from './websocket.ts';
+import type { Move, World } from './world.ts';
 export type { ObjectEntity };
 
 export const LivePath = '/space/live';
@@ -75,24 +83,47 @@ export interface LeafEntity {
     terminal: string | null;
     //  its emblem, a small picture for the map (F21), if it has one
     emblem: { url: string; width: number; height: number; label: string } | null;
+    //  the place it is in (H23: the entryway), where the hub has places
+    zone?: string;
 }
 
+//  The chat room, where the hub has no places; or a global channel
 export interface RoomEntity {
     id: string;
     type: 'room';
     name: string;
+    title?: string;
 }
 
-export type Entity = PersonEntity | LeafEntity | RoomEntity | ObjectEntity;
+//  A place (H23): its exits lead to other zones
+export interface ZoneEntity {
+    id: string;
+    type: 'zone';
+    name: string;
+    title: string;
+    description: string;
+    //  null: the hub's own
+    owner: string | null;
+    open: boolean;
+    exits: { name: string; to: string }[];
+    room: string;
+    entry: boolean;
+}
+
+export type Entity = PersonEntity | LeafEntity | RoomEntity | ZoneEntity | ObjectEntity;
 
 export interface PresenceItem {
     id: string;
     person: string;
-    //  a leaf or a room
+    //  a leaf, a room or a zone
     place: string;
     since: string | null;
-    //  how the hub knows: a BBS's report, the hub's own page, or the chat
-    source: 'bbs' | 'hub' | 'chat';
+    //  how the hub knows: a BBS's report, the hub's own page, the chat, or
+    //  where they stand in the world (H23)
+    source: 'bbs' | 'hub' | 'chat' | 'world';
+    //  in the world: what they stand near ("exit:<name>", an entity id),
+    //  or null for the place's entrance
+    near?: string | null;
 }
 
 export interface Group {
@@ -134,7 +165,11 @@ export interface LiveSources {
     pictureOf?: (did: string) => PersonEntity['picture'];
     //  live objects (live_objects.ts), shown with the leaves they belong to
     objects?: () => ObjectEntity[];
+    //  places, and who stands where (H23)
+    world?: World | null;
 }
+
+export const zoneId = (place: string) => `zone:${place}`;
 
 //  Someone the hub's page says has a board open
 export interface Visit {
@@ -181,6 +216,8 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
         return id;
     };
 
+    const world = s.chat && s.config.space.chat.enabled ? (s.world ?? null) : null;
+    const entryZone = world ? zoneId(world.entry.id) : null;
     for (const bbs of s.registry.list()) {
         if ('active' !== bbs.state || !s.presence.ratingAllowed(bbs)) {
             continue;
@@ -196,6 +233,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
             online: bbs.connected,
             terminal: s.webterm ? `${url}${WebTermPath}?connect=1` : null,
             emblem: s.emblemOf?.(bbs) ?? null,
+            ...(entryZone ? { zone: entryZone } : {}),
         });
     }
 
@@ -236,8 +274,42 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
         presence.push({ id: at, person: account(v.did), place: `leaf:${v.bbs}`, since: v.since, source: 'hub' });
     }
 
-    //  the room: people in it with their own setting on, as their account
-    if (s.chat && s.config.space.chat.enabled) {
+    const zones: ZoneEntity[] = [];
+    if (world) {
+        //  the places, and who stands in each: people in the world with
+        //  their own setting on, as their account
+        for (const p of world.places) {
+            zones.push({
+                id: zoneId(p.id),
+                type: 'zone',
+                name: p.id,
+                title: p.title,
+                description: p.description,
+                owner: null,
+                open: true,
+                exits: p.exits.map(e => ({ name: e.name, to: zoneId(e.to) })),
+                room: p.room,
+                entry: p.entry,
+            });
+        }
+        for (const c of world.channels) {
+            rooms.push({ id: `room:${c.room}`, type: 'room', name: c.room, title: c.title });
+        }
+        const members = new Map<string, string[]>(world.places.map(p => [zoneId(p.id), []]));
+        for (const [did, at] of world.where) {
+            if (!s.profiles.get(did)?.presence || !s.presence.mayChat(did)) {
+                continue;
+            }
+            const id = account(did);
+            const zone = zoneId(at.place);
+            presence.push({ id: `${id}@${zone}`, person: id, place: zone, since: at.since, source: 'world', near: at.near });
+            members.get(zone)?.push(id);
+        }
+        for (const [zone, ids] of members) {
+            groups.push({ id: `group:${zone}`, place: zone, members: ids.sort() });
+        }
+    } else if (s.chat && s.config.space.chat.enabled) {
+        //  the room: people in it with their own setting on, as their account
         const room = `room:${s.config.space.chat.room}`;
         rooms.push({ id: room, type: 'room', name: s.config.space.chat.room });
         const members: string[] = [];
@@ -252,13 +324,21 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
         groups.push({ id: `group:${room}`, place: room, members: members.sort() });
     }
 
-    //  live objects, of the leaves shown only
+    //  live objects, of the leaves shown only, where their boards are
     const shown = new Set(leaves.map(l => l.id));
-    const objects = (s.objects?.() ?? []).filter(o => shown.has(o.owner));
+    const objects = (s.objects?.() ?? [])
+        .filter(o => shown.has(o.owner))
+        .map(o => (entryZone ? { ...o, zone: entryZone } : o));
 
     const byId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     return {
-        entities: [...leaves.sort(byId), ...rooms, ...[...people.values()].sort(byId), ...objects.sort(byId)],
+        entities: [
+            ...leaves.sort(byId),
+            ...zones,
+            ...rooms,
+            ...[...people.values()].sort(byId),
+            ...objects.sort(byId),
+        ],
         presence: presence.sort(byId),
         groups,
         links: [],
@@ -314,6 +394,9 @@ interface Viewer {
     //  a browser on the hub's page (did set), or a BBS's member (bbs set)
     did: string | null;
     bbs: string | null;
+    //  who may move by this stream (H23): the browser's account, or a
+    //  door's member who may talk (they confirmed that BBS)
+    actor: string | null;
     allowed: () => boolean;
     //  why it ended, for the close frame: who blocked them, if someone did
     why: () => string;
@@ -351,6 +434,7 @@ export class Live {
         this.hooks = hooks;
         this.log = log;
         this.now = now;
+        sources.world?.onMove(m => this.moved(m));
     }
 
     get nsid(): string {
@@ -401,6 +485,7 @@ export class Live {
             you,
             did: viewer.did,
             bbs: null,
+            actor: viewer.did,
             allowed: () => this.hooks.sessionValid(session) && this.sources.presence.mayJoin(viewer.did),
             why: () => this.why(viewer.did),
             muter: viewer.did,
@@ -435,6 +520,7 @@ export class Live {
             you,
             did: null,
             bbs: door.bbs,
+            actor: door.chat ? door.did : null,
             allowed,
             why: () => this.why(member.did, door.bbs, member.user),
             //  only someone the hub knows as themselves has mutes here
@@ -452,7 +538,7 @@ export class Live {
         req: IncomingMessage,
         socket: Duplex,
         head: Buffer,
-        who: Pick<Viewer, 'you' | 'did' | 'bbs' | 'allowed' | 'why' | 'muter'>
+        who: Pick<Viewer, 'you' | 'did' | 'bbs' | 'actor' | 'allowed' | 'why' | 'muter'>
     ): void {
         //  bring everyone else up to date first, so the snapshot and the
         //  changes they have been sent agree
@@ -470,8 +556,9 @@ export class Live {
                 this.poke();
             }
         });
-        //  only the hub's own page opens boards; a BBS reports its own
-        if (v.did) {
+        //  only the hub's own page opens boards (a BBS reports its own); a
+        //  door may move its member
+        if (v.did || v.actor) {
             peer.onText(text => this.hear(v, text));
         }
         peer.send(
@@ -551,13 +638,16 @@ export class Live {
             return;
         }
         v.said.push(this.now());
-        let message: { $type?: unknown; place?: unknown };
+        let message: { $type?: unknown; place?: unknown; exit?: unknown; near?: unknown };
         try {
             message = JSON.parse(text) as typeof message;
         } catch {
             return;
         }
-        if (`${this.nsid}.at` !== message?.$type) {
+        if (`${this.nsid}.go` === message?.$type || `${this.nsid}.approach` === message?.$type) {
+            return this.move(v, message);
+        }
+        if (`${this.nsid}.at` !== message?.$type || !v.did) {
             return;
         }
         const place = message.place;
@@ -572,6 +662,105 @@ export class Live {
             v.at = at;
             v.atSince = new Date(this.now()).toISOString();
             this.poke();
+        }
+    }
+
+    //  Moving, by the viewer's own word (H23): { "$type": "<nsid>.go",
+    //  "exit": "north" } or { "$type": "<nsid>.approach", "near": "<id>" |
+    //  null }. What can't be done is answered with a notice
+    move(v: Viewer, message: { $type?: unknown; exit?: unknown; near?: unknown }): void {
+        const world = this.sources.world;
+        if (!world || !v.actor) {
+            return;
+        }
+        v.acted = this.now();
+        let refused: string | null;
+        if (`${this.nsid}.go` === message.$type) {
+            refused = 'string' === typeof message.exit ? world.go(v.actor, message.exit.slice(0, 40)) : 'Go which way?';
+        } else {
+            const near = message.near;
+            if (null !== near && ('string' !== typeof near || near.length > 200)) {
+                return;
+            }
+            refused = world.approach(v.actor, near, this.presentWith(v.actor, v.muter));
+        }
+        if (refused) {
+            this.notice(v, refused);
+        }
+    }
+
+    //  What someone in the world can step up to in their place: the people
+    //  shown there (less those they muted), and the place's leaves and
+    //  objects
+    presentWith(did: string, muter: string | null): Set<string> {
+        const at = this.sources.world?.where.get(did);
+        if (!at) {
+            return new Set();
+        }
+        const zone = zoneId(at.place);
+        const muted = this.muted(muter);
+        const here = new Set<string>();
+        for (const p of this.state.presence) {
+            if (p.place === zone && !muted.has(p.person)) {
+                here.add(p.person);
+            }
+        }
+        for (const e of this.state.entities) {
+            if (('leaf' === e.type || 'object' === e.type) && (e as { zone?: string | null }).zone === zone) {
+                here.add(e.id);
+            }
+        }
+        return here;
+    }
+
+    //  A line for one viewer alone
+    notice(v: Viewer, text: string): void {
+        v.peer.send(JSON.stringify({ $type: `${this.nsid}.notice`, version: LiveVersion, seq: this.seq, text }));
+    }
+
+    //  Tell someone, on every stream they move by
+    tell(did: string, text: string): void {
+        for (const v of this.viewers) {
+            if (v.actor === did) {
+                this.notice(v, text);
+            }
+        }
+    }
+
+    //  Someone moved (world.ts): bring the state up to date, and tell the
+    //  viewers who may see them how, so views can say "Ana arrives from the
+    //  south" or "Ana walks up to you"
+    moved(m: Move): void {
+        const person = `person:${m.did}`;
+        const shown = !!this.sources.profiles.get(m.did)?.presence && this.sources.presence.mayChat(m.did);
+        if (m.by) {
+            const to = m.to ? this.sources.world?.place(m.to.place)?.title : null;
+            this.tell(m.did, `A moderator moved you${to ? ` to ${to}` : ''}.`);
+        }
+        this.tick();
+        if (!shown) {
+            return;
+        }
+        const text = JSON.stringify({
+            $type: `${this.nsid}.moved`,
+            version: LiveVersion,
+            seq: this.seq,
+            person,
+            from: m.from ? { zone: zoneId(m.from.place), near: m.from.near } : null,
+            to: m.to ? { zone: zoneId(m.to.place), near: m.to.near } : null,
+            exit: m.exit,
+            moderated: !!m.by,
+        });
+        const mutes = new Map<string, Set<string>>();
+        for (const v of this.viewers) {
+            if (v.muter) {
+                const muted = mutes.get(v.muter) ?? this.muted(v.muter);
+                mutes.set(v.muter, muted);
+                if (muted.has(person)) {
+                    continue;
+                }
+            }
+            v.peer.send(text);
         }
     }
 
