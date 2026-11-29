@@ -7,8 +7,8 @@ built and deployed (2026-11-29): the `chess` type and `programs/chess`
 (§6.2), the program vetted on the public hub. Stage 3 built (2026-11-29):
 the grid look, the map's object panel, and the board as text in the door
 (fork `301330df`; §6.3); deployed, and test2 publishes a chessboard and a
-counter (2026-11-29). Actions' lines and limits built (2026-11-29, fork
-`c699098c`; §6.4); not yet deployed
+counter (2026-11-29). Actions' lines and limits built and deployed (2026-11-29,
+fork `c699098c`; §6.4), test2's chessboard and counter saying theirs
 Last updated: 2026-11-29
 
 Today a live object only changes on a timer: the hub runs its program
