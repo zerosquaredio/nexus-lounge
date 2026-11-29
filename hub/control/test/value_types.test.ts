@@ -9,7 +9,7 @@ import { runInNewContext } from 'node:vm';
 import { programRecordOf } from '../src/board_objects.ts';
 import { MapScript } from '../src/map_page.ts';
 import { objectPageBody } from '../src/object_page.ts';
-import { checkObjectValues, checkValues, TypeNames } from '../src/object_types.ts';
+import { categoryOf, checkObjectValues, checkValues, TypeNames } from '../src/object_types.ts';
 
 const Now = Date.parse('2026-11-28T12:00:00Z');
 const Module = 'a'.repeat(64);
@@ -214,12 +214,28 @@ describe("an object's page, of several types", () => {
             from: 'Cool BBS',
             hubSites: [],
         });
-        assert.match(page, /of the shared types <code>weather<\/code>, <code>counter<\/code>/);
+        //  with each type's category, but other unsaid
+        assert.match(page, /of the shared types <code>weather<\/code> \(category: weather\), <code>counter<\/code>\./);
         assert.match(
             page,
             /<h3><code>counter<\/code><\/h3>\n<table><tr><th scope="row">value<\/th><td>12<\/td>/
         );
         assert.match(page, /4.2 °C/);
+    });
+
+    it('each have a category, from the open list; one not known counts as other', () => {
+        assert.deepEqual(
+            TypeNames.map(t => [t, categoryOf(t)]),
+            [
+                ['weather', 'weather'],
+                ['counter', 'other'],
+                ['status', 'service'],
+                ['gauge', 'other'],
+                ['price', 'money'],
+                ['chess', 'game'],
+            ]
+        );
+        assert.equal(categoryOf('nothing'), 'other');
     });
 });
 

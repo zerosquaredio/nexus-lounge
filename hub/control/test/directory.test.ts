@@ -238,6 +238,24 @@ describe('the directory', () => {
         );
     });
 
+    it("shares nothing of a BBS rated above what the hub shows: its art, models and objects", () => {
+        registry.add('coolbbs', SysopDid, BbsDid);
+        directory.putListing(BbsDid, 'c1', listing({ rating: 'adult' }));
+        const bbs = registry.mustGet('coolbbs');
+        assert.equal(directory.forBbs(bbs)?.listing.rating, 'adult', 'linked');
+        assert.equal(directory.shown(bbs), null, 'but not shown on a general hub');
+        config = makeConfig({
+            domain: 'hub.test',
+            directory: { ratings: ['general', 'mature', 'adult'] },
+            policy: { minimumAge: 18 },
+        });
+        registry = new Registry(':memory:', config.registration);
+        directory = new Directory(registry, config);
+        registry.add('coolbbs', SysopDid, BbsDid);
+        directory.putListing(BbsDid, 'c1', listing({ rating: 'adult' }));
+        assert.equal(directory.shown(registry.mustGet('coolbbs'))?.listing.rating, 'adult', 'shown where adult is');
+    });
+
     it('hides accounts the admin chose, now and later', () => {
         directory.putListing(Other, 'c1', listing());
         directory.hide(Other, 'spam');

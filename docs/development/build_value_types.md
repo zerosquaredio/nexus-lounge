@@ -1,7 +1,8 @@
 # Value types for live objects
 
 Status: Stage 1 built (2026-11-28); stages 2 and 3 designed, not built;
-categories and tags (§5.1) designed 2026-11-29
+categories, tags and ratings (§5.1, §5.2) designed 2026-11-29, the shared
+types' categories shown and a board's rating applied to its objects
 Last updated: 2026-11-29
 
 A live object's program reports values: the weather object reports a
@@ -238,7 +239,9 @@ A board publishes a type from its own account
 - optionally **`showsAs`**: a shared type and which of this type's fields
   fill which of its fields ("`catch` is a counter's `value`");
 - a **`category`**, from the framework's list, and optionally up to five
-  **`tags`** (§5.1).
+  **`tags`** (§5.1);
+- optionally **self-labels**, AT's `labels`, giving the rating of the
+  type's own text (§5.2).
 
 An object's record names its type by address and version; a program's
 manifest names the shared types it sets, as now, or a board type by
@@ -350,6 +353,40 @@ those first, then the category, then tags, then the name and description.
 Several types tagged alike (three `score` tags) are also how §6's
 noticing starts.
 
+**The shared types' categories are shown** on their objects' pages (built
+2026-11-29): "of the shared type `chess` (category: game)"; `other` goes
+unsaid.
+
+### 5.2 Adult content: a rating, not a category (designed 2026-11-29)
+
+Adult content isn't a category or a tag. The hub spec (§5.4) keeps the two
+apart on purpose: tags and categories are for finding things and are
+never used to decide access, while a **rating** (`general`, `mature`,
+`adult`) is a short fixed list because access depends on it. A game can be
+for all ages or adult, so "adult" is a different question from "game", and
+a type needs both answers.
+
+- **A board's type carries self-labels**, as AT records do (`sexual`,
+  `porn` for adult; `nudity`, `graphic-media` for mature), for its own
+  text: its name, description, labels and tags. Ordinary AT apps then see
+  it as the network labels anything.
+- **An object's rating is the highest of** its own self-labels, its
+  type's, its look's assets', and its board's listing (hub spec §5.4), so
+  a missing label never lets anything through. A rating or label the hub
+  doesn't understand counts as `adult`, as for listings.
+- **A hub shows an object only where its rating is allowed**: on the hub
+  as a whole (`directory.ratings`), and in each space as places come.
+  Visitors not signed in see `general` objects only.
+- **Catalogues and a hub's index filter by rating** as the directory does,
+  before category or tags: a search on a general hub never offers an adult
+  type.
+
+**Built now (2026-11-29): the board's part.** A board whose listing is
+rated above what the hub shows shares nothing there: not its live objects,
+nor its art or models (before, a board's own rating wasn't applied to
+them, only each piece's). The types' and objects' own self-labels come
+with board types (stage 2).
+
 ## 6. Board types becoming shared
 
 1. **Noticing.** Hubs' indexes, and catalogues, show which board types
@@ -387,8 +424,8 @@ one: an old type stays readable, since removing it would break objects.
    and the admin vets it.
 2. **Board types:** the type record, checking by kind, the hub's copies,
    the plain view, `showsAs`, `basedOn`, the permission and limits, and
-   `category` and `tags` (§5.1). The shared types' categories (§2.1) can
-   be shown on their objects' pages before then.
+   `category`, `tags` and self-labels (§5.1, §5.2). The shared types'
+   categories (§2.1) are shown on their objects' pages already.
 3. **Custom looks:** a board's own badge as a layout of fixed building
    blocks (which fields, where, which colours from the views' own), never
    code: drawing code sent to every viewer is a security problem in every

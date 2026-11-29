@@ -127,6 +127,15 @@ export class Directory {
         return entry?.bbs?.name === bbs.name ? entry : null;
     }
 
+    //  A BBS's entry when the hub shows it: linked, and with a rating this
+    //  hub lists, so nothing from it (art, models, live objects) reaches a
+    //  hub rated below it (hub spec §5.4: a thing's rating is at least its
+    //  BBS's)
+    shown(bbs: Bbs): DirectoryEntry | null {
+        const entry = this.forBbs(bbs);
+        return entry && this.config.directory.ratings.includes(entry.listing.rating) ? entry : null;
+    }
+
     entries(): DirectoryEntry[] {
         const rows = this.db
             .prepare(

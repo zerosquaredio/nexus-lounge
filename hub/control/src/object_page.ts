@@ -10,7 +10,7 @@ import { esc } from './html.ts';
 import type { ObjectEntity } from './live_objects.ts';
 import { whoWords, type ArgSpec } from './object_actions.ts';
 import { clocksText, movesText, timeControlWords } from './chess_game.ts';
-import { isFen, ValueTypes } from './object_types.ts';
+import { categoryOf, isFen, ValueTypes } from './object_types.ts';
 import type { SourceCheck } from './source_check.ts';
 
 export interface ObjectPageData {
@@ -240,10 +240,15 @@ export function objectPageBody(d: ObjectPageData): string {
         : 1 === kinds.length
           ? table(tables[0]!.type, tables[0]!.values)
           : tables.map(t => `<h3><code>${esc(t.type)}</code></h3>\n${table(t.type, t.values)}`).join('\n');
+    //  each with its category (build_value_types.md §5.1), unless other
+    const named = (k: string) => {
+        const c = categoryOf(k);
+        return `<code>${esc(k)}</code>${'other' === c ? '' : ` (category: ${esc(c)})`}`;
+    };
     const typeWords =
         kinds.length > 1
-            ? `of the shared types ${kinds.map(k => `<code>${esc(k)}</code>`).join(', ')}`
-            : `of the shared type <code>${esc(e.kind)}</code>`;
+            ? `of the shared types ${kinds.map(named).join(', ')}`
+            : `of the shared type ${named(e.kind)}`;
     const when = e.updatedAt
         ? `Updated ${esc(e.updatedAt.replace('T', ' ').replace(/\.\d+Z$/, ''))} UTC${e.stale ? ', and not since: it is stale' : ''}.`
         : 'Not updated yet.';

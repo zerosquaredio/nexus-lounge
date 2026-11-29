@@ -88,6 +88,22 @@ export const ValueTypes: Record<string, Record<string, ValueSpec>> = {
 
 //  the shared types the hub knows, the first the slice's
 export const TypeNames = Object.keys(ValueTypes);
+//  the categories a type may be in (build_value_types.md §5.1): an open
+//  list that only grows; one this hub doesn't know yet counts as other
+export const Categories = ['game', 'weather', 'money', 'service', 'sensor', 'social', 'place', 'other'];
+//  the shared types' own: counter and gauge are general shapes, so other
+export const TypeCategories: Record<string, string> = {
+    weather: 'weather',
+    counter: 'other',
+    status: 'service',
+    gauge: 'other',
+    price: 'money',
+    chess: 'game',
+};
+export function categoryOf(type: string): string {
+    const c = TypeCategories[type];
+    return c && Categories.includes(c) ? c : 'other';
+}
 //  the types a grid look draws, by the field holding the board
 //  (build_object_actions.md §6.3): chess as FEN, later draughts, Go and
 //  noughts and crosses
