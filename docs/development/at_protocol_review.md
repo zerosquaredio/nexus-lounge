@@ -139,7 +139,9 @@ Also from this area: our ratings' self-labels are right (`nudity`,
 `graphic-media` for mature; `sexual`, `porn` for adult); `gore`, which the
 hub maps to mature, isn't one AT uses, harmlessly; an adult listing could
 also carry `!no-unauthenticated`, which asks apps not to show it to
-people not signed in.
+people not signed in. **Done 2026-11-29** in the fork (`36eb4a83`); the hub
+ignores labels it doesn't rate on listings, and skips `!` labels on
+profiles, so nothing changes there.
 
 ### 4.3 Members-only data: AT "Spaces"
 
