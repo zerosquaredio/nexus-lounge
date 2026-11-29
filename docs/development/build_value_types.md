@@ -1,7 +1,8 @@
 # Value types for live objects
 
-Status: Stage 1 built (2026-11-28); stages 2 and 3 designed, not built
-Last updated: 2026-11-28
+Status: Stage 1 built (2026-11-28); stages 2 and 3 designed, not built;
+categories and tags (§5.1) designed 2026-11-29
+Last updated: 2026-11-29
 
 A live object's program reports values: the weather object reports a
 temperature, a sky and so on. A **value type** is the shape of those
@@ -29,6 +30,8 @@ shared one.
 - **No inheritance.** A type doesn't extend another. Instead, an object
   can have **several types** (a weather station that is also a counter),
   and a board's own type can say it **also shows as** a shared type (§4).
+- **Every type has a category**, from a short list the framework keeps,
+  and a board's type may add a few tags, so types can be found (§5.1).
 
 ## 2. Shared types
 
@@ -114,6 +117,11 @@ game's record (2026-11-29, §6.5 there): `history` (the moves in SAN),
 offer standing (`offer`, `offeredBy`); and a clock (§6.6 there):
 `timeControl`, `whiteClock`, `blackClock`, `clockSince`. A game is well defined
 and played everywhere, so its type is shared rather than a board's.
+
+**Their categories** (§5.1): `weather` is `weather`, `chess` is `game`,
+`price` is `money`, `status` is `service`. `counter` and `gauge` are
+general shapes, used for anything, so they are `other`: a board's type
+that shows as one says its own category.
 
 ### 2.2 Objects with several types (stage 1)
 
@@ -228,7 +236,9 @@ A board publishes a type from its own account
   (how old it may be);
 - optionally **`basedOn`**: a type's address, for credit (§3);
 - optionally **`showsAs`**: a shared type and which of this type's fields
-  fill which of its fields ("`catch` is a counter's `value`").
+  fill which of its fields ("`catch` is a counter's `value`");
+- a **`category`**, from the framework's list, and optionally up to five
+  **`tags`** (§5.1).
 
 An object's record names its type by address and version; a program's
 manifest names the shared types it sets, as now, or a board type by
@@ -250,8 +260,8 @@ address.
   gets a counter's badge, and features that read counters read it. This
   is the light form of extension: a board's type points at a shared type,
   rather than inheriting from it.
-- **Moderates it**: its labels and description are public text, checked,
-  reportable and blockable as art is.
+- **Moderates it**: its labels, description and tags are public text,
+  checked, reportable and blockable as art is.
 
 ### 4.3 Permission and limits
 
@@ -259,8 +269,8 @@ address.
   as for places (build_places.md §5): `none` (the default), `approve`
   (each new type waits for an admin or the admins' group), or `free`.
 - **Limits** a shared type doesn't need, so nobody floods a hub: fields
-  per type (16), the size of each, and types per board (say 20, a hub
-  setting).
+  per type (16), the size of each, tags per type (5, each at most 32
+  characters), and types per board (say 20, a hub setting).
 
 ### 4.4 Why board types are more limited
 
@@ -298,11 +308,53 @@ types as they're published.
   them: authors can delete records, and the stream keeps about 36 hours.
   That's why the hub keeps its own copies (§4.2).
 
+### 5.1 Categories and tags (designed 2026-11-29)
+
+A type's name and description are free text, so a search over them alone
+is weak. Two more fields help, one fixed and one free:
+
+- **`category`**, which every type has: one of a short list the framework
+  keeps. To begin with, `game`, `weather`, `money`, `service` (whether
+  something answers, and how it stands), `sensor` (readings from a
+  device), `social` (people, posts, presence), `place` and `other`. It's
+  the filter people can rely on ("game types only"), and since it's chosen
+  from a list it needs no moderation.
+- **`tags`**, on a board's type only: up to five, each lowercase
+  `[a-z0-9-]`, at most 32 characters, as "fishing" or "high-score". They
+  are public text, moderated with the type's other text (§4.2). A tag
+  says what the category can't; it doesn't replace it.
+
+**The list of categories grows, and never shrinks.** In the record's
+schema `category` is a string with `knownValues` (AT lexicon's open list),
+not a closed `enum`, so adding one breaks no record and no code. Then:
+
+- **A hub or view that doesn't know a category yet** treats it as `other`
+  until its next update, as it drops a value name it doesn't know.
+- **A category is only added**, never renamed or removed: a type using it
+  would break. One that's been superseded stays valid; the framework
+  recommends the newer one, and catalogues may list the old under it (if
+  `sport` splits from `game`, types already in `game` stay there).
+- **A new category comes from tags**, as a shared type comes from board
+  types (§6): when a tag is common across many boards' types and none of
+  the categories fits them (many `music` types in `other`), someone
+  proposes it through the framework's usual agreement, and it's added to
+  the schema's list. Hubs take it up with their next update.
+- **The list grows slowly.** A category is added when a tag is common
+  across many boards and fits no category already there. Eight to fifteen
+  stay useful as a filter; sixty would be another cloud of tags.
+
+**How a search ranks them.** What a type says it is most reliably is
+what it points at: "also shows as" (`showsAs`) a shared type, then
+"based on" (`basedOn`) another type. A catalogue, or a hub's index, ranks
+those first, then the category, then tags, then the name and description.
+Several types tagged alike (three `score` tags) are also how §6's
+noticing starts.
+
 ## 6. Board types becoming shared
 
 1. **Noticing.** Hubs' indexes, and catalogues, show which board types
-   many boards' objects use, and which look alike: several "score" types
-   are the signal.
+   many boards' objects use, and which look alike: several "score" types,
+   or several types sharing a tag, are the signal.
 2. **Proposing.** Someone proposes it, through the framework's usual
    agreement on record shapes, which settles what the versions disagree
    on (whether higher is better).
@@ -334,7 +386,9 @@ one: an old type stays readable, since removing it would break objects.
    whether a web page answers. A hub shows it once a board publishes it
    and the admin vets it.
 2. **Board types:** the type record, checking by kind, the hub's copies,
-   the plain view, `showsAs`, `basedOn`, the permission and limits.
+   the plain view, `showsAs`, `basedOn`, the permission and limits, and
+   `category` and `tags` (§5.1). The shared types' categories (§2.1) can
+   be shown on their objects' pages before then.
 3. **Custom looks:** a board's own badge as a layout of fixed building
    blocks (which fields, where, which colours from the views' own), never
    code: drawing code sent to every viewer is a security problem in every
