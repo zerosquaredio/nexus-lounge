@@ -1,6 +1,13 @@
 //  The map of the common space (hub plan H17): the hub's BBSes around the
 //  chat room, and who is at each, drawn from the live model (live.ts).
 //
+//  Places (H23, build_places.md): the map draws one place at a time, the
+//  one the viewer stands in, or, for someone only watching, the entryway or
+//  the place they chose. Its exits are doors at the edges; the boards are
+//  around the entryway. People stand by what they are near. Someone in the
+//  world goes through a door by clicking it, and steps up to a person (or
+//  the middle) by clicking them.
+//
 //  Opening a board from here tells the hub which one, for as long as its
 //  window and this page stay open: that is how someone who uses a board in
 //  the browser appears there (H14's first source). Names only ever reach
@@ -36,6 +43,14 @@ export function mapPane(listHtml: string): string {
 .map .badge.stale rect { stroke: var(--line); stroke-dasharray: 2 2; }
 .map .badge.stale text { fill: var(--dim); }
 .map .badge:hover rect, .map .badge:focus rect { stroke-width: 2; }
+.map .door rect { fill: var(--bg); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 2; }
+.map .door text { font-size: 12px; }
+.map .door, .map .step { cursor: pointer; }
+.map .door:hover rect, .map .door:focus rect { stroke-width: 3; }
+.map .near text { fill: var(--dim); font-size: 11px; }
+.map .place:focus, .map .door:focus { outline: none; }
+.space-places button { margin: 0 .3rem .3rem 0; padding: .1rem .5rem; font-size: .85rem; }
+.space-places button[aria-pressed="true"] { font-weight: bold; }
 .space-list .objects { margin: -.4rem 0 .6rem; }
 .space-units { margin: .3rem 0; }
 .space-list h3 { margin: .2rem 0; font-size: 1rem; }
@@ -43,6 +58,7 @@ export function mapPane(listHtml: string): string {
 .space-list p { margin: .2rem 0 .6rem; }
 </style>
 <p class="dim"><span id="map-status" role="status">Connecting…</span></p>
+<p class="space-places" id="space-places" hidden></p>
 <svg id="map" class="map" viewBox="0 0 800 520" role="img" aria-label="Map of the common space" hidden></svg>
 <div id="space-list" class="space-list" aria-live="polite">${listHtml}</div>
 <p class="space-units dim" id="space-units" hidden><label>Temperatures in <select id="units"><option value="c">°C</option><option value="f">°F</option></select></label></p>`;
@@ -68,6 +84,8 @@ export const MapScript = String.raw`(function () {
     var byId = function (id) { return document.getElementById(id); };
     var svg = byId('map'), list = byId('space-list'), status = byId('map-status');
     var state = null, you = null, base = null, ws = null, retries = 0, stopped = false, ended = false, retryTimer = null;
+    //  the place a watcher chose to look at (someone in the world sees theirs)
+    var chosen = null;
     //  boards opened from this page: { name, win }, the latest last
     var opened = [];
 
@@ -168,18 +186,70 @@ export const MapScript = String.raw`(function () {
                 ((message.put || {})[k] || []).forEach(function (x) { state[k].set(x.id, x); });
                 ((message.remove || {})[k] || []).forEach(function (id) { state[k].delete(id); });
             });
+        } else if (/\.notice$/.test(message.$type) && 'string' === typeof message.text) {
+            //  the hub's answer to this viewer alone ("There's no exit…")
+            setStatus(clip(message.text, 200));
+            return;
         } else {
             return;
         }
         draw();
     }
 
-    function places() {
-        var rooms = [], leaves = [];
-        state.entities.forEach(function (e) {
-            if ('room' === e.type) { rooms.push(e); }
-            if ('leaf' === e.type) { leaves.push(e); }
+    //  Moving (H23), for someone in the world
+    function send(kind, fields) {
+        if (!ws || 1 !== ws.readyState || !base) { return; }
+        var m = { $type: base + '.' + kind };
+        for (var k in fields) { m[k] = fields[k]; }
+        ws.send(JSON.stringify(m));
+    }
+    //  where the viewer stands, if they are in the world
+    function standing() {
+        var found = null;
+        state.presence.forEach(function (p) { if (p.person === you && 'world' === p.source) { found = p; } });
+        return found;
+    }
+    function zones() {
+        var out = [];
+        state.entities.forEach(function (e) { if ('zone' === e.type) { out.push(e); } });
+        return out;
+    }
+    //  the place the map shows: the viewer's, or the one chosen, or the entryway
+    function shownZone() {
+        var z = zones(), mine = standing();
+        if (mine && state.entities.get(mine.place)) { return state.entities.get(mine.place); }
+        if (chosen && state.entities.get(chosen)) { return state.entities.get(chosen); }
+        return z.filter(function (x) { return x.entry; })[0] || z[0] || null;
+    }
+    //  Where a door goes on the edge, by its name
+    var Doors = {
+        north: [400, 26], south: [400, 494], east: [740, 250], west: [60, 250], northeast: [720, 50],
+        northwest: [80, 50], southeast: [720, 470], southwest: [80, 470], up: [560, 26], down: [240, 494]
+    };
+    var Spare = [[240, 26], [560, 494], [60, 130], [740, 370], [60, 370], [740, 130], [560, 26], [240, 494]];
+    function doorsOf(zone) {
+        var used = {}, out = [];
+        zone.exits.forEach(function (x) {
+            var at = Doors[x.name.replace(/\s+/g, '')];
+            if (at && !used[at.join()]) { used[at.join()] = 1; out.push({ exit: x, x: at[0], y: at[1] }); }
         });
+        zone.exits.forEach(function (x) {
+            if (out.some(function (d) { return d.exit === x; })) { return; }
+            var at = Spare.filter(function (a) { return !used[a.join()]; })[0];
+            if (at) { used[at.join()] = 1; out.push({ exit: x, x: at[0], y: at[1] }); }
+        });
+        return out;
+    }
+
+    function places() {
+        var rooms = [], leaves = [], zone = shownZone();
+        state.entities.forEach(function (e) {
+            //  without places, the one room; with them, the place shown (the
+            //  hub's channels are rooms too, but nowhere on the map)
+            if ('room' === e.type && !zone) { rooms.push(e); }
+            if ('leaf' === e.type && (!zone || !e.zone || e.zone === zone.id)) { leaves.push(e); }
+        });
+        if (zone) { rooms.push(zone); }
         byId('space-units').hidden = !objectsOf(null).length;
         leaves.sort(function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; });
         return { rooms: rooms, leaves: leaves };
@@ -202,7 +272,7 @@ export const MapScript = String.raw`(function () {
         out.sort(function (a, b) { return a.id < b.id ? -1 : 1; });
         return out;
     }
-    function nameOf(place) { return 'leaf' === place.type ? place.title || place.name : place.name; }
+    function nameOf(place) { return 'leaf' === place.type || 'zone' === place.type ? place.title || place.name : place.name; }
     //  a board's emblem (F21), as the hub drew it, unless the view shows art
     //  as text; only a picture the hub serves itself
     var EmblemMax = { width: 64, height: 32 };
@@ -228,9 +298,29 @@ export const MapScript = String.raw`(function () {
             var rx = ring || n > 1 ? 300 : 0, ry = ring || n > 1 ? 180 : 0;
             at[l.id] = { x: W / 2 + rx * Math.cos(a), y: H / 2 - 20 + ry * Math.sin(a) };
         });
+        var zone = p.rooms.filter(function (r) { return 'zone' === r.type; })[0] || null, mine = standing();
+        var here = !!(mine && zone && mine.place === zone.id);
+        //  the place's doors, at the edges
+        var doors = zone ? doorsOf(zone) : [];
+        doors.forEach(function (d) {
+            at['exit:' + d.exit.name] = { x: d.x, y: d.y };
+            var to = state.entities.get(d.exit.to), g = el('g', { class: 'door', tabindex: 0, role: 'button' });
+            var label = clip(d.exit.name, 14), w = Math.max(60, label.length * 8 + 16);
+            var says = d.exit.name + (to ? ' to ' + nameOf(to) : '');
+            g.setAttribute('aria-label', (here ? 'Go ' : 'Look ') + says);
+            g.appendChild(el('title', {}, says));
+            g.appendChild(el('rect', { x: d.x - w / 2, y: d.y - 13, width: w, height: 26, rx: 3 }));
+            g.appendChild(el('text', { x: d.x, y: d.y + 4, 'text-anchor': 'middle' }, label));
+            var use = function () {
+                if (here) { send('go', { exit: d.exit.name }); } else if (to) { chosen = to.id; draw(); }
+            };
+            g.addEventListener('click', use);
+            g.addEventListener('keydown', function (e) { if ('Enter' === e.key || ' ' === e.key) { e.preventDefault(); use(); } });
+            svg.appendChild(g);
+        });
         //  someone in two places at once: a line between them
         var where = {};
-        state.presence.forEach(function (x) { (where[x.person] = where[x.person] || []).push(x.place); });
+        state.presence.forEach(function (x) { if ('world' !== x.source) { (where[x.person] = where[x.person] || []).push(x.place); } });
         var links = el('g');
         Object.keys(where).forEach(function (person) {
             var list = where[person].filter(function (id) { return at[id]; });
@@ -240,11 +330,13 @@ export const MapScript = String.raw`(function () {
         });
         svg.appendChild(links);
         all.forEach(function (place) {
-            var c = at[place.id], people = peopleAt(place.id), room = 'room' === place.type;
+            var c = at[place.id], room = 'room' === place.type || 'zone' === place.type;
+            //  in a place, those at its entrance stand round the middle
+            var people = 'zone' === place.type ? peopleAt(place.id).filter(function (x) { return !nearOf(x.id); }) : peopleAt(place.id);
             var g = el('g', { class: 'place' + ('leaf' === place.type && !place.online ? ' off' : '') + (canOpen(place) ? ' go' : '') });
             var emblem = emblemOf(place), half = emblem ? 90 : 70;
             var label = clip(nameOf(place), emblem ? 13 : 16);
-            var title = nameOf(place) + ('leaf' === place.type ? (place.online ? ', online' : ', offline') : ', chat') +
+            var title = nameOf(place) + ('leaf' === place.type ? (place.online ? ', online' : ', offline') : 'zone' === place.type ? '' : ', chat') +
                 ', ' + people.length + (1 === people.length ? ' person' : ' people');
             g.appendChild(el('title', {}, title));
             if (room) {
@@ -281,6 +373,12 @@ export const MapScript = String.raw`(function () {
                     dot.appendChild(el('title', {}, person.label));
                     g.appendChild(dot);
                 }
+                if ('zone' === place.type && here && !mine) {
+                    var hit = el('circle', { class: 'step', cx: px, cy: py, r: 10, fill: 'transparent' });
+                    hit.appendChild(el('title', {}, 'Walk up to ' + person.label));
+                    hit.addEventListener('click', function (e) { e.stopPropagation(); send('approach', { near: person.id }); });
+                    g.appendChild(hit);
+                }
             });
             var names = el('g', { class: 'names' });
             people.slice(0, MaxNames).forEach(function (person, i) {
@@ -316,28 +414,106 @@ export const MapScript = String.raw`(function () {
                 g.addEventListener('keydown', function (e) {
                     if ('Enter' === e.key || ' ' === e.key) { e.preventDefault(); openBoard(place); }
                 });
+            } else if ('zone' === place.type && here) {
+                //  back to the middle (the entrance)
+                g.setAttribute('class', g.getAttribute('class') + ' step');
+                g.addEventListener('click', function () { send('approach', { near: null }); });
             }
             svg.appendChild(g);
         });
+        if (zone) { drawNear(zone, at, here); }
         drawList(p);
+    }
+
+    //  What someone in the shown place stands near, if anything
+    function nearOf(personId) {
+        var zone = shownZone(), found = null;
+        state.presence.forEach(function (x) {
+            if (x.person === personId && 'world' === x.source && zone && x.place === zone.id && x.near) { found = x.near; }
+        });
+        return found;
+    }
+    //  People who stand near something: by it, a name beside each
+    function drawNear(zone, at, here) {
+        var g = el('g', { class: 'near' }), count = {}, placed = {};
+        var anchor = function (near, depth) {
+            if (at[near]) { return at[near]; }
+            //  near an object: by its board; near a person: by them
+            var e = state.entities.get(near);
+            if (e && 'object' === e.type && at[e.owner]) { return at[e.owner]; }
+            if (placed[near]) { return placed[near]; }
+            if (depth < 3 && nearOf(near)) { return anchor(nearOf(near), depth + 1); }
+            return null;
+        };
+        peopleAt(zone.id).forEach(function (person) {
+            var near = nearOf(person.id), a = near ? anchor(near, 0) : null;
+            if (!a) { return; }
+            var n = count[near] = (count[near] || 0) + 1, px, py;
+            var box = /^leaf:/.test(near) || (state.entities.get(near) || {}).type === 'object';
+            if (box) {
+                //  under a board's box, one to a line
+                px = a.x - 60;
+                py = a.y + 34 + (n - 1) * 16;
+            } else {
+                //  towards the middle from what they stand near, spread out
+                var dx = 400 - a.x, dy = 250 - a.y, d = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+                px = a.x + (dx / d) * (34 + 16 * n) + (n % 2 ? 10 : -10);
+                py = a.y + (dy / d) * (34 + 16 * n);
+            }
+            placed[person.id] = { x: px, y: py };
+            var mine = person.id === you ? ' you' : '';
+            var dot = el('circle', { class: 'dot' + mine + (here && !mine ? ' step' : ''), cx: px, cy: py, r: 5 });
+            var target = state.entities.get(near);
+            dot.appendChild(el('title', {}, person.label + ', by ' + (/^exit:/.test(near) ? 'the way ' + near.slice(5) : target ? (target.label || nameOf(target) || target.title) : 'something')));
+            if (here && !mine) { dot.addEventListener('click', function () { send('approach', { near: person.id }); }); }
+            g.appendChild(dot);
+            g.appendChild(el('text', { class: mine ? 'you' : '', x: px + 8, y: py + 4 }, clip(person.label, 18)));
+        });
+        svg.appendChild(g);
+    }
+
+    //  The places to look at, with how many are in each
+    function drawPlaces() {
+        var bar = byId('space-places'), z = zones(), shown = shownZone(), mine = standing();
+        while (bar.firstChild) { bar.removeChild(bar.firstChild); }
+        bar.hidden = z.length < 2;
+        z.forEach(function (zone) {
+            var n = peopleAt(zone.id).length, b = html('button', nameOf(zone) + (n ? ' (' + n + ')' : ''));
+            b.type = 'button';
+            b.setAttribute('aria-pressed', shown && shown.id === zone.id ? 'true' : 'false');
+            if (mine) { b.title = mine.place === zone.id ? 'You are here' : 'Only to look: the doors take you'; }
+            b.addEventListener('click', function () { chosen = zone.id; if (!mine) { draw(); } });
+            bar.appendChild(b);
+        });
     }
 
     //  The same as text
     function drawList(p) {
+        drawPlaces();
         while (list.firstChild) { list.removeChild(list.firstChild); }
+        var zone = p.rooms.filter(function (r) { return 'zone' === r.type; })[0];
+        if (zone) {
+            if (zone.description) { list.appendChild(html('p', zone.description)); }
+            if (zone.exits.length) {
+                list.appendChild(html('p', 'Ways out: ' + zone.exits.map(function (x) {
+                    var to = state.entities.get(x.to);
+                    return x.name + (to ? ' (' + nameOf(to) + ')' : '');
+                }).join(', '), 'dim'));
+            }
+        }
         var all = p.rooms.concat(p.leaves.filter(function (l) { return l.online; }), p.leaves.filter(function (l) { return !l.online; }));
         if (!all.length) { list.appendChild(html('p', 'No boards on this hub yet.', 'dim')); }
         all.forEach(function (place) {
             var people = peopleAt(place.id);
             var h = html('h3', nameOf(place) + ' ');
-            h.appendChild(html('span', 'room' === place.type ? 'chat' : place.online ? 'online' : 'offline', 'dim'));
+            h.appendChild(html('span', 'zone' === place.type ? (standing() && standing().place === place.id ? 'you are here' : '') : 'room' === place.type ? 'chat' : place.online ? 'online' : 'offline', 'dim'));
             if (canOpen(place)) {
                 var b = html('button', 'Open');
                 b.type = 'button';
                 b.addEventListener('click', function () { openBoard(place); });
                 h.appendChild(b);
-            } else if ('room' === place.type) {
-                var a = html('a', 'Join');
+            } else if (('room' === place.type || 'zone' === place.type) && !standing()) {
+                var a = html('a', 'zone' === place.type ? 'Step in (join the chat)' : 'Join');
                 a.href = '/space/chat';
                 //  beside the chat, joining is done there
                 a.addEventListener('click', function (e) {
@@ -350,12 +526,15 @@ export const MapScript = String.raw`(function () {
             var line = html('p', people.length ? '' : 'Nobody here.', people.length ? '' : 'dim');
             people.forEach(function (x, i) {
                 if (i) { line.appendChild(document.createTextNode(', ')); }
-                if (x.id === you || !window.hubWho) { line.appendChild(document.createTextNode(x.label)); return; }
+                var near = 'zone' === place.type && nearOf(x.id), by = near && state.entities.get(near);
+                var where = near ? ' (by ' + (/^exit:/.test(near) ? 'the way ' + near.slice(5) : by ? (by.label || nameOf(by)) : 'something') + ')' : '';
+                if (x.id === you || !window.hubWho) { line.appendChild(document.createTextNode(x.label + where)); return; }
                 var b = html('button', x.label, 'who');
                 b.type = 'button';
                 b.title = 'Mute or report';
                 b.addEventListener('click', function () { window.hubWho.show(x.id, x.label); });
                 line.appendChild(b);
+                if (where) { line.appendChild(document.createTextNode(where)); }
             });
             list.appendChild(line);
             var objects = objectsOf(place.id);
@@ -371,6 +550,10 @@ export const MapScript = String.raw`(function () {
                 list.appendChild(ol);
             }
         });
+        //  the global channels, heard from any place
+        var channels = [];
+        state.entities.forEach(function (e) { if ('room' === e.type && zone) { channels.push(e.title ? e.title + ' (' + e.name + ')' : e.name); } });
+        if (channels.length) { list.appendChild(html('p', 'Channels, heard from anywhere: ' + channels.join(', '), 'dim')); }
     }
     byId('units').value = units;
     byId('units').addEventListener('change', function (e) {

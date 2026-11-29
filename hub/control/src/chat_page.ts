@@ -1,5 +1,12 @@
 //  The chat page (hub plan H15): a small IRC client for the one room.
 //
+//  Places (H23, build_places.md): the room is the one of the place you
+//  stand in, and you may join the hub's global channels too. The page
+//  follows the live model (its own stream, /space/live) to know the places
+//  and who stands where, and takes the world's commands: /look, /go (or an
+//  exit's name, as /north), /approach, /who, /channels, /join, /leave,
+//  /me, and #channel to talk on one. Plain text is said in your place.
+//
 //  People are shown by the DID freeq attaches to each message, turned into a
 //  name by the hub, never by the nick, which a client picks for itself. Text
 //  from others only ever reaches the page as text.
@@ -73,12 +80,13 @@ ${
 <a href="https://int10h.org/oldschool-pc-fonts/" rel="noopener">Ultimate Oldschool PC Font Pack</a> (CC BY-SA 4.0).
 <a href="/art">All the art</a></p>
 </div>
-<aside aria-label="In the room"><h2>Here now</h2><ul id="chat-people" class="chat-people"></ul></aside>
+<aside aria-label="Here"><h2>Here now</h2><ul id="chat-people" class="chat-people"></ul></aside>
 </div>`;
 }
 
-export const ChatHint = `<p class="hint">Messages aren't kept: the room holds only the last few, in memory. Everyone here can see that
-you are in the room, whether or not you are shown as around.</p>`;
+export const ChatHint = `<p class="hint">Messages aren't kept: the hub holds only the last few, in memory. What you say is heard
+in the place you stand in; <code>/help</code> lists the commands for looking around and moving. Everyone in the chat can see
+that you are in it, whether or not you are shown as around.</p>`;
 
 //  The chat on its own page. panel: muting and reporting someone
 //  (moderation_page.ts)
@@ -96,6 +104,8 @@ export const ChatScript = String.raw`(function () {
     var log = byId('chat-log'), status = byId('chat-status'), people = byId('chat-people');
     var form = byId('chat-say'), input = byId('chat-text'), send = byId('chat-send'), roomName = byId('chat-room');
     var labels = {}, waiting = {}, seen = {}, muted = {}, ticket = null, ws = null, retries = 0, stopped = false;
+    //  the room of the place you stand in, and the channels you joined (H23)
+    var here = null, joined = {};
     var lookupTimer = null, peopleTimer = null, retryTimer = null, MaxLines = 500;
     var pane = byId('chat-pane'), join = byId('chat-join'), joinButton = byId('chat-join-button');
     //  each time the chat is started; what an older start is still doing is dropped
@@ -127,7 +137,7 @@ export const ChatScript = String.raw`(function () {
         p.textContent = text;
         addLine(p);
     }
-    function message(tags, nick, text) {
+    function message(tags, nick, text, channel) {
         if (tags.msgid) {
             if (seen[tags.msgid]) { return; }
             seen[tags.msgid] = true;
@@ -153,6 +163,12 @@ export const ChatScript = String.raw`(function () {
             who.textContent = clean(nick) + ' (unverified)';
         }
         p.appendChild(time);
+        if (channel) {
+            var ch = document.createElement('span');
+            ch.className = 'dim';
+            ch.textContent = '[' + channel + '] ';
+            p.appendChild(ch);
+        }
         p.appendChild(who);
         //  a piece from the hub's art, named by its id: drawn, never fetched
         //  from anywhere else; anything else stays text
@@ -319,7 +335,7 @@ export const ChatScript = String.raw`(function () {
     }
     function shareArt(piece) {
         if (!ws || input.disabled) { return; }
-        raw('PRIVMSG ' + ticket.room + ' :[art:' + piece.id.slice(0, 12) + '] ' + piece.name);
+        raw('PRIVMSG ' + (here || ticket.room) + ' :[art:' + piece.id.slice(0, 12) + '] ' + piece.name);
         artPick.hidden = true;
         artButton.setAttribute('aria-expanded', 'false');
         input.focus();
@@ -378,7 +394,9 @@ export const ChatScript = String.raw`(function () {
                     n.textContent = nameOf(n.dataset.did);
                 });
                 people.textContent = '';
-                data.here.forEach(function (p) {
+                //  with places, those in yours
+                var mine = placePeople();
+                data.here.filter(function (p) { return !mine || mine[p.did]; }).forEach(function (p) {
                     var li = document.createElement('li');
                     if (ticket && p.did !== ticket.did && window.hubWho) {
                         var b = document.createElement('button');
@@ -447,7 +465,10 @@ export const ChatScript = String.raw`(function () {
         return out;
     }
     function raw(line) { if (ws && 1 === ws.readyState) { ws.send(line + '\r\n'); } }
-    function sameRoom(name) { return (name || '').toLowerCase() === ticket.room.toLowerCase(); }
+    function sameRoom(name) { return (name || '').toLowerCase() === (here || ticket.room).toLowerCase(); }
+    function isChannel(name) {
+        return (ticket.channels || []).some(function (c) { return c === (name || '').toLowerCase(); });
+    }
     function isMe(nick) { return (nick || '').toLowerCase() === ticket.nick.toLowerCase(); }
 
     function onLine(line) {
@@ -466,15 +487,34 @@ export const ChatScript = String.raw`(function () {
             case '001': ticket.nick = p[0] || ticket.nick; return raw('JOIN ' + ticket.room);
             case '433': return raw('NICK ' + ticket.nick + '_');
             case 'JOIN':
-                if (sameRoom(p[0]) && isMe(m.nick)) {
-                    retries = 0;
-                    setStatus('Connected');
-                    setOpen(true);
+                if (isMe(m.nick)) {
+                    var r = (p[0] || '').toLowerCase();
+                    if (isChannel(r)) {
+                        joined[r] = true;
+                        system('You joined ' + r + '.');
+                    } else {
+                        //  your place's room: the hub moves you between them
+                        var first = !here;
+                        here = r;
+                        if (first) {
+                            retries = 0;
+                            setStatus('Connected');
+                            setOpen(true);
+                            liveStart();
+                        }
+                    }
                 }
                 return soon();
-            case 'PART': case 'QUIT': case 'KICK': case 'NICK': return soon();
+            case 'PART':
+                if (isMe(m.nick) && joined[(p[0] || '').toLowerCase()]) {
+                    delete joined[(p[0] || '').toLowerCase()];
+                    system('You left ' + p[0] + '.');
+                }
+                return soon();
+            case 'QUIT': case 'KICK': case 'NICK': return soon();
             case 'PRIVMSG':
                 if (sameRoom(p[0])) { message(m.tags, m.nick, last); }
+                else if (joined[(p[0] || '').toLowerCase()]) { message(m.tags, m.nick, last, p[0]); }
                 return;
             case 'NOTICE':
                 if (isMe(p[0]) && !m.nick.includes('.')) { system(clean(last)); }
@@ -527,10 +567,194 @@ export const ChatScript = String.raw`(function () {
         ws.onmessage = function (e) { String(e.data).split(/\r?\n/).filter(Boolean).forEach(onLine); };
         ws.onclose = function () {
             ws = null;
+            here = null;
+            joined = {};
             setOpen(false);
             people.textContent = '';
             retry();
         };
+    }
+
+    //  The live model (live.ts), for the places: kept here so the chat
+    //  works on its own page too
+    var live = null, liveWs = null, liveBase = null, liveYou = null;
+    function liveStart() {
+        if (liveWs) { return; }
+        liveWs = new WebSocket(location.origin.replace(/^http/, 'ws') + '/space/live');
+        var mine = liveWs;
+        liveWs.onmessage = function (e) {
+            var m;
+            try { m = JSON.parse(e.data); } catch (err) { return; }
+            if (!m || 1 !== m.version || mine !== liveWs) { return; }
+            var kinds = ['entities', 'presence', 'groups', 'links'];
+            if (/\.snapshot$/.test(m.$type)) {
+                liveBase = m.$type.replace(/\.snapshot$/, '');
+                liveYou = m.you;
+                live = {};
+                kinds.forEach(function (k) { live[k] = new Map(); (m[k] || []).forEach(function (x) { live[k].set(x.id, x); }); });
+                showPlace();
+            } else if (live && /\.change$/.test(m.$type)) {
+                kinds.forEach(function (k) {
+                    ((m.put || {})[k] || []).forEach(function (x) { live[k].set(x.id, x); });
+                    ((m.remove || {})[k] || []).forEach(function (id) { live[k].delete(id); });
+                });
+                showPlace();
+            } else if (/\.notice$/.test(m.$type) && 'string' === typeof m.text) {
+                system(clean(m.text));
+            } else if (live && /\.moved$/.test(m.$type)) {
+                moved(m);
+            }
+        };
+        liveWs.onclose = function () { if (mine === liveWs) { liveWs = null; } };
+    }
+    function liveStop() {
+        if (liveWs) { var old = liveWs; liveWs = null; old.close(); }
+        live = null;
+    }
+    function liveSend(kind, fields) {
+        if (!liveWs || 1 !== liveWs.readyState || !liveBase) { return system('Moving needs the live map; try again in a moment.'); }
+        var m = { $type: liveBase + '.' + kind };
+        for (var k in fields) { m[k] = fields[k]; }
+        liveWs.send(JSON.stringify(m));
+    }
+    //  where you stand, and what
+    function myStanding() {
+        var found = null;
+        if (live) { live.presence.forEach(function (p) { if (p.person === liveYou && 'world' === p.source) { found = p; } }); }
+        return found;
+    }
+    function zoneOf(id) { var z = live && live.entities.get(id); return z && 'zone' === z.type ? z : null; }
+    function myZone() { var s = myStanding(); return s ? zoneOf(s.place) : null; }
+    function personLabel(id) { var e = live && live.entities.get(id); return e ? e.label || e.title || e.name : id; }
+    function thingName(id) {
+        if (!id) { return 'the entrance'; }
+        if (/^exit:/.test(id)) { return 'the way ' + id.slice(5); }
+        var e = live && live.entities.get(id);
+        return e ? (e.label || e.title || e.name) : 'something';
+    }
+    function inZone(zoneId) {
+        var out = [];
+        if (live) { live.presence.forEach(function (p) { if (p.place === zoneId && 'world' === p.source) { out.push(p); } }); }
+        return out;
+    }
+    //  the people in your place, by DID, or null without places
+    function placePeople() {
+        var z = myZone();
+        if (!z) { return null; }
+        var out = {};
+        inZone(z.id).forEach(function (p) { var e = live.entities.get(p.person); if (e && e.did) { out[e.did] = true; } });
+        return out;
+    }
+    var shownZone = null;
+    function showPlace() {
+        var z = myZone();
+        if (z && z.id !== shownZone) {
+            shownZone = z.id;
+            roomName.textContent = z.title;
+            look();
+            soon();
+        }
+    }
+    function look(name) {
+        var z = myZone();
+        if (!z) { return system(live ? "You aren't standing anywhere yet." : 'The places are still loading.'); }
+        if (name) {
+            var found = findHere(name);
+            if (!found) { return system('Nobody here called ' + name + '.'); }
+            var s = inZone(z.id).filter(function (p) { return p.person === found; })[0];
+            return system(personLabel(found) + (s && s.near ? ', by ' + thingName(s.near) : ', at the entrance') + '.');
+        }
+        system(z.title + (z.description ? ': ' + z.description : ''));
+        system(z.exits.length ? 'Ways out: ' + z.exits.map(function (x) {
+            var to = zoneOf(x.to);
+            return x.name + (to ? ' (' + to.title + ')' : '');
+        }).join(', ') + '.' : 'No ways out but leaving.');
+        var others = inZone(z.id).filter(function (p) { return p.person !== liveYou; });
+        system(others.length ? 'Here: ' + others.map(function (p) {
+            return personLabel(p.person) + (p.near ? ' (by ' + (p.near === liveYou ? 'you' : thingName(p.near)) + ')' : '');
+        }).join(', ') + '.' : 'Nobody else is here.');
+        var boards = [];
+        live.entities.forEach(function (e) { if ('leaf' === e.type && e.zone === z.id) { boards.push((e.title || e.name) + (e.online ? '' : ' (offline)')); } });
+        if (boards.length) { system('Boards: ' + boards.join(', ') + '.'); }
+    }
+    //  someone in your place, by the start of their name
+    function findHere(name) {
+        var z = myZone(), want = name.replace(/^@/, '').toLowerCase(), found = null;
+        if (!z) { return null; }
+        inZone(z.id).forEach(function (p) {
+            var label = personLabel(p.person).replace(/^@/, '').toLowerCase();
+            if (p.person !== liveYou && !found && 0 === label.indexOf(want)) { found = p.person; }
+        });
+        if (!found) {
+            live.entities.forEach(function (e) {
+                if (!found && ('leaf' === e.type || 'object' === e.type) && e.zone === z.id &&
+                    0 === String(e.title || e.name || '').toLowerCase().indexOf(want)) { found = e.id; }
+            });
+        }
+        return found;
+    }
+    function moved(m) {
+        var z = myZone();
+        if (!z || m.person === liveYou) { return; }
+        var who = personLabel(m.person);
+        var fromHere = m.from && m.from.zone === z.id, toHere = m.to && m.to.zone === z.id;
+        if (toHere && !fromHere) {
+            system(who + (m.from ? ' arrives' + (m.to.near && /^exit:/.test(m.to.near) ? ' from the ' + m.to.near.slice(5) : '') : ' steps in') + '.');
+        } else if (fromHere && !toHere) {
+            system(who + (m.to ? ' leaves' + (m.exit ? ' by the ' + m.exit : '') : ' steps out') + '.');
+        } else if (fromHere && toHere && m.to.near === liveYou) {
+            system(who + ' walks up to you.');
+        }
+    }
+    function who() {
+        if (!live) { return system('The places are still loading.'); }
+        live.entities.forEach(function (z) {
+            if ('zone' !== z.type) { return; }
+            var people = inZone(z.id).map(function (p) { return personLabel(p.person); });
+            system(z.title + ': ' + (people.length ? people.join(', ') : 'nobody'));
+        });
+    }
+    var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /who, ' +
+        '/channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME.';
+    //  The world's commands; true if it was one
+    function command(text) {
+        var m = /^\/(\w+)(?:\s+(.*))?$/.exec(text), arg = m && (m[2] || '').trim();
+        if (/^#[a-z0-9_-]+\s/i.test(text)) {
+            var room = text.split(/\s/)[0].toLowerCase(), said = text.slice(room.length).trim();
+            if (!joined[room]) { system(isChannel(room) ? 'Join ' + room + ' first: /join ' + room : 'There is no channel ' + room + '.'); return true; }
+            raw('PRIVMSG ' + room + ' :' + said);
+            return true;
+        }
+        if (!m) { return false; }
+        var name = m[1].toLowerCase();
+        switch (name) {
+            case 'help': system(Help); return true;
+            case 'me': if (arg) { raw('PRIVMSG ' + here + ' :\x01ACTION ' + arg + '\x01'); } return true;
+            case 'look': case 'l': look(arg); return true;
+            case 'who': who(); return true;
+            case 'go': if (arg) { liveSend('go', { exit: arg }); } else { system('Go which way?'); } return true;
+            case 'approach': case 'near': {
+                if (!arg) { liveSend('approach', { near: null }); return true; }
+                var found = findHere(arg);
+                if (found) { liveSend('approach', { near: found }); } else { system('Nothing here called ' + arg + '.'); }
+                return true;
+            }
+            case 'channels':
+                system((ticket.channels || []).length ? 'Channels: ' + ticket.channels.map(function (c) { return c + (joined[c] ? ' (joined)' : ''); }).join(', ') : 'This hub has no channels.');
+                return true;
+            case 'join': case 'leave': {
+                var c = (arg || '').toLowerCase();
+                if (!isChannel(c)) { system('There is no channel ' + (arg || '') + '. /channels lists them.'); return true; }
+                raw(('join' === name ? 'JOIN ' : 'PART ') + c);
+                return true;
+            }
+            case 'art': return false;
+        }
+        //  an exit's name, as /north
+        var z = myZone();
+        if (z && z.exits.some(function (x) { return 0 === x.name.indexOf(name); })) { liveSend('go', { exit: name }); return true; }
+        system('No command /' + name + '. ' + Help);
+        return true;
     }
     form.addEventListener('submit', function (e) {
         e.preventDefault();
@@ -548,7 +772,8 @@ export const ChatScript = String.raw`(function () {
             return piece ? shareArt(piece) : system('No art called ' + command[1].trim() + '.');
         }
         if (new TextEncoder().encode(text).length > 400) { return system('That message is too long.'); }
-        raw('PRIVMSG ' + ticket.room + ' :' + text);
+        if (command(text)) { input.value = ''; return; }
+        raw('PRIVMSG ' + (here || ticket.room) + ' :' + text);
         input.value = '';
     });
     //  the room isn't always told at once when someone is cut off
@@ -579,6 +804,10 @@ export const ChatScript = String.raw`(function () {
             old.onclose = null;
             old.close();
         }
+        here = null;
+        joined = {};
+        liveStop();
+        shownZone = null;
         setOpen(false);
         people.textContent = '';
         if (!ended) { setStatus('Not in the room'); }
