@@ -812,7 +812,7 @@ serves a library baked by the admin):
 | Implements | The world beyond one room ([One World at Every Level](https://github.com/zerosquaredio/cyberspace-framework/blob/main/docs/world.md) §3, §4, §9 step 2): places, exits and descriptions in the live model; a chat room per place; the map drawing places; and the hub's side of the text level (`look`, `go`, `say`, `emote`), for the door (F24) and the web. Building (step 3) and object rules in WebAssembly follow, and with them the compute side of resource nodes (H21) |
 | Depends on | H16, H17, H18; the world model's shape (world.md §10) |
 | Done when | Two people in different places don't hear each other, walk to the same one, and do; one of them in a terminal |
-| Status | Ideas (2026-11-25) |
+| Status | Ideas (2026-11-25). **Designed** (2026-11-29, from the owner's decisions): [build_places.md](build_places.md). In stages: places set by the hub's admin, each its own map, talk by place plus global channels, people standing near what they approach; then boards adding rooms with a permission the hub gives them, their doors appearing in the entryway; then boards bringing whole MUDs. Building stage 1 |
 
 ### H25. Models on the hub: the first 3D slice
 
