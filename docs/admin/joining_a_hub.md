@@ -353,7 +353,8 @@ board). By hand:
   - `HP`: **hub presence**, where members choose whether the hub shows
     them;
   - `HS`: the **hub's space** as a door: who is around on the hub, and its
-    chat room.
+    chat; with places on the hub, its world as a MUD (`/look`, `/go`,
+    `/approach` and so on).
 
   The stock main menu art doesn't name them, so the main menu's prompt
   gains a hint line, "HS who's on  HP show me  AT Bluesky", placed over the
@@ -478,9 +479,13 @@ then it shows a splash of its own choosing.
   tells the hub only which members who chose it are on, by their Bluesky
   ID and user name here; nothing is published.
 - **The hub's space** (**HS**) shows who is around on all the hub's boards,
-  and its chat room. Members who confirmed your board at the hub can talk
+  and its chat. Members who confirmed your board at the hub can talk
   there. The hub's admin moderates it, and members can mute and report
-  people from inside it.
+  people from inside it. If the hub has places, the door is its world as
+  a MUD: members walk between places, talk in the one they're in, and
+  join the hub's channels; that needs a board image from 2026-11-29 or
+  later. [The common space](../user/the_common_space.md) is the guide to
+  give your members.
 
 ## 9. Keeping it running
 

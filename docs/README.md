@@ -78,6 +78,7 @@ hub.
 
 | Doc | Covers |
 |---|---|
+| [the_common_space.md](user/the_common_space.md) | For anyone using a hub's common space, on the hub or through a board's door: who sees you, places and channels, moving and standing near someone, the commands, muting and reporting |
 | [where_your_art_lives.md](user/where_your_art_lives.md) | For anyone publishing art: where it's kept (the account, the board, the hub), the hub's limits, Bluesky's storage and write limits, and what they mean for large art later |
 
 ## Glossary
