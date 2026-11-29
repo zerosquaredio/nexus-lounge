@@ -107,8 +107,11 @@ A price is information, never an offer: nothing on the hub buys or sells.
 **`chess`** (2026-11-29): a game of chess, for the chessboard
 ([build_object_actions.md](build_object_actions.md) §7.1): `board` (the
 position as FEN, checked as such), `turn`, `state` (`waiting`, `playing`,
-`check`, `checkmate`, `stalemate`, `draw`), `lastMove` (as `e2e4`),
-`white` and `black` (the players' names), `moves`. A game is well defined
+`check`, `checkmate`, `stalemate`, `draw`, `resigned`), `lastMove` (as
+`e2e4`), `white` and `black` (the players' names), `moves`; and the
+game's record (2026-11-29, §6.5 there): `history` (the moves in SAN),
+`from` (where the record starts, if not the start), `result`, and an
+offer standing (`offer`, `offeredBy`). A game is well defined
 and played everywhere, so its type is shared rather than a board's.
 
 ### 2.2 Objects with several types (stage 1)

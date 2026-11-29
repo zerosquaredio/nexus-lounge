@@ -67,6 +67,7 @@ export function mapPane(listHtml: string): string {
 .space-object form { margin: .3rem 0; }
 .space-object form label { margin-right: .5rem; }
 .space-object .grid-tools { margin: .3rem 0; font-size: .9rem; }
+.space-object .grid-moves { margin: .3rem 0; max-height: 4.5em; overflow-y: auto; font: .85rem/1.5 ui-monospace, Consolas, monospace; }
 .chessboard button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
   width: 100%; height: 100%; cursor: pointer; touch-action: none; user-select: none; }
 .chessboard button:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
@@ -231,7 +232,8 @@ export const MapScript = String.raw`(function () {
         }
         if ('chess' === o.kind && v.state) {
             var side = 'black' === v.turn ? 'Black' : 'White';
-            var said = { waiting: 'Open', playing: side, check: side + '+', checkmate: 'Mate', stalemate: 'Draw', draw: 'Draw' }[v.state];
+            var said = { waiting: 'Open', playing: side, check: side + '+', checkmate: 'Mate', stalemate: 'Draw', draw: 'Draw',
+                resigned: '0-1' === v.result ? '0–1' : '1–0' }[v.state];
             return { symbol: '♞', cls: 'check' === v.state ? 'warning' : '', text: said || '…' };
         }
         return { symbol: '', text: o.kind && Object.keys(v).length ? clip(o.title, 8) : '…' };
@@ -276,6 +278,24 @@ export const MapScript = String.raw`(function () {
         if (!c || from === to) { return null; }
         var last = 'P' === c ? to < 8 : 'p' === c ? to >= 56 : false;
         return squareName(from) + squareName(to) + (last ? promote || 'q' : '');
+    }
+    //  a game's moves, numbered from where its record starts: "1. e4 e5 2. Nf3"
+    function movesText(v) {
+        var moves = 'string' === typeof v.history ? v.history.split(' ').filter(Boolean) : [];
+        var from = 'string' === typeof v.from ? v.from.split(' ') : null;
+        var n = from ? Math.max(1, +from[5] || 1) : 1, blackFirst = !!from && 'b' === from[1], out = [];
+        for (var i = 0; i < moves.length;) {
+            if (blackFirst) {
+                out.push(n + '... ' + moves[i]);
+                i++;
+                blackFirst = false;
+            } else {
+                out.push(n + '. ' + moves[i] + (moves[i + 1] ? ' ' + moves[i + 1] : ''));
+                i += 2;
+            }
+            n++;
+        }
+        return out.join(' ');
     }
     //  an object's page, only one on this hub
     function pageOf(o) { return /^\/objects\/[a-z0-9-]+\/[A-Za-z0-9._:~%-]+$/.test(o.page) ? o.page : null; }
@@ -754,7 +774,11 @@ export const MapScript = String.raw`(function () {
         tools.appendChild(promo);
         panel.appendChild(table);
         panel.appendChild(tools);
-        shown.board = { caption: caption, cells: cells, files: files, at: at };
+        //  the game's moves so far, the latest in view
+        var moves = html('p', '', 'grid-moves');
+        moves.setAttribute('aria-label', 'The moves');
+        panel.appendChild(moves);
+        shown.board = { caption: caption, cells: cells, files: files, at: at, moves: moves };
     }
     //  a square chosen: a piece to move, or where the one picked goes
     function pick(i) {
@@ -815,6 +839,11 @@ export const MapScript = String.raw`(function () {
                 if (0 === n % 8) { cell.rank.textContent = String(8 - Math.floor(i / 8)); }
             });
             board.files.forEach(function (th, n) { th.textContent = squareName(board.at(n)).charAt(0); });
+            var said = movesText(v) + ('string' === typeof v.result ? ' ' + v.result : '');
+            if (board.moves.textContent !== said) {
+                board.moves.textContent = said;
+                board.moves.scrollTop = board.moves.scrollHeight;
+            }
         }
         var said = JSON.stringify(o.actions || []);
         if (said !== shown.actions) {

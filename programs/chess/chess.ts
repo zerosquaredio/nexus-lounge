@@ -5,17 +5,24 @@
 //    sit    take a seat, white or black (the one free if not said)
 //    stand  leave your seat
 //    move   play a move, as e2e4 or as players write it (Nf3, O-O)
-//    reset  set the pieces up again: for the players, or anyone when no
-//           one is seated and no game is going on
+//    resign give up the game
+//    draw   offer a draw, or agree to the one the other player offers
+//    reset  set the pieces up again: for the players (in the middle of a
+//           game, both agreeing), or anyone when no one is seated and no
+//           game is going on
 //
 //  Every rule of chess is kept (board.ts): a game ends in checkmate,
-//  stalemate, or a draw by threefold repetition, the fifty-move rule or
-//  too little to mate with. A seat whose player hasn't acted for ten
-//  minutes may be taken by someone else.
+//  stalemate, a resignation, or a draw agreed or by threefold
+//  repetition, the fifty-move rule or too little to mate with. An offer
+//  stands until the other player moves. A seat whose player hasn't acted
+//  for ten minutes may be taken by someone else, and a player whose
+//  opponent's seat is empty decides alone.
 //
 //  It runs only when someone acts (and once when the hub takes it), and
-//  keeps the position, the seats and the positions since the last capture
-//  or pawn move as its working state. Its input is not used.
+//  keeps the position, the seats, the game's moves as players write them
+//  (its first played onto where the record starts, past 1300 characters),
+//  and the positions since the last capture or pawn move as its working
+//  state. Its input is not used.
 
 import { parse, quote, Value, Kind } from './json';
 import {
@@ -35,6 +42,7 @@ import {
     legalCount,
     load,
     moveText,
+    san,
     play,
     positionKey,
     toMove,
@@ -174,9 +182,28 @@ function standing(moves: i32, bothSeated: bool, history: string[], key: string):
     return check ? 'check' : 'playing';
 }
 
-function over(state: string): bool {
-    return state == 'checkmate' || state == 'stalemate' || state == 'draw';
+
+//  How the game stands, a resignation or a draw agreed (|end|: w or b, the
+//  side that resigned, d a draw) first
+function standingOf(end: string, moves: i32, bothSeated: bool, history: string[], key: string): string {
+    if (end == 'd') {
+        drawnBy = 'Draw agreed';
+        return 'draw';
+    }
+    if (end == 'w' || end == 'b') return 'resigned';
+    return standing(moves, bothSeated, history, key);
 }
+
+function over(state: string): bool {
+    return state == 'checkmate' || state == 'stalemate' || state == 'draw' || state == 'resigned';
+}
+function going(state: string, moves: i32): bool {
+    return moves > 0 && !over(state);
+}
+
+//  the game's moves kept, as players write them, at most this long: past
+//  it the first are played onto |from|, the position the record starts at
+const MaxGame = 1300;
 
 export function step(): void {
     const len = input_len();
@@ -213,10 +240,18 @@ export function step(): void {
             history.push(clip(str(v), 20));
         }
     }
+    //  how it ended, if by a resignation or a draw agreed; what a player
+    //  offers (d: a draw, r: to start again, then the side: dw, rb)
+    let end = kept != null ? str(kept.get('end')) : '';
+    if (end != 'w' && end != 'b' && end != 'd') end = '';
+    let offer = kept != null ? str(kept.get('offer')) : '';
+    if (offer != 'dw' && offer != 'db' && offer != 'rw' && offer != 'rb') offer = '';
+    let game = kept != null ? clip(str(kept.get('game')), MaxGame + 20) : '';
+    let from = kept != null ? clip(str(kept.get('from')), 100) : '';
     generateLegal();
     let key = positionKey();
     if (history.length == 0) history.push(key);
-    let state = standing(moves, held(white, now) && held(black, now), history, key);
+    let state = standingOf(end, moves, held(white, now) && held(black, now), history, key);
 
     if (action != null) {
         const name = str(action.get('name'));
@@ -227,6 +262,13 @@ export function step(): void {
         if (label.length == 0) label = 'someone';
         const atWhite = white.who == me;
         const atBlack = black.who == me;
+        //  the side someone seated plays: the one to move, if they play both
+        const mine = atWhite && atBlack ? sideName(toMove) : atWhite ? 'white' : 'black';
+        const theirs = mine == 'white' ? 'black' : 'white';
+        const theirSeat = mine == 'white' ? black : white;
+        //  a player alone: the other seat is theirs too, or no one holds it
+        const alone = (atWhite && atBlack) || !held(theirSeat, now);
+        let restart = false;
 
         if (name == 'sit') {
             const want = args != null ? str(args.get('side')) : '';
@@ -268,6 +310,10 @@ export function step(): void {
             }
             if (atWhite) white.who = '';
             if (atBlack) black.who = '';
+            //  what they offered goes with them
+            if (offer.length > 0 && ((atWhite && offer.charAt(1) == 'w') || (atBlack && offer.charAt(1) == 'b'))) {
+                offer = '';
+            }
             log(label + ' stands up');
         } else if (name == 'move') {
             if (over(state)) {
@@ -300,37 +346,110 @@ export function step(): void {
                 refuse('More than one piece can go there: say which, as Nbd2 or b1d2.');
                 return;
             }
+            generateLegal();
+            let said = san(found);
             play(found);
             moves++;
             last = moveText(found);
             generateLegal();
+            if (inCheck()) said += legalCount == 0 ? '#' : '+';
+            game += (game.length > 0 ? ' ' : '') + said;
+            if (game.length > MaxGame) {
+                //  the record's first moves, played onto where it starts
+                const here = fen();
+                load(from.length > 0 ? from : Start);
+                while (game.length > MaxGame) {
+                    const sp = game.indexOf(' ');
+                    const first = sp < 0 ? game : game.substring(0, sp);
+                    const f = find(first);
+                    if (f < 0) {
+                        game = '';
+                        break;
+                    }
+                    play(f);
+                    game = sp < 0 ? '' : game.substring(sp + 1);
+                }
+                from = fen();
+                load(here);
+                generateLegal();
+            }
             key = positionKey();
             if (halfmoves == 0) history = [];
             history.push(key);
             if (history.length > 101) history.shift();
-            log(label + ' (' + side + ') ' + last);
+            //  moving answers the other side's offer: no
+            if (offer.length > 0 && offer.charAt(1) != side.charAt(0)) offer = '';
+            log(label + ' (' + side + ') ' + said);
+        } else if (name == 'resign') {
+            if (!atWhite && !atBlack) {
+                refuse("You aren't seated.");
+                return;
+            }
+            if (!going(state, moves)) {
+                refuse(over(state) ? 'The game is over already.' : "The game hasn't started.");
+                return;
+            }
+            end = mine.charAt(0);
+            offer = '';
+            log(label + ' (' + mine + ') resigns');
+        } else if (name == 'draw') {
+            if (!atWhite && !atBlack) {
+                refuse("You aren't seated.");
+                return;
+            }
+            if (!going(state, moves)) {
+                refuse(over(state) ? 'The game is over already.' : "The game hasn't started.");
+                return;
+            }
+            if (alone || offer == 'd' + theirs.charAt(0)) {
+                end = 'd';
+                offer = '';
+                log(label + ' (' + mine + ') agrees to a draw');
+            } else if (offer == 'd' + mine.charAt(0)) {
+                refuse("You've offered a draw already: it's up to " + theirSeat.name + '.');
+                return;
+            } else {
+                offer = 'd' + mine.charAt(0);
+                log(label + ' (' + mine + ') offers a draw');
+            }
         } else if (name == 'reset') {
             if (!atWhite && !atBlack) {
                 if (held(white, now) || held(black, now)) {
                     refuse('Only the players can reset the board.');
                     return;
                 }
-                if (moves > 0 && !over(state)) {
+                if (going(state, moves)) {
                     refuse('A game is going on: sit down to reset it.');
                     return;
                 }
-            }
-            if (moves == 0 && fen() == Start) {
-                refuse('The board is set up already.');
+                restart = true;
+            } else if (!going(state, moves) || alone || offer == 'r' + theirs.charAt(0)) {
+                //  in the middle of a game, both players agree
+                restart = true;
+            } else if (offer == 'r' + mine.charAt(0)) {
+                refuse("You've asked to start again already: it's up to " + theirSeat.name + '.');
                 return;
+            } else {
+                offer = 'r' + mine.charAt(0);
+                log(label + ' (' + mine + ') asks to start again');
             }
-            load(Start);
-            moves = 0;
-            last = '';
-            generateLegal();
-            key = positionKey();
-            history = [key];
-            log(label + ' resets the board');
+            if (restart) {
+                if (moves == 0 && fen() == Start) {
+                    refuse('The board is set up already.');
+                    return;
+                }
+                load(Start);
+                moves = 0;
+                last = '';
+                end = '';
+                offer = '';
+                game = '';
+                from = '';
+                generateLegal();
+                key = positionKey();
+                history = [key];
+                log(label + ' resets the board');
+            }
         } else {
             refuse("The chessboard can't do that.");
             return;
@@ -338,7 +457,7 @@ export function step(): void {
         //  acting keeps a player's seat
         if (white.who == me) white.at = now;
         if (black.who == me) black.at = now;
-        state = standing(moves, held(white, now) && held(black, now), history, key);
+        state = standingOf(end, moves, held(white, now) && held(black, now), history, key);
     }
 
     //  its values: the chess type's, and a status in words
@@ -355,6 +474,17 @@ export function step(): void {
     if (last.length > 0) values += ',"lastMove":' + quote(last);
     if (white.who.length > 0) values += ',"white":' + quote(white.name);
     if (black.who.length > 0) values += ',"black":' + quote(black.name);
+    if (game.length > 0) values += ',"history":' + quote(game);
+    if (from.length > 0) values += ',"from":' + quote(from);
+    let result = '';
+    if (state == 'checkmate') result = toMove == White ? '0-1' : '1-0';
+    else if (state == 'resigned') result = end == 'w' ? '0-1' : '1-0';
+    else if (state == 'stalemate' || state == 'draw') result = '1/2-1/2';
+    if (result.length > 0) values += ',"result":"' + result + '"';
+    const offerSide = offer.length > 0 ? (offer.charAt(1) == 'w' ? 'white' : 'black') : '';
+    if (offer.length > 0) {
+        values += ',"offer":"' + (offer.charAt(0) == 'd' ? 'draw' : 'restart') + '","offeredBy":"' + offerSide + '"';
+    }
     let words = '';
     let mood = 'neutral';
     if (state == 'waiting') {
@@ -368,10 +498,16 @@ export function step(): void {
     } else if (state == 'checkmate') {
         words = 'Checkmate: ' + (toMove == White ? 'black' : 'white') + ' wins';
         mood = 'good';
+    } else if (state == 'resigned') {
+        words = (end == 'w' ? 'White resigns: black' : 'Black resigns: white') + ' wins';
+        mood = 'good';
     } else if (state == 'stalemate') {
         words = 'Stalemate: a draw';
     } else {
         words = drawnBy;
+    }
+    if (offer.length > 0) {
+        words += '; ' + offerSide + (offer.charAt(0) == 'd' ? ' offers a draw' : ' asks to start again');
     }
     values += ',"status":{"text":' + quote(words) + ',"state":"' + mood + '"}}';
     setValues(values);
@@ -391,6 +527,14 @@ export function step(): void {
             quote(last) +
             ',"moves":' +
             moves.toString() +
+            ',"end":' +
+            quote(end) +
+            ',"offer":' +
+            quote(offer) +
+            ',"game":' +
+            quote(game) +
+            ',"from":' +
+            quote(from) +
             ',"hist":[' +
             hist +
             ']}'

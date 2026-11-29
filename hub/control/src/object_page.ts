@@ -9,6 +9,7 @@ import type { KeptObject, KeptProgram } from './board_objects.ts';
 import { esc } from './html.ts';
 import type { ObjectEntity } from './live_objects.ts';
 import { whoWords, type ArgSpec } from './object_actions.ts';
+import { movesText } from './chess_game.ts';
 import { isFen, ValueTypes } from './object_types.ts';
 import type { SourceCheck } from './source_check.ts';
 
@@ -181,6 +182,23 @@ export function chessBoard(values: Record<string, number | boolean | string>): s
     return `<table class="chessboard"><caption class="sr">The board, ${turn} to move${last ? `; the last move ${esc(last)}` : ''}</caption>${rows.join('')}${foot}</table>`;
 }
 
+//  A game's moves, numbered, and a link to it as a PGN file
+export function gameRecord(values: Record<string, number | boolean | string>, page: string): string {
+    const moves = movesText(values);
+    if (!moves) {
+        return '';
+    }
+    const result = 'string' === typeof values.result ? ` ${values.result}` : '';
+    const start =
+        'string' === typeof values.from
+            ? '<p class="dim">The record starts from a later position: its first moves are left out.</p>\n'
+            : '';
+    return `<h2>The moves</h2>
+${start}<p class="moves">${esc(moves + result)}</p>
+<p><a href="${esc(page)}/game.pgn" download>Download the game</a> (PGN, for chess programs)</p>
+`;
+}
+
 export function objectPageBody(d: ObjectPageData): string {
     const { object: o, entity: e, program: p } = d;
     //  each of its types' values, the first's first (build_value_types.md
@@ -194,8 +212,15 @@ export function objectPageBody(d: ObjectPageData): string {
                     `<tr><th scope="row">${esc(name)}</th><td>${esc(valueText(name, v, type))}</td></tr>`
             )
             .join('')}</table>`;
+    //  a game's record shows as its moves, below its board, not as a reading
+    const shown = (type: string, name: string) => !('chess' === type && ('history' === name || 'from' === name));
     const tables = kinds
-        .map(type => ({ type, values: Object.entries(type === kinds[0] ? e.values : (more[type] ?? {})) }))
+        .map(type => ({
+            type,
+            values: Object.entries(type === kinds[0] ? e.values : (more[type] ?? {})).filter(([name]) =>
+                shown(type, name)
+            ),
+        }))
         .filter(t => t.values.length);
     const reading = !tables.length
         ? '<p class="dim">No reading yet.</p>'
@@ -226,9 +251,8 @@ ${status.log.length ? `<pre class="pre">${esc(status.log.join('\n'))}</pre>` : '
     const licence = p.licence.url
         ? `<a href="${esc(p.licence.url)}" rel="noopener nofollow ugc">${esc(p.licence.id)}</a>`
         : esc(p.licence.id);
-    const board = kinds.includes('chess')
-        ? chessBoard('chess' === kinds[0] ? e.values : (more.chess ?? {}))
-        : '';
+    const chess = kinds.includes('chess') ? ('chess' === kinds[0] ? e.values : (more.chess ?? {})) : null;
+    const board = chess ? chessBoard(chess) + gameRecord(chess, `/objects/${o.bbs}/${encodeURIComponent(o.rkey)}`) : '';
     return `<p>A live object of ${esc(d.from)}'s, ${typeWords}.</p>
 ${board}${reading}
 <p class="dim">${when} ${false !== d.timed ? `It updates every ${esc(Math.round(o.interval / 60))} minutes.` : 'It changes when someone uses it.'}</p>

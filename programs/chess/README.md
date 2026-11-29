@@ -12,12 +12,17 @@ checks who may act and the arguments first.
 |---|---|---|
 | `sit` | `side`: `white` or `black` (the one free if not said) | Takes a seat. A seat whose player hasn't acted for ten minutes may be taken by someone else. One person plays both sides only by saying each |
 | `move` | `move`: as `e2e4`, `e2-e4`, `e7e8q`, or as players write it: `e4`, `Nf3`, `exd5`, `Nbd2`, `e8=Q`, `O-O` | Plays it, for the player seated at the side to move, if it's legal |
-| `stand` | none | Leaves your seat |
-| `reset` | none | Sets the pieces up again, seats kept: for the players, or for anyone when no one is seated and no game is going on |
+| `stand` | none | Leaves your seat, and any offer you made |
+| `resign` | none | Gives up the game, for a player: the other side wins |
+| `draw` | none | Offers a draw, or agrees to the one the other player offered. An offer stands until the other player moves |
+| `reset` | none | Sets the pieces up again, seats kept: in the middle of a game, when both players ask (the first asks, the other agrees); otherwise for either player, or for anyone when no one is seated and no game is going on |
+
+A player decides alone when they hold both seats, or the other seat is
+empty (no one, or no move from its player for ten minutes).
 
 Every rule of chess is kept: check, castling, en passant, promotion (a
-queen unless said), and the end of a game in checkmate, stalemate, or a
-draw by threefold repetition, the fifty-move rule or too little to mate
+queen unless said), and the end of a game in checkmate, stalemate, a
+resignation, or a draw agreed or by threefold repetition, the fifty-move rule or too little to mate
 with (kings alone, a knight or a bishop alone, or bishops all on one
 colour). Its move generator gives the standard perft counts for the six
 usual test positions.
@@ -38,26 +43,36 @@ A manifest for it:
       "say": "{by} plays {move}" },
     { "name": "stand", "label": "Stand up", "who": "anyone",
       "say": "{by} gets up from {object}" },
+    { "name": "resign", "label": "Resign", "who": "anyone",
+      "confirm": "Resign this game?", "say": "{by} resigns" },
+    { "name": "draw", "label": "Offer or agree to a draw", "who": "anyone" },
     { "name": "reset", "label": "Reset the board", "who": "near",
-      "confirm": "Set the pieces up for a new game?",
-      "say": "{by} sets up {object} for a new game" }
+      "confirm": "Set the pieces up for a new game?" }
   ]
 }
 ```
 
-`sit` and `reset` are for those standing near it; `move` and `stand` for
-anyone, as the program checks the seat, so a player can play from the
-board's page wherever they stand.
+`sit` and `reset` are for those standing near it; `move`, `stand`,
+`resign` and `draw` for anyone, as the program checks the seat, so a
+player can play from the board's page wherever they stand. `draw` and
+`reset` have no line, as the same action offers and agrees: the status
+says which.
 
 **Values:** `board` (the position as FEN), `turn`, `state` (`waiting`,
-`playing`, `check`, `checkmate`, `stalemate`, `draw`), `lastMove` (as
-`e2e4`), `white` and `black` (the players' names), `moves` (made by
-either side); and `status`, in words: "White to move", "Checkmate: black
-wins", "Draw by threefold repetition".
+`playing`, `check`, `checkmate`, `stalemate`, `draw`, `resigned`),
+`lastMove` (as `e2e4`), `white` and `black` (the players' names), `moves`
+(made by either side), `history` (the moves as players write them:
+`e4 e5 Nf3`), `from` (where the record starts, past 1300 characters of
+moves), `result` (`1-0`, `0-1`, `1/2-1/2`), `offer` and `offeredBy` (a
+draw or a restart offered, and by which side); and `status`, in words:
+"White to move", "Checkmate: black wins", "Black resigns: white wins",
+"White to move; black offers a draw".
 
 **Working state:** the position, the seats (each player by a hash of who
-they are, their name, and when they last acted), and the positions since
-the last capture or pawn move, as hashes, for repetitions: under 2 KB.
+they are, their name, and when they last acted), how the game ended if by
+a resignation or an agreed draw, an offer standing, the moves and where
+they start from, and the positions since the last capture or pawn move,
+as hashes, for repetitions: under 4 KB at the longest.
 Give its object record **no interval** and **no input**, and the grid
 look, so the map draws the board to play on:
 `{ "title": "Chessboard", "program": …, "input": {}, "look": { "kind":
@@ -78,7 +93,7 @@ npm run build
 AssemblyScript 0.28.20 with `--runtime stub --use abort= --maximumMemory 16
 --exportStart _initialize`, as the framework's other programs. The build
 of this source has SHA-256
-`254c52020826bd0e4d2d0750b8b396f2834964ea29e6abd73370fa442d43dfbb`, which
+`5e7f84067f740dd2c0022be8e8f670c42bc986e3734207b34f4a73b9a7ae8ec1`, which
 the hub's tests check, building it with the hub's own source check too
 (`hub/control/test/chess.test.ts`). A move takes about half a million of
 a step's 50 million fuel.

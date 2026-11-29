@@ -60,11 +60,18 @@ export const ValueTypes: Record<string, Record<string, ValueSpec>> = {
     chess: {
         board: { kind: 'label', maxLength: 100 },
         turn: { kind: 'choice', of: ['white', 'black'] },
-        state: { kind: 'choice', of: ['waiting', 'playing', 'check', 'checkmate', 'stalemate', 'draw'] },
+        state: { kind: 'choice', of: ['waiting', 'playing', 'check', 'checkmate', 'stalemate', 'draw', 'resigned'] },
         lastMove: { kind: 'label', maxLength: 5 },
         white: { kind: 'label', maxLength: 60 },
         black: { kind: 'label', maxLength: 60 },
         moves: { kind: 'number', min: 0, max: 10000 },
+        //  the game's moves as players write them (SAN), from |from| if the
+        //  record doesn't start at the start; how it ended; an offer standing
+        history: { kind: 'label', maxLength: 1400 },
+        from: { kind: 'label', maxLength: 100 },
+        result: { kind: 'choice', of: ['1-0', '0-1', '1/2-1/2'] },
+        offer: { kind: 'choice', of: ['draw', 'restart'] },
+        offeredBy: { kind: 'choice', of: ['white', 'black'] },
     },
 };
 
@@ -81,6 +88,8 @@ export const MaxMoreTypes = 3;
 //  squares each, then whose move, castling, en passant and the counts
 const FenRe =
     /^([pnbrqkPNBRQK1-8]{1,8}\/){7}[pnbrqkPNBRQK1-8]{1,8} [wb] (-|(?=[KQkq])K?Q?k?q?) (-|[a-h][36]) \d{1,3} \d{1,4}$/;
+//  A move as players write it (SAN): O-O, Nbd2, exd5, e8=Q, Qh4#
+const SanRe = /^(O-O(-O)?|[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|[a-h](x[a-h])?[1-8](=[QRBN])?)[+#]?$/;
 export function isFen(s: string): boolean {
     return (
         FenRe.test(s) &&
@@ -104,6 +113,16 @@ const Across: Record<string, (v: Values) => void> = {
         }
         if ('number' === typeof v.moves && !Number.isInteger(v.moves)) {
             delete v.moves;
+        }
+        if ('string' === typeof v.history && !v.history.split(' ').every(m => SanRe.test(m))) {
+            delete v.history;
+        }
+        if ('string' === typeof v.from && !isFen(v.from)) {
+            delete v.from;
+        }
+        if (!v.offer !== !v.offeredBy) {
+            delete v.offer;
+            delete v.offeredBy;
         }
     },
     gauge: v => {

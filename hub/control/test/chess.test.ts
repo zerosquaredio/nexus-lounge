@@ -9,8 +9,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { movesText, pgnOf } from '../src/chess_game.ts';
 import { actionsOf, checkArgs } from '../src/object_actions.ts';
-import { chessBoard } from '../src/object_page.ts';
+import { chessBoard, gameRecord } from '../src/object_page.ts';
 import { checkObjectValues, checkValues, isFen } from '../src/object_types.ts';
 import { DefaultStepLimits, runStep, type StepResult } from '../src/program.ts';
 import { buildSource } from '../src/source_check.ts';
@@ -35,6 +36,8 @@ const Actions = [
     },
     { name: 'move', label: 'Move', who: 'anyone', args: { move: { kind: 'text', maxLength: 10 } } },
     { name: 'stand', label: 'Stand up', who: 'anyone' },
+    { name: 'resign', label: 'Resign', who: 'anyone', confirm: 'Resign this game?' },
+    { name: 'draw', label: 'Offer or agree to a draw', who: 'anyone' },
     { name: 'reset', label: 'Reset the board', who: 'near', confirm: 'Set the pieces up for a new game?' },
 ];
 
@@ -114,7 +117,7 @@ describe('the chess value type', () => {
 
 describe('the chess program', () => {
     it('is the module its source builds, from three files', async () => {
-        assert.equal(sha(wasm), '254c52020826bd0e4d2d0750b8b396f2834964ea29e6abd73370fa442d43dfbb');
+        assert.equal(sha(wasm), '5e7f84067f740dd2c0022be8e8f670c42bc986e3734207b34f4a73b9a7ae8ec1');
         assert.deepEqual([...program.imports].sort(), [
             'input_len',
             'input_read',
@@ -202,7 +205,7 @@ describe('the chess program', () => {
         assert.equal(e4.values!.lastMove, 'e2e4');
         assert.equal(e4.values!.turn, 'black');
         assert.equal(e4.values!.moves, 1);
-        assert.deepEqual(e4.log, ['@ana.example (white) e2e4']);
+        assert.deepEqual(e4.log, ['@ana.example (white) e4']);
         //  a game nobody has sat down to has no players to move
         const empty = await step(null, { name: 'move', args: { move: 'e4' }, by: Ana });
         assert.equal(empty.refused, 'Sit at white to play its moves.');
@@ -289,8 +292,20 @@ describe('the chess program', () => {
             (await step(played.keep, { name: 'reset', by: Cy })).refused,
             'Only the players can reset the board.'
         );
-        const again = await step(played.keep, { name: 'reset', by: Bo });
+        //  in the middle of a game, both players agree
+        const asked = await step(played.keep, { name: 'reset', by: Bo });
+        assert.equal(asked.refused, null);
+        assert.equal(asked.values!.moves, 2, 'not yet');
+        assert.equal(asked.values!.offer, 'restart');
+        assert.equal(asked.values!.offeredBy, 'black');
+        assert.match(String((asked.values!.status as { text: string }).text), /; black asks to start again$/);
+        assert.equal(
+            (await step(asked.keep, { name: 'reset', by: Bo })).refused,
+            "You've asked to start again already: it's up to @ana.example."
+        );
+        const again = await step(asked.keep, { name: 'reset', by: Ana });
         assert.equal(again.values!.board, Start);
+        assert.equal(again.values!.offer, undefined);
         assert.equal(again.values!.moves, 0);
         assert.equal(again.values!.state, 'playing', 'the seats are kept');
         //  a game left with no one seated is reset only by someone who sits
@@ -328,6 +343,151 @@ describe('the chess program', () => {
     });
 });
 
+describe("a chessboard's game", () => {
+    const history = (r: Ok) => r.values!.history;
+
+    it('keeps the moves as players write them, marking check and mate', async () => {
+        const mate = await moves(await seated(), 'f2f3 e7e5 g2g4 d8h4');
+        assert.equal(history(mate), 'f3 e5 g4 Qh4#');
+        assert.equal(mate.values!.result, '0-1');
+        const check = await moves(await seated(), 'e4 f5 Qh5');
+        assert.equal(history(check), 'e4 f5 Qh5+');
+        assert.equal(check.values!.result, undefined, 'not over');
+    });
+
+    it('writes captures, castling, en passant, promotion, and which piece', async () => {
+        const castles = await moves(await seated(), 'e4 e5 Nf3 Nc6 Bc4 Bc5 O-O d6 d4 exd4');
+        assert.equal(history(castles), 'e4 e5 Nf3 Nc6 Bc4 Bc5 O-O d6 d4 exd4');
+        const passant = await moves(await seated('4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1'), 'e4 dxe3');
+        assert.equal(history(passant), 'e4 dxe3');
+        const promote = await moves(await seated('8/4P3/8/8/8/8/8/k6K w - - 0 1'), 'e8n');
+        assert.equal(history(promote), 'e8=N');
+        //  two knights can reach d2: by file; two rooks on a file: by rank
+        const which = await moves(await seated('4k3/8/8/8/8/8/8/1N2KN2 w - - 0 1'), 'b1d2');
+        assert.equal(history(which), 'Nbd2');
+        const rooks = await moves(await seated('4k3/R7/8/8/8/8/8/R3K3 w - - 0 1'), 'a1a4');
+        assert.equal(history(rooks), 'R1a4');
+    });
+
+    it('lets a player resign, for the game only', async () => {
+        const fresh = await seated();
+        assert.equal((await step(fresh, { name: 'resign', by: Ana })).refused, "The game hasn't started.");
+        const played = await moves(fresh, 'e4 e5');
+        assert.equal((await step(played.keep, { name: 'resign', by: Cy })).refused, "You aren't seated.");
+        const gone = await step(played.keep, { name: 'resign', by: Bo });
+        assert.equal(gone.values!.state, 'resigned');
+        assert.equal(gone.values!.result, '1-0');
+        assert.deepEqual(gone.values!.status, { text: 'Black resigns: white wins', state: 'good' });
+        assert.equal(
+            (await step(gone.keep, { name: 'move', args: { move: 'Nf3' }, by: Ana })).refused,
+            'The game is over: reset the board to play again.'
+        );
+        assert.equal((await step(gone.keep, { name: 'resign', by: Ana })).refused, 'The game is over already.');
+        //  and after it, either player resets alone
+        assert.equal((await step(gone.keep, { name: 'reset', by: Bo })).values!.board, Start);
+    });
+
+    it('draws when both players agree; moving says no', async () => {
+        const played = await moves(await seated(), 'e4 e5');
+        const offered = await step(played.keep, { name: 'draw', by: Ana });
+        assert.equal(offered.values!.offer, 'draw');
+        assert.equal(offered.values!.offeredBy, 'white');
+        assert.equal(offered.values!.state, 'playing');
+        assert.equal(
+            (await step(offered.keep, { name: 'draw', by: Ana })).refused,
+            "You've offered a draw already: it's up to @bo.example."
+        );
+        //  white may still move; the offer stands
+        const moved = await moves(offered.keep, 'Nf3');
+        assert.equal(moved.values!.offer, 'draw');
+        const agreed = await step(moved.keep, { name: 'draw', by: Bo });
+        assert.equal(agreed.values!.state, 'draw');
+        assert.equal(agreed.values!.result, '1/2-1/2');
+        assert.equal((agreed.values!.status as { text: string }).text, 'Draw agreed');
+        //  black moving instead says no
+        const declined = await step(moved.keep, { name: 'move', args: { move: 'Nc6' }, by: Bo });
+        assert.equal(declined.values!.offer, undefined);
+        assert.equal(declined.values!.state, 'playing');
+    });
+
+    it('lets a player alone decide: both seats theirs, or the other left', async () => {
+        const one = await step(null, { name: 'sit', args: { side: 'white' }, by: Ana });
+        const both = await step(one.keep, { name: 'sit', args: { side: 'black' }, by: Ana });
+        const played = await moves(both.keep, 'e4 e5', Ana, Ana);
+        assert.equal((await step(played.keep, { name: 'draw', by: Ana })).values!.state, 'draw');
+        assert.equal((await step(played.keep, { name: 'reset', by: Ana })).values!.board, Start);
+        //  the other player gone ten minutes: their seat is no one's
+        const left = await moves(await seated(), 'e4 e5');
+        const later = await step(left.keep, { name: 'reset', by: Ana }, 11);
+        assert.equal(later.values!.board, Start);
+    });
+
+    it('keeps the record within its working state, playing its first moves onto where it starts', async () => {
+        //  a long game, as kept, the knights out and back
+        const cycle = 'Nf3 Nf6 Ng1 Ng8';
+        const long = Array(82).fill(cycle).join(' ');
+        const base = (await seated()) as Record<string, unknown>;
+        const kept = { ...base, moves: 328, game: long, hist: [] };
+        const r = await moves(kept, 'Nc3');
+        const record = String(r.values!.history);
+        assert.ok(record.length <= 1300, `${record.length}`);
+        assert.ok(record.endsWith('Ng8 Nc3'));
+        //  the record starts from a later position, its move number kept
+        const from = String(r.values!.from);
+        assert.ok(isFen(from), from);
+        const dropped = (long.length + 4 - record.length) / 4;
+        assert.match(from, / [wb] .* \d+$/);
+        assert.equal(Number(from.split(' ')[5]), 1 + Math.floor(dropped / 2));
+        assert.ok(Buffer.byteLength(JSON.stringify(r.keep)) < DefaultStepLimits.keepBytes);
+        assert.ok(Buffer.byteLength(JSON.stringify(r.values)) < DefaultStepLimits.valuesBytes);
+        assert.ok(r.fuelUsed < DefaultStepLimits.fuel / 2, `fuel ${r.fuelUsed}`);
+    });
+
+    it('is a PGN file and numbered moves, from the start or a later position', () => {
+        const values = {
+            history: 'e4 e5 Nf3 Nc6 Bb5',
+            white: '@ana.example',
+            black: '@bo "the" \\bishop',
+            result: '1-0',
+        };
+        assert.equal(movesText(values), '1. e4 e5 2. Nf3 Nc6 3. Bb5');
+        const pgn = pgnOf(values, 'https://hub.example/objects/coolbbs/chess', new Date('2026-11-29T12:00:00Z'));
+        assert.equal(
+            pgn,
+            [
+                '[Event "Casual game"]',
+                '[Site "https://hub.example/objects/coolbbs/chess"]',
+                '[Date "2026.11.29"]',
+                '[Round "-"]',
+                '[White "@ana.example"]',
+                '[Black "@bo \\"the\\" \\\\bishop"]',
+                '[Result "1-0"]',
+                '',
+                '1. e4 e5 2. Nf3 Nc6 3. Bb5 1-0',
+                '',
+            ].join('\n')
+        );
+        const later = { history: 'Nf6 Bc4 Bc5', from: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2' };
+        assert.equal(movesText(later), '2... Nf6 3. Bc4 Bc5');
+        const open = pgnOf(later, 'x', null);
+        assert.match(open, /\[Date "\?\?\?\?\.\?\?\.\?\?"\]\n/);
+        assert.match(open, /\[White "\?"\]\n/);
+        assert.match(open, /\[Result "\*"\]\n\[SetUp "1"\]\n\[FEN "rnbqkbnr/);
+        assert.match(open, /\n\n2\.\.\. Nf6 3\. Bc4 Bc5 \*\n$/);
+        //  long games wrap
+        const wrapped = pgnOf({ history: Array(40).fill('Nf3 Nf6 Ng1 Ng8').join(' ') }, 'x', null);
+        assert.ok(wrapped.split('\n').every(line => line.length <= 79));
+    });
+
+    it('takes the record as the chess type, dropping one that is not', () => {
+        const good = checkValues('chess', { history: 'e4 e5 O-O-O exd8=Q+ Qh4#', result: '1-0', offer: 'draw', offeredBy: 'white' }, T0);
+        assert.equal(good.history, 'e4 e5 O-O-O exd8=Q+ Qh4#');
+        assert.equal(good.offer, 'draw');
+        assert.deepEqual(checkValues('chess', { history: 'e4 <b>', from: 'nope', offer: 'draw' }, T0), {});
+        assert.equal(checkValues('chess', { state: 'resigned' }, T0).state, 'resigned');
+    });
+});
+
 describe("a chessboard's page", () => {
     it('shows the position as a table of squares, white at the foot, the last move marked', () => {
         const html = chessBoard({
@@ -346,5 +506,14 @@ describe("a chessboard's page", () => {
         assert.match(html, /<caption class="sr">The board, Black to move; the last move e2e4<\/caption>/);
         assert.equal(chessBoard({ board: '<script>' }), '');
         assert.equal(chessBoard({}), '');
+    });
+});
+
+describe("a chessboard's moves, on its page", () => {
+    it('numbers them, with the result and a link to the game as PGN', () => {
+        const html = gameRecord({ history: 'f3 e5 g4 Qh4#', result: '0-1' }, '/objects/coolbbs/chess');
+        assert.match(html, /<p class="moves">1\. f3 e5 2\. g4 Qh4# 0-1<\/p>/);
+        assert.match(html, /<a href="\/objects\/coolbbs\/chess\/game\.pgn" download>/);
+        assert.equal(gameRecord({}, '/x'), '');
     });
 });

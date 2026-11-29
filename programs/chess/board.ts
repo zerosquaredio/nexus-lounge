@@ -447,6 +447,45 @@ export function moveText(m: i32): string {
     return squareName(fromOf(m)) + squareName(toOf(m)) + (promo != 0 ? Letters.charAt(promo | Black) : '');
 }
 
+//  A legal move as players write it (SAN), before it is played, with the
+//  legal moves generated: Nf3, exd5, Nbd2, R1e2, e8=Q, O-O. The caller
+//  adds + or # once it is played
+export function san(m: i32): string {
+    const from = fromOf(m);
+    const to = toOf(m);
+    const flags = flagsOf(m);
+    if ((flags & Castle) != 0) return (to & 7) == 6 ? 'O-O' : 'O-O-O';
+    const kind = board[from] & 7;
+    const takes = board[to] != 0 || (flags & EnPassant) != 0;
+    if (kind == Pawn) {
+        let s = takes ? String.fromCharCode(0x61 + (from & 7)) + 'x' : '';
+        s += squareName(to);
+        const promo = promoOf(m);
+        if (promo != 0) s += '=' + Letters.charAt(promo);
+        return s;
+    }
+    let s = Letters.charAt(kind);
+    //  another piece of its kind that can go there: say which, by its file,
+    //  else its rank, else its square
+    let other = false;
+    let sameFile = false;
+    let sameRank = false;
+    for (let i = 0; i < legalCount; i++) {
+        const o = Legal[i];
+        const f = fromOf(o);
+        if (f == from || toOf(o) != to || (board[f] & 7) != kind) continue;
+        other = true;
+        if ((f & 7) == (from & 7)) sameFile = true;
+        if (f >> 3 == from >> 3) sameRank = true;
+    }
+    if (other) {
+        if (!sameFile) s += String.fromCharCode(0x61 + (from & 7));
+        else if (!sameRank) s += String.fromCharCode(0x31 + (from >> 3));
+        else s += squareName(from);
+    }
+    return s + (takes ? 'x' : '') + squareName(to);
+}
+
 //  Too little to mate with, by either side: kings alone, a king and a
 //  knight or a bishop against a king, or bishops all on squares of one
 //  colour

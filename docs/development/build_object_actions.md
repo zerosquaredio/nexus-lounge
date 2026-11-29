@@ -8,7 +8,10 @@ built and deployed (2026-11-29): the `chess` type and `programs/chess`
 the grid look, the map's object panel, and the board as text in the door
 (fork `301330df`; §6.3); deployed, and test2 publishes a chessboard and a
 counter (2026-11-29). Actions' lines and limits built and deployed (2026-11-29,
-fork `c699098c`; §6.4), test2's chessboard and counter saying theirs
+fork `c699098c`; §6.4), test2's chessboard and counter saying theirs.
+The chessboard's game built (2026-11-29): resigning, draws and resets both
+players agree to, and its moves kept and shown, and as a PGN file (fork
+`4b21e2fe`; §6.5); not yet deployed
 Last updated: 2026-11-29
 
 Today a live object only changes on a timer: the hub runs its program
@@ -320,10 +323,45 @@ quota, as a timer's run does.
   four waiting for each object. Beyond them the person is told to try
   again in a minute.
 - **The chessboard and the counter** declare lines: "{by} sits down at
-  {object}", "{by} plays {move}", "{by} gets up from {object}", "{by} sets
-  up {object} for a new game"; "{by} adds {amount} to {object}", "{by}
-  resets {object}". A side not said can't be named (the program picks
-  it), so the line for sitting doesn't say which.
+  {object}", "{by} plays {move}", "{by} gets up from {object}" (and, since
+  §6.5, "{by} resigns"; its reset's line was dropped then, as a reset in
+  the middle of a game may only ask); "{by} adds {amount} to {object}",
+  "{by} resets {object}". A side not said can't be named (the program
+  picks it), so the line for sitting doesn't say which.
+
+### 6.5 What the chessboard's game settled
+
+- **Resign** (`resign`, for a player, asking first): the game ends, the
+  other side winning ("Black resigns: white wins").
+- **A draw by agreement** (`draw`): a player offers it, and the other
+  agrees by the same action. The offer stands until the other player
+  moves, which says no; the one who offered may still move. A player
+  standing up takes their offer with them.
+- **A reset in the middle of a game** needs both players: the first
+  `reset` asks to start again, the other's agrees. Once a game is over,
+  or before it starts, either player resets alone, as before.
+- **A player alone decides:** one person seated at both sides, or a
+  player whose opponent's seat is empty (no one, or left for ten minutes),
+  draws or resets at once.
+- **Views see an offer** as `offer` (`draw` or `restart`) and `offeredBy`,
+  and in the status ("White to move; black offers a draw"). The actions
+  that answer an offer have no line (§6.4): the same action offers and
+  agrees, so a line would say the wrong one half the time; the status
+  says which. A line chosen by the program is left for later.
+- **The moves** are kept as players write them (SAN: `e4 e5 Nf3 Nc6`,
+  `Qh4#`), in the working state and as the type's `history`. Past 1300
+  characters (about 145 moves a side) the first moves are played onto the
+  position the record starts from, `from`, so the working state stays
+  under its 4 KB with every repetition hash and both seats at their
+  longest. A finished game also has `result` (`1-0`, `0-1`, `1/2-1/2`).
+- **The game shows** as its moves, numbered, under the board on the
+  object's page, with a link to it as a PGN file
+  (`/objects/BBS/RKEY/game.pgn`: the seven tags, `SetUp` and `FEN` when
+  the record starts later, the moves wrapped at 79 columns); in the map's
+  panel, under the board, the latest in view; and in the door, the latest
+  that fit a line under `/look`'s board (fork `4b21e2fe`).
+- **Not kept:** a game once reset. Saving finished games (as assets)
+  waits until there is somewhere to list them.
 
 ## 7. The chessboard
 
@@ -336,10 +374,14 @@ A shared type, `chess`, as chess is well defined and played everywhere
 |---|---|
 | `board` | text, 100: the position as FEN (`rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1`) |
 | `turn` | `white` or `black` |
-| `state` | `waiting` (for players), `playing`, `check`, `checkmate`, `stalemate`, `draw` |
+| `state` | `waiting` (for players), `playing`, `check`, `checkmate`, `stalemate`, `draw`, `resigned` |
 | `lastMove` | text, 5: as `e2e4`, or `e7e8q`, for views to highlight |
 | `white`, `black` | text, 60: who is seated, as a name; empty if no one |
 | `moves` | a number, 0 to 10000 |
+| `history` | text, 1400: the moves as players write them (SAN), each checked as one (§6.5) |
+| `from` | text, 100: the position the record starts from, as FEN, if not the start |
+| `result` | `1-0`, `0-1` or `1/2-1/2`, once the game is over |
+| `offer`, `offeredBy` | `draw` or `restart`, and `white` or `black`: an offer standing (both or neither) |
 
 It also shows as a `status` ("White to move", "Checkmate: black wins").
 
@@ -396,9 +438,10 @@ It also shows as a `status` ("White to move", "Checkmate: black wins").
 
 - **Clocks:** timed games need the program run at a time it asks for (a
   flag falling), not only on actions or an interval.
-- **Both players agreeing** to a reset, a draw or a resignation: two
-  actions within a short time, which the program can already keep in its
-  working state.
-- **Spectators and history:** keeping a game's moves visible (a `history`
-  field, or a saved PGN asset).
+- **Both players agreeing** to a reset or a draw, and resigning: built
+  (§6.5).
+- **Spectators and history:** a game's moves are shown and downloadable
+  (§6.5); saving finished games as assets is still open.
+- **Lines chosen by the program,** for an action whose meaning depends on
+  the game (offering or agreeing to a draw, §6.5).
 - **Undo**, for casual games: a program's choice, by the same means.

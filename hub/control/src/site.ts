@@ -58,6 +58,7 @@ import {
 } from './chat_page.ts';
 import { Live, LivePath, personId } from './live.ts';
 import { pageOf as liveObjectPage, type LiveObjects } from './live_objects.ts';
+import { pgnOf } from './chess_game.ts';
 import { objectPageBody } from './object_page.ts';
 import { mapPageBody, mapPane, MapScript, MapScriptPath } from './map_page.ts';
 import { blockText, isPersonId, MaxNote, Moderation } from './moderation.ts';
@@ -2100,6 +2101,43 @@ ${footer()}`,
         const models = ArtPath === path ? boardModelGroups() : [];
         if ((art || fromBoards.length || models.length) && ArtPath === path) {
             return send(res, 200, page(art?.name ?? 'Art', artPageBody(art, fromBoards, models), who ?? undefined));
+        }
+
+        //  a chessboard's game, as a PGN file (build_object_actions.md §6.5)
+        const objectGame = /^\/objects\/([a-z0-9-]{1,63})\/([A-Za-z0-9._:~%-]{1,600})\/game\.pgn$/.exec(path);
+        if (liveObjects && objectGame) {
+            let rkey = '';
+            try {
+                rkey = decodeURIComponent(objectGame[2]!);
+            } catch {
+                //  not found, below
+            }
+            const object = liveObjects.deps.objects.objects().find(o => o.bbs === objectGame[1] && o.rkey === rkey);
+            const entity = object && liveObjects.entities().find(e => e.page === liveObjectPage(object));
+            const values = entity
+                ? 'chess' === entity.kind
+                    ? entity.values
+                    : entity.kinds.includes('chess')
+                      ? (entity.more.chess ?? {})
+                      : null
+                : null;
+            if (!object || !values || 'string' !== typeof values.history) {
+                return send(res, 404, page('Not found', '<p>No game here.</p>'));
+            }
+            const pgn = pgnOf(
+                values,
+                `${config.site.publicUrl}${liveObjectPage(object)}`,
+                entity!.updatedAt ? new Date(entity!.updatedAt) : null
+            );
+            res.writeHead(200, {
+                'Content-Type': 'application/x-chess-pgn; charset=utf-8',
+                'Content-Disposition': `attachment; filename="${object.rkey.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 60) || 'game'}.pgn"`,
+                'Cache-Control': 'no-store',
+                'X-Content-Type-Options': 'nosniff',
+                'Content-Security-Policy': "default-src 'none'; sandbox",
+            });
+            res.end(pgn);
+            return;
         }
 
         //  a live object's page: what it shows, and its program and source
