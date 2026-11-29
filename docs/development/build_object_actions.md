@@ -11,7 +11,7 @@ counter (2026-11-29). Actions' lines and limits built and deployed (2026-11-29,
 fork `c699098c`; §6.4), test2's chessboard and counter saying theirs.
 The chessboard's game built (2026-11-29): resigning, draws and resets both
 players agree to, and its moves kept and shown, and as a PGN file (fork
-`4b21e2fe`; §6.5); not yet deployed
+`4b21e2fe`; §6.5); deployed, test2's chessboard on the new program
 Last updated: 2026-11-29
 
 Today a live object only changes on a timer: the hub runs its program
