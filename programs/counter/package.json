@@ -1,0 +1,13 @@
+{
+    "name": "cyberspace-program-counter",
+    "version": "0.1.0",
+    "description": "A counter people add to: the first live object program with actions, for the Cyberspace Framework hub",
+    "private": true,
+    "license": "BSD-2-Clause",
+    "scripts": {
+        "build": "asc counter.ts -O3 --runtime stub --use abort= --maximumMemory 16 --exportStart _initialize -o counter.wasm"
+    },
+    "devDependencies": {
+        "assemblyscript": "0.28.20"
+    }
+}

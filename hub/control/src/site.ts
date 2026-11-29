@@ -314,6 +314,12 @@ export function createSite(deps: SiteDeps): Site {
                           deps.pictures && profiles?.get(did)?.picture ? deps.pictures.pictureOf(did) : null,
                       objects: () => liveObjects?.entities() ?? [],
                       world,
+                      act: async (id, action, args, by) => {
+                          const object = liveObjects?.byId(id);
+                          return object && liveObjects
+                              ? liveObjects.use(object, action, args, by)
+                              : "There's nothing like that here.";
+                      },
                   },
                   { sessionValid: session => !!signin.session(session) },
                   log,
@@ -338,6 +344,8 @@ export function createSite(deps: SiteDeps): Site {
     const abuseLimit = new Limiter(5, 60 * 60 * 1000, now);
     const abuseDayLimit = new Limiter(200, 24 * 60 * 60 * 1000, now);
     const muteLimit = new Limiter(60, 60 * 60 * 1000, now);
+    //  live objects used from their pages, by one person in a minute
+    const useLimit = new Limiter(30, 60 * 1000, now);
     //  where signing in leads
     const home = profiles ? '/me' : '/bbs';
 
@@ -477,6 +485,53 @@ export function createSite(deps: SiteDeps): Site {
     function bbsTitle(name: string): string {
         const bbs = registry.list().find(b => b.name === name);
         return (bbs && deps.directory?.forBbs(bbs)?.listing.name) || name;
+    }
+
+    //  A live object's page: what it shows, what people may do with it, and
+    //  its program and source; with what the hub said of what the viewer
+    //  last asked of it, or a question to say yes to first
+    function objectPageFor(
+        res: ServerResponse,
+        status: number,
+        bbs: string,
+        rkey: string,
+        who: { handle: string | null; did: string } | null,
+        said: { notice?: string; confirming?: { action: string; args: Record<string, string> } } = {}
+    ): void {
+        if (!liveObjects) {
+            return send(res, 404, page('Not found', '<p>No live object here.</p>'));
+        }
+        const objects = liveObjects.deps.objects;
+        const object = objects.objects().find(o => o.bbs === bbs && o.rkey === rkey);
+        const entity = object && liveObjects.entities().find(e => e.page === liveObjectPage(object));
+        const program = object && objects.programs.get(object.program);
+        if (!object || !entity || !program) {
+            return send(res, 404, page('Not found', '<p>No live object here.</p>'));
+        }
+        return send(
+            res,
+            status,
+            page(
+                object.title,
+                objectPageBody({
+                    object,
+                    entity,
+                    program,
+                    sources: objects.sourcesOf(object.program),
+                    check: new SourceChecks(objects.dir).get(program),
+                    status: liveObjects.status(object),
+                    from: bbsTitle(object.bbs),
+                    hubSites: config.compute.fetch,
+                    timed: liveObjects.timed(object),
+                    use: {
+                        signedIn: !!who && !!live,
+                        notice: said.notice ?? null,
+                        confirming: said.confirming ?? null,
+                    },
+                }),
+                who ?? undefined
+            )
+        );
     }
 
     //  Its emblem, for the map, likewise (assets.emblems)
@@ -1695,6 +1750,48 @@ ${footer()}`,
                 return chatToken(res, who);
             }
 
+            //  using a live object from its page (build_object_actions.md
+            //  §4): the same checks as from any view, then its program
+            const objectUse = /^\/objects\/([a-z0-9-]{1,63})\/([A-Za-z0-9._:~%-]{1,600})\/use$/.exec(path);
+            if (liveObjects && objectUse) {
+                let rkey = '';
+                try {
+                    rkey = decodeURIComponent(objectUse[2]!);
+                } catch {
+                    //  not found, below
+                }
+                const bbs = objectUse[1]!;
+                const object = liveObjects.deps.objects.objects().find(o => o.bbs === bbs && o.rkey === rkey);
+                if (!object) {
+                    return send(res, 404, page('Not found', '<p>No live object here.</p>'));
+                }
+                const back = liveObjectPage(object);
+                if (!who || !live) {
+                    return objectPageFor(res, 401, bbs, rkey, who, { notice: 'Sign in first.' });
+                }
+                if (!useLimit.allow(who.did)) {
+                    return objectPageFor(res, 429, bbs, rkey, who, { notice: 'Too many at once. Try again in a minute.' });
+                }
+                const action = (form.get('action') ?? '').slice(0, 24);
+                const args: Record<string, string> = {};
+                for (const [k, v] of form) {
+                    if (k.startsWith('arg.') && k.length <= 28 && '' !== v) {
+                        args[k.slice(4)] = v.slice(0, 400);
+                    }
+                }
+                const id = `object:${object.did}/${object.rkey}`;
+                const declared = liveObjects.entities().find(e => e.id === id)?.actions.find(a => a.name === action);
+                if (declared?.confirm && 'yes' !== form.get('confirmed')) {
+                    return objectPageFor(res, 200, bbs, rkey, who, { confirming: { action, args } });
+                }
+                const refused = await live.use(who.did, live.actorOf(who.did), id, action, args);
+                if (refused) {
+                    return objectPageFor(res, 409, bbs, rkey, who, { notice: refused });
+                }
+                log(`site: ${who.did} used ${object.bbs}'s ${object.title}: ${action}`);
+                return redirect(res, back);
+            }
+
             if (ViewPath === path) {
                 const view = Views.find(v => v.id === form.get('view'));
                 //  back to the page it came from, on this hub only
@@ -2014,31 +2111,7 @@ ${footer()}`,
             } catch {
                 //  not found, below
             }
-            const objects = liveObjects.deps.objects;
-            const object = objects.objects().find(o => o.bbs === objectPage[1] && o.rkey === rkey);
-            const entity = object && liveObjects.entities().find(e => e.page === liveObjectPage(object));
-            const program = object && objects.programs.get(object.program);
-            if (!object || !entity || !program) {
-                return send(res, 404, page('Not found', '<p>No live object here.</p>'));
-            }
-            return send(
-                res,
-                200,
-                page(
-                    object.title,
-                    objectPageBody({
-                        object,
-                        entity,
-                        program,
-                        sources: objects.sourcesOf(object.program),
-                        check: new SourceChecks(objects.dir).get(program),
-                        status: liveObjects.status(object),
-                        from: bbsTitle(object.bbs),
-                        hubSites: config.compute.fetch,
-                    }),
-                    who ?? undefined
-                )
-            );
+            return objectPageFor(res, 200, objectPage[1]!, rkey, who);
         }
 
         //  a model's page: its picture, and the viewer when asked for

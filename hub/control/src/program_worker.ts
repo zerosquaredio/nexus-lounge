@@ -5,6 +5,7 @@
 //  program's own memory, and its limit.
 
 import { parentPort, workerData } from 'node:worker_threads';
+import { MaxRefusal, plainText } from './object_actions.ts';
 import type { StepJob, StepResult } from './program.ts';
 
 const job = workerData as StepJob;
@@ -43,6 +44,7 @@ const fetches: string[] = [];
 const log: string[] = [];
 let values: Record<string, unknown> | null = null;
 let keep: unknown = undefined;
+let refused: string | null = null;
 const allowed = new Set(job.allowedHosts.map(h => h.toLowerCase()));
 
 const host = {
@@ -80,6 +82,12 @@ const host = {
     },
     keep: (ptr: number, len: number) => {
         keep = json(ptr, len, job.limits.keepBytes, 'keep');
+    },
+    //  Won't do what was asked (build_object_actions.md §3): why, shown to
+    //  the person who asked, as plain text
+    refuse: (ptr: number, len: number) => {
+        const t = text(ptr, len, MaxRefusal * 4, 'refuse');
+        refused = plainText(t, MaxRefusal) || 'It refused.';
     },
     log: (ptr: number, len: number) => {
         const t = text(ptr, Math.min(len, job.limits.logBytes), job.limits.logBytes, 'log');
@@ -129,7 +137,7 @@ function run(): StepResult {
             log,
         };
     }
-    return { ok: true, fuelUsed: used(), fetches, values, keep, log };
+    return { ok: true, fuelUsed: used(), fetches, values, keep, log, refused };
 }
 
 let result: StepResult;

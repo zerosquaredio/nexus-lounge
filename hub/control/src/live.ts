@@ -34,7 +34,8 @@ import type { Duplex } from 'node:stream';
 import type { Chat } from './chat.ts';
 import type { HubConfig } from './config.ts';
 import type { Directory } from './directory.ts';
-import type { ObjectEntity } from './live_objects.ts';
+import type { Actor, ObjectEntity } from './live_objects.ts';
+import { checkArgs, type ActionArgs, type ActionSpec } from './object_actions.ts';
 import type { DoorAccess, Presence } from './presence.ts';
 import type { Profiles } from './profiles.ts';
 import type { Bbs, Registry } from './registry.ts';
@@ -167,6 +168,9 @@ export interface LiveSources {
     objects?: () => ObjectEntity[];
     //  places, and who stands where (H23)
     world?: World | null;
+    //  someone acts on a live object, as checked here: what its program
+    //  says, why not if it refused (build_object_actions.md §3)
+    act?: (object: string, action: string, args: ActionArgs, by: Actor) => Promise<string | null>;
 }
 
 export const zoneId = (place: string) => `zone:${place}`;
@@ -647,6 +651,20 @@ export class Live {
         if (`${this.nsid}.go` === message?.$type || `${this.nsid}.approach` === message?.$type) {
             return this.move(v, message);
         }
+        if (`${this.nsid}.use` === message?.$type) {
+            const m = message as { object?: unknown; action?: unknown; args?: unknown };
+            if (!v.actor || 'string' !== typeof m.object || 'string' !== typeof m.action) {
+                return;
+            }
+            v.acted = this.now();
+            const actor = v.actor;
+            void this.use(actor, this.actorOf(actor, v.you), m.object, m.action, m.args).then(refused => {
+                if (refused) {
+                    this.notice(v, refused);
+                }
+            });
+            return;
+        }
         if (`${this.nsid}.at` !== message?.$type || !v.did) {
             return;
         }
@@ -687,6 +705,66 @@ export class Live {
         if (refused) {
             this.notice(v, refused);
         }
+    }
+
+    //  Who someone acting is, as an object's program is told: their id in
+    //  the model and the name it shows them by
+    actorOf(did: string, you: string = `person:${did}`): Actor {
+        const handle = this.sources.profiles.get(did)?.handle;
+        const shown = this.state.entities.find(e => e.id === you) as PersonEntity | undefined;
+        return { id: you, label: handle ? `@${handle}` : (shown?.label ?? 'Someone') };
+    }
+
+    //  Someone acts on a live object (build_object_actions.md §3), from any
+    //  view: the hub's checks in order (the object, its action, who may,
+    //  the arguments), then its program. Returns why not, for them alone,
+    //  or null when it was done
+    async use(actor: string, by: Actor, objectId: string, name: string, given: unknown): Promise<string | null> {
+        if (!this.sources.act) {
+            return "Objects can't be used on this hub.";
+        }
+        if (!this.sources.presence.mayChat(actor)) {
+            return "You can't act in the common space.";
+        }
+        const state = this.viewers.size ? this.state : buildState(this.sources, this.visits());
+        const object = state.entities.find((e): e is ObjectEntity => 'object' === e.type && e.id === objectId);
+        if (!object) {
+            return "There's nothing like that here.";
+        }
+        const action = object.actions.find(a => a.name === name);
+        if (!action) {
+            return `${object.title} can't do "${name.slice(0, 24)}".`;
+        }
+        const who = this.mayUse(actor, object, action.who);
+        if (who) {
+            return who;
+        }
+        const checked = checkArgs(action, given);
+        if ('refused' in checked) {
+            return checked.refused;
+        }
+        return this.sources.act(object.id, action.name, checked.args, by);
+    }
+
+    //  Whether |actor| may use an action of |object| that |who| may: its
+    //  owner (its board's sysop) always may. Returns why not, if not
+    mayUse(actor: string, object: ObjectEntity, who: ActionSpec['who']): string | null {
+        const bbs = object.owner.startsWith('leaf:') ? this.sources.registry.get(object.owner.slice(5)) : null;
+        if (bbs && bbs.sysopDid === actor) {
+            return null;
+        }
+        if ('anyone' === who) {
+            return null;
+        }
+        if ('owner' === who) {
+            return `Only the owner of ${object.title} can do that.`;
+        }
+        const at = this.sources.world?.where.get(actor);
+        const here = !!at && !!object.zone && zoneId(at.place) === object.zone;
+        if ('here' === who) {
+            return here ? null : `Only someone in the same place as ${object.title} can do that.`;
+        }
+        return here && at!.near === object.id ? null : `Only someone near ${object.title} can do that: approach it first.`;
     }
 
     //  What someone in the world can step up to in their place: the people

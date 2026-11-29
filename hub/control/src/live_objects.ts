@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import type { BoardObjects, KeptObject } from './board_objects.ts';
 import type { HubConfig } from './config.ts';
 import type { FetchReply } from './net.ts';
+import type { ActionArgs, ActionSpec } from './object_actions.ts';
 import { checkObjectValues, type Values } from './object_types.ts';
 import { allowedHosts, runStep, type Reply, type StepLimits, type StepResult } from './program.ts';
 
@@ -27,6 +28,17 @@ const MaxSteps = 4;
 const StaleAfter = 3;
 //  log lines kept for each object's owner
 const LogLines = 20;
+//  actions: at most one a second for each object, and a few waiting
+const ActionGapMs = 1000;
+const MaxWaiting = 4;
+//  when an object that runs only on actions is next due: never
+const Never = Number.MAX_SAFE_INTEGER;
+
+//  Someone acting on an object, as its program is told
+export interface Actor {
+    id: string; //  their id in the live model
+    label: string;
+}
 
 export interface ObjectEntity {
     id: string;
@@ -44,6 +56,8 @@ export interface ObjectEntity {
     //  hub has no places
     zone: string | null;
     look: { badge: true; credit: { text: string; url: string }[] };
+    //  what people may do with it (build_object_actions.md §2)
+    actions: ActionSpec[];
     values: Values;
     updatedAt: string | null;
     stale: boolean;
@@ -88,6 +102,9 @@ export class LiveObjects {
     onChange: (() => void) | null = null;
     private timer: NodeJS.Timeout | null = null;
     private running = false;
+    //  each object's runs, one at a time, and how many wait
+    private chains = new Map<string, { last: Promise<unknown>; waiting: number }>();
+    private lastAction = new Map<string, number>();
 
     constructor(deps: LiveObjectsDeps, dir: string) {
         this.deps = deps;
@@ -183,25 +200,85 @@ export class LiveObjects {
         return s;
     }
 
-    //  One update of one object
+    //  Whether |o| runs on its timer: unless its record gives no interval
+    //  and its program has actions, when it runs only on them (and once
+    //  when taken, for its first values)
+    timed(o: KeptObject): boolean {
+        return false !== o.timed || !this.deps.objects.programs.get(o.program)?.actions.length;
+    }
+
+    //  |run| after the object's other runs, one at a time
+    private serial<T>(key: string, run: () => Promise<T>): Promise<T> {
+        const chain = this.chains.get(key) ?? { last: Promise.resolve(), waiting: 0 };
+        this.chains.set(key, chain);
+        chain.waiting++;
+        const next = chain.last.then(run, run).finally(() => {
+            chain.waiting--;
+            if (!chain.waiting && this.chains.get(key) === chain) {
+                this.chains.delete(key);
+            }
+        });
+        chain.last = next.catch(() => {});
+        return next;
+    }
+
+    //  One update of one object, on its timer
     async update(o: KeptObject): Promise<void> {
+        await this.serial(keyOf(o), () => this.run(o, null));
+    }
+
+    //  Someone acts on |o|, as the live model has checked already (its
+    //  action, its arguments, who may): its program decides. Returns why
+    //  not, for them alone, or null when it was done
+    async use(o: KeptObject, action: string, args: ActionArgs, by: Actor): Promise<string | null> {
+        const key = keyOf(o);
+        const last = this.lastAction.get(key) ?? -Infinity;
+        if (this.now() - last < ActionGapMs || (this.chains.get(key)?.waiting ?? 0) >= MaxWaiting) {
+            return `${o.title} is busy. Try again in a moment.`;
+        }
+        this.lastAction.set(key, this.now());
+        return this.serial(key, () => this.run(o, { name: action, args, by }));
+    }
+
+    //  An object, by its id in the live model
+    byId(id: string): KeptObject | null {
+        return this.deps.objects.objects().find(o => `object:${o.did}/${o.rkey}` === id) ?? null;
+    }
+
+    //  One run of an object's program: a few steps, fetching between them.
+    //  For an action, returns why not, if it refused or failed
+    private async run(
+        o: KeptObject,
+        action: { name: string; args: ActionArgs; by: Actor } | null
+    ): Promise<string | null> {
         const s = this.stateOf(o);
         const program = this.deps.objects.checkedProgram(o.program);
         const kept = this.deps.objects.programs.get(o.program);
-        s.nextAt = this.now() + o.interval * 1000;
+        if (!action) {
+            s.nextAt = this.timed(o) ? this.now() + o.interval * 1000 : Never;
+        }
         if (!program || !kept) {
-            return;
+            return action ? `${o.title} isn't running.` : null;
         }
         const hosts = allowedHosts(kept.fetch, this.settings.fetch);
         let replies: Reply[] = [];
         let values: Record<string, unknown> | null = null;
         let failed: string | null = null;
         let fuel = 0;
+        let refused: string | null = null;
         const lines: string[] = [];
+        //  what it keeps, held until the run ends: a refusal keeps none of it
+        let keep = s.keep;
         for (let step = 0; step < MaxSteps; step++) {
             const r: StepResult = await runStep(
                 program,
-                { input: o.input, state: s.keep, replies, time: new Date(this.now()).toISOString() },
+                {
+                    input: o.input,
+                    state: keep,
+                    replies,
+                    time: new Date(this.now()).toISOString(),
+                    ...(action ? { action } : {}),
+                },
                 { allowedHosts: hosts, limits: this.limits }
             );
             fuel += r.fuelUsed;
@@ -210,8 +287,13 @@ export class LiveObjects {
                 failed = `${r.reason}: ${r.message}`;
                 break;
             }
+            if (action && r.refused) {
+                refused = r.refused;
+                values = null;
+                break;
+            }
             if (undefined !== r.keep) {
-                s.keep = r.keep;
+                keep = r.keep;
             }
             if (r.values) {
                 values = r.values;
@@ -222,11 +304,19 @@ export class LiveObjects {
             replies = await this.fetchAll(r.fetches, hosts);
         }
         s.fuel = fuel;
-        //  what its program said in this update alone
+        //  what its program said in this run alone
         s.log = lines.slice(-LogLines);
         s.lastError = failed;
         if (failed) {
-            this.log(`live objects: ${o.bbs}'s ${o.title}: ${failed}`);
+            this.log(`live objects: ${o.bbs}'s ${o.title}${action ? ` (${action.name})` : ''}: ${failed}`);
+            //  nothing of a failed action holds
+            if (action) {
+                this.save();
+                return `${o.title} couldn't do that.`;
+            }
+        }
+        if (!refused) {
+            s.keep = keep;
         }
         if (values) {
             const checked = checkObjectValues([kept.values, ...kept.moreValues], values, this.now());
@@ -237,6 +327,7 @@ export class LiveObjects {
             this.onChange?.();
         }
         this.save();
+        return refused;
     }
 
     //  What a step asked for, fetched in order: each on a site still allowed
@@ -267,6 +358,9 @@ export class LiveObjects {
 
     stale(o: KeptObject): boolean {
         const s = this.states.get(keyOf(o));
+        if (!this.timed(o)) {
+            return false;
+        }
         return !s?.updatedAt || this.now() - s.updatedAt > StaleAfter * o.interval * 1000;
     }
 
@@ -293,6 +387,7 @@ export class LiveObjects {
                 more: s?.more ?? {},
                 zone: null,
                 look: { badge: true, credit: program?.dataCredit ?? [] },
+                actions: program?.actions ?? [],
                 values: s?.values ?? {},
                 updatedAt: s?.updatedAt ? new Date(s.updatedAt).toISOString() : null,
                 stale: this.stale(o),

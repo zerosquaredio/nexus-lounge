@@ -4,7 +4,7 @@
 //  stand in, and you may join the hub's global channels too. The page
 //  follows the live model (its own stream, /space/live) to know the places
 //  and who stands where, and takes the world's commands: /look, /go (or an
-//  exit's name, as /north), /approach, /who, /channels, /join, /leave,
+//  exit's name, as /north), /approach, /who, /use (live objects), /channels, /join, /leave,
 //  /me, and #channel to talk on one. Plain text is said in your place.
 //
 //  People are shown by the DID freeq attaches to each message, turned into a
@@ -714,8 +714,58 @@ export const ChatScript = String.raw`(function () {
             system(z.title + ': ' + (people.length ? people.join(', ') : 'nobody'));
         });
     }
+    //  Using a live object (build_object_actions.md §4): /use lists those
+    //  here, /use NAME its actions, /use NAME ACTION [arg=value ...] does
+    //  one; an action that asks first is done by saying it again. The hub
+    //  checks who may, and the object's program decides
+    var Who = { anyone: 'anyone', here: 'anyone here', near: 'anyone near it', owner: 'its owner' };
+    var asked = null;
+    function objects() {
+        var out = [];
+        if (live) { live.entities.forEach(function (e) { if ('object' === e.type && (e.actions || []).length) { out.push(e); } }); }
+        return out;
+    }
+    function useCommand(arg) {
+        if (!live) { return system('The places are still loading.'); }
+        var words = (arg || '').split(/\s+/).filter(Boolean), all = objects(), z = myZone();
+        if (!words.length) {
+            var nearby = all.filter(function (e) { return !z || e.zone === z.id; });
+            return system(nearby.length ? 'To use: ' + nearby.map(function (e) { return e.title; }).join(', ') + '. /use NAME lists what each does.' : 'Nothing here to use.');
+        }
+        //  the longest run of words that names an object, by its title's start
+        var found = null, rest = [];
+        for (var n = words.length; n > 0 && !found; n--) {
+            var want = words.slice(0, n).join(' ').toLowerCase();
+            all.forEach(function (e) { if (!found && 0 === String(e.title).toLowerCase().indexOf(want)) { found = e; } });
+            if (found) { rest = words.slice(n); }
+        }
+        if (!found) { return system('Nothing to use called ' + words.join(' ') + '.'); }
+        if (!rest.length) {
+            return system(found.title + ': ' + found.actions.map(function (a) {
+                var args = Object.keys(a.args || {});
+                return a.name + (args.length ? ' [' + args.map(function (k) { return k + '=…'; }).join(' ') + ']' : '') + ' (' + a.label + ', for ' + (Who[a.who] || a.who) + ')';
+            }).join('; ') + '.');
+        }
+        var action = null, name = rest[0].toLowerCase();
+        found.actions.forEach(function (a) { if (a.name === name) { action = a; } });
+        if (!action) { return system(found.title + " can't do " + rest[0] + '. /use ' + found.title + ' lists what it does.'); }
+        var args = {}, names = Object.keys(action.args || {});
+        for (var i = 1; i < rest.length; i++) {
+            var eq = rest[i].indexOf('=');
+            if (eq > 0) { args[rest[i].slice(0, eq)] = rest[i].slice(eq + 1); }
+            else if (1 === names.length) { args[names[0]] = rest.slice(i).join(' '); break; }
+            else { return system('Say which: ' + names.map(function (k) { return k + '=…'; }).join(' ') + '.'); }
+        }
+        var said = found.id + ' ' + JSON.stringify([action.name, args]);
+        if (action.confirm && (!asked || asked.said !== said || Date.now() - asked.at > 30000)) {
+            asked = { said: said, at: Date.now() };
+            return system(action.confirm + ' Say it again to do it.');
+        }
+        asked = null;
+        liveSend('use', { object: found.id, action: action.name, args: args });
+    }
     var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /who, ' +
-        '/channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME.';
+        '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME.';
     //  The world's commands; true if it was one
     function command(text) {
         var m = /^\/(\w+)(?:\s+(.*))?$/.exec(text), arg = m && (m[2] || '').trim();
@@ -733,6 +783,7 @@ export const ChatScript = String.raw`(function () {
             case 'look': case 'l': look(arg); return true;
             case 'who': who(); return true;
             case 'go': if (arg) { liveSend('go', { exit: arg }); } else { system('Go which way?'); } return true;
+            case 'use': useCommand(arg); return true;
             case 'approach': case 'near': {
                 if (!arg) { liveSend('approach', { near: null }); return true; }
                 var found = findHere(arg);

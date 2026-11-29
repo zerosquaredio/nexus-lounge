@@ -8,6 +8,7 @@
 import type { KeptObject, KeptProgram } from './board_objects.ts';
 import { esc } from './html.ts';
 import type { ObjectEntity } from './live_objects.ts';
+import { whoWords, type ArgSpec } from './object_actions.ts';
 import { ValueTypes } from './object_types.ts';
 import type { SourceCheck } from './source_check.ts';
 
@@ -23,6 +24,81 @@ export interface ObjectPageData {
     from: string;
     //  the sites the hub lets programs reach
     hubSites: string[];
+    //  whether it runs on a timer, or only when someone acts
+    timed?: boolean;
+    //  its actions, for whoever is looking (build_object_actions.md §4):
+    //  whether they are signed in, what the hub said of what they last
+    //  asked, and an action waiting for them to say yes to its question
+    use?: {
+        signedIn: boolean;
+        notice: string | null;
+        confirming: { action: string; args: Record<string, string> } | null;
+    };
+}
+
+//  A form field for one of an action's arguments
+function argField(action: string, name: string, spec: ArgSpec): string {
+    const id = `a-${action}-${name}`;
+    const field = `arg.${name}`;
+    let input: string;
+    switch (spec.kind) {
+        case 'number':
+            input = `<input type="number" id="${esc(id)}" name="${esc(field)}" min="${esc(spec.min)}" max="${esc(spec.max)}" step="any">`;
+            break;
+        case 'text':
+            input = `<input type="text" id="${esc(id)}" name="${esc(field)}" maxlength="${esc(spec.maxLength)}">`;
+            break;
+        case 'choice':
+            input = `<select id="${esc(id)}" name="${esc(field)}"><option value=""></option>${spec.of
+                .map(w => `<option>${esc(w)}</option>`)
+                .join('')}</select>`;
+            break;
+        case 'boolean':
+            input = `<select id="${esc(id)}" name="${esc(field)}"><option value=""></option><option>yes</option><option>no</option></select>`;
+            break;
+    }
+    return `<label for="${esc(id)}">${esc(name)}</label>${input}`;
+}
+
+//  What people may do with it: a form for each action, for those signed in
+function actionsSection(d: ObjectPageData): string {
+    const { entity: e } = d;
+    const use = d.use;
+    if (!e.actions?.length || !use) {
+        return '';
+    }
+    const post = `${e.page}/use`;
+    const notice = use.notice ? `<p class="warn">${esc(use.notice)}</p>\n` : '';
+    const confirming = use.confirming && e.actions.find(a => a.name === use.confirming!.action);
+    if (confirming && use.confirming) {
+        return `<h2>${esc(confirming.label)}</h2>
+${notice}<p>${esc(confirming.confirm ?? 'Are you sure?')}</p>
+<form method="post" action="${esc(post)}" class="inline">
+<input type="hidden" name="action" value="${esc(confirming.name)}">
+<input type="hidden" name="confirmed" value="yes">
+${Object.entries(use.confirming.args)
+    .map(([k, v]) => `<input type="hidden" name="arg.${esc(k)}" value="${esc(v)}">`)
+    .join('\n')}
+<button>Yes</button>
+</form> <a href="${esc(e.page)}">No</a>`;
+    }
+    const forms = e.actions.map(a => {
+        const who = `<span class="dim">For ${esc(whoWords(a.who, e.title))}.</span>`;
+        if (!use.signedIn) {
+            return `<li><strong>${esc(a.label)}</strong> ${who}</li>`;
+        }
+        const args = Object.entries(a.args);
+        return `<li><form method="post" action="${esc(post)}"${args.length ? '' : ' class="inline"'}>
+<input type="hidden" name="action" value="${esc(a.name)}">
+${args.map(([name, spec]) => argField(a.name, name, spec)).join('\n')}
+<button>${esc(a.label)}</button> ${who}
+</form></li>`;
+    });
+    return `<h2>Use it</h2>
+${notice}<ul>
+${forms.join('\n')}
+</ul>
+<p class="dim">${use.signedIn ? '' : 'Sign in to use it here. '}In the hub's chat, or a board's door, <code>/use ${esc(e.title)}</code> lists these, and <code>/use ${esc(e.title)} ${esc(e.actions[0]!.name)}</code> does one. To stand near it, <code>/approach ${esc(e.title)}</code>. Its program decides what follows, and the hub checks who may first; its owner may always.</p>`;
 }
 
 //  What the page says of the source, from the hub's check of it
@@ -100,8 +176,9 @@ ${status.log.length ? `<pre class="pre">${esc(status.log.join('\n'))}</pre>` : '
         : esc(p.licence.id);
     return `<p>A live object of ${esc(d.from)}'s, ${typeWords}.</p>
 ${reading}
-<p class="dim">${when} It updates every ${esc(Math.round(o.interval / 60))} minutes.</p>
+<p class="dim">${when} ${false !== d.timed ? `It updates every ${esc(Math.round(o.interval / 60))} minutes.` : 'It changes when someone uses it.'}</p>
 ${credit}
+${actionsSection(d)}
 <h2>Its program</h2>
 <p><strong>${esc(p.name)}</strong>: ${esc(p.description.short)}${p.credit.author ? `. By ${esc(p.credit.author)}` : ''}.</p>
 <table>

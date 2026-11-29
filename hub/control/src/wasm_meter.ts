@@ -33,6 +33,8 @@ export const HostImports: Record<string, [number[], number[]]> = {
     values: [[0x7f, 0x7f], []],
     keep: [[0x7f, 0x7f], []],
     log: [[0x7f, 0x7f], []],
+    //  won't do what someone asked, and why (build_object_actions.md §3)
+    refuse: [[0x7f, 0x7f], []],
 };
 export const HostModule = 'cyberspace';
 

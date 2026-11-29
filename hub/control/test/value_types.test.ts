@@ -203,6 +203,7 @@ describe("an object's page, of several types", () => {
                 fetch: [],
                 values: 'weather',
                 moreValues: ['counter'],
+                actions: [],
                 dataCredit: [],
                 sources: [],
                 bytes: 1,

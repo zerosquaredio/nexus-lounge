@@ -26,6 +26,7 @@ import type { AtClient } from './atproto.ts';
 import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
 import type { Build } from './source_check.ts';
+import { actionsOf, type ActionSpec } from './object_actions.ts';
 import { MaxMoreTypes, TypeNames } from './object_types.ts';
 import { checkProgram, type CheckedProgram } from './wasm_meter.ts';
 
@@ -102,6 +103,9 @@ export interface ObjectRecord {
     program: { sha256: string; did: string; rkey: string };
     input: unknown;
     interval: number; //  seconds, within the hub's limits
+    //  false when the record gives no interval: an object whose program
+    //  has actions then runs only when someone acts (build_object_actions.md §2)
+    timed: boolean;
     look: 'badge';
 }
 
@@ -139,6 +143,7 @@ export function objectRecordOf(value: unknown, nsidPrefix: string, minInterval: 
         program: { sha256, did: m[1]!, rkey: m[3]! },
         input,
         interval: Math.min(86400, Math.max(minInterval, asked)),
+        timed: undefined !== v.interval,
         look: 'badge',
     };
 }
@@ -161,6 +166,8 @@ export interface ProgramRecord {
     //  the other types it sets, under their names (build_value_types.md §2.2)
     moreValues: string[];
     dataCredit: { text: string; url: string }[];
+    //  what people may do with its objects (build_object_actions.md §2)
+    actions: ActionSpec[];
     //  how it's built from its source, if its manifest says (shape only:
     //  source_check.ts decides whether the hub will build it)
     build?: Build;
@@ -241,6 +248,10 @@ export function programRecordOf(rkey: string, value: unknown): ProgramRecord | n
     ) {
         return null;
     }
+    const actions = actionsOf(manifest.actions);
+    if (!actions) {
+        return null;
+    }
     const credits = Array.isArray(manifest.credit) ? manifest.credit.slice(0, 3).map(obj) : [];
     const dataCredit: { text: string; url: string }[] = [];
     for (const c of credits) {
@@ -269,6 +280,7 @@ export function programRecordOf(rkey: string, value: unknown): ProgramRecord | n
         values: manifest.values as string,
         moreValues: more as string[],
         dataCredit,
+        actions,
         ...(() => {
             const build = buildOf(manifest.build, sources.map(s => s.name));
             return build ? { build } : {};
@@ -290,6 +302,7 @@ export interface KeptProgram {
     values: string;
     moreValues: string[];
     dataCredit: ProgramRecord['dataCredit'];
+    actions: ActionSpec[];
     //  its source's files, by name and hash, in the order published
     sources: { name: string; sha256: string }[];
     bytes: number; //   of all its files
@@ -298,10 +311,11 @@ export interface KeptProgram {
 
 //  A program as kept before sources had several files, or objects several
 //  types
-type OlderKeptProgram = Omit<KeptProgram, 'sources' | 'moreValues'> & {
+type OlderKeptProgram = Omit<KeptProgram, 'sources' | 'moreValues' | 'actions'> & {
     source?: string;
     sources?: KeptProgram['sources'];
     moreValues?: string[];
+    actions?: ActionSpec[];
 };
 
 //  An object the hub keeps
@@ -314,6 +328,9 @@ export interface KeptObject {
     program: string; //  its program's module hash
     input: unknown;
     interval: number;
+    //  false: it runs only when someone acts, if its program has actions
+    //  (kept before actions: timed)
+    timed?: boolean;
     look: 'badge';
 }
 
@@ -348,6 +365,7 @@ export class BoardObjects {
             this.programs.set(p.sha256, {
                 ...p,
                 moreValues: p.moreValues ?? [],
+                actions: p.actions ?? [],
                 sources: p.sources ?? (source ? [{ name: 'source', sha256: source }] : []),
             });
         }
@@ -550,6 +568,7 @@ export class BoardObjects {
                         program: sha,
                         input: record.input,
                         interval: record.interval,
+                        ...(record.timed ? {} : { timed: false }),
                         look: record.look,
                     });
                     this.save();
@@ -630,6 +649,7 @@ export class BoardObjects {
             values: record.values,
             moreValues: record.moreValues,
             dataCredit: record.dataCredit,
+            actions: record.actions,
             sources: record.sources.map(s => ({ name: s.name, sha256: s.sha256 })),
             bytes: module.length + sourceBytes,
             ...(record.build ? { build: record.build } : {}),

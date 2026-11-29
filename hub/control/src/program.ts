@@ -46,6 +46,9 @@ export interface StepInput {
     state: unknown; //   what the last step kept, or null
     replies: Reply[]; // to what the last step asked for, in order
     time: string; //     the hub's time, ISO 8601
+    //  what someone asked the object to do, on a run for an action
+    //  (build_object_actions.md §3): every step of that run has it
+    action?: { name: string; args: Record<string, unknown>; by: { id: string; label: string } };
 }
 
 export interface StepJob {
@@ -64,6 +67,9 @@ export type StepResult =
           values: Record<string, unknown> | null; //  null: not set this step
           keep: unknown; //  undefined: not set this step
           log: string[];
+          //  why it won't do what was asked, if it refused (its values and
+          //  what it kept are then not used)
+          refused: string | null;
       }
     | {
           ok: false;

@@ -133,7 +133,7 @@ describe("what the object's page says of its source", () => {
         objectPageBody({
             object: { bbs: 'coolbbs', did: 'did:plc:cool', rkey: 'berlin', cid: 'c', title: 'Weather', program: Module, input: {}, interval: 600, look: 'badge' },
             entity: { kind: 'weather', values: {}, updatedAt: null, stale: false, record: 'at://x', look: { credit: [] } } as never,
-            program: { sha256: Module, did: 'did:plc:framework', cid: 'c', name: 'Weather', licence: { id: 'BSD-2-Clause' }, credit: {}, description: { short: 'Weather' }, fetch: [], values: 'weather', moreValues: [], dataCredit: [], sources: [], bytes: 1 },
+            program: { sha256: Module, did: 'did:plc:framework', cid: 'c', name: 'Weather', licence: { id: 'BSD-2-Clause' }, credit: {}, description: { short: 'Weather' }, fetch: [], values: 'weather', moreValues: [], dataCredit: [], actions: [], sources: [], bytes: 1 },
             sources: [{ name: 'weather.ts', text: 'x' }],
             check,
             status: null,

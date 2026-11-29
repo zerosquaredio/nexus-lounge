@@ -1,6 +1,7 @@
 # Interactive objects: actions
 
-Status: Designed (2026-11-29), not built
+Status: Stage 1 built in the hub (2026-11-29); the door's `/use` and the
+schema follow
 Last updated: 2026-11-29
 
 Today a live object only changes on a timer: the hub runs its program
@@ -172,6 +173,47 @@ quota, as a timer's run does.
    ([value types](build_value_types.md) stage 3) drawing a board from a
    text value: the map shows it, dragging is `move`; the door draws it as
    text. It also serves draughts, Go and noughts and crosses.
+
+### 6.1 What stage 1 settled
+
+- **Arguments** are of four kinds: `number` (`min`, `max`, both needed),
+  `text` (`maxLength`, at most 200), `choice` (`of`: up to 16 words of
+  `[a-z0-9-]`), `boolean`. Their names are letters and digits. A number
+  may come as text (from a command or a form), and a yes or no as
+  `yes`/`no`. A manifest with an action the hub can't take is refused
+  whole, as one with an unknown value type is (`object_actions.ts`).
+- **Who:** `anyone` is anyone who may talk in the common space, wherever
+  they stand. The hub's moderators act only through `hubctl` so far, so
+  the "moderators may always" of §2 waits for moderators on the stream;
+  the owner (the board's sysop) always may.
+- **Objects stand in the entryway,** where their boards are, so `here`
+  and `near` work there (`/approach Visitors`). A record's own `zone`
+  waits for the places stages.
+- **No interval:** an object record without `interval`, whose program
+  has actions, runs once when the hub takes it (for its first values),
+  then only on actions, and is never stale. With an interval it also runs
+  on its timer. A record without `interval` whose program has no actions
+  runs at the hub's shortest interval, as before.
+- **One run at a time per object:** timer runs and actions share a queue;
+  at most one action a second for each object, and four waiting, beyond
+  which the person is told it's busy. An action's every step sees
+  `action`. A refusal keeps nothing of the run (values and working state);
+  so does a failure, which tells the person the object "couldn't do that".
+- **The object's page** has a form for each action for those signed in
+  (a button, with fields for its arguments), posting to
+  `/objects/BBS/RKEY/use`, from the hub's own pages only. With no scripts
+  on the hub's pages, an action's `confirm` is a page asking it, with Yes
+  and No. A refusal shows on the page, for the person alone.
+- **The chat page's `/use`:** `/use` lists what's here to use, `/use
+  NAME` its actions, `/use NAME ACTION [arg=value …]` does one (an
+  action with one argument takes it bare: `/use Visitors add 5`); NAME is
+  the start of its title, and may be several words. An action with
+  `confirm` is done by saying it again within 30 seconds.
+- **Not in stage 1:** the `say` lines of §4, the map's actions (§4), and
+  the per-person and per-owner limits of §5 (the live stream's 20
+  messages a minute, and 30 uses a minute from an object's page, hold).
+- **The test program** is [programs/counter](../../programs/counter/README.md):
+  `add` (an amount) and `reset`, refusing past a billion and resetting 0.
 
 ## 7. The chessboard
 
