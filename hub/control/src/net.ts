@@ -122,7 +122,15 @@ export const fetchPublicJson: JsonFetcher = (url, options = {}) => {
                 method: 'GET',
                 lookup: publicLookup as never,
                 headers: {
-                    Accept: options.bytes ? '*/*' : options.text ? 'text/plain' : 'application/json',
+                    //  a program's fetch takes any reply, JSON first: some sites
+                    //  (GitHub's pages) answer 410 to a request for JSON alone
+                    Accept: options.bytes
+                        ? '*/*'
+                        : options.reply
+                          ? 'application/json, */*;q=0.8'
+                          : options.text
+                            ? 'text/plain'
+                            : 'application/json',
                     'User-Agent': 'nexus-lounge-hub',
                 },
                 timeout: timeoutMs,
