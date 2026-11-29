@@ -1,0 +1,251 @@
+# Interactive objects: actions
+
+Status: Designed (2026-11-29), not built
+Last updated: 2026-11-29
+
+Today a live object only changes on a timer: the hub runs its program
+every so often, and the program sets its values ([live object
+slice](build_live_object_slice.md); [value types](build_value_types.md)).
+This document adds **actions**: people acting on an object, such as
+moving a chess piece or pressing a reset button, with the object's own
+program deciding what follows. The [compute spec](compute.md) §1.1 has
+the parts (values, source, look, rules, joins, permissions) and §2.5
+calls between objects; actions are the same idea for people.
+
+The first example is a **chessboard**: the usual pieces, which stay on
+the board and move only by legal moves, and a button to reset the game
+(§7).
+
+## 1. The idea
+
+- **The program is the referee.** A view never changes an object: it
+  asks. The hub checks the request against what the object declared, runs
+  the object's program with it, and the program either applies it (new
+  values, which everyone sees) or refuses it with a reason (which only the
+  person who asked sees).
+- **Actions are declared up front,** in the program's manifest: their
+  names, their arguments, and who may use them. So every view can offer
+  them (a button, a form, a door command) without knowing anything about
+  chess, and the hub can refuse what doesn't fit before the program runs.
+- **The look follows the values,** never the request: a chess piece is
+  drawn where the position says, so it can't be dropped between squares or
+  off the board. Dragging a piece in a view only asks for a move.
+- **The same everywhere:** the map, the hub's chat page, a board's door,
+  and later 3D views all send the same action and draw the same values.
+
+## 2. Declaring actions
+
+A program's manifest gains `actions`, at most 16:
+
+```json
+"actions": [
+  { "name": "move", "label": "Move",
+    "args": { "from": { "kind": "text", "maxLength": 2 },
+              "to": { "kind": "text", "maxLength": 2 },
+              "promote": { "kind": "choice", "of": ["q", "r", "b", "n"] } },
+    "who": "near" },
+  { "name": "sit", "label": "Sit down",
+    "args": { "side": { "kind": "choice", "of": ["white", "black"] } }, "who": "near" },
+  { "name": "stand", "label": "Stand up", "who": "near" },
+  { "name": "reset", "label": "Reset the game", "who": "near", "confirm": "Start a new game?" }
+]
+```
+
+- **`name`**: `[a-z][a-z0-9-]{0,23}`, unique among its actions.
+  **`label`**: what a button says, 40 characters. **`confirm`**:
+  optionally, a question a view asks first, 80 characters.
+- **`args`**: at most 8, each optional to send, of the kinds value types
+  already have (a number with limits, text with a length, a choice, yes or
+  no), so the hub checks them as it checks values. Text arguments are
+  public text, cleaned as chat is. No argument may carry more than 200
+  characters, nor all of them more than 1 KB.
+- **`who`**, the hub's coarse check, one of:
+
+  | `who` | Who may |
+  |---|---|
+  | `anyone` | anyone in the world (§2.3 of build_places.md: someone with the chat open, who may talk), wherever they stand |
+  | `here` | anyone in the object's place |
+  | `near` | anyone standing near the object (`approach the chessboard`) |
+  | `owner` | the object's owner (its board's sysop; later, those it names) |
+
+  The hub's moderators may always, and the owner may always use any of
+  its own object's actions. Finer rules (whose turn it is, who is seated)
+  are the program's: it is told who acts (§3), and refuses what its rules
+  don't allow.
+- An object whose program declares actions may have **no interval**: it
+  runs only when someone acts. With an interval as well, it also runs on
+  its timer (a clock running down, say).
+
+## 3. Acting
+
+**From a view,** on the live stream (by those who may talk; a watcher
+can't act):
+
+```json
+{ "$type": "nexus.cyberspace.dev.space.use", "object": "object:did:plc:…/chess",
+  "action": "move", "args": { "from": "e2", "to": "e4" } }
+```
+
+**The hub,** before anything runs:
+1. finds the object, and the action in its program's manifest;
+2. checks `who` for the person acting (the browser's signed-in account, or
+   a door's confirmed member, as for moving: `Viewer.actor`);
+3. checks the arguments against their declaration, dropping names it
+   doesn't declare and refusing values outside their limits;
+4. checks the rate: the live stream's 20 messages a minute, and at most
+   one action a second for each object, so a busy object doesn't run
+   all the time.
+
+A refusal at any step is a `notice` to that viewer alone
+("Only someone near the chessboard can do that."), as for moving.
+
+**Then the program runs,** one action at a time for each object (actions
+queue; a timer's run waits its turn), with the step's input gaining
+`action`:
+
+```json
+{ "input": {}, "state": {}, "replies": [], "time": "2026-11-29T10:00:00Z",
+  "action": { "name": "move", "args": { "from": "e2", "to": "e4" },
+              "by": { "id": "person:did:plc:…", "label": "Ana" } } }
+```
+
+`by.id` is the person's id in the live model, the same as everyone else
+sees; a program that keeps who is seated keeps that id. The program may
+fetch as on a timer, with the usual steps after (§2.4 of the compute
+spec), and ends by doing one of:
+- **setting its values**, which the live model carries to everyone, or
+- **refusing**: a new host import, `refuse(ptr, len)`, with a reason of at
+  most 120 characters, sent as a notice to the person who acted. Its values
+  and working state stay as they were.
+
+If it traps or runs out of fuel, nothing changes and the person is told
+the object couldn't do it. The action's fuel counts against the owner's
+quota, as a timer's run does.
+
+## 4. In the views
+
+- **The object's page** lists its actions: a button for each without
+  arguments (asking `confirm` first), a small form for each with them, for
+  those who may; and says who may otherwise ("Stand near it to play").
+- **The map:** clicking an object you may act on opens its actions beside
+  it, as clicking a person opens muting and reporting. A look may also
+  map gestures to actions: on a grid look (§7.3), dragging from one square
+  to another is `move` with `from` and `to`.
+- **The chat page and a board's door:** `/use NAME` lists an object's
+  actions here, and `/use NAME ACTION [arg=value …]` uses one:
+  `/use chessboard move from=e2 to=e4`. An object may also declare a
+  shorter form for its own commands later; stage 1 has `/use`.
+- **What follows** shows as other changes do: the new values on the map
+  and the page, and a line in the place's talk for those in it when an
+  action's declaration asks for one (`"say": "{by} moves {from}–{to}"`,
+  filled from the arguments, as plain text).
+
+## 5. Trust and moderation
+
+- **The hub runs objects others rely on.** A game's result is not its
+  owner's word alone (compute §6.1), so in stage 1 actions run only on the
+  hub, as all programs do now.
+- **Checkable:** an action is an input of its step, kept with the step's
+  other inputs, so a game is a list of actions that can be run again to
+  the same position (compute §6.2), and a later version could save it
+  (as a PGN file, an asset).
+- **Moderation:** text arguments are public text, cleaned as chat is; an
+  object is reportable and blockable as now; someone blocked from talk
+  can't act, as they can't stand in the world; a mute hides someone's
+  action lines from the person muting.
+- **Limits** on the hub, as settings beside `compute`: actions per minute
+  per object, per person, and per owner's objects in all.
+
+## 6. Stages
+
+1. **Actions:** `actions` in the manifest (hub, fork, schema); the `use`
+   message and the hub's checks; steps run on an action, with `action` in
+   their input and the `refuse` import; objects with no interval; objects
+   standing in a place (their `zone`, which they already carry), so `near`
+   and `here` mean something; the object page's buttons and forms; `/use`
+   on the chat page and in the door. Tested with a small program (a
+   counter with `add` and `reset`), before chess.
+2. **The chessboard program and its type:** the `chess` shared type (§7.1)
+   and the program (§7.2), written and vetted as the weather and status
+   programs were; its page shows the board as a table of squares.
+3. **The grid look:** a building block of custom looks
+   ([value types](build_value_types.md) stage 3) drawing a board from a
+   text value: the map shows it, dragging is `move`; the door draws it as
+   text. It also serves draughts, Go and noughts and crosses.
+
+## 7. The chessboard
+
+### 7.1 Its type
+
+A shared type, `chess`, as chess is well defined and played everywhere
+(its notation, FEN, is the standard one):
+
+| Field | Kind and limits |
+|---|---|
+| `board` | text, 100: the position as FEN (`rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1`) |
+| `turn` | `white` or `black` |
+| `status` | `waiting` (for players), `playing`, `check`, `checkmate`, `stalemate`, `draw` |
+| `lastMove` | text, 8: as `e2e4`, for views to highlight |
+| `white`, `black` | text, 60: who is seated, as a name; empty if no one |
+| `moves` | a number, 0 to 10000 |
+
+It also shows as a `status` ("White to move", "Checkmate: black wins").
+
+### 7.2 Its program
+
+- **No sites:** `fetch` is empty. **No interval** (without clocks, §8).
+- **`sit`**: takes a side if it is free, keeping `by.id` in its working
+  state and the name in `white` or `black`; `stand` leaves it. A seat left
+  empty for 10 minutes in the middle of a game is freed (checked when
+  someone next acts).
+- **`move`**: refused unless the person is seated at the side to move and
+  the move is legal; legal means every rule of chess: check, castling,
+  en passant, promotion (a queen if `promote` isn't given). Then it plays
+  it and works out the status: check, checkmate, stalemate, and draws by
+  threefold repetition, the fifty-move rule and insufficient material,
+  keeping what those need (earlier positions, the move clock) in its
+  working state.
+- **`reset`**: the starting position, seats kept. Allowed to someone
+  seated, or anyone near when no one is; refused mid-game unless the
+  person is seated (both players agreeing comes later, §8).
+- Written in AssemblyScript as the others are: legal-move generation is a
+  few hundred lines, well within a step's limits.
+
+### 7.3 Its look
+
+- **On the map,** with the grid look (stage 3): an 8 × 8 board, the piece
+  on each square drawn from `board`, the last move highlighted, and the
+  status beside it. The pieces are pictures from an asset (a set of
+  twelve), so a set can be remixed without touching the rules. Before
+  stage 3, its badge is its status ("White to move").
+- **In the door,** the board as text, ranks and files labelled:
+
+  ```
+    a b c d e f g h
+  8 r n b q k b n r
+  7 p p p p . p p p
+  ...
+  ```
+
+- **In 3D,** later: a board model, the piece models placed at the squares
+  the values say.
+
+### 7.4 Its records
+
+- The **program**, published by a board as other programs are, with the
+  manifest of §2 and `values: "chess"`, `moreValues: ["status"]`.
+- An **object** for each board: `{ "title": "Chessboard", "program": …,
+  "input": {}, "zone": "garden" }`. A board's object stands in the
+  entryway until the hub's admin moves it (build_places.md §1, decision
+  2); the hub's own objects stand where its settings say.
+
+## 8. Open questions
+
+- **Clocks:** timed games need the program run at a time it asks for (a
+  flag falling), not only on actions or an interval.
+- **Both players agreeing** to a reset, a draw or a resignation: two
+  actions within a short time, which the program can already keep in its
+  working state.
+- **Spectators and history:** keeping a game's moves visible (a `history`
+  field, or a saved PGN asset).
+- **Undo**, for casual games: a program's choice, by the same means.
