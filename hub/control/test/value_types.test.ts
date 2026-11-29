@@ -15,8 +15,8 @@ const Now = Date.parse('2026-11-28T12:00:00Z');
 const Module = 'a'.repeat(64);
 
 describe('the shared types', () => {
-    it('knows the weather and the four new types', () => {
-        assert.deepEqual(TypeNames, ['weather', 'counter', 'status', 'gauge', 'price']);
+    it('knows the weather, the four general types, and chess', () => {
+        assert.deepEqual(TypeNames, ['weather', 'counter', 'status', 'gauge', 'price', 'chess']);
     });
 
     it('checks a counter', () => {

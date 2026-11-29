@@ -9,7 +9,7 @@ import type { KeptObject, KeptProgram } from './board_objects.ts';
 import { esc } from './html.ts';
 import type { ObjectEntity } from './live_objects.ts';
 import { whoWords, type ArgSpec } from './object_actions.ts';
-import { ValueTypes } from './object_types.ts';
+import { isFen, ValueTypes } from './object_types.ts';
 import type { SourceCheck } from './source_check.ts';
 
 export interface ObjectPageData {
@@ -104,9 +104,14 @@ ${forms.join('\n')}
 //  What the page says of the source, from the hub's check of it
 function checkLine(c: SourceCheck | null): string {
     if (!c) {
-        return "<p class=\"dim\">As its author published it. This hub hasn't built it, so the source is its author's word.</p>";
+        return '<p class="dim">As its author published it. This hub hasn\'t built it, so the source is its author\'s word.</p>';
     }
-    const day = new Date(c.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const day = new Date(c.at).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+    });
     if ('built' === c.result) {
         return `<p><strong>Built from its source:</strong> checked on ${esc(day)}, with ${esc(c.compiler)}. Building the source below gives exactly the module this hub runs.</p>`;
     }
@@ -132,6 +137,50 @@ function valueText(name: string, value: number | boolean | string, type: string)
     return String(value);
 }
 
+//  A chessboard's position (its FEN) as a table of squares, white at the
+//  foot, the last move's squares marked (build_object_actions.md §7.3)
+const PieceNames: Record<string, string> = {
+    p: 'pawn',
+    n: 'knight',
+    b: 'bishop',
+    r: 'rook',
+    q: 'queen',
+    k: 'king',
+};
+const PieceGlyphs: Record<string, string> = { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' };
+export function chessBoard(values: Record<string, number | boolean | string>): string {
+    const fen = values.board;
+    if ('string' !== typeof fen || !isFen(fen)) {
+        return '';
+    }
+    const squares: string[][] = fen
+        .split(' ')[0]!
+        .split('/')
+        .map(rank => [...rank].flatMap(c => (/\d/.test(c) ? Array<string>(Number(c)).fill('') : [c])));
+    const last = 'string' === typeof values.lastMove ? values.lastMove : '';
+    const marked = new Set([last.slice(0, 2), last.slice(2, 4)]);
+    const files = 'abcdefgh';
+    const rows = squares.map((rank, i) => {
+        const r = 8 - i;
+        const cells = rank.map((c, f) => {
+            const name = `${files[f]}${r}`;
+            const shade = (f + r) % 2 === 1 ? 'd' : 'l';
+            const cls = `${shade}${marked.has(name) ? ' last' : ''}`;
+            if (!c) {
+                return `<td class="${cls}"><span class="sr">${name}</span></td>`;
+            }
+            const lower = c.toLowerCase();
+            const side = c === lower ? 'b' : 'w';
+            const said = `${name}, ${'w' === side ? 'white' : 'black'} ${PieceNames[lower]}`;
+            return `<td class="${cls}"><span class="${side}" aria-hidden="true">${PieceGlyphs[lower]}\uFE0E</span><span class="sr">${esc(said)}</span></td>`;
+        });
+        return `<tr><th scope="row">${r}</th>${cells.join('')}</tr>`;
+    });
+    const foot = `<tr><td></td>${[...files].map(f => `<th scope="col">${f}</th>`).join('')}</tr>`;
+    const turn = 'black' === values.turn ? 'Black' : 'White';
+    return `<table class="chessboard"><caption class="sr">The board, ${turn} to move${last ? `; the last move ${esc(last)}` : ''}</caption>${rows.join('')}${foot}</table>`;
+}
+
 export function objectPageBody(d: ObjectPageData): string {
     const { object: o, entity: e, program: p } = d;
     //  each of its types' values, the first's first (build_value_types.md
@@ -140,7 +189,10 @@ export function objectPageBody(d: ObjectPageData): string {
     const kinds = e.kinds?.length ? e.kinds : [e.kind];
     const table = (type: string, values: [string, number | boolean | string][]) =>
         `<table>${values
-            .map(([name, v]) => `<tr><th scope="row">${esc(name)}</th><td>${esc(valueText(name, v, type))}</td></tr>`)
+            .map(
+                ([name, v]) =>
+                    `<tr><th scope="row">${esc(name)}</th><td>${esc(valueText(name, v, type))}</td></tr>`
+            )
             .join('')}</table>`;
     const tables = kinds
         .map(type => ({ type, values: Object.entries(type === kinds[0] ? e.values : (more[type] ?? {})) }))
@@ -174,8 +226,11 @@ ${status.log.length ? `<pre class="pre">${esc(status.log.join('\n'))}</pre>` : '
     const licence = p.licence.url
         ? `<a href="${esc(p.licence.url)}" rel="noopener nofollow ugc">${esc(p.licence.id)}</a>`
         : esc(p.licence.id);
+    const board = kinds.includes('chess')
+        ? chessBoard('chess' === kinds[0] ? e.values : (more.chess ?? {}))
+        : '';
     return `<p>A live object of ${esc(d.from)}'s, ${typeWords}.</p>
-${reading}
+${board}${reading}
 <p class="dim">${when} ${false !== d.timed ? `It updates every ${esc(Math.round(o.interval / 60))} minutes.` : 'It changes when someone uses it.'}</p>
 ${credit}
 ${actionsSection(d)}

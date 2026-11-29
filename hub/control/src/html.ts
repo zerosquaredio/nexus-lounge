@@ -40,6 +40,14 @@ form.view-pick label { display: inline; margin: 0; }
 form.view-pick select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
 form.view-pick button { margin: 0; padding: .1rem .5rem; font-size: .9rem; }
 header .who { display: flex; gap: .8rem; align-items: baseline; flex-wrap: wrap; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+table.chessboard { width: auto; margin: .5rem 0; }
+.chessboard td, .chessboard th { border: 0; padding: 0; text-align: center; vertical-align: middle; }
+.chessboard td { width: min(2.6rem, 10vw); height: min(2.6rem, 10vw); font-size: min(2rem, 7.5vw); line-height: 1; }
+.chessboard th { font: .8rem ui-monospace, Consolas, monospace; color: var(--dim); min-width: 1.1rem; }
+.chessboard .l { background: #e9dcc0; } .chessboard .d { background: #a8855e; }
+.chessboard .l.last { background: #f2e27c; } .chessboard .d.last { background: #c9ae45; }
+.chessboard .w { color: #fff; text-shadow: 0 0 2px #000, 0 0 1px #000; } .chessboard .b { color: #111; }
 `;
 
 export function page(title: string, body: string, signedIn?: { handle: string | null; did: string }): string {

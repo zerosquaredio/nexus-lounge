@@ -1,0 +1,13 @@
+{
+    "name": "cyberspace-program-chess",
+    "version": "0.1.0",
+    "description": "A chessboard people play on: a live object program for the Cyberspace Framework hub",
+    "private": true,
+    "license": "BSD-2-Clause",
+    "scripts": {
+        "build": "asc chess.ts -O3 --runtime stub --use abort= --maximumMemory 16 --exportStart _initialize -o chess.wasm"
+    },
+    "devDependencies": {
+        "assemblyscript": "0.28.20"
+    }
+}

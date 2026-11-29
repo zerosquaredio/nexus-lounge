@@ -171,6 +171,11 @@ export const MapScript = String.raw`(function () {
                 }
                 parts.push(w);
             }
+        } else if ('chess' === kind) {
+            if (v.white || v.black) {
+                parts.push((v.white || 'no one') + ' (white) against ' + (v.black || 'no one') + ' (black)');
+            }
+            if ('number' === typeof v.moves && v.moves > 0) { parts.push(num(v.moves) + (1 === v.moves ? ' move made' : ' moves made')); }
         }
         return parts;
     }
@@ -207,6 +212,11 @@ export const MapScript = String.raw`(function () {
         if ('price' === o.kind && 'number' === typeof v.amount) {
             var move = 'number' === typeof v.change && v.change ? v.change : 0;
             return { symbol: move > 0 ? '▲' : move < 0 ? '▼' : '', cls: move > 0 ? 'good' : move < 0 ? 'bad' : '', small: true, text: clip(num(v.amount, true), 7) };
+        }
+        if ('chess' === o.kind && v.state) {
+            var side = 'black' === v.turn ? 'Black' : 'White';
+            var said = { waiting: 'Open', playing: side, check: side + '+', checkmate: 'Mate', stalemate: 'Draw', draw: 'Draw' }[v.state];
+            return { symbol: '♞', cls: 'check' === v.state ? 'warning' : '', text: said || '…' };
         }
         return { symbol: '', text: o.kind && Object.keys(v).length ? clip(o.title, 8) : '…' };
     }

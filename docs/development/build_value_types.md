@@ -104,6 +104,13 @@ all three are dropped.
 
 A price is information, never an offer: nothing on the hub buys or sells.
 
+**`chess`** (2026-11-29): a game of chess, for the chessboard
+([build_object_actions.md](build_object_actions.md) §7.1): `board` (the
+position as FEN, checked as such), `turn`, `state` (`waiting`, `playing`,
+`check`, `checkmate`, `stalemate`, `draw`), `lastMove` (as `e2e4`),
+`white` and `black` (the players' names), `moves`. A game is well defined
+and played everywhere, so its type is shared rather than a board's.
+
 ### 2.2 Objects with several types (stage 1)
 
 A program's manifest names its type in `values`, as now, and may name up

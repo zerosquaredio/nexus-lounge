@@ -1,7 +1,9 @@
 # Interactive objects: actions
 
 Status: Stage 1 built (2026-11-29): the hub, the door's `/use` (fork
-`7365e07a`) and the schema (an object's `interval` now optional); not yet
+`7365e07a`) and the schema (an object's `interval` now optional); the hub
+deployed (2026-11-29), the door waits for the next board image. Stage 2
+built (2026-11-29): the `chess` type and `programs/chess` (§6.2); not yet
 deployed
 Last updated: 2026-11-29
 
@@ -216,6 +218,44 @@ quota, as a timer's run does.
 - **The test program** is [programs/counter](../../programs/counter/README.md):
   `add` (an amount) and `reset`, refusing past a billion and resetting 0.
 
+### 6.2 What stage 2 settled
+
+- **The type's field is `state`, not `status`** (§7.1): with
+  `moreValues: ["status"]` the status type's values sit under the key
+  `status`, so a type's own field may not share a type's name.
+- **The hub checks** that `board` is FEN (eight ranks of eight squares,
+  the side, castling, en passant, the counts) and `lastMove` two squares
+  and a promotion, dropping either otherwise (`object_types.ts`). `moves`
+  counts moves by either side.
+- **Who:** `sit` and `reset` are for those `near`; `move` and `stand` for
+  `anyone`, as the program checks the seat, so a player who sat down can
+  play from the board's page wherever they stand.
+- **A move is said** by its squares (`e2e4`, `e2-e4`, `e7e8q`) or as
+  players write it (`e4`, `Nf3`, `exd5`, `Nbd2`, `e8=Q`, `O-O`): one
+  argument, `move`, so `/use Chessboard move Nf3` works, and the grid
+  look of stage 3 sends a drag as `e2e4`. Two pieces that can reach a
+  square must be said which ("Nbd2").
+- **Seats:** a player is kept by a hash of who they are, never their id.
+  A seat whose player hasn't acted for ten minutes may be taken by
+  someone else (the "seat left empty" of §7.2); acting keeps it. Not
+  saying a side takes the free one; one person plays both sides only by
+  saying each.
+- **Draws are automatic:** threefold repetition (positions as 64-bit
+  hashes since the last capture or pawn move, for the 4 KB of working
+  state), the fifty-move rule, and too little to mate with (kings alone,
+  a knight or a bishop alone, or bishops all on one colour). Checkmate
+  on the fiftieth move stands.
+- **The rules** are in `programs/chess/board.ts`, apart from the step,
+  so they can be tried alone: its move generator gives the standard perft
+  counts for the six usual test positions. A move takes about half a
+  million of a step's 50 million fuel.
+- **The page** draws the board as a table of squares, white at the foot,
+  the last move's squares marked, each square named for screen readers;
+  the map's badge is a knight and whose move it is ("White", "Black+",
+  "Mate", "Draw"). The door says the players and moves in words (fork
+  `af41c70f`); the
+  board as text comes with stage 3.
+
 ## 7. The chessboard
 
 ### 7.1 Its type
@@ -227,8 +267,8 @@ A shared type, `chess`, as chess is well defined and played everywhere
 |---|---|
 | `board` | text, 100: the position as FEN (`rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1`) |
 | `turn` | `white` or `black` |
-| `status` | `waiting` (for players), `playing`, `check`, `checkmate`, `stalemate`, `draw` |
-| `lastMove` | text, 8: as `e2e4`, for views to highlight |
+| `state` | `waiting` (for players), `playing`, `check`, `checkmate`, `stalemate`, `draw` |
+| `lastMove` | text, 5: as `e2e4`, or `e7e8q`, for views to highlight |
 | `white`, `black` | text, 60: who is seated, as a name; empty if no one |
 | `moves` | a number, 0 to 10000 |
 
@@ -241,7 +281,7 @@ It also shows as a `status` ("White to move", "Checkmate: black wins").
   state and the name in `white` or `black`; `stand` leaves it. A seat left
   empty for 10 minutes in the middle of a game is freed (checked when
   someone next acts).
-- **`move`**: refused unless the person is seated at the side to move and
+- **`move`** (`e2e4`, or `Nf3`; §6.2): refused unless the person is seated at the side to move and
   the move is legal; legal means every rule of chess: check, castling,
   en passant, promotion (a queen if `promote` isn't given). Then it plays
   it and works out the status: check, checkmate, stalemate, and draws by

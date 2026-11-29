@@ -54,6 +54,18 @@ export const ValueTypes: Record<string, Record<string, ValueSpec>> = {
         label: { kind: 'label', maxLength: 40 },
         observedAt: { kind: 'time', maxAgeMs: 7 * 24 * 60 * 60 * 1000 },
     },
+    //  a game of chess (build_object_actions.md §7.1): the position as FEN,
+    //  whose turn, how the game stands, the last move (e2e4, e7e8q), who
+    //  plays, and the moves made (by either side)
+    chess: {
+        board: { kind: 'label', maxLength: 100 },
+        turn: { kind: 'choice', of: ['white', 'black'] },
+        state: { kind: 'choice', of: ['waiting', 'playing', 'check', 'checkmate', 'stalemate', 'draw'] },
+        lastMove: { kind: 'label', maxLength: 5 },
+        white: { kind: 'label', maxLength: 60 },
+        black: { kind: 'label', maxLength: 60 },
+        moves: { kind: 'number', min: 0, max: 10000 },
+    },
 };
 
 //  the shared types the hub knows, the first the slice's
@@ -61,10 +73,35 @@ export const TypeNames = Object.keys(ValueTypes);
 //  the most types an object may have: its first and three more
 export const MaxMoreTypes = 3;
 
+//  A position as FEN: eight ranks of pieces and empty squares, eight
+//  squares each, then whose move, castling, en passant and the counts
+const FenRe =
+    /^([pnbrqkPNBRQK1-8]{1,8}\/){7}[pnbrqkPNBRQK1-8]{1,8} [wb] (-|(?=[KQkq])K?Q?k?q?) (-|[a-h][36]) \d{1,3} \d{1,4}$/;
+export function isFen(s: string): boolean {
+    return (
+        FenRe.test(s) &&
+        s
+            .split(' ')[0]!
+            .split('/')
+            .every(rank => [...rank].reduce((n, c) => n + (/\d/.test(c) ? Number(c) : 1), 0) === 8)
+    );
+}
+
 //  Checks across a type's values, after each value's own: a gauge needs
 //  its value within its range (0 to 100 if not given), or keeps none of
-//  the three
+//  the three; a chessboard's position is FEN and its last move two squares
 const Across: Record<string, (v: Values) => void> = {
+    chess: v => {
+        if ('string' === typeof v.board && !isFen(v.board)) {
+            delete v.board;
+        }
+        if ('string' === typeof v.lastMove && !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(v.lastMove)) {
+            delete v.lastMove;
+        }
+        if ('number' === typeof v.moves && !Number.isInteger(v.moves)) {
+            delete v.moves;
+        }
+    },
     gauge: v => {
         const min = 'number' === typeof v.min ? v.min : 0;
         const max = 'number' === typeof v.max ? v.max : 100;
