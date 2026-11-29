@@ -2,7 +2,8 @@
 
 Status: Stage 1 built (2026-11-28); stages 2 and 3 designed, not built;
 categories, tags and ratings (§5.1, §5.2) designed 2026-11-29, the shared
-types' categories shown and a board's rating applied to its objects
+types' categories shown and a board's rating applied to its objects; things
+for sale (§5.3) reserved in the design 2026-11-29
 Last updated: 2026-11-29
 
 A live object's program reports values: the weather object reports a
@@ -233,8 +234,9 @@ A board publishes a type from its own account
 - **fields**, at most 16, each a `name` (`[a-z][A-Za-z0-9]{0,31}`), a
   `label`, and one of the kinds the hub already checks: a **number**
   (`min`, `max`, `unit`), **text** (`maxLength`, at most 200), a
-  **choice** (a list of at most 16 words), **yes or no**, or a **time**
-  (how old it may be);
+  **choice** (a list of at most 16 words), **yes or no**, a **time**
+  (how old it may be), or a **link** (reserved for offers, §5.3; not
+  built);
 - optionally **`basedOn`**: a type's address, for credit (§3);
 - optionally **`showsAs`**: a shared type and which of this type's fields
   fill which of its fields ("`catch` is a counter's `value`");
@@ -242,6 +244,8 @@ A board publishes a type from its own account
   **`tags`** (§5.1);
 - optionally **self-labels**, AT's `labels`, giving the rating of the
   type's own text (§5.2).
+
+An object's record may also say it is **`commercial`** (§5.3).
 
 An object's record names its type by address and version; a program's
 manifest names the shared types it sets, as now, or a board type by
@@ -387,6 +391,46 @@ nor its art or models (before, a board's own rating wasn't applied to
 them, only each piece's). The types' and objects' own self-labels come
 with board types (stage 2).
 
+### 5.3 Things for sale (reserved 2026-11-29; not built)
+
+Whether a hub shows things for sale is the hub's choice, so the design
+keeps room for it now, before board types and objects are published
+without it. "For sale" is neither a category (it is a fact about one
+thing, not a shape: a model, a chess set or a door game may each be for
+sale or not) nor a rating (it doesn't decide who may see something). It
+is a **declared property**, as a rating is, with a **hub setting**.
+
+- **Declared.** An object's record says **`commercial: true`** when it
+  offers something for sale, or points people to buy something; a board's
+  listing may say it of the whole board, and then it holds for all its
+  objects. Honest by default, as labels are, with reports and the admin's
+  blocks for the rest (hub spec §5.4).
+- **Known from its type.** A shared **`offer`** type, when it is made: what
+  is offered (text), `price` and `currency` as the `price` type's, who
+  sells it, and a **link** to where it is bought. An object of that type is
+  commercial whatever its record says.
+- **The hub's setting**, beside `directory.ratings`: `commercial` is
+  `none` (the default), `channels` (only in places set for trading, as
+  `#trade`, once places carry objects) or `all`. A hub that doesn't allow
+  them never takes commercial objects, where it already leaves out a board
+  rated above it (`Directory.shown`, and the live model's list).
+- **At registration**, on a hub that cares, a board confirms that it marks
+  anything for sale, as it confirms its rating.
+- **The link kind**, new to value types: HTTPS only, at most 500
+  characters, shown with its host in plain sight, with
+  `rel="sponsored nofollow ugc"`, and, if the hub says, only to hosts it
+  allows, as a program's fetches are. Credit links on looks are the
+  pattern.
+- **Payment never passes through the hub.** The hub shows an offer and
+  links out to the seller; it buys, sells and holds nothing (vision §4.2).
+
+Nothing else changes: an offer's category is `money`, ratings stay apart
+(an adult offer is rated adult as anything is), and programs, the live
+model and the map are as they are.
+
+**Before a hub turns it on**, its terms of service need a section on
+offers: that the hub shows them but is no party to any sale.
+
 ## 6. Board types becoming shared
 
 1. **Noticing.** Hubs' indexes, and catalogues, show which board types
@@ -437,6 +481,8 @@ types' `version` and the hub's compatibility check come with stage 2.
 
 ## 8. Open questions
 
+- The `offer` type's fields, and whether `commercial` objects need a
+  report reason of their own (a scam, not only spam) (§5.3).
 - Number formatting across languages and currencies (the views use the
   viewer's locale for numbers, and show `currency` as given).
 - Whether a `history` (the last few readings, for a sparkline) belongs in
