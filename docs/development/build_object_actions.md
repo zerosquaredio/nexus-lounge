@@ -14,7 +14,7 @@ players agree to, and its moves kept and shown, and as a PGN file (fork
 `4b21e2fe`; §6.5); deployed, test2's chessboard on the new program.
 Timed runs and the chessboard's clocks built (2026-11-29): a program asks
 to be run again at a time, and a board may have a clock (fork
-`18695652`; §6.6); not yet deployed
+`18695652`; §6.6); deployed, test2's chessboard on rapid by default
 Last updated: 2026-11-29
 
 Today a live object only changes on a timer: the hub runs its program
