@@ -58,15 +58,26 @@ function valueText(name: string, value: number | boolean | string, type: string)
 
 export function objectPageBody(d: ObjectPageData): string {
     const { object: o, entity: e, program: p } = d;
-    const values = Object.entries(e.values);
-    const reading = values.length
-        ? `<table>${values
-              .map(
-                  ([name, v]) =>
-                      `<tr><th scope="row">${esc(name)}</th><td>${esc(valueText(name, v, e.kind))}</td></tr>`
-              )
-              .join('')}</table>`
-        : '<p class="dim">No reading yet.</p>';
+    //  each of its types' values, the first's first (build_value_types.md
+    //  §2.2), each under its type's name if it has more than one
+    const more = e.more ?? {};
+    const kinds = e.kinds?.length ? e.kinds : [e.kind];
+    const table = (type: string, values: [string, number | boolean | string][]) =>
+        `<table>${values
+            .map(([name, v]) => `<tr><th scope="row">${esc(name)}</th><td>${esc(valueText(name, v, type))}</td></tr>`)
+            .join('')}</table>`;
+    const tables = kinds
+        .map(type => ({ type, values: Object.entries(type === kinds[0] ? e.values : (more[type] ?? {})) }))
+        .filter(t => t.values.length);
+    const reading = !tables.length
+        ? '<p class="dim">No reading yet.</p>'
+        : 1 === kinds.length
+          ? table(tables[0]!.type, tables[0]!.values)
+          : tables.map(t => `<h3><code>${esc(t.type)}</code></h3>\n${table(t.type, t.values)}`).join('\n');
+    const typeWords =
+        kinds.length > 1
+            ? `of the shared types ${kinds.map(k => `<code>${esc(k)}</code>`).join(', ')}`
+            : `of the shared type <code>${esc(e.kind)}</code>`;
     const when = e.updatedAt
         ? `Updated ${esc(e.updatedAt.replace('T', ' ').replace(/\.\d+Z$/, ''))} UTC${e.stale ? ', and not since: it is stale' : ''}.`
         : 'Not updated yet.';
@@ -87,7 +98,7 @@ ${status.log.length ? `<pre class="pre">${esc(status.log.join('\n'))}</pre>` : '
     const licence = p.licence.url
         ? `<a href="${esc(p.licence.url)}" rel="noopener nofollow ugc">${esc(p.licence.id)}</a>`
         : esc(p.licence.id);
-    return `<p>A live object of ${esc(d.from)}'s, of the shared type <code>${esc(e.kind)}</code>.</p>
+    return `<p>A live object of ${esc(d.from)}'s, ${typeWords}.</p>
 ${reading}
 <p class="dim">${when} It updates every ${esc(Math.round(o.interval / 60))} minutes.</p>
 ${credit}

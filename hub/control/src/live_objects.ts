@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import type { BoardObjects, KeptObject } from './board_objects.ts';
 import type { HubConfig } from './config.ts';
 import type { FetchReply } from './net.ts';
-import { checkValues, type Values } from './object_types.ts';
+import { checkObjectValues, type Values } from './object_types.ts';
 import { allowedHosts, runStep, type Reply, type StepLimits, type StepResult } from './program.ts';
 
 //  how often the scheduler looks for objects due
@@ -34,8 +34,12 @@ export interface ObjectEntity {
     //  the leaf whose object it is
     owner: string;
     title: string;
-    //  its shared value type
+    //  its first shared value type, whose values are |values|
     kind: string;
+    //  all its types, first first, and the others' values, by type
+    //  (build_value_types.md §2.2)
+    kinds: string[];
+    more: Record<string, Values>;
     //  its zone (H23: the entryway, where its board is), or null where the
     //  hub has no places
     zone: string | null;
@@ -50,6 +54,7 @@ export interface ObjectEntity {
 
 interface ObjectState {
     values: Values;
+    more?: Record<string, Values>;
     updatedAt: number | null;
     keep: unknown;
     nextAt: number;
@@ -224,8 +229,9 @@ export class LiveObjects {
             this.log(`live objects: ${o.bbs}'s ${o.title}: ${failed}`);
         }
         if (values) {
-            const checked = checkValues(kept.values, values, this.now());
-            s.values = checked;
+            const checked = checkObjectValues([kept.values, ...kept.moreValues], values, this.now());
+            s.values = checked.values;
+            s.more = checked.more;
             s.updatedAt = this.now();
             this.deps.changed?.();
             this.onChange?.();
@@ -283,6 +289,8 @@ export class LiveObjects {
                 owner: `leaf:${o.bbs}`,
                 title: o.title,
                 kind: program?.values ?? '',
+                kinds: program ? [program.values, ...program.moreValues] : [],
+                more: s?.more ?? {},
                 zone: null,
                 look: { badge: true, credit: program?.dataCredit ?? [] },
                 values: s?.values ?? {},

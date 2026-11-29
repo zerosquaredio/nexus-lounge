@@ -41,6 +41,14 @@ export function mapPane(listHtml: string): string {
 .map .badge text { font-size: 16px; dominant-baseline: central; }
 .map .badge .symbol { font-size: 32px; }
 .map .badge.stale rect { stroke: var(--line); stroke-dasharray: 2 2; }
+.map { --caution: #8a6d00; --bad: #b3261e; }
+@media (prefers-color-scheme: dark) { .map { --caution: #f0c040; --bad: #ff7b6b; } }
+.map .badge .good { fill: var(--accent); }
+.map .badge .warning { fill: var(--caution); }
+.map .badge .bad { fill: var(--bad); }
+.map .badge .neutral { fill: var(--dim); }
+.map .badge rect.track { fill: var(--line); stroke: none; }
+.map .badge rect.fill { fill: var(--accent); stroke: none; }
 .map .badge.stale text { fill: var(--dim); }
 .map .badge:hover rect, .map .badge:focus rect { stroke-width: 2; }
 .map .door rect { fill: var(--bg); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 2; }
@@ -125,25 +133,82 @@ export const MapScript = String.raw`(function () {
         var t = 'f' === units ? v.temperature * 9 / 5 + 32 : v.temperature;
         return (rounded ? Math.round(t) : Math.round(t * 10) / 10) + ('f' === units ? '°F' : '°C');
     }
-    //  An object's values as a sentence, for its badge's title and the list
-    function describe(o) {
-        var v = o.values || {}, parts = [];
-        if ('weather' === o.kind) {
+    //  Numbers as the viewer's language writes them; |short|, as 1.2K
+    function num(n, short) {
+        try {
+            return new Intl.NumberFormat(undefined, short ? { notation: 'compact', maximumFractionDigits: 1 } : { maximumFractionDigits: 2 }).format(n);
+        } catch (e) { return String(n); }
+    }
+    //  where a gauge's value is in its range, 0 to 1
+    function share(v) {
+        var min = 'number' === typeof v.min ? v.min : 0, max = 'number' === typeof v.max ? v.max : 100;
+        return 'number' === typeof v.value && max > min ? Math.min(1, Math.max(0, (v.value - min) / (max - min))) : null;
+    }
+    //  One type's values in words (build_value_types.md §2.1)
+    function words(kind, v) {
+        var parts = [], w;
+        if ('weather' === kind) {
             var s = sky(v);
             if (s) { parts.push(s.words); }
             if (temperature(v)) { parts.push(temperature(v)); }
+        } else if ('counter' === kind) {
+            if ('number' === typeof v.value) {
+                parts.push((v.label ? v.label + ' ' : '') + num(v.value) + (v.unit ? ' ' + v.unit : ''));
+            }
+        } else if ('status' === kind) {
+            w = [v.text, v.state && 'neutral' !== v.state ? '(' + v.state + ')' : ''].filter(Boolean).join(' ');
+            if (w) { parts.push(w); }
+        } else if ('gauge' === kind) {
+            if (null !== share(v)) {
+                parts.push((v.label ? v.label + ' ' : '') + num(v.value) + (v.unit ? ' ' + v.unit : '') +
+                    ' of ' + num('number' === typeof v.min ? v.min : 0) + ' to ' + num('number' === typeof v.max ? v.max : 100));
+            }
+        } else if ('price' === kind) {
+            if ('number' === typeof v.amount) {
+                w = (v.label ? v.label + ' ' : '') + num(v.amount) + (v.currency ? ' ' + v.currency : '');
+                if ('number' === typeof v.change) {
+                    w += ', ' + (v.change < 0 ? 'down ' : 'up ') + num(Math.abs(v.change)) + '%' + (v.period ? ' over ' + v.period : '');
+                }
+                parts.push(w);
+            }
         }
+        return parts;
+    }
+    //  An object's values as a sentence, for its badge's title and the list:
+    //  each of its types, the first first
+    function describe(o) {
+        var parts = words(o.kind, o.values || {});
+        (o.kinds || []).slice(1).forEach(function (k) {
+            parts = parts.concat(words(k, (o.more || {})[k] || {}));
+        });
         var text = o.title + (parts.length ? ': ' + parts.join(', ') : ': no reading yet');
         if (o.stale && o.updatedAt) { text += ' (not updated since ' + new Date(o.updatedAt).toLocaleString() + ')'; }
         var credit = (o.look && o.look.credit || []).map(function (c) { return c.text; }).join('; ');
         return credit ? text + '. ' + credit : text;
     }
-    //  An object's badge: a symbol, twice the size of its text, and the text
+    //  An object's badge, for its first type: a symbol, twice the size of
+    //  its text (its class giving a status's colour), the text, and a
+    //  gauge's bar
     function badgeParts(o) {
         var v = o.values || {};
-        if ('weather' !== o.kind) { return { symbol: '', text: clip(o.title, 8) }; }
-        var s = sky(v);
-        return { symbol: s ? s.symbol : '', text: temperature(v, true) || (s ? '' : '…') };
+        if ('weather' === o.kind) {
+            var s = sky(v);
+            return { symbol: s ? s.symbol : '', text: temperature(v, true) || (s ? '' : '…') };
+        }
+        if ('counter' === o.kind && 'number' === typeof v.value) {
+            return { symbol: '', text: clip(num(v.value, true) + (v.unit ? ' ' + v.unit : ''), 9) };
+        }
+        if ('status' === o.kind && (v.text || v.state)) {
+            return { symbol: '●', cls: v.state || 'neutral', text: clip(v.text || v.state, 6) };
+        }
+        if ('gauge' === o.kind && null !== share(v)) {
+            return { symbol: '', text: clip(num(v.value, true) + (v.unit ? ' ' + v.unit : ''), 9), bar: share(v) };
+        }
+        if ('price' === o.kind && 'number' === typeof v.amount) {
+            var move = 'number' === typeof v.change && v.change ? v.change : 0;
+            return { symbol: move > 0 ? '▲' : move < 0 ? '▼' : '', cls: move > 0 ? 'good' : move < 0 ? 'bad' : '', small: true, text: clip(num(v.amount, true), 7) };
+        }
+        return { symbol: '', text: o.kind && Object.keys(v).length ? clip(o.title, 8) : '…' };
     }
     //  an object's page, only one on this hub
     function pageOf(o) { return /^\/objects\/[a-z0-9-]+\/[A-Za-z0-9._:~%-]+$/.test(o.page) ? o.page : null; }
@@ -401,8 +466,15 @@ export const MapScript = String.raw`(function () {
                 badge.appendChild(el('title', {}, describe(o)));
                 badge.appendChild(el('rect', { x: bx, y: by, width: bw, height: bh, rx: bh / 2 }));
                 var parts = badgeParts(o), label = el('text', { x: bx + bw / 2, y: by + bh / 2, 'text-anchor': 'middle' });
-                if (parts.symbol) { label.appendChild(el('tspan', { class: 'symbol' }, parts.symbol)); }
+                if (parts.symbol) {
+                    label.appendChild(el('tspan', { class: (parts.small ? '' : 'symbol ') + (parts.cls || '') }, parts.symbol));
+                }
                 if (parts.text) { label.appendChild(el('tspan', { dx: parts.symbol ? 4 : 0 }, parts.text)); }
+                if ('number' === typeof parts.bar) {
+                    label.setAttribute('y', by + bh / 2 - 5);
+                    badge.appendChild(el('rect', { class: 'track', x: bx + 12, y: by + bh - 11, width: bw - 24, height: 4, rx: 2 }));
+                    badge.appendChild(el('rect', { class: 'fill', x: bx + 12, y: by + bh - 11, width: Math.max(2, (bw - 24) * parts.bar), height: 4, rx: 2 }));
+                }
                 badge.appendChild(label);
                 g.appendChild(badge);
             });

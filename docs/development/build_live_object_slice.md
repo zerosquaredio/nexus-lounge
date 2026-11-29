@@ -1,7 +1,7 @@
 # Build Spec: the First Live Object
 
 Status: Built (2026-11-27); working on the public hub for test2
-Last updated: 2026-11-27
+Last updated: 2026-11-28 (more value types: [build_value_types.md](build_value_types.md))
 
 An object whose own code fetches the weather for a place and shows it on
 the hub's map. It is the first program the hub runs, and the first live

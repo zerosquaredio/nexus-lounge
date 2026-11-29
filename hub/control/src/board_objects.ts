@@ -26,6 +26,7 @@ import type { AtClient } from './atproto.ts';
 import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
 import type { Build } from './source_check.ts';
+import { MaxMoreTypes, TypeNames } from './object_types.ts';
 import { checkProgram, type CheckedProgram } from './wasm_meter.ts';
 
 export const MaxModuleBytes = 1024 * 1024;
@@ -35,8 +36,9 @@ export const MaxSourceFiles = 7;
 //  a source file's name: a plain file name, no directories
 const SourceNameRe = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/;
 export const MaxInputBytes = 1024;
-//  the shared value types the hub knows (compute spec §1.1); the slice has one
-export const ValueTypes = ['weather'];
+//  the shared value types the hub knows (compute spec §1.1;
+//  build_value_types.md §2)
+export const ValueTypes = TypeNames;
 //  a file that failed is not fetched again for this long
 const RetryMs = 60 * 60 * 1000;
 //  a BBS's records are read no more often than this
@@ -156,6 +158,8 @@ export interface ProgramRecord {
     //  credit its data needs wherever it shows (each a text and a link)
     fetch: string[];
     values: string;
+    //  the other types it sets, under their names (build_value_types.md §2.2)
+    moreValues: string[];
     dataCredit: { text: string; url: string }[];
     //  how it's built from its source, if its manifest says (shape only:
     //  source_check.ts decides whether the hub will build it)
@@ -228,6 +232,15 @@ export function programRecordOf(rkey: string, value: unknown): ProgramRecord | n
     if (!ValueTypes.includes(manifest.values as string)) {
         return null;
     }
+    const more = undefined === manifest.moreValues ? [] : manifest.moreValues;
+    if (
+        !Array.isArray(more) ||
+        more.length > MaxMoreTypes ||
+        more.some(t => !ValueTypes.includes(t as string) || t === manifest.values) ||
+        new Set(more).size !== more.length
+    ) {
+        return null;
+    }
     const credits = Array.isArray(manifest.credit) ? manifest.credit.slice(0, 3).map(obj) : [];
     const dataCredit: { text: string; url: string }[] = [];
     for (const c of credits) {
@@ -254,6 +267,7 @@ export function programRecordOf(rkey: string, value: unknown): ProgramRecord | n
         description: { short: str(obj(v.description).short, 300) ?? name },
         fetch: [...new Set((fetch as string[]).map(h => h.toLowerCase()))],
         values: manifest.values as string,
+        moreValues: more as string[],
         dataCredit,
         ...(() => {
             const build = buildOf(manifest.build, sources.map(s => s.name));
@@ -274,6 +288,7 @@ export interface KeptProgram {
     description: ProgramRecord['description'];
     fetch: string[];
     values: string;
+    moreValues: string[];
     dataCredit: ProgramRecord['dataCredit'];
     //  its source's files, by name and hash, in the order published
     sources: { name: string; sha256: string }[];
@@ -281,8 +296,13 @@ export interface KeptProgram {
     build?: Build;
 }
 
-//  A program as kept before sources had several files
-type OlderKeptProgram = Omit<KeptProgram, 'sources'> & { source?: string; sources?: KeptProgram['sources'] };
+//  A program as kept before sources had several files, or objects several
+//  types
+type OlderKeptProgram = Omit<KeptProgram, 'sources' | 'moreValues'> & {
+    source?: string;
+    sources?: KeptProgram['sources'];
+    moreValues?: string[];
+};
 
 //  An object the hub keeps
 export interface KeptObject {
@@ -327,6 +347,7 @@ export class BoardObjects {
         for (const { source, ...p } of read<OlderKeptProgram>('programs.json')) {
             this.programs.set(p.sha256, {
                 ...p,
+                moreValues: p.moreValues ?? [],
                 sources: p.sources ?? (source ? [{ name: 'source', sha256: source }] : []),
             });
         }
@@ -607,6 +628,7 @@ export class BoardObjects {
             description: record.description,
             fetch: record.fetch,
             values: record.values,
+            moreValues: record.moreValues,
             dataCredit: record.dataCredit,
             sources: record.sources.map(s => ({ name: s.name, sha256: s.sha256 })),
             bytes: module.length + sourceBytes,

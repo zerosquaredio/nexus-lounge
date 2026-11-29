@@ -1,7 +1,8 @@
 //  Shared value types for live objects (compute spec §1.1; build spec of the
-//  live object slice, §3 "the weather type"). Every value a program sets is
-//  checked here against its type before anyone sees it: a value outside its
-//  limits is dropped alone, and names the type doesn't have are ignored.
+//  live object slice, §3 "the weather type"; build_value_types.md §2). Every
+//  value a program sets is checked here against its type before anyone sees
+//  it: a value outside its limits is dropped alone, and names the type
+//  doesn't have are ignored.
 
 export type ValueSpec =
     | { kind: 'number'; min: number; max: number; unit?: string }
@@ -9,7 +10,12 @@ export type ValueSpec =
     //  a time, ISO 8601, not in the future and not older than maxAgeMs
     | { kind: 'time'; maxAgeMs: number }
     //  a label shown to everyone: plain text, cut short
-    | { kind: 'label'; maxLength: number };
+    | { kind: 'label'; maxLength: number }
+    //  one of a few words
+    | { kind: 'choice'; of: string[] };
+
+const Big = 1e12;
+const Year = 365 * 24 * 60 * 60 * 1000;
 
 export const ValueTypes: Record<string, Record<string, ValueSpec>> = {
     weather: {
@@ -22,6 +28,52 @@ export const ValueTypes: Record<string, Record<string, ValueSpec>> = {
         isDay: { kind: 'boolean' },
         observedAt: { kind: 'time', maxAgeMs: 24 * 60 * 60 * 1000 },
         place: { kind: 'label', maxLength: 60 },
+    },
+    counter: {
+        value: { kind: 'number', min: -Big, max: Big },
+        unit: { kind: 'label', maxLength: 16 },
+        label: { kind: 'label', maxLength: 40 },
+    },
+    status: {
+        text: { kind: 'label', maxLength: 80 },
+        state: { kind: 'choice', of: ['good', 'warning', 'bad', 'neutral'] },
+        since: { kind: 'time', maxAgeMs: 10 * Year },
+    },
+    gauge: {
+        value: { kind: 'number', min: -Big, max: Big },
+        min: { kind: 'number', min: -Big, max: Big },
+        max: { kind: 'number', min: -Big, max: Big },
+        unit: { kind: 'label', maxLength: 16 },
+        label: { kind: 'label', maxLength: 40 },
+    },
+    price: {
+        amount: { kind: 'number', min: 0, max: 1e15 },
+        currency: { kind: 'label', maxLength: 10 },
+        change: { kind: 'number', min: -100, max: 100000, unit: '%' },
+        period: { kind: 'label', maxLength: 16 },
+        label: { kind: 'label', maxLength: 40 },
+        observedAt: { kind: 'time', maxAgeMs: 7 * 24 * 60 * 60 * 1000 },
+    },
+};
+
+//  the shared types the hub knows, the first the slice's
+export const TypeNames = Object.keys(ValueTypes);
+//  the most types an object may have: its first and three more
+export const MaxMoreTypes = 3;
+
+//  Checks across a type's values, after each value's own: a gauge needs
+//  its value within its range (0 to 100 if not given), or keeps none of
+//  the three
+const Across: Record<string, (v: Values) => void> = {
+    gauge: v => {
+        const min = 'number' === typeof v.min ? v.min : 0;
+        const max = 'number' === typeof v.max ? v.max : 100;
+        const value = v.value;
+        if (!(min < max) || ('number' === typeof value && (value < min || value > max))) {
+            delete v.value;
+            delete v.min;
+            delete v.max;
+        }
     },
 };
 
@@ -63,6 +115,11 @@ export function checkValues(type: string, given: Record<string, unknown>, now: n
                 }
                 break;
             }
+            case 'choice':
+                if ('string' === typeof v && spec.of.includes(v)) {
+                    out[name] = v;
+                }
+                break;
             case 'label': {
                 if ('string' === typeof v) {
                     //  as chat is: no control or direction characters
@@ -79,5 +136,28 @@ export function checkValues(type: string, given: Record<string, unknown>, now: n
             }
         }
     }
+    Across[type]?.(out);
     return out;
+}
+
+//  The values of an object of several types: its first type's at the top
+//  level, as a program of one type sets them, and each other's under its
+//  type's name (build_value_types.md §2.2), each checked by its type alone
+export function checkObjectValues(
+    types: string[],
+    given: Record<string, unknown>,
+    now: number
+): { values: Values; more: Record<string, Values> } {
+    const [first, ...rest] = types;
+    const more: Record<string, Values> = {};
+    for (const type of rest) {
+        const v = given[type];
+        if (v && 'object' === typeof v && !Array.isArray(v)) {
+            const checked = checkValues(type, v as Record<string, unknown>, now);
+            if (Object.keys(checked).length) {
+                more[type] = checked;
+            }
+        }
+    }
+    return { values: first ? checkValues(first, given, now) : {}, more };
 }

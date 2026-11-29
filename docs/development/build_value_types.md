@@ -1,0 +1,280 @@
+# Value types for live objects
+
+Status: Stage 1 built (2026-11-28); stages 2 and 3 designed, not built
+Last updated: 2026-11-28
+
+A live object's program reports values: the weather object reports a
+temperature, a sky and so on. A **value type** is the shape of those
+values: a named, fixed list of fields, each with a kind and limits. The
+[compute spec](compute.md) §1.1 calls them shared value types, and the
+[live object slice](build_live_object_slice.md) built the first one,
+`weather`. This document records how value types grow: more shared ones,
+types boards define themselves, and how a popular board type becomes a
+shared one.
+
+## 1. What a type is, and isn't
+
+- **A type is a shape, with no behaviour.** It's closer to a struct or a
+  data schema (or an AT Protocol lexicon) than to a class. What an object
+  *does* is its program, a separate part anyone can swap; what it *looks
+  like* is its look. Two objects can share a type and have nothing else
+  in common: one counts a door game's high scores, another follows a
+  sports feed, and anything that reads scores works with both.
+- **Knowing the type is what lets everyone else use the values.** The hub
+  checks every update against the type's fields and limits and drops what
+  doesn't hold, whoever wrote the program. Every view knows how to draw
+  it (a map badge, a door line, a section on the object's page). And
+  other features can read it: a place's rain from any weather object, a
+  live event when a counter reaches a number.
+- **No inheritance.** A type doesn't extend another. Instead, an object
+  can have **several types** (a weather station that is also a counter),
+  and a board's own type can say it **also shows as** a shared type (§4).
+
+## 2. Shared types
+
+Shared types are defined by the framework, agreed as its other record
+shapes are (development plan §6), published in the framework's schemas,
+and known to every hub. Nobody has to use them, but they get the best
+treatment everywhere:
+
+- They work on **every hub, with no permission**; a board's own type works
+  only where the hub allows that board's types (§4.3).
+- **Every view draws them properly**; a board's type gets a plain table
+  unless it says what it also shows as.
+- **Other features are written against them**, so a board's type joins in
+  only through "also shows as".
+- **They're stable**, changed only by the framework's agreement.
+
+The usual pattern: use a shared type when one fits; when none does, make
+your own and point it at the nearest shared type.
+
+### 2.1 The shared types (stage 1)
+
+Every field is optional; a value outside its limits is dropped alone, and
+names the type doesn't have are ignored. Text fields are plain text as
+chat is (no control or direction characters), cut to their length.
+
+**`weather`** (built with the slice; unchanged): `temperature` °C -90 to
+60, `precipitation` mm 0 to 500, `code` WMO 0 to 99, `cloudCover` % 0 to
+100, `windSpeed` km/h 0 to 500, `windDirection` ° 0 to 360, `isDay`,
+`observedAt` (a time, not over a day old), `place` (text, 60).
+
+**`counter`**: a number of something. "42 players online."
+
+| Field | Kind and limits |
+|---|---|
+| `value` | a number, -10¹² to 10¹² |
+| `unit` | text, 16: what is counted, as "players" |
+| `label` | text, 40: what the count is, as "Online now" |
+
+**`status`**: a short line and how it stands. "Server up," in green.
+
+| Field | Kind and limits |
+|---|---|
+| `text` | text, 80 |
+| `state` | one of `good`, `warning`, `bad`, `neutral` |
+| `since` | a time, not in the future, not over ten years old |
+
+The colour comes from `state`, never from the program: views choose
+colours they can show to everyone (and the state is in words beside it,
+for those who can't see colour).
+
+**`gauge`**: a value within a range, drawn as a bar.
+
+| Field | Kind and limits |
+|---|---|
+| `value` | a number, -10¹² to 10¹² |
+| `min`, `max` | numbers, the same limits; 0 and 100 if not given |
+| `unit` | text, 16 |
+| `label` | text, 40 |
+
+A gauge must have `min` below `max` and `value` between them; otherwise
+all three are dropped.
+
+**`price`**: an amount, and how it has moved.
+
+| Field | Kind and limits |
+|---|---|
+| `amount` | a number, 0 to 10¹⁵ |
+| `currency` | text, 10: a code or name, as "USD", "BTC", "credits" |
+| `change` | a number, -100 to 100000: per cent over `period` |
+| `period` | text, 16: as "24h" |
+| `label` | text, 40: what is priced, as "Bitcoin" |
+| `observedAt` | a time, not in the future, not over a week old |
+
+A price is information, never an offer: nothing on the hub buys or sells.
+
+### 2.2 Objects with several types (stage 1)
+
+A program's manifest names its type in `values`, as now, and may name up
+to three more in `moreValues`:
+
+```json
+"manifest": { "fetch": ["…"], "values": "weather", "moreValues": ["counter"] }
+```
+
+The program sets its first type's values as now, at the top level, and
+each other type's under its type's name:
+
+```json
+{ "temperature": 4.2, "code": 3, "counter": { "value": 12, "unit": "readings today" } }
+```
+
+So a program with one type is unchanged. Each type's values are checked
+by that type alone. In the live model an object keeps `kind` and
+`values` for its first type (so a viewer that knows only those still
+works), and gains `kinds` (all its types, first first) and `more` (the
+other types' values, by type). The map's badge shows the first type; the
+page and the door show them all.
+
+## 3. Identity and remixing
+
+A type is identified by its **address**: whose account publishes it,
+which record, and which version (its record's hash). For a shared type,
+the address is its name, as the framework publishes it.
+
+- **Remixing an object keeps its type.** Someone who takes your score
+  object and changes its program, look or input, but still points at your
+  type, has the same type: anything reading yours reads theirs.
+- **Copying a type makes a new one**, even with every field the same. Two
+  types can look alike and mean different things: a score where higher is
+  better (bowling) and one where lower is (golf) have the same fields, so
+  treating them as one would rank one of them backwards. A type means
+  what its author said it means.
+- **"Based on"** records where a copy came from (the type and its
+  version), for credit, as a remix of art or a program is credited; the
+  hub shows "based on …". It claims no compatibility: only "also shows
+  as" does (§4.2).
+- **A type never changes once published.** Changing it publishes a new
+  version, still its author's; objects point at an exact version, so a
+  type can't change under them, and they move to a new one when their
+  owner chooses.
+
+## 4. Types boards define (stage 2)
+
+### 4.1 A type record
+
+A board publishes a type from its own account
+(`nexus.cyberspace.dev.object.type`, a development name):
+
+- a `name` and a short `description` ("Fishing catch: what's been caught
+  in the board's fishing door today");
+- **fields**, at most 16, each a `name` (`[a-z][A-Za-z0-9]{0,31}`), a
+  `label`, and one of the kinds the hub already checks: a **number**
+  (`min`, `max`, `unit`), **text** (`maxLength`, at most 200), a
+  **choice** (a list of at most 16 words), **yes or no**, or a **time**
+  (how old it may be);
+- optionally **`basedOn`**: a type's address, for credit (§3);
+- optionally **`showsAs`**: a shared type and which of this type's fields
+  fill which of its fields ("`catch` is a counter's `value`").
+
+An object's record names its type by address and version; a program's
+manifest names the shared types it sets, as now, or a board type by
+address.
+
+### 4.2 What the hub does with it
+
+- **Checks values the same way** as for shared types: the checks are by
+  kind (a number in its range, text within its length, a choice from its
+  list), so they work for a type the hub has never seen. Nothing needs to
+  run.
+- **Keeps a copy of every type its objects use**, by hash. If the author
+  deletes it, objects using it keep working until their owners change
+  them, and their pages say the type was withdrawn by its author.
+- **Draws it plainly**: the object's page as a table of labels and values,
+  a door line (`Fishing catch: 12 fish, biggest 4.2 kg`), and a generic
+  map badge with the first field.
+- **Draws it as the shared type it also shows as**, when it says: the map
+  gets a counter's badge, and features that read counters read it. This
+  is the light form of extension: a board's type points at a shared type,
+  rather than inheriting from it.
+- **Moderates it**: its labels and description are public text, checked,
+  reportable and blockable as art is.
+
+### 4.3 Permission and limits
+
+- **Per board, set at registration and changeable by the hub's admins**,
+  as for places (build_places.md §5): `none` (the default), `approve`
+  (each new type waits for an admin or the admins' group), or `free`.
+- **Limits** a shared type doesn't need, so nobody floods a hub: fields
+  per type (16), the size of each, and types per board (say 20, a hub
+  setting).
+
+### 4.4 Why board types are more limited
+
+Not because they're second-class: a board type holds and checks values as
+well as a shared one. The limits are on what other people's code can do
+with it without being told what it means:
+
+1. **Meaning.** A view can draw a field well only if it knows what the
+   field means (that `code` is a WMO weather code, that a lap time is
+   better lower). A view written last month doesn't know a type made
+   today, so it shows labels and values.
+2. **Other features** need the meaning too: a place's rain needs to know
+   which field is the rain. "Also shows as" supplies it.
+3. **Trust.** A shared type is reviewed once, by the framework; a board's
+   comes from any account, so its text needs moderating and each hub
+   decides whether to allow it.
+4. **Stability.** A board's type can get new versions or be deleted, so
+   the hub keeps copies.
+5. **Cost and abuse.** The hub fetches, caches and checks whatever a board
+   publishes, so there are limits on how much.
+
+## 5. Finding types
+
+There's no central registry, and none is needed. Each type lives on its
+author's account, as their other records do; the network is public, so
+anyone following it (the hub already does, through Jetstream) sees new
+types as they're published.
+
+- **Each hub indexes the types its objects use**, from boards it allows.
+  That index is a cache, not an authority.
+- **A catalogue of every type** can be built by anyone: an indexer that
+  keeps what it sees and lets people search it ("is there a score type
+  already?"). It decides nothing, like the directory.
+- **Nobody holds every type ever published** unless a catalogue has kept
+  them: authors can delete records, and the stream keeps about 36 hours.
+  That's why the hub keeps its own copies (§4.2).
+
+## 6. Board types becoming shared
+
+1. **Noticing.** Hubs' indexes, and catalogues, show which board types
+   many boards' objects use, and which look alike: several "score" types
+   are the signal.
+2. **Proposing.** Someone proposes it, through the framework's usual
+   agreement on record shapes, which settles what the versions disagree
+   on (whether higher is better).
+3. **Adopting.** The framework publishes the shared type from the
+   project's account, normally modelled on the most-used version and
+   `basedOn` it, crediting its author. It publishes its own copy rather
+   than pointing at the board's, which its author could change or delete.
+4. **Moving over, with nothing breaking.** Objects using the board type
+   keep it and keep working; the board can add "also shows as" the new
+   shared type, so they draw well at once, and authors switch when they
+   like.
+5. **Reaching hubs** with their next update; until then, a hub shows those
+   objects as it shows board types.
+
+Shared types are retired the same way, in practice by recommending a newer
+one: an old type stays readable, since removing it would break objects.
+
+## 7. Stages
+
+1. **Built (2026-11-28):** the four shared types (`counter`, `status`,
+   `gauge`, `price`), checked by the hub, drawn on the map, the object
+   page and the door; `moreValues`, objects with several types; the
+   manifest schema. No vetted program uses the new types yet, so they show
+   once one is written and the admin vets it.
+2. **Board types:** the type record, checking by kind, the hub's copies,
+   the plain view, `showsAs`, `basedOn`, the permission and limits.
+3. **Custom looks:** a board's own badge as a layout of fixed building
+   blocks (which fields, where, which colours from the views' own), never
+   code: drawing code sent to every viewer is a security problem in every
+   viewer.
+
+## 8. Open questions
+
+- Number formatting across languages and currencies (the views use the
+  viewer's locale for numbers, and show `currency` as given).
+- Whether a `history` (the last few readings, for a sparkline) belongs in
+  a type or in the object (compute §10 keeps feeds' history with the leaf).

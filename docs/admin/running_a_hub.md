@@ -440,6 +440,13 @@ credits, its program and its source. (See the build spec,
 [build_live_object_slice.md](../development/build_live_object_slice.md),
 and [compute.md](../development/compute.md) for the design.)
 
+What an object reports has a **value type**: the weather, a counter ("42
+players online"), a status line ("Server up", coloured by how it stands),
+a gauge (a value in a range, drawn as a bar), or a price. An object can
+have more than one. The hub drops any value outside its type's limits, so
+the badge only ever shows what fits. (See
+[build_value_types.md](../development/build_value_types.md).)
+
 They are **off** until you turn them on, and then the hub runs only:
 
 - objects from the BBSes you list;
