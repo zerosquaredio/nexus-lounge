@@ -82,15 +82,6 @@ that release and this moves to **Fixed**. The issue text as first drafted:
 > Fix that works for us: call `resetCaret()` in the input's `focus()`, after
 > `textarea.focus()`.
 
-### A program's source is published incomplete when it is more than one file
-
-Found 2026-11-28. A program's asset record carries one source file, but the
-weather program is two (`weather.ts` and `json.ts`). test2 publishes
-`weather.ts` alone, so its object's page shows only part of the source, and
-nobody could rebuild the module from it. The program itself runs as it
-should: the module is complete. Fixed by stage 1 of
-[build_source_check.md](build_source_check.md) (several source files).
-
 ### Some of the fork's prompt tests fail at random
 
 Found 2026-11-28, in the fork's suite on the VM.
@@ -116,6 +107,23 @@ tests in the file pass.
 
 ## Fixed
 
+### A program's source is published incomplete when it is more than one file
+
+Found 2026-11-28. A program's asset record carries one source file, but the
+weather program is two (`weather.ts` and `json.ts`). test2 publishes
+`weather.ts` alone, so its object's page shows only part of the source, and
+nobody could rebuild the module from it. The program itself runs as it
+should: the module is complete. Fixed by stage 1 of
+[build_source_check.md](build_source_check.md) (several source files).
+
+Fixed 2026-11-29: test2, on the image `301330df`, lists both files for
+the weather and status programs (and for the counter and the chessboard).
+That showed a second fault: the hub took a program's record once and never
+read it again, so a program republished with more files (or a new action)
+stayed as first taken. The hub now reads a kept program's record again at
+its hourly read, and soon after its publisher's records change, and takes
+it again when it changed.
+
 ### The hub keeps showing what deactivated or deleted accounts published
 
 Found 2026-11-28, in the AT Protocol review
@@ -137,8 +145,7 @@ directory (deleted when the account is).
 
 *Found and fixed 2026-11-27*, fork `a73acd0c`: connecting the board account
 now publishes the board's art and then its live objects, after its listing,
-as the startup refresh does. Not yet on test2 (it runs `c9d9df54`); it goes
-with the next board image.
+as the startup refresh does. On test2 since 2026-11-29 (image `301330df`).
 
 ### The hub's cleaned ANSI doubled full-width rows in a BBS terminal
 

@@ -222,6 +222,8 @@ describe('the objects BBSes publish', () => {
     let refused: Set<string>;
     let linked: boolean;
     let list: Bbs[];
+    let programCid: string;
+    let clock: number;
 
     const at = {
         async listRecords(_did: string, _collection: string, max: number) {
@@ -229,7 +231,7 @@ describe('the objects BBSes publish', () => {
         },
         async getRecord(did: string, _collection: string, rkey: string) {
             const value = programs.get(`${did}/${rkey}`);
-            return value ? { cid: 'bafyprogram', value } : null;
+            return value ? { cid: programCid, value } : null;
         },
         async getBlob(_did: string, cid: string, maxBytes: number) {
             fetched.push(cid);
@@ -265,6 +267,7 @@ describe('the objects BBSes publish', () => {
                 blocked: s => blocked.has(s),
                 refused: d => refused.has(d),
                 log: line => logs.push(line),
+                now: () => clock,
             },
             dir
         );
@@ -280,6 +283,8 @@ describe('the objects BBSes publish', () => {
         refused = new Set();
         linked = true;
         list = [board()];
+        programCid = 'bafyprogram';
+        clock = Date.parse('2026-11-29T12:00:00Z');
         publishProgram();
     });
     afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -382,6 +387,47 @@ describe('the objects BBSes publish', () => {
         assert.equal(o.programs.size, 0);
         assert.ok(!existsSync(join(dir, 'files', Program)));
         assert.ok(!existsSync(join(dir, 'files', sha(source))));
+    });
+
+    it("reads a kept program's record again, taking it again when its publisher changed it", async () => {
+        const o = make();
+        await o.refresh();
+        const newer = Buffer.from('//  the weather, newer\n');
+        const record = programRecord(wasm, source) as { versions: unknown[] };
+        record.versions.push({
+            form: 'source',
+            name: 'json.ts',
+            file: { sha256: sha(newer), size: newer.length, mediaType: 'text/plain' },
+            blob: blob(newer, 'text/plain'),
+        });
+        (record.versions[1] as Record<string, unknown>).name = 'weather.ts';
+        programs.set(`${Author}/${Program}`, record);
+        blobs.set(`cid-${sha(newer).slice(0, 16)}`, newer);
+        programCid = 'bafyprogram2';
+        //  within the hour, not read again
+        clock += 10 * 60 * 1000;
+        await o.refresh();
+        assert.equal(o.programs.get(Program)!.sources.length, 1);
+        //  at the next hourly read, taken again: the new file kept and shown
+        clock += 50 * 60 * 1000;
+        await o.refresh();
+        assert.deepEqual(
+            o.programs.get(Program)!.sources.map(s => s.name),
+            ['weather.ts', 'json.ts']
+        );
+        assert.equal(o.programs.get(Program)!.cid, 'bafyprogram2');
+        assert.ok(existsSync(join(dir, 'files', sha(newer))));
+        assert.ok(o.checkedProgram(Program), 'and it still runs');
+        //  read again unchanged: nothing fetched
+        const before = fetched.length;
+        clock += 60 * 60 * 1000;
+        await o.refresh();
+        assert.equal(fetched.length, before);
+        //  its publisher's records changing: read again at once
+        programCid = 'bafyprogram3';
+        o.changed(Author);
+        await o.refresh();
+        assert.equal(o.programs.get(Program)!.cid, 'bafyprogram3');
     });
 
     it('reads a changed record again: its new input', async () => {

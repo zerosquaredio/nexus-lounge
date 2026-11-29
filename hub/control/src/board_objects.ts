@@ -42,6 +42,10 @@ export const MaxInputBytes = 1024;
 export const ValueTypes = TypeNames;
 //  a file that failed is not fetched again for this long
 const RetryMs = 60 * 60 * 1000;
+//  a kept program's record is read again at the hourly read once this
+//  long has passed, to see whether its publisher changed it (more source
+//  files, a new action), and soon after its publisher's records change
+const RecheckMs = 50 * 60 * 1000;
 //  a BBS's records are read no more often than this
 const MinReadGapMs = 60 * 1000;
 const FetchWindowMs = 60 * 60 * 1000;
@@ -354,6 +358,8 @@ export class BoardObjects {
     private queue: Promise<void> = Promise.resolve();
     private soon = new Map<string, ReturnType<typeof setTimeout>>();
     private lastRead = new Map<string, number>();
+    //  when each kept program's record was last read, by module hash
+    private programRead = new Map<string, number>();
     private fetchedIn = new Map<string, { since: number; bytes: number }>();
 
     constructor(deps: BoardObjectsDeps, dir: string) {
@@ -461,6 +467,11 @@ export class BoardObjects {
 
     //  One account's records changed: read that BBS's again, soon
     changed(did: string): void {
+        for (const p of this.programs.values()) {
+            if (p.did === did) {
+                this.programRead.delete(p.sha256);
+            }
+        }
         const bbs = this.deps.list().find(b => b.bbsDid === did);
         if (!bbs || this.soon.has(bbs.name) || !this.settings.enabled) {
             return;
@@ -561,6 +572,8 @@ export class BoardObjects {
                         continue;
                     }
                     await this.takeProgram(bbs, record.program.did, sha);
+                } else if (this.now() - (this.programRead.get(sha) ?? -Infinity) >= RecheckMs) {
+                    await this.recheckProgram(bbs, sha);
                 }
                 const kept = this.kept.get(key);
                 if (kept?.cid !== cid) {
@@ -603,6 +616,22 @@ export class BoardObjects {
 
     //  A program, from the account that publishes it: its record, then its
     //  module and source, each checked against the hash the record names
+    //  A kept program's record read again: taken again, the module being
+    //  the same, when its publisher changed it. Until then, and if taking
+    //  it again fails, the program kept runs on
+    private async recheckProgram(bbs: Bbs, sha256: string): Promise<void> {
+        const kept = this.programs.get(sha256)!;
+        this.programRead.set(sha256, this.now());
+        const entry = await this.deps.at!.getRecord(
+            kept.did,
+            `${this.deps.config.directory.nsidPrefix}.asset.item`,
+            sha256
+        );
+        if (entry && entry.cid !== kept.cid) {
+            await this.takeProgram(bbs, kept.did, sha256);
+        }
+    }
+
     private async takeProgram(bbs: Bbs, did: string, sha256: string): Promise<void> {
         const at = this.deps.at!;
         if (this.deps.refused?.(did)) {
@@ -659,6 +688,7 @@ export class BoardObjects {
             bytes: module.length + sourceBytes,
             ...(record.build ? { build: record.build } : {}),
         });
+        this.programRead.set(sha256, this.now());
         this.save();
         this.log(
             `board objects: took the program ${record.name} (${sha256.slice(0, 12)}, ${module.length} bytes)`
