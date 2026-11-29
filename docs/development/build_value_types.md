@@ -318,8 +318,10 @@ one: an old type stays readable, since removing it would break objects.
 1. **Built (2026-11-28):** the four shared types (`counter`, `status`,
    `gauge`, `price`), checked by the hub, drawn on the map, the object
    page and the door; `moreValues`, objects with several types; the
-   manifest schema. No vetted program uses the new types yet, so they show
-   once one is written and the admin vets it.
+   manifest schema; and a first program of a new type,
+   [`programs/status`](../../programs/status/README.md), which says
+   whether a web page answers. A hub shows it once a board publishes it
+   and the admin vets it.
 2. **Board types:** the type record, checking by kind, the hub's copies,
    the plain view, `showsAs`, `basedOn`, the permission and limits.
 3. **Custom looks:** a board's own badge as a layout of fixed building

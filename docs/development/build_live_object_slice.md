@@ -118,7 +118,7 @@ UTF-8 in the program's memory, given as pointer and length):
 
 | Import | What it does |
 |---|---|
-| `input_len()`, `input_read(ptr)` | The step's input as JSON: `{ "input": …, "state": …, "replies": [ { "status", "body" } ], "time": "…" }` |
+| `input_len()`, `input_read(ptr)` | The step's input as JSON: `{ "input": …, "state": …, "replies": [ { "status", "body" } ], "time": "…" }`. A reply over the step's fetch size has its status, an empty body and `"cut": true` (added 2026-11-28; before, it was a failed fetch, status 0) |
 | `fetch(url_ptr, url_len)` | Asks for a URL for the next step; refused (returns -1) if either whitelist says no or the step has asked for 2 |
 | `values(ptr, len)` | The object's new values, as JSON, checked against its type |
 | `keep(ptr, len)` | Its working state for the next step, at most 4 KB, never shown to anyone |

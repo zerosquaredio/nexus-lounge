@@ -84,13 +84,16 @@ export interface FetchOptions {
     bytes?: boolean;
     //  return any reply, whatever its status, as { status, body } with the
     //  body as bytes (for programs, which read a service's own errors);
-    //  redirects are not followed, whatever this says
+    //  redirects are not followed, whatever this says. A body over maxBytes
+    //  is not an error here: the reply comes with no body, and cut
     reply?: boolean;
 }
 
 export interface FetchReply {
     status: number;
     body: Buffer;
+    //  its body was over the size allowed, so none is given
+    cut?: true;
 }
 
 export type JsonFetcher = (url: string, options?: FetchOptions) => Promise<unknown>;
@@ -134,6 +137,11 @@ export const fetchPublicJson: JsonFetcher = (url, options = {}) => {
                 res.on('data', (chunk: Buffer) => {
                     size += chunk.length;
                     if (size > maxBytes) {
+                        if (options.reply) {
+                            resolve({ status: res.statusCode ?? 0, body: Buffer.alloc(0), cut: true } satisfies FetchReply);
+                            req.destroy();
+                            return;
+                        }
                         req.destroy(new HubError('fetch', `${url}: more than ${maxBytes} bytes`));
                         return;
                     }

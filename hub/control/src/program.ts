@@ -37,6 +37,8 @@ export const DefaultStepLimits: StepLimits = {
 export interface Reply {
     status: number; //  0 when the fetch failed or was refused
     body: string;
+    //  the body was over the step's size, so it is empty (the status holds)
+    cut?: true;
 }
 
 export interface StepInput {

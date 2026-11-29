@@ -1,0 +1,13 @@
+{
+    "name": "cyberspace-program-status",
+    "version": "0.1.0",
+    "description": "Whether a web page answers: a live object program for the Cyberspace Framework hub",
+    "private": true,
+    "license": "BSD-2-Clause",
+    "scripts": {
+        "build": "asc status.ts -O3 --runtime stub --use abort= --maximumMemory 16 --exportStart _initialize -o status.wasm"
+    },
+    "devDependencies": {
+        "assemblyscript": "0.28.20"
+    }
+}

@@ -256,7 +256,7 @@ export class LiveObjects {
             }
             try {
                 const reply = await this.deps.fetch(url, this.settings.perStep.fetchBytes);
-                out.push({ status: reply.status, body: reply.body.toString('utf8') });
+                out.push({ status: reply.status, body: reply.body.toString('utf8'), ...(reply.cut ? { cut: true as const } : {}) });
             } catch (e) {
                 this.log(`live objects: fetching ${host}: ${(e as Error).message}`);
                 out.push({ status: 0, body: '' });
