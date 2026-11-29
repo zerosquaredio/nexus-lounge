@@ -505,6 +505,22 @@ export function cannotMate(): bool {
     return knights == 0 && (light == 0 || dark == 0);
 }
 
+//  Whether |color| alone can't checkmate whatever the other side does: a
+//  lone king, or a king and one knight or bishop (for a game lost on time,
+//  which is then a draw)
+export function sideCannotMate(color: i32): bool {
+    let minors = 0;
+    for (let sq = 0; sq < 64; sq++) {
+        const p = board[sq];
+        if (p == 0 || (p & 8) != color) continue;
+        const kind = p & 7;
+        if (kind == King) continue;
+        if (kind == Knight || kind == Bishop) minors++;
+        else return false;
+    }
+    return minors <= 1;
+}
+
 //  The position, for telling repetitions apart: where the pieces stand,
 //  who moves, castling, and an en passant square only if a pawn can take
 //  there. Call after generateLegal(). FNV-1a, 64 bits, in hex

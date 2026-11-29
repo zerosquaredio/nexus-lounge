@@ -7,6 +7,14 @@
 //  values it sets are checked against its type (object_types.ts) before the
 //  live model carries them. An object that misses three updates is stale.
 //
+//  A program may also ask to be run again, in so many seconds, with no
+//  action (build_object_actions.md §6.6): a chessboard's clock running out.
+//  The last run that completed says when; the hub keeps it to at least
+//  compute.minWake seconds away, at most a week, and the objects of one
+//  board to compute.perOwner.wakes such runs a minute, those over it
+//  waiting. The scheduler wakes for the next one due, not only every 15
+//  seconds.
+//
 //  What each object has (its values, its working state, when it next runs)
 //  is kept beside the hub's database, so a restart neither loses the last
 //  reading nor looks a place up again.
@@ -20,8 +28,11 @@ import type { ActionArgs, ActionSpec } from './object_actions.ts';
 import { checkObjectValues, GridTypes, type Values } from './object_types.ts';
 import { allowedHosts, runStep, type Reply, type StepLimits, type StepResult } from './program.ts';
 
-//  how often the scheduler looks for objects due
+//  how often the scheduler looks for objects due, at most and at least
 const TickMs = 15_000;
+const MinTickMs = 1000;
+//  the furthest off a program may ask to be run again
+const MaxWakeSeconds = 7 * 24 * 3600;
 //  the most steps one update may take (ask, reply, ask again, reply)
 const MaxSteps = 4;
 //  missed updates before an object is stale
@@ -74,6 +85,8 @@ interface ObjectState {
     updatedAt: number | null;
     keep: unknown;
     nextAt: number;
+    //  when its program asked to be run again, if it did
+    wakeAt?: number | null;
     //  the record's version the state is for
     cid: string;
     lastError: string | null;
@@ -103,7 +116,10 @@ export class LiveObjects {
     //  something shown changed (the site sets this to its live model's poke)
     onChange: (() => void) | null = null;
     private timer: NodeJS.Timeout | null = null;
+    private started = false;
     private running = false;
+    //  the runs each board's objects asked for, in the last minute
+    private woken = new Map<string, number[]>();
     //  each object's runs, one at a time, and how many wait
     private chains = new Map<string, { last: Promise<unknown>; waiting: number }>();
     private lastAction = new Map<string, number>();
@@ -143,14 +159,38 @@ export class LiveObjects {
     }
 
     start(): void {
-        this.timer = setInterval(() => void this.tick(), TickMs);
-        this.timer.unref();
+        this.started = true;
+        this.schedule();
     }
 
     stop(): void {
+        this.started = false;
         if (this.timer) {
-            clearInterval(this.timer);
+            clearTimeout(this.timer);
+            this.timer = null;
         }
+    }
+
+    //  When an object is next due: on its timer, or as its program asked
+    dueAt(s: ObjectState): number {
+        return Math.min(s.nextAt, s.wakeAt ?? Never);
+    }
+
+    //  The next tick: when the next object is due, within 1 to 15 seconds
+    private schedule(): void {
+        if (!this.started) {
+            return;
+        }
+        if (this.timer) {
+            clearTimeout(this.timer);
+        }
+        let next = this.now() + TickMs;
+        for (const s of this.states.values()) {
+            next = Math.min(next, this.dueAt(s));
+        }
+        const ms = Math.max(MinTickMs, Math.min(TickMs, next - this.now()));
+        this.timer = setTimeout(() => void this.tick(), ms);
+        this.timer.unref();
     }
 
     //  Run every object that is due, one at a time; one run at a time
@@ -169,14 +209,36 @@ export class LiveObjects {
             }
             const due = objects
                 .map(o => ({ o, s: this.stateOf(o) }))
-                .filter(({ s }) => s.nextAt <= this.now())
-                .sort((a, b) => a.s.nextAt - b.s.nextAt);
-            for (const { o } of due) {
+                .filter(({ s }) => this.dueAt(s) <= this.now())
+                .sort((a, b) => this.dueAt(a.s) - this.dueAt(b.s));
+            for (const { o, s } of due) {
+                //  a run its program asked for, within its board's limit
+                if (s.nextAt > this.now()) {
+                    const runs = this.lastMinute(this.woken, o.bbs);
+                    if (runs.length >= this.settings.perOwner.wakes) {
+                        continue;
+                    }
+                    runs.push(this.now());
+                }
                 await this.update(o);
             }
         } finally {
             this.running = false;
+            this.schedule();
         }
+    }
+
+    //  The times in |m| under |key| within the last minute, kept
+    private lastMinute(m: Map<string, number[]>, key: string): number[] {
+        const since = this.now() - 60_000;
+        for (const [k, times] of m) {
+            if (!times.length || times[times.length - 1]! <= since) {
+                m.delete(k);
+            }
+        }
+        const recent = (m.get(key) ?? []).filter(t => t > since);
+        m.set(key, recent);
+        return recent;
     }
 
     private stateOf(o: KeptObject): ObjectState {
@@ -258,6 +320,7 @@ export class LiveObjects {
         const kept = this.deps.objects.programs.get(o.program);
         if (!action) {
             s.nextAt = this.timed(o) ? this.now() + o.interval * 1000 : Never;
+            s.wakeAt = null;
         }
         if (!program || !kept) {
             return action ? `${o.title} isn't running.` : null;
@@ -271,6 +334,8 @@ export class LiveObjects {
         const lines: string[] = [];
         //  what it keeps, held until the run ends: a refusal keeps none of it
         let keep = s.keep;
+        //  when it asks to be run again, the last it said
+        let wake: number | undefined;
         for (let step = 0; step < MaxSteps; step++) {
             const r: StepResult = await runStep(
                 program,
@@ -297,6 +362,9 @@ export class LiveObjects {
             if (undefined !== r.keep) {
                 keep = r.keep;
             }
+            if (undefined !== r.wake) {
+                wake = r.wake;
+            }
             if (r.values) {
                 values = r.values;
             }
@@ -317,6 +385,9 @@ export class LiveObjects {
                 return `${o.title} couldn't do that.`;
             }
         }
+        if (!refused && !failed) {
+            s.wakeAt = this.wakeFor(wake);
+        }
         if (!refused) {
             s.keep = keep;
         }
@@ -329,7 +400,16 @@ export class LiveObjects {
             this.onChange?.();
         }
         this.save();
+        this.schedule();
         return refused;
+    }
+
+    //  When a run that asked to be run again in |seconds| is, within limits
+    private wakeFor(seconds: number | undefined): number | null {
+        if (undefined === seconds || seconds <= 0) {
+            return null;
+        }
+        return this.now() + Math.min(MaxWakeSeconds, Math.max(this.settings.minWake, seconds)) * 1000;
     }
 
     //  What a step asked for, fetched in order: each on a site still allowed

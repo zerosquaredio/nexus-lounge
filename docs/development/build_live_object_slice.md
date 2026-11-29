@@ -123,6 +123,7 @@ UTF-8 in the program's memory, given as pointer and length):
 | `values(ptr, len)` | The object's new values, as JSON, checked against its type |
 | `keep(ptr, len)` | Its working state for the next step, at most 4 KB, never shown to anyone |
 | `log(ptr, len)` | A line for its owner (kept in memory, the last 20) |
+| `wake(seconds)` | Run again in so many seconds, with no action (0 or less: don't); the last run that completed says when, kept to at least `compute.minWake` seconds and at most a week (added 2026-11-29, [build_object_actions.md](build_object_actions.md) §6.6) |
 | `refuse(ptr, len)` | On a run for an action, won't do it: why, at most 120 characters, told to the person who acted; that run's values and working state are not used (added 2026-11-29, [build_object_actions.md](build_object_actions.md) §3). The input then also has `"action": { "name", "args", "by": { "id", "label" } }` |
 
 The program exports `memory` and `step()`, and may export

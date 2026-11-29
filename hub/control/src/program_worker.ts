@@ -45,6 +45,7 @@ const log: string[] = [];
 let values: Record<string, unknown> | null = null;
 let keep: unknown = undefined;
 let refused: string | null = null;
+let wake: number | undefined = undefined;
 const allowed = new Set(job.allowedHosts.map(h => h.toLowerCase()));
 
 const host = {
@@ -88,6 +89,12 @@ const host = {
     refuse: (ptr: number, len: number) => {
         const t = text(ptr, len, MaxRefusal * 4, 'refuse');
         refused = plainText(t, MaxRefusal) || 'It refused.';
+    },
+    //  Run again in |seconds|, on no action (the hub keeps it within its
+    //  limits); 0 or less: not at all
+    wake: (seconds: number) => {
+        if (!Number.isInteger(seconds)) throw new Refused('wake: not a whole number of seconds');
+        wake = seconds;
     },
     log: (ptr: number, len: number) => {
         const t = text(ptr, Math.min(len, job.limits.logBytes), job.limits.logBytes, 'log');
@@ -137,7 +144,7 @@ function run(): StepResult {
             log,
         };
     }
-    return { ok: true, fuelUsed: used(), fetches, values, keep, log, refused };
+    return { ok: true, fuelUsed: used(), fetches, values, keep, log, refused, ...(undefined === wake ? {} : { wake }) };
 }
 
 let result: StepResult;

@@ -67,6 +67,7 @@ export function mapPane(listHtml: string): string {
 .space-object form { margin: .3rem 0; }
 .space-object form label { margin-right: .5rem; }
 .space-object .grid-tools { margin: .3rem 0; font-size: .9rem; }
+.space-object .grid-clocks { margin: .3rem 0; font: 1rem ui-monospace, Consolas, monospace; }
 .space-object .grid-moves { margin: .3rem 0; max-height: 4.5em; overflow-y: auto; font: .85rem/1.5 ui-monospace, Consolas, monospace; }
 .chessboard button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
   width: 100%; height: 100%; cursor: pointer; touch-action: none; user-select: none; }
@@ -233,7 +234,7 @@ export const MapScript = String.raw`(function () {
         if ('chess' === o.kind && v.state) {
             var side = 'black' === v.turn ? 'Black' : 'White';
             var said = { waiting: 'Open', playing: side, check: side + '+', checkmate: 'Mate', stalemate: 'Draw', draw: 'Draw',
-                resigned: '0-1' === v.result ? '0–1' : '1–0' }[v.state];
+                resigned: '0-1' === v.result ? '0–1' : '1–0', timeout: '0-1' === v.result ? '0–1' : '1–0' }[v.state];
             return { symbol: '♞', cls: 'check' === v.state ? 'warning' : '', text: said || '…' };
         }
         return { symbol: '', text: o.kind && Object.keys(v).length ? clip(o.title, 8) : '…' };
@@ -296,6 +297,25 @@ export const MapScript = String.raw`(function () {
             n++;
         }
         return out.join(' ');
+    }
+    //  a time left as a clock shows it, 4:05 or 1:02:03, a part second
+    //  counting as one
+    function clockText(ms) {
+        var s = Math.ceil(Math.max(0, ms) / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+        var two = function (n) { return (n < 10 ? '0' : '') + n; };
+        return h ? h + ':' + two(m) + ':' + two(s % 60) : m + ':' + two(s % 60);
+    }
+    //  a chessboard's clocks at |now|: "White 4:05 (running) · Black 5:00",
+    //  or '' without one
+    function clocksText(v, now) {
+        if ('number' !== typeof v.whiteClock || 'number' !== typeof v.blackClock) { return ''; }
+        var since = 'string' === typeof v.clockSince ? Date.parse(v.clockSince) : NaN;
+        var running = isFinite(since) ? ('black' === v.turn ? 'black' : 'white') : null;
+        var gone = running ? Math.max(0, now - since) : 0;
+        var side = function (name, left) {
+            return (name === 'white' ? 'White ' : 'Black ') + clockText(left - (running === name ? gone : 0)) + (running === name ? ' (running)' : '');
+        };
+        return side('white', v.whiteClock) + ' · ' + side('black', v.blackClock);
     }
     //  an object's page, only one on this hub
     function pageOf(o) { return /^\/objects\/[a-z0-9-]+\/[A-Za-z0-9._:~%-]+$/.test(o.page) ? o.page : null; }
@@ -774,11 +794,15 @@ export const MapScript = String.raw`(function () {
         tools.appendChild(promo);
         panel.appendChild(table);
         panel.appendChild(tools);
+        //  its clocks, if it has them, counting down
+        var clocks = html('p', '', 'grid-clocks');
+        clocks.hidden = true;
+        panel.appendChild(clocks);
         //  the game's moves so far, the latest in view
         var moves = html('p', '', 'grid-moves');
         moves.setAttribute('aria-label', 'The moves');
         panel.appendChild(moves);
-        shown.board = { caption: caption, cells: cells, files: files, at: at, moves: moves };
+        shown.board = { caption: caption, cells: cells, files: files, at: at, moves: moves, clocks: clocks };
     }
     //  a square chosen: a piece to move, or where the one picked goes
     function pick(i) {
@@ -808,6 +832,15 @@ export const MapScript = String.raw`(function () {
         useAction(o, a, args);
         updateObject();
     }
+    //  The shown board's clocks, as they stand now
+    function showClocks() {
+        var o = shown && shown.board && state && state.entities.get(shown.id);
+        if (!o) { return; }
+        var text = clocksText(o.values || {}, Date.now());
+        shown.board.clocks.hidden = !text;
+        if (shown.board.clocks.textContent !== text) { shown.board.clocks.textContent = text; }
+    }
+    setInterval(showClocks, 1000);
     //  The panel brought up to date with its object; closed if it's gone
     function updateObject() {
         if (!shown) { return; }
@@ -839,6 +872,7 @@ export const MapScript = String.raw`(function () {
                 if (0 === n % 8) { cell.rank.textContent = String(8 - Math.floor(i / 8)); }
             });
             board.files.forEach(function (th, n) { th.textContent = squareName(board.at(n)).charAt(0); });
+            showClocks();
             var said = movesText(v) + ('string' === typeof v.result ? ' ' + v.result : '');
             if (board.moves.textContent !== said) {
                 board.moves.textContent = said;

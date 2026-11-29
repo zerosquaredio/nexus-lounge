@@ -22,7 +22,7 @@ empty (no one, or no move from its player for ten minutes).
 
 Every rule of chess is kept: check, castling, en passant, promotion (a
 queen unless said), and the end of a game in checkmate, stalemate, a
-resignation, or a draw agreed or by threefold repetition, the fifty-move rule or too little to mate
+resignation, a clock run out, or a draw agreed or by threefold repetition, the fifty-move rule or too little to mate
 with (kings alone, a knight or a bishop alone, or bishops all on one
 colour). Its move generator gives the standard perft counts for the six
 usual test positions.
@@ -58,24 +58,39 @@ player can play from the board's page wherever they stand. `draw` and
 `reset` have no line, as the same action offers and agrees: the status
 says which.
 
+**A clock,** if its object's input gives one: `{ "minutes": 5,
+"increment": 3 }`, minutes a side (1 to 180) and seconds added for each
+move (0 to 180), from the next game on. A side's clock runs from the
+second move; a side whose time is up loses, or draws if the other side
+can't checkmate (a lone king, or a king and one knight or bishop). The
+board asks the hub to run it again when the clock to move would run out,
+and when a seat with someone in it comes free.
+
 **Values:** `board` (the position as FEN), `turn`, `state` (`waiting`,
-`playing`, `check`, `checkmate`, `stalemate`, `draw`, `resigned`),
+`playing`, `check`, `checkmate`, `stalemate`, `draw`, `resigned`,
+`timeout`),
 `lastMove` (as `e2e4`), `white` and `black` (the players' names), `moves`
 (made by either side), `history` (the moves as players write them:
 `e4 e5 Nf3`), `from` (where the record starts, past 1300 characters of
 moves), `result` (`1-0`, `0-1`, `1/2-1/2`), `offer` and `offeredBy` (a
-draw or a restart offered, and by which side); and `status`, in words:
-"White to move", "Checkmate: black wins", "Black resigns: white wins",
-"White to move; black offers a draw".
+draw or a restart offered, and by which side), and with a clock
+`timeControl` (`300+3`), `whiteClock` and `blackClock` (milliseconds
+left) and `clockSince` (when the side to move's started running); and
+`status`, in words: "White to move", "Checkmate: black wins", "Black
+resigns: white wins", "White's time is up: black wins", "White to move;
+black offers a draw", "White to move; white's seat is free".
 
 **Working state:** the position, the seats (each player by a hash of who
 they are, their name, and when they last acted), how the game ended if by
-a resignation or an agreed draw, an offer standing, the moves and where
-they start from, and the positions since the last capture or pawn move,
-as hashes, for repetitions: under 4 KB at the longest.
-Give its object record **no interval** and **no input**, and the grid
+a resignation, an agreed draw or a clock, an offer standing, the moves and
+where they start from, the clocks, and the positions since the last
+capture or pawn move, as hashes, for repetitions: under 4 KB at the
+longest.
+
+Give its object record **no interval**, an input with the clock if you
+want one (`{}` for none), and the grid
 look, so the map draws the board to play on:
-`{ "title": "Chessboard", "program": …, "input": {}, "look": { "kind":
+`{ "title": "Chessboard", "program": …, "input": { "minutes": 10 }, "look": { "kind":
 "grid" } }`. From an ENiGMA½ board, its entry under
 `atProto.publishing.objects` says `"interval": "none"` and
 `"look": "grid"`.
@@ -93,7 +108,7 @@ npm run build
 AssemblyScript 0.28.20 with `--runtime stub --use abort= --maximumMemory 16
 --exportStart _initialize`, as the framework's other programs. The build
 of this source has SHA-256
-`5e7f84067f740dd2c0022be8e8f670c42bc986e3734207b34f4a73b9a7ae8ec1`, which
+`b35ed360dbfd7199a8b40979e4e52cc6f71f64e9f11c3a441e0604848d27251e`, which
 the hub's tests check, building it with the hub's own source check too
 (`hub/control/test/chess.test.ts`). A move takes about half a million of
 a step's 50 million fuel.

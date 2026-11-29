@@ -207,10 +207,13 @@ export interface HubConfig {
         programs: string[];
         fetch: string[];
         minInterval: number; //  seconds between an object's updates, at least
+        //  seconds before a program that asks to be run again is, at least
+        minWake: number;
         maxObjects: number; //   objects in all
         //  objects one BBS may have, and actions on its objects a minute, in
         //  all; actions one person may use a minute (build_object_actions.md §5)
-        perOwner: { objects: number; actions: number };
+        //  runs a minute that the programs of one board's objects asked for
+        perOwner: { objects: number; actions: number; wakes: number };
         perPerson: { actions: number };
         perStep: { fuel: number; memoryPages: number; ms: number; fetchBytes: number; fetches: number };
         //  the compilers the hub may build programs' sources with, when the
@@ -303,8 +306,9 @@ export const Defaults: HubConfig = {
         programs: [],
         fetch: [],
         minInterval: 600,
+        minWake: 5,
         maxObjects: 50,
-        perOwner: { objects: 3, actions: 120 },
+        perOwner: { objects: 3, actions: 120, wakes: 60 },
         perPerson: { actions: 20 },
         perStep: { fuel: 50_000_000, memoryPages: 16, ms: 2000, fetchBytes: 16 * 1024, fetches: 2 },
         compilers: ['assemblyscript@0.28.20'],
@@ -557,6 +561,8 @@ function checkCompute(c: HubConfig['compute']): void {
     if (!whole(c.maxObjects, 0, 10000)) bad('maxObjects is a whole number from 0 to 10000');
     if (!whole(c.perOwner.objects, 0, 1000)) bad('perOwner.objects is a whole number from 0 to 1000');
     if (!whole(c.perOwner.actions, 0, 100_000)) bad('perOwner.actions is a whole number a minute, 0 to 100000');
+    if (!whole(c.perOwner.wakes, 0, 100_000)) bad('perOwner.wakes is a whole number a minute, 0 to 100000');
+    if (!whole(c.minWake, 1, 3600)) bad('minWake is a whole number of seconds, 1 to 3600');
     if (!whole(c.perPerson.actions, 0, 10_000)) bad('perPerson.actions is a whole number a minute, 0 to 10000');
     const s = c.perStep;
     if (!whole(s.fuel, 1000, 10_000_000_000)) bad('perStep.fuel is a whole number from 1000 to 10 billion');

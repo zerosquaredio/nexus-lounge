@@ -70,6 +70,10 @@ export type StepResult =
           //  why it won't do what was asked, if it refused (its values and
           //  what it kept are then not used)
           refused: string | null;
+          //  the seconds it asked to be run again in, the last time it
+          //  asked in this step (0 or less: not at all); undefined: it
+          //  didn't ask
+          wake?: number;
       }
     | {
           ok: false;

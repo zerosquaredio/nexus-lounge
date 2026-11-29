@@ -11,7 +11,10 @@ counter (2026-11-29). Actions' lines and limits built and deployed (2026-11-29,
 fork `c699098c`; §6.4), test2's chessboard and counter saying theirs.
 The chessboard's game built (2026-11-29): resigning, draws and resets both
 players agree to, and its moves kept and shown, and as a PGN file (fork
-`4b21e2fe`; §6.5); deployed, test2's chessboard on the new program
+`4b21e2fe`; §6.5); deployed, test2's chessboard on the new program.
+Timed runs and the chessboard's clocks built (2026-11-29): a program asks
+to be run again at a time, and a board may have a clock (fork
+`18695652`; §6.6); not yet deployed
 Last updated: 2026-11-29
 
 Today a live object only changes on a timer: the hub runs its program
@@ -363,6 +366,41 @@ quota, as a timer's run does.
 - **Not kept:** a game once reset. Saving finished games (as assets)
   waits until there is somewhere to list them.
 
+### 6.6 What timed runs and clocks settled
+
+- **A program asks to be run again** with a new host function,
+  `wake(seconds)`: that many seconds on, the hub runs it with no action,
+  as on its timer. The last run that completed says when: a run that
+  doesn't ask takes back what the one before asked; a refused or failed
+  action changes nothing; 0 or less asks for nothing. An object with an
+  interval still runs on its timer too.
+- **The hub's limits:** at least `compute.minWake` seconds away (5),
+  at most a week, and the objects of one board to `compute.perOwner.wakes`
+  such runs a minute (60), those over it waiting for the next minute. Each
+  run is a run like any other, within a step's fuel and time.
+- **The scheduler wakes for the next run due,** within 1 to 15 seconds,
+  rather than looking every 15 seconds, so a clock runs out on time.
+- **The chessboard's clock,** from its object's input: `{ "minutes": 5,
+  "increment": 3 }`, minutes a side (1 to 180) and seconds added for each
+  move (0 to 180). A game keeps the time control it started with; a new
+  one takes effect from the next game. A side's clock runs from the second
+  move, so both first moves are free. A side whose time is up loses ("White's
+  time is up: black wins", state `timeout`), or draws when the other side
+  has only a king, or a king and one knight or bishop. Resigning or
+  agreeing a draw stops the clock.
+- **The chess type carries it** as `timeControl` (as PGN gives it,
+  `300+3`), `whiteClock` and `blackClock` (milliseconds left), and
+  `clockSince` (when the side to move's started running, if it is), all or
+  none: a view counts down from them without the hub sending anything
+  each second. The map's panel counts down; the object's page and the
+  door's `/look` say them as they stand (fork `18695652`); the PGN file
+  has a `TimeControl` tag.
+- **Seats come free when they should,** not only when someone next acts:
+  the board asks to be run as a seat's ten minutes run out. Before a game,
+  a seat no longer held is shown empty; in a game, the status says so
+  when it's the player to move ("White to move; white's seat is free"),
+  as anyone may then take it.
+
 ## 7. The chessboard
 
 ### 7.1 Its type
@@ -374,7 +412,7 @@ A shared type, `chess`, as chess is well defined and played everywhere
 |---|---|
 | `board` | text, 100: the position as FEN (`rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1`) |
 | `turn` | `white` or `black` |
-| `state` | `waiting` (for players), `playing`, `check`, `checkmate`, `stalemate`, `draw`, `resigned` |
+| `state` | `waiting` (for players), `playing`, `check`, `checkmate`, `stalemate`, `draw`, `resigned`, `timeout` |
 | `lastMove` | text, 5: as `e2e4`, or `e7e8q`, for views to highlight |
 | `white`, `black` | text, 60: who is seated, as a name; empty if no one |
 | `moves` | a number, 0 to 10000 |
@@ -382,12 +420,14 @@ A shared type, `chess`, as chess is well defined and played everywhere
 | `from` | text, 100: the position the record starts from, as FEN, if not the start |
 | `result` | `1-0`, `0-1` or `1/2-1/2`, once the game is over |
 | `offer`, `offeredBy` | `draw` or `restart`, and `white` or `black`: an offer standing (both or neither) |
+| `timeControl`, `whiteClock`, `blackClock`, `clockSince` | a clock (§6.6): `300+3`, each side's milliseconds left (0 to a day), and when the side to move's started running; all or none |
 
 It also shows as a `status` ("White to move", "Checkmate: black wins").
 
 ### 7.2 Its program
 
-- **No sites:** `fetch` is empty. **No interval** (without clocks, §8).
+- **No sites:** `fetch` is empty. **No interval:** it asks to be run
+  when a clock or a seat runs out (§6.6).
 - **`sit`**: takes a side if it is free, keeping `by.id` in its working
   state and the name in `white` or `black`; `stand` leaves it. A seat left
   empty for 10 minutes in the middle of a game is freed (checked when
@@ -436,8 +476,7 @@ It also shows as a `status` ("White to move", "Checkmate: black wins").
 
 ## 8. Open questions
 
-- **Clocks:** timed games need the program run at a time it asks for (a
-  flag falling), not only on actions or an interval.
+- **Clocks:** built (§6.6).
 - **Both players agreeing** to a reset or a draw, and resigning: built
   (§6.5).
 - **Spectators and history:** a game's moves are shown and downloadable

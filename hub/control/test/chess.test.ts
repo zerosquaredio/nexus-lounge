@@ -4,14 +4,18 @@
 //  every rule, and how a game ends; and the board on an object's page
 //  (src/object_page.ts).
 
-import { describe, it } from 'node:test';
+import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { movesText, pgnOf } from '../src/chess_game.ts';
+import type { KeptObject } from '../src/board_objects.ts';
+import { makeConfig } from '../src/config.ts';
+import { LiveObjects } from '../src/live_objects.ts';
+import { clocksText, clockText, movesText, pgnOf, timeControlWords } from '../src/chess_game.ts';
 import { actionsOf, checkArgs } from '../src/object_actions.ts';
-import { chessBoard, gameRecord } from '../src/object_page.ts';
+import { chessBoard, clocksLine, gameRecord } from '../src/object_page.ts';
 import { checkObjectValues, checkValues, isFen } from '../src/object_types.ts';
 import { DefaultStepLimits, runStep, type StepResult } from '../src/program.ts';
 import { buildSource } from '../src/source_check.ts';
@@ -43,8 +47,10 @@ const Actions = [
 
 type Ok = Extract<StepResult, { ok: true }>;
 const program = checkProgram(wasm);
+//  the board's input: its clock, if any
+let input: unknown = {};
 
-//  One step, as the hub runs it on an action, |minutes| after T0
+//  One step, as the hub runs it on an action (or none), |minutes| after T0
 async function step(
     state: unknown,
     action?: { name: string; args?: Record<string, unknown>; by: typeof Ana },
@@ -53,10 +59,10 @@ async function step(
     const r = await runStep(
         program,
         {
-            input: {},
+            input,
             state,
             replies: [],
-            time: new Date(T0 + minutes * 60_000).toISOString(),
+            time: new Date(T0 + Math.round(minutes * 60_000)).toISOString(),
             ...(action ? { action: { args: {}, ...action } } : {}),
         } as never,
         { allowedHosts: [] }
@@ -117,7 +123,7 @@ describe('the chess value type', () => {
 
 describe('the chess program', () => {
     it('is the module its source builds, from three files', async () => {
-        assert.equal(sha(wasm), '5e7f84067f740dd2c0022be8e8f670c42bc986e3734207b34f4a73b9a7ae8ec1');
+        assert.equal(sha(wasm), 'b35ed360dbfd7199a8b40979e4e52cc6f71f64e9f11c3a441e0604848d27251e');
         assert.deepEqual([...program.imports].sort(), [
             'input_len',
             'input_read',
@@ -125,6 +131,7 @@ describe('the chess program', () => {
             'log',
             'refuse',
             'values',
+            'wake',
         ]);
         const answer = await buildSource(
             {
@@ -485,6 +492,234 @@ describe("a chessboard's game", () => {
         assert.equal(good.offer, 'draw');
         assert.deepEqual(checkValues('chess', { history: 'e4 <b>', from: 'nope', offer: 'draw' }, T0), {});
         assert.equal(checkValues('chess', { state: 'resigned' }, T0).state, 'resigned');
+    });
+});
+
+describe("a chessboard's clock", () => {
+    const sec = (n: number) => n / 60;
+    afterEach(() => {
+        input = {};
+    });
+
+    //  Moves from |state|, the nth at |at[n]| seconds
+    async function timed(state: unknown, list: string, at: number[]): Promise<Ok> {
+        let r: Ok | null = null;
+        let s = state;
+        for (const [i, m] of list.split(' ').entries()) {
+            r = await step(s, { name: 'move', args: { move: m }, by: 0 === i % 2 ? Ana : Bo }, sec(at[i]!));
+            assert.equal(r.refused, null, `${m}: ${r.refused}`);
+            s = r.keep;
+        }
+        return r!;
+    }
+
+    it('has none unless its input asks, and asks to run again only as a seat comes free', async () => {
+        const empty = await step(null);
+        assert.equal(empty.wake, undefined);
+        assert.equal(empty.values!.whiteClock, undefined);
+        const s = await seated();
+        const two = await step(s);
+        assert.equal(two.wake, 601, 'as the seats come free');
+        //  then, before a game, the seat is no one's: shown so
+        const later = await step(s, undefined, 11);
+        assert.equal(later.values!.white, undefined);
+        assert.equal((later.values!.status as { text: string }).text, 'Waiting for players');
+        assert.equal(later.wake, undefined);
+        //  in a game, the player to move gone: their seat is free
+        const played = await moves(s, 'e4 e5');
+        const gone = await step(played.keep, undefined, 11);
+        assert.equal(gone.values!.white, '@ana.example');
+        assert.equal((gone.values!.status as { text: string }).text, "White to move; white's seat is free");
+    });
+
+    it('runs from the second move, adding the increment, and asks to run as it would run out', async () => {
+        input = { minutes: 5, increment: 3 };
+        const s = await seated();
+        const set = await step(s);
+        assert.equal(set.values!.timeControl, '300+3');
+        assert.equal(set.values!.whiteClock, 300_000);
+        assert.equal(set.values!.clockSince, undefined);
+        //  the first moves are free
+        const opened = await timed(s, 'e4 e5', [10, 20]);
+        assert.equal(opened.values!.whiteClock, 300_000);
+        assert.equal(opened.values!.blackClock, 300_000);
+        assert.equal(opened.values!.clockSince, new Date(T0 + 20_000).toISOString());
+        assert.equal(opened.wake, 300);
+        const third = await timed(opened.keep, 'Nf3', [50.5]);
+        assert.equal(third.values!.whiteClock, 300_000 - 30_500 + 3000);
+        assert.equal(third.values!.clockSince, new Date(T0 + 50_500).toISOString());
+        assert.equal(third.wake, 300);
+        assert.deepEqual(checkValues('chess', third.values!, T0 + 50_500).blackClock, 300_000);
+        //  a resignation stops it, charging the side to move
+        const gone = await step(third.keep, { name: 'resign', by: Bo }, sec(80.5));
+        assert.equal(gone.values!.blackClock, 270_000);
+        assert.equal(gone.values!.clockSince, undefined);
+        assert.equal(gone.wake, undefined);
+    });
+
+    it("ends the game when a side's time is up: a loss, or a draw if the other can't checkmate", async () => {
+        input = { minutes: 5 };
+        const opened = await timed(await seated(), 'e4 e5', [10, 20]);
+        const early = await step(opened.keep, undefined, sec(319));
+        assert.equal(early.values!.state, 'playing');
+        assert.equal(early.wake, 1);
+        const up = await step(opened.keep, undefined, sec(320));
+        assert.equal(up.values!.state, 'timeout');
+        assert.equal(up.values!.result, '0-1');
+        assert.equal(up.values!.whiteClock, 0);
+        assert.deepEqual(up.values!.status, { text: "White's time is up: black wins", state: 'good' });
+        assert.equal(up.wake, undefined);
+        assert.equal(
+            (await step(opened.keep, { name: 'move', args: { move: 'Nf3' }, by: Ana }, sec(321))).refused,
+            'The game is over: reset the board to play again.'
+        );
+        //  black has only a king: white's flag falling is a draw
+        const bare = await timed(await seated('4k3/8/8/8/8/8/8/4K2Q w - - 0 1'), 'Qh2 Kd7', [1, 2]);
+        const drawn = await step(bare.keep, undefined, sec(302));
+        assert.equal(drawn.values!.state, 'draw');
+        assert.equal(drawn.values!.result, '1/2-1/2');
+        assert.equal(
+            (drawn.values!.status as { text: string }).text,
+            "White's time is up, but black can't checkmate: a draw"
+        );
+    });
+
+    it('keeps the time control a game started with, taking a new one from the next', async () => {
+        const opened = await timed(await seated(), 'e4 e5', [1, 2]);
+        input = { minutes: 3, increment: 2 };
+        const going = await step(opened.keep, undefined, sec(3));
+        assert.equal(going.values!.timeControl, undefined);
+        const next = await step(going.keep, { name: 'reset', by: Ana }, sec(4));
+        assert.equal(next.refused, null);
+        const reset = await step(next.keep, { name: 'reset', by: Bo }, sec(5));
+        assert.equal(reset.values!.timeControl, '180+2');
+        assert.equal(reset.values!.whiteClock, 180_000);
+        //  an input out of bounds is no clock
+        input = { minutes: 500 };
+        assert.equal((await step(null)).values!.timeControl, undefined);
+    });
+
+    it('is shown counting down from when it started running, and in the PGN file', () => {
+        assert.equal(clockText(0), '0:00');
+        assert.equal(clockText(1), '0:01', 'a part second is a second');
+        assert.equal(clockText(65_000), '1:05');
+        assert.equal(clockText(3_723_000), '1:02:03');
+        const v = {
+            turn: 'white',
+            timeControl: '300+3',
+            whiteClock: 300_000,
+            blackClock: 120_500,
+            clockSince: new Date(T0).toISOString(),
+        };
+        assert.equal(clocksText(v, T0 + 55_000), 'White 4:05 (running) · Black 2:01');
+        assert.equal(clocksText({ ...v, turn: 'black' }, T0 + 200_000), 'White 5:00 · Black 0:00 (running)');
+        assert.equal(clocksText({ ...v, clockSince: '' }, T0 + 55_000), 'White 5:00 · Black 2:01');
+        assert.equal(clocksText({ turn: 'white' }, T0), '');
+        assert.equal(timeControlWords('300+3'), '5 minutes a side, 3 seconds added a move');
+        assert.equal(timeControlWords('60+0'), '1 minute a side');
+        assert.equal(
+            clocksLine(v, T0 + 55_000),
+            '<p class="clocks">White 4:05 (running) · Black 2:01 <span class="dim">(5 minutes a side, 3 seconds added a move; as of loading this page)</span></p>\n'
+        );
+        assert.equal(clocksLine({}, T0), '');
+        assert.match(pgnOf({ ...v, history: 'e4' }, 'x', null), /\[Result "\*"\]\n\[TimeControl "300\+3"\]\n\n1\. e4 \*/);
+    });
+
+    it('is taken as the chess type all together, or not at all', () => {
+        const clock = { timeControl: '300+3', whiteClock: 1000, blackClock: 2000, clockSince: '2026-11-29T12:00:00.000Z' };
+        assert.deepEqual(checkValues('chess', clock, T0), clock);
+        assert.deepEqual(checkValues('chess', { ...clock, timeControl: '5 min' }, T0), {});
+        assert.deepEqual(checkValues('chess', { ...clock, whiteClock: 1.5 }, T0), {});
+        assert.deepEqual(checkValues('chess', { whiteClock: 1000, blackClock: 1000 }, T0), {});
+        assert.equal(checkValues('chess', { state: 'timeout' }, T0).state, 'timeout');
+    });
+});
+
+describe('a program asking to be run again', () => {
+    let dir: string;
+    afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+    //  The hub running a chessboard, with a clock, on a clock of its own
+    function hub(compute: Record<string, unknown> = {}) {
+        dir = mkdtempSync(join(tmpdir(), 'wake-'));
+        const config = makeConfig({
+            site: { publicUrl: 'https://hub.test', signingKey: 'k' },
+            database: ':memory:',
+            compute: { enabled: true, owners: ['coolbbs'], programs: [sha(wasm)], fetch: [], ...compute },
+        });
+        const o: KeptObject = {
+            bbs: 'coolbbs',
+            did: 'did:plc:cool',
+            rkey: 'chess',
+            cid: 'bafy1',
+            title: 'Chessboard',
+            program: sha(wasm),
+            input: { minutes: 1 },
+            interval: 600,
+            timed: false,
+            look: 'grid',
+        };
+        const objects = {
+            objects: () => [o],
+            programs: new Map([
+                [o.program, { values: 'chess', moreValues: [], fetch: [], actions: actionsOf(Actions)!, dataCredit: [] }],
+            ]),
+            checkedProgram: () => program,
+        };
+        const clock = { now: T0 };
+        const live = new LiveObjects(
+            { config, objects: objects as never, fetch: async () => ({ status: 0, body: Buffer.alloc(0) }), now: () => clock.now },
+            join(dir, 'running')
+        );
+        const act = async (name: string, by: typeof Ana, args: Record<string, unknown> = {}) => {
+            clock.now += 1000;
+            assert.equal(await live.use(o, name, args as never, by), null);
+        };
+        const state = () => live.states.get('coolbbs/chess')!;
+        return { live, o, clock, act, state };
+    }
+
+    it('runs it then, with no action, as the last run that completed asked', async () => {
+        const { live, clock, act, state } = hub();
+        await live.tick();
+        assert.equal(state().wakeAt, null);
+        await act('sit', Ana, { side: 'white' });
+        await act('sit', Bo, { side: 'black' });
+        //  as Ana's seat, taken a second before, comes free
+        assert.equal(state().wakeAt, clock.now + 600_000);
+        await act('move', Ana, { move: 'e4' });
+        await act('move', Bo, { move: 'e5' });
+        //  white's minute
+        assert.equal(state().wakeAt, clock.now + 60_000);
+        //  a refusal changes nothing
+        clock.now += 1000;
+        assert.equal(await live.use(live.deps.objects.objects()[0]!, 'move', { move: 'e4' }, Bo), "It's white's move.");
+        assert.equal(state().wakeAt, clock.now + 59_000);
+        clock.now += 58_000;
+        await live.tick();
+        assert.equal(state().values.state, 'playing');
+        clock.now += 1000;
+        await live.tick();
+        assert.equal(state().values.state, 'timeout');
+        assert.equal(state().wakeAt, null);
+        //  an object that runs only on actions has no timer of its own
+        assert.equal(live.dueAt(state()), Number.MAX_SAFE_INTEGER);
+    });
+
+    it('keeps it at least compute.minWake away, and each board to so many such runs a minute', async () => {
+        const { live, clock, act, state } = hub({ minWake: 120, perOwner: { wakes: 0 } });
+        await live.tick();
+        await act('sit', Ana, { side: 'white' });
+        await act('sit', Bo, { side: 'black' });
+        await act('move', Ana, { move: 'e4' });
+        await act('move', Bo, { move: 'e5' });
+        assert.equal(state().wakeAt, clock.now + 120_000);
+        clock.now += 130_000;
+        await live.tick();
+        assert.equal(state().values.state, 'playing', 'over the limit: it waits');
+        live.deps.config.compute.perOwner.wakes = 1;
+        await live.tick();
+        assert.equal(state().values.state, 'timeout');
     });
 });
 

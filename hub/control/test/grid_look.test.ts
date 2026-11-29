@@ -87,7 +87,7 @@ describe("the map's grid look", () => {
     const to = MapScript.indexOf("    //  an object's page, only one on this hub");
     assert.ok(from > 0 && to > from);
     const map = runInNewContext(
-        `${MapScript.slice(from, to)}; ({ gridSquares, isGrid, moveSquares, moveText, squareSaid, squareName })`,
+        `${MapScript.slice(from, to)}; ({ gridSquares, isGrid, moveSquares, moveText, squareSaid, squareName, clocksText })`,
         { localStorage: { getItem: () => null }, Intl }
     ) as {
         gridSquares: (o: unknown) => string[] | null;
@@ -96,8 +96,17 @@ describe("the map's grid look", () => {
         moveText: (squares: string[], from: number, to: number, promote?: string) => string | null;
         squareSaid: (squares: string[], i: number) => string;
         squareName: (i: number) => string;
+        clocksText: (v: unknown, now: number) => string;
     };
     const chess = (board: string, kind = 'grid') => ({ kind: 'chess', values: { board }, look: { kind, credit: [] } });
+
+    it("shows a board's clocks as the page does, counting down", () => {
+        const since = Date.parse('2026-11-29T12:00:00Z');
+        const v = { turn: 'black', whiteClock: 61_000, blackClock: 3_600_000, clockSince: '2026-11-29T12:00:00.000Z' };
+        assert.equal(map.clocksText(v, since + 1500), 'White 1:01 · Black 59:59 (running)');
+        assert.equal(map.clocksText({ ...v, clockSince: undefined }, since), 'White 1:01 · Black 1:00:00');
+        assert.equal(map.clocksText({ turn: 'white' }, since), '');
+    });
 
     it('reads the squares from the position, rank 8 first', () => {
         const squares = map.gridSquares(chess(Start))!;

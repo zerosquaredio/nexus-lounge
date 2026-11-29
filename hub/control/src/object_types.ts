@@ -60,7 +60,10 @@ export const ValueTypes: Record<string, Record<string, ValueSpec>> = {
     chess: {
         board: { kind: 'label', maxLength: 100 },
         turn: { kind: 'choice', of: ['white', 'black'] },
-        state: { kind: 'choice', of: ['waiting', 'playing', 'check', 'checkmate', 'stalemate', 'draw', 'resigned'] },
+        state: {
+            kind: 'choice',
+            of: ['waiting', 'playing', 'check', 'checkmate', 'stalemate', 'draw', 'resigned', 'timeout'],
+        },
         lastMove: { kind: 'label', maxLength: 5 },
         white: { kind: 'label', maxLength: 60 },
         black: { kind: 'label', maxLength: 60 },
@@ -72,6 +75,14 @@ export const ValueTypes: Record<string, Record<string, ValueSpec>> = {
         result: { kind: 'choice', of: ['1-0', '0-1', '1/2-1/2'] },
         offer: { kind: 'choice', of: ['draw', 'restart'] },
         offeredBy: { kind: 'choice', of: ['white', 'black'] },
+        //  a clock (build_object_actions.md §6.6): the time control as PGN
+        //  gives it (300+3: seconds a side, and added a move), what each
+        //  side has left in milliseconds, and since when the side to move's
+        //  has been running, if it is
+        timeControl: { kind: 'label', maxLength: 16 },
+        whiteClock: { kind: 'number', min: 0, max: 86_400_000 },
+        blackClock: { kind: 'number', min: 0, max: 86_400_000 },
+        clockSince: { kind: 'time', maxAgeMs: 7 * 24 * 60 * 60 * 1000 },
     },
 };
 
@@ -123,6 +134,18 @@ const Across: Record<string, (v: Values) => void> = {
         if (!v.offer !== !v.offeredBy) {
             delete v.offer;
             delete v.offeredBy;
+        }
+        //  a clock is all of a time control and both sides' times, or none
+        if (
+            'string' !== typeof v.timeControl ||
+            !/^\d{1,5}\+\d{1,3}$/.test(v.timeControl) ||
+            !Number.isInteger(v.whiteClock) ||
+            !Number.isInteger(v.blackClock)
+        ) {
+            delete v.timeControl;
+            delete v.whiteClock;
+            delete v.blackClock;
+            delete v.clockSince;
         }
     },
     gauge: v => {

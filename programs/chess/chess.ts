@@ -11,6 +11,13 @@
 //           game, both agreeing), or anyone when no one is seated and no
 //           game is going on
 //
+//  Its input may give a clock: { "minutes": 5, "increment": 3 }, minutes a
+//  side (1 to 180) and seconds added for each move (0 to 180), from the
+//  next game on. A side's clock runs from the second move, and a side
+//  whose time is up loses, or draws if the other side can't checkmate.
+//  It asks the hub to run it again when a clock would run out, and when a
+//  seat comes free.
+//
 //  Every rule of chess is kept (board.ts): a game ends in checkmate,
 //  stalemate, a resignation, or a draw agreed or by threefold
 //  repetition, the fifty-move rule or too little to mate with. An offer
@@ -18,11 +25,11 @@
 //  for ten minutes may be taken by someone else, and a player whose
 //  opponent's seat is empty decides alone.
 //
-//  It runs only when someone acts (and once when the hub takes it), and
-//  keeps the position, the seats, the game's moves as players write them
-//  (its first played onto where the record starts, past 1300 characters),
-//  and the positions since the last capture or pawn move as its working
-//  state. Its input is not used.
+//  It runs when someone acts, once when the hub takes it, and when it asked
+//  to, and keeps the position, the seats, the game's moves as players write
+//  them (its first played onto where the record starts, past 1300
+//  characters), the clocks, and the positions since the last capture or
+//  pawn move as its working state.
 
 import { parse, quote, Value, Kind } from './json';
 import {
@@ -43,6 +50,7 @@ import {
     load,
     moveText,
     san,
+    sideCannotMate,
     play,
     positionKey,
     toMove,
@@ -60,6 +68,8 @@ declare function host_keep(ptr: usize, len: i32): void;
 declare function host_refuse(ptr: usize, len: i32): void;
 @external('cyberspace', 'log')
 declare function host_log(ptr: usize, len: i32): void;
+@external('cyberspace', 'wake')
+declare function host_wake(seconds: i32): void;
 
 function setValues(json: string): void {
     const b = String.UTF8.encode(json);
@@ -118,6 +128,48 @@ function seconds(iso: string): i64 {
     const doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     const days = <i64>era * 146097 + <i64>doe - 719468;
     return days * 86400 + <i64>(h * 3600 + mi * 60 + s);
+}
+
+//  Milliseconds since 1970 from the hub's time, or 0
+function millis(iso: string): i64 {
+    const s = seconds(iso);
+    if (s == 0) return 0;
+    let ms: i64 = 0;
+    if (iso.length >= 23 && iso.charCodeAt(19) == 0x2e) {
+        const f = digitsAt(iso, 20, 3);
+        if (f >= 0) ms = <i64>f;
+    }
+    return s * 1000 + ms;
+}
+
+function two(n: i64): string {
+    return n < 10 ? '0' + n.toString() : n.toString();
+}
+//  A time in milliseconds since 1970, as ISO 8601 (H. Hinnant's civil
+//  from days)
+function isoOf(ms: i64): string {
+    const secs = ms / 1000;
+    const days = secs / 86400;
+    const rest = secs - days * 86400;
+    const z = days + 719468;
+    const era = z / 146097;
+    const doe = z - era * 146097;
+    const yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    const doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    const mp = (5 * doy + 2) / 153;
+    const d = doy - (153 * mp + 2) / 5 + 1;
+    const m = mp < 10 ? mp + 3 : mp - 9;
+    const y = yoe + era * 400 + (m <= 2 ? 1 : 0);
+    const f = ms - secs * 1000;
+    return (
+        y.toString() + '-' + two(m) + '-' + two(d) + 'T' + two(rest / 3600) + ':' + two((rest / 60) % 60) + ':' +
+        two(rest % 60) + '.' + (f < 100 ? (f < 10 ? '00' : '0') : '') + f.toString() + 'Z'
+    );
+}
+
+//  A whole number from |v| within limits, or -1
+function num(v: Value | null, min: f64, max: f64): f64 {
+    return v != null && v.isNum() && v.num >= min && v.num <= max ? Math.floor(v.num) : -1;
 }
 
 //  A seat's player, kept by a hash of who they are, and when they last
@@ -185,17 +237,26 @@ function standing(moves: i32, bothSeated: bool, history: string[], key: string):
 
 //  How the game stands, a resignation or a draw agreed (|end|: w or b, the
 //  side that resigned, d a draw) first
+//  (fw, fb: that side's time ran out; fd: it ran out against a side that
+//  can't checkmate)
 function standingOf(end: string, moves: i32, bothSeated: bool, history: string[], key: string): string {
     if (end == 'd') {
         drawnBy = 'Draw agreed';
         return 'draw';
     }
+    if (end == 'fd') {
+        drawnBy = capital(sideName(toMove)) + "'s time is up, but " + sideName(toMove ^ 8) + " can't checkmate: a draw";
+        return 'draw';
+    }
     if (end == 'w' || end == 'b') return 'resigned';
+    if (end == 'fw' || end == 'fb') return 'timeout';
     return standing(moves, bothSeated, history, key);
 }
 
 function over(state: string): bool {
-    return state == 'checkmate' || state == 'stalemate' || state == 'draw' || state == 'resigned';
+    return (
+        state == 'checkmate' || state == 'stalemate' || state == 'draw' || state == 'resigned' || state == 'timeout'
+    );
 }
 function going(state: string, moves: i32): bool {
     return moves > 0 && !over(state);
@@ -204,6 +265,31 @@ function going(state: string, moves: i32): bool {
 //  the game's moves kept, as players write them, at most this long: past
 //  it the first are played onto |from|, the position the record starts at
 const MaxGame = 1300;
+//  the most a clock may show, in milliseconds: a day
+const MaxClock: i64 = 86_400_000;
+
+//  the clocks: the time control a game is played at (fixed when it starts),
+//  what each side has left, and when the side to move's began running
+let base: i64 = 0;
+let inc: i64 = 0;
+let cw: i64 = 0;
+let cb: i64 = 0;
+let ct: i64 = 0;
+//  whether the side to move's clock is running: from the second move on
+function running(state: string, moves: i32): bool {
+    return base > 0 && moves >= 2 && !over(state);
+}
+//  the side to move's time left, at |nowMs|
+function leftOf(nowMs: i64): i64 {
+    return (toMove == White ? cw : cb) - (nowMs - ct);
+}
+//  the side to move's clock stopped at |nowMs|
+function charge(nowMs: i64): void {
+    const left = max<i64>(0, leftOf(nowMs));
+    if (toMove == White) cw = left;
+    else cb = left;
+    ct = nowMs;
+}
 
 export function step(): void {
     const len = input_len();
@@ -216,7 +302,8 @@ export function step(): void {
     }
     const kept = all.get('state');
     const action = all.get('action');
-    const now = seconds(str(all.get('time')));
+    const nowMs = millis(str(all.get('time')));
+    const now = nowMs / 1000;
 
     //  what it kept: the position, the seats, the game so far
     let position = kept != null ? str(kept.get('fen')) : '';
@@ -243,7 +330,7 @@ export function step(): void {
     //  how it ended, if by a resignation or a draw agreed; what a player
     //  offers (d: a draw, r: to start again, then the side: dw, rb)
     let end = kept != null ? str(kept.get('end')) : '';
-    if (end != 'w' && end != 'b' && end != 'd') end = '';
+    if (end != 'w' && end != 'b' && end != 'd' && end != 'fw' && end != 'fb' && end != 'fd') end = '';
     let offer = kept != null ? str(kept.get('offer')) : '';
     if (offer != 'dw' && offer != 'db' && offer != 'rw' && offer != 'rb') offer = '';
     let game = kept != null ? clip(str(kept.get('game')), MaxGame + 20) : '';
@@ -252,6 +339,37 @@ export function step(): void {
     let key = positionKey();
     if (history.length == 0) history.push(key);
     let state = standingOf(end, moves, held(white, now) && held(black, now), history, key);
+
+    //  the clock the input asks for, from the next game; the game's own
+    const given = all.get('input');
+    const minutes = num(given != null ? given.get('minutes') : null, 1, 180);
+    const plus = num(given != null ? given.get('increment') : null, 0, 180);
+    const wantBase: i64 = minutes > 0 ? <i64>minutes * 60_000 : 0;
+    const wantInc: i64 = minutes > 0 && plus > 0 ? <i64>plus * 1000 : 0;
+    base = kept != null ? <i64>num(kept.get('cbase'), 0, <f64>MaxClock) : -1;
+    inc = kept != null ? <i64>num(kept.get('cinc'), 0, 180_000) : -1;
+    cw = kept != null ? <i64>num(kept.get('cw'), 0, <f64>MaxClock) : -1;
+    cb = kept != null ? <i64>num(kept.get('cb'), 0, <f64>MaxClock) : -1;
+    ct = kept != null ? <i64>num(kept.get('ct'), 0, 1e14) : -1;
+    if (moves == 0 || base < 0 || inc < 0 || cw < 0 || cb < 0 || ct < 0) {
+        base = wantBase;
+        inc = wantInc;
+        cw = base;
+        cb = base;
+        ct = nowMs;
+    }
+    //  a clock run out, before anything else
+    if (running(state, moves) && leftOf(nowMs) <= 0) {
+        const side = sideName(toMove);
+        if (toMove == White) cw = 0;
+        else cb = 0;
+        ct = nowMs;
+        end = sideCannotMate(toMove ^ 8) ? 'fd' : 'f' + side.charAt(0);
+        offer = '';
+        log(capital(side) + "'s time is up");
+        state = standingOf(end, moves, held(white, now) && held(black, now), history, key);
+    }
+    const wasRunning = running(state, moves);
 
     if (action != null) {
         const name = str(action.get('name'));
@@ -348,6 +466,14 @@ export function step(): void {
             }
             generateLegal();
             let said = san(found);
+            //  the mover's clock, if it was running: what they took, and
+            //  the increment
+            if (wasRunning) {
+                const left = min<i64>(MaxClock, leftOf(nowMs) + inc);
+                if (toMove == White) cw = left;
+                else cb = left;
+            }
+            ct = nowMs;
             play(found);
             moves++;
             last = moveText(found);
@@ -445,6 +571,11 @@ export function step(): void {
                 offer = '';
                 game = '';
                 from = '';
+                base = wantBase;
+                inc = wantInc;
+                cw = base;
+                cb = base;
+                ct = nowMs;
                 generateLegal();
                 key = positionKey();
                 history = [key];
@@ -458,6 +589,8 @@ export function step(): void {
         if (white.who == me) white.at = now;
         if (black.who == me) black.at = now;
         state = standingOf(end, moves, held(white, now) && held(black, now), history, key);
+        //  a game ended by a player stops the clock, charging the side to move
+        if (wasRunning && !running(state, moves)) charge(nowMs);
     }
 
     //  its values: the chess type's, and a status in words
@@ -472,18 +605,28 @@ export function step(): void {
         '","moves":' +
         moves.toString();
     if (last.length > 0) values += ',"lastMove":' + quote(last);
-    if (white.who.length > 0) values += ',"white":' + quote(white.name);
-    if (black.who.length > 0) values += ',"black":' + quote(black.name);
+    //  the players: before a game, only those still seated
+    const waiting = state == 'waiting';
+    if (white.who.length > 0 && (!waiting || held(white, now))) values += ',"white":' + quote(white.name);
+    if (black.who.length > 0 && (!waiting || held(black, now))) values += ',"black":' + quote(black.name);
     if (game.length > 0) values += ',"history":' + quote(game);
     if (from.length > 0) values += ',"from":' + quote(from);
     let result = '';
     if (state == 'checkmate') result = toMove == White ? '0-1' : '1-0';
     else if (state == 'resigned') result = end == 'w' ? '0-1' : '1-0';
+    else if (state == 'timeout') result = end == 'fw' ? '0-1' : '1-0';
     else if (state == 'stalemate' || state == 'draw') result = '1/2-1/2';
     if (result.length > 0) values += ',"result":"' + result + '"';
     const offerSide = offer.length > 0 ? (offer.charAt(1) == 'w' ? 'white' : 'black') : '';
     if (offer.length > 0) {
         values += ',"offer":"' + (offer.charAt(0) == 'd' ? 'draw' : 'restart') + '","offeredBy":"' + offerSide + '"';
+    }
+    const ticking = running(state, moves);
+    if (base > 0) {
+        values +=
+            ',"timeControl":"' + (base / 1000).toString() + '+' + (inc / 1000).toString() + '","whiteClock":' +
+            cw.toString() + ',"blackClock":' + cb.toString();
+        if (ticking) values += ',"clockSince":' + quote(isoOf(ct));
     }
     let words = '';
     let mood = 'neutral';
@@ -501,6 +644,9 @@ export function step(): void {
     } else if (state == 'resigned') {
         words = (end == 'w' ? 'White resigns: black' : 'Black resigns: white') + ' wins';
         mood = 'good';
+    } else if (state == 'timeout') {
+        words = (end == 'fw' ? "White's time is up: black" : "Black's time is up: white") + ' wins';
+        mood = 'good';
     } else if (state == 'stalemate') {
         words = 'Stalemate: a draw';
     } else {
@@ -509,6 +655,9 @@ export function step(): void {
     if (offer.length > 0) {
         words += '; ' + offerSide + (offer.charAt(0) == 'd' ? ' offers a draw' : ' asks to start again');
     }
+    //  in a game, the player to move gone: their seat is free for others
+    const toMoveSeat = toMove == White ? white : black;
+    if (going(state, moves) && !held(toMoveSeat, now)) words += '; ' + turn + "'s seat is free";
     values += ',"status":{"text":' + quote(words) + ',"state":"' + mood + '"}}';
     setValues(values);
 
@@ -535,8 +684,32 @@ export function step(): void {
             quote(game) +
             ',"from":' +
             quote(from) +
+            ',"cbase":' +
+            base.toString() +
+            ',"cinc":' +
+            inc.toString() +
+            ',"cw":' +
+            cw.toString() +
+            ',"cb":' +
+            cb.toString() +
+            ',"ct":' +
+            ct.toString() +
             ',"hist":[' +
             hist +
             ']}'
     );
+
+    //  when to run again: as the clock to move would run out, or a seat with
+    //  someone in it comes free, unless the game is over
+    let wakeMs: i64 = ticking ? leftOf(nowMs) : 0;
+    if (!over(state)) {
+        const seats: Seat[] = [white, black];
+        for (let i = 0; i < 2; i++) {
+            const seat = seats[i];
+            if (!held(seat, now)) continue;
+            const free = (seat.at + Idle + 1) * 1000 - nowMs;
+            if (free > 0 && (wakeMs <= 0 || free < wakeMs)) wakeMs = free;
+        }
+    }
+    if (wakeMs > 0) host_wake(<i32>min<i64>(7 * 86400, (wakeMs + 999) / 1000));
 }

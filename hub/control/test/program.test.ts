@@ -138,6 +138,18 @@ describe('checking programs', () => {
         refused(bytes, /start function/);
     });
 
+    it('takes a program asking to be run again, the last it asked in a step', async () => {
+        const asks = (...seconds: number[]) =>
+            program(seconds.flatMap(n => [...i32(n), op.call, 0]), { imports: ['wake'] });
+        assert.deepEqual(checkProgram(asks(30)).imports, ['wake']);
+        const r = await step(asks(30, 90));
+        assert.equal(r.ok && r.wake, 90);
+        const none = await step(asks(0));
+        assert.equal(none.ok && none.wake, 0);
+        const quiet = await step(program([]));
+        assert.equal(quiet.ok && 'wake' in quiet, false);
+    });
+
     it('refuses imports the hub does not give', () => {
         const base = { types: HostTypes, funcs: [{ type: 0, body: [op.end] }], memory: { min: 1, max: 1 } };
         const exportsAfter = (n: number) => [

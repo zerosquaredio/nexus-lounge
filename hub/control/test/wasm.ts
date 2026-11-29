@@ -150,6 +150,7 @@ export const HostTypes: [number[], number[]][] = [
     [[I32, I32], [I32]], // 3: fetch
     [[I32, I32], []], //    4: values, keep, log
     [[I32], [I32]], //      5: (i32) -> i32, for programs' own functions
+    [[I32], []], //         6: wake
 ];
 
 //  A program with a step function of the given body (type 0) and others,
@@ -173,6 +174,7 @@ export function program(
         values: 4,
         keep: 4,
         log: 4,
+        wake: 6,
     };
     const imported = imports.map(name => ({ module: 'cyberspace', name, type: typeOf[name] ?? 0 }));
     const n = imported.length;

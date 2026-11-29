@@ -184,6 +184,8 @@ but those who muted whoever did it (added 2026-11-29, §6.4 there):
 The hub also holds each person, and the objects of each board, to so
 many actions a minute (`compute.perPerson.actions`, 20, and
 `compute.perOwner.actions`, 120); beyond that the answer is a `notice`.
+An object may also change when nobody acts, as its program asked to be
+run (a chessboard's clock running out); it arrives as any other change.
 
 ## Who appears
 

@@ -9,7 +9,7 @@ import type { KeptObject, KeptProgram } from './board_objects.ts';
 import { esc } from './html.ts';
 import type { ObjectEntity } from './live_objects.ts';
 import { whoWords, type ArgSpec } from './object_actions.ts';
-import { movesText } from './chess_game.ts';
+import { clocksText, movesText, timeControlWords } from './chess_game.ts';
 import { isFen, ValueTypes } from './object_types.ts';
 import type { SourceCheck } from './source_check.ts';
 
@@ -34,7 +34,8 @@ export interface ObjectPageData {
         signedIn: boolean;
         notice: string | null;
         confirming: { action: string; args: Record<string, string> } | null;
-    };
+    };    //  the time, for its clocks (now if not given)
+    now?: number;
 }
 
 //  A form field for one of an action's arguments
@@ -182,6 +183,17 @@ export function chessBoard(values: Record<string, number | boolean | string>): s
     return `<table class="chessboard"><caption class="sr">The board, ${turn} to move${last ? `; the last move ${esc(last)}` : ''}</caption>${rows.join('')}${foot}</table>`;
 }
 
+//  A board's clocks, as they stood when the page was made
+export function clocksLine(values: Record<string, number | boolean | string>, now: number): string {
+    const said = clocksText(values, now);
+    if (!said) {
+        return '';
+    }
+    const tc = timeControlWords(values.timeControl);
+    return `<p class="clocks">${esc(said)} <span class="dim">(${tc ? `${esc(tc)}; ` : ''}as of loading this page)</span></p>
+`;
+}
+
 //  A game's moves, numbered, and a link to it as a PGN file
 export function gameRecord(values: Record<string, number | boolean | string>, page: string): string {
     const moves = movesText(values);
@@ -213,7 +225,8 @@ export function objectPageBody(d: ObjectPageData): string {
             )
             .join('')}</table>`;
     //  a game's record shows as its moves, below its board, not as a reading
-    const shown = (type: string, name: string) => !('chess' === type && ('history' === name || 'from' === name));
+    const shown = (type: string, name: string) =>
+        !('chess' === type && ['history', 'from', 'whiteClock', 'blackClock', 'clockSince', 'timeControl'].includes(name));
     const tables = kinds
         .map(type => ({
             type,
@@ -252,7 +265,11 @@ ${status.log.length ? `<pre class="pre">${esc(status.log.join('\n'))}</pre>` : '
         ? `<a href="${esc(p.licence.url)}" rel="noopener nofollow ugc">${esc(p.licence.id)}</a>`
         : esc(p.licence.id);
     const chess = kinds.includes('chess') ? ('chess' === kinds[0] ? e.values : (more.chess ?? {})) : null;
-    const board = chess ? chessBoard(chess) + gameRecord(chess, `/objects/${o.bbs}/${encodeURIComponent(o.rkey)}`) : '';
+    const board = chess
+        ? chessBoard(chess) +
+          clocksLine(chess, d.now ?? Date.now()) +
+          gameRecord(chess, `/objects/${o.bbs}/${encodeURIComponent(o.rkey)}`)
+        : '';
     return `<p>A live object of ${esc(d.from)}'s, ${typeWords}.</p>
 ${board}${reading}
 <p class="dim">${when} ${false !== d.timed ? `It updates every ${esc(Math.round(o.interval / 60))} minutes.` : 'It changes when someone uses it.'}</p>

@@ -2,7 +2,8 @@
 //  moves numbered, for the object's page and the map, and as a PGN file,
 //  the form chess programs read, built from the chess type's values: the
 //  moves as players write them (history), the position the record starts
-//  from if not the start (from), the players and the result.
+//  from if not the start (from), the players and the result; and its
+//  clocks (§6.6), as they stand at a given time.
 
 import { isFen } from './object_types.ts';
 
@@ -44,6 +45,60 @@ export function movesText(v: Values): string {
         .join(' ');
 }
 
+//  Each side's time left at |now|, in milliseconds, and whose is running,
+//  or null for a board without a clock
+export interface Clocks {
+    white: number;
+    black: number;
+    running: 'white' | 'black' | null;
+}
+export function clocksAt(v: Values, now: number): Clocks | null {
+    if ('number' !== typeof v.whiteClock || 'number' !== typeof v.blackClock) {
+        return null;
+    }
+    const since = 'string' === typeof v.clockSince ? Date.parse(v.clockSince) : NaN;
+    const running = Number.isFinite(since) ? ('black' === v.turn ? 'black' : 'white') : null;
+    const gone = running ? Math.max(0, now - since) : 0;
+    return {
+        white: Math.max(0, v.whiteClock - ('white' === running ? gone : 0)),
+        black: Math.max(0, v.blackClock - ('black' === running ? gone : 0)),
+        running,
+    };
+}
+
+//  A time left as a clock shows it: 4:05, 1:02:03; a part second counts
+//  as a second, so 0:00 is only time up
+export function clockText(ms: number): string {
+    const s = Math.ceil(Math.max(0, ms) / 1000);
+    const two = (n: number) => String(n).padStart(2, '0');
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+}
+
+//  Both clocks in words: "White 4:05 (running) · Black 5:00"
+export function clocksText(v: Values, now: number): string {
+    const c = clocksAt(v, now);
+    if (!c) {
+        return '';
+    }
+    const side = (name: 'white' | 'black') =>
+        `${'white' === name ? 'White' : 'Black'} ${clockText(c[name])}${c.running === name ? ' (running)' : ''}`;
+    return `${side('white')} · ${side('black')}`;
+}
+
+//  A time control (300+3) in words: "5 minutes a side, 3 seconds added a move"
+export function timeControlWords(tc: unknown): string {
+    const m = 'string' === typeof tc ? /^(\d+)\+(\d+)$/.exec(tc) : null;
+    if (!m) {
+        return '';
+    }
+    const minutes = Number(m[1]) / 60;
+    const plus = Number(m[2]);
+    const base = `${minutes} minute${1 === minutes ? '' : 's'} a side`;
+    return plus ? `${base}, ${plus} second${1 === plus ? '' : 's'} added a move` : base;
+}
+
 const tag = (name: string, value: string) => `[${name} "${value.replace(/[\\"]/g, c => `\\${c}`)}"]`;
 
 //  The game as a PGN file: its seven tags (and its start, if not the
@@ -63,6 +118,9 @@ export function pgnOf(v: Values, site: string, date: Date | null): string {
         tag('Black', name(v.black)),
         tag('Result', result),
     ];
+    if ('string' === typeof v.timeControl && /^\d+\+\d+$/.test(v.timeControl)) {
+        tags.push(tag('TimeControl', v.timeControl));
+    }
     if ('string' === typeof v.from && isFen(v.from)) {
         tags.push(tag('SetUp', '1'), tag('FEN', v.from));
     }
