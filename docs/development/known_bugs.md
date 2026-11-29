@@ -102,6 +102,18 @@ suite only), with or without the change being tested
 dependence in the tests, not the prompts. Until it's fixed, a failure there
 isn't a sign a change broke something; run it again on its own.
 
+### A fork test of fetching from the board's own IPv6 address fails
+
+Found 2026-11-29, in the fork's suite on the VM (Node 24.19.0).
+`test/http_util_ssrf.test.js`, "the board's own origin (#966) › an
+IPv6-literal own origin › fetches it", fails every run, with or without
+the change being tested (checked at `6f128b46` and `36eb4a83`): "Host:
+::1. is not in the cert's altnames", although the test certificate names
+`0:0:0:0:0:0:0:1`. The fetch seems to give the address with a trailing dot,
+as for a name, so Node checks it as a name rather than an IP. Upstream's
+ActivityPub code, not the AT work; not looked into further. The other 55
+tests in the file pass.
+
 ## Fixed
 
 ### The hub keeps showing what deactivated or deleted accounts published
