@@ -150,6 +150,56 @@ the address is its name, as the framework publishes it.
   type can't change under them, and they move to a new one when their
   owner chooses.
 
+### 3.1 Changing a type over time (decided 2026-11-28)
+
+The two kinds of type change by different rules: shared types without
+version numbers, as AT Protocol's own schemas do, and board types with
+one.
+
+**What counts as compatible** is the same for both, and decided from the
+fields alone:
+
+| Compatible | Breaking |
+|---|---|
+| Adding an optional field | Removing or renaming a field |
+| Widening a limit (a larger maximum, a longer text, a choice gaining a word) | Narrowing a limit, or a choice losing a word |
+| Changing a label or description's wording | Changing a field's kind, unit or meaning (°C to kelvin; higher-is-better to lower) |
+| | Making a field required |
+
+A compatible change never breaks anything already built: every field is
+optional, and a hub drops names it doesn't know and values outside its
+own limits (as the hub does today), so an older hub or view shows a
+little less of the new version and nothing more goes wrong. It won't draw
+a new field until it is updated, as for any new field.
+
+**Shared types change only compatibly, and have no version number.** A
+breaking change makes a **new shared type**, with a new name (a
+descriptive one rather than `weather2` where one fits), agreed as any
+shared type is (§6); the old one stays readable. A version number would
+invite breaking changes, and every hub, program and view would then have
+to handle "counter version 1 or 2?" wherever it reads a counter. Holding
+shared types to compatible changes means code written against one never
+stops working. The framework's schemas record when each field was added.
+
+**Board types carry a version number**, beside the hash that fixes each
+version:
+
+- **`version`**: a whole number, which must rise with each change; the
+  hub refuses a version that doesn't. A hash says exactly which version
+  something is, but not which is newer, and people can't read it. Pages
+  show it ("Fishing catch, version 3"), and an object's owner sees when a
+  newer version of its type exists.
+- **The hub works out compatibility itself**, by the table above, from
+  the old and new versions' fields: an author can't claim a compatible
+  change that isn't. A compatible new version can be offered to the
+  owners of objects using the old one, or taken up by itself where an
+  object's owner has said so; after a breaking one, objects stay on their
+  version until their owner moves them.
+- A board type changes within its own account: a new version of the same
+  record. A breaking change can keep its name and number on, since
+  objects pin exact versions and the hub knows it's breaking; "also
+  shows as" is checked again for each version.
+
 ## 4. Types boards define (stage 2)
 
 ### 4.1 A type record
@@ -159,6 +209,7 @@ A board publishes a type from its own account
 
 - a `name` and a short `description` ("Fishing catch: what's been caught
   in the board's fishing door today");
+- a **`version`**, a whole number rising with each change (§3.1);
 - **fields**, at most 16, each a `name` (`[a-z][A-Za-z0-9]{0,31}`), a
   `label`, and one of the kinds the hub already checks: a **number**
   (`min`, `max`, `unit`), **text** (`maxLength`, at most 200), a
@@ -255,6 +306,10 @@ types as they're published.
 5. **Reaching hubs** with their next update; until then, a hub shows those
    objects as it shows board types.
 
+**Changing a shared type** afterwards follows §3.1: compatible changes
+(an optional field, a wider limit) are agreed and published as changes to
+the same type; anything breaking becomes a new shared type.
+
 Shared types are retired the same way, in practice by recommending a newer
 one: an old type stays readable, since removing it would break objects.
 
@@ -271,6 +326,10 @@ one: an old type stays readable, since removing it would break objects.
    blocks (which fields, where, which colours from the views' own), never
    code: drawing code sent to every viewer is a security problem in every
    viewer.
+
+Changing types over time (§3.1) needs nothing built in stage 1: the hub
+already drops names it doesn't know and values outside its limits. Board
+types' `version` and the hub's compatibility check come with stage 2.
 
 ## 8. Open questions
 
