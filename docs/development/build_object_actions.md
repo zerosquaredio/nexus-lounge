@@ -380,9 +380,16 @@ quota, as a timer's run does.
   run is a run like any other, within a step's fuel and time.
 - **The scheduler wakes for the next run due,** within 1 to 15 seconds,
   rather than looking every 15 seconds, so a clock runs out on time.
-- **The chessboard's clock,** from its object's input: `{ "minutes": 5,
-  "increment": 3 }`, minutes a side (1 to 180) and seconds added for each
-  move (0 to 180). A game keeps the time control it started with; a new
+- **The chessboard's clock,** chosen by the players with a `clock`
+  action from four amateur timings, or `none`: bullet (2 minutes a side,
+  1 second added a move), blitz (5+3), rapid (15+10), classical (30+20);
+  for the players, or anyone when no one is seated, before the first move
+  (for this game) or after a game (for the next), never in the middle of
+  one. The choice stands until someone changes it. Until then, the
+  object's input gives the board's own: by name, `{ "clock": "blitz" }`,
+  or `{ "minutes": 5, "increment": 3 }`, minutes a side (1 to 180) and
+  seconds added for each move (0 to 180). The object's page names a
+  timing it knows ("blitz: 5 minutes a side, 3 seconds added a move"). A game keeps the time control it started with; a new
   one takes effect from the next game. A side's clock runs from the second
   move, so both first moves are free. A side whose time is up loses ("White's
   time is up: black wins", state `timeout`), or draws when the other side

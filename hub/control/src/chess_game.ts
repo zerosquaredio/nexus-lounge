@@ -87,7 +87,11 @@ export function clocksText(v: Values, now: number): string {
     return `${side('white')} · ${side('black')}`;
 }
 
-//  A time control (300+3) in words: "5 minutes a side, 3 seconds added a move"
+//  the clocks the chessboard offers by name (programs/chess)
+const Speeds: Record<string, string> = { '120+1': 'bullet', '300+3': 'blitz', '900+10': 'rapid', '1800+20': 'classical' };
+
+//  A time control (300+3) in words: "blitz: 5 minutes a side, 3 seconds
+//  added a move"
 export function timeControlWords(tc: unknown): string {
     const m = 'string' === typeof tc ? /^(\d+)\+(\d+)$/.exec(tc) : null;
     if (!m) {
@@ -96,7 +100,9 @@ export function timeControlWords(tc: unknown): string {
     const minutes = Number(m[1]) / 60;
     const plus = Number(m[2]);
     const base = `${minutes} minute${1 === minutes ? '' : 's'} a side`;
-    return plus ? `${base}, ${plus} second${1 === plus ? '' : 's'} added a move` : base;
+    const words = plus ? `${base}, ${plus} second${1 === plus ? '' : 's'} added a move` : base;
+    const name = Speeds[tc as string];
+    return name ? `${name}: ${words}` : words;
 }
 
 const tag = (name: string, value: string) => `[${name} "${value.replace(/[\\"]/g, c => `\\${c}`)}"]`;

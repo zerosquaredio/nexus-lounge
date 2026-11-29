@@ -10,8 +10,13 @@
 //    reset  set the pieces up again: for the players (in the middle of a
 //           game, both agreeing), or anyone when no one is seated and no
 //           game is going on
+//    clock  choose the clock: none, bullet (2 minutes a side, a second
+//           added a move), blitz (5+3), rapid (15+10) or classical
+//           (30+20); for the players, or anyone when no one is seated,
+//           and not in the middle of a game
 //
-//  Its input may give a clock: { "minutes": 5, "increment": 3 }, minutes a
+//  Its input may give the clock it has until someone chooses one: by name,
+//  { "clock": "blitz" }, or { "minutes": 5, "increment": 3 }, minutes a
 //  side (1 to 180) and seconds added for each move (0 to 180), from the
 //  next game on. A side's clock runs from the second move, and a side
 //  whose time is up loses, or draws if the other side can't checkmate.
@@ -275,6 +280,34 @@ let inc: i64 = 0;
 let cw: i64 = 0;
 let cb: i64 = 0;
 let ct: i64 = 0;
+//  the clocks people may choose by name: minutes a side, seconds added a
+//  move
+const Speeds: string[] = ['none', 'bullet', 'blitz', 'rapid', 'classical'];
+const SpeedMinutes: i32[] = [0, 2, 5, 15, 30];
+const SpeedPlus: i32[] = [0, 1, 3, 10, 20];
+function speedOf(name: string): i32 {
+    for (let i = 0; i < Speeds.length; i++) {
+        if (Speeds[i] == name) return i;
+    }
+    return -1;
+}
+//  the clock the next game starts with
+let wantBase: i64 = 0;
+let wantInc: i64 = 0;
+//  from the one chosen, or else the input's
+function wanted(chosen: string, given: Value | null): void {
+    let i = speedOf(chosen);
+    if (i < 0 && given != null) i = speedOf(str(given.get('clock')));
+    if (i >= 0) {
+        wantBase = <i64>SpeedMinutes[i] * 60_000;
+        wantInc = <i64>SpeedPlus[i] * 1000;
+        return;
+    }
+    const minutes = num(given != null ? given.get('minutes') : null, 1, 180);
+    const plus = num(given != null ? given.get('increment') : null, 0, 180);
+    wantBase = minutes > 0 ? <i64>minutes * 60_000 : 0;
+    wantInc = minutes > 0 && plus > 0 ? <i64>plus * 1000 : 0;
+}
 //  whether the side to move's clock is running: from the second move on
 function running(state: string, moves: i32): bool {
     return base > 0 && moves >= 2 && !over(state);
@@ -340,12 +373,11 @@ export function step(): void {
     if (history.length == 0) history.push(key);
     let state = standingOf(end, moves, held(white, now) && held(black, now), history, key);
 
-    //  the clock the input asks for, from the next game; the game's own
+    //  the clock chosen, or the input's, from the next game; the game's own
     const given = all.get('input');
-    const minutes = num(given != null ? given.get('minutes') : null, 1, 180);
-    const plus = num(given != null ? given.get('increment') : null, 0, 180);
-    const wantBase: i64 = minutes > 0 ? <i64>minutes * 60_000 : 0;
-    const wantInc: i64 = minutes > 0 && plus > 0 ? <i64>plus * 1000 : 0;
+    let chosen = kept != null ? str(kept.get('speed')) : '';
+    if (speedOf(chosen) < 0) chosen = '';
+    wanted(chosen, given);
     base = kept != null ? <i64>num(kept.get('cbase'), 0, <f64>MaxClock) : -1;
     inc = kept != null ? <i64>num(kept.get('cinc'), 0, 180_000) : -1;
     cw = kept != null ? <i64>num(kept.get('cw'), 0, <f64>MaxClock) : -1;
@@ -538,6 +570,31 @@ export function step(): void {
                 offer = 'd' + mine.charAt(0);
                 log(label + ' (' + mine + ') offers a draw');
             }
+        } else if (name == 'clock') {
+            const speed = args != null ? str(args.get('speed')) : '';
+            if (speedOf(speed) < 0) {
+                refuse('Choose a clock: none, bullet, blitz, rapid or classical.');
+                return;
+            }
+            if (!atWhite && !atBlack && (held(white, now) || held(black, now))) {
+                refuse('Only the players can choose the clock.');
+                return;
+            }
+            if (going(state, moves)) {
+                refuse('A game is going on: choose the clock before the next.');
+                return;
+            }
+            chosen = speed;
+            wanted(chosen, given);
+            //  before the first move, for this game; after one, the next
+            if (moves == 0) {
+                base = wantBase;
+                inc = wantInc;
+                cw = base;
+                cb = base;
+                ct = nowMs;
+            }
+            log(label + ' chooses ' + (speed == 'none' ? 'no clock' : 'a ' + speed + ' clock'));
         } else if (name == 'reset') {
             if (!atWhite && !atBlack) {
                 if (held(white, now) || held(black, now)) {
@@ -684,6 +741,8 @@ export function step(): void {
             quote(game) +
             ',"from":' +
             quote(from) +
+            ',"speed":' +
+            quote(chosen) +
             ',"cbase":' +
             base.toString() +
             ',"cinc":' +

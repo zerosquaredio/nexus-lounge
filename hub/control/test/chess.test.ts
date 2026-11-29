@@ -43,6 +43,13 @@ const Actions = [
     { name: 'resign', label: 'Resign', who: 'anyone', confirm: 'Resign this game?' },
     { name: 'draw', label: 'Offer or agree to a draw', who: 'anyone' },
     { name: 'reset', label: 'Reset the board', who: 'near', confirm: 'Set the pieces up for a new game?' },
+    {
+        name: 'clock',
+        label: 'Choose the clock',
+        who: 'near',
+        args: { speed: { kind: 'choice', of: ['none', 'bullet', 'blitz', 'rapid', 'classical'] } },
+        say: '{by} sets the clock: {speed}',
+    },
 ];
 
 type Ok = Extract<StepResult, { ok: true }>;
@@ -123,7 +130,7 @@ describe('the chess value type', () => {
 
 describe('the chess program', () => {
     it('is the module its source builds, from three files', async () => {
-        assert.equal(sha(wasm), 'b35ed360dbfd7199a8b40979e4e52cc6f71f64e9f11c3a441e0604848d27251e');
+        assert.equal(sha(wasm), '28031a3f116ff0e0907398f6c1bbf5f42018f0f6aed24968b6cccd3320472c2c');
         assert.deepEqual([...program.imports].sort(), [
             'input_len',
             'input_read',
@@ -599,6 +606,51 @@ describe("a chessboard's clock", () => {
         assert.equal((await step(null)).values!.timeControl, undefined);
     });
 
+    it('is chosen by name, by the players before a game, or named by the input', async () => {
+        const speeds: [string, string][] = [
+            ['bullet', '120+1'],
+            ['blitz', '300+3'],
+            ['rapid', '900+10'],
+            ['classical', '1800+20'],
+        ];
+        for (const [speed, tc] of speeds) {
+            input = { clock: speed };
+            assert.equal((await step(null)).values!.timeControl, tc, speed);
+        }
+        input = { clock: 'blitz' };
+        const s = await seated();
+        const rapid = await step(s, { name: 'clock', args: { speed: 'rapid' }, by: Bo });
+        assert.equal(rapid.refused, null);
+        assert.equal(rapid.values!.timeControl, '900+10');
+        assert.equal(rapid.values!.whiteClock, 900_000);
+        assert.equal(
+            (await step(s, { name: 'clock', args: { speed: 'rapid' }, by: Cy })).refused,
+            'Only the players can choose the clock.'
+        );
+        assert.equal(
+            (await step(s, { name: 'clock', args: { speed: 'fast' }, by: Ana })).refused,
+            'Choose a clock: none, bullet, blitz, rapid or classical.'
+        );
+        //  not in the middle of a game; after one, for the next
+        const played = await moves(rapid.keep, 'e4 e5');
+        assert.equal(
+            (await step(played.keep, { name: 'clock', args: { speed: 'none' }, by: Ana })).refused,
+            'A game is going on: choose the clock before the next.'
+        );
+        const gone = await step(played.keep, { name: 'resign', by: Ana });
+        const none = await step(gone.keep, { name: 'clock', args: { speed: 'none' }, by: Ana });
+        assert.equal(none.refused, null);
+        assert.equal(none.values!.timeControl, '900+10', "the finished game's clock");
+        const next = await step(none.keep, { name: 'reset', by: Ana });
+        assert.equal(next.values!.timeControl, undefined, 'none, as chosen');
+        //  anyone, with no one seated
+        const empty = await step(null, { name: 'clock', args: { speed: 'bullet' }, by: Cy });
+        assert.equal(empty.values!.timeControl, '120+1');
+        //  the choice stands over the input's
+        input = { minutes: 60 };
+        assert.equal((await step(empty.keep)).values!.timeControl, '120+1');
+    });
+
     it('is shown counting down from when it started running, and in the PGN file', () => {
         assert.equal(clockText(0), '0:00');
         assert.equal(clockText(1), '0:01', 'a part second is a second');
@@ -615,11 +667,12 @@ describe("a chessboard's clock", () => {
         assert.equal(clocksText({ ...v, turn: 'black' }, T0 + 200_000), 'White 5:00 · Black 0:00 (running)');
         assert.equal(clocksText({ ...v, clockSince: '' }, T0 + 55_000), 'White 5:00 · Black 2:01');
         assert.equal(clocksText({ turn: 'white' }, T0), '');
-        assert.equal(timeControlWords('300+3'), '5 minutes a side, 3 seconds added a move');
+        assert.equal(timeControlWords('300+3'), 'blitz: 5 minutes a side, 3 seconds added a move');
         assert.equal(timeControlWords('60+0'), '1 minute a side');
+        assert.equal(timeControlWords('1800+20'), 'classical: 30 minutes a side, 20 seconds added a move');
         assert.equal(
             clocksLine(v, T0 + 55_000),
-            '<p class="clocks">White 4:05 (running) · Black 2:01 <span class="dim">(5 minutes a side, 3 seconds added a move; as of loading this page)</span></p>\n'
+            '<p class="clocks">White 4:05 (running) · Black 2:01 <span class="dim">(blitz: 5 minutes a side, 3 seconds added a move; as of loading this page)</span></p>\n'
         );
         assert.equal(clocksLine({}, T0), '');
         assert.match(pgnOf({ ...v, history: 'e4' }, 'x', null), /\[Result "\*"\]\n\[TimeControl "300\+3"\]\n\n1\. e4 \*/);

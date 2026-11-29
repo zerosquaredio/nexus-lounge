@@ -16,6 +16,7 @@ checks who may act and the arguments first.
 | `resign` | none | Gives up the game, for a player: the other side wins |
 | `draw` | none | Offers a draw, or agrees to the one the other player offered. An offer stands until the other player moves |
 | `reset` | none | Sets the pieces up again, seats kept: in the middle of a game, when both players ask (the first asks, the other agrees); otherwise for either player, or for anyone when no one is seated and no game is going on |
+| `clock` | `speed`: `none`, `bullet` (2 minutes a side, 1 second added a move), `blitz` (5+3), `rapid` (15+10) or `classical` (30+20) | Chooses the clock, for the players, or anyone when no one is seated; not in the middle of a game. Before the first move it is this game's; after a game, the next one's. The choice stands for later games until someone changes it |
 
 A player decides alone when they hold both seats, or the other seat is
 empty (no one, or no move from its player for ten minutes).
@@ -47,18 +48,23 @@ A manifest for it:
       "confirm": "Resign this game?", "say": "{by} resigns" },
     { "name": "draw", "label": "Offer or agree to a draw", "who": "anyone" },
     { "name": "reset", "label": "Reset the board", "who": "near",
-      "confirm": "Set the pieces up for a new game?" }
+      "confirm": "Set the pieces up for a new game?" },
+    { "name": "clock", "label": "Choose the clock", "who": "near",
+      "args": { "speed": { "kind": "choice",
+        "of": ["none", "bullet", "blitz", "rapid", "classical"] } },
+      "say": "{by} sets the clock: {speed}" }
   ]
 }
 ```
 
-`sit` and `reset` are for those standing near it; `move`, `stand`,
+`sit`, `reset` and `clock` are for those standing near it; `move`, `stand`,
 `resign` and `draw` for anyone, as the program checks the seat, so a
 player can play from the board's page wherever they stand. `draw` and
 `reset` have no line, as the same action offers and agrees: the status
 says which.
 
-**A clock,** if its object's input gives one: `{ "minutes": 5,
+**A clock,** as the players choose (`clock`), or else as its object's
+input gives: by name, `{ "clock": "blitz" }`, or `{ "minutes": 5,
 "increment": 3 }`, minutes a side (1 to 180) and seconds added for each
 move (0 to 180), from the next game on. A side's clock runs from the
 second move; a side whose time is up loses, or draws if the other side
@@ -90,7 +96,7 @@ longest.
 Give its object record **no interval**, an input with the clock if you
 want one (`{}` for none), and the grid
 look, so the map draws the board to play on:
-`{ "title": "Chessboard", "program": …, "input": { "minutes": 10 }, "look": { "kind":
+`{ "title": "Chessboard", "program": …, "input": { "clock": "rapid" }, "look": { "kind":
 "grid" } }`. From an ENiGMA½ board, its entry under
 `atProto.publishing.objects` says `"interval": "none"` and
 `"look": "grid"`.
@@ -108,7 +114,7 @@ npm run build
 AssemblyScript 0.28.20 with `--runtime stub --use abort= --maximumMemory 16
 --exportStart _initialize`, as the framework's other programs. The build
 of this source has SHA-256
-`b35ed360dbfd7199a8b40979e4e52cc6f71f64e9f11c3a441e0604848d27251e`, which
+`28031a3f116ff0e0907398f6c1bbf5f42018f0f6aed24968b6cccd3320472c2c`, which
 the hub's tests check, building it with the hub's own source check too
 (`hub/control/test/chess.test.ts`). A move takes about half a million of
 a step's 50 million fuel.
