@@ -62,6 +62,7 @@ describe('an object asking for the grid look', () => {
                             ['c'.repeat(64), program('chess')],
                             ['d'.repeat(64), program('counter')],
                         ]),
+                        typeOf: () => null,
                     },
                     fetch: () => Promise.reject(new Error('no')),
                 } as never,

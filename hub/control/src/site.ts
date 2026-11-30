@@ -524,6 +524,7 @@ export function createSite(deps: SiteDeps): Site {
                     from: bbsTitle(object.bbs),
                     hubSites: config.compute.fetch,
                     timed: liveObjects.timed(object),
+                    type: objects.typeOf(object.program),
                     use: {
                         signedIn: !!who && !!live,
                         notice: said.notice ?? null,

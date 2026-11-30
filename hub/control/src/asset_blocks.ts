@@ -111,6 +111,16 @@ export function artOnHub(dirs: {
             });
         }
     }
+    //  board types (build_board_types.md): their file; blocking it takes
+    //  every object of the type off the hub
+    const types = (dirs.boardObjects ? read(join(dirs.boardObjects, 'types.json')) : null) as
+        | { sha256: string; name: string; did: string }[]
+        | null;
+    for (const t of Array.isArray(types) ? types : []) {
+        if (isSha256(String(t?.sha256))) {
+            out.push({ owner: `${t.did}'s type`, name: String(t.name), id: t.sha256, files: [t.sha256] });
+        }
+    }
     //  people's Bluesky pictures (pictures.ts): by DID
     const pictures = (dirs.pictures ? read(join(dirs.pictures, 'index.json')) : null) as Record<
         string,

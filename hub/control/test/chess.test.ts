@@ -718,6 +718,7 @@ describe('a program asking to be run again', () => {
                 [o.program, { values: 'chess', moreValues: [], fetch: [], actions: actionsOf(Actions)!, dataCredit: [] }],
             ]),
             checkedProgram: () => program,
+            typeOf: () => null,
         };
         const clock = { now: T0 };
         const live = new LiveObjects(

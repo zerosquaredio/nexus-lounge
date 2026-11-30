@@ -17,6 +17,12 @@
 //  are gone are withdrawn. Each BBS has a count of objects
 //  (compute.perOwner.objects), and the hub a count in all (maxObjects).
 //
+//  A program's values may be of a type its board defines (build_board_types.md):
+//  the hub then takes that type too, from the account that publishes it,
+//  checked by hash, and keeps a copy, so its objects keep working if its
+//  author deletes it. Which boards' objects may use board types, and
+//  which types, is the admin's (compute.boardTypes, compute.types).
+//
 //  Running them is the scheduler's (stage 4); this only says what there is.
 
 import { createHash } from 'node:crypto';
@@ -26,6 +32,8 @@ import type { AtClient } from './atproto.ts';
 import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
 import type { Build } from './source_check.ts';
+import { boardTypeOf, MaxTypeBytes, plain, tagsOf, typeFileOf, type KeptType } from './board_types.ts';
+import { ratingOf } from './listing.ts';
 import { actionsOf, type ActionSpec } from './object_actions.ts';
 import { MaxMoreTypes, TypeNames } from './object_types.ts';
 import { checkProgram, type CheckedProgram } from './wasm_meter.ts';
@@ -202,8 +210,8 @@ function buildOf(value: unknown, names: string[]): Build | undefined {
 //  A record, if it is a program the hub can take: keyed by its module's
 //  hash, with its source (one to seven files, each named, 256 KB together),
 //  and a manifest naming the sites it reads (host names, at most 8) and a
-//  value type the hub knows. A source of one file published before files
-//  were named is called "source".
+//  value type: one the hub knows, or a board type by its address. A source
+//  of one file published before files were named is called "source".
 export function programRecordOf(rkey: string, value: unknown): ProgramRecord | null {
     const v = obj(value);
     const versions = Array.isArray(v.versions) ? v.versions.slice(0, 8).map(obj) : [];
@@ -245,7 +253,10 @@ export function programRecordOf(rkey: string, value: unknown): ProgramRecord | n
     if (fetch.length > 8 || fetch.some(h => 'string' !== typeof h || !HostRe.test(h))) {
         return null;
     }
-    if (!ValueTypes.includes(manifest.values as string)) {
+    if (
+        'string' !== typeof manifest.values ||
+        (!ValueTypes.includes(manifest.values) && !boardTypeOf(manifest.values))
+    ) {
         return null;
     }
     const more = undefined === manifest.moreValues ? [] : manifest.moreValues;
@@ -296,6 +307,64 @@ export function programRecordOf(rkey: string, value: unknown): ProgramRecord | n
         })(),
     };
 }
+
+//  A record, if it is a board type the hub can take (build_board_types.md):
+//  an asset.item of kind "type" keyed by the hash of its one version, a
+//  JSON file of at most MaxTypeBytes. The file itself is read apart.
+export interface TypeRecord {
+    file: Named;
+    name: string;
+    description: string;
+    tags: string[];
+    rating: KeptType['rating'];
+    licence: KeptType['licence'];
+    credit: KeptType['credit'];
+    basedOn?: string;
+}
+export function typeRecordOf(rkey: string, value: unknown): TypeRecord | null {
+    const v = obj(value);
+    const versions = Array.isArray(v.versions) ? v.versions.map(obj) : [];
+    const first = versions[0] ?? {};
+    if ('type' !== v.kind || 'type' !== first.form || versions.length > 8) {
+        return null;
+    }
+    const file = namedFile(first, MaxTypeBytes, 'application/json');
+    if (!file || file.sha256 !== rkey) {
+        return null;
+    }
+    const licence = obj(v.licence);
+    const url = str(licence.url, 512);
+    const author = str(obj(v.credit).author, 80);
+    const source = str(obj(v.source).uri, 600);
+    const name = plain(v.name, 60) ?? 'A type';
+    return {
+        file,
+        name,
+        description: plain(obj(v.description).short, 300) ?? name,
+        tags: tagsOf(v.themes),
+        rating: ratingOf(v),
+        licence: {
+            id: str(licence.id, 64) ?? 'custom',
+            ...(url && /^https:\/\/[^\s"'<>]+$/.test(url) ? { url } : {}),
+        },
+        credit: author ? { author } : {},
+        ...(source && /^at:\/\/[A-Za-z0-9._:%/-]+$/.test(source) ? { basedOn: source } : {}),
+    };
+}
+
+//  What a kept type has from its record, and from its file
+function recordPart(r: TypeRecord): Omit<KeptType, 'sha256' | 'did' | 'cid' | 'version' | 'category' | 'fields'> {
+    return {
+        name: r.name,
+        description: r.description,
+        tags: r.tags,
+        rating: r.rating,
+        licence: r.licence,
+        credit: r.credit,
+        ...(r.basedOn ? { basedOn: r.basedOn } : {}),
+    };
+}
+const typePart = (t: KeptType) => ({ version: t.version, category: t.category, fields: t.fields });
 
 //  A program the hub keeps: its module and source are files on disk, named
 //  by their hashes
@@ -352,6 +421,8 @@ export class BoardObjects {
     kept = new Map<string, KeptObject>();
     //  by module hash
     programs = new Map<string, KeptProgram>();
+    //  board types its programs' values are of, by their files' hashes
+    types = new Map<string, KeptType>();
     failed = new Map<string, number>();
     settleMs = 5_000;
     private checked = new Map<string, CheckedProgram>();
@@ -382,6 +453,9 @@ export class BoardObjects {
         }
         for (const o of read<KeptObject>('objects.json')) {
             this.kept.set(keyOf(o.bbs, o.rkey), o);
+        }
+        for (const t of read<KeptType>('types.json')) {
+            this.types.set(t.sha256, t);
         }
     }
 
@@ -417,15 +491,55 @@ export class BoardObjects {
         );
     }
 
+    //  The board type a program's values are of, if they are of one
+    typeOf(sha256: string): KeptType | null {
+        const p = this.programs.get(sha256);
+        const ref = p ? boardTypeOf(p.values) : null;
+        return ref ? (this.types.get(ref.sha256) ?? null) : null;
+    }
+
+    //  Whether |bbs|'s objects may use |t| here: the BBS named in
+    //  compute.boardTypes (and the type approved, where it must be), the
+    //  type neither blocked nor its publisher refused, and rated as the hub
+    //  shows (value types §5.2)
+    typeAllowed(bbs: Bbs, t: KeptType): boolean {
+        const mode = Object.hasOwn(this.settings.boardTypes, bbs.name) ? this.settings.boardTypes[bbs.name] : undefined;
+        return (
+            ('free' === mode || ('approve' === mode && this.settings.types.includes(t.sha256))) &&
+            !this.isBlocked(t.sha256) &&
+            !(this.deps.refused?.(t.did) ?? false) &&
+            this.deps.config.directory.ratings.includes(t.rating)
+        );
+    }
+
     //  The objects to run and show now: their BBS still taken from and
-    //  linked here, their program runnable; at most maxObjects, in the
-    //  order taken
+    //  linked here, their program runnable, and a board type theirs may
+    //  use, at most perOwner.types of them a board; at most maxObjects, in
+    //  the order taken
     objects(): KeptObject[] {
         const bbses = new Map(this.deps.list().map(bbs => [bbs.name, bbs]));
+        const typesOf = new Map<string, Set<string>>();
         return [...this.kept.values()]
             .filter(o => {
                 const bbs = bbses.get(o.bbs);
-                return !!bbs && this.allowed(bbs) && this.deps.linked(bbs) && this.runnable(o.program);
+                if (!bbs || !this.allowed(bbs) || !this.deps.linked(bbs) || !this.runnable(o.program)) {
+                    return false;
+                }
+                const p = this.programs.get(o.program)!;
+                if (!boardTypeOf(p.values)) {
+                    return true;
+                }
+                const t = this.typeOf(o.program);
+                if (!t || !this.typeAllowed(bbs, t)) {
+                    return false;
+                }
+                const used = typesOf.get(bbs.name) ?? new Set<string>();
+                typesOf.set(bbs.name, used);
+                if (!used.has(t.sha256) && used.size >= this.settings.perOwner.types) {
+                    return false;
+                }
+                used.add(t.sha256);
+                return true;
             })
             .slice(0, this.settings.maxObjects);
     }
@@ -630,6 +744,86 @@ export class BoardObjects {
         if (entry && entry.cid !== kept.cid) {
             await this.takeProgram(bbs, kept.did, sha256);
         }
+        await this.recheckType(sha256);
+    }
+
+    //  A kept program's board type, its record read again: withdrawn when
+    //  it is gone (its objects keep working on the copy), its name, tags
+    //  and rating taken again when its publisher changed them. The file,
+    //  named by its hash, can't change.
+    private async recheckType(program: string): Promise<void> {
+        const p = this.programs.get(program);
+        const ref = p ? boardTypeOf(p.values) : null;
+        const t = ref ? this.types.get(ref.sha256) : undefined;
+        if (!ref || !t) {
+            return;
+        }
+        const entry = await this.deps.at!.getRecord(t.did, ref.collection, t.sha256);
+        if (!entry) {
+            if (!t.withdrawn) {
+                t.withdrawn = true;
+                this.save();
+                this.log(`board objects: the type ${t.name} (${t.sha256.slice(0, 12)}) was withdrawn by its author; kept`);
+            }
+            return;
+        }
+        const record = typeRecordOf(t.sha256, entry.value);
+        if (record && (entry.cid !== t.cid || t.withdrawn)) {
+            this.types.set(t.sha256, { ...typePart(t), ...recordPart(record), sha256: t.sha256, did: t.did, cid: entry.cid });
+            this.save();
+        }
+    }
+
+    //  A board type, for |bbs|'s objects: from the account its address
+    //  names, its record then its file, checked against the hash it is
+    //  keyed by; refused unless the BBS may use it, and within the BBS's
+    //  hourly fetch allowance
+    private async takeType(bbs: Bbs, address: string): Promise<void> {
+        const ref = boardTypeOf(address)!;
+        const prefix = this.deps.config.directory.nsidPrefix;
+        if (ref.collection !== `${prefix}.asset.item`) {
+            throw new Error(`its type is not an asset of this hub's kind (${prefix}.asset.item)`);
+        }
+        if (this.types.has(ref.sha256)) {
+            return;
+        }
+        const mode = Object.hasOwn(this.settings.boardTypes, bbs.name) ? this.settings.boardTypes[bbs.name] : undefined;
+        if (!mode) {
+            throw new Error(`its values are of a type of its own, and ${bbs.name} may not use those here (compute.boardTypes)`);
+        }
+        if ('approve' === mode && !this.settings.types.includes(ref.sha256)) {
+            throw new Error(`its type (${ref.sha256}) waits for the admin's approval (compute.types)`);
+        }
+        if (this.isBlocked(ref.sha256)) {
+            throw new Error('its type is blocked on this hub');
+        }
+        if (this.deps.refused?.(ref.did)) {
+            throw new Error('the account publishing its type is refused on this hub');
+        }
+        const at = this.deps.at!;
+        const entry = await at.getRecord(ref.did, ref.collection, ref.sha256);
+        const record = entry ? typeRecordOf(ref.sha256, entry.value) : null;
+        if (!entry || !record) {
+            throw new Error('its type has no record the hub can read');
+        }
+        if (!this.deps.config.directory.ratings.includes(record.rating)) {
+            throw new Error(`its type is rated ${record.rating}, which this hub doesn't show`);
+        }
+        this.spend(bbs, record.file.size);
+        const body = await at.getBlob(ref.did, record.file.cid, MaxTypeBytes);
+        if (body.length !== record.file.size || sha256Of(body) !== ref.sha256) {
+            throw new Error("its type isn't the file its record names");
+        }
+        const file = typeFileOf(body);
+        if ('string' === typeof file) {
+            throw new Error(`its type: ${file}`);
+        }
+        this.write(ref.sha256, body);
+        this.types.set(ref.sha256, { ...file, ...recordPart(record), sha256: ref.sha256, did: ref.did, cid: entry.cid });
+        this.save();
+        this.log(
+            `board objects: took the type ${record.name} (${ref.sha256.slice(0, 12)}, version ${file.version}, ${file.fields.length} fields)`
+        );
     }
 
     private async takeProgram(bbs: Bbs, did: string, sha256: string): Promise<void> {
@@ -644,6 +838,9 @@ export class BoardObjects {
         }
         if (record.sources.some(s => this.isBlocked(s.sha256))) {
             throw new Error("its program's source is blocked on this hub");
+        }
+        if (boardTypeOf(record.values)) {
+            await this.takeType(bbs, record.values);
         }
         const sourceBytes = record.sources.reduce((n, s) => n + s.size, 0);
         this.spend(bbs, record.module.size + sourceBytes);
@@ -719,12 +916,22 @@ export class BoardObjects {
                 changed = true;
             }
         }
+        const typesUsed = new Set(
+            [...this.programs.values()].map(p => boardTypeOf(p.values)?.sha256).filter(Boolean)
+        );
+        for (const sha of [...this.types.keys()]) {
+            if (!typesUsed.has(sha)) {
+                this.types.delete(sha);
+                changed = true;
+            }
+        }
         if (changed) {
             this.save();
         }
-        const files = new Set(
-            [...this.programs.values()].flatMap(p => [p.sha256, ...p.sources.map(s => s.sha256)])
-        );
+        const files = new Set([
+            ...[...this.programs.values()].flatMap(p => [p.sha256, ...p.sources.map(s => s.sha256)]),
+            ...this.types.keys(),
+        ]);
         for (const name of readdirSync(join(this.dir, 'files'))) {
             if (!files.has(name)) {
                 rmSync(join(this.dir, 'files', name), { force: true });
@@ -746,6 +953,7 @@ export class BoardObjects {
         };
         write('programs.json', [...this.programs.values()]);
         write('objects.json', [...this.kept.values()]);
+        write('types.json', [...this.types.values()]);
     }
 }
 

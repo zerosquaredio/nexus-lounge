@@ -6,11 +6,12 @@
 //  text, never run.
 
 import type { KeptObject, KeptProgram } from './board_objects.ts';
+import { categoryShown, specsOf, type KeptType } from './board_types.ts';
 import { esc } from './html.ts';
 import type { ObjectEntity } from './live_objects.ts';
 import { whoWords, type ArgSpec } from './object_actions.ts';
 import { clocksText, movesText, timeControlWords } from './chess_game.ts';
-import { categoryOf, isFen, ValueTypes } from './object_types.ts';
+import { categoryOf, isFen, ValueTypes, type ValueSpec } from './object_types.ts';
 import type { SourceCheck } from './source_check.ts';
 
 export interface ObjectPageData {
@@ -36,6 +37,8 @@ export interface ObjectPageData {
         confirming: { action: string; args: Record<string, string> } | null;
     };    //  the time, for its clocks (now if not given)
     now?: number;
+    //  its board's own type, when its values are of one (build_board_types.md)
+    type?: KeptType | null;
 }
 
 //  A form field for one of an action's arguments
@@ -123,8 +126,13 @@ function checkLine(c: SourceCheck | null): string {
     return `<p class="error">Its source couldn't be built here (on ${esc(day)}, with ${esc(c.compiler)}), so it may not be what runs.</p>`;
 }
 
-function valueText(name: string, value: number | boolean | string, type: string): string {
-    const spec = ValueTypes[type]?.[name];
+function valueText(
+    name: string,
+    value: number | boolean | string,
+    type: string,
+    specs: Record<string, ValueSpec> | undefined = ValueTypes[type]
+): string {
+    const spec = specs?.[name];
     if ('boolean' === typeof value) {
         return value ? 'yes' : 'no';
     }
@@ -211,27 +219,88 @@ ${start}<p class="moves">${esc(moves + result)}</p>
 `;
 }
 
+//  A field's kind and limits, in words
+function specWords(spec: ValueSpec): string {
+    switch (spec.kind) {
+        case 'number':
+            return `a number, ${spec.min} to ${spec.max}${spec.unit ? ` ${spec.unit}` : ''}`;
+        case 'label':
+            return `text, at most ${spec.maxLength}`;
+        case 'choice':
+            return `one of ${spec.of.join(', ')}`;
+        case 'boolean':
+            return 'yes or no';
+        case 'time': {
+            const days = Math.round(spec.maxAgeMs / 86_400_000);
+            return days >= 1
+                ? `a time, at most ${days} day${1 === days ? '' : 's'} old`
+                : `a time, at most ${Math.round(spec.maxAgeMs / 60_000)} minutes old`;
+        }
+    }
+}
+
+//  A board's own type, as its page shows it: what it is, its fields, and
+//  where it comes from
+function typeSection(t: KeptType): string {
+    const licence = t.licence.url
+        ? `<a href="${esc(t.licence.url)}" rel="noopener nofollow ugc">${esc(t.licence.id)}</a>`
+        : esc(t.licence.id);
+    const fields = t.fields
+        .map(f => `<tr><td><code>${esc(f.name)}</code></td><td>${esc(f.label)}</td><td>${esc(specWords(f.spec))}</td></tr>`)
+        .join('\n');
+    return `<h2>Its type</h2>
+${t.withdrawn ? '<p class="warn">Its author has withdrawn this type. Its objects keep working on the copy this hub keeps.</p>' : ''}
+<p><strong>${esc(t.name)}</strong>: ${esc(t.description)}${t.credit.author ? `. By ${esc(t.credit.author)}` : ''}.</p>
+<table>
+<tr><th scope="col">Field</th><th scope="col">Label</th><th scope="col">Kind</th></tr>
+${fields}
+</table>
+<table>
+<tr><th scope="row">Version</th><td>${esc(t.version)}</td></tr>
+<tr><th scope="row">Category</th><td>${esc(categoryShown(t.category))}</td></tr>
+${t.tags.length ? `<tr><th scope="row">Tags</th><td>${t.tags.map(esc).join(', ')}</td></tr>` : ''}
+<tr><th scope="row">File</th><td><code>${esc(t.sha256)}</code></td></tr>
+<tr><th scope="row">Published by</th><td><code>${esc(t.did)}</code></td></tr>
+<tr><th scope="row">Licence</th><td>${licence}</td></tr>
+${t.basedOn ? `<tr><th scope="row">Based on</th><td><code>${esc(t.basedOn)}</code></td></tr>` : ''}
+</table>
+<p class="dim">A type of the board's own: this hub checks every value against it (a number in its range, text within its length, a choice from its words) before anyone sees it.</p>`;
+}
+
 export function objectPageBody(d: ObjectPageData): string {
     const { object: o, entity: e, program: p } = d;
     //  each of its types' values, the first's first (build_value_types.md
     //  §2.2), each under its type's name if it has more than one
     const more = e.more ?? {};
     const kinds = e.kinds?.length ? e.kinds : [e.kind];
+    //  a board's own type (build_board_types.md): its fields' labels, in
+    //  its order, and its specs
+    const bt = d.type && kinds[0] === e.kind ? d.type : null;
+    const mine = (type: string) => !!bt && type === kinds[0];
+    const labelOf = (type: string, name: string) =>
+        (mine(type) ? bt!.fields.find(f => f.name === name)?.label : undefined) ?? name;
     const table = (type: string, values: [string, number | boolean | string][]) =>
         `<table>${values
             .map(
                 ([name, v]) =>
-                    `<tr><th scope="row">${esc(name)}</th><td>${esc(valueText(name, v, type))}</td></tr>`
+                    `<tr><th scope="row">${esc(labelOf(type, name))}</th><td>${esc(
+                        valueText(name, v, type, mine(type) ? specsOf(bt!) : ValueTypes[type])
+                    )}</td></tr>`
             )
             .join('')}</table>`;
+    const order = (type: string, values: [string, number | boolean | string][]) =>
+        mine(type) ? bt!.fields.flatMap(f => values.filter(([name]) => name === f.name)) : values;
     //  a game's record shows as its moves, below its board, not as a reading
     const shown = (type: string, name: string) =>
         !('chess' === type && ['history', 'from', 'whiteClock', 'blackClock', 'clockSince', 'timeControl'].includes(name));
     const tables = kinds
         .map(type => ({
             type,
-            values: Object.entries(type === kinds[0] ? e.values : (more[type] ?? {})).filter(([name]) =>
-                shown(type, name)
+            values: order(
+                type,
+                Object.entries(type === kinds[0] ? e.values : (more[type] ?? {})).filter(([name]) =>
+                    shown(type, name)
+                )
             ),
         }))
         .filter(t => t.values.length);
@@ -239,16 +308,25 @@ export function objectPageBody(d: ObjectPageData): string {
         ? '<p class="dim">No reading yet.</p>'
         : 1 === kinds.length
           ? table(tables[0]!.type, tables[0]!.values)
-          : tables.map(t => `<h3><code>${esc(t.type)}</code></h3>\n${table(t.type, t.values)}`).join('\n');
+          : tables
+                .map(
+                    t =>
+                        `<h3>${mine(t.type) ? esc(bt!.name) : `<code>${esc(t.type)}</code>`}</h3>\n${table(t.type, t.values)}`
+                )
+                .join('\n');
     //  each with its category (build_value_types.md §5.1), unless other
     const named = (k: string) => {
         const c = categoryOf(k);
         return `<code>${esc(k)}</code>${'other' === c ? '' : ` (category: ${esc(c)})`}`;
     };
-    const typeWords =
-        kinds.length > 1
-            ? `of the shared types ${kinds.map(named).join(', ')}`
-            : `of the shared type ${named(e.kind)}`;
+    const shared = bt ? kinds.slice(1) : kinds;
+    const typeWords = bt
+        ? `of its board's own type <strong>${esc(bt.name)}</strong>, version ${esc(bt.version)}${
+              'other' === categoryShown(bt.category) ? '' : ` (category: ${esc(categoryShown(bt.category))})`
+          }${shared.length ? `, and the shared type${shared.length > 1 ? 's' : ''} ${shared.map(named).join(', ')}` : ''}`
+        : kinds.length > 1
+          ? `of the shared types ${kinds.map(named).join(', ')}`
+          : `of the shared type ${named(e.kind)}`;
     const when = e.updatedAt
         ? `Updated ${esc(e.updatedAt.replace('T', ' ').replace(/\.\d+Z$/, ''))} UTC${e.stale ? ', and not since: it is stale' : ''}.`
         : 'Not updated yet.';
@@ -280,6 +358,7 @@ ${board}${reading}
 <p class="dim">${when} ${false !== d.timed ? `It updates every ${esc(Math.round(o.interval / 60))} minutes.` : 'It changes when someone uses it.'}</p>
 ${credit}
 ${actionsSection(d)}
+${bt ? typeSection(bt) : ''}
 <h2>Its program</h2>
 <p><strong>${esc(p.name)}</strong>: ${esc(p.description.short)}${p.credit.author ? `. By ${esc(p.credit.author)}` : ''}.</p>
 <table>

@@ -181,9 +181,14 @@ export type Values = Record<string, number | boolean | string>;
 //  A clock a little ahead of the hub's is no reason to drop a reading
 const FutureSlackMs = 5 * 60 * 1000;
 
-//  The values of |type| that hold, from what a program set
-export function checkValues(type: string, given: Record<string, unknown>, now: number): Values {
-    const specs = ValueTypes[type];
+//  The values of |type| that hold, from what a program set: by its specs,
+//  a shared type's own unless given (a board type's, board_types.ts)
+export function checkValues(
+    type: string,
+    given: Record<string, unknown>,
+    now: number,
+    specs: Record<string, ValueSpec> | undefined = ValueTypes[type]
+): Values {
     const out: Values = {};
     if (!specs) {
         return out;
@@ -241,22 +246,24 @@ export function checkValues(type: string, given: Record<string, unknown>, now: n
 
 //  The values of an object of several types: its first type's at the top
 //  level, as a program of one type sets them, and each other's under its
-//  type's name (build_value_types.md §2.2), each checked by its type alone
+//  type's name (build_value_types.md §2.2), each checked by its type alone;
+//  |specsOf| gives a type's specs where it isn't a shared one
 export function checkObjectValues(
     types: string[],
     given: Record<string, unknown>,
-    now: number
+    now: number,
+    specsOf: (type: string) => Record<string, ValueSpec> | undefined = type => ValueTypes[type]
 ): { values: Values; more: Record<string, Values> } {
     const [first, ...rest] = types;
     const more: Record<string, Values> = {};
     for (const type of rest) {
         const v = given[type];
         if (v && 'object' === typeof v && !Array.isArray(v)) {
-            const checked = checkValues(type, v as Record<string, unknown>, now);
+            const checked = checkValues(type, v as Record<string, unknown>, now, specsOf(type));
             if (Object.keys(checked).length) {
                 more[type] = checked;
             }
         }
     }
-    return { values: first ? checkValues(first, given, now) : {}, more };
+    return { values: first ? checkValues(first, given, now, specsOf(first)) : {}, more };
 }

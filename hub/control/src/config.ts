@@ -200,11 +200,16 @@ export interface HubConfig {
     //  names. programs: the programs it runs, by the SHA-256 of their
     //  modules, as vetted by the admin. fetch: the sites programs may reach
     //  from the hub (each program names its own too, and must be on both).
+    //  boardTypes: the BBSes whose objects may use value types of their own
+    //  (build_board_types.md), each "approve" (the type's hash must be in
+    //  types, as programs are vetted) or "free"; a BBS not named may not.
     //  The rest are limits, each a default the admin may change.
     compute: {
         enabled: boolean;
         owners: 'registered' | string[];
         programs: string[];
+        boardTypes: Record<string, 'approve' | 'free'>;
+        types: string[];
         fetch: string[];
         minInterval: number; //  seconds between an object's updates, at least
         //  seconds before a program that asks to be run again is, at least
@@ -212,8 +217,9 @@ export interface HubConfig {
         maxObjects: number; //   objects in all
         //  objects one BBS may have, and actions on its objects a minute, in
         //  all; actions one person may use a minute (build_object_actions.md §5)
-        //  runs a minute that the programs of one board's objects asked for
-        perOwner: { objects: number; actions: number; wakes: number };
+        //  runs a minute that the programs of one board's objects asked for;
+        //  board types one board's objects use
+        perOwner: { objects: number; actions: number; wakes: number; types: number };
         perPerson: { actions: number };
         perStep: { fuel: number; memoryPages: number; ms: number; fetchBytes: number; fetches: number };
         //  the compilers the hub may build programs' sources with, when the
@@ -304,11 +310,13 @@ export const Defaults: HubConfig = {
         enabled: false,
         owners: [],
         programs: [],
+        boardTypes: {},
+        types: [],
         fetch: [],
         minInterval: 600,
         minWake: 5,
         maxObjects: 50,
-        perOwner: { objects: 3, actions: 120, wakes: 60 },
+        perOwner: { objects: 3, actions: 120, wakes: 60, types: 20 },
         perPerson: { actions: 20 },
         perStep: { fuel: 50_000_000, memoryPages: 16, ms: 2000, fetchBytes: 16 * 1024, fetches: 2 },
         compilers: ['assemblyscript@0.28.20'],
@@ -554,6 +562,17 @@ function checkCompute(c: HubConfig['compute']): void {
     if (!Array.isArray(c.programs) || c.programs.some(p => 'string' !== typeof p || !/^[0-9a-f]{64}$/.test(p))) {
         bad("programs is a list of the SHA-256 hashes of programs' modules");
     }
+    if (
+        !c.boardTypes ||
+        'object' !== typeof c.boardTypes ||
+        Array.isArray(c.boardTypes) ||
+        Object.values(c.boardTypes).some(m => 'approve' !== m && 'free' !== m)
+    ) {
+        bad('boardTypes names BBSes, each "approve" or "free": { "coolbbs": "approve" }');
+    }
+    if (!Array.isArray(c.types) || c.types.some(p => 'string' !== typeof p || !/^[0-9a-f]{64}$/.test(p))) {
+        bad("types is a list of the SHA-256 hashes of board types' files");
+    }
     if (!Array.isArray(c.fetch) || c.fetch.some(h => 'string' !== typeof h || !DomainRe.test(h))) {
         bad('fetch is a list of host names: [ "api.open-meteo.com" ]');
     }
@@ -562,6 +581,7 @@ function checkCompute(c: HubConfig['compute']): void {
     if (!whole(c.perOwner.objects, 0, 1000)) bad('perOwner.objects is a whole number from 0 to 1000');
     if (!whole(c.perOwner.actions, 0, 100_000)) bad('perOwner.actions is a whole number a minute, 0 to 100000');
     if (!whole(c.perOwner.wakes, 0, 100_000)) bad('perOwner.wakes is a whole number a minute, 0 to 100000');
+    if (!whole(c.perOwner.types, 0, 1000)) bad('perOwner.types is a whole number from 0 to 1000');
     if (!whole(c.minWake, 1, 3600)) bad('minWake is a whole number of seconds, 1 to 3600');
     if (!whole(c.perPerson.actions, 0, 10_000)) bad('perPerson.actions is a whole number a minute, 0 to 10000');
     const s = c.perStep;

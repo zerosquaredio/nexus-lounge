@@ -25,7 +25,8 @@ import type { BoardObjects, KeptObject, Look } from './board_objects.ts';
 import type { HubConfig } from './config.ts';
 import type { FetchReply } from './net.ts';
 import type { ActionArgs, ActionSpec } from './object_actions.ts';
-import { checkObjectValues, GridTypes, type Values } from './object_types.ts';
+import { categoryShown, specsOf } from './board_types.ts';
+import { checkObjectValues, GridTypes, ValueTypes, type Values } from './object_types.ts';
 import { allowedHosts, runStep, type Reply, type StepLimits, type StepResult } from './program.ts';
 
 //  how often the scheduler looks for objects due, at most and at least
@@ -71,6 +72,16 @@ export interface ObjectEntity {
     look: { kind: Look; credit: { text: string; url: string }[] };
     //  what people may do with it (build_object_actions.md §2)
     actions: ActionSpec[];
+    //  when its first type is its board's own (build_board_types.md §4),
+    //  what a viewer needs to show it plainly: |kind| is then the type's
+    //  address
+    boardType?: {
+        name: string;
+        version: number;
+        category: string;
+        fields: { name: string; label: string; unit?: string }[];
+        withdrawn: boolean;
+    };
     values: Values;
     updatedAt: string | null;
     stale: boolean;
@@ -392,7 +403,10 @@ export class LiveObjects {
             s.keep = keep;
         }
         if (values) {
-            const checked = checkObjectValues([kept.values, ...kept.moreValues], values, this.now());
+            const type = this.deps.objects.typeOf(o.program);
+            const checked = checkObjectValues([kept.values, ...kept.moreValues], values, this.now(), name =>
+                type && name === kept.values ? specsOf(type) : ValueTypes[name]
+            );
             s.values = checked.values;
             s.more = checked.more;
             s.updatedAt = this.now();
@@ -459,6 +473,7 @@ export class LiveObjects {
         return this.deps.objects.objects().map(o => {
             const s = this.states.get(keyOf(o));
             const program = this.deps.objects.programs.get(o.program);
+            const type = this.deps.objects.typeOf(o.program);
             return {
                 id: `object:${o.did}/${o.rkey}`,
                 type: 'object',
@@ -473,6 +488,21 @@ export class LiveObjects {
                     credit: program?.dataCredit ?? [],
                 },
                 actions: program?.actions ?? [],
+                ...(type
+                    ? {
+                          boardType: {
+                              name: type.name,
+                              version: type.version,
+                              category: categoryShown(type.category),
+                              fields: type.fields.map(f => ({
+                                  name: f.name,
+                                  label: f.label,
+                                  ...('number' === f.spec.kind && f.spec.unit ? { unit: f.spec.unit } : {}),
+                              })),
+                              withdrawn: !!type.withdrawn,
+                          },
+                      }
+                    : {}),
                 values: s?.values ?? {},
                 updatedAt: s?.updatedAt ? new Date(s.updatedAt).toISOString() : null,
                 stale: this.stale(o),

@@ -197,10 +197,26 @@ export const MapScript = String.raw`(function () {
         }
         return parts;
     }
+    //  A board's own type's values in words (build_board_types.md §4): each
+    //  field set, its label, value and unit, in the type's order
+    //  |short|, for a badge: numbers as 1.2K, a time as its hour and minute
+    function fieldText(f, x, short) {
+        if ('boolean' === typeof x) { return x ? 'yes' : 'no'; }
+        if ('number' === typeof x) { return num(x, short) + (f.unit ? ' ' + f.unit : ''); }
+        if (/^\d{4}-\d\d-\d\dT/.test(x)) {
+            return short ? new Date(x).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date(x).toLocaleString();
+        }
+        return String(x);
+    }
+    function boardWords(t, v) {
+        return (t.fields || []).filter(function (f) { return undefined !== v[f.name]; }).map(function (f) {
+            return f.label + ' ' + fieldText(f, v[f.name]);
+        });
+    }
     //  An object's values as a sentence, for its badge's title and the list:
     //  each of its types, the first first
     function describe(o) {
-        var parts = words(o.kind, o.values || {});
+        var parts = o.boardType ? boardWords(o.boardType, o.values || {}) : words(o.kind, o.values || {});
         (o.kinds || []).slice(1).forEach(function (k) {
             parts = parts.concat(words(k, (o.more || {})[k] || {}));
         });
@@ -236,6 +252,10 @@ export const MapScript = String.raw`(function () {
             var said = { waiting: 'Open', playing: side, check: side + '+', checkmate: 'Mate', stalemate: 'Draw', draw: 'Draw',
                 resigned: '0-1' === v.result ? '0–1' : '1–0', timeout: '0-1' === v.result ? '0–1' : '1–0' }[v.state];
             return { symbol: '♞', cls: 'check' === v.state ? 'warning' : '', text: said || '…' };
+        }
+        if (o.boardType) {
+            var first = (o.boardType.fields || []).filter(function (f) { return undefined !== v[f.name]; })[0];
+            if (first) { return { symbol: '', text: clip(fieldText(first, v[first.name], true), 9) }; }
         }
         return { symbol: '', text: o.kind && Object.keys(v).length ? clip(o.title, 8) : '…' };
     }
