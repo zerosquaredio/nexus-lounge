@@ -1,6 +1,6 @@
 # Build spec: what boards may run, set by the admin
 
-Status: built 2026-11-30; not yet deployed
+Status: built and deployed 2026-11-30 (hub `6dcabe8`)
 Last updated: 2026-11-30
 
 Which boards may publish live objects, which may use value types of their
