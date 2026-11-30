@@ -32,7 +32,17 @@ import type { AtClient } from './atproto.ts';
 import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
 import type { Build } from './source_check.ts';
-import { boardTypeOf, MaxTypeBytes, plain, tagsOf, typeFileOf, type KeptType } from './board_types.ts';
+import {
+    boardTypeOf,
+    compareTypes,
+    MaxTypeBytes,
+    plain,
+    tagsOf,
+    typeFileOf,
+    type Comparison,
+    type KeptType,
+    type TypeFile,
+} from './board_types.ts';
 import { ratingOf } from './listing.ts';
 import { actionsOf, type ActionSpec } from './object_actions.ts';
 import { MaxMoreTypes, TypeNames } from './object_types.ts';
@@ -263,7 +273,12 @@ export function programRecordOf(rkey: string, value: unknown): ProgramRecord | n
     if (
         !Array.isArray(more) ||
         more.length > MaxMoreTypes ||
-        more.some(t => !ValueTypes.includes(t as string) || t === manifest.values) ||
+        more.some(
+            t =>
+                'string' !== typeof t ||
+                (!ValueTypes.includes(t) && !boardTypeOf(t)) ||
+                t === manifest.values
+        ) ||
         new Set(more).size !== more.length
     ) {
         return null;
@@ -364,7 +379,14 @@ function recordPart(r: TypeRecord): Omit<KeptType, 'sha256' | 'did' | 'cid' | 'v
         ...(r.basedOn ? { basedOn: r.basedOn } : {}),
     };
 }
-const typePart = (t: KeptType) => ({ version: t.version, category: t.category, fields: t.fields });
+const typePart = (t: KeptType) => ({
+    version: t.version,
+    category: t.category,
+    fields: t.fields,
+    ...(t.showsAs ? { showsAs: t.showsAs } : {}),
+    ...(t.follows ? { follows: t.follows } : {}),
+    ...(t.newer ? { newer: t.newer } : {}),
+});
 
 //  A program the hub keeps: its module and source are files on disk, named
 //  by their hashes
@@ -494,8 +516,21 @@ export class BoardObjects {
     //  The board type a program's values are of, if they are of one
     typeOf(sha256: string): KeptType | null {
         const p = this.programs.get(sha256);
-        const ref = p ? boardTypeOf(p.values) : null;
+        return p ? this.typeAt(p.values) : null;
+    }
+
+    //  A kept board type by its address, or null (a shared type's name, or
+    //  one not kept)
+    typeAt(address: string): KeptType | null {
+        const ref = boardTypeOf(address);
         return ref ? (this.types.get(ref.sha256) ?? null) : null;
+    }
+
+    //  The board types a program's values are of, first and others, by
+    //  address (build_board_types.md §8)
+    boardAddresses(sha256: string): string[] {
+        const p = this.programs.get(sha256);
+        return p ? [p.values, ...p.moreValues].filter(v => boardTypeOf(v)) : [];
     }
 
     //  Whether |bbs|'s objects may use |t| here: the BBS named in
@@ -525,20 +560,20 @@ export class BoardObjects {
                 if (!bbs || !this.allowed(bbs) || !this.deps.linked(bbs) || !this.runnable(o.program)) {
                     return false;
                 }
-                const p = this.programs.get(o.program)!;
-                if (!boardTypeOf(p.values)) {
+                const addresses = this.boardAddresses(o.program);
+                if (!addresses.length) {
                     return true;
                 }
-                const t = this.typeOf(o.program);
-                if (!t || !this.typeAllowed(bbs, t)) {
+                const types = addresses.map(a => this.typeAt(a));
+                if (types.some(t => !t || !this.typeAllowed(bbs, t))) {
                     return false;
                 }
                 const used = typesOf.get(bbs.name) ?? new Set<string>();
-                typesOf.set(bbs.name, used);
-                if (!used.has(t.sha256) && used.size >= this.settings.perOwner.types) {
+                const more = new Set(types.map(t => t!.sha256).filter(sha => !used.has(sha)));
+                if (used.size + more.size > this.settings.perOwner.types) {
                     return false;
                 }
-                used.add(t.sha256);
+                typesOf.set(bbs.name, new Set([...used, ...more]));
                 return true;
             })
             .slice(0, this.settings.maxObjects);
@@ -744,19 +779,26 @@ export class BoardObjects {
         if (entry && entry.cid !== kept.cid) {
             await this.takeProgram(bbs, kept.did, sha256);
         }
-        await this.recheckType(sha256);
+        for (const address of this.boardAddresses(sha256)) {
+            await this.recheckType(bbs, address);
+        }
     }
 
-    //  A kept program's board type, its record read again: withdrawn when
-    //  it is gone (its objects keep working on the copy), its name, tags
-    //  and rating taken again when its publisher changed them. The file,
-    //  named by its hash, can't change.
-    private async recheckType(program: string): Promise<void> {
-        const p = this.programs.get(program);
-        const ref = p ? boardTypeOf(p.values) : null;
+    //  A kept board type, its record read again: withdrawn when it is gone
+    //  (its objects keep working on the copy), its name, tags and rating
+    //  taken again when its publisher changed them. The file, named by its
+    //  hash, can't change. And a newer version looked for: a type of the
+    //  same account that follows it.
+    private async recheckType(bbs: Bbs, address: string): Promise<void> {
+        const ref = boardTypeOf(address);
         const t = ref ? this.types.get(ref.sha256) : undefined;
         if (!ref || !t) {
             return;
+        }
+        try {
+            await this.findNewer(bbs, t, ref.collection);
+        } catch (e) {
+            this.log(`board objects: looking for a newer version of the type ${t.name}: ${(e as Error).message}`);
         }
         const entry = await this.deps.at!.getRecord(t.did, ref.collection, t.sha256);
         if (!entry) {
@@ -768,10 +810,73 @@ export class BoardObjects {
             return;
         }
         const record = typeRecordOf(t.sha256, entry.value);
-        if (record && (entry.cid !== t.cid || t.withdrawn)) {
-            this.types.set(t.sha256, { ...typePart(t), ...recordPart(record), sha256: t.sha256, did: t.did, cid: entry.cid });
+        const now = this.types.get(t.sha256)!;
+        if (record && (entry.cid !== now.cid || now.withdrawn)) {
+            this.types.set(t.sha256, {
+                ...typePart(now),
+                ...recordPart(record),
+                sha256: now.sha256,
+                did: now.did,
+                cid: entry.cid,
+            });
             this.save();
         }
+    }
+
+    //  A type of |t|'s account whose record follows |t| (its source names
+    //  t's address), its file fetched and compared with t's: kept as t's
+    //  newer version, for its objects' pages
+    private async findNewer(bbs: Bbs, t: KeptType, collection: string): Promise<void> {
+        const address = `at://${t.did}/${collection}/${t.sha256}`;
+        const records = await this.deps.at!.listRecords(t.did, collection, 100);
+        const next = records.find(
+            r => r.rkey !== t.sha256 && 'type' === obj(r.value).kind && obj(obj(r.value).source).uri === address
+        );
+        if (!next || next.rkey === t.newer?.sha256 || !/^[0-9a-f]{64}$/.test(next.rkey)) {
+            return;
+        }
+        const fetched = await this.fetchType(bbs, t.did, collection, next.rkey, next.value);
+        if (fetched.file.version <= t.version) {
+            return;
+        }
+        const newer: Comparison = {
+            sha256: next.rkey,
+            version: fetched.file.version,
+            ...compareTypes(t, fetched.file),
+        };
+        this.types.set(t.sha256, { ...this.types.get(t.sha256)!, newer });
+        this.save();
+        this.log(
+            `board objects: the type ${t.name} has a newer version, ${newer.version} (${newer.sha256.slice(0, 12)}, ${newer.compatible ? 'compatible' : 'breaking'})`
+        );
+    }
+
+    //  A type's file, from its account, checked against its hash: from
+    //  its record (|value|, or read here), within |bbs|'s hourly fetch
+    //  allowance
+    private async fetchType(
+        bbs: Bbs,
+        did: string,
+        collection: string,
+        sha256: string,
+        value?: unknown
+    ): Promise<{ record: TypeRecord; file: TypeFile; body: Buffer; cid: string }> {
+        const at = this.deps.at!;
+        const entry = undefined === value ? await at.getRecord(did, collection, sha256) : { cid: '', value };
+        const record = entry ? typeRecordOf(sha256, entry.value) : null;
+        if (!entry || !record) {
+            throw new Error('its type has no record the hub can read');
+        }
+        this.spend(bbs, record.file.size);
+        const body = await at.getBlob(did, record.file.cid, MaxTypeBytes);
+        if (body.length !== record.file.size || sha256Of(body) !== sha256) {
+            throw new Error("its type isn't the file its record names");
+        }
+        const file = typeFileOf(body);
+        if ('string' === typeof file) {
+            throw new Error(`its type: ${file}`);
+        }
+        return { record, file, body, cid: entry.cid };
     }
 
     //  A board type, for |bbs|'s objects: from the account its address
@@ -800,26 +905,41 @@ export class BoardObjects {
         if (this.deps.refused?.(ref.did)) {
             throw new Error('the account publishing its type is refused on this hub');
         }
-        const at = this.deps.at!;
-        const entry = await at.getRecord(ref.did, ref.collection, ref.sha256);
-        const record = entry ? typeRecordOf(ref.sha256, entry.value) : null;
-        if (!entry || !record) {
-            throw new Error('its type has no record the hub can read');
+        const entry = await this.deps.at!.getRecord(ref.did, ref.collection, ref.sha256);
+        const read = entry ? typeRecordOf(ref.sha256, entry.value) : null;
+        if (read && !this.deps.config.directory.ratings.includes(read.rating)) {
+            throw new Error(`its type is rated ${read.rating}, which this hub doesn't show`);
         }
-        if (!this.deps.config.directory.ratings.includes(record.rating)) {
-            throw new Error(`its type is rated ${record.rating}, which this hub doesn't show`);
-        }
-        this.spend(bbs, record.file.size);
-        const body = await at.getBlob(ref.did, record.file.cid, MaxTypeBytes);
-        if (body.length !== record.file.size || sha256Of(body) !== ref.sha256) {
-            throw new Error("its type isn't the file its record names");
-        }
-        const file = typeFileOf(body);
-        if ('string' === typeof file) {
-            throw new Error(`its type: ${file}`);
+        const { record, file, body } = await this.fetchType(bbs, ref.did, ref.collection, ref.sha256, entry?.value ?? null);
+        //  a new version of a type of the same account: its version must
+        //  rise, and how it differs is worked out (value types §3.1)
+        const before = record.basedOn ? boardTypeOf(record.basedOn) : null;
+        let follows: Comparison | undefined;
+        if (before && before.did === ref.did && before.collection === ref.collection) {
+            const prev =
+                this.types.get(before.sha256) ??
+                (await this.fetchType(bbs, before.did, before.collection, before.sha256).then(
+                    f => f.file,
+                    () => null
+                ));
+            if (prev) {
+                if (file.version <= prev.version) {
+                    throw new Error(
+                        `its type's version (${file.version}) doesn't rise above version ${prev.version}, which it follows`
+                    );
+                }
+                follows = { sha256: before.sha256, version: prev.version, ...compareTypes(prev, file) };
+            }
         }
         this.write(ref.sha256, body);
-        this.types.set(ref.sha256, { ...file, ...recordPart(record), sha256: ref.sha256, did: ref.did, cid: entry.cid });
+        this.types.set(ref.sha256, {
+            ...file,
+            ...recordPart(record),
+            ...(follows ? { follows } : {}),
+            sha256: ref.sha256,
+            did: ref.did,
+            cid: entry!.cid,
+        });
         this.save();
         this.log(
             `board objects: took the type ${record.name} (${ref.sha256.slice(0, 12)}, version ${file.version}, ${file.fields.length} fields)`
@@ -839,8 +959,8 @@ export class BoardObjects {
         if (record.sources.some(s => this.isBlocked(s.sha256))) {
             throw new Error("its program's source is blocked on this hub");
         }
-        if (boardTypeOf(record.values)) {
-            await this.takeType(bbs, record.values);
+        for (const address of [record.values, ...record.moreValues].filter(v => boardTypeOf(v))) {
+            await this.takeType(bbs, address);
         }
         const sourceBytes = record.sources.reduce((n, s) => n + s.size, 0);
         this.spend(bbs, record.module.size + sourceBytes);
@@ -917,7 +1037,9 @@ export class BoardObjects {
             }
         }
         const typesUsed = new Set(
-            [...this.programs.values()].map(p => boardTypeOf(p.values)?.sha256).filter(Boolean)
+            [...this.programs.values()].flatMap(p =>
+                [p.values, ...p.moreValues].map(v => boardTypeOf(v)?.sha256).filter(Boolean)
+            )
         );
         for (const sha of [...this.types.keys()]) {
             if (!typesUsed.has(sha)) {

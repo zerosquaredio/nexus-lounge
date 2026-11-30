@@ -217,8 +217,14 @@ export const MapScript = String.raw`(function () {
     //  each of its types, the first first
     function describe(o) {
         var parts = o.boardType ? boardWords(o.boardType, o.values || {}) : words(o.kind, o.values || {});
+        var others = o.boardTypes || {};
+        //  a shared type a board type shows as is said in the board type's
+        //  own words already (build_board_types.md §8)
+        var said = [o.boardType].concat(Object.keys(others).map(function (k) { return others[k]; }))
+            .map(function (t) { return t && t.showsAs; }).filter(Boolean);
         (o.kinds || []).slice(1).forEach(function (k) {
-            parts = parts.concat(words(k, (o.more || {})[k] || {}));
+            if (others[k]) { parts = parts.concat(boardWords(others[k], (o.more || {})[k] || {})); }
+            else if (said.indexOf(k) < 0) { parts = parts.concat(words(k, (o.more || {})[k] || {})); }
         });
         var text = o.title + (parts.length ? ': ' + parts.join(', ') : ': no reading yet');
         if (o.stale && o.updatedAt) { text += ' (not updated since ' + new Date(o.updatedAt).toLocaleString() + ')'; }
@@ -230,6 +236,11 @@ export const MapScript = String.raw`(function () {
     //  gauge's bar
     function badgeParts(o) {
         var v = o.values || {};
+        //  a board type that shows as a shared type has that type's badge
+        var as = o.boardType && o.boardType.showsAs;
+        if (as && o.more && o.more[as]) {
+            return badgeParts({ title: o.title, kind: as, values: o.more[as] });
+        }
         if ('weather' === o.kind) {
             var s = sky(v);
             return { symbol: s ? s.symbol : '', text: temperature(v, true) || (s ? '' : '…') };

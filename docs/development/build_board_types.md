@@ -166,3 +166,60 @@ from test2, which the hub's `compute.boardTypes` names `free`.
 3. The fishing pond, its type and program, built and tested.
 4. Deployed: the hub, the fork's image, test2's config and `hub.json`
    (each with the admin's say).
+
+## 8. Slice 2 (specified 2026-11-30)
+
+**"Also shows as."** A type's file may say which shared type it also
+shows as, and which of its fields fill that type's, or a fixed value:
+
+```json
+"showsAs": { "type": "counter", "fields": { "value": "caught", "unit": { "is": "fish" }, "label": { "is": "Fish caught" } } }
+```
+
+- Each shared field named is filled from a field of this type of a kind
+  that fits (a number from a number, text from text or a choice, a choice
+  from a choice whose words are all the shared one's, yes or no, a time),
+  or a fixed value (`is`), checked by the shared field's own limits. A
+  file whose `showsAs` doesn't fit is refused whole, saying why.
+- The hub works the shared type's values out of the object's after each
+  run, and checks them by the shared type, as if the program had set
+  them. The live model carries the shared type in `kinds` and its values
+  in `more`, so anything that reads counters reads it, and `boardType`
+  says `showsAs`. The map draws the shared type's badge; the sentence, the
+  door and the page keep the board type's own words, and the page says
+  "also shows as `counter`". A program that sets the shared type itself
+  (in `moreValues`) is taken at its word, and nothing is worked out.
+
+**Versions.** A new version of a type is a new record whose `source`
+names the version it follows, from the same account. When the hub takes a
+type that follows one (kept, or fetched as any type is):
+
+- **Its version must rise** above the one it follows, or the type is
+  refused.
+- **The hub works out whether it is compatible**, by value types' §3.1
+  table, from the two files' fields alone: adding a field, widening a
+  number's range, a text's length, a choice's words or a time's age, and
+  changing a label are compatible; removing or renaming a field, changing
+  its kind or unit, and narrowing a limit break. The type's page names
+  each change and whether it breaks.
+- **A newer version is found**: when the hub reads a kept type's record
+  again (hourly), it lists the author's assets for a type that follows
+  it, and says on its objects' pages that a newer version exists, and
+  whether it is compatible. Objects stay on the version their program
+  names until its author moves them (by naming the newer one).
+
+`source` naming another account's type is credit only ("based on"), with
+no version check.
+
+**Board types as a program's other types.** `moreValues` may name board
+types by their address, as `values` may, at most three types in all
+beyond the first. The program sets each one's values under its address,
+as it sets a shared type's under its name. Each is taken, permitted,
+checked and counted as the first is; the live model's `boardTypes` says
+how to show each (by address), beside `boardType` for the first.
+
+**The fork:** `moreValues` entries may be `{ "type": path }`, resolved
+as `values` is.
+
+**Not in this slice:** asking at registration, reporting a type, custom
+looks (value types stage 3), the link kind.

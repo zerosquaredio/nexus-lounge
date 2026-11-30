@@ -446,7 +446,7 @@ describe('the hub taking board types', () => {
             page,
             /<tr><th scope="row">Fish caught<\/th><td>12 fish<\/td><\/tr><tr><th scope="row">Caught by<\/th><td>Ana<\/td><\/tr><tr><th scope="row">Biting<\/th><td>yes<\/td>/
         );
-        assert.match(page, /<h2>Its type<\/h2>/);
+        assert.match(page, /<h2>Fishing pond, its type<\/h2>/);
         assert.match(
             page,
             /<td><code>last<\/code><\/td><td>Last catch<\/td><td>one of trout, perch, pike, boot<\/td>/

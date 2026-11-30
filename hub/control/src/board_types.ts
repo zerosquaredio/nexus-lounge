@@ -9,8 +9,12 @@
 //  breaks a rule whole, saying why. Its fields become the same specs the
 //  shared types have (object_types.ts), so values of a board type are
 //  checked as theirs are: by kind, with nothing of the board's running.
+//
+//  A type may also show as a shared type (showsAs: which of its fields
+//  fill which of that type's), and a new version of a type is compared
+//  with the one it follows (compareTypes), by value types §3.1's table.
 
-import { Categories, type ValueSpec } from './object_types.ts';
+import { Categories, checkValues, ValueTypes, type ValueSpec, type Values } from './object_types.ts';
 import type { Rating } from './listing.ts';
 
 //  the most a type's file may be
@@ -31,11 +35,27 @@ export interface TypeField {
     spec: ValueSpec;
 }
 
+//  A shared type a board type also shows as (build_board_types.md §8):
+//  each of that type's fields named, from a field of this one, or fixed
+export interface ShowsAs {
+    type: string;
+    fields: Record<string, { from: string } | { is: number | boolean | string }>;
+}
+
 //  What a type's file says
 export interface TypeFile {
     version: number;
     category: string;
     fields: TypeField[];
+    showsAs?: ShowsAs;
+}
+
+//  How a version of a type differs from the one it follows
+export interface Comparison {
+    sha256: string;
+    version: number;
+    compatible: boolean;
+    changes: { text: string; breaks: boolean }[];
 }
 
 //  A board type the hub keeps: its file's content, and its record's
@@ -53,6 +73,10 @@ export interface KeptType extends TypeFile {
     basedOn?: string;
     //  true once its record is gone: its objects keep working on the copy
     withdrawn?: boolean;
+    //  the version it follows, from the same account, and how it differs
+    //  from it; and a newer version found, and how that differs from it
+    follows?: Comparison;
+    newer?: Comparison;
 }
 
 type Json = Record<string, unknown>;
@@ -127,6 +151,149 @@ function fieldOf(value: unknown, i: number): TypeField | string {
     }
 }
 
+//  Whether a board field of |spec| can fill a shared field of |shared|
+function fits(spec: ValueSpec, shared: ValueSpec): boolean {
+    switch (shared.kind) {
+        case 'number':
+            return 'number' === spec.kind;
+        case 'label':
+            return 'label' === spec.kind || 'choice' === spec.kind;
+        case 'choice':
+            return 'choice' === spec.kind && spec.of.every(w => shared.of.includes(w));
+        default:
+            return shared.kind === spec.kind;
+    }
+}
+
+//  A type's showsAs, or why it can't be one
+function showsAsOf(value: unknown, fields: TypeField[]): ShowsAs | string {
+    const v = obj(value);
+    const type = v.type;
+    const specs = 'string' === typeof type ? ValueTypes[type] : undefined;
+    if (!specs) {
+        return `its "showsAs" names a shared type: ${Object.keys(ValueTypes).join(', ')}`;
+    }
+    const given = obj(v.fields);
+    const names = Object.keys(given);
+    if (!names.length || names.length > MaxFields) {
+        return `its "showsAs" fills at least one of ${type}'s fields`;
+    }
+    const out: ShowsAs['fields'] = {};
+    for (const name of names) {
+        const shared = specs[name];
+        if (!shared) {
+            return `its "showsAs": ${type} has no field ${name}`;
+        }
+        const from = given[name];
+        if ('string' === typeof from) {
+            const field = fields.find(f => f.name === from);
+            if (!field) {
+                return `its "showsAs" fills ${type}'s ${name} from ${from}, which it has no field named`;
+            }
+            if (!fits(field.spec, shared)) {
+                return `its "showsAs" fills ${type}'s ${name} from ${from}, which doesn't fit it`;
+            }
+            out[name] = { from };
+            continue;
+        }
+        const is = obj(from).is;
+        if ('time' === shared.kind || !['number', 'boolean', 'string'].includes(typeof is)) {
+            return `its "showsAs" fills ${type}'s ${name} from a field's name, or a fixed value: { "is": … }`;
+        }
+        const held = checkValues(type as string, { [name]: is }, 0, { [name]: shared })[name];
+        if (undefined === held || held !== is) {
+            return `its "showsAs" fixes ${type}'s ${name} to a value outside its limits`;
+        }
+        out[name] = { is: held };
+    }
+    return { type: type as string, fields: out };
+}
+
+//  The shared type's values a board type's values show as, checked by
+//  that type, or null if it shows as none
+export function shownAs(t: TypeFile, values: Values, now: number): Values | null {
+    if (!t.showsAs) {
+        return null;
+    }
+    const given: Record<string, unknown> = {};
+    for (const [name, f] of Object.entries(t.showsAs.fields)) {
+        const v = 'from' in f ? values[f.from] : f.is;
+        if (undefined !== v) {
+            given[name] = v;
+        }
+    }
+    return checkValues(t.showsAs.type, given, now);
+}
+
+//  What a limit is, in words, for a change
+function limitWords(spec: ValueSpec): string {
+    switch (spec.kind) {
+        case 'number':
+            return `${spec.min} to ${spec.max}`;
+        case 'label':
+            return `${spec.maxLength} long`;
+        case 'choice':
+            return spec.of.join(', ');
+        case 'time':
+            return `${Math.round(spec.maxAgeMs / 1000)} seconds old`;
+        default:
+            return '';
+    }
+}
+
+//  How |next| differs from |prev|, field by field (value types §3.1):
+//  adding a field, widening a limit and relabelling are compatible;
+//  removing a field, changing its kind or unit, and narrowing a limit
+//  break; so does no longer showing as a shared type, or as another
+export function compareTypes(prev: TypeFile, next: TypeFile): Omit<Comparison, 'sha256' | 'version'> {
+    const changes: Comparison['changes'] = [];
+    const note = (text: string, breaks: boolean) => changes.push({ text, breaks });
+    for (const old of prev.fields) {
+        const now = next.fields.find(f => f.name === old.name);
+        if (!now) {
+            note(`removes ${old.name}`, true);
+            continue;
+        }
+        const [a, b] = [old.spec, now.spec];
+        if (a.kind !== b.kind) {
+            note(`changes ${old.name} from ${a.kind} to ${b.kind}`, true);
+            continue;
+        }
+        if (old.label !== now.label) {
+            note(`relabels ${old.name} "${now.label}"`, false);
+        }
+        let wider: boolean | null = null;
+        if ('number' === a.kind && 'number' === b.kind) {
+            if ((a.unit ?? '') !== (b.unit ?? '')) {
+                note(`changes ${old.name}'s unit from ${a.unit ?? 'none'} to ${b.unit ?? 'none'}`, true);
+            }
+            if (a.min !== b.min || a.max !== b.max) {
+                wider = b.min <= a.min && b.max >= a.max;
+            }
+        } else if ('label' === a.kind && 'label' === b.kind && a.maxLength !== b.maxLength) {
+            wider = b.maxLength > a.maxLength;
+        } else if ('choice' === a.kind && 'choice' === b.kind && a.of.join() !== b.of.join()) {
+            wider = a.of.every(w => b.of.includes(w));
+        } else if ('time' === a.kind && 'time' === b.kind && a.maxAgeMs !== b.maxAgeMs) {
+            wider = b.maxAgeMs > a.maxAgeMs;
+        }
+        if (null !== wider) {
+            note(`${wider ? 'widens' : 'narrows'} ${old.name} to ${limitWords(b)}`, !wider);
+        }
+    }
+    for (const f of next.fields) {
+        if (!prev.fields.some(x => x.name === f.name)) {
+            note(`adds ${f.name}`, false);
+        }
+    }
+    if (prev.showsAs && prev.showsAs.type !== next.showsAs?.type) {
+        note(`no longer shows as ${prev.showsAs.type}`, true);
+    } else if (next.showsAs && !prev.showsAs) {
+        note(`now also shows as ${next.showsAs.type}`, false);
+    }
+    return { compatible: !changes.some(c => c.breaks), changes };
+}
+
 //  A type's file, or why the hub won't take it
 export function typeFileOf(body: Buffer): TypeFile | string {
     if (body.length > MaxTypeBytes) {
@@ -164,7 +331,14 @@ export function typeFileOf(body: Buffer): TypeFile | string {
         }
         fields.push(field);
     }
-    return { version: v.version as number, category, fields };
+    if (undefined === v.showsAs) {
+        return { version: v.version as number, category, fields };
+    }
+    const showsAs = showsAsOf(v.showsAs, fields);
+    if ('string' === typeof showsAs) {
+        return showsAs;
+    }
+    return { version: v.version as number, category, fields, showsAs };
 }
 
 //  A type's category as this hub shows it: one it doesn't know yet is other

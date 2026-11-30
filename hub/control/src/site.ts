@@ -525,6 +525,12 @@ export function createSite(deps: SiteDeps): Site {
                     hubSites: config.compute.fetch,
                     timed: liveObjects.timed(object),
                     type: objects.typeOf(object.program),
+                    others: Object.fromEntries(
+                        program.moreValues.flatMap(name => {
+                            const t = objects.typeAt(name);
+                            return t ? [[name, t]] : [];
+                        })
+                    ),
                     use: {
                         signedIn: !!who && !!live,
                         notice: said.notice ?? null,

@@ -25,7 +25,7 @@ import type { BoardObjects, KeptObject, Look } from './board_objects.ts';
 import type { HubConfig } from './config.ts';
 import type { FetchReply } from './net.ts';
 import type { ActionArgs, ActionSpec } from './object_actions.ts';
-import { categoryShown, specsOf } from './board_types.ts';
+import { categoryShown, shownAs, specsOf, type KeptType } from './board_types.ts';
 import { checkObjectValues, GridTypes, ValueTypes, type Values } from './object_types.ts';
 import { allowedHosts, runStep, type Reply, type StepLimits, type StepResult } from './program.ts';
 
@@ -52,6 +52,29 @@ export interface Actor {
     label: string;
 }
 
+//  A board's own type, as the live model says how to show it: its fields'
+//  labels and units, and the shared type it also shows as, if it does
+export interface BoardTypeShown {
+    name: string;
+    version: number;
+    category: string;
+    fields: { name: string; label: string; unit?: string }[];
+    showsAs?: string;
+    withdrawn: boolean;
+}
+const shown = (t: KeptType): BoardTypeShown => ({
+    name: t.name,
+    version: t.version,
+    category: categoryShown(t.category),
+    fields: t.fields.map(f => ({
+        name: f.name,
+        label: f.label,
+        ...('number' === f.spec.kind && f.spec.unit ? { unit: f.spec.unit } : {}),
+    })),
+    ...(t.showsAs ? { showsAs: t.showsAs.type } : {}),
+    withdrawn: !!t.withdrawn,
+});
+
 export interface ObjectEntity {
     id: string;
     type: 'object';
@@ -74,14 +97,9 @@ export interface ObjectEntity {
     actions: ActionSpec[];
     //  when its first type is its board's own (build_board_types.md §4),
     //  what a viewer needs to show it plainly: |kind| is then the type's
-    //  address
-    boardType?: {
-        name: string;
-        version: number;
-        category: string;
-        fields: { name: string; label: string; unit?: string }[];
-        withdrawn: boolean;
-    };
+    //  address; and its other types that are its board's, by address (§8)
+    boardType?: BoardTypeShown;
+    boardTypes?: Record<string, BoardTypeShown>;
     values: Values;
     updatedAt: string | null;
     stale: boolean;
@@ -403,10 +421,24 @@ export class LiveObjects {
             s.keep = keep;
         }
         if (values) {
-            const type = this.deps.objects.typeOf(o.program);
-            const checked = checkObjectValues([kept.values, ...kept.moreValues], values, this.now(), name =>
-                type && name === kept.values ? specsOf(type) : ValueTypes[name]
-            );
+            const objects = this.deps.objects;
+            const types = [kept.values, ...kept.moreValues];
+            const checked = checkObjectValues(types, values, this.now(), name => {
+                const t = objects.typeAt(name);
+                return t ? specsOf(t) : ValueTypes[name];
+            });
+            //  a board type's shared type, worked out of its values, unless
+            //  the program sets that type itself (build_board_types.md §8)
+            for (const name of types) {
+                const t = objects.typeAt(name);
+                if (!t?.showsAs || types.includes(t.showsAs.type) || checked.more[t.showsAs.type]) {
+                    continue;
+                }
+                const as = shownAs(t, name === kept.values ? checked.values : (checked.more[name] ?? {}), this.now());
+                if (as && Object.keys(as).length) {
+                    checked.more[t.showsAs.type] = as;
+                }
+            }
             s.values = checked.values;
             s.more = checked.more;
             s.updatedAt = this.now();
@@ -473,14 +505,30 @@ export class LiveObjects {
         return this.deps.objects.objects().map(o => {
             const s = this.states.get(keyOf(o));
             const program = this.deps.objects.programs.get(o.program);
-            const type = this.deps.objects.typeOf(o.program);
+            const objects = this.deps.objects;
+            const type = objects.typeOf(o.program);
+            const declared = program ? [program.values, ...program.moreValues] : [];
+            //  with the shared types its board types show as, after its own
+            const kinds = [...declared];
+            for (const name of declared) {
+                const as = objects.typeAt(name)?.showsAs?.type;
+                if (as && !kinds.includes(as)) {
+                    kinds.push(as);
+                }
+            }
+            const others = Object.fromEntries(
+                (program?.moreValues ?? []).flatMap(name => {
+                    const t = objects.typeAt(name);
+                    return t ? [[name, shown(t)]] : [];
+                })
+            );
             return {
                 id: `object:${o.did}/${o.rkey}`,
                 type: 'object',
                 owner: `leaf:${o.bbs}`,
                 title: o.title,
                 kind: program?.values ?? '',
-                kinds: program ? [program.values, ...program.moreValues] : [],
+                kinds,
                 more: s?.more ?? {},
                 zone: null,
                 look: {
@@ -488,21 +536,8 @@ export class LiveObjects {
                     credit: program?.dataCredit ?? [],
                 },
                 actions: program?.actions ?? [],
-                ...(type
-                    ? {
-                          boardType: {
-                              name: type.name,
-                              version: type.version,
-                              category: categoryShown(type.category),
-                              fields: type.fields.map(f => ({
-                                  name: f.name,
-                                  label: f.label,
-                                  ...('number' === f.spec.kind && f.spec.unit ? { unit: f.spec.unit } : {}),
-                              })),
-                              withdrawn: !!type.withdrawn,
-                          },
-                      }
-                    : {}),
+                ...(type ? { boardType: shown(type) } : {}),
+                ...(Object.keys(others).length ? { boardTypes: others } : {}),
                 values: s?.values ?? {},
                 updatedAt: s?.updatedAt ? new Date(s.updatedAt).toISOString() : null,
                 stale: this.stale(o),

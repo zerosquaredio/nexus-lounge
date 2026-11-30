@@ -719,6 +719,7 @@ describe('a program asking to be run again', () => {
             ]),
             checkedProgram: () => program,
             typeOf: () => null,
+            typeAt: () => null,
         };
         const clock = { now: T0 };
         const live = new LiveObjects(

@@ -6,7 +6,7 @@
 //  text, never run.
 
 import type { KeptObject, KeptProgram } from './board_objects.ts';
-import { categoryShown, specsOf, type KeptType } from './board_types.ts';
+import { categoryShown, specsOf, type Comparison, type KeptType } from './board_types.ts';
 import { esc } from './html.ts';
 import type { ObjectEntity } from './live_objects.ts';
 import { whoWords, type ArgSpec } from './object_actions.ts';
@@ -37,8 +37,10 @@ export interface ObjectPageData {
         confirming: { action: string; args: Record<string, string> } | null;
     };    //  the time, for its clocks (now if not given)
     now?: number;
-    //  its board's own type, when its values are of one (build_board_types.md)
+    //  its board's own type, when its values are of one (build_board_types.md),
+    //  and its other types that are its board's, by address (§8)
     type?: KeptType | null;
+    others?: Record<string, KeptType>;
 }
 
 //  A form field for one of an action's arguments
@@ -239,8 +241,13 @@ function specWords(spec: ValueSpec): string {
     }
 }
 
+//  How a version differs from another, in words
+const changesWords = (c: Comparison) =>
+    `${c.compatible ? 'compatible' : 'breaking'}${c.changes.length ? `: ${c.changes.map(x => x.text).join('; ')}` : ''}`;
+
 //  A board's own type, as its page shows it: what it is, its fields, and
-//  where it comes from
+//  where it comes from; the shared type it also shows as, the version it
+//  follows and a newer one (build_board_types.md §8)
 function typeSection(t: KeptType): string {
     const licence = t.licence.url
         ? `<a href="${esc(t.licence.url)}" rel="noopener nofollow ugc">${esc(t.licence.id)}</a>`
@@ -248,8 +255,18 @@ function typeSection(t: KeptType): string {
     const fields = t.fields
         .map(f => `<tr><td><code>${esc(f.name)}</code></td><td>${esc(f.label)}</td><td>${esc(specWords(f.spec))}</td></tr>`)
         .join('\n');
-    return `<h2>Its type</h2>
+    const showsAs = t.showsAs
+        ? `<code>${esc(t.showsAs.type)}</code>: ${Object.entries(t.showsAs.fields)
+              .map(([name, f]) => `${esc(name)} ${'from' in f ? `from ${esc(f.from)}` : `"${esc(f.is)}"`}`)
+              .join(', ')}`
+        : '';
+    return `<h2>${esc(t.name)}, its type</h2>
 ${t.withdrawn ? '<p class="warn">Its author has withdrawn this type. Its objects keep working on the copy this hub keeps.</p>' : ''}
+${
+    t.newer
+        ? `<p class="warn">A newer version of this type exists: version ${esc(t.newer.version)}, ${esc(changesWords(t.newer))}. Its objects move to it when their program names it.</p>`
+        : ''
+}
 <p><strong>${esc(t.name)}</strong>: ${esc(t.description)}${t.credit.author ? `. By ${esc(t.credit.author)}` : ''}.</p>
 <table>
 <tr><th scope="col">Field</th><th scope="col">Label</th><th scope="col">Kind</th></tr>
@@ -257,6 +274,8 @@ ${fields}
 </table>
 <table>
 <tr><th scope="row">Version</th><td>${esc(t.version)}</td></tr>
+${t.follows ? `<tr><th scope="row">Follows</th><td>version ${esc(t.follows.version)} (<code>${esc(t.follows.sha256.slice(0, 12))}</code>), ${esc(changesWords(t.follows))}</td></tr>` : ''}
+${showsAs ? `<tr><th scope="row">Also shows as</th><td>${showsAs}</td></tr>` : ''}
 <tr><th scope="row">Category</th><td>${esc(categoryShown(t.category))}</td></tr>
 ${t.tags.length ? `<tr><th scope="row">Tags</th><td>${t.tags.map(esc).join(', ')}</td></tr>` : ''}
 <tr><th scope="row">File</th><td><code>${esc(t.sha256)}</code></td></tr>
@@ -276,24 +295,29 @@ export function objectPageBody(d: ObjectPageData): string {
     //  a board's own type (build_board_types.md): its fields' labels, in
     //  its order, and its specs
     const bt = d.type && kinds[0] === e.kind ? d.type : null;
-    const mine = (type: string) => !!bt && type === kinds[0];
-    const labelOf = (type: string, name: string) =>
-        (mine(type) ? bt!.fields.find(f => f.name === name)?.label : undefined) ?? name;
+    const boardOf = (type: string): KeptType | null => (type === kinds[0] ? bt : (d.others?.[type] ?? null));
+    //  the shared types its board types show as, worked out by the hub: not
+    //  shown again here, where the board type's own words are
+    const declared = [p.values, ...p.moreValues];
+    const visible = kinds.filter(k => declared.includes(k));
+    const labelOf = (type: string, name: string) => boardOf(type)?.fields.find(f => f.name === name)?.label ?? name;
     const table = (type: string, values: [string, number | boolean | string][]) =>
         `<table>${values
-            .map(
-                ([name, v]) =>
-                    `<tr><th scope="row">${esc(labelOf(type, name))}</th><td>${esc(
-                        valueText(name, v, type, mine(type) ? specsOf(bt!) : ValueTypes[type])
-                    )}</td></tr>`
-            )
+            .map(([name, v]) => {
+                const t = boardOf(type);
+                return `<tr><th scope="row">${esc(labelOf(type, name))}</th><td>${esc(
+                    valueText(name, v, type, t ? specsOf(t) : ValueTypes[type])
+                )}</td></tr>`;
+            })
             .join('')}</table>`;
-    const order = (type: string, values: [string, number | boolean | string][]) =>
-        mine(type) ? bt!.fields.flatMap(f => values.filter(([name]) => name === f.name)) : values;
+    const order = (type: string, values: [string, number | boolean | string][]) => {
+        const t = boardOf(type);
+        return t ? t.fields.flatMap(f => values.filter(([name]) => name === f.name)) : values;
+    };
     //  a game's record shows as its moves, below its board, not as a reading
     const shown = (type: string, name: string) =>
         !('chess' === type && ['history', 'from', 'whiteClock', 'blackClock', 'clockSince', 'timeControl'].includes(name));
-    const tables = kinds
+    const tables = visible
         .map(type => ({
             type,
             values: order(
@@ -306,27 +330,33 @@ export function objectPageBody(d: ObjectPageData): string {
         .filter(t => t.values.length);
     const reading = !tables.length
         ? '<p class="dim">No reading yet.</p>'
-        : 1 === kinds.length
+        : 1 === visible.length
           ? table(tables[0]!.type, tables[0]!.values)
           : tables
-                .map(
-                    t =>
-                        `<h3>${mine(t.type) ? esc(bt!.name) : `<code>${esc(t.type)}</code>`}</h3>\n${table(t.type, t.values)}`
-                )
+                .map(t => {
+                    const b = boardOf(t.type);
+                    return `<h3>${b ? esc(b.name) : `<code>${esc(t.type)}</code>`}</h3>\n${table(t.type, t.values)}`;
+                })
                 .join('\n');
     //  each with its category (build_value_types.md §5.1), unless other
     const named = (k: string) => {
         const c = categoryOf(k);
         return `<code>${esc(k)}</code>${'other' === c ? '' : ` (category: ${esc(c)})`}`;
     };
-    const shared = bt ? kinds.slice(1) : kinds;
-    const typeWords = bt
-        ? `of its board's own type <strong>${esc(bt.name)}</strong>, version ${esc(bt.version)}${
-              'other' === categoryShown(bt.category) ? '' : ` (category: ${esc(categoryShown(bt.category))})`
-          }${shared.length ? `, and the shared type${shared.length > 1 ? 's' : ''} ${shared.map(named).join(', ')}` : ''}`
-        : kinds.length > 1
-          ? `of the shared types ${kinds.map(named).join(', ')}`
-          : `of the shared type ${named(e.kind)}`;
+    const boards = visible.map(boardOf).filter((t): t is KeptType => !!t);
+    const shared = visible.filter(k => !boardOf(k));
+    const own = (t: KeptType) =>
+        `<strong>${esc(t.name)}</strong>, version ${esc(t.version)}${
+            'other' === categoryShown(t.category) ? '' : ` (category: ${esc(categoryShown(t.category))})`
+        }`;
+    const sharedWords = (lead: string) =>
+        shared.length ? `${lead}shared type${shared.length > 1 ? 's' : ''} ${shared.map(named).join(', ')}` : '';
+    const showsAs = [...new Set(boards.map(t => t.showsAs?.type).filter((k): k is string => !!k))];
+    const typeWords =
+        (boards.length
+            ? `of its board's own type${boards.length > 1 ? 's' : ''} ${boards.map(own).join(' and ')}${sharedWords(', and the ')}`
+            : sharedWords('of the ')) +
+        (showsAs.length ? `, also shown as ${showsAs.map(k => `<code>${esc(k)}</code>`).join(', ')}` : '');
     const when = e.updatedAt
         ? `Updated ${esc(e.updatedAt.replace('T', ' ').replace(/\.\d+Z$/, ''))} UTC${e.stale ? ', and not since: it is stale' : ''}.`
         : 'Not updated yet.';
@@ -358,7 +388,7 @@ ${board}${reading}
 <p class="dim">${when} ${false !== d.timed ? `It updates every ${esc(Math.round(o.interval / 60))} minutes.` : 'It changes when someone uses it.'}</p>
 ${credit}
 ${actionsSection(d)}
-${bt ? typeSection(bt) : ''}
+${boards.map(typeSection).join('\n')}
 <h2>Its program</h2>
 <p><strong>${esc(p.name)}</strong>: ${esc(p.description.short)}${p.credit.author ? `. By ${esc(p.credit.author)}` : ''}.</p>
 <table>
