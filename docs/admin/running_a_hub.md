@@ -469,6 +469,25 @@ Restart the hub after changing it (`sudo systemctl restart hub-control`).
 to your own BBSes until the program runner has had an outside security
 review and your terms cover objects.
 
+**Types of a BBS's own.** A BBS may publish a value type of its own (a
+fishing pond's catch, say) and run objects of it
+([build_board_types.md](../development/build_board_types.md)). None may
+until you say which, each `approve` (you approve each type by the SHA-256
+of its file, in `types`, as you vet programs) or `free`:
+
+```json
+"compute": {
+  "boardTypes": { "test2": "free", "coolbbs": "approve" },
+  "types": ["41340577f7a79e380d5822ac4fe9446f653d1d62e1a86b163eca3ecc35f01d32"]
+}
+```
+
+A type waiting for you is in the log, with its hash: "its type (…) waits
+for the admin's approval (compute.types)". The hub keeps a copy of each
+type in use, so its objects keep working if its author deletes it. A type
+is blocked as any asset is, by its hash (`hubctl asset block`), which
+takes its objects off the hub; so does a rating above what the hub shows.
+
 **The limits.** Each is a default you can change, beside the settings
 above:
 
@@ -481,6 +500,7 @@ above:
 | `perPerson.actions` | 20 | Actions one person may use a minute, on any objects (0 to 10000). |
 | `minWake` | 5 | The fewest seconds before a program that asks to be run again is (1 to 3600). |
 | `perOwner.wakes` | 60 | Runs a minute that the programs of one BBS's objects may ask for, in all (0 to 100000); those over it wait. |
+| `perOwner.types` | 20 | Types of its own one BBS's objects may use (0 to 1000). |
 | `perStep.fuel` | 50000000 | Instructions in one step of a program, counted as it runs. |
 | `perStep.memoryPages` | 16 | A program's memory, in 64 KB pages (1 MB). |
 | `perStep.ms` | 2000 | The time one step may take, as a backstop to fuel. |

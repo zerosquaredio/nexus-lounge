@@ -225,8 +225,13 @@ version:
 
 ### 4.1 A type record
 
-A board publishes a type from its own account
-(`nexus.cyberspace.dev.object.type`, a development name):
+A board publishes a type from its own account. **As built (slice 1,
+2026-11-29), a type is an asset:** an `asset.item` of kind `type` whose one
+version is a JSON file, keyed by the file's hash, rather than a record type
+of its own; no board connects its account again, and a changed type is a
+new record ([build_board_types.md](build_board_types.md) §1). Its name,
+description, tags (`themes`), rating and credit are the record's; its
+version, category and fields the file's. What it holds:
 
 - a `name` and a short `description` ("Fishing catch: what's been caught
   in the board's fishing door today");
@@ -530,7 +535,13 @@ one: an old type stays readable, since removing it would break objects.
 2. **Board types:** the type record, checking by kind, the hub's copies,
    the plain view, `showsAs`, `basedOn`, the permission and limits, and
    `category`, `tags` and self-labels (§5.1, §5.2). The shared types'
-   categories (§2.1) are shown on their objects' pages already.
+   categories (§2.1) are shown on their objects' pages already. **Slice 1
+   built (2026-11-29;** [build_board_types.md](build_board_types.md)): the
+   type as an asset, checking by kind, the hub's copies, the plain view,
+   the permission and limit, category, tags and rating, and a test
+   program, [`programs/fishing`](../../programs/fishing/README.md).
+   `showsAs`, versions checked as rising and compatible, and board types in
+   `moreValues` are the next slice.
 3. **Custom looks:** a board's own badge as a layout of fixed building
    blocks (which fields, where, which colours from the views' own), never
    code: drawing code sent to every viewer is a security problem in every

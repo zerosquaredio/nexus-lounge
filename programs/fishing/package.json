@@ -1,0 +1,13 @@
+{
+    "name": "cyberspace-program-fishing",
+    "version": "0.1.0",
+    "description": "A fishing pond people cast into: the first live object program of a type its board defines, for the Cyberspace Framework hub",
+    "private": true,
+    "license": "BSD-2-Clause",
+    "scripts": {
+        "build": "asc fishing.ts -O3 --runtime stub --use abort= --maximumMemory 16 --exportStart _initialize -o fishing.wasm"
+    },
+    "devDependencies": {
+        "assemblyscript": "0.28.20"
+    }
+}
