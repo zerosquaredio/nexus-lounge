@@ -30,10 +30,15 @@ lists what boards have published that waits for the admin's say.
    approved, or no longer named for a week, leaves the list.
 4. **Each change goes in the moderation log**, as blocks do, with who ran
    it (the command line) and a note if given.
-5. **No admin web page in this slice.** The hub has no admin sign-in; one
-   needs its own design (who, how they prove it, what a stolen session
-   could do). `hubctl` runs on the server, as the other admin commands.
-   Asking at registration also waits for that.
+5. **No admin web page (decided 2026-11-30).** Changing what the hub runs
+   stays on the server, through `hubctl` over SSH, as the other admin
+   commands: the server's key is a far stronger guard than a web sign-in,
+   and an admin page would be a large new surface (a stolen session or one
+   forged request could have the hub run an unvetted program) for little
+   gain on a hub its admins already reach by SSH. What may come instead
+   adds no power to the web: a notice to the admin when something waits,
+   and boards asking at registration, a request that lands in the waiting
+   list for the admin to decide with `hubctl`.
 
 ## 2. The database (schema 17)
 
