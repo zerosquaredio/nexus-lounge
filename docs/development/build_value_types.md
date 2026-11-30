@@ -540,8 +540,11 @@ one: an old type stays readable, since removing it would break objects.
    type as an asset, checking by kind, the hub's copies, the plain view,
    the permission and limit, category, tags and rating, and a test
    program, [`programs/fishing`](../../programs/fishing/README.md).
-   `showsAs`, versions checked as rising and compatible, and board types in
-   `moreValues` are the next slice.
+   **Slice 2 built (2026-11-30):** `showsAs` (fields of the type, or fixed
+   values, filling a shared type's, worked out by the hub), versions
+   checked as rising with the compatibility check of §3.1 and a newer
+   version found and shown, and board types in `moreValues`
+   ([build_board_types.md](build_board_types.md) §8).
 3. **Custom looks:** a board's own badge as a layout of fixed building
    blocks (which fields, where, which colours from the views' own), never
    code: drawing code sent to every viewer is a security problem in every
