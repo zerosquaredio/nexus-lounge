@@ -516,6 +516,20 @@ export class LiveObjects {
                     kinds.push(as);
                 }
             }
+            //  a shared type a board type shows as, worked out of the values
+            //  kept when no run has yet (its type changed since the last)
+            const more: Record<string, Values> = { ...(s?.more ?? {}) };
+            for (const name of declared) {
+                const t = objects.typeAt(name);
+                const as = t?.showsAs?.type;
+                if (!t || !as || declared.includes(as) || more[as]) {
+                    continue;
+                }
+                const worked = shownAs(t, name === declared[0] ? (s?.values ?? {}) : (more[name] ?? {}), this.now());
+                if (worked && Object.keys(worked).length) {
+                    more[as] = worked;
+                }
+            }
             const others = Object.fromEntries(
                 (program?.moreValues ?? []).flatMap(name => {
                     const t = objects.typeAt(name);
@@ -529,7 +543,7 @@ export class LiveObjects {
                 title: o.title,
                 kind: program?.values ?? '',
                 kinds,
-                more: s?.more ?? {},
+                more,
                 zone: null,
                 look: {
                     kind: 'grid' === o.look && program && GridTypes[program.values] ? 'grid' : 'badge',

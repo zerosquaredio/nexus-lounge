@@ -311,6 +311,29 @@ describe('the hub, with slice 2', () => {
         assert.ok(!page.includes('<h3>'), 'one table: the counter is not shown again');
     });
 
+    it('works out the shared type from the values kept, before the object runs again', async () => {
+        const counted = file({ ...Pond, showsAs: AsCounter });
+        publishType(counted);
+        manifest = { fetch: [], values: addressOf(counted) };
+        publishProgram();
+        const o = make();
+        await o.refresh();
+        const l = live(o);
+        //  values kept from before its type showed as a counter
+        l.states.set('coolbbs/pond', {
+            values: { caught: 7, biting: true },
+            updatedAt: Now,
+            keep: null,
+            nextAt: Now,
+            cid: 'bafy1',
+            lastError: null,
+            log: [],
+            fuel: 0,
+        });
+        const [e] = l.entities();
+        assert.deepEqual(e!.more.counter, { value: 7, unit: 'fish', label: 'Fish caught' });
+    });
+
     it('takes a new version only if its version rises, and says how it differs from the one it follows', async () => {
         const v1 = file(Pond);
         const v2 = file({
