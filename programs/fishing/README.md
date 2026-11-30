@@ -22,6 +22,16 @@ asset of kind `type`, keyed by the file's hash):
 
 Version 1, category `game`.
 
+**Version 2** ([`fishing.type.v2.json`](fishing.type.v2.json), SHA-256
+`7bf66e5b50427164c0660aa2e44b24fadc6623ac272dce66397677b3c7c56524`) has
+the same fields and also shows as a shared `counter`: its `value` from
+`caught`, its `unit` "fish" and its `label` "Fish caught"
+([build_board_types.md](../../docs/development/build_board_types.md) §8).
+The hub finds it compatible with version 1 ("now also shows as counter").
+A board publishes it naming the version it follows:
+`{ type: …/fishing.type.v2.json, follows: …/fishing.type.json, … }`, and
+the program's manifest names version 2 as its `values`.
+
 **Action:** `cast`, no arguments. Each cast catches a fish, a boot or
 nothing, drawn from the time and who cast (the same cast at the same
 moment always catches the same). The fish are biting at dawn and dusk

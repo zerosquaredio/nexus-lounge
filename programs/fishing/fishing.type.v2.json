@@ -1,0 +1,79 @@
+{
+  "version": 2,
+  "category": "game",
+  "fields": [
+    {
+      "name": "caught",
+      "label": "Fish caught",
+      "kind": "number",
+      "min": 0,
+      "max": 1000000000,
+      "unit": "fish"
+    },
+    {
+      "name": "last",
+      "label": "Last catch",
+      "kind": "choice",
+      "of": [
+        "trout",
+        "perch",
+        "pike",
+        "carp",
+        "eel",
+        "boot",
+        "nothing"
+      ]
+    },
+    {
+      "name": "lastWeight",
+      "label": "Weighing",
+      "kind": "number",
+      "min": 0,
+      "max": 50,
+      "unit": "kg"
+    },
+    {
+      "name": "lastBy",
+      "label": "Caught by",
+      "kind": "text",
+      "maxLength": 60
+    },
+    {
+      "name": "lastAt",
+      "label": "When",
+      "kind": "time",
+      "maxAge": 2592000
+    },
+    {
+      "name": "biggest",
+      "label": "Biggest yet",
+      "kind": "number",
+      "min": 0,
+      "max": 50,
+      "unit": "kg"
+    },
+    {
+      "name": "biggestBy",
+      "label": "Landed by",
+      "kind": "text",
+      "maxLength": 60
+    },
+    {
+      "name": "biting",
+      "label": "Biting",
+      "kind": "boolean"
+    }
+  ],
+  "showsAs": {
+    "type": "counter",
+    "fields": {
+      "value": "caught",
+      "unit": {
+        "is": "fish"
+      },
+      "label": {
+        "is": "Fish caught"
+      }
+    }
+  }
+}
