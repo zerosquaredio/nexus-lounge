@@ -405,10 +405,8 @@ is a **declared property**, as a rating is, with a **hub setting**.
   listing may say it of the whole board, and then it holds for all its
   objects. Honest by default, as labels are, with reports and the admin's
   blocks for the rest (hub spec §5.4).
-- **Known from its type.** A shared **`offer`** type, when it is made: what
-  is offered (text), `price` and `currency` as the `price` type's, who
-  sells it, and a **link** to where it is bought. An object of that type is
-  commercial whatever its record says.
+- **Known from its type.** An object of the shared **`offer`** type
+  (below) is commercial whatever its record says.
 - **The hub's setting**, beside `directory.ratings`: `commercial` is
   `none` (the default), `channels` (only in places set for trading, as
   `#trade`, once places carry objects) or `all`. A hub that doesn't allow
@@ -428,8 +426,71 @@ Nothing else changes: an offer's category is `money`, ratings stay apart
 (an adult offer is rated adult as anything is), and programs, the live
 model and the map are as they are.
 
+**What's for sale: things for the world, and work on them.** 3D models,
+skins, environments, art, audio and other assets, and commissions: a
+model or skin made for one person, custom design. Physical goods are out:
+the places that sell them do it far better, and the hub's terms say
+offers are for things used in the world.
+
+**The `offer` type:**
+
+| Field | Kind and limits |
+|---|---|
+| `kind` | `asset` (a model, skin, environment, art, audio) or `commission` |
+| `text` | text, 200: what is offered |
+| `amount`, `currency` | as the `price` type's; for a commission, the price it starts from (`from`, yes or no) |
+| `seller` | the selling account (a DID), shown by its handle |
+| `link` | a link (above): where it is bought or commissioned |
+| `available` | yes or no: whether it is still offered |
+| `ends` | a time, at most 90 days ahead: the offer lapses by itself |
+| `preview` | for an asset, its preview asset; for a commission, up to four pictures of past work (assets by hash) |
+
+An offer past its end, or not available, is shown as ended, then dropped
+from searches. Its look is its preview.
+
+**Copying can't be prevented, so the design doesn't pretend to.** Anything
+a viewer draws is on the viewer's machine already, and can be copied;
+every system that draws on the viewer's side has found the same (Second
+Life's copy permissions had "copybot" tools). On AT there is more: every
+record and blob in an account is public. What works instead:
+
+1. **A preview, never the product.** An offer shows a preview: renders, a
+   turntable, a lower-detail model, a watermarked skin. It's an ordinary
+   asset, rated, moderated and licensed "preview only". The product goes
+   from seller to buyer off the hub, through the seller's own shop or a
+   store of their choosing. **A paid asset is never published to AT**:
+   there it would be free to anyone who looked. A copied preview is only
+   a preview.
+2. **The licence is the protection.** A product's licence says what a
+   buyer may do; a copy in the world is a takedown claim for its seller,
+   handled as other complaints of copying are (the hub's DMCA agent, if
+   it has one).
+3. **Provenance, in plain sight.** Every asset is signed by its author's
+   account, so the hub always shows whose it is; a copy republished shows
+   its copier, and the original was first. And a seller may publish a
+   **licence grant** from their own account: "this account may use this
+   asset, from this date" (a later record of its own, useful beyond
+   sales, for gifts and any licensed asset). A buyer's avatar wearing the
+   skin can then show "licensed from Ana", checkable by anyone, with no
+   payment near the hub. Paying is a courtesy where copying is easy; the
+   design makes the courtesy visible, so an unlicensed copy stands out by
+   lacking it.
+4. **Cheap enforcement.** The hub refuses an exact copy (the same hash) of
+   an offer's preview published by another account; reports have a
+   "copied from …" reason naming the original; admins act on licence
+   complaints. A changed copy gets past the hash, which is why the first
+   three matter more.
+
+**Reports.** On commercial objects only, a report reason **"scam or
+misleading offer"** (money taken and nothing given, a fake shop, a link
+that isn't what it says, selling under another board's or the hub's
+name), with an optional note, ahead of spam in the admin's queue. The
+admin can turn off a board's commercial objects without blocking the
+rest of it.
+
 **Before a hub turns it on**, its terms of service need a section on
-offers: that the hub shows them but is no party to any sale.
+offers: that the hub shows them but is no party to any sale, that they
+are for things used in the world, and what licence grants mean.
 
 ## 6. Board types becoming shared
 
@@ -481,8 +542,6 @@ types' `version` and the hub's compatibility check come with stage 2.
 
 ## 8. Open questions
 
-- The `offer` type's fields, and whether `commercial` objects need a
-  report reason of their own (a scam, not only spam) (§5.3).
 - Number formatting across languages and currencies (the views use the
   viewer's locale for numbers, and show `currency` as given).
 - Whether a `history` (the last few readings, for a sparkline) belongs in
