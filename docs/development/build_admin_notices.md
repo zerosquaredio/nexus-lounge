@@ -1,6 +1,6 @@
 # Build spec: a direct message to the admin when something waits
 
-Status: specified 2026-11-30; not yet built
+Status: built 2026-11-30; not yet deployed
 Last updated: 2026-11-30
 
 When a board's objects name a program the hub hasn't approved, or a type

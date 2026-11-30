@@ -47,6 +47,8 @@ export interface Waiting {
     name: string;
     firstSeen: string;
     lastSeen: string;
+    //  when the admin was sent a DM about it (admin_notices.ts); null: not yet
+    noticedAt: string | null;
 }
 
 const cleanNote = (note: string) => {
@@ -289,7 +291,7 @@ export class ComputeGrants implements Grants {
         return (
             this.db
                 .prepare(
-                    'SELECT kind, sha256, bbs, did, name, first_seen, last_seen FROM compute_waiting ORDER BY first_seen'
+                    'SELECT kind, sha256, bbs, did, name, first_seen, last_seen, noticed_at FROM compute_waiting ORDER BY first_seen'
                 )
                 .all() as {
                 kind: VettedKind;
@@ -299,6 +301,7 @@ export class ComputeGrants implements Grants {
                 name: string;
                 first_seen: string;
                 last_seen: string;
+                noticed_at: string | null;
             }[]
         )
             .map(r => ({
@@ -309,9 +312,23 @@ export class ComputeGrants implements Grants {
                 name: r.name,
                 firstSeen: r.first_seen,
                 lastSeen: r.last_seen,
+                noticedAt: r.noticed_at,
             }))
             .filter(
                 w => !('program' === w.kind ? this.programApproved(w.sha256) : this.typeApproved(w.sha256))
             );
+    }
+
+    //  What waits that the admin hasn't been told of yet
+    unnoticed(): Waiting[] {
+        return this.waiting().filter(w => null === w.noticedAt);
+    }
+
+    markNoticed(items: Waiting[]): void {
+        const at = new Date(this.now()).toISOString();
+        const mark = this.db.prepare(
+            'UPDATE compute_waiting SET noticed_at = ? WHERE kind = ? AND sha256 = ? AND bbs = ?'
+        );
+        for (const w of items) mark.run(at, w.kind, w.sha256, w.bbs);
     }
 }

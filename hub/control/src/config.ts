@@ -78,6 +78,16 @@ export interface HubConfig {
         //  127.0.0.1, for the browser to come back after approving
         callbackPort: number;
     };
+    //  a direct message to the admin when something waits for their say
+    //  (build_admin_notices.md), from the hub's account over Bluesky chat
+    notices: {
+        //  the admin's handle or DID; "" for none (the hub asks for no
+        //  chat permission)
+        dmTo: string;
+        //  "granular": only the two chat methods used; "transition": all
+        //  of the account's chats, should Bluesky refuse the narrow one
+        chatScope: 'granular' | 'transition';
+    };
     //  what the hub sees of each BBS's tunnel, published from its account
     //  (publishing spec §3.3)
     observedStatus: {
@@ -248,6 +258,7 @@ export const Defaults: HubConfig = {
         tlsKeyFile: '',
     },
     hubAccount: { callbackPort: 7220 },
+    notices: { dmTo: '', chatScope: 'granular' },
     observedStatus: { enabled: true, settleSeconds: 20, intervalSeconds: 15 },
     site: {
         host: '127.0.0.1',
@@ -332,6 +343,7 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         control: { ...Defaults.control, ...(overrides.control as object) },
         tunnel: { ...Defaults.tunnel, ...(overrides.tunnel as object) },
         hubAccount: { ...Defaults.hubAccount, ...(overrides.hubAccount as object) },
+        notices: { ...Defaults.notices, ...(overrides.notices as object) },
         observedStatus: { ...Defaults.observedStatus, ...(overrides.observedStatus as object) },
         site: { ...Defaults.site, ...(overrides.site as object) },
         webTerminal: { ...Defaults.webTerminal, ...(overrides.webTerminal as object) },
@@ -525,6 +537,16 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
     }
     if (('' === config.tunnel.tlsCertFile) !== ('' === config.tunnel.tlsKeyFile)) {
         throw new HubError('config', 'tunnel.tlsCertFile and tunnel.tlsKeyFile go together: both or neither');
+    }
+    const { dmTo, chatScope } = config.notices;
+    if (
+        'string' !== typeof dmTo ||
+        !('' === dmTo || /^did:(plc|web):[a-zA-Z0-9._:%-]{1,200}$/.test(dmTo) || /^@?[a-zA-Z0-9.-]{3,253}$/.test(dmTo))
+    ) {
+        throw new HubError('config', 'notices.dmTo is the admin\'s handle or DID, or "" for none');
+    }
+    if ('granular' !== chatScope && 'transition' !== chatScope) {
+        throw new HubError('config', 'notices.chatScope is "granular" or "transition"');
     }
     const { settleSeconds, intervalSeconds } = config.observedStatus;
     if (!(settleSeconds >= 0) || !(intervalSeconds >= 1)) {

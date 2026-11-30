@@ -6,7 +6,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
-import { HubAccount, HubAccountCallbackPath } from './hub_account.ts';
+import { chatScopes, HubAccount, HubAccountCallbackPath } from './hub_account.ts';
+import { AdminNotices, hubChat } from './admin_notices.ts';
 import { isPublicClient } from './signin.ts';
 import { ObservedStatus } from './observed.ts';
 import { loadConfig, type HubConfig } from './config.ts';
@@ -86,6 +87,11 @@ The hub's own AT account (it publishes observed status)
   hub-account show
   hub-account disconnect gives the session back and forgets the account
   observed               each BBS: what the hub sees, and what it published
+
+A DM to the admin when something waits (hub.json's notices.dmTo)
+  notices                whether DMs are on, to whom, the chat permission
+                         asked for and granted, and how many items are untold
+  notices test           send the admin a test DM now
 
 Art (takes effect within half a minute)
   assets                 the art on the hub: the hub's library, and what it
@@ -584,6 +590,46 @@ export async function run(argv: string[]): Promise<void> {
                     return;
                 }
                 throw new HubError('usage', `Unknown directory command "${what}"\n\n${Usage}`);
+            }
+            case 'notices': {
+                const account = new HubAccount(registry.db, config);
+                const grants = new ComputeGrants(registry.db, config.compute);
+                const notices = new AdminNotices({
+                    config,
+                    grants,
+                    chat: hubChat(account),
+                    resolveHandle: h => atClient(fetchPublicJson, config.directory.relay).resolveHandle(h),
+                });
+                const what = positional[1];
+                if (!what) {
+                    if (!notices.on) {
+                        console.log('DMs to the admin are off: set notices.dmTo in hub.json to your handle.');
+                        return;
+                    }
+                    const wanted = chatScopes(config);
+                    const granted = (await account.grantedScope())?.split(' ') ?? null;
+                    const info = account.info();
+                    console.log(`DMs to ${config.notices.dmTo}, from ${info ? (info.handle ?? info.did) : '(no hub account connected)'}`);
+                    console.log(`Chat permission asked for (${config.notices.chatScope}): ${wanted.join(' ')}`);
+                    console.log(
+                        null === granted
+                            ? 'Granted: unknown (the account is not connected, or its server could not be asked)'
+                            : wanted.every(w => granted.includes(w))
+                              ? 'Granted: yes'
+                              : 'Granted: no. Connect the hub account again (hub-account connect) to approve it'
+                    );
+                    console.log(`Waiting items not yet told: ${grants.unnoticed().length}`);
+                    return;
+                }
+                if ('test' === what) {
+                    if (!notices.on) {
+                        throw new HubError('usage', 'DMs to the admin are off: set notices.dmTo in hub.json first');
+                    }
+                    await notices.test();
+                    console.log(`Sent a test DM to ${config.notices.dmTo}.`);
+                    return;
+                }
+                throw new HubError('usage', `Unknown notices command "${what}"\n\n${Usage}`);
             }
             case 'hub-account': {
                 const account = new HubAccount(registry.db, config);

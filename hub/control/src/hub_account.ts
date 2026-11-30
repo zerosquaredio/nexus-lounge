@@ -39,8 +39,24 @@ export function observedStatusType(nsidPrefix: string): string {
     return `${nsidPrefix}.hub.observedStatus`;
 }
 
+//  Bluesky's chat service, and the methods DMs to the admin use
+//  (build_admin_notices.md)
+export const ChatService = 'did:web:api.bsky.chat#bsky_chat';
+export const ChatMethods = ['chat.bsky.convo.getConvoForMembers', 'chat.bsky.convo.sendMessage'];
+
+//  Chat permission, only when DMs to the admin are on
+export function chatScopes(config: HubConfig): string[] {
+    if ('' === config.notices.dmTo) {
+        return [];
+    }
+    if ('transition' === config.notices.chatScope) {
+        return ['transition:chat.bsky'];
+    }
+    return ChatMethods.map(m => `rpc:${m}?aud=${ChatService.replace('#', '%23')}`);
+}
+
 export function hubAccountScope(config: HubConfig): string {
-    return ['atproto', `repo:${observedStatusType(config.directory.nsidPrefix)}`].join(' ');
+    return ['atproto', `repo:${observedStatusType(config.directory.nsidPrefix)}`, ...chatScopes(config)].join(' ');
 }
 
 export function hubAccountRedirectUri(config: HubConfig): string {
@@ -206,18 +222,50 @@ export class HubAccount implements RecordWriter {
         this.db.prepare('DELETE FROM hub_oauth_session WHERE did = ?').run(did);
     }
 
-    async request(nsid: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    //  The permission the account's server granted, or null when it can't
+    //  be asked
+    async grantedScope(): Promise<string | null> {
+        const did = this.did();
+        if (!did) {
+            return null;
+        }
+        try {
+            const session = await (await this.getClient()).restore(did);
+            return (await session.getTokenInfo()).scope;
+        } catch {
+            return null;
+        }
+    }
+
+    //  A call as the account: a procedure (POST |body|), or with |query| a
+    //  query (GET); |proxy| has the account's server pass it to a service
+    //  (Bluesky chat)
+    async request(
+        nsid: string,
+        body: Record<string, unknown>,
+        opts: { proxy?: string; query?: Record<string, string | string[]> } = {}
+    ): Promise<Record<string, unknown>> {
         const did = this.did();
         if (!did) {
             throw new HubError('hub-account', 'The hub has no AT account connected ("hub-account connect")');
         }
         const client = await this.getClient();
         const session = await client.restore(did);
-        const resp = await session.fetchHandler(`/xrpc/${nsid}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-        });
+        const proxy: Record<string, string> = opts.proxy ? { 'atproto-proxy': opts.proxy } : {};
+        let resp: Response;
+        if (opts.query) {
+            const params = new URLSearchParams();
+            for (const [k, v] of Object.entries(opts.query)) {
+                for (const one of Array.isArray(v) ? v : [v]) params.append(k, one);
+            }
+            resp = await session.fetchHandler(`/xrpc/${nsid}?${params}`, { method: 'GET', headers: proxy });
+        } else {
+            resp = await session.fetchHandler(`/xrpc/${nsid}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...proxy },
+                body: JSON.stringify(body),
+            });
+        }
         const text = await resp.text();
         let parsed: Record<string, unknown> = {};
         try {

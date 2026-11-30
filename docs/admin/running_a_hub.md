@@ -490,6 +490,29 @@ sudo hubctl compute unapprove program 41340577f7a7
 Each change goes in the moderation log. A program or type approved in
 `hub.json` is taken off there (and the hub restarted).
 
+**A DM when something waits.** Set your handle in `hub.json` and the hub
+sends you a Bluesky direct message, from its own account, when a program
+or type newly waits for you: once per item, at most one message every 10
+minutes, with no links (approving stays `hubctl`)
+([build_admin_notices.md](../development/build_admin_notices.md)).
+
+```json
+"notices": { "dmTo": "you.bsky.social" }
+```
+
+Restart the hub, then connect the hub account again
+(`hubctl hub-account connect ...`, below) to approve its chat permission,
+allow DMs from the hub's account in your Bluesky chat settings, and check:
+
+```sh
+sudo hubctl notices          # on, to whom, the permission asked for and granted
+sudo hubctl notices test     # a test DM now
+```
+
+The hub asks only for the two chat calls it makes. Should Bluesky refuse
+that narrow permission, set `"chatScope": "transition"` in `notices` (all
+of the account's chats), restart, and connect again.
+
 **Types of a BBS's own.** A BBS may publish a value type of its own (a
 fishing pond's catch, say) and run objects of it
 ([build_board_types.md](../development/build_board_types.md)). None may

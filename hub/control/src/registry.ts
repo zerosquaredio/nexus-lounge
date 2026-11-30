@@ -42,7 +42,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 17;
+const SchemaVersion = 18;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -310,6 +310,7 @@ CREATE TABLE IF NOT EXISTS compute_waiting (
     name       TEXT NOT NULL DEFAULT '',
     first_seen TEXT NOT NULL,
     last_seen  TEXT NOT NULL,
+    noticed_at TEXT,
     PRIMARY KEY (kind, sha256, bbs)
 );
 CREATE TABLE IF NOT EXISTS web_session (
@@ -443,6 +444,11 @@ export class Registry {
         const reportColumns = this.db.prepare('PRAGMA table_info(abuse_report)').all() as { name: string }[];
         if (!reportColumns.some(c => 'asset' === c.name)) {
             this.db.exec('ALTER TABLE abuse_report ADD COLUMN asset TEXT');
+        }
+        //  when the admin was told of a waiting item (schema 18)
+        const waitingColumns = this.db.prepare('PRAGMA table_info(compute_waiting)').all() as { name: string }[];
+        if (!waitingColumns.some(c => 'noticed_at' === c.name)) {
+            this.db.exec('ALTER TABLE compute_waiting ADD COLUMN noticed_at TEXT');
         }
         this.db.exec(`PRAGMA user_version = ${SchemaVersion}`);
     }

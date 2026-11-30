@@ -19,6 +19,7 @@ import { BoardArt } from './board_art.ts';
 import { BoardModels } from './board_models.ts';
 import { BoardObjects } from './board_objects.ts';
 import { ComputeGrants } from './compute_grants.ts';
+import { AdminNotices, hubChat } from './admin_notices.ts';
 import { LiveObjects } from './live_objects.ts';
 import { atClient } from './atproto.ts';
 import { Directory } from './directory.ts';
@@ -251,6 +252,13 @@ if (config.compute.enabled) {
         //  what boards may run, as the admin sets it (hubctl compute), over
         //  hub.json's: read again every half minute
         const grants = new ComputeGrants(registry.db, config.compute);
+        const notices = new AdminNotices({
+            config,
+            grants,
+            chat: hubChat(account),
+            resolveHandle: h => at.resolveHandle(h),
+            log,
+        });
         const boardObjects = new BoardObjects(
             {
                 config,
@@ -285,6 +293,8 @@ if (config.compute.enabled) {
             if (r.more) {
                 void boardObjects.retry().catch(e => log(`board objects: ${(e as Error).message}`));
             }
+            //  a DM to the admin about what newly waits
+            void notices.tick().catch(e => log(`admin notices: ${(e as Error).message}`));
         }, 30_000).unref();
         liveObjects.start();
         const before = artChanged;
