@@ -1,7 +1,7 @@
 # Build spec: board types, slice 1
 
 Status: built 2026-11-29 (hub `5250c25` and the fishing pond, fork
-`a4bcfb44`); not yet deployed
+`a4bcfb44`); deployed 2026-11-30, test2's fishing pond on the public hub
 Last updated: 2026-11-29
 
 The first slice of stage 2 of [value types](build_value_types.md) (§4,
