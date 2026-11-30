@@ -46,7 +46,7 @@ export const ChatMethods = ['chat.bsky.convo.getConvoForMembers', 'chat.bsky.con
 
 //  Chat permission, only when DMs to the admin are on
 export function chatScopes(config: HubConfig): string[] {
-    if ('' === config.notices.dmTo) {
+    if (!config.notices.dmTo.length) {
         return [];
     }
     if ('transition' === config.notices.chatScope) {

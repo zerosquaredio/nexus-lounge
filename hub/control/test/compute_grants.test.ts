@@ -295,6 +295,15 @@ describe('hubctl compute', () => {
         await assert.rejects(cli('compute', 'approve', 'type', 'bbbb'), /12 or more digits/);
         await cli('compute', 'approve', 'type', B.slice(0, 12), '--note', 'looks fine');
         assert.match(out.at(-1)!, new RegExp(`Approved the type ${B}`));
+        //  the moderation log says which admin did it
+        const check = new Registry(join(dir, 'hub.db'), makeConfig().registration);
+        const last = check.db.prepare('SELECT action, actor FROM moderation_log ORDER BY id DESC LIMIT 1').get() as {
+            action: string;
+            actor: string;
+        };
+        check.close();
+        assert.equal(last.action, 'compute-approve-type');
+        assert.match(last.actor, /^hubctl:\S+$/);
         out = [];
         await cli('compute', 'waiting');
         assert.match(out.join('\n'), /Nothing waits/);

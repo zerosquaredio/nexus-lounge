@@ -81,9 +81,9 @@ export interface HubConfig {
     //  a direct message to the admin when something waits for their say
     //  (build_admin_notices.md), from the hub's account over Bluesky chat
     notices: {
-        //  the admin's handle or DID; "" for none (the hub asks for no
-        //  chat permission)
-        dmTo: string;
+        //  the admins' handles or DIDs (one may be given as a string); none:
+        //  the hub asks for no chat permission
+        dmTo: string[];
         //  "granular": only the two chat methods used; "transition": all
         //  of the account's chats, should Bluesky refuse the narrow one
         chatScope: 'granular' | 'transition';
@@ -258,7 +258,7 @@ export const Defaults: HubConfig = {
         tlsKeyFile: '',
     },
     hubAccount: { callbackPort: 7220 },
-    notices: { dmTo: '', chatScope: 'granular' },
+    notices: { dmTo: [], chatScope: 'granular' },
     observedStatus: { enabled: true, settleSeconds: 20, intervalSeconds: 15 },
     site: {
         host: '127.0.0.1',
@@ -538,12 +538,17 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
     if (('' === config.tunnel.tlsCertFile) !== ('' === config.tunnel.tlsKeyFile)) {
         throw new HubError('config', 'tunnel.tlsCertFile and tunnel.tlsKeyFile go together: both or neither');
     }
+    //  one admin may be given as a string
+    const given = config.notices.dmTo as unknown;
+    if ('string' === typeof given) {
+        config.notices.dmTo = '' === given ? [] : [given];
+    }
     const { dmTo, chatScope } = config.notices;
-    if (
-        'string' !== typeof dmTo ||
-        !('' === dmTo || /^did:(plc|web):[a-zA-Z0-9._:%-]{1,200}$/.test(dmTo) || /^@?[a-zA-Z0-9.-]{3,253}$/.test(dmTo))
-    ) {
-        throw new HubError('config', 'notices.dmTo is the admin\'s handle or DID, or "" for none');
+    const isAccount = (v: unknown) =>
+        'string' === typeof v &&
+        (/^did:(plc|web):[a-zA-Z0-9._:%-]{1,200}$/.test(v) || /^@?[a-zA-Z0-9.-]{3,253}$/.test(v));
+    if (!Array.isArray(dmTo) || dmTo.length > 10 || !dmTo.every(isAccount) || new Set(dmTo).size !== dmTo.length) {
+        throw new HubError('config', 'notices.dmTo is a list of up to 10 admins\' handles or DIDs: [ "admin.example.com" ]');
     }
     if ('granular' !== chatScope && 'transition' !== chatScope) {
         throw new HubError('config', 'notices.chatScope is "granular" or "transition"');

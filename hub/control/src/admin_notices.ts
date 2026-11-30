@@ -1,7 +1,7 @@
 //  A direct message to the admin when something waits for their say
 //  (build_admin_notices.md): a program or type boards' objects name that
 //  the hub hasn't approved. Sent from the hub's own AT account, over
-//  Bluesky chat, to the account hub.json's notices.dmTo names.
+//  Bluesky chat, to each admin hub.json's notices.dmTo names.
 //
 //  The message only tells: what waits, and the command to look at it. It
 //  carries no link and approves nothing; approving stays hubctl over SSH.
@@ -76,9 +76,10 @@ export class AdminNotices {
     deps: NoticeDeps;
     now: () => number;
     private lastTry = -Infinity;
-    private lastError: string | null = null;
+    //  the last failure logged, per admin
+    private lastError = new Map<string, string>();
     private busy = false;
-    private recipient: string | null = null;
+    private dids = new Map<string, string>();
 
     constructor(deps: NoticeDeps) {
         this.deps = deps;
@@ -86,22 +87,39 @@ export class AdminNotices {
     }
 
     get on(): boolean {
-        return '' !== this.deps.config.notices.dmTo;
+        return this.deps.config.notices.dmTo.length > 0;
     }
 
-    //  The admin's DID, from hub.json's handle (looked up once)
-    async to(): Promise<string> {
-        const given = this.deps.config.notices.dmTo;
+    //  An admin's DID, from hub.json's handle (looked up once)
+    async didOf(given: string): Promise<string> {
         if (given.startsWith('did:')) {
             return given;
         }
-        this.recipient ??= await this.deps.resolveHandle(given);
-        return this.recipient;
+        let did = this.dids.get(given);
+        if (!did) {
+            did = await this.deps.resolveHandle(given);
+            this.dids.set(given, did);
+        }
+        return did;
     }
 
-    //  Called every half minute: tell the admin what is new, when the
-    //  window allows. A failure is logged once per cause and tried again
-    //  at the next window; the items stay untold until one is sent.
+    //  The message to each admin; which couldn't be sent, and why
+    async sendAll(text: string): Promise<{ to: string; why: string }[]> {
+        const failed: { to: string; why: string }[] = [];
+        for (const to of this.deps.config.notices.dmTo) {
+            try {
+                await this.deps.chat.send(await this.didOf(to), text);
+            } catch (e) {
+                failed.push({ to, why: (e as Error).message });
+            }
+        }
+        return failed;
+    }
+
+    //  Called every half minute: tell the admins what is new, when the
+    //  window allows. Sent to at least one, the items are told; a failure
+    //  is logged once per admin and cause. Sent to none, they stay untold
+    //  and are tried again at the next window.
     async tick(): Promise<TickResult> {
         if (!this.on) {
             return 'off';
@@ -119,31 +137,30 @@ export class AdminNotices {
         this.lastTry = this.now();
         this.busy = true;
         try {
-            await this.deps.chat.send(await this.to(), noticeText(this.deps.config.domain, items));
+            const failed = await this.sendAll(noticeText(this.deps.config.domain, items));
+            for (const to of this.deps.config.notices.dmTo) {
+                const f = failed.find(x => x.to === to);
+                if (f && f.why !== this.lastError.get(to)) {
+                    this.deps.log?.(`admin notices: couldn't send a DM to ${to}: ${f.why}`);
+                } else if (!f && this.lastError.has(to)) {
+                    this.deps.log?.(`admin notices: sending to ${to} again`);
+                }
+                if (f) this.lastError.set(to, f.why);
+                else this.lastError.delete(to);
+            }
+            if (failed.length === this.deps.config.notices.dmTo.length) {
+                return 'failed';
+            }
             this.deps.grants.markNoticed(items);
-            if (this.lastError) {
-                this.deps.log?.('admin notices: sending again');
-            }
-            this.lastError = null;
             return 'sent';
-        } catch (e) {
-            const why = (e as Error).message;
-            if (why !== this.lastError) {
-                this.deps.log?.(
-                    `admin notices: couldn't send a DM to ${this.deps.config.notices.dmTo}: ${why}`
-                );
-            }
-            this.lastError = why;
-            return 'failed';
         } finally {
             this.busy = false;
         }
     }
 
-    //  hubctl notices test: a message now, its failure thrown
-    async test(): Promise<void> {
-        await this.deps.chat.send(
-            await this.to(),
+    //  hubctl notices test: a message to each admin now; who couldn't get it
+    test(): Promise<{ to: string; why: string }[]> {
+        return this.sendAll(
             `${this.deps.config.domain}: a test message. The hub will DM you here when a program or type waits for you.`
         );
     }

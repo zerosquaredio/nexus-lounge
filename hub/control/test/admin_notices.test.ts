@@ -17,9 +17,11 @@ describe('DMs to the admin', () => {
     let registry: Registry;
     let clock: number;
     let sent: { to: string; text: string }[];
+    //  the error sending fails with: for every admin, or (failingTo) one
     let failing: string | null;
+    let failingTo: string | null;
     let lines: string[];
-    const notices = (dmTo = 'admin.example.com') => {
+    const notices = (dmTo: string | string[] = 'admin.example.com') => {
         const config = makeConfig({ domain: 'hub.example', notices: { dmTo } });
         const grants = new ComputeGrants(registry.db, config.compute, () => clock);
         return {
@@ -29,7 +31,7 @@ describe('DMs to the admin', () => {
                 grants,
                 chat: {
                     async send(to, text) {
-                        if (failing) throw new Error(failing);
+                        if (failing && (!failingTo || failingTo === to)) throw new Error(failing);
                         sent.push({ to, text });
                     },
                 },
@@ -45,6 +47,7 @@ describe('DMs to the admin', () => {
         clock = Date.parse('2026-11-30T12:00:00Z');
         sent = [];
         failing = null;
+        failingTo = null;
         lines = [];
     });
     afterEach(() => registry.close());
@@ -104,8 +107,26 @@ describe('DMs to the admin', () => {
         assert.equal(grants.unnoticed().length, 0);
     });
 
+    it('tells several admins, the items told if any of them got it', async () => {
+        const { grants, n } = notices(['admin.example.com', 'did:plc:second']);
+        grants.note({ kind: 'program', sha256: A, bbs: 'test2', did: 'did:plc:t', name: '' });
+        failing = 'recipient has disabled incoming messages';
+        failingTo = 'did:plc:second';
+        assert.equal(await n.tick(), 'sent');
+        assert.deepEqual(
+            sent.map(m => m.to),
+            ['did:plc:admin']
+        );
+        assert.equal(grants.unnoticed().length, 0);
+        assert.match(lines.join(' '), /couldn't send a DM to did:plc:second/);
+        assert.deepEqual(
+            (await n.test()).map(f => f.to),
+            ['did:plc:second']
+        );
+    });
+
     it('sends nothing when off', async () => {
-        const { grants, n } = notices('');
+        const { grants, n } = notices([]);
         grants.note({ kind: 'program', sha256: A, bbs: 'test2', did: 'did:plc:t', name: '' });
         assert.equal(await n.tick(), 'off');
         assert.equal(sent.length, 0);
@@ -143,6 +164,12 @@ describe('DMs to the admin', () => {
         );
         assert.match(scope({ dmTo: 'did:plc:abc', chatScope: 'transition' }), / transition:chat\.bsky$/);
         assert.throws(() => makeConfig({ notices: { dmTo: 'not a handle!' } }), /notices.dmTo/);
+        assert.throws(
+            () => makeConfig({ notices: { dmTo: ['a.example.com', 'a.example.com'] } }),
+            /notices.dmTo/
+        );
+        assert.deepEqual(makeConfig({ notices: { dmTo: 'a.example.com' } }).notices.dmTo, ['a.example.com']);
+        assert.deepEqual(makeConfig({ notices: { dmTo: '' } }).notices.dmTo, []);
         assert.throws(() => makeConfig({ notices: { chatScope: 'all' } }), /notices.chatScope/);
     });
 });

@@ -1,13 +1,15 @@
 # Build spec: a direct message to the admin when something waits
 
-Status: built 2026-11-30; not yet deployed
+Status: built 2026-11-30 (several admins, and who did what, added the
+same day); not yet deployed
 Last updated: 2026-11-30
 
 When a board's objects name a program the hub hasn't approved, or a type
 that board must have approved, the hub notes it in the waiting list
 ([build_compute_grants.md](build_compute_grants.md)). Today the admin
 only learns of it by running `hubctl compute waiting`. This slice has the
-hub send the admin a Bluesky direct message when something new waits.
+hub send the admins a Bluesky direct message when something new waits,
+and has the moderation log say which admin made each change.
 
 The message only tells: what waits and how to look at it. It carries no
 link or button that approves anything; approving stays `hubctl` over SSH
@@ -15,15 +17,16 @@ link or button that approves anything; approving stays `hubctl` over SSH
 
 ## 1. Decisions
 
-1. **From the hub's own AT account, to one admin account.** The hub
+1. **From the hub's own AT account, to each admin listed.** The hub
    already keeps an OAuth session for its account (`hub-account
    connect`). Sending a DM needs that session to hold chat permission too,
    so no new secret or app password: the admin connects the hub account
-   again and approves the wider permission. The admin's account is set in
-   `hub.json` by handle or DID; it must accept DMs from the hub's account
-   (follow it and allow DMs from people you follow, or allow them from
-   everyone).
-2. **Off unless set.** With no admin account in `hub.json`, the hub asks
+   again and approves the wider permission. The admins' accounts are
+   listed in `hub.json` by handle or DID (up to 10); each must accept DMs
+   from the hub's account (follow it and allow DMs from people you follow,
+   or allow them from everyone). Someone listed needn't have access to the
+   server: they hear of it, and an admin with SSH decides.
+2. **Off unless set.** With no admin listed in `hub.json`, the hub asks
    for no chat permission and sends nothing, as now.
 3. **The narrowest permission that works.** The hub asks for the two chat
    methods it uses, on Bluesky's chat service only:
@@ -51,21 +54,29 @@ link or button that approves anything; approving stays `hubctl` over SSH
    > See them with: hubctl compute waiting
 
 6. **Failure isn't loud.** A message that can't be sent (the account not
-   connected, no chat permission, the admin not accepting DMs, Bluesky
-   down) is logged once per cause and tried again at the next message
-   window; the items stay unsent until one goes. The waiting list itself
-   is unaffected.
+   connected, no chat permission, an admin not accepting DMs, Bluesky
+   down) is logged once per admin and cause. Sent to at least one admin,
+   the items count as told; sent to none, they stay untold and are tried
+   again at the next window. The waiting list itself is unaffected.
+7. **Who did what.** Several admins means the moderation log should say
+   which made each change. `hubctl` runs as the hub's user, so the wrapper
+   ([hubctl.sh](../../hub/control/hubctl.sh)) passes on the admin's own
+   login (`SUDO_USER`) as `HUB_ADMIN`; each entry keeps it as
+   `hubctl:<login>`, and `hubctl space log` shows it. Entries the hub makes
+   itself have none. Each admin has their own login, allowed to run
+   `hubctl` and nothing else as root (running_a_hub.md).
 
 ## 2. `hub.json`
 
 ```json
 "notices": {
-    "dmTo": "admin.example.com",
+    "dmTo": ["admin.example.com", "other.example.com"],
     "chatScope": "granular"
 }
 ```
 
-`dmTo` is a handle or DID, empty by default (off). `chatScope` is
+`dmTo` lists handles or DIDs (a single one may be a string), none by
+default (off). `chatScope` is
 `granular` (the default) or `transition`. Changing either needs the hub
 restarted, and a changed scope needs `hub-account connect` again.
 
@@ -73,6 +84,7 @@ restarted, and a changed scope needs `hub-account connect` again.
 
 ```sql
 ALTER TABLE compute_waiting ADD COLUMN noticed_at TEXT;  -- NULL: not yet sent
+ALTER TABLE moderation_log ADD COLUMN actor TEXT NOT NULL DEFAULT '';  -- hubctl:<login>
 ```
 
 ## 4. `hubctl`
@@ -80,7 +92,7 @@ ALTER TABLE compute_waiting ADD COLUMN noticed_at TEXT;  -- NULL: not yet sent
 ```
 notices              whether DMs are on, to whom, the hub account's
                      permission, and how many items are unsent
-notices test         send the admin a test message now
+notices test         send each admin a test message now
 ```
 
 ## 5. The hub
@@ -94,13 +106,17 @@ notices test         send the admin a test message now
 - `compute_grants.ts`: `unnoticed()` and `markNoticed(items)`.
 - `main.ts`: after each half-minute refresh, the notices sent when the
   10-minute window allows.
-- `cli.ts`: the commands.
+- `cli.ts`: the commands; the moderation log's actor from `HUB_ADMIN`.
+- `moderation.ts`: each entry keeps its actor.
+- `hubctl.sh`: the server's wrapper, in the repository, passing on the
+  admin's login.
 
 ## 6. Stages
 
 1. The scope, the sender, the commands, with tests (the chat calls stood
    in for).
-2. Deployed (the database backed up first: a schema change), the admin
-   account set in `hub.json`, the hub account connected again, and a test
+2. Deployed (the database backed up first: a schema change), the new
+   wrapper installed, the admins listed in `hub.json`, the hub account
+   connected again, and a test
    message sent: if the narrow permission is refused, `chatScope:
    "transition"` and connect again.

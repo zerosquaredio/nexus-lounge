@@ -74,6 +74,15 @@ export interface LogEntry {
     action: string;
     subject: string;
     detail: string;
+    //  who did it: "hubctl:<the admin's login>", or "" for the hub itself
+    actor: string;
+}
+
+//  Who this process's moderation actions are by (hubctl sets it: the
+//  admin's login under sudo); "" for the hub itself
+let actor = '';
+export function setActor(by: string): void {
+    actor = by.slice(0, 64);
 }
 
 export const MaxReason = 300;
@@ -217,8 +226,8 @@ export class Moderation {
 
     log(action: string, subject: string, detail = ''): void {
         this.db
-            .prepare('INSERT INTO moderation_log (at, action, subject, detail) VALUES (?, ?, ?, ?)')
-            .run(this.stamp(), action, subject, detail);
+            .prepare('INSERT INTO moderation_log (at, action, subject, detail, actor) VALUES (?, ?, ?, ?, ?)')
+            .run(this.stamp(), action, subject, detail, actor);
     }
 
     //  Ask the running hub to move someone in the world (H23, world.ts):

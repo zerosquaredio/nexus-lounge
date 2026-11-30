@@ -14,9 +14,11 @@ server, as the user the hub runs as, with its config:
 node src/cli.ts --config hub.json help
 ```
 
-It's worth wrapping that in a short script (the public hub calls its wrapper
-`hubctl`), which also loads the hub's secrets
-(`HUB_FRPS_ADMIN_PASSWORD`, `HUB_CHAT_SECRET`), so it reads as:
+It's worth wrapping that in a short script, which also loads the hub's
+secrets (`HUB_FRPS_ADMIN_PASSWORD`, `HUB_CHAT_SECRET`) and tells the
+moderation log which admin ran it. The public hub's is
+[hub/control/hubctl.sh](../../hub/control/hubctl.sh), installed as
+`/usr/local/bin/hubctl`, so it reads as:
 
 ```sh
 sudo hubctl list
@@ -490,14 +492,16 @@ sudo hubctl compute unapprove program 41340577f7a7
 Each change goes in the moderation log. A program or type approved in
 `hub.json` is taken off there (and the hub restarted).
 
-**A DM when something waits.** Set your handle in `hub.json` and the hub
-sends you a Bluesky direct message, from its own account, when a program
-or type newly waits for you: once per item, at most one message every 10
+**A DM when something waits.** List the admins' handles in `hub.json` and
+the hub sends each a Bluesky direct message, from its own account, when a
+program or type newly waits: once per item, at most one message every 10
 minutes, with no links (approving stays `hubctl`)
 ([build_admin_notices.md](../development/build_admin_notices.md)).
+Someone who should only hear of it, not approve, can be listed without
+any access to the server.
 
 ```json
-"notices": { "dmTo": "you.bsky.social" }
+"notices": { "dmTo": ["you.bsky.social", "other-admin.bsky.social"] }
 ```
 
 Restart the hub, then connect the hub account again
@@ -506,12 +510,33 @@ allow DMs from the hub's account in your Bluesky chat settings, and check:
 
 ```sh
 sudo hubctl notices          # on, to whom, the permission asked for and granted
-sudo hubctl notices test     # a test DM now
+sudo hubctl notices test     # a test DM to each, now
 ```
 
 The hub asks only for the two chat calls it makes. Should Bluesky refuse
 that narrow permission, set `"chatScope": "transition"` in `notices` (all
 of the account's chats), restart, and connect again.
+
+**More than one admin.** Approving, like every admin change, is `hubctl`
+over SSH: there is no admin web page
+([build_compute_grants.md](../development/build_compute_grants.md),
+decision 5). Give each admin their own login and key, never a shared one,
+so one can be removed without touching the others, and let them run
+`hubctl` and nothing else as root:
+
+```sh
+sudo adduser --disabled-password --gecos '' alex
+sudo install -d -m 700 -o alex -g alex /home/alex/.ssh
+sudo install -m 600 -o alex -g alex alex.pub /home/alex/.ssh/authorized_keys
+echo 'alex ALL=(root) NOPASSWD: /usr/local/bin/hubctl' | sudo tee /etc/sudoers.d/hubctl-alex
+sudo chmod 440 /etc/sudoers.d/hubctl-alex && sudo visudo -c
+```
+
+Alex then runs `sudo hubctl ...` as you do, but can't read the hub's
+secrets, change `hub.json`, or deploy. Each change goes in the moderation
+log with who made it (`hubctl space log` shows "by hubctl:alex"). To
+remove an admin: `sudo rm /etc/sudoers.d/hubctl-alex && sudo deluser
+--remove-home alex`.
 
 **Types of a BBS's own.** A BBS may publish a value type of its own (a
 fishing pond's catch, say) and run objects of it

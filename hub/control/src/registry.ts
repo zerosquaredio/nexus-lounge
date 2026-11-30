@@ -197,7 +197,8 @@ CREATE TABLE IF NOT EXISTS moderation_log (
     at      TEXT NOT NULL,
     action  TEXT NOT NULL,
     subject TEXT NOT NULL,
-    detail  TEXT NOT NULL DEFAULT ''
+    detail  TEXT NOT NULL DEFAULT '',
+    actor   TEXT NOT NULL DEFAULT ''
 );
 --  DIDs banned from the hub (schema 7, hub plan H8): their BBSes are
 --  suspended, and they can't register one, as sysop or as its own account
@@ -444,6 +445,11 @@ export class Registry {
         const reportColumns = this.db.prepare('PRAGMA table_info(abuse_report)').all() as { name: string }[];
         if (!reportColumns.some(c => 'asset' === c.name)) {
             this.db.exec('ALTER TABLE abuse_report ADD COLUMN asset TEXT');
+        }
+        //  which admin did it (schema 18)
+        const logColumns = this.db.prepare('PRAGMA table_info(moderation_log)').all() as { name: string }[];
+        if (!logColumns.some(c => 'actor' === c.name)) {
+            this.db.exec("ALTER TABLE moderation_log ADD COLUMN actor TEXT NOT NULL DEFAULT ''");
         }
         //  when the admin was told of a waiting item (schema 18)
         const waitingColumns = this.db.prepare('PRAGMA table_info(compute_waiting)').all() as { name: string }[];

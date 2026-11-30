@@ -21,7 +21,8 @@ import { Directory } from './directory.ts';
 import { fetchPublicJson } from './net.ts';
 import { isDid } from './rules.ts';
 import { PlaceIdRe } from './world.ts';
-import { describeSubject, Moderation, parseDuration, parseSubject, type Block } from './moderation.ts';
+import { describeSubject, Moderation, parseDuration, parseSubject, setActor, type Block } from './moderation.ts';
+import { userInfo } from 'node:os';
 import { Profiles } from './profiles.ts';
 import { AbuseKinds, AbuseReports, type AbuseReport } from './abuse.ts';
 import { sizeText, Usage as UsageTrends } from './usage.ts';
@@ -358,6 +359,9 @@ export async function run(argv: string[]): Promise<void> {
         return;
     }
     const config = loadConfig(options.config ?? process.env.HUB_CONFIG);
+    //  which admin did what, in the moderation log: the hubctl wrapper
+    //  passes on the admin's own login (hubctl.sh), else whoever runs it
+    setActor(`hubctl:${process.env.HUB_ADMIN || process.env.SUDO_USER || userInfo().username}`);
 
     switch (command) {
         case 'frps-config':
@@ -609,7 +613,7 @@ export async function run(argv: string[]): Promise<void> {
                     const wanted = chatScopes(config);
                     const granted = (await account.grantedScope())?.split(' ') ?? null;
                     const info = account.info();
-                    console.log(`DMs to ${config.notices.dmTo}, from ${info ? (info.handle ?? info.did) : '(no hub account connected)'}`);
+                    console.log(`DMs to ${config.notices.dmTo.join(', ')}, from ${info ? (info.handle ?? info.did) : '(no hub account connected)'}`);
                     console.log(`Chat permission asked for (${config.notices.chatScope}): ${wanted.join(' ')}`);
                     console.log(
                         null === granted
@@ -625,8 +629,14 @@ export async function run(argv: string[]): Promise<void> {
                     if (!notices.on) {
                         throw new HubError('usage', 'DMs to the admin are off: set notices.dmTo in hub.json first');
                     }
-                    await notices.test();
-                    console.log(`Sent a test DM to ${config.notices.dmTo}.`);
+                    const failed = await notices.test();
+                    for (const to of config.notices.dmTo) {
+                        const f = failed.find(x => x.to === to);
+                        console.log(f ? `${to}: couldn't send: ${f.why}` : `${to}: sent a test DM`);
+                    }
+                    if (failed.length) {
+                        throw new HubError('notices', `${failed.length} of ${config.notices.dmTo.length} couldn't be sent`);
+                    }
                     return;
                 }
                 throw new HubError('usage', `Unknown notices command "${what}"\n\n${Usage}`);
@@ -1139,7 +1149,9 @@ ${Usage}`);
                 if ('log' === what) {
                     const limit = Number(options.limit ?? 50);
                     for (const e of moderation.history(Number.isInteger(limit) && limit > 0 ? limit : 50)) {
-                        console.log(`${e.at}  ${e.action.padEnd(12)} ${describeSubject(e.subject)}  ${plain(e.detail)}`);
+                        console.log(
+                            `${e.at}  ${e.action.padEnd(12)} ${describeSubject(e.subject)}  ${plain(e.detail)}${e.actor ? `  (by ${plain(e.actor)})` : ''}`
+                        );
                     }
                     return;
                 }
