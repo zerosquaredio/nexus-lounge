@@ -167,7 +167,7 @@ from test2, which the hub's `compute.boardTypes` names `free`.
 4. Deployed: the hub, the fork's image, test2's config and `hub.json`
    (each with the admin's say).
 
-## 8. Slice 2 (built 2026-11-30: hub `bbe0492`, fork `b95d898f`; not yet deployed)
+## 8. Slice 2 (built 2026-11-30: hub `bbe0492`, fork `b95d898f`, `follows` `d8e6b930`; deployed 2026-11-30, the pond on its type's version 2)
 
 **"Also shows as."** A type's file may say which shared type it also
 shows as, and which of its fields fill that type's, or a fixed value:
