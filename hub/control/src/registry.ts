@@ -42,7 +42,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 16;
+const SchemaVersion = 17;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -284,6 +284,33 @@ CREATE TABLE IF NOT EXISTS account_status (
     active     INTEGER NOT NULL,
     status     TEXT,
     updated_at TEXT NOT NULL
+);
+--  what boards may run, set by the admin (compute_grants.ts; schema 17):
+--  a board's settings over hub.json's, programs and types approved, and
+--  what boards' objects name that waits
+CREATE TABLE IF NOT EXISTS compute_board (
+    bbs        TEXT PRIMARY KEY,
+    objects    INTEGER,
+    types      TEXT CHECK (types IN ('none', 'approve', 'free')),
+    note       TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS compute_vetted (
+    kind      TEXT NOT NULL CHECK (kind IN ('program', 'type')),
+    sha256    TEXT NOT NULL,
+    note      TEXT NOT NULL DEFAULT '',
+    vetted_at TEXT NOT NULL,
+    PRIMARY KEY (kind, sha256)
+);
+CREATE TABLE IF NOT EXISTS compute_waiting (
+    kind       TEXT NOT NULL CHECK (kind IN ('program', 'type')),
+    sha256     TEXT NOT NULL,
+    bbs        TEXT NOT NULL,
+    did        TEXT NOT NULL,
+    name       TEXT NOT NULL DEFAULT '',
+    first_seen TEXT NOT NULL,
+    last_seen  TEXT NOT NULL,
+    PRIMARY KEY (kind, sha256, bbs)
 );
 CREATE TABLE IF NOT EXISTS web_session (
     token_hash TEXT PRIMARY KEY,

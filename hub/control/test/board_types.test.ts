@@ -278,7 +278,7 @@ describe('the hub taking board types', () => {
         await none.refresh();
         assert.deepEqual(none.objects(), []);
         assert.ok(
-            logs.some(l => /may not use those here \(compute.boardTypes\)/.test(l)),
+            logs.some(l => /may not use those here \(hubctl compute board coolbbs --types\)/.test(l)),
             logs.join('\n')
         );
         logs = [];

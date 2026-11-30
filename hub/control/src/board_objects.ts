@@ -44,6 +44,7 @@ import {
     type TypeFile,
 } from './board_types.ts';
 import { ratingOf } from './listing.ts';
+import { configGrants, type Grants } from './compute_grants.ts';
 import { actionsOf, type ActionSpec } from './object_actions.ts';
 import { MaxMoreTypes, TypeNames } from './object_types.ts';
 import { checkProgram, type CheckedProgram } from './wasm_meter.ts';
@@ -79,6 +80,8 @@ export interface BoardObjectsDeps {
     refused?: (did: string) => boolean;
     log?: (line: string) => void;
     now?: () => number;
+    //  the admin's settings (compute_grants.ts); hub.json's alone if not given
+    grants?: Grants;
 }
 
 interface Named {
@@ -485,13 +488,16 @@ export class BoardObjects {
         return this.deps.config.compute;
     }
 
+    get grants(): Grants {
+        return this.deps.grants ?? configGrants(this.settings);
+    }
+
     //  whether the hub takes objects from this BBS at all
     allowed(bbs: Bbs): boolean {
-        const owners = this.settings.owners;
         return (
             this.settings.enabled &&
             'active' === bbs.state &&
-            ('registered' === owners || owners.includes(bbs.name)) &&
+            this.grants.objectsFor(bbs.name) &&
             !(bbs.bbsDid && (this.deps.refused?.(bbs.bbsDid) ?? false))
         );
     }
@@ -506,7 +512,7 @@ export class BoardObjects {
         const p = this.programs.get(sha256);
         return (
             !!p &&
-            this.settings.programs.includes(sha256) &&
+            this.grants.programApproved(sha256) &&
             !this.isBlocked(sha256) &&
             !p.sources.some(s => this.isBlocked(s.sha256)) &&
             !(this.deps.refused?.(p.did) ?? false)
@@ -538,9 +544,9 @@ export class BoardObjects {
     //  type neither blocked nor its publisher refused, and rated as the hub
     //  shows (value types §5.2)
     typeAllowed(bbs: Bbs, t: KeptType): boolean {
-        const mode = Object.hasOwn(this.settings.boardTypes, bbs.name) ? this.settings.boardTypes[bbs.name] : undefined;
+        const mode = this.grants.typesFor(bbs.name);
         return (
-            ('free' === mode || ('approve' === mode && this.settings.types.includes(t.sha256))) &&
+            ('free' === mode || ('approve' === mode && this.grants.typeApproved(t.sha256))) &&
             !this.isBlocked(t.sha256) &&
             !(this.deps.refused?.(t.did) ?? false) &&
             this.deps.config.directory.ratings.includes(t.rating)
@@ -606,6 +612,13 @@ export class BoardObjects {
             name: s.name,
             text: readFileSync(join(this.dir, 'files', s.sha256), 'utf8'),
         }));
+    }
+
+    //  Read every board's objects again, trying again at once what was
+    //  refused or failed (the admin let more in)
+    retry(): Promise<void> {
+        this.failed.clear();
+        return this.refresh();
     }
 
     refresh(only?: string[]): Promise<void> {
@@ -712,9 +725,17 @@ export class BoardObjects {
                     if (this.now() - (this.failed.get(sha) ?? -Infinity) < RetryMs) {
                         continue;
                     }
-                    if (!this.settings.programs.includes(sha)) {
-                        //  not vetted: not fetched, and said once an hour
+                    if (!this.grants.programApproved(sha)) {
+                        //  not vetted: not fetched, noted for the admin,
+                        //  and said once an hour
                         this.failed.set(sha, this.now());
+                        this.grants.note({
+                            kind: 'program',
+                            sha256: sha,
+                            bbs: bbs.name,
+                            did: record.program.did,
+                            name: record.title,
+                        });
                         this.log(
                             `board objects: ${bbs.name}'s ${record.title} runs a program the hub hasn't vetted (${sha})`
                         );
@@ -892,12 +913,15 @@ export class BoardObjects {
         if (this.types.has(ref.sha256)) {
             return;
         }
-        const mode = Object.hasOwn(this.settings.boardTypes, bbs.name) ? this.settings.boardTypes[bbs.name] : undefined;
-        if (!mode) {
-            throw new Error(`its values are of a type of its own, and ${bbs.name} may not use those here (compute.boardTypes)`);
+        const mode = this.grants.typesFor(bbs.name);
+        if ('none' === mode) {
+            throw new Error(
+                `its values are of a type of its own, and ${bbs.name} may not use those here (hubctl compute board ${bbs.name} --types)`
+            );
         }
-        if ('approve' === mode && !this.settings.types.includes(ref.sha256)) {
-            throw new Error(`its type (${ref.sha256}) waits for the admin's approval (compute.types)`);
+        if ('approve' === mode && !this.grants.typeApproved(ref.sha256)) {
+            this.grants.note({ kind: 'type', sha256: ref.sha256, bbs: bbs.name, did: ref.did, name: '' });
+            throw new Error(`its type (${ref.sha256}) waits for the admin's approval (hubctl compute waiting)`);
         }
         if (this.isBlocked(ref.sha256)) {
             throw new Error('its type is blocked on this hub');

@@ -18,6 +18,7 @@ import { AssetLibrary } from './assets.ts';
 import { BoardArt } from './board_art.ts';
 import { BoardModels } from './board_models.ts';
 import { BoardObjects } from './board_objects.ts';
+import { ComputeGrants } from './compute_grants.ts';
 import { LiveObjects } from './live_objects.ts';
 import { atClient } from './atproto.ts';
 import { Directory } from './directory.ts';
@@ -247,6 +248,9 @@ if (config.assets.models.enabled && config.assets.boardArt.length) {
 let liveObjects: LiveObjects | null = null;
 if (config.compute.enabled) {
     try {
+        //  what boards may run, as the admin sets it (hubctl compute), over
+        //  hub.json's: read again every half minute
+        const grants = new ComputeGrants(registry.db, config.compute);
         const boardObjects = new BoardObjects(
             {
                 config,
@@ -256,6 +260,7 @@ if (config.compute.enabled) {
                 blocked,
                 refused: did => assetBlocks.refuses(did) || statuses.inactive(did),
                 log,
+                grants,
             },
             join(dirname(config.database), 'board-objects')
         );
@@ -271,6 +276,16 @@ if (config.compute.enabled) {
         const read = () => void boardObjects.refresh().catch(e => log(`board objects: ${(e as Error).message}`));
         setTimeout(read, 30_000).unref();
         setInterval(read, 60 * 60_000).unref();
+        setInterval(() => {
+            const r = grants.refresh();
+            if (r.changed) {
+                log('live objects: the admin changed what boards may run');
+            }
+            //  something more let in: taken now, not at the hourly read
+            if (r.more) {
+                void boardObjects.retry().catch(e => log(`board objects: ${(e as Error).message}`));
+            }
+        }, 30_000).unref();
         liveObjects.start();
         const before = artChanged;
         artChanged = did => {

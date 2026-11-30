@@ -11,6 +11,7 @@ import { isPublicClient } from './signin.ts';
 import { ObservedStatus } from './observed.ts';
 import { loadConfig, type HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
+import { ComputeGrants, type TypesMode, type VettedKind } from './compute_grants.ts';
 import { agentConfig, caddyfile, chatCommand, frpsConfig, heartbeatTimeout } from './generate.ts';
 import { Registry, type Bbs } from './registry.ts';
 import { loadWebTerm } from './webterm.ts';
@@ -102,7 +103,26 @@ Art (takes effect within half a minute)
                          art; or, for a person, their picture on the map)
   asset accept DID       take its art again
 
-Live objects' programs (the hub runs those in compute.programs)
+What boards may run (takes effect within half a minute; over hub.json's
+compute settings, which stay the base)
+  compute                each board's settings for live objects, and the
+                         programs and types approved, saying which come
+                         from hub.json
+  compute board NAME [--objects on|off] [--types none|approve|free]
+                     [--note TEXT]
+                         whether the hub takes NAME's live objects, and
+                         whether they may use value types of its own
+                         (approve: each type approved below)
+  compute board NAME --reset
+                         back to what hub.json says
+  compute waiting        programs and types boards' objects name that wait
+                         for you, by board
+  compute approve program|type SHA256 [--note TEXT]
+                         SHA256 may be its first 12 or more digits; check a
+                         program's source first (program check)
+  compute unapprove program|type SHA256
+
+Live objects' programs (the hub runs those approved)
   programs               the programs BBSes' objects name: each by its
                          module's hash, whether it is vetted, and whether
                          its source has been checked
@@ -144,7 +164,7 @@ The common space: moderation (takes effect within seconds)
 `;
 
 //  options that take no value
-const Flags = new Set(['room', 'all', 'json']);
+const Flags = new Set(['room', 'all', 'json', 'reset']);
 
 //  What others wrote, safe to print to a terminal
 function plain(text: string): string {
@@ -304,6 +324,12 @@ function keptPrograms(dir: string): (CheckedFiles & { name: string; did: string 
 }
 
 //  A check's result, in words
+//  The board types the hub keeps (board_objects.ts's types.json)
+function keptTypes(dir: string): { sha256: string; name: string }[] {
+    const path = join(dir, 'types.json');
+    return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as { sha256: string; name: string }[]) : [];
+}
+
 function checkText(c: SourceCheck | null, p: CheckedFiles): string {
     if (!c) {
         return p.build ? 'its source not checked' : "its source can't be checked (its manifest doesn't say how it's built)";
@@ -676,6 +702,134 @@ export async function run(argv: string[]): Promise<void> {
                 }
                 throw new HubError('usage', `Unknown asset command "${what}"\n\n${Usage}`);
             }
+            case 'compute': {
+                const grants = new ComputeGrants(registry.db, config.compute);
+                const dir = artDirs(config).boardObjects;
+                const what = positional[1];
+                const on = (v: string | undefined, flag: string): boolean | undefined => {
+                    if (undefined === v) return undefined;
+                    if ('on' !== v && 'off' !== v) throw new HubError('usage', `${flag} is on or off`);
+                    return 'on' === v;
+                };
+                //  a hash, by enough of its start, among what waits and what is kept
+                const resolve = (kind: VettedKind, given: string): string => {
+                    if (/^[0-9a-f]{64}$/.test(given)) return given;
+                    const known = new Set([
+                        ...grants.waiting().filter(w => w.kind === kind).map(w => w.sha256),
+                        ...('program' === kind ? keptPrograms(dir) : keptTypes(dir)).map(x => x.sha256),
+                        ...grants.approvedHere().filter(v => v.kind === kind).map(v => v.sha256),
+                    ]);
+                    const matches = given.length >= 12 ? [...known].filter(h => h.startsWith(given)) : [];
+                    if (1 !== matches.length) {
+                        throw new HubError(
+                            'usage',
+                            matches.length
+                                ? `${given} names more than one ${kind}; give more of it`
+                                : `No ${kind} waiting or on the hub starts with ${given}: give 12 or more digits, or the whole hash`
+                        );
+                    }
+                    return matches[0]!;
+                };
+                const kindOf = (v: string | undefined): VettedKind => {
+                    if ('program' !== v && 'type' !== v) throw new HubError('usage', `Say program or type\n\n${Usage}`);
+                    return v;
+                };
+                if (!what) {
+                    const names = [
+                        ...new Set([
+                            ...registry.list().map(b => b.name),
+                            ...grants.boardGrants().map(g => g.bbs),
+                        ]),
+                    ].sort();
+                    const here = new Map(grants.boardGrants().map(g => [g.bbs, g]));
+                    console.log('Boards:');
+                    for (const name of names) {
+                        const set = here.get(name);
+                        const objects = grants.objectsFor(name);
+                        const types = grants.typesFor(name);
+                        const from = (mine: unknown) => (null === mine || undefined === mine ? 'hub.json' : 'hubctl');
+                        console.log(
+                            `  ${name}  objects ${objects ? 'on' : 'off'} (${from(set?.objects)}), own types ${types} (${from(set?.types)})${
+                                set?.note ? `; ${plain(set.note)}` : ''
+                            }`
+                        );
+                    }
+                    console.log('Approved programs:');
+                    for (const sha of config.compute.programs) console.log(`  ${sha}  (hub.json)`);
+                    for (const v of grants.approvedHere().filter(v => 'program' === v.kind)) {
+                        console.log(`  ${v.sha256}  (hubctl, ${v.vettedAt.slice(0, 10)}${v.note ? `; ${plain(v.note)}` : ''})`);
+                    }
+                    console.log('Approved types:');
+                    for (const sha of config.compute.types) console.log(`  ${sha}  (hub.json)`);
+                    for (const v of grants.approvedHere().filter(v => 'type' === v.kind)) {
+                        console.log(`  ${v.sha256}  (hubctl, ${v.vettedAt.slice(0, 10)}${v.note ? `; ${plain(v.note)}` : ''})`);
+                    }
+                    const waiting = grants.waiting().length;
+                    if (waiting) console.log(`${waiting} waiting for you: hubctl compute waiting`);
+                    return;
+                }
+                if ('board' === what) {
+                    const name = need(positional, 2, 'NAME');
+                    if (options.reset) {
+                        console.log(
+                            grants.resetBoard(name)
+                                ? `${name}: back to what hub.json says`
+                                : `${name} had no settings of its own: hub.json's hold`
+                        );
+                        return;
+                    }
+                    const objects = on(options.objects, '--objects');
+                    const types = options.types as TypesMode | undefined;
+                    if (undefined === objects && undefined === types && undefined === options.note) {
+                        throw new HubError('usage', `Say what to set: --objects on|off, --types none|approve|free\n\n${Usage}`);
+                    }
+                    if (!registry.get(name)) {
+                        console.log(`(No BBS named ${name} is registered here; its settings are kept for when one is.)`);
+                    }
+                    grants.setBoard(name, {
+                        ...(undefined === objects ? {} : { objects }),
+                        ...(undefined === types ? {} : { types }),
+                        ...(undefined === options.note ? {} : { note: options.note }),
+                    });
+                    console.log(
+                        `${name}: objects ${grants.objectsFor(name) ? 'on' : 'off'}, own types ${grants.typesFor(name)}. The hub takes it up within half a minute.`
+                    );
+                    return;
+                }
+                if ('waiting' === what) {
+                    const all = grants.waiting();
+                    if (!all.length) {
+                        console.log('Nothing waits: every program and type boards name is approved.');
+                        return;
+                    }
+                    for (const w of all) {
+                        console.log(
+                            `${w.kind}  ${w.sha256}  ${w.name ? plain(w.name) : ''}
+  named by ${plain(w.bbs)}'s objects; published by ${plain(w.did)}; since ${w.firstSeen.slice(0, 16).replace('T', ' ')}, last ${w.lastSeen.slice(0, 16).replace('T', ' ')} UTC`
+                        );
+                    }
+                    console.log('Approve one with: hubctl compute approve program|type SHA256 (check a program first: hubctl program check)');
+                    return;
+                }
+                if ('approve' === what) {
+                    const kind = kindOf(positional[2]);
+                    const sha = resolve(kind, need(positional, 3, 'SHA256'));
+                    grants.approve(kind, sha, options.note ?? '');
+                    console.log(`Approved the ${kind} ${sha}. The hub takes it up within half a minute.`);
+                    return;
+                }
+                if ('unapprove' === what) {
+                    const kind = kindOf(positional[2]);
+                    const sha = resolve(kind, need(positional, 3, 'SHA256'));
+                    console.log(
+                        grants.unapprove(kind, sha)
+                            ? `No longer approved: the ${kind} ${sha}. Its objects leave the hub within half a minute.`
+                            : `The ${kind} ${sha} wasn't approved with hubctl.`
+                    );
+                    return;
+                }
+                throw new HubError('usage', `Unknown compute command "${what}"\n\n${Usage}`);
+            }
             case 'programs': {
                 const dir = artDirs(config).boardObjects;
                 const checks = new SourceChecks(dir);
@@ -684,7 +838,7 @@ export async function run(argv: string[]): Promise<void> {
                     console.log("No programs: no BBS's live object names one the hub has taken.");
                 }
                 for (const p of kept) {
-                    const vetted = config.compute.programs.includes(p.sha256);
+                    const vetted = new ComputeGrants(registry.db, config.compute).programApproved(p.sha256);
                     console.log(
                         `${p.sha256}  ${plain(p.name)}
   ${plain(p.did)}'s; ${vetted ? 'vetted' : 'not vetted'}; ${checkText(checks.get(p), p)}`

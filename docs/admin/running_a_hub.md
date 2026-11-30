@@ -469,6 +469,27 @@ Restart the hub after changing it (`sudo systemctl restart hub-control`).
 to your own BBSes until the program runner has had an outside security
 review and your terms cover objects.
 
+**Changing these without a restart.** `hubctl compute` sets which BBSes'
+objects the hub takes and which may use types of their own, and approves
+programs and types, kept in the hub's database and taken up within half a
+minute ([build_compute_grants.md](../development/build_compute_grants.md)).
+What `hub.json` says stays the base: a BBS's setting with `hubctl`
+overrides it either way until you reset it, and what you approve with
+`hubctl` adds to `hub.json`'s lists.
+
+```sh
+sudo hubctl compute                                  # every BBS's settings, and what is approved, from where
+sudo hubctl compute board coolbbs --objects on --types approve --note "trial"
+sudo hubctl compute board coolbbs --reset            # back to hub.json
+sudo hubctl compute waiting                          # programs and types BBSes name that wait for you
+sudo hubctl program check 41340577f7a7 --bbs coolbbs # check a program's source first
+sudo hubctl compute approve program 41340577f7a7     # by its first 12 digits, or whole
+sudo hubctl compute unapprove program 41340577f7a7
+```
+
+Each change goes in the moderation log. A program or type approved in
+`hub.json` is taken off there (and the hub restarted).
+
 **Types of a BBS's own.** A BBS may publish a value type of its own (a
 fishing pond's catch, say) and run objects of it
 ([build_board_types.md](../development/build_board_types.md)). None may
