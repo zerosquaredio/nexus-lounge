@@ -1,7 +1,7 @@
 # Places and the MUD view (hub plan H23)
 
-Status: Stage 1 built and deployed (2026-11-29; the hub has an entryway, a garden, a cellar and `#trade`), waiting on a walk-through; stages 2 and 3 outlined
-Last updated: 2026-11-29
+Status: Stage 1 built, deployed (2026-11-29; the hub has an entryway, a garden, a cellar and `#trade`) and walked through (2026-11-30: talk, `/look`, `/who`, moving, `/me`, `#trade`); stages 2 and 3 outlined
+Last updated: 2026-11-30
 
 The hub's common space grows from one room into places joined by exits,
 each with its own talk, as [One World at Every Level](https://github.com/zerosquaredio/cyberspace-framework/blob/main/docs/world.md)
