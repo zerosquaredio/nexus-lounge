@@ -959,6 +959,25 @@ export const MapScript = String.raw`(function () {
         var inside = function (x, y) {
             return { x: Math.max(12, Math.min(W - 130, x)), y: Math.max(16, Math.min(H - 16, y)) };
         };
+        //  a free spot near (x, y): never over a person or mob already drawn
+        //  (a mark and its name, about 120 by 16); a line down or up at a
+        //  time, then a column to the left
+        var spots = [];
+        var free = function (x, y) {
+            var taken = function (q) {
+                return spots.some(function (t) { return Math.abs(t.x - q.x) < 120 && Math.abs(t.y - q.y) < 16; });
+            };
+            var p = inside(x, y);
+            for (var col = 0; col < 4; col++) {
+                for (var k = 0; k < 21; k++) {
+                    var step = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 18;
+                    var q = inside(x - col * 130, y + step);
+                    if (!taken(q)) { spots.push(q); return q; }
+                }
+            }
+            spots.push(p);
+            return p;
+        };
         //  mobs (build_mobs.md §4): a small box with its name, by what it
         //  stands near, or along the bottom
         //  by a person who is drawn: just beside them, drawn after the
@@ -991,7 +1010,7 @@ export const MapScript = String.raw`(function () {
                 px = W / 2 - 160 + i * 110;
                 py = H / 2 + 150;
             }
-            var kept = inside(px, py);
+            var kept = free(px, py);
             px = kept.x;
             py = kept.y;
             placed[o.id] = { x: px, y: py };
@@ -1038,7 +1057,7 @@ export const MapScript = String.raw`(function () {
                 px = a.x + (dx / d) * (34 + 16 * n) + (n % 2 ? 10 : -10);
                 py = a.y + (dy / d) * (34 + 16 * n);
             }
-            var kept = inside(px, py);
+            var kept = free(px, py);
             px = kept.x;
             py = kept.y;
             placed[person.id] = { x: px, y: py };
