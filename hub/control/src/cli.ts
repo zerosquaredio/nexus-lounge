@@ -23,6 +23,7 @@ import { isDid } from './rules.ts';
 import { PlaceIdRe } from './world.ts';
 import { describeSubject, Moderation, parseDuration, parseSubject, setActor, type Block } from './moderation.ts';
 import { userInfo } from 'node:os';
+import { formatSet, Groups, resolveSets, type GroupPerson, type GroupSet } from './groups.ts';
 import { Profiles } from './profiles.ts';
 import { AbuseKinds, AbuseReports, type AbuseReport } from './abuse.ts';
 import { sizeText, Usage as UsageTrends } from './usage.ts';
@@ -168,6 +169,17 @@ The common space: moderation (takes effect within seconds)
   space close ID [--outcome TEXT]
                          done with it: what was said is let go
   space log [--limit N]  what was done, latest last
+
+Groups: sets of people the admin keeps, for permissions that name people
+(group:NAME; build_groups.md has the other forms)
+  group list             the groups, with how many each
+  group show NAME        its members
+  group add NAME WHO... [--note TEXT]
+                         WHO: @handles or DIDs; makes the group if it's new
+                         (up to 50 groups, 500 people each)
+  group remove NAME WHO...
+  group delete NAME
+  group check SET WHO    whether someone is in a set, as the hub sees it now
 `;
 
 //  options that take no value
@@ -1062,6 +1074,92 @@ ${Usage}`);
                     console.log(`${o.name.padEnd(24)} ${now}; ${was}`);
                 }
                 return;
+            }
+            case 'group': {
+                const moderation = new Moderation(registry.db);
+                const groups = new Groups({
+                    db: registry.db,
+                    config,
+                    log: (action, subject, detail) => moderation.log(action, subject, detail),
+                });
+                const what = positional[1];
+                const at = atClient(fetchPublicJson, config.directory.relay);
+                const toDids = async (who: string[]) => {
+                    if (!who.length) {
+                        throw new HubError('usage', `Name someone: @handles or DIDs
+
+${Usage}`);
+                    }
+                    const out: string[] = [];
+                    for (const w of who) {
+                        out.push(isDid(w) ? w : await at.resolveHandle(w.replace(/^@/, '')));
+                    }
+                    return out;
+                };
+                if (!what || 'list' === what) {
+                    const all = groups.list();
+                    if (!all.length) {
+                        console.log('No groups yet: hubctl group add NAME @handle ...');
+                    }
+                    for (const g of all) {
+                        console.log(`${g.name.padEnd(24)} ${String(g.members).padStart(3)} ${1 === g.members ? 'person' : 'people'}${g.note ? `  ${plain(g.note)}` : ''}`);
+                    }
+                    return;
+                }
+                if ('show' === what) {
+                    const name = need(positional, 2, 'NAME');
+                    const members = groups.members(name);
+                    const info = groups.list().find(g => g.name === name);
+                    console.log(`group:${name}${info?.note ? `  ${plain(info.note)}` : ''}`);
+                    for (const m of members) {
+                        console.log(`  ${m.did}${m.handle ? `  @${plain(m.handle)}` : ''}  (added ${m.addedAt.slice(0, 10)})`);
+                    }
+                    if (!members.length) {
+                        console.log('  (no one)');
+                    }
+                    return;
+                }
+                if ('add' === what) {
+                    const name = need(positional, 2, 'NAME');
+                    const dids = await toDids(positional.slice(3));
+                    const added = groups.add(name, dids, options.note);
+                    console.log(`group:${name}: ${added} added (${groups.members(name).length} in all).`);
+                    return;
+                }
+                if ('remove' === what) {
+                    const name = need(positional, 2, 'NAME');
+                    const dids = await toDids(positional.slice(3));
+                    const removed = groups.remove(name, dids);
+                    console.log(`group:${name}: ${removed} removed (${groups.members(name).length} left).`);
+                    return;
+                }
+                if ('delete' === what) {
+                    const name = need(positional, 2, 'NAME');
+                    groups.delete(name);
+                    console.log(`group:${name} deleted.`);
+                    return;
+                }
+                if ('check' === what) {
+                    const [set] = await resolveSets([need(positional, 2, 'SET')], h => at.resolveHandle(h));
+                    const who = need(positional, 3, 'WHO');
+                    let person: GroupPerson;
+                    if (who.includes('@') && !who.startsWith('@')) {
+                        const i = who.lastIndexOf('@');
+                        person = { did: null, user: who.slice(0, i), bbs: who.slice(i + 1).toLowerCase() };
+                    } else {
+                        const [did] = await toDids([who]);
+                        person = { did: did as string };
+                        if (set?.when.accountDays && person.did && !groups.accountCreated(person.did)) {
+                            await groups.learnAccounts(d => at.accountCreated(d));
+                        }
+                    }
+                    const yes = groups.inSet(person, set as GroupSet);
+                    console.log(`${who} is ${yes ? '' : 'not '}in ${formatSet(set as GroupSet)}`);
+                    return;
+                }
+                throw new HubError('usage', `Unknown group command "${what}"
+
+${Usage}`);
             }
             case 'space': {
                 const moderation = new Moderation(registry.db);

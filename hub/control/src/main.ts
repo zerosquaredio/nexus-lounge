@@ -1,6 +1,7 @@
 //  Runs the control plane: node src/main.ts [config.json]
 
 import { AccountStatuses, checkAccounts } from './account_status.ts';
+import { Groups } from './groups.ts';
 import { dirname, join } from 'node:path';
 import { Chat, ChatSecretEnv, MinChatSecret } from './chat.ts';
 import { FrpsAdminPasswordEnv, loadConfig } from './config.ts';
@@ -43,6 +44,12 @@ if (webterm) {
 }
 const at = atClient(fetchPublicJson, config.directory.relay);
 const directory = config.directory.enabled ? new Directory(registry, config) : null;
+//  sets of people, for permissions that name people (groups.ts): the
+//  accounts' ages asked about are looked up in the background
+const groups = new Groups({ db: registry.db, config });
+setInterval(() => {
+    void groups.learnAccounts(did => at.accountCreated(did)).catch(e => log(`groups: ${(e as Error).message}`));
+}, 60_000).unref();
 let stream: { stop(): void } | null = null;
 //  an account's published art changed (the stream says so); set once the
 //  BBSes' art is set up below

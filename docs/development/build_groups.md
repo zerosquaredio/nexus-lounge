@@ -1,6 +1,6 @@
 # Build spec: groups, one way to name a set of people
 
-Status: specified 2026-12-01; not yet built
+Status: stage 1 built (2026-12-01: `groups.ts`, `hubctl group`, schema 19); not yet deployed
 Last updated: 2026-12-01
 
 Permissions are starting to name people in several places: a mob's
@@ -130,7 +130,14 @@ someone waits.
 ## 7. Stages
 
 1. The forms and the check, the built-in groups, the time conditions,
-   the admin's groups and their commands, with tests.
+   the admin's groups and their commands, with tests. **Built
+   2026-12-01.** As built: an account's age is kept in `account_age`,
+   looked up a minute at a time in the background for the accounts the
+   check was asked about (so the first check of someone new says no), and
+   tried again after a week if the directory couldn't say; `board:` sets
+   count a member unless they denied it, on an active board; a list parses
+   but holds no one until stage 2; `hubctl group check SET WHO` answers
+   one check, for the admin.
 2. Bluesky lists.
 3. Each permission that names people taking sets, as each is built
    (mobs first).

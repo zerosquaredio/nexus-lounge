@@ -42,7 +42,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 18;
+const SchemaVersion = 19;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -313,6 +313,25 @@ CREATE TABLE IF NOT EXISTS compute_waiting (
     last_seen  TEXT NOT NULL,
     noticed_at TEXT,
     PRIMARY KEY (kind, sha256, bbs)
+);
+--  groups (schema 19, groups.ts): the admin's own groups of people, and
+--  when AT accounts were made, as learnt for accountDays (null: unknown)
+CREATE TABLE IF NOT EXISTS hub_group (
+    name       TEXT PRIMARY KEY,
+    note       TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hub_group_member (
+    name     TEXT NOT NULL REFERENCES hub_group (name) ON DELETE CASCADE,
+    did      TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (name, did)
+);
+CREATE INDEX IF NOT EXISTS hub_group_member_did ON hub_group_member (did);
+CREATE TABLE IF NOT EXISTS account_age (
+    did        TEXT PRIMARY KEY,
+    created_at TEXT,
+    checked_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS web_session (
     token_hash TEXT PRIMARY KEY,

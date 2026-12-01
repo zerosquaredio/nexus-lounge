@@ -360,6 +360,43 @@ A block from the room (`--room`) is a block from all the talk: every
 place's room and every channel. A report carries what was said in the
 rooms the person reporting was in.
 
+### Groups of people
+
+Settings that name people (who may look after a mob, which visiting mobs
+a place takes, and more as they come) take a list of up to 10 **sets**,
+written the same way everywhere ([build_groups.md](../development/build_groups.md)):
+
+| Set | Who |
+|---|---|
+| `did:plc:...` | one person (a handle given in a setting is kept as its DID) |
+| `group:everyone`, `group:signed-in`, `group:guests` | anyone in the world; those with an AT account; those without one, shown through a board you vouch for (`space.vouchedFrom`) |
+| `group:sysops`, `group:moderators` | the sysops of active boards; your own accounts (`notices.dmTo`) |
+| `board:coolbbs`, `board:coolbbs/sysop` | a board's members, as its reports say (unless they said they aren't); its sysop |
+| `group:NAME` | a group of your own (below) |
+
+Any of them but one person can take conditions on time, against
+throwaway accounts: `group:signed-in?accountDays=30&hubDays=7` is anyone
+whose AT account is a month old and who first came here a week ago;
+`board:coolbbs?memberDays=30` is those coolbbs says joined it a month
+ago. An account's age is looked up in the background the first time it's
+asked about, so the first check of someone new says no.
+
+Your own groups:
+
+```sh
+sudo hubctl group add friends @ana.example.com did:plc:... --note "people I trust"
+sudo hubctl group list
+sudo hubctl group show friends
+sudo hubctl group remove friends @ana.example.com
+sudo hubctl group delete friends              # not while a setting names it
+sudo hubctl group check 'board:coolbbs?memberDays=30' @ana.example.com
+```
+
+Up to 50 groups of 500 people each; each change is in `space log`, with
+who made it. `group check` says whether someone is in a set as the hub
+sees it now. Bluesky lists (`list:at://...`) come later; until then a
+list holds no one.
+
 ### Art
 
 The art on the hub, the hub's own library and what it took from BBSes
