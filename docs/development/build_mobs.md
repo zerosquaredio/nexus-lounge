@@ -1,6 +1,6 @@
 # Build spec: mobs and pets, live objects that move
 
-Status: stage 1 built and deployed (2026-12-01, hub `7243ef0`; test2 keeps the robot dog), with handlers (§9); waiting on a walk-through
+Status: stage 1 built, deployed (2026-12-01, hub `7243ef0` and fixes since; test2 keeps the robot dog), with handlers (§9), and walked through (2026-12-01: petting, calling from the next room, throwing, the map)
 Last updated: 2026-12-01
 
 A pet that stays in a room, comes when called and fetches what's thrown;
@@ -225,6 +225,15 @@ their rooms' settings and the doorway check of decision 3.3 as they come.
 - `hubctl space mobs` and `space send-home BOARD/RKEY`.
 - The fork publishes an object's `mob` as written (at most 4 KB).
 - The robot dog: [programs/pet](../../programs/pet/README.md).
+- **Walked through** (2026-12-01): the walk-through found the map
+  drawing mobs and people off it or over each other, controls shown to
+  those not in the world, petting not walking you up, calling not
+  bringing it, and those by the dog dragged along with it; all fixed.
+- **Later, with positions** ([build_places.md](build_places.md) §6.6
+  stage 2, when a mob may ask for a position): fetching should look like
+  fetching, the dog running to a random spot towards the far side of the
+  place and back, not from one `near` to another. Left until then, since
+  the location underneath changes.
 
 ## 8. Carrying things (decided 2026-12-01)
 
