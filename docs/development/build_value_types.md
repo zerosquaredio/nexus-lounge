@@ -497,6 +497,80 @@ rest of it.
 offers: that the hub shows them but is no party to any sale, that they
 are for things used in the world, and what licence grants mean.
 
+### 5.4 Things wanted (designed 2026-12-01; not built)
+
+The mirror of an offer: someone asks for something to be made or sold to
+them (a professional-grade model, sound effects, a custom skin), with a
+brief, concept drawings, and optionally the price they have in mind.
+Everything §5.3 decided holds for it as written: it is **commercial**, so
+a hub shows it only where its `commercial` setting allows; payment never
+passes through the hub; it is for things used in the world (assets and
+commissions), never physical goods; and its reports and terms are
+offers'.
+
+**The `wanted` shared type**, beside `offer` (one type with a direction
+would muddle their fields):
+
+| Field | Kind and limits |
+|---|---|
+| `kind` | `model`, `skin`, `environment`, `art`, `audio` (sound effects, music, voice) or `other` |
+| `text` | text, 200: what is wanted, in a line |
+| `budget`, `currency` | optional, as the `price` type's: the price the buyer has in mind |
+| `openToOffers` | yes or no: whether the budget is a starting point (or, with no budget, that sellers name their price) |
+| `licence` | `personal`, `commercial` or `exclusive`: the use the buyer wants of the product |
+| `buyer` | the asking account (a DID), shown by its handle, with how old the account is |
+| `contact` | `dm` (a Bluesky direct message to the buyer) or a link (§5.3's link kind) |
+| `state` | `open`, `filled` or `closed` |
+| `ends` | a time, required: 7, 14, 30 (the default), 60 or 90 days from when it is posted |
+| `references` | up to four pictures: concept drawings, sketches, examples (assets by hash) |
+
+The **brief** is the record's description, up to 2,000 characters,
+beside the values, as an asset's description is: longer than any value
+field, shown on the request's page, plain text.
+
+**References are ordinary assets:** rated, moderated, licensed (a
+buyer's own sketch, or "reference only"), and checked for copies as any
+art is (§5.3, 4). A reference that is someone else's work is a copy
+report like any other.
+
+**Ending, as listings do.** A request always has an end date, shown as a
+countdown ("ends in 5 days"). The buyer may end it early as `filled` or
+`closed`, or extend it, to at most 90 days from the moment they do: it
+never stays open unless someone keeps deciding it should. Ended, it shows
+as ended for a week (sellers who were looking see what became of it),
+then drops out of searches; the record stays in the buyer's account
+unless they delete it. There is no auction and no winner: ending only
+stops it being shown as open. The hub never decides who gets the work.
+
+**Risks of its own:**
+
+- **Asking for others' work:** "wanted: the models ripped from game X",
+  or a commission copying a known character to sell. A report reason
+  **"asks for copies of others' work"**, and a line in the terms; the
+  admin removes such a request as they would an infringing asset.
+- **Buyer scams:** the overpayment trick, or free "samples" demanded
+  before paying. The page shows the buyer's account age, and "scam or
+  misleading offer" (§5.3) covers requests too.
+- **Exclusive licences in a public place:** whatever is published to AT
+  is public. An exclusive licence covers the product, delivered off the
+  hub; previews and references shown in the world are not exclusive, and
+  the terms say so.
+
+**Stages:**
+
+1. **Requests:** the `wanted` type, its end date and states, its page,
+   the reports, and sellers reaching the buyer by DM or the buyer's link.
+2. **Answers:** a seller publishes an ordinary `offer` (§5.3) from their
+   own account with an **`answers`** field naming the request (its
+   address). The hub lists the offers answering a request under it, each
+   linking to its seller's page: the buyer compares them side by side,
+   and others see the request is being answered. An answer stays the
+   seller's record: deleted, it leaves the list. As replies on Bluesky,
+   anyone can point an offer at any request, so the buyer can hide an
+   answer from their request's page, the admin can remove one, and the
+   usual reports apply. An offer can't answer a request that has ended,
+   and an answer lapses with its request.
+
 ## 6. Board types becoming shared
 
 1. **Noticing.** Hubs' indexes, and catalogues, show which board types
