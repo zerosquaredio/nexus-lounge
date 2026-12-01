@@ -1,7 +1,7 @@
 # Places and the MUD view (hub plan H23)
 
-Status: Stage 1 built, deployed (2026-11-29; the hub has an entryway, a garden, a cellar and `#trade`) and walked through (2026-11-30: talk, `/look`, `/who`, moving, `/me`, `#trade`); stages 2 and 3 outlined
-Last updated: 2026-11-30
+Status: Stage 1 built, deployed (2026-11-29; the hub has an entryway, a garden, a cellar and `#trade`) and walked through (2026-11-30: talk, `/look`, `/who`, moving, `/me`, `#trade`); stages 2 and 3 outlined; coordinates, physics and simulation levels designed (§6)
+Last updated: 2026-12-01
 
 The hub's common space grows from one room into places joined by exits,
 each with its own talk, as [One World at Every Level](https://github.com/zerosquaredio/cyberspace-framework/blob/main/docs/world.md)
@@ -212,13 +212,212 @@ and they're told; a hub with no `places` looks and works as before.
   drawn by the same views when it speaks the live model.
 - The same permission as stage 2, with its own level.
 
-## 6. Open questions
+## 6. Space: coordinates, physics and simulation (designed 2026-12-01)
+
+Stage 1 says where someone is in words: a place, and what they stand
+near. A 2D map and a 3D view need more: where exactly, and how things
+move. This section adds that underneath, without changing what the text
+views and permissions already use.
+
+### 6.1 Decisions
+
+1. **One true position, in the place's own frame.** Each place has a
+   size and a frame in metres (x and z across, y up), and the hub keeps
+   where everything in it is: people, boards, objects, mobs, exits. Metres,
+   not pixels: no view's resolution is the truth. Each place has its own
+   frame; exits join frames at their doorways, so there is no one
+   coordinate system for the whole world.
+2. **Every view translates down; text moves translate up.** The 3D view
+   uses positions as they are. The 2D map projects them onto its canvas,
+   whatever the screen's size, and moves markers and labels apart only
+   to draw them (never written back: two people may stand on the same
+   spot). Text views keep using `near`. A text move becomes a position:
+   `/approach dog` asks the hub for a free spot beside the dog.
+3. **`near` is worked out from position,** with slack against
+   flickering: by something within 2 m, no longer by it past 3 m (each a
+   setting). Text views, the `near` and `here` action levels and mobs'
+   programs keep working unchanged.
+4. **Places without a 3D model still get positions.** The hub lays one
+   out from the settings: a room of a set size, exits on its walls,
+   boards along one side. The map and a later 3D view agree from the
+   start; a 3D model later moves the anchors, nothing else.
+5. **Heights.** Separate floors are separate places joined by stairs,
+   as now. Height within a place is for small differences (a stage, a
+   balcony), shown on the map as a layer or a marker.
+6. **Positions are shown only to those who could see the person there
+   anyway** (in that place, not muted, not blocked): coordinates tell no
+   more than places do.
+7. **Movement is sent as intentions,** not streams, below level 3
+   (§6.3): where something is heading, from when, at what speed; each
+   viewer animates it, as chess clocks count down in the viewer.
+8. **The map's layout changes as little as it can** from update to
+   update: anchored, only overlaps nudged, so it doesn't jump about when
+   one person moves.
+
+### 6.2 Physics modes
+
+Each place says which way down is, and how moving things slow:
+
+```json
+"physics": { "mode": "gravity", "g": 9.8, "bounce": 0.3 }
+"physics": { "mode": "weightless", "damping": 0.8 }
+"physics": { "mode": "surfaces", "g": 9.8, "surfaces": [ ... ], "bounds": [ ... ] }
+```
+
+- **`gravity`** (the default, what text places assume): one floor, down
+  is down. People's feet stay on the floor. A thrown thing flies in an
+  arc, lands, and rests, or bounces a set number of times, losing
+  `bounce` of its speed each time.
+- **`weightless`:** people and things float and stay where they stop.
+  `damping` is the air resistance: slowing in proportion to speed (a
+  game engine's linear damping), so a thrown thing glides to a stop at a
+  fixed distance, its speed divided by `damping`, and never flies for
+  ever.
+- **`surfaces`:** several floors, each a flat surface with a direction
+  and an edge. A person's down is into the last surface they touched; a
+  thing's, its last toucher's. A throw is an arc toward that down.
+  Decided with it:
+  - **`bounds`**, a box round the place: a thing reaching it rests there
+    (or goes back to where it last stood, a setting), so falling past an
+    edge never goes on for ever;
+  - **corners**: touching two surfaces at once, the newest contact wins;
+  - **arriving** from another place: on the doorway's surface, under the
+    new place's mode from then on.
+
+**Worked out by formula, not simulated** (below level 3): a throw or a
+jump is stored as where it started, its velocity and its time. Under
+each mode the path has an exact form (an arc, a damped glide, an arc to
+a surface, bounces), so every viewer draws the same path and the hub
+works out where it rests and when it hits a floor or the bounds, without
+a loop running. Two moving things meeting has no such form: below level
+3 they pass through each other.
+
+**The 2D map** projects straight down in `gravity`; picks a plane in
+`weightless` (depth shown by size or shade); and shows each surface as
+its own panel in `surfaces`. **Mobs** follow the same rules (a weightless
+dog's up is its keeper's).
+
+### 6.3 Simulation levels
+
+The hub can be a game server where it has the power, and works with
+less where it hasn't. Each place runs at a **level**, each a promise
+views can rely on:
+
+| Level | What the host does | What views can count on |
+|---|---|---|
+| 0, symbolic | places and `near` (stage 1) | where things are, in words |
+| 1, calculated | positions; throws and jumps by formula (§6.2); movement trusted within the limits below | everyone sees the same rest positions |
+| 2, checked | as 1, and moves checked against the room's walls, by its walkable area from its 3D model | no one walks through walls |
+| 3, simulated | a fixed-rate physics loop: things colliding, catching, pushing; positions streamed | a game server |
+
+1. **Some checks hold at every level,** whoever hosts: the place's
+   bounds, a speed limit, moving between places only by exits the place
+   allows, who may enter (blocks, the join rule), mobs' three yeses, and
+   the rate limits. What a lower level drops is the costly accuracy
+   (walls, collisions): walking through a wall within a room is
+   harmless; getting into a room one is kept out of isn't, and that check
+   never goes.
+2. **Views are told the level,** in the place's zone in the live model
+   (`physics: { mode, level, host }`), and draw what it promises: at
+   level 1, thrown things pass through each other; at 3, streamed
+   positions, predicted between updates.
+3. **Each place has a highest level** its owner allows, and **each hub a
+   highest level it runs itself** (a setting). A place runs at the lower
+   of the two, or higher where it is hosted elsewhere (§6.4).
+4. **Stepping down under load:** a level 3 place's loop has a time budget
+   per step; over it again and again, the place drops a level, says so,
+   and steps back up later when there's room. Levels change only when
+   things are at rest; anything in flight finishes by formula.
+5. **Off the main thread:** a level 3 place runs its loop in a worker of
+   its own, as programs do, so one heavy room can't stall the chat or
+   the live model; a setting caps how many run at once. Its engine is an
+   existing physics engine compiled to WebAssembly, not one of our own.
+6. **Its stream is its place's alone,** on a channel of its own, apart
+   from the live model's changes: people elsewhere get only the place's
+   rest state.
+
+### 6.4 Hosting: boards and leaves
+
+**A low-power hub runs the lower levels and leaves realism to those who
+bring the power.** Above the hub's own highest level, a place's
+simulation needs a **host**: a connected board, or a headless leaf
+(resource_node.md) offering compute. This is the compute spec's zones
+(§4.4) placed on a leaf, with the levels' promises.
+
+1. **Whole places, never pieces of one.** A physics loop needs every
+   moving thing in one machine's memory each step; one place split over
+   machines would trade state many times a second. More hosts means more
+   places at full realism, not bigger places.
+2. **Granted, as compute is.** The hub's admin lets a host run
+   particular places (as `hubctl compute` grants), and the place's owner
+   agrees (the admin for the hub's places, the board for its own).
+3. **The hub keeps the rules that matter:** a host runs only the physics
+   of its places. Who may enter, blocks, moderation, identity, exits and
+   the limits of §6.3, 1 stay the hub's; positions that break them (someone
+   suddenly inside a room they're blocked from) are ignored, and the hub
+   can take the hosting away. A host is told only its own places'
+   positions.
+4. **Sized to fit.** A host says what it can carry (processing, upload);
+   a position is about 30 bytes, 20 times a second, so a room of 20
+   moving things with 20 viewers is about 2 Mbit/s up from the host. The
+   hub gives it places that fit.
+5. **When the host goes,** the place steps down to the hub's own level:
+   positions held at their last rest, play going on at level 0 or 1, the
+   views told. Hand-overs between hub and host happen at rest.
+6. **How viewers reach it, in order:**
+   1. **through the hub's tunnel** (as boards are reached today): works
+      for any host behind any router, costs an extra hop (perhaps 50 to
+      150 ms; fine for walking, chatting and throwing, not for fast
+      games) and the hub's bandwidth to relay;
+   2. **directly, to a host with a public address** (a server, or a
+      forwarded port, with a name and certificate): a WebSocket, or
+      WebTransport (closer to UDP, better for movement); the hub gives
+      viewers the address after checking they may enter, and relays
+      nothing;
+   3. **directly through home routers** (WebRTC), later, only if the
+      tunnel's delay proves a problem.
+7. **Addresses and privacy:** a direct connection shows the host's
+   operator each viewer's IP address, and viewers the host's; through the
+   tunnel, only the hub sees viewers' addresses. So the tunnel is the
+   default, and a direct connection is the viewer's choice or plainly
+   said ("this place connects you to coolbbs's server"); the hub's terms
+   need a line on it (a question for the lawyer).
+8. **Said in the views:** a place's page says who runs its physics, so
+   people know whose server they rely on, and whom to tell when it lags.
+
+A host can make its own place's physics strange or unfair; the harm
+stays in that place, and the hub can withdraw the hosting: the same
+bargain as boards running programs.
+
+### 6.5 Stages
+
+1. **Positions:** each place's size and anchors in the settings, laid
+   out by default; positions worked out from `near` (approaching picks a
+   spot); the map drawn from them (§6.1). Nothing else changes.
+2. **Positions as the truth:** `near` worked out from them, with slack;
+   mobs may ask for a position; heights within a place, and the map's
+   layers.
+3. **The physics modes at level 1** (§6.2), with the 3D view: throws and
+   jumps by formula; `gravity` first, then `weightless`, then `surfaces`.
+4. **Level 2:** walls checked against a place's walkable area, once
+   places have 3D models.
+5. **Level 3 on the hub:** the loop in a worker, streaming, stepping
+   down under load (§6.3).
+6. **Hosting** (§6.4): places on boards and leaves through the tunnel;
+   then direct connections to hosts with public addresses.
+
+Each stage is of use alone, and none undoes an earlier one.
+
+## 7. Open questions
 
 - Descriptions of people (world.md §4: a short line on arrival, a longer
   one for `look`): where a person writes theirs, and their limits. Stage 1
   shows a name, their board or account, and where they stand.
 - Whether a place's room should keep a short scrollback for people
   arriving, as MUD rooms don't but chat rooms often do.
-- Positions in shared coordinates (world.md §3): stage 1 says only whom
-  someone stands near, which every level can show; coordinates come with
-  floor plans (building, §9 step 3).
+- ~~Positions in shared coordinates~~: designed in §6 (2026-12-01).
+- What a place's anchors look like in the settings before there is a
+  floor-plan tool (§6.5 stage 1): a few named spots per place, or a
+  grid.
+- Which physics engine for level 3 (§6.3, 5), and whether viewers run
+  the same one to predict.
