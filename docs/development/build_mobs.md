@@ -1,6 +1,6 @@
 # Build spec: mobs and pets, live objects that move
 
-Status: stage 1 built (2026-12-01), with handlers (§9); not yet deployed
+Status: stage 1 built and deployed (2026-12-01, hub `7243ef0`; test2 keeps the robot dog), with handlers (§9); waiting on a walk-through
 Last updated: 2026-12-01
 
 A pet that stays in a room, comes when called and fetches what's thrown;

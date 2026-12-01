@@ -1,6 +1,6 @@
 # Build spec: groups, one way to name a set of people
 
-Status: stage 1 built (2026-12-01: `groups.ts`, `hubctl group`, schema 19); not yet deployed
+Status: stage 1 built and deployed (2026-12-01: `groups.ts`, `hubctl group`, schema 19)
 Last updated: 2026-12-01
 
 Permissions are starting to name people in several places: a mob's
