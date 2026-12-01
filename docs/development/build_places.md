@@ -389,7 +389,7 @@ A host can make its own place's physics strange or unfair; the harm
 stays in that place, and the hub can withdraw the hosting: the same
 bargain as boards running programs.
 
-### 6.6 Portals (designed 2026-12-01)
+### 6.5 Portals (designed 2026-12-01)
 
 A portal is a pair of linked openings: walk into one, come out of the
 other, and, in a 3D view, see through it. An original design of a
@@ -435,12 +435,12 @@ general mechanic: our own look and names, not any game's.
    one host only; across hosts, crossing works at levels 1 and 2, by
    formula.
 
-**Stages:** fixed walk-through portals with the physics modes (§6.7,
+**Stages:** fixed walk-through portals with the physics modes (§6.6,
 stage 3); see-through portals with the 3D view; portals placed in play
 with groups' permissions in places; level 3 portals after level 3
-(§6.7, stage 5), one host first.
+(§6.6, stage 5), one host first.
 
-### 6.7 Stages
+### 6.6 Stages
 
 1. **Positions:** each place's size and anchors in the settings, laid
    out by default; positions worked out from `near` (approaching picks a
@@ -457,7 +457,7 @@ with groups' permissions in places; level 3 portals after level 3
 6. **Hosting** (§6.4): places on boards and leaves through the tunnel;
    then direct connections to hosts with public addresses.
 
-Portals (§6.6) come in alongside: walk-through with stage 3, see-through
+Portals (§6.5) come in alongside: walk-through with stage 3, see-through
 with the 3D view, placed in play with groups in places, level 3 after
 stage 5.
 
@@ -472,7 +472,7 @@ Each stage is of use alone, and none undoes an earlier one.
   arriving, as MUD rooms don't but chat rooms often do.
 - ~~Positions in shared coordinates~~: designed in §6 (2026-12-01).
 - What a place's anchors look like in the settings before there is a
-  floor-plan tool (§6.7 stage 1): a few named spots per place, or a
+  floor-plan tool (§6.6 stage 1): a few named spots per place, or a
   grid.
 - Which physics engine for level 3 (§6.3, 5), and whether viewers run
   the same one to predict.
