@@ -50,7 +50,7 @@ own program sets, text to be seen by, and rules for going into rooms.
    the exits, who and what is there, and the room's last few lines of
    activity in plain form: nothing a person standing there couldn't see.
    **Following is the keeper's choice:** only while its keeper has set it
-   following do the hub tell the mob which place its keeper is in, so a
+   following does the hub tell the mob which place its keeper is in, so a
    mob can't be used to track anyone else between rooms.
 6. **Limits, against noise and load:** changing rooms at most once a
    minute; emotes at most one a minute a mob, and six a minute in a room
