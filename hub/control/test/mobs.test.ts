@@ -329,7 +329,7 @@ describe('the robot dog (programs/pet)', () => {
     const by = (name: string) => ({ name, args: {}, by: { id: `person:${Ana}`, label: '@ana' } });
 
     it('is the module its source builds, and its type is one the hub takes', async () => {
-        assert.equal(sha(wasm), 'e3db3ac5f2f0025e758134ae95d30fde0fa30f1312b2ab51d44efafdfa1a4fde');
+        assert.equal(sha(wasm), 'aac890441bece21125d32eab7f0a9abc6d3ed90425d52acb0ab3025005069ff8');
         assert.equal(typeof type, 'object', String(type));
         assert.deepEqual(type.fields.map(f => f.name), ['doing', 'mood', 'since']);
         const answer = await buildSource(
@@ -358,13 +358,43 @@ describe('the robot dog (programs/pet)', () => {
         assert.equal((await step(null)).values!.doing, 'sleeping');
     });
 
-    it('sits when petted, comes when called', async () => {
+    it('sits where it is when petted (whoever pets it came to it), comes when called', async () => {
         const pet = await step(garden([ana]), null, by('pet'));
-        assert.deepEqual(pet.move, { approach: `person:${Ana}` });
+        assert.equal(pet.move, undefined);
         assert.equal(pet.values!.doing, 'sitting');
         assert.match(pet.emote!, /@ana/);
         const call = await step(garden([ana]), null, by('call'));
         assert.deepEqual(call.move, { approach: `person:${Ana}` });
+    });
+
+    it('called from the next room, trots over and goes up to them there; gives up in time', async () => {
+        const from = (place: string) => ({ name: 'call', args: {}, by: { id: `person:${Ana}`, label: '@ana', place } });
+        const called = await step(garden(), null, from('entry'));
+        assert.deepEqual(called.move, { go: 'south' });
+        assert.equal(called.emote, 'pricks up its ears and trots off to the south.');
+        assert.equal(called.wake, 5);
+        //  arrived: up to them
+        const entry = {
+            place: { id: 'entry', title: 'The Entryway', exits: [{ name: 'north', to: 'garden' }] },
+            near: 'exit:north',
+            here: [ana],
+            lately: [],
+        };
+        const there = await step(entry, called.keep);
+        assert.deepEqual(there.move, { approach: `person:${Ana}` });
+        assert.match(there.emote!, /trots up to @ana/);
+        //  not arrived yet (the hub held it back a minute): tries again
+        const held = await step(garden(), called.keep);
+        assert.deepEqual(held.move, { go: 'south' });
+        assert.equal(held.wake, 30);
+        //  gone by the time it got there: it stops looking
+        const gone = await step({ ...entry, here: [] }, called.keep);
+        assert.equal(gone.move, undefined);
+        assert.equal((gone.keep as { caller: string }).caller, '');
+        //  from further than the next room: it can't tell where
+        const far = await step(garden(), null, from('cellar'));
+        assert.equal(far.move, undefined);
+        assert.match(far.emote!, /can't tell where the call came from/);
     });
 
     it('fetches: runs to the ball, then brings it back to the thrower', async () => {

@@ -719,6 +719,9 @@ export const MapScript = String.raw`(function () {
         if (a.confirm && !window.confirm(a.confirm)) { return; }
         if (!ws || 1 !== ws.readyState) { shown.said.textContent = 'Not connected just now; try again.'; return; }
         shown.said.textContent = '';
+        //  for those standing near it: step up to it first
+        var mine = standing();
+        if ('near' === a.who && mine && mine.near !== o.id && o.zone === mine.place) { send('approach', { near: o.id }); }
         send('use', { object: o.id, action: a.name, args: args });
     }
     function actionOf(o, name) { return (o.actions || []).filter(function (a) { return a.name === name; })[0] || null; }

@@ -802,6 +802,9 @@ export const ChatScript = String.raw`(function () {
             return system(action.confirm + ' Say it again to do it.');
         }
         asked = null;
+        //  for those standing near it: step up to it first
+        var mine = myStanding();
+        if ('near' === action.who && mine && mine.near !== found.id && found.zone === mine.place) { liveSend('approach', { near: found.id }); }
         liveSend('use', { object: found.id, action: action.name, args: args });
     }
     var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /who, ' +

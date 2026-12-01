@@ -48,7 +48,7 @@ export interface StepInput {
     time: string; //     the hub's time, ISO 8601
     //  what someone asked the object to do, on a run for an action
     //  (build_object_actions.md §3): every step of that run has it
-    action?: { name: string; args: Record<string, unknown>; by: { id: string; label: string } };
+    action?: { name: string; args: Record<string, unknown>; by: { id: string; label: string; place?: string } };
     //  a mob's place, as anyone standing there sees it (build_mobs.md §3)
     world?: unknown;
 }

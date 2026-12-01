@@ -768,10 +768,14 @@ export class Live {
         }
         mine.push(this.now());
         theirs.push(this.now());
-        const refused = await this.sources.act(object.id, action.name, checked.args, by);
+        //  a mob's program is told where whoever acts is, so it can come
+        const at = object.mob ? this.sources.world?.where.get(actor) : undefined;
+        const told = at ? { ...by, place: at.place } : by;
+        const refused = await this.sources.act(object.id, action.name, checked.args, told);
         if (!refused) {
             this.sayDone(object, action, by, checked.args);
         }
+        this.log(`live: ${actor} used ${object.title} (${object.id}): ${action.name}${refused ? `: not done: ${refused}` : ''}`);
         return refused;
     }
 

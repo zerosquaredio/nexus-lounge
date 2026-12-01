@@ -2,8 +2,10 @@
 //  program for the Cyberspace Framework hub that moves about the places.
 //
 //  It wanders its rooms now and then, and naps when nobody is about. It
-//  greets someone arriving, comes when called, sits when petted, and
-//  fetches a ball thrown for it (a ball that exists only in its own state:
+//  greets someone arriving, comes when called (from its room, or from the
+//  next one: it trots over, a room at a time), sits when someone standing
+//  by it pets it, and fetches a ball thrown for it (a ball that exists
+//  only in its own state:
 //  it lands near an exit or someone, the dog runs to it, and on its next
 //  run brings it back to whoever threw it). Its keeper may set it
 //  following them, or tell it to stay.
@@ -86,6 +88,14 @@ let following = false;
 let ball = '';
 let thrower = '';
 let throwerName = '';
+//  who called it from another room, their name, the place they called
+//  from, and how many runs it has gone looking
+let caller = '';
+let callerName = '';
+let callerPlace = '';
+let callTries = 0;
+//  the most runs it looks for someone who called before giving up
+const MaxCallTries = 6;
 
 function restore(state: Value | null): void {
     if (state == null) return;
@@ -98,6 +108,24 @@ function restore(state: Value | null): void {
     ball = str(state.get('ball'));
     thrower = str(state.get('thrower'));
     throwerName = str(state.get('throwerName'));
+    caller = str(state.get('caller'));
+    callerName = str(state.get('callerName'));
+    callerPlace = str(state.get('callerPlace'));
+    const tries = state.get('callTries');
+    callTries = tries != null && tries.isNum() ? <i32>tries.num : 0;
+}
+
+function forgetCall(): void {
+    caller = '';
+    callerName = '';
+    callerPlace = '';
+    callTries = 0;
+}
+
+//  The exit of its place that leads to |place|, or ''
+function wayTo(place: string, names: string[], tos: string[]): string {
+    for (let i = 0; i < tos.length; i++) if (tos[i] == place) return names[i];
+    return '';
 }
 
 function become(what: string, time: string): void {
@@ -170,16 +198,37 @@ export function step(): void {
         const by = action.get('by');
         const byId = by != null ? str(by.get('id')) : '';
         const byName = by != null ? str(by.get('label')) : 'someone';
+        //  where they called from (the hub says, for a mob)
+        const byPlace = by != null ? str(by.get('place')) : '';
+        let here = false;
+        for (let i = 0; i < ids.length; i++) if (ids[i] == byId) here = true;
         if (name == 'pet') {
+            //  they came to it: it stays, and sits
             become('sitting', time);
             mood = 'happy';
-            approach(byId);
             emote('sits and thumps its tail against the floor for ' + byName + '.');
         } else if (name == 'call') {
-            become('idle', time);
             mood = 'happy';
-            approach(byId);
-            emote('trots over to ' + byName + ', ears up.');
+            if (here) {
+                forgetCall();
+                become('idle', time);
+                approach(byId);
+                emote('trots over to ' + byName + ', ears up.');
+            } else {
+                const way = wayTo(byPlace, exitNames, exitTos);
+                if (way.length > 0) {
+                    caller = byId;
+                    callerName = byName;
+                    callerPlace = byPlace;
+                    callTries = 0;
+                    become('wandering', time);
+                    move('{"go":' + quote(way) + '}');
+                    emote('pricks up its ears and trots off ' + (way == 'up' || way == 'down' ? way : 'to the ' + way) + '.');
+                    wakeIn = 5;
+                } else {
+                    emote("pricks up its ears, but can't tell where the call came from.");
+                }
+            }
         } else if (name == 'throw') {
             //  it lands near an exit, or near someone else, if anyone
             const others: string[] = [];
@@ -229,6 +278,28 @@ export function step(): void {
         ball = '';
         thrower = '';
         throwerName = '';
+    } else if (caller.length > 0) {
+        //  going to whoever called it: up to them once there, else on its
+        //  way (a room a minute, as the hub allows), until it gives up
+        let there = false;
+        for (let i = 0; i < ids.length; i++) if (ids[i] == caller) there = true;
+        const placeOf = world.get('place');
+        const at = placeOf != null ? str(placeOf.get('id')) : '';
+        if (there) {
+            approach(caller);
+            emote('trots up to ' + callerName + ', tail going.');
+            become('idle', time);
+            forgetCall();
+        } else if (callTries >= MaxCallTries || at == callerPlace) {
+            //  gone by the time it got there, or it never found the way
+            become('idle', time);
+            forgetCall();
+        } else {
+            const way = wayTo(callerPlace, exitNames, exitTos);
+            if (way.length > 0) move('{"go":' + quote(way) + '}');
+            callTries++;
+            wakeIn = 30;
+        }
     } else if (following) {
         //  after its keeper, one room at a time
         const keeper = world.get('keeper');
@@ -289,6 +360,14 @@ export function step(): void {
             quote(thrower) +
             ',"throwerName":' +
             quote(throwerName) +
+            ',"caller":' +
+            quote(caller) +
+            ',"callerName":' +
+            quote(callerName) +
+            ',"callerPlace":' +
+            quote(callerPlace) +
+            ',"callTries":' +
+            callTries.toString() +
             '}'
     );
     host_wake(wakeIn);

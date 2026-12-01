@@ -247,8 +247,8 @@ describe("the admin's moves", () => {
                 objects: () => [entity('zone:garden', true), { ...entity('', false), id: 'object:did:plc:board/clock' }],
                 mobs,
                 mayHandle: () => handler,
-                act: async (id, action) => {
-                    acted.push(`${id} ${action}`);
+                act: async (id, action, _args, by) => {
+                    acted.push(`${id} ${action} ${by.place ?? '-'}`);
                     return null;
                 },
             },
@@ -297,7 +297,8 @@ describe("the admin's moves", () => {
         assert.match(String(await live.use(Ben, by(Ben), 'object:did:plc:board/dog', 'home', {})), /Only those who look after The robot dog/);
         handler = true;
         assert.equal(await live.use(Ben, by(Ben), 'object:did:plc:board/dog', 'go', { place: 'entry' }), null);
-        assert.deepEqual(acted, ['object:did:plc:board/dog home', 'object:did:plc:board/dog go']);
+        //  a mob's program is told where whoever acted is
+        assert.deepEqual(acted, ['object:did:plc:board/dog home entry', 'object:did:plc:board/dog go garden']);
         //  an action's line is a line of its place's activity, for its mobs
         assert.ok(mobs.view(dog)!.lately.some(l => /sends The robot dog/.test(l)));
     });

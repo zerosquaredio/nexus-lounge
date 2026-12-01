@@ -197,6 +197,12 @@ their rooms' settings and the doorway check of decision 3.3 as they come.
   `{ follow: true | false }`) and `emote(ptr, len)` (text, 140
   characters). `world.place.exits` gives each exit's name **and where it
   leads**, `{ name, to }`, so a mob following its keeper can find its way.
+- **Where whoever acts is:** a mob's program, run for an action, is told
+  the actor's place too (`action.by.place`), so a pet can come when
+  called from the next room. They chose to act on it, so it tells the
+  program nothing they didn't.
+- **Actions for those `near`:** the map and the chat walk someone up to
+  the object first, then do it (petting the dog, casting into the pond).
 - **Following:** the program asks `{ follow: true }`, and the hub takes it
   only on a run for its keeper's own action; anyone's run may stop it.
 - **Its home must take it too:** a place takes a mob as its home where

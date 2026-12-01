@@ -5,8 +5,12 @@ about the hub's places ([build_mobs.md](../../docs/development/build_mobs.md)).
 An original design, not any game's character.
 
 It wanders its rooms now and then and naps when nobody is about. It
-greets someone it isn't standing by, comes when called, sits when petted,
-and fetches a ball thrown for it: the ball lands by an exit or someone
+greets someone it isn't standing by, and sits when someone standing by it
+pets it (the map and chat walk you up to it first). Called, it comes:
+straight over in its own room, or from the next room, a room at a time
+(the hub tells its program where the caller is), going up to them when
+it arrives, and giving up if they've gone. It fetches a ball thrown for
+it: the ball lands by an exit or someone
 else, the dog runs to it, and on its next run brings it back to whoever
 threw it. Its keeper (its board's sysop) may set it following them, room
 by room, or tell it to stay.
@@ -44,8 +48,8 @@ assets: [
             fetch: []
             values: { type: "/enigma-bbs/config/programs/pet/pet.type.json" }
             actions: [
-                { name: "pet", label: "Pet it", who: "here", say: "{by} pets {object}" }
-                { name: "call", label: "Call it", who: "here", say: "{by} calls {object}" }
+                { name: "pet", label: "Pet it", who: "near", say: "{by} pets {object}" }
+                { name: "call", label: "Call it", who: "anyone", say: "{by} calls {object}" }
                 { name: "throw", label: "Throw a ball", who: "here", say: "{by} throws a ball for {object}" }
                 { name: "follow", label: "Follow me", who: "owner", say: "{by} tells {object} to follow" }
                 { name: "stay", label: "Stay", who: "owner", say: "{by} tells {object} to stay" }
@@ -90,7 +94,7 @@ npm run build
 AssemblyScript 0.28.20 with `--runtime stub --use abort= --maximumMemory 16
 --exportStart _initialize`, as the other programs. The build of this
 source has SHA-256
-`e3db3ac5f2f0025e758134ae95d30fde0fa30f1312b2ab51d44efafdfa1a4fde`, which
+`aac890441bece21125d32eab7f0a9abc6d3ed90425d52acb0ab3025005069ff8`, which
 the hub's tests check, building it with the hub's own source check too
 (`hub/control/test/mobs.test.ts`). The type's file has SHA-256
 `1f8b99ce742a614bc7472b887b97a1bb89d194611fa0648d2183b8edb840828a`.

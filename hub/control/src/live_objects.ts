@@ -52,6 +52,9 @@ const Never = Number.MAX_SAFE_INTEGER;
 export interface Actor {
     id: string; //  their id in the live model
     label: string;
+    //  for a mob's program: the place they are in, so it can come to
+    //  them (build_mobs.md §3); they chose to act on it
+    place?: string;
 }
 
 //  A board's own type, as the live model says how to show it: its fields'
