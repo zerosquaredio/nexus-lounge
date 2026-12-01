@@ -1,0 +1,198 @@
+# Build spec: mobs and pets, live objects that move
+
+Status: specified 2026-12-01; not yet built
+Last updated: 2026-12-01
+
+A pet that stays in a room, comes when called and fetches what's thrown;
+a shop cat that wanders a board's rooms; a mascot in the entryway. MUDs
+have had these for decades as **mobs**: a line in the room ("A small
+robot dog is sniffing around here."), a longer description when looked
+at, emotes ("The robot dog wags its tail at Ana."), and wandering by the
+room's exits. That is the model here. The world is text first
+([build_places.md](build_places.md)): a mob is whole in text and on the
+map, and a 3D view, when places have one, draws the same mob with its
+model, changing nothing underneath.
+
+A mob is a **live object that moves**: the same record, program, value
+type and actions as any live object
+([build_object_actions.md](build_object_actions.md)), plus a position its
+own program sets, text to be seen by, and rules for going into rooms.
+
+## 1. Decisions
+
+1. **Two links: keeper and host.** The **keeper** is whose it is: who
+   names it, whom it follows, who answers for its name and description
+   when reported. A board, the hub, or (stage 3) a person. The **host** is
+   whose compute runs its program, and so whose permission and limits
+   apply: today the hub, under a board's grant (`hubctl compute`) or the
+   hub's own; later a leaf, a board's own server, the hub only showing
+   it. The keeper answers for what it is called and says it is; the host
+   answers for what it does.
+2. **Only approved programs run,** as now. A mob's program is approved
+   by the hub's admin like any other. A person adopting a pet (stage 3)
+   brings no code: they pick a program already approved, and give it their
+   own name, description and model.
+3. **Moving takes three yeses.** A mob goes into another room only when:
+   1. **its program chooses to**, among the rooms its record says it may
+      roam (`roams`: a list of places, or `any`); a pet that should stay
+      home lists one room;
+   2. **the room lets it in**: each place says which visiting mobs it
+      takes (`none`, `own`: its owner's, or `any`), and how many at once;
+   3. **its host may run it there**: on the hub, its board's grant holds
+      in every hub place; a place in a world a board runs itself (places
+      stage 3) must agree to run the program too, and until it does the
+      doorway refuses the mob, which stays where it is.
+4. **Its own position, set only by its own program.** A mob is in one
+   place, near something in it, as people are. Its program can move it
+   (an exit, or to stand near someone or something there); it can never
+   move anyone else.
+5. **What a program sees is what anyone in the room sees.** Its place,
+   the exits, who and what is there, and the room's last few lines of
+   activity in plain form: nothing a person standing there couldn't see.
+   **Following is the keeper's choice:** only while its keeper has set it
+   following do the hub tell the mob which place its keeper is in, so a
+   mob can't be used to track anyone else between rooms.
+6. **Limits, against noise and load:** changing rooms at most once a
+   minute; emotes at most one a minute a mob, and six a minute in a room
+   from all mobs; visiting mobs a room holds (5 by default); mobs a
+   board keeps count against its objects (`perOwner.objects`), and their
+   runs against its wakes (`perOwner.wakes`) as any object's do.
+7. **Moderated as anything is.** A mob is reportable and blockable as an
+   object. A moderator can **send a mob home** (to its home place), and a
+   place's owner can send home a mob visiting their place (places stage 2).
+   Its name and descriptions are its keeper's words, shown as theirs.
+
+## 2. The record
+
+A mob is a live object record with a little more:
+
+| Field | |
+|---|---|
+| `mob` | `{ home, roams, short, long }` |
+| `mob.home` | the place it starts in and goes back to, a place id |
+| `mob.roams` | the places it may go: a list of place ids, or `"any"` |
+| `mob.short` | its line in a room, ≤ 100 characters: "A small robot dog is sniffing around here." |
+| `mob.long` | what `look` says, ≤ 1000 characters |
+| `model` | optional: its 3D model, an asset by hash, as an object's look may name one (for the 3D view; the gallery shows it now) |
+
+`title` is its name, as any object's. Plain text throughout; rated by the
+record's self-labels and its keeper's listing, as objects are (§5.2 of
+build_value_types.md).
+
+## 3. Its program
+
+The program contract gains two optional parts, so programs that use
+neither are unchanged.
+
+**In, with each run** (with a mob's record only):
+
+```json
+"world": {
+  "place": { "id": "garden", "title": "The Garden", "exits": ["south", "the gate"] },
+  "near": "person:did:plc:…",
+  "here": [ { "id": "person:did:plc:…", "kind": "person", "name": "Ana" },
+            { "id": "object:…", "kind": "object", "name": "Chessboard" } ],
+  "lately": [ "Ana arrived from the south.", "Ana threw a ball." ],
+  "keeper": { "place": "entry" }
+}
+```
+
+`keeper` only while it is following (decision 5). `lately`: the room's
+last five lines of activity (arrivals, leavings, emotes, actions), as
+anyone there saw them.
+
+**Out, beside its values, state and `wake`:**
+
+```json
+"move": { "go": "the gate" }              // or { "approach": "person:did:plc:…" }, or { "home": true }
+"emote": "wags its tail at Ana."           // ≤ 140 characters, said as "<name> wags its tail at Ana."
+```
+
+A move the hub refuses (no such exit, the room won't take it, too soon,
+not in `roams`) leaves it where it is; the next run sees where it is.
+
+## 4. In the live model and the views
+
+- An object gains `near`, as a person in the world has; its `zone`
+  becomes where it is, not only its board's. An object with `mob` carries
+  `short`.
+- **The door** lists mobs in a room by their short line, says their
+  arrivals and leavings ("A small robot dog trots in from the south."),
+  and `look dog` gives the long description and its values in words.
+- **The map** draws a mob in its place, near what it stands by, moving
+  when it moves.
+- **Emotes** are lines in the place's talk, as actions' "acted" lines are
+  (not sent to the place's IRC channel, as those aren't).
+- **The 3D view,** when there is one: the model, walking where the hub
+  says it is going. The hub decides intentions every few seconds ("walking
+  to Ana, from 12:00:03"); each viewer animates the walk itself, as chess
+  clocks count down in the viewer from when they started. A thrown ball
+  is the same: the program decides where it lands, every viewer draws the
+  same arc. Real physics (catching a ball a hand really threw) needs a
+  shared real-time simulation, which is a world a board runs itself
+  (compute spec §4.4), not the hub.
+
+## 5. Rooms' settings
+
+Each place in `space.places` gains:
+
+```json
+"mobs": { "visitors": "own", "max": 5 }
+```
+
+`visitors`: `none`, `own` (mobs kept by the place's owner: for the hub's
+own places, the hub's mobs and mobs the admin lists by board), or `any`;
+`own` by default. `max`: visiting mobs at once, 0 to 50. A mob in its
+home place counts as at home, not visiting. The admin changes these in
+`hub.json`; for boards' rooms (places stage 2), the board's record says.
+
+`hubctl space mobs` lists the mobs, where each is, its keeper and host;
+`hubctl space send-home MOB` sends one home, in the moderation log.
+
+## 6. A first program: a robot dog
+
+`programs/pet`: an original design, not any game's character. A small
+robot dog:
+
+- **Wanders** its rooms now and then, and naps when nobody is about.
+- **Greets** someone arriving: approaches them, an emote.
+- **Actions:** `pet` (anyone in the room: it sits, an emote), `call`
+  (it comes to whoever called), `throw` (a ball lands near an exit or
+  someone; it fetches it and brings it back to the thrower), and for its
+  keeper `follow` / `stay` and `name`.
+- **Its type**, a board type ([build_board_types.md](build_board_types.md))
+  in the `game` category: `doing` (a choice: `idle`, `wandering`,
+  `following`, `sitting`, `fetching`, `sleeping`), `mood` (a choice:
+  `happy`, `curious`, `sleepy`), and `since` (a time).
+- Wakes every 15 to 60 seconds when someone is in its room, every few
+  minutes when not.
+
+## 7. Stages
+
+1. **Board-kept mobs in the hub's places.** The record's `mob`, the
+   program's `world`, `move` and `emote`, the three yeses, the limits, the
+   views in text and on the map, `send-home`, and the robot dog, kept by
+   test2. Needs places stage 1 deployed.
+2. **Hub-kept mobs.** The hub publishing objects from its own account
+   (a mascot in the entryway), under the hub's own grant.
+3. **People adopting pets.** A person's own record (in their AT account)
+   naming an approved program and its host (the hub, or a board that
+   offers pets), with the person as keeper: their name, description and
+   model for it, and following them if they set it. A new record type, so
+   added to the sign-in permission set; a per-person limit (one or two
+   pets each); the host's grant and limits apply.
+4. **3D.** The model drawn in a 3D view of places, when there is one.
+
+Places stage 2 (boards' own rooms) and stage 3 (boards' own worlds) add
+their rooms' settings and the doorway check of decision 3.3 as they come.
+
+## 8. Open questions
+
+- Whether a mob may pick things up and carry them (a ball, an item),
+  which would want items as a thing of their own in the world.
+- Whether people in the room, not only its keeper, may set a pet to
+  follow them for a while (a dog walked by a friend), and what the keeper
+  says about it.
+- What a mob does when its host stops running it (the board's grant
+  turned off, the program unapproved): shown asleep where it was, or
+  taken out of the world.
