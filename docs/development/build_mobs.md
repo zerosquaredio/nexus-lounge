@@ -186,10 +186,43 @@ robot dog:
 Places stage 2 (boards' own rooms) and stage 3 (boards' own worlds) add
 their rooms' settings and the doorway check of decision 3.3 as they come.
 
-## 8. Open questions
+## 8. Carrying things (decided 2026-12-01)
 
-- Whether a mob may pick things up and carry them (a ball, an item),
-  which would want items as a thing of their own in the world.
+A mob may pick something up and carry it (the dog bringing back a ball,
+a cat stealing a sock) only when everything it touches agrees, as moving
+takes three yeses:
+
+1. **The thing lets itself be carried.** An object's record says who may
+   carry it: `carry: { by, leaves }`. `by` is `none` (the default:
+   nothing is carryable unless it says so), `own` (mobs of the same
+   keeper), or `any`. `leaves` is whether it may leave its home place, or
+   the places it may be taken to; by default it stays in its home place.
+   Its own program, if it has one, may also refuse (a chessboard in a
+   game never goes anywhere).
+2. **The room it is taken from lets things go**, and **the room it is
+   taken into takes them**: each place's settings gain
+   `items: { out, in, max }`, as its `mobs` (§5); by default things may be
+   carried about within a room but not out of it.
+3. **The carrier's program chooses to,** and is a mob (people carrying
+   things comes later, if at all).
+
+A carried thing is shown with its carrier ("The robot dog trots in from
+the south, a red ball in its mouth."), and is where its carrier is. Put
+down, it is near its carrier. A thing left away from home for a day (the
+owner of the place it's in may say shorter) goes home by itself, and a
+moderator or its keeper can send it home at once. A thing can't be
+carried while someone is acting on it, and its keeper can always pick
+`none`.
+
+The program's `move` gains `{ "take": "object:…" }` and
+`{ "drop": true }`; refused, nothing happens and the next run sees it so.
+
+This comes after stage 1, before hub-kept mobs: stage 1's dog fetches a
+ball that exists only in its own values (thrown, landed near an exit,
+brought back), which needs none of this.
+
+## 9. Open questions
+
 - Whether people in the room, not only its keeper, may set a pet to
   follow them for a while (a dog walked by a friend), and what the keeper
   says about it.
