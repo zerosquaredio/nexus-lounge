@@ -221,11 +221,43 @@ This comes after stage 1, before hub-kept mobs: stage 1's dog fetches a
 ball that exists only in its own values (thrown, landed near an exit,
 brought back), which needs none of this.
 
-## 9. Open questions
+## 9. Handlers (decided 2026-12-01)
 
-- Whether people in the room, not only its keeper, may set a pet to
-  follow them for a while (a dog walked by a friend), and what the keeper
-  says about it.
+A keeper may name **handlers**: people, or a group, who may look after
+the mob in the keeper's place. Not walking it (following stays the
+keeper's), but setting it right and sending it somewhere.
+
+- **One list, in the mob's record:** `mob.handlers: { people, boards }`.
+  `people`: up to 20 accounts (DIDs). `boards`: up to 5 boards by name,
+  meaning the people the hub knows as those boards' members (as the
+  world already knows who may talk through a board). The keeper changes
+  the list by changing the record.
+- **One new `who` level for actions:** `handlers`, meaning the keeper and
+  those the list names, beside `anyone`, `here`, `near` and `owner`
+  ([build_object_actions.md](build_object_actions.md) §2), whose `owner`
+  row already said "later, those it names". A program may mark any of its
+  own actions `handlers`.
+- **Three actions every mob has,** given by the hub, not its program, for
+  handlers (and the keeper, and the hub's moderators, as always):
+  - `home`: back to its home place at once;
+  - `go PLACE`: to a place, by the same three yeses as any move (it must
+    be in `roams`, the room must take it, its host must run it there);
+    it arrives by the hub's doing, its program told on its next run;
+  - `reset`: home, and its program's state back to how it started (with
+    a confirm question: a pet forgets what it was doing, its name and
+    keeper stay).
+- Each is a line in the place's talk naming who did it, and in the
+  object's log, as actions are.
+
+No more levels than that: anything finer (a handler who may only send
+it home) is the program's own rule, as whose turn it is is the
+chessboard's.
+
+## 10. Open questions
+
+- Whether someone other than its keeper may set a pet following them
+  for a while (a dog walked by a friend); left out for now: following
+  stays the keeper's.
 - What a mob does when its host stops running it (the board's grant
   turned off, the program unapproved): shown asleep where it was, or
   taken out of the world.
