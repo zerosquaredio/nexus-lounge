@@ -28,6 +28,8 @@ import type { ActionArgs, ActionSpec } from './object_actions.ts';
 import { categoryShown, shownAs, specsOf, type KeptType } from './board_types.ts';
 import { checkObjectValues, GridTypes, ValueTypes, type Values } from './object_types.ts';
 import { allowedHosts, runStep, type Reply, type StepLimits, type StepResult } from './program.ts';
+import { mobAskOf, type Mobs } from './mobs.ts';
+import { MobActionNames, MobActions } from './object_actions.ts';
 
 //  how often the scheduler looks for objects due, at most and at least
 const TickMs = 15_000;
@@ -87,9 +89,12 @@ export interface ObjectEntity {
     //  (build_value_types.md §2.2)
     kinds: string[];
     more: Record<string, Values>;
-    //  its zone (H23: the entryway, where its board is), or null where the
-    //  hub has no places
+    //  its zone (H23: the entryway, where its board is; a mob's own place),
+    //  or null where the hub has no places
     zone: string | null;
+    //  a mob's (build_mobs.md §4): what it stands near, and its words
+    near?: string | null;
+    mob?: { short: string; long: string; home: string };
     //  how to draw it: a badge, or a grid (a board drawn from its values),
     //  when its record asks for one and its first type has one
     look: { kind: Look; credit: { text: string; url: string }[] };
@@ -152,6 +157,8 @@ export class LiveObjects {
     //  each object's runs, one at a time, and how many wait
     private chains = new Map<string, { last: Promise<unknown>; waiting: number }>();
     private lastAction = new Map<string, number>();
+    //  where mobs are (mobs.ts), where the hub has places; set by the site
+    mobs: Mobs | null = null;
 
     constructor(deps: LiveObjectsDeps, dir: string) {
         this.deps = deps;
@@ -365,6 +372,10 @@ export class LiveObjects {
         let keep = s.keep;
         //  when it asks to be run again, the last it said
         let wake: number | undefined;
+        //  a mob's: where it asks to go, and what it does
+        let move: unknown;
+        let emote: string | undefined;
+        const world = o.mob && this.mobs ? this.mobs.view(o) : null;
         for (let step = 0; step < MaxSteps; step++) {
             const r: StepResult = await runStep(
                 program,
@@ -374,6 +385,7 @@ export class LiveObjects {
                     replies,
                     time: new Date(this.now()).toISOString(),
                     ...(action ? { action } : {}),
+                    ...(world ? { world } : {}),
                 },
                 { allowedHosts: hosts, limits: this.limits }
             );
@@ -393,6 +405,12 @@ export class LiveObjects {
             }
             if (undefined !== r.wake) {
                 wake = r.wake;
+            }
+            if (undefined !== r.move) {
+                move = r.move;
+            }
+            if (undefined !== r.emote) {
+                emote = r.emote;
             }
             if (r.values) {
                 values = r.values;
@@ -416,6 +434,23 @@ export class LiveObjects {
         }
         if (!refused && !failed) {
             s.wakeAt = this.wakeFor(wake);
+            //  a mob's move and emote, as the hub allows them
+            if (o.mob && this.mobs && world) {
+                const ask = undefined === move ? null : mobAskOf(move);
+                const why =
+                    undefined === move
+                        ? null
+                        : ask
+                          ? this.mobs.ask(o, ask, action?.by.id ?? null)
+                          : 'not a move the hub knows';
+                const said = emote ? this.mobs.emote(o, emote) : null;
+                for (const [what, no] of [['move', why], ['emote', said]] as const) {
+                    if (no) {
+                        lines.push(`(the hub: ${what} not done: ${no})`);
+                        s.log = lines.slice(-LogLines);
+                    }
+                }
+            }
         }
         if (!refused) {
             s.keep = keep;
@@ -484,6 +519,21 @@ export class LiveObjects {
         return out;
     }
 
+    //  A mob reset by a handler (build_mobs.md §9): its program's state as
+    //  it started, run again at once
+    reset(o: KeptObject): void {
+        const s = this.stateOf(o);
+        s.keep = null;
+        s.values = {};
+        s.more = {};
+        s.updatedAt = null;
+        s.wakeAt = null;
+        s.nextAt = this.now();
+        this.save();
+        this.onChange?.();
+        this.schedule();
+    }
+
     stale(o: KeptObject): boolean {
         const s = this.states.get(keyOf(o));
         if (!this.timed(o)) {
@@ -502,7 +552,12 @@ export class LiveObjects {
     //  The objects, as the live model carries them
     entities(): ObjectEntity[] {
         const prefix = this.deps.config.directory.nsidPrefix;
-        return this.deps.objects.objects().map(o => {
+        return this.deps.objects.objects().flatMap(o => {
+            //  a mob out of the world (its home won't take it) isn't shown
+            const at = o.mob && this.mobs ? this.mobs.standing(o) : null;
+            if (o.mob && this.mobs && !at) {
+                return [];
+            }
             const s = this.states.get(keyOf(o));
             const program = this.deps.objects.programs.get(o.program);
             const objects = this.deps.objects;
@@ -536,7 +591,12 @@ export class LiveObjects {
                     return t ? [[name, shown(t)]] : [];
                 })
             );
-            return {
+            //  a mob has the hub's own actions for its handlers, over any
+            //  of its program's called the same
+            const own = program?.actions ?? [];
+            const actions =
+                at && o.mob ? [...own.filter(a => !MobActionNames.has(a.name)), ...MobActions] : own;
+            const entity: ObjectEntity = {
                 id: `object:${o.did}/${o.rkey}`,
                 type: 'object',
                 owner: `leaf:${o.bbs}`,
@@ -544,12 +604,13 @@ export class LiveObjects {
                 kind: program?.values ?? '',
                 kinds,
                 more,
-                zone: null,
+                zone: at ? `zone:${at.place}` : null,
+                ...(at && o.mob ? { near: at.near, mob: { short: o.mob.short, long: o.mob.long, home: o.mob.home } } : {}),
                 look: {
                     kind: 'grid' === o.look && program && GridTypes[program.values] ? 'grid' : 'badge',
                     credit: program?.dataCredit ?? [],
                 },
-                actions: program?.actions ?? [],
+                actions,
                 ...(type ? { boardType: shown(type) } : {}),
                 ...(Object.keys(others).length ? { boardTypes: others } : {}),
                 values: s?.values ?? {},
@@ -558,6 +619,7 @@ export class LiveObjects {
                 page: pageOf(o),
                 record: `at://${o.did}/${prefix}.object/${o.rkey}`,
             };
+            return [entity];
         });
     }
 

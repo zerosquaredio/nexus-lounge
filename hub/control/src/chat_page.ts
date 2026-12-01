@@ -664,6 +664,8 @@ export const ChatScript = String.raw`(function () {
         if (name) {
             var found = findHere(name);
             if (!found) { return system('Nobody here called ' + name + '.'); }
+            var thing = live.entities.get(found);
+            if (thing && 'object' === thing.type) { return lookAt(thing); }
             var s = inZone(z.id).filter(function (p) { return p.person === found; })[0];
             return system(personLabel(found) + (s && s.near ? ', by ' + thingName(s.near) : ', at the entrance') + '.');
         }
@@ -676,9 +678,29 @@ export const ChatScript = String.raw`(function () {
         system(others.length ? 'Here: ' + others.map(function (p) {
             return personLabel(p.person) + (p.near ? ' (by ' + (p.near === liveYou ? 'you' : thingName(p.near)) + ')' : '');
         }).join(', ') + '.' : 'Nobody else is here.');
+        //  mobs here, by their own line (build_mobs.md §4)
+        mobsIn(z.id).forEach(function (e) { system(e.mob.short); });
         var boards = [];
         live.entities.forEach(function (e) { if ('leaf' === e.type && e.zone === z.id) { boards.push((e.title || e.name) + (e.online ? '' : ' (offline)')); } });
         if (boards.length) { system('Boards: ' + boards.join(', ') + '.'); }
+    }
+    function mobsIn(zoneId) {
+        var out = [];
+        if (live) { live.entities.forEach(function (e) { if ('object' === e.type && e.mob && e.zone === zoneId) { out.push(e); } }); }
+        return out;
+    }
+    //  an object looked at: a mob's description, and its values in words
+    function lookAt(e) {
+        system(e.title + (e.mob ? ': ' + e.mob.long : '.'));
+        if (e.mob && e.near) { system('It is by ' + (e.near === liveYou ? 'you' : thingName(e.near)) + '.'); }
+        var fields = e.boardType ? e.boardType.fields : Object.keys(e.values || {}).map(function (k) { return { name: k, label: k }; });
+        var words = fields.filter(function (f) { return undefined !== (e.values || {})[f.name]; }).map(function (f) {
+            var v = e.values[f.name];
+            if (/^\d{4}-\d\d-\d\dT/.test(String(v))) { v = new Date(v).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+            return f.label + ': ' + String(v) + (f.unit ? ' ' + f.unit : '');
+        });
+        if (words.length) { system(words.join('; ') + '.'); }
+        if ((e.actions || []).length) { system('/use ' + e.title + ' lists what you can do with it.'); }
     }
     //  someone in your place, by the start of their name
     function findHere(name) {
@@ -699,6 +721,7 @@ export const ChatScript = String.raw`(function () {
     function moved(m) {
         var z = myZone();
         if (!z || m.person === liveYou) { return; }
+        if (m.object) { return mobMoved(m, z); }
         var who = personLabel(m.person);
         var fromHere = m.from && m.from.zone === z.id, toHere = m.to && m.to.zone === z.id;
         if (toHere && !fromHere) {
@@ -707,6 +730,20 @@ export const ChatScript = String.raw`(function () {
             system(who + (m.to ? ' leaves' + (m.exit ? ' by the ' + m.exit : '') : ' steps out') + '.');
         } else if (fromHere && toHere && m.to.near === liveYou) {
             system(who + ' walks up to you.');
+        }
+    }
+    //  a mob coming and going (build_mobs.md §4)
+    function mobMoved(m, z) {
+        var name = clean(String(m.title || 'Something')).slice(0, 60);
+        var fromHere = m.from && m.from.zone === z.id, toHere = m.to && m.to.zone === z.id;
+        if (toHere && !fromHere) {
+            system(name + (m.from ? ' comes in' + (m.to.near && /^exit:/.test(m.to.near) ? ' from the ' + m.to.near.slice(5) : '') : ' is here') + (m.moderated ? ', sent here' : '') + '.');
+        } else if (fromHere && !toHere) {
+            system(name + (m.to ? ' goes off' + (m.exit ? ' by the ' + m.exit : '') : ' is gone') + (m.moderated ? ', sent away' : '') + '.');
+        } else if (fromHere && toHere && m.to.near === liveYou) {
+            system(name + ' comes up to you.');
+        } else if (fromHere && toHere && m.to.near && m.to.near !== (m.from && m.from.near)) {
+            system(name + ' goes over to ' + thingName(m.to.near) + '.');
         }
     }
     function who() {
@@ -721,7 +758,7 @@ export const ChatScript = String.raw`(function () {
     //  here, /use NAME its actions, /use NAME ACTION [arg=value ...] does
     //  one; an action that asks first is done by saying it again. The hub
     //  checks who may, and the object's program decides
-    var Who = { anyone: 'anyone', here: 'anyone here', near: 'anyone near it', owner: 'its owner' };
+    var Who = { anyone: 'anyone', here: 'anyone here', near: 'anyone near it', owner: 'its owner', handlers: 'those who look after it' };
     var asked = null;
     function objects() {
         var out = [];

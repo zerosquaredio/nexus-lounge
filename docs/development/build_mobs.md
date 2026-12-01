@@ -1,6 +1,6 @@
 # Build spec: mobs and pets, live objects that move
 
-Status: specified 2026-12-01; not yet built
+Status: stage 1 built (2026-12-01), with handlers (§9); not yet deployed
 Last updated: 2026-12-01
 
 A pet that stays in a room, comes when called and fetches what's thrown;
@@ -186,6 +186,40 @@ robot dog:
 Places stage 2 (boards' own rooms) and stage 3 (boards' own worlds) add
 their rooms' settings and the doorway check of decision 3.3 as they come.
 
+### As built (stage 1, 2026-12-01)
+
+- `mobs.ts`: the record's `mob` (a mob the hub can't take means the
+  object isn't taken), where each mob is (kept in `mobs.json` beside the
+  live objects' state, so a restart leaves it where it was), the three
+  yeses, the limits, what a program is told, and its emotes.
+- The program contract: `world` in; two new host functions,
+  `move(ptr, len)` (JSON: `{ go }`, `{ approach }`, `{ home: true }` or
+  `{ follow: true | false }`) and `emote(ptr, len)` (text, 140
+  characters). `world.place.exits` gives each exit's name **and where it
+  leads**, `{ name, to }`, so a mob following its keeper can find its way.
+- **Following:** the program asks `{ follow: true }`, and the hub takes it
+  only on a run for its keeper's own action; anyone's run may stop it.
+- **Its home must take it too:** a place takes a mob as its home where
+  visitors are `any`, or where the mob is the hub's own (its board in
+  `space.ownMobsFrom`), even where visitors are `none`; anywhere else the
+  mob is left out of the world. So no board can put a mob in a hub place
+  without the admin's say.
+- **When its host stops running it** (§10): its object gone from the
+  hub's list (record withdrawn, program unapproved, grant off), it leaves
+  the world, said as going.
+- Handlers (§9) are built: the `handlers` who-level, the record's
+  `mob.handlers` (sets of people, [build_groups.md](build_groups.md): a
+  handle can't be in a record, and a list must be the record's own), and
+  the hub's `home`, `go PLACE` and `reset`, for its keeper, its handlers
+  and the hub's moderators.
+- Views: the chat page and the door list mobs in a place by their lines,
+  `look dog` gives the long description and its values, and say their
+  comings and goings; the map draws each in its place, by what it stands
+  near, and opens its actions.
+- `hubctl space mobs` and `space send-home BOARD/RKEY`.
+- The fork publishes an object's `mob` as written (at most 4 KB).
+- The robot dog: [programs/pet](../../programs/pet/README.md).
+
 ## 8. Carrying things (decided 2026-12-01)
 
 A mob may pick something up and carry it (the dog bringing back a ball,
@@ -258,6 +292,5 @@ chessboard's.
 - Whether someone other than its keeper may set a pet following them
   for a while (a dog walked by a friend); left out for now: following
   stays the keeper's.
-- What a mob does when its host stops running it (the board's grant
-  turned off, the program unapproved): shown asleep where it was, or
-  taken out of the world.
+- ~~What a mob does when its host stops running it~~: taken out of the
+  world (decided in building stage 1).

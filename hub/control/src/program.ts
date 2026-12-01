@@ -49,6 +49,8 @@ export interface StepInput {
     //  what someone asked the object to do, on a run for an action
     //  (build_object_actions.md §3): every step of that run has it
     action?: { name: string; args: Record<string, unknown>; by: { id: string; label: string } };
+    //  a mob's place, as anyone standing there sees it (build_mobs.md §3)
+    world?: unknown;
 }
 
 export interface StepJob {
@@ -74,6 +76,10 @@ export type StepResult =
           //  asked in this step (0 or less: not at all); undefined: it
           //  didn't ask
           wake?: number;
+          //  a mob's: where it asks to go, and what it does, the last it
+          //  said in this step (build_mobs.md §3)
+          move?: unknown;
+          emote?: string;
       }
     | {
           ok: false;

@@ -81,6 +81,7 @@ A program's manifest gains `actions`, at most 16:
   | `here` | anyone in the object's place |
   | `near` | anyone standing near the object (`approach the chessboard`) |
   | `owner` | the object's owner (its board's sysop; later, those it names) |
+  | `handlers` | a mob's keeper and those its record names as its handlers, and the hub's moderators ([build_mobs.md](build_mobs.md) §9; added 2026-12-01) |
 
   The hub's moderators may always, and the owner may always use any of
   its own object's actions. Finer rules (whose turn it is, who is seated)

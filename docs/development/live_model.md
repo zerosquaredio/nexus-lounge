@@ -158,6 +158,25 @@ and everyone who may see the person is told who moved, so views can say
 `from` is null on arriving in the world, `to` on leaving it. Neither
 message changes the state; the change follows as usual.
 
+A **mob** (a live object that moves, [build_mobs.md](build_mobs.md);
+added 2026-12-01) is an `object` entity with `zone` its own place, `near`
+what it stands by, and `mob` its words, `{ short, long, home }`: `short`
+its line in a room, `long` what looking at it says. Its moves are sent as
+people's are, with `object` and `title` in place of `person`:
+
+```json
+{ "$type": "nexus.cyberspace.dev.space.moved", "version": 1, "seq": 15,
+  "object": "object:did:plc:…/dog", "title": "The robot dog",
+  "from": { "zone": "zone:garden", "near": null },
+  "to": { "zone": "zone:entry", "near": "exit:north" },
+  "exit": "south", "moderated": false }
+```
+
+and its emotes as an action's line (`acted`, with `by` the mob itself),
+to those standing in its place. A mob has three actions the hub gives
+it, for its handlers (`who: "handlers"`): `home`, `go` (`place`) and
+`reset`.
+
 ## Using objects
 
 A viewer who may move may also use a live object's action, from

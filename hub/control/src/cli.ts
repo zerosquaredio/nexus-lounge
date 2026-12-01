@@ -23,6 +23,8 @@ import { isDid } from './rules.ts';
 import { PlaceIdRe } from './world.ts';
 import { describeSubject, Moderation, parseDuration, parseSubject, setActor, type Block } from './moderation.ts';
 import { userInfo } from 'node:os';
+import { mobId } from './mobs.ts';
+import type { KeptObject } from './board_objects.ts';
 import { formatSet, Groups, resolveSets, type GroupPerson, type GroupSet } from './groups.ts';
 import { Profiles } from './profiles.ts';
 import { AbuseKinds, AbuseReports, type AbuseReport } from './abuse.ts';
@@ -169,6 +171,8 @@ The common space: moderation (takes effect within seconds)
   space close ID [--outcome TEXT]
                          done with it: what was said is let go
   space log [--limit N]  what was done, latest last
+  space mobs             the mobs: where each is, its keeper and host
+  space send-home MOB    send a mob home (MOB as BOARD/RKEY, from space mobs)
 
 Groups: sets of people the admin keeps, for permissions that name people
 (group:NAME; build_groups.md has the other forms)
@@ -1171,6 +1175,42 @@ ${Usage}`);
                     }
                     return n;
                 };
+                if ('mobs' === what || 'send-home' === what) {
+                    //  mobs (build_mobs.md §5): as the running hub last
+                    //  saved them
+                    const dir = join(dirname(config.database), 'board-objects');
+                    const readJson = <T>(path: string, empty: T): T =>
+                        existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as T) : empty;
+                    const mobs = readJson<KeptObject[]>(join(dir, 'objects.json'), []).filter(o => !!o.mob);
+                    const where = readJson<Record<string, { at: { place: string; near: string | null } | null; following?: boolean }>>(
+                        join(dir, 'running', 'mobs.json'),
+                        {}
+                    );
+                    if ('mobs' === what) {
+                        if (!mobs.length) {
+                            console.log('No mobs: no board publishes an object with a mob the hub takes.');
+                        }
+                        for (const o of mobs) {
+                            const at = where[mobId(o)]?.at;
+                            const keeper = registry.get(o.bbs)?.sysopDid ?? '(no sysop)';
+                            console.log(
+                                `${o.bbs}/${o.rkey}  ${plain(o.title)}: ${at ? `in ${at.place}${at.near ? `, by ${at.near}` : ''}` : 'not in the world'}` +
+                                    `${where[mobId(o)]?.following ? ', following its keeper' : ''}\n` +
+                                    `    home ${o.mob!.home}, roams ${'any' === o.mob!.roams ? 'anywhere' : o.mob!.roams.join(', ')}; ` +
+                                    `kept by ${o.bbs} (sysop ${keeper}), run by the hub under ${o.bbs}'s grant`
+                            );
+                        }
+                        return;
+                    }
+                    const said = need(positional, 2, 'MOB');
+                    const o = mobs.find(m => `${m.bbs}/${m.rkey}` === said || mobId(m) === said);
+                    if (!o) {
+                        throw new HubError('usage', `No mob ${said}: hubctl space mobs lists them, as BOARD/RKEY`);
+                    }
+                    moderation.log('mob-home', mobId(o), `${o.bbs}'s ${o.title}`);
+                    console.log(`Asked the running hub to send ${o.bbs}'s ${plain(o.title)} home; its log says whether it did.`);
+                    return;
+                }
                 if ('move' === what) {
                     //  someone in the world (H23): to a place, or near
                     //  something in theirs; the running hub does it

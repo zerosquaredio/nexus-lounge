@@ -7,6 +7,8 @@ import { Presence } from '../src/presence.ts';
 import { Profiles } from '../src/profiles.ts';
 import { Registry } from '../src/registry.ts';
 import { World } from '../src/world.ts';
+import { Mobs } from '../src/mobs.ts';
+import { MobActions } from '../src/object_actions.ts';
 import { Moderation } from '../src/moderation.ts';
 import { createSite } from '../src/site.ts';
 import { OtherSysopDid, SysopDid } from './helpers.ts';
@@ -193,5 +195,110 @@ describe("the admin's moves", () => {
             site.closeAllConnections();
             await new Promise(r => site.close(r));
         }
+    });
+
+    it('shows a mob in its own place, says its moves and emotes there, and lets only its handlers send it', async () => {
+        const { world, sources } = setup();
+        const dog = {
+            bbs: 'coolbbs',
+            did: 'did:plc:board',
+            rkey: 'dog',
+            cid: 'c1',
+            title: 'The robot dog',
+            program: 'a'.repeat(64),
+            input: {},
+            interval: 60,
+            look: 'badge' as const,
+            mob: { home: 'garden', roams: ['garden', 'entry'], short: 'A robot dog is here.', long: 'Felt ears.', handlers: [] },
+        };
+        //  coolbbs's mobs count as the hub's own, so its places take them
+        sources.config.space.ownMobsFrom = ['coolbbs'];
+        const mobs = new Mobs({
+            config: sources.config,
+            world,
+            objects: () => [dog],
+            labelOf: () => '@someone',
+            things: () => [],
+            keeperOf: () => Ana,
+        });
+        const entity = (zone: string, mob: boolean) => ({
+            id: 'object:did:plc:board/dog',
+            type: 'object' as const,
+            owner: 'leaf:coolbbs',
+            title: 'The robot dog',
+            kind: 'pet',
+            kinds: ['pet'],
+            more: {},
+            zone,
+            look: { kind: 'badge' as const, credit: [] },
+            actions: mob ? [...MobActions] : [],
+            values: {},
+            updatedAt: null,
+            stale: false,
+            page: '/objects/coolbbs/dog',
+            record: 'at://did:plc:board/x/dog',
+            ...(mob ? { mob: { short: 'A robot dog is here.', long: 'Felt ears.', home: 'garden' } } : {}),
+        });
+        let handler = false;
+        const acted: string[] = [];
+        const live = new Live(
+            {
+                ...sources,
+                objects: () => [entity('zone:garden', true), { ...entity('', false), id: 'object:did:plc:board/clock' }],
+                mobs,
+                mayHandle: () => handler,
+                act: async (id, action) => {
+                    acted.push(`${id} ${action}`);
+                    return null;
+                },
+            },
+            { sessionValid: () => true }
+        );
+        const state = buildState(live.sources);
+        const zones = Object.fromEntries(
+            state.entities.filter(e => 'object' === e.type).map(e => [e.id, (e as { zone: string }).zone])
+        );
+        assert.deepEqual(zones, { 'object:did:plc:board/dog': 'zone:garden', 'object:did:plc:board/clock': 'zone:entry' });
+
+        const ana = peer();
+        const ben = peer();
+        for (const [did, p] of [[Ana, ana], [Ben, ben]] as const) {
+            live.viewers.add({
+                you: `person:${did}`, did, bbs: null, actor: did, allowed: () => true, why: () => '', muter: did,
+                view: { entities: [], presence: [], groups: [], links: [] }, peer: p, at: null, atSince: '', acted: 0, said: [],
+            } as never);
+        }
+        world.enter(Ana);
+        world.enter(Ben);
+        world.move(Ben, 'garden', null, 'test');
+        //  it arrives at home; then wanders south, said with "object"
+        mobs.standing(dog);
+        assert.equal(mobs.ask(dog, { go: 'south' }, null), null);
+        const moved = ben.sent.filter(m => String(m.$type).endsWith('.moved') && m.object).at(-1);
+        assert.deepEqual(
+            { object: moved?.object, title: moved?.title, from: moved?.from, to: moved?.to, exit: moved?.exit },
+            {
+                object: 'object:did:plc:board/dog',
+                title: 'The robot dog',
+                from: { zone: 'zone:garden', near: null },
+                to: { zone: 'zone:entry', near: 'exit:north' },
+                exit: 'south',
+            }
+        );
+        //  its emote: to those in its place alone
+        assert.equal(mobs.emote(dog, 'wags its tail.'), null);
+        assert.equal(ana.sent.filter(m => String(m.$type).endsWith('.acted')).at(-1)?.text, 'The robot dog wags its tail.');
+        assert.equal(ben.sent.some(m => String(m.$type).endsWith('.acted')), false);
+
+        mobs.goTo(dog, 'garden', null, 'test');
+        //  home, go and reset: for its keeper (the board's sysop) and its handlers alone
+        const by = (did: string) => ({ id: `person:${did}`, label: did });
+        assert.equal(await live.use(Ana, by(Ana), 'object:did:plc:board/dog', 'home', {}), null);
+        assert.match(String(await live.use(Ben, by(Ben), 'object:did:plc:board/dog', 'home', {})), /Only those who look after The robot dog/);
+        handler = true;
+        assert.equal(await live.use(Ben, by(Ben), 'object:did:plc:board/dog', 'go', { place: 'entry' }), null);
+        assert.deepEqual(acted, ['object:did:plc:board/dog home', 'object:did:plc:board/dog go']);
+        //  an action's line is a line of its place's activity, for its mobs
+        assert.ok(mobs.view(dog)!.lately.some(l => /sends The robot dog/.test(l)));
     });
 });

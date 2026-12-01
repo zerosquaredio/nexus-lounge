@@ -94,6 +94,10 @@ import { Profiles, type Profile } from './profiles.ts';
 import { parseReport, Presence, type DoorAccess, type ReportedMember } from './presence.ts';
 import { isDid, labelForHost } from './rules.ts';
 import { World } from './world.ts';
+import { mobId, Mobs } from './mobs.ts';
+import { Groups, parseSet, type GroupSet } from './groups.ts';
+import { MobActionNames } from './object_actions.ts';
+import { join as joinPath } from 'node:path';
 import { HubAccountMetadataPath, HubAccountWebCallbackPath, type HubAccountInfo } from './hub_account.ts';
 import {
     CallbackPath,
@@ -144,6 +148,8 @@ export interface SiteDeps {
     boardModels?: BoardModels | null;
     //  live objects BBSes publish, run by the hub (live_objects.ts), if on
     liveObjects?: LiveObjects | null;
+    //  sets of people (groups.ts), for mobs' handlers
+    groups?: Groups | null;
     //  people's Bluesky pictures, for the map (pictures.ts)
     pictures?: Pictures | null;
     //  what the control plane last heard from the tunnel server, for
@@ -289,6 +295,95 @@ export function createSite(deps: SiteDeps): Site {
         entered: did => world?.enter(did),
         left: did => world?.leave(did),
     });
+    //  mobs (build_mobs.md): live objects that move, in the places
+    const groups = deps.groups ?? new Groups({ db: registry.db, config, now });
+    //  how someone in the world is shown, if they are
+    const shownAs = (did: string): string | null => {
+        const profile = profiles?.get(did);
+        if (!profile?.presence || !presence?.mayChat(did)) {
+            return null;
+        }
+        return profile.handle ? `@${profile.handle}` : did;
+    };
+    const mobs =
+        world && liveObjects
+            ? new Mobs({
+                  config,
+                  world,
+                  objects: () => liveObjects.deps.objects.objects(),
+                  labelOf: shownAs,
+                  things: place => {
+                      if (place !== world.entry.id) {
+                          return [];
+                      }
+                      const leaves = registry
+                          .list()
+                          .filter(b => 'active' === b.state)
+                          .map(b => ({ id: `leaf:${b.name}`, kind: 'leaf' as const, name: b.name }));
+                      const objects = liveObjects.deps.objects
+                          .objects()
+                          .filter(o => !o.mob)
+                          .map(o => ({ id: mobId(o), kind: 'object' as const, name: o.title }));
+                      return [...leaves, ...objects];
+                  },
+                  keeperOf: bbs => registry.get(bbs)?.sysopDid ?? null,
+                  file: joinPath(liveObjects.dir, 'mobs.json'),
+                  now,
+                  log,
+              })
+            : null;
+    if (liveObjects) {
+        liveObjects.mobs = mobs;
+    }
+    const moderators: GroupSet[] = [parseSet('group:moderators')];
+    //  whether someone looks after a mob: its record's handlers, or the
+    //  hub's moderators (its keeper always may, as its owner)
+    const mayHandle = (id: string, did: string): boolean => {
+        const o = mobs?.byId(id);
+        if (!o?.mob) {
+            return false;
+        }
+        const sets = o.mob.handlers.flatMap(h => {
+            try {
+                return [parseSet(h)];
+            } catch {
+                return [];
+            }
+        });
+        return groups.inAny({ did }, [...sets, ...moderators]);
+    };
+    //  What the hub does for a mob's handlers (build_mobs.md §9): home, go
+    //  PLACE, reset. Returns why not, or null when done
+    const handleMob = (id: string, action: string, args: Record<string, unknown>, by: string): string | null => {
+        const o = mobs?.byId(id);
+        if (!o?.mob || !mobs || !world) {
+            return "There's nothing like that here.";
+        }
+        if ('home' === action || 'reset' === action) {
+            const why = mobs.goTo(o, o.mob.home, null, by);
+            if (why) {
+                return `${o.title} can't go home: ${why}.`;
+            }
+            if ('reset' === action) {
+                liveObjects?.reset(o);
+            }
+            log(`mobs: ${by} ${'home' === action ? 'sent home' : 'reset'} ${o.bbs}'s ${o.title}`);
+            return null;
+        }
+        const said = String(args.place ?? '').trim().toLowerCase();
+        const place =
+            world.places.find(p => p.id === said || p.title.toLowerCase() === said) ??
+            world.places.find(p => p.title.toLowerCase().replace(/^the /, '').startsWith(said.replace(/^the /, '')));
+        if (!said || !place) {
+            return `There's no place called ${said.slice(0, 40) || 'that'}.`;
+        }
+        const why = mobs.goTo(o, place.id, null, by);
+        if (why) {
+            return `${o.title} can't go there: ${why}.`;
+        }
+        log(`mobs: ${by} sent ${o.bbs}'s ${o.title} to ${place.id}`);
+        return null;
+    };
     const live =
         presence && profiles && config.space.live.enabled
             ? new Live(
@@ -315,7 +410,12 @@ export function createSite(deps: SiteDeps): Site {
                           deps.pictures && profiles?.get(did)?.picture ? deps.pictures.pictureOf(did) : null,
                       objects: () => liveObjects?.entities() ?? [],
                       world,
+                      mobs,
+                      mayHandle,
                       act: async (id, action, args, by) => {
+                          if (MobActionNames.has(action) && mobs?.byId(id)) {
+                              return handleMob(id, action, args, by.label);
+                          }
                           const object = liveObjects?.byId(id);
                           return object && liveObjects
                               ? liveObjects.use(object, action, args, by)
@@ -2455,6 +2555,11 @@ ${footer()}`,
                           if ('move' === entry.action && world) {
                               moveFromLog(entry.subject, entry.detail);
                           }
+                          //  a mob the admin sent home (build_mobs.md §5)
+                          if ('mob-home' === entry.action && mobs) {
+                              const why = handleMob(entry.subject, 'home', {}, 'a moderator');
+                              log(`mobs: the admin sent ${entry.subject} home${why ? `: not done: ${why}` : ''}`);
+                          }
                       }
                       seen = version;
                       chat?.sweep();
@@ -2463,7 +2568,13 @@ ${footer()}`,
               }, 2_000)
             : null;
         watch?.unref();
+        //  mobs whose objects the hub let go of leave the world
+        const prune = mobs ? setInterval(() => mobs.prune(), 30_000) : null;
+        prune?.unref();
         server.on('close', () => {
+            if (prune) {
+                clearInterval(prune);
+            }
             live?.stop();
             if (watch) {
                 clearInterval(watch);

@@ -42,6 +42,7 @@ import type { Bbs, Registry } from './registry.ts';
 import { WebTermPath } from './webterm.ts';
 import { acceptWebSocket, isUpgrade, type WsPeer } from './websocket.ts';
 import type { Move, World } from './world.ts';
+import type { MobMove, Mobs } from './mobs.ts';
 export type { ObjectEntity };
 
 export const LivePath = '/space/live';
@@ -171,6 +172,11 @@ export interface LiveSources {
     //  someone acts on a live object, as checked here: what its program
     //  says, why not if it refused (build_object_actions.md §3)
     act?: (object: string, action: string, args: ActionArgs, by: Actor) => Promise<string | null>;
+    //  mobs (build_mobs.md): where they are, their moves and emotes
+    mobs?: Mobs | null;
+    //  whether someone is among a mob's handlers (its record's sets, the
+    //  hub's moderators), beside its keeper
+    mayHandle?: (object: string, did: string) => boolean;
 }
 
 export const zoneId = (place: string) => `zone:${place}`;
@@ -332,7 +338,8 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
     const shown = new Set(leaves.map(l => l.id));
     const objects = (s.objects?.() ?? [])
         .filter(o => shown.has(o.owner))
-        .map(o => (entryZone ? { ...o, zone: entryZone } : o));
+        //  a mob is in its own place; other objects where their boards are
+        .map(o => (entryZone && !o.mob ? { ...o, zone: entryZone } : o));
 
     const byId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     return {
@@ -444,6 +451,8 @@ export class Live {
         this.log = log;
         this.now = now;
         sources.world?.onMove(m => this.moved(m));
+        sources.mobs?.onMove(m => this.mobMoved(m));
+        sources.mobs?.onEmote((id, place, text) => this.sayIn(zoneId(place), id, id, text));
     }
 
     get nsid(): string {
@@ -784,13 +793,25 @@ export class Live {
     //  those who muted whoever did it
     private sayDone(object: ObjectEntity, action: ActionSpec, by: Actor, args: ActionArgs): void {
         const text = sayLine(action, by.label, object.title, args);
+        if (!text || !object.zone) {
+            return;
+        }
+        //  a line of its place's activity, for the mobs there
+        const place = object.zone.replace(/^zone:/, '');
+        this.sources.mobs?.heard(place, text);
+        this.sayIn(object.zone, object.id, by.id, text);
+    }
+
+    //  A line said in a place, about an object (an action done, a mob's
+    //  emote): to each viewer standing there, but those who muted |by|
+    sayIn(zone: string, object: string, by: string, text: string): void {
         const world = this.sources.world;
-        if (!text || !object.zone || !world) {
+        if (!world) {
             return;
         }
         for (const v of this.viewers) {
             const at = v.actor ? world.where.get(v.actor) : undefined;
-            if (!at || zoneId(at.place) !== object.zone || this.muted(v.muter).has(by.id)) {
+            if (!at || zoneId(at.place) !== zone || this.muted(v.muter).has(by)) {
                 continue;
             }
             v.peer.send(
@@ -798,11 +819,31 @@ export class Live {
                     $type: `${this.nsid}.acted`,
                     version: LiveVersion,
                     seq: this.seq,
-                    object: object.id,
-                    by: by.id,
+                    object,
+                    by,
                     text,
                 })
             );
+        }
+    }
+
+    //  A mob moved (mobs.ts): the state brought up to date, and everyone
+    //  told how, as for people, with "object" in place of "person"
+    mobMoved(m: MobMove): void {
+        this.tick();
+        const text = JSON.stringify({
+            $type: `${this.nsid}.moved`,
+            version: LiveVersion,
+            seq: this.seq,
+            object: m.id,
+            title: m.title,
+            from: m.from ? { zone: zoneId(m.from.place), near: m.from.near } : null,
+            to: m.to ? { zone: zoneId(m.to.place), near: m.to.near } : null,
+            exit: m.exit,
+            moderated: !!m.by,
+        });
+        for (const v of this.viewers) {
+            v.peer.send(text);
         }
     }
 
@@ -818,6 +859,11 @@ export class Live {
         }
         if ('owner' === who) {
             return `Only the owner of ${object.title} can do that.`;
+        }
+        if ('handlers' === who) {
+            return this.sources.mayHandle?.(object.id, actor)
+                ? null
+                : `Only those who look after ${object.title} can do that.`;
         }
         const at = this.sources.world?.where.get(actor);
         const here = !!at && !!object.zone && zoneId(at.place) === object.zone;

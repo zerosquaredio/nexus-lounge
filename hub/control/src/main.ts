@@ -346,6 +346,7 @@ const site = createSite({
     boardArt,
     boardModels,
     liveObjects,
+    groups,
     pictures,
     tunnels: () => tunnels,
     log,

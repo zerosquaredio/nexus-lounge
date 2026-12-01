@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "category": "game",
+  "fields": [
+    {
+      "name": "doing",
+      "label": "Doing",
+      "kind": "choice",
+      "of": [
+        "idle",
+        "wandering",
+        "following",
+        "sitting",
+        "fetching",
+        "sleeping"
+      ]
+    },
+    {
+      "name": "mood",
+      "label": "Mood",
+      "kind": "choice",
+      "of": [
+        "happy",
+        "curious",
+        "sleepy"
+      ]
+    },
+    {
+      "name": "since",
+      "label": "Since",
+      "kind": "time",
+      "maxAge": 31536000
+    }
+  ]
+}

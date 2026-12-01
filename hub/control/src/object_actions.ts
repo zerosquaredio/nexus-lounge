@@ -13,8 +13,31 @@ export type ArgSpec =
     | { kind: 'choice'; of: string[] }
     | { kind: 'boolean' };
 
-export type Who = 'anyone' | 'here' | 'near' | 'owner';
-export const Whos: Who[] = ['anyone', 'here', 'near', 'owner'];
+//  handlers: a mob's keeper and those its record names (build_mobs.md §9)
+export type Who = 'anyone' | 'here' | 'near' | 'owner' | 'handlers';
+export const Whos: Who[] = ['anyone', 'here', 'near', 'owner', 'handlers'];
+
+//  What every mob has, given by the hub, not its program (build_mobs.md
+//  §9): for its handlers, its keeper and the hub's moderators
+export const MobActions: ActionSpec[] = [
+    { name: 'home', label: 'Send home', args: {}, who: 'handlers', say: '{by} sends {object} home' },
+    {
+        name: 'go',
+        label: 'Send to a place',
+        args: { place: { kind: 'text', maxLength: 40 } },
+        who: 'handlers',
+        say: '{by} sends {object} to {place}',
+    },
+    {
+        name: 'reset',
+        label: 'Reset',
+        args: {},
+        who: 'handlers',
+        confirm: 'Send it home and start it afresh? It forgets what it was doing.',
+        say: '{by} resets {object}',
+    },
+];
+export const MobActionNames = new Set(MobActions.map(a => a.name));
 
 export interface ActionSpec {
     name: string;
@@ -232,6 +255,8 @@ export function whoWords(who: Who, title: string): string {
             return `anyone standing near ${title}`;
         case 'owner':
             return `${title}'s owner`;
+        case 'handlers':
+            return `${title}'s handlers`;
     }
 }
 

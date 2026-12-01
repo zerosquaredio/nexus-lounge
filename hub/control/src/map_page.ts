@@ -31,6 +31,8 @@ export function mapPane(listHtml: string): string {
 .map .names text.you { fill: var(--accent); font-weight: bold; }
 .map circle.dot { fill: var(--accent); }
 .map circle.dot.you { stroke: var(--fg); stroke-width: 2; }
+.map .mob rect { fill: var(--bg); stroke: var(--accent); stroke-width: 1.5; }
+.map .mob text { font-size: 12px; }
 .map image.face { clip-path: circle(50%); }
 .map circle.ring { fill: none; stroke: var(--accent); stroke-width: 1.5; }
 .map circle.ring.you { stroke: var(--fg); stroke-width: 2.5; }
@@ -471,11 +473,12 @@ export const MapScript = String.raw`(function () {
         out.sort(function (a, b) { return (b.id === you) - (a.id === you) || (a.label < b.label ? -1 : 1); });
         return out;
     }
-    //  the live objects of a place (all of them, for null)
+    //  the live objects of a place (all of them, for null); mobs, which
+    //  move about the places, are drawn where they are instead
     function objectsOf(placeId) {
         var out = [];
         state.entities.forEach(function (e) {
-            if ('object' === e.type && (null === placeId || e.owner === placeId)) { out.push(e); }
+            if ('object' === e.type && !e.mob && (null === placeId || e.owner === placeId)) { out.push(e); }
         });
         out.sort(function (a, b) { return a.id < b.id ? -1 : 1; });
         return out;
@@ -931,6 +934,7 @@ export const MapScript = String.raw`(function () {
         var g = el('g', { class: 'near' }), count = {}, placed = {};
         var anchor = function (near, depth) {
             if (at[near]) { return at[near]; }
+            if (placed[near]) { return placed[near]; }
             //  near an object: by its board; near a person: by them
             var e = state.entities.get(near);
             if (e && 'object' === e.type && at[e.owner]) { return at[e.owner]; }
@@ -938,6 +942,27 @@ export const MapScript = String.raw`(function () {
             if (depth < 3 && nearOf(near)) { return anchor(nearOf(near), depth + 1); }
             return null;
         };
+        //  mobs (build_mobs.md §4): a small box with its name, by what it
+        //  stands near, or along the bottom
+        mobsAt(zone.id).forEach(function (o, i) {
+            var a = o.near ? (/^person:/.test(o.near) && nearOf(o.near) ? anchor(nearOf(o.near), 0) : anchor(o.near, 0)) : null;
+            var px = a ? a.x + 40 + (i % 2) * 12 : 140 + i * 130, py = a ? a.y - 28 - i * 6 : 470;
+            placed[o.id] = { x: px, y: py };
+            var m = el('g', { class: 'mob' });
+            m.appendChild(el('title', {}, o.title + ': ' + o.mob.short));
+            m.appendChild(el('rect', { x: px - 6, y: py - 6, width: 12, height: 12, rx: 3 }));
+            m.appendChild(el('text', { x: px + 10, y: py + 4 }, clip(o.title, 18)));
+            if ((o.actions || []).length) {
+                m.setAttribute('tabindex', '0');
+                m.setAttribute('role', 'button');
+                m.setAttribute('aria-label', o.title);
+                m.addEventListener('click', function (e) { e.stopPropagation(); openObject(o.id); });
+                m.addEventListener('keydown', function (e) {
+                    if ('Enter' === e.key || ' ' === e.key) { e.preventDefault(); e.stopPropagation(); openObject(o.id); }
+                });
+            }
+            g.appendChild(m);
+        });
         peopleAt(zone.id).forEach(function (person) {
             var near = nearOf(person.id), a = near ? anchor(near, 0) : null;
             if (!a) { return; }
@@ -963,6 +988,14 @@ export const MapScript = String.raw`(function () {
             g.appendChild(el('text', { class: mine ? 'you' : '', x: px + 8, y: py + 4 }, clip(person.label, 18)));
         });
         svg.appendChild(g);
+    }
+
+    //  the mobs in a place
+    function mobsAt(zoneId) {
+        var out = [];
+        state.entities.forEach(function (e) { if ('object' === e.type && e.mob && e.zone === zoneId) { out.push(e); } });
+        out.sort(function (a, b) { return a.id < b.id ? -1 : 1; });
+        return out;
     }
 
     //  The places to look at, with how many are in each
@@ -1030,6 +1063,20 @@ export const MapScript = String.raw`(function () {
                 if (where) { line.appendChild(document.createTextNode(where)); }
             });
             list.appendChild(line);
+            if ('zone' === place.type) {
+                mobsAt(place.id).forEach(function (o) {
+                    var by = o.near && state.entities.get(o.near);
+                    var mob = html('p', o.mob.short + (o.near ? ' (by ' + (/^exit:/.test(o.near) ? 'the way ' + o.near.slice(5) : by ? (by.label || by.title || nameOf(by)) : 'something') + ')' : ''), 'objects');
+                    if ((o.actions || []).length) {
+                        var use = html('button', o.title);
+                        use.type = 'button';
+                        use.addEventListener('click', function () { openObject(o.id); });
+                        mob.appendChild(document.createTextNode(' '));
+                        mob.appendChild(use);
+                    }
+                    list.appendChild(mob);
+                });
+            }
             var objects = objectsOf(place.id);
             if (objects.length) {
                 var ol = html('p', '', 'objects');

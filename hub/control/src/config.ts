@@ -147,6 +147,9 @@ export interface HubConfig {
         //  BBSes whose members without an AT account are shown, as
         //  alice@coolbbs (vision §6.4); none by default
         vouchedFrom: string[];
+        //  BBSes whose mobs count as the hub's own, for places that take
+        //  their own mobs (build_mobs.md §5); none by default
+        ownMobsFrom: string[];
         //  a BBS that has sent no report for this long counts as having
         //  nobody on (it reports every minute)
         reportTimeoutSeconds: number;
@@ -282,6 +285,7 @@ export const Defaults: HubConfig = {
         memberDays: 0,
         excludeOpenBbses: false,
         vouchedFrom: [],
+        ownMobsFrom: [],
         reportTimeoutSeconds: 180,
         pictures: true,
         chat: {
@@ -412,6 +416,12 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         !config.space.vouchedFrom.every(n => 'string' === typeof n)
     ) {
         throw new HubError('config', 'space.vouchedFrom is a list of BBS names');
+    }
+    if (
+        !Array.isArray(config.space.ownMobsFrom) ||
+        !config.space.ownMobsFrom.every(n => 'string' === typeof n)
+    ) {
+        throw new HubError('config', 'space.ownMobsFrom is a list of BBS names');
     }
     const chat = config.space.chat;
     if ('boolean' !== typeof chat.enabled) {

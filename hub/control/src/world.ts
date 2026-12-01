@@ -30,7 +30,13 @@ export interface Place {
     room: string;
     exits: Exit[];
     entry: boolean;
+    //  the mobs it takes (build_mobs.md §5): visiting mobs from none, its
+    //  owner's own, or any; and how many visiting at once
+    mobs: { visitors: MobVisitors; max: number };
 }
+
+export type MobVisitors = 'none' | 'own' | 'any';
+export const DefaultPlaceMobs = { visitors: 'own' as MobVisitors, max: 5 };
 
 export interface Channel {
     room: string;
@@ -82,6 +88,7 @@ export function placesOf(config: HubConfig): Place[] {
                 room: config.space.chat.room,
                 exits: [],
                 entry: true,
+                mobs: { ...DefaultPlaceMobs },
             },
         ];
     }
@@ -126,7 +133,24 @@ export function placesOf(config: HubConfig): Place[] {
                 backs.push({ from: to, to: id, name: back });
             }
         }
-        places.push({ id, title, description, room, exits, entry: 0 === i });
+        const mobs = { ...DefaultPlaceMobs };
+        if (undefined !== p.mobs) {
+            const m = (p.mobs && 'object' === typeof p.mobs ? p.mobs : null) as Record<string, unknown> | null;
+            const visitors = m?.visitors ?? mobs.visitors;
+            const max = m?.max ?? mobs.max;
+            if (
+                !m ||
+                !['none', 'own', 'any'].includes(visitors as string) ||
+                !Number.isInteger(max) ||
+                (max as number) < 0 ||
+                (max as number) > 50
+            ) {
+                throw bad(`${id}'s mobs: { "visitors": "none" | "own" | "any", "max": 0 to 50 }`);
+            }
+            mobs.visitors = visitors as MobVisitors;
+            mobs.max = max as number;
+        }
+        places.push({ id, title, description, room, exits, entry: 0 === i, mobs });
     }
     const byId = new Map(places.map(p => [p.id, p]));
     if (byId.size !== places.length) {
@@ -286,6 +310,11 @@ export class World {
         }
         this.tell({ did, from: standing, to: null, exit: null, by: null });
         this.forget(`person:${did}`, standing.place);
+    }
+
+    //  Nobody stands near something (a mob) that has gone from |place|
+    forgetThing(id: string, place: string): void {
+        this.forget(id, place);
     }
 
     //  Nobody stands near someone who has gone from |place|

@@ -6,6 +6,8 @@
 
 import { parentPort, workerData } from 'node:worker_threads';
 import { MaxRefusal, plainText } from './object_actions.ts';
+//  as mobs.ts says, without bringing in the rest of it
+const MaxEmote = 140;
 import type { StepJob, StepResult } from './program.ts';
 
 const job = workerData as StepJob;
@@ -46,6 +48,8 @@ let values: Record<string, unknown> | null = null;
 let keep: unknown = undefined;
 let refused: string | null = null;
 let wake: number | undefined = undefined;
+let move: unknown = undefined;
+let emote: string | undefined = undefined;
 const allowed = new Set(job.allowedHosts.map(h => h.toLowerCase()));
 
 const host = {
@@ -96,6 +100,15 @@ const host = {
         if (!Number.isInteger(seconds)) throw new Refused('wake: not a whole number of seconds');
         wake = seconds;
     },
+    //  A mob moves (build_mobs.md §3): { go }, { approach }, { home } or
+    //  { follow }, as JSON; the hub checks it after the run
+    move: (ptr: number, len: number) => {
+        move = json(ptr, len, 512, 'move');
+    },
+    //  A mob does something, said in its place after its name
+    emote: (ptr: number, len: number) => {
+        emote = plainText(text(ptr, len, MaxEmote * 4, 'emote'), MaxEmote);
+    },
     log: (ptr: number, len: number) => {
         const t = text(ptr, Math.min(len, job.limits.logBytes), job.limits.logBytes, 'log');
         if (log.length < job.limits.logLines) log.push(t.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' '));
@@ -144,7 +157,18 @@ function run(): StepResult {
             log,
         };
     }
-    return { ok: true, fuelUsed: used(), fetches, values, keep, log, refused, ...(undefined === wake ? {} : { wake }) };
+    return {
+        ok: true,
+        fuelUsed: used(),
+        fetches,
+        values,
+        keep,
+        log,
+        refused,
+        ...(undefined === wake ? {} : { wake }),
+        ...(undefined === move ? {} : { move }),
+        ...(emote ? { emote } : {}),
+    };
 }
 
 let result: StepResult;

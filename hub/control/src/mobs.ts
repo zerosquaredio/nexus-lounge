@@ -1,0 +1,517 @@
+//  Mobs: live objects that move (build_mobs.md). A mob is a live object
+//  whose record has a `mob`: a home place, the places it may roam, a line
+//  for a room and a longer description. Its own program moves it, by the
+//  room's exits or to stand near something, and emotes; the hub checks
+//  every move against three yeses (decision 3): the program chose it among
+//  the places it may roam, the room takes it, and its host may run it
+//  there (on the hub: always, under its board's grant).
+//
+//  What a mob's program is told of the world is what anyone standing
+//  where it is could see: its place, the exits, who and what is there, and
+//  the place's last few lines of activity. Where its keeper is, only while
+//  its keeper has set it following.
+//
+//  Where each mob is, and whether it follows, is kept in a file beside the
+//  live objects' state, so a restart leaves it where it was.
+
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import type { KeptObject } from './board_objects.ts';
+import type { HubConfig } from './config.ts';
+import { parseSet } from './groups.ts';
+import { plainText } from './object_actions.ts';
+import { findExit, PlaceIdRe, type Place, type World } from './world.ts';
+
+export const MaxShort = 100;
+export const MaxLong = 1000;
+export const MaxEmote = 140;
+export const MaxRoams = 50;
+export const MaxHandlers = 10;
+//  changing rooms at most once a minute; emotes at most one a minute a
+//  mob, and six a minute in a room from all mobs (decision 6)
+const MoveGapMs = 60_000;
+const EmoteGapMs = 60_000;
+const RoomEmotes = 6;
+//  the place's last lines of activity a program is told
+const Lately = 5;
+const MaxLine = 200;
+
+//  A record's `mob`, as the hub reads it
+export interface MobRecord {
+    home: string;
+    roams: string[] | 'any';
+    short: string;
+    long: string;
+    //  who may look after it (§9): sets of people (groups.ts)
+    handlers: string[];
+}
+
+const obj = (v: unknown): Record<string, unknown> =>
+    v && 'object' === typeof v && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
+//  A record's mob: undefined when it has none, null when it has one the hub
+//  can't take (so the object isn't taken). |did| is the record's account:
+//  a Bluesky list among its handlers must be its own (build_groups.md §4)
+export function mobRecordOf(value: unknown, did: string): MobRecord | null | undefined {
+    if (undefined === value) {
+        return undefined;
+    }
+    const m = obj(value);
+    const home = m.home;
+    if ('string' !== typeof home || !PlaceIdRe.test(home)) {
+        return null;
+    }
+    let roams: string[] | 'any';
+    if ('any' === m.roams) {
+        roams = 'any';
+    } else if (undefined === m.roams) {
+        roams = [home];
+    } else if (
+        Array.isArray(m.roams) &&
+        m.roams.length <= MaxRoams &&
+        m.roams.every(r => 'string' === typeof r && PlaceIdRe.test(r))
+    ) {
+        roams = [...new Set([home, ...(m.roams as string[])])];
+    } else {
+        return null;
+    }
+    const short = 'string' === typeof m.short ? plainText(m.short, MaxShort) : '';
+    if (!short || Array.from((m.short as string).trim()).length > MaxShort) {
+        return null;
+    }
+    if (undefined !== m.long && ('string' !== typeof m.long || Array.from(m.long).length > MaxLong)) {
+        return null;
+    }
+    const long = 'string' === typeof m.long ? plainText(m.long, MaxLong) : '';
+    const handlers: string[] = [];
+    if (undefined !== m.handlers) {
+        if (!Array.isArray(m.handlers) || m.handlers.length > MaxHandlers) {
+            return null;
+        }
+        for (const h of m.handlers) {
+            if ('string' !== typeof h) {
+                return null;
+            }
+            try {
+                const set = parseSet(h);
+                //  a record can't have a handle turned into its DID; and a
+                //  list is only ever the record's own
+                if ('handle' === set.kind || ('list' === set.kind && set.owner !== did)) {
+                    return null;
+                }
+            } catch {
+                return null;
+            }
+            handlers.push(h.trim());
+        }
+    }
+    return { home, roams, short, long: long || short, handlers };
+}
+
+//  Where a mob is
+export interface MobStanding {
+    place: string;
+    //  "exit:<name>", an entity id, or null (the place's entrance)
+    near: string | null;
+    since: string;
+}
+
+//  A mob moved: arrived in the world (from null), left it (to null), went
+//  by an exit, or stepped up to something
+export interface MobMove {
+    id: string;
+    title: string;
+    from: MobStanding | null;
+    to: MobStanding | null;
+    exit: string | null;
+    //  who sent it, if not its own program: a handler, a moderator
+    by: string | null;
+}
+
+//  What a program is told of the world (build_mobs.md §3)
+export interface WorldView {
+    place: { id: string; title: string; exits: { name: string; to: string }[] };
+    near: string | null;
+    here: { id: string; kind: 'person' | 'object' | 'mob' | 'leaf'; name: string }[];
+    lately: string[];
+    keeper?: { place: string | null };
+}
+
+//  What a program may ask (build_mobs.md §3)
+export type MobAsk =
+    | { go: string }
+    | { approach: string | null }
+    | { home: true }
+    | { follow: boolean };
+
+export function mobAskOf(value: unknown): MobAsk | null {
+    const m = obj(value);
+    if ('string' === typeof m.go && m.go.length <= 40) {
+        return { go: m.go };
+    }
+    if ('approach' in m && (null === m.approach || ('string' === typeof m.approach && m.approach.length <= 300))) {
+        return { approach: m.approach as string | null };
+    }
+    if (true === m.home) {
+        return { home: true };
+    }
+    if ('boolean' === typeof m.follow) {
+        return { follow: m.follow };
+    }
+    return null;
+}
+
+export const mobId = (o: { did: string; rkey: string }) => `object:${o.did}/${o.rkey}`;
+
+export interface MobsDeps {
+    config: HubConfig;
+    world: World;
+    //  the live objects the hub runs now (board_objects.ts)
+    objects: () => KeptObject[];
+    //  how someone in the world is shown, or null when they aren't (their
+    //  own setting off, not allowed to talk)
+    labelOf: (did: string) => string | null;
+    //  the boards and other objects a place shows (not mobs)
+    things: (place: string) => { id: string; kind: 'object' | 'leaf'; name: string }[];
+    //  a board's sysop, its mobs' keeper
+    keeperOf: (bbs: string) => string | null;
+    //  the file it keeps its mobs' places in
+    file?: string | null;
+    now?: () => number;
+    log?: (line: string) => void;
+}
+
+interface Kept {
+    at: MobStanding | null;
+    //  when it last changed rooms
+    movedAt: number;
+    following: boolean;
+}
+
+export class Mobs {
+    deps: MobsDeps;
+    now: () => number;
+    log: (line: string) => void;
+    kept = new Map<string, Kept>();
+    private lately = new Map<string, string[]>();
+    private emoted = new Map<string, number>();
+    private roomEmotes = new Map<string, number[]>();
+    private movers: ((m: MobMove) => void)[] = [];
+    private emoters: ((id: string, place: string, text: string) => void)[] = [];
+
+    constructor(deps: MobsDeps) {
+        this.deps = deps;
+        this.now = deps.now ?? Date.now;
+        this.log = deps.log ?? (() => {});
+        if (deps.file && existsSync(deps.file)) {
+            try {
+                const saved = JSON.parse(readFileSync(deps.file, 'utf8')) as Record<string, Kept>;
+                for (const [id, k] of Object.entries(saved)) {
+                    this.kept.set(id, { at: k.at ?? null, movedAt: k.movedAt ?? 0, following: !!k.following });
+                }
+            } catch (e) {
+                this.log(`mobs: can't read ${deps.file}: ${(e as Error).message}`);
+            }
+        }
+        //  people's arrivals and leavings, as lines of the places' activity
+        deps.world.onMove(m => {
+            const name = deps.labelOf(m.did);
+            if (!name) {
+                return;
+            }
+            const from = m.from?.place ?? null;
+            const to = m.to?.place ?? null;
+            if (from === to) {
+                return;
+            }
+            if (from) {
+                this.heard(from, m.to ? `${name} left${m.exit ? ` by the ${m.exit}` : ''}.` : `${name} stepped out.`);
+            }
+            if (to) {
+                const way = m.to?.near?.startsWith('exit:') ? ` from the ${m.to.near.slice(5)}` : '';
+                this.heard(to, m.from ? `${name} arrived${way}.` : `${name} stepped in.`);
+            }
+        });
+    }
+
+    onMove(listener: (m: MobMove) => void): void {
+        this.movers.push(listener);
+    }
+
+    onEmote(listener: (id: string, place: string, text: string) => void): void {
+        this.emoters.push(listener);
+    }
+
+    private stamp(): string {
+        return new Date(this.now()).toISOString();
+    }
+
+    mobs(): KeptObject[] {
+        return this.deps.objects().filter(o => !!o.mob);
+    }
+
+    byId(id: string): KeptObject | null {
+        return this.mobs().find(o => mobId(o) === id) ?? null;
+    }
+
+    //  Whether a board's mobs count as the hub's own
+    private own(o: KeptObject): boolean {
+        return this.deps.config.space.ownMobsFrom.includes(o.bbs);
+    }
+
+    //  Whether |place| takes |o|: as its home (any, or the hub's own, even
+    //  where visitors are none), or visiting (any, or the hub's own where
+    //  it takes its own), within its count. Returns why not, if not
+    takes(place: Place, o: KeptObject): string | null {
+        const home = o.mob!.home === place.id;
+        const rule = place.mobs.visitors;
+        const allowed = 'any' === rule || (this.own(o) && (home || 'own' === rule));
+        if (!allowed) {
+            return `${place.title} doesn't take ${o.title}.`;
+        }
+        if (!home) {
+            const visiting = this.mobs().filter(
+                m => m !== o && this.kept.get(mobId(m))?.at?.place === place.id && m.mob!.home !== place.id
+            ).length;
+            if (visiting >= place.mobs.max) {
+                return `${place.title} has as many visitors as it takes.`;
+            }
+        }
+        return null;
+    }
+
+    //  Where a mob is: where it was, if it still may be; else at home, if
+    //  its home takes it; else nowhere (out of the world)
+    standing(o: KeptObject): MobStanding | null {
+        const id = mobId(o);
+        const k = this.kept.get(id) ?? { at: null, movedAt: 0, following: false };
+        this.kept.set(id, k);
+        const world = this.deps.world;
+        const at = k.at ? world.place(k.at.place) : null;
+        if (k.at && at && this.mayBeIn(o, at) && !this.takes(at, o)) {
+            return k.at;
+        }
+        const home = world.place(o.mob!.home);
+        const next = home && !this.takes(home, o) ? { place: home.id, near: null, since: this.stamp() } : null;
+        if (next?.place !== k.at?.place) {
+            const from = k.at;
+            k.at = next;
+            this.tell({ id, title: o.title, from, to: next, exit: null, by: null });
+            this.save();
+        }
+        return k.at;
+    }
+
+    //  Whether its record lets it be in |place|
+    private mayBeIn(o: KeptObject, place: Place): boolean {
+        const roams = o.mob!.roams;
+        return place.id === o.mob!.home || 'any' === roams || roams.includes(place.id);
+    }
+
+    following(o: KeptObject): boolean {
+        return !!this.kept.get(mobId(o))?.following;
+    }
+
+    //  What a mob's program is told of where it is; null when it is out of
+    //  the world
+    view(o: KeptObject): WorldView | null {
+        const at = this.standing(o);
+        const place = at ? this.deps.world.place(at.place) : null;
+        if (!at || !place) {
+            return null;
+        }
+        const id = mobId(o);
+        const here: WorldView['here'] = [];
+        for (const [did, s] of this.deps.world.where) {
+            const name = s.place === place.id ? this.deps.labelOf(did) : null;
+            if (name) {
+                here.push({ id: `person:${did}`, kind: 'person', name });
+            }
+        }
+        here.push(...this.deps.things(place.id).filter(t => t.id !== id));
+        for (const m of this.mobs()) {
+            if (m !== o && this.kept.get(mobId(m))?.at?.place === place.id) {
+                here.push({ id: mobId(m), kind: 'mob', name: m.title });
+            }
+        }
+        const view: WorldView = {
+            place: { id: place.id, title: place.title, exits: place.exits.map(e => ({ name: e.name, to: e.to })) },
+            near: at.near,
+            here,
+            lately: [...(this.lately.get(place.id) ?? [])],
+        };
+        if (this.following(o)) {
+            const keeper = this.deps.keeperOf(o.bbs);
+            const where = keeper && this.deps.labelOf(keeper) ? this.deps.world.where.get(keeper) : undefined;
+            view.keeper = { place: where?.place ?? null };
+        }
+        return view;
+    }
+
+    //  A line of a place's activity, for its mobs' programs
+    heard(place: string, line: string): void {
+        const lines = this.lately.get(place) ?? [];
+        lines.push(plainText(line, MaxLine));
+        this.lately.set(place, lines.slice(-Lately));
+    }
+
+    //  What a run of its program asked: |by|, the person whose action the
+    //  run was for, if any. Returns why not, for the log
+    ask(o: KeptObject, ask: MobAsk, by: string | null): string | null {
+        const id = mobId(o);
+        if ('follow' in ask) {
+            //  only its keeper sets it following (decision 5)
+            const keeper = this.deps.keeperOf(o.bbs);
+            if (ask.follow && (!keeper || by !== `person:${keeper}`)) {
+                return 'only its keeper can set it following';
+            }
+            const k = this.kept.get(id);
+            if (k && k.following !== ask.follow) {
+                k.following = ask.follow;
+                this.save();
+            }
+            return null;
+        }
+        const at = this.standing(o);
+        if (!at) {
+            return "it isn't in the world";
+        }
+        if ('home' in ask) {
+            return this.goTo(o, o.mob!.home, null, null);
+        }
+        const place = this.deps.world.place(at.place)!;
+        if ('go' in ask) {
+            const exit = findExit(place, ask.go);
+            if (!exit) {
+                return `no exit called ${ask.go.slice(0, 40)}`;
+            }
+            return this.goTo(o, exit.to, exit.name, null);
+        }
+        const near = ask.approach;
+        if (null !== near && !this.view(o)!.here.some(h => h.id === near) && !place.exits.some(e => `exit:${e.name}` === near)) {
+            return "that isn't here";
+        }
+        if (near === id || at.near === near) {
+            return null;
+        }
+        const to = { ...at, near, since: this.stamp() };
+        this.kept.get(id)!.at = to;
+        this.tell({ id, title: o.title, from: at, to, exit: null, by: null });
+        this.save();
+        return null;
+    }
+
+    //  Move a mob to another place: by its own program (|by| null), within
+    //  its limits, or sent by a handler or moderator. The three yeses hold
+    //  either way. Returns why not, if not
+    goTo(o: KeptObject, placeId: string, exit: string | null, by: string | null): string | null {
+        const id = mobId(o);
+        const at = this.standing(o);
+        const k = this.kept.get(id)!;
+        const there = this.deps.world.place(placeId);
+        if (!there) {
+            return `there's no place called ${placeId}`;
+        }
+        if (at?.place === placeId) {
+            if (by && at.near) {
+                const to = { ...at, near: null, since: this.stamp() };
+                k.at = to;
+                this.tell({ id, title: o.title, from: at, to, exit: null, by });
+                this.save();
+            }
+            return null;
+        }
+        if (!this.mayBeIn(o, there)) {
+            return `${o.title} doesn't roam to ${there.title}`;
+        }
+        const refused = this.takes(there, o);
+        if (refused) {
+            return refused;
+        }
+        //  its host may run it there: on the hub, its board's grant holds
+        //  in every hub place (places stage 3 adds boards' own worlds)
+        if (!by && this.now() - k.movedAt < MoveGapMs) {
+            return 'too soon to change rooms again';
+        }
+        let near: string | null = null;
+        if (exit && at) {
+            const back = there.exits.find(e => e.to === at.place);
+            near = back ? `exit:${back.name}` : null;
+        }
+        const to = { place: placeId, near, since: this.stamp() };
+        k.at = to;
+        k.movedAt = this.now();
+        this.tell({ id, title: o.title, from: at, to, exit, by });
+        this.save();
+        return null;
+    }
+
+    //  An emote, said in its place as "<title> <text>". Returns why not
+    emote(o: KeptObject, said: string): string | null {
+        const id = mobId(o);
+        const at = this.standing(o);
+        const text = plainText(said, MaxEmote);
+        if (!at || !text) {
+            return at ? 'nothing to say' : "it isn't in the world";
+        }
+        if (this.now() - (this.emoted.get(id) ?? -Infinity) < EmoteGapMs) {
+            return 'too soon to emote again';
+        }
+        const since = this.now() - 60_000;
+        const room = (this.roomEmotes.get(at.place) ?? []).filter(t => t > since);
+        if (room.length >= RoomEmotes) {
+            return 'its place has had enough emotes this minute';
+        }
+        room.push(this.now());
+        this.roomEmotes.set(at.place, room);
+        this.emoted.set(id, this.now());
+        const line = `${o.title} ${text}`;
+        this.heard(at.place, line);
+        for (const l of this.emoters) {
+            l(id, at.place, line);
+        }
+        return null;
+    }
+
+    private tell(m: MobMove): void {
+        if (m.from && m.to && m.from.place !== m.to.place) {
+            this.heard(m.from.place, `${m.title} left${m.exit ? ` by the ${m.exit}` : ''}.`);
+            const way = m.to.near?.startsWith('exit:') ? ` from the ${m.to.near.slice(5)}` : '';
+            this.heard(m.to.place, `${m.title} arrived${way}.`);
+        }
+        //  nobody stands near a mob that has gone
+        if (m.from && m.from.place !== m.to?.place) {
+            this.deps.world.forgetThing(m.id, m.from.place);
+        }
+        for (const l of this.movers) {
+            l(m);
+        }
+    }
+
+    //  The mobs gone from the hub (their records withdrawn, their program
+    //  no longer run): let go, said as leaving
+    prune(): void {
+        const present = new Set(this.mobs().map(mobId));
+        let changed = false;
+        for (const [id, k] of this.kept) {
+            if (!present.has(id)) {
+                this.kept.delete(id);
+                changed = true;
+                if (k.at) {
+                    this.tell({ id, title: 'Something', from: k.at, to: null, exit: null, by: null });
+                }
+            }
+        }
+        if (changed) {
+            this.save();
+        }
+    }
+
+    save(): void {
+        const file = this.deps.file;
+        if (!file) {
+            return;
+        }
+        writeFileSync(`${file}.new`, JSON.stringify(Object.fromEntries(this.kept), null, 2) + '\n');
+        renameSync(`${file}.new`, file);
+    }
+}

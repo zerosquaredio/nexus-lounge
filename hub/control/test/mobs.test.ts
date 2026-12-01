@@ -1,0 +1,448 @@
+//  Mobs (src/mobs.ts, build_mobs.md): a record's mob, the three yeses of a
+//  move, the limits, what a program is told, and the robot dog
+//  (programs/pet) run by the hub's own runner and by the live objects.
+
+import { beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { BoardObjects, KeptObject } from '../src/board_objects.ts';
+import { objectRecordOf } from '../src/board_objects.ts';
+import { specsOf, typeFileOf, type TypeFile } from '../src/board_types.ts';
+import { makeConfig, type HubConfig } from '../src/config.ts';
+import { LiveObjects } from '../src/live_objects.ts';
+import { mobAskOf, mobId, mobRecordOf, Mobs, type MobMove } from '../src/mobs.ts';
+import { checkValues } from '../src/object_types.ts';
+import { runStep, type StepResult } from '../src/program.ts';
+import { buildSource } from '../src/source_check.ts';
+import { checkProgram } from '../src/wasm_meter.ts';
+import { World } from '../src/world.ts';
+
+const Board = 'did:plc:coolcoolcoolcoolcoolcool';
+const Ana = 'did:plc:anaanaanaanaanaanaanaana';
+const Bo = 'did:plc:bobobobobobobobobobobobo';
+const Sysop = 'did:plc:sysopsysopsysopsysopsyso';
+const Prefix = 'nexus.cyberspace.dev';
+const Sha = 'a'.repeat(64);
+
+const Places = [
+    { id: 'entry', title: 'The Entryway', exits: [{ name: 'north', to: 'garden', back: 'south' }] },
+    {
+        id: 'garden',
+        title: 'The Garden',
+        exits: [{ name: 'down', to: 'cellar', back: 'up' }],
+        mobs: { visitors: 'own', max: 1 },
+    },
+    { id: 'cellar', title: 'The Cellar', mobs: { visitors: 'none', max: 5 } },
+];
+
+function configWith(over: Record<string, unknown> = {}): HubConfig {
+    return makeConfig({
+        database: ':memory:',
+        space: { enabled: true, places: Places, ownMobsFrom: ['coolbbs'], ...over },
+    });
+}
+
+function dog(over: Partial<KeptObject> = {}, mob: Partial<NonNullable<KeptObject['mob']>> = {}): KeptObject {
+    return {
+        bbs: 'coolbbs',
+        did: Board,
+        rkey: 'dog',
+        cid: 'c1',
+        title: 'The robot dog',
+        program: Sha,
+        input: {},
+        interval: 60,
+        look: 'badge',
+        mob: {
+            home: 'garden',
+            roams: ['garden', 'entry', 'cellar'],
+            short: 'A small robot dog is sniffing around here.',
+            long: 'A knee-high robot dog with felt ears.',
+            handlers: [],
+            ...mob,
+        },
+        ...over,
+    };
+}
+
+describe("a record's mob", () => {
+    const mob = { home: 'garden', short: 'A small robot dog is here.' };
+
+    it('reads home, roams, its words and handlers', () => {
+        assert.deepEqual(mobRecordOf(mob, Board), {
+            home: 'garden',
+            roams: ['garden'],
+            short: 'A small robot dog is here.',
+            long: 'A small robot dog is here.',
+            handlers: [],
+        });
+        const full = mobRecordOf(
+            { ...mob, roams: ['entry', 'garden'], long: 'Felt ears.', handlers: ['board:coolbbs', Ana] },
+            Board
+        );
+        assert.deepEqual(full?.roams, ['garden', 'entry']);
+        assert.deepEqual(full?.handlers, ['board:coolbbs', Ana]);
+        assert.equal(mobRecordOf({ ...mob, roams: 'any' }, Board)?.roams, 'any');
+        assert.equal(mobRecordOf(undefined, Board), undefined);
+    });
+
+    it("turns down a mob it can't take, and so the object", () => {
+        for (const bad of [
+            null,
+            'dog',
+            { short: 'x' },
+            { ...mob, home: 'The Garden' },
+            { ...mob, short: '' },
+            { ...mob, short: 'x'.repeat(101) },
+            { ...mob, long: 'x'.repeat(1001) },
+            { ...mob, roams: ['garden', 'Nowhere'] },
+            { ...mob, roams: 'everywhere' },
+            { ...mob, handlers: Array(11).fill(Ana) },
+            { ...mob, handlers: ['@ana.example.com'] },
+            { ...mob, handlers: [`list:at://${Ana}/app.bsky.graph.list/3k`] },
+            { ...mob, handlers: ['nobody'] },
+        ]) {
+            assert.equal(mobRecordOf(bad, Board), null, JSON.stringify(bad));
+        }
+        //  a list of the record's own account is fine
+        assert.ok(mobRecordOf({ ...mob, handlers: [`list:at://${Board}/app.bsky.graph.list/3k`] }, Board));
+        const record = {
+            title: 'The robot dog',
+            program: { sha256: Sha, uri: `at://${Board}/${Prefix}.asset.item/${Sha}` },
+            input: {},
+        };
+        assert.ok(objectRecordOf({ ...record, mob }, Prefix, 60, Board)?.mob);
+        assert.equal(objectRecordOf({ ...record, mob: { short: 'x' } }, Prefix, 60, Board), null);
+        assert.equal(objectRecordOf(record, Prefix, 60, Board)?.mob, undefined);
+    });
+
+    it("reads what a program asks, and nothing else", () => {
+        assert.deepEqual(mobAskOf({ go: 'north' }), { go: 'north' });
+        assert.deepEqual(mobAskOf({ approach: null }), { approach: null });
+        assert.deepEqual(mobAskOf({ approach: 'exit:north' }), { approach: 'exit:north' });
+        assert.deepEqual(mobAskOf({ home: true }), { home: true });
+        assert.deepEqual(mobAskOf({ follow: false }), { follow: false });
+        for (const bad of [null, {}, { go: 3 }, { home: 'yes' }, { teleport: 'cellar' }, { go: 'x'.repeat(41) }]) {
+            assert.equal(mobAskOf(bad), null);
+        }
+    });
+});
+
+describe('mobs in the places', () => {
+    let clock: number;
+    let world: World;
+    let objects: KeptObject[];
+    let mobs: Mobs;
+    let moves: MobMove[];
+    let emotes: string[];
+    let shown: Set<string>;
+    let file: string;
+
+    function make(config = configWith()): Mobs {
+        world = new World(config, () => clock);
+        const m = new Mobs({
+            config,
+            world,
+            objects: () => objects,
+            labelOf: did => (shown.has(did) ? (did === Ana ? '@ana' : '@bo') : null),
+            things: place => ('entry' === place ? [{ id: 'leaf:coolbbs', kind: 'leaf', name: 'coolbbs' }] : []),
+            keeperOf: bbs => ('coolbbs' === bbs ? Sysop : null),
+            file,
+            now: () => clock,
+        });
+        m.onMove(x => moves.push(x));
+        m.onEmote((_, place, text) => emotes.push(`${place}: ${text}`));
+        return m;
+    }
+
+    beforeEach(() => {
+        clock = Date.UTC(2026, 11, 1, 12);
+        objects = [dog()];
+        moves = [];
+        emotes = [];
+        shown = new Set([Ana, Bo, Sysop]);
+        file = join(mkdtempSync(join(tmpdir(), 'mobs-')), 'mobs.json');
+        mobs = make();
+    });
+
+    it('starts at home, said as arriving', () => {
+        assert.deepEqual(mobs.standing(objects[0]!), { place: 'garden', near: null, since: new Date(clock).toISOString() });
+        assert.equal(moves.length, 1);
+        assert.equal(moves[0]!.from, null);
+        assert.equal(moves[0]!.to?.place, 'garden');
+    });
+
+    it("a home that won't take it leaves it out of the world", () => {
+        objects = [dog({ bbs: 'otherbbs' })];
+        assert.equal(mobs.standing(objects[0]!), null);
+        //  any board's, where a place takes any
+        mobs = make(configWith({ places: [Places[0], { ...Places[1], mobs: { visitors: 'any', max: 1 } }, Places[2]] }));
+        assert.equal(mobs.standing(objects[0]!)?.place, 'garden');
+        //  the hub's own may live where visitors are none
+        objects = [dog({}, { home: 'cellar' })];
+        file = join(mkdtempSync(join(tmpdir(), 'mobs-')), 'mobs.json');
+        mobs = make();
+        assert.equal(mobs.standing(objects[0]!)?.place, 'cellar');
+    });
+
+    it('goes by an exit: in its roams, where the room takes it, once a minute', () => {
+        const d = objects[0]!;
+        assert.equal(mobs.ask(d, { go: 'south' }, null), null);
+        assert.deepEqual(mobs.standing(d), { place: 'entry', near: 'exit:north', since: new Date(clock).toISOString() });
+        assert.equal(moves.at(-1)?.exit, 'south');
+        //  too soon
+        assert.match(mobs.ask(d, { go: 'north' }, null) ?? '', /too soon/);
+        clock += 60_000;
+        assert.equal(mobs.ask(d, { go: 'north' }, null), null);
+        assert.match(mobs.ask(d, { go: 'sideways' }, null) ?? '', /no exit called sideways/);
+        //  the cellar takes no visitors
+        clock += 60_000;
+        assert.match(mobs.ask(d, { go: 'down' }, null) ?? '', /The Cellar doesn't take The robot dog/);
+        assert.equal(mobs.standing(d)?.place, 'garden');
+    });
+
+    it('only where its record lets it roam', () => {
+        objects = [dog({}, { roams: ['garden'] })];
+        assert.match(mobs.ask(objects[0]!, { go: 'south' }, null) ?? '', /doesn't roam to The Entryway/);
+    });
+
+    it('a place takes so many visitors at once; at home it is no visitor', () => {
+        const cat = dog({ rkey: 'cat', title: 'The cat' }, { home: 'entry' });
+        const fox = dog({ rkey: 'fox', title: 'The fox' }, { home: 'entry' });
+        objects = [dog(), cat, fox];
+        assert.equal(mobs.ask(cat, { go: 'north' }, null), null);
+        assert.match(mobs.ask(fox, { go: 'north' }, null) ?? '', /as many visitors as it takes/);
+        assert.equal(mobs.standing(objects[0]!)?.place, 'garden');
+    });
+
+    it('steps up to what is there, and nothing else', () => {
+        const d = objects[0]!;
+        world.enter(Ana);
+        world.move(Ana, 'garden', null, 'test');
+        assert.equal(mobs.ask(d, { approach: `person:${Ana}` }, null), null);
+        assert.equal(mobs.standing(d)?.near, `person:${Ana}`);
+        assert.match(mobs.ask(d, { approach: `person:${Bo}` }, null) ?? '', /isn't here/);
+        assert.equal(mobs.ask(d, { approach: 'exit:down' }, null), null);
+        assert.equal(mobs.ask(d, { approach: null }, null), null);
+        assert.equal(mobs.standing(d)?.near, null);
+    });
+
+    it("someone standing by a mob that leaves is left at the entrance", () => {
+        const d = objects[0]!;
+        mobs.standing(d);
+        world.enter(Ana);
+        world.move(Ana, 'garden', null, 'test');
+        world.approach(Ana, mobId(d), new Set([mobId(d)]));
+        assert.equal(world.where.get(Ana)?.near, mobId(d));
+        mobs.ask(d, { go: 'south' }, null);
+        assert.equal(world.where.get(Ana)?.near, null);
+    });
+
+    it('is told what anyone there sees; its keeper only while following, set only by its keeper', () => {
+        const d = objects[0]!;
+        world.enter(Ana);
+        world.move(Ana, 'garden', null, 'test');
+        world.enter(Sysop);
+        //  someone whose own setting is off isn't seen
+        shown.delete(Bo);
+        world.enter(Bo);
+        world.move(Bo, 'garden', null, 'test');
+        const view = mobs.view(d)!;
+        assert.deepEqual(view.place, { id: 'garden', title: 'The Garden', exits: [{ name: 'down', to: 'cellar' }, { name: 'south', to: 'entry' }] });
+        assert.deepEqual(view.here, [{ id: `person:${Ana}`, kind: 'person', name: '@ana' }]);
+        assert.deepEqual(view.lately, ['@ana arrived.']);
+        assert.equal(view.keeper, undefined);
+        assert.match(mobs.ask(d, { follow: true }, `person:${Ana}`) ?? '', /only its keeper/);
+        assert.equal(mobs.ask(d, { follow: true }, `person:${Sysop}`), null);
+        assert.deepEqual(mobs.view(d)!.keeper, { place: 'entry' });
+        assert.equal(mobs.ask(d, { follow: false }, null), null);
+        assert.equal(mobs.view(d)!.keeper, undefined);
+    });
+
+    it('emotes: one a minute a mob, six a minute in a room', () => {
+        const all = Array.from({ length: 8 }, (_, i) => dog({ rkey: `d${i}`, title: `Dog ${i}` }));
+        objects = all;
+        assert.equal(mobs.emote(all[0]!, 'wags its tail.'), null);
+        assert.match(mobs.emote(all[0]!, 'wags again.') ?? '', /too soon/);
+        for (const d of all.slice(1, 6)) {
+            assert.equal(mobs.emote(d, 'barks.'), null);
+        }
+        assert.match(mobs.emote(all[6]!, 'barks.') ?? '', /enough emotes/);
+        assert.equal(emotes[0], 'garden: Dog 0 wags its tail.');
+        assert.equal(emotes.length, 6);
+        assert.ok(mobs.view(all[7]!)!.lately.includes('Dog 5 barks.'));
+        clock += 60_000;
+        assert.equal(mobs.emote(all[6]!, 'barks.'), null);
+    });
+
+    it('is sent home or to a place by a handler, not held to its minute', () => {
+        const d = objects[0]!;
+        assert.equal(mobs.goTo(d, 'entry', null, '@ana'), null);
+        assert.equal(mobs.goTo(d, 'garden', null, '@ana'), null);
+        assert.equal(moves.at(-1)?.by, '@ana');
+        //  the three yeses still hold
+        assert.match(mobs.goTo(d, 'cellar', null, '@ana') ?? '', /doesn't take/);
+        assert.match(mobs.goTo(d, 'attic', null, '@ana') ?? '', /no place called attic/);
+    });
+
+    it('keeps where it is across a restart, and lets go of mobs gone', () => {
+        const d = objects[0]!;
+        mobs.ask(d, { go: 'south' }, null);
+        mobs = make();
+        assert.equal(mobs.standing(d)?.place, 'entry');
+        objects = [];
+        moves = [];
+        mobs.prune();
+        assert.equal(moves[0]?.to, null);
+        assert.equal(mobs.kept.size, 0);
+    });
+});
+
+describe('the robot dog (programs/pet)', () => {
+    const Dir = new URL('../../../programs/pet/', import.meta.url);
+    const wasm = readFileSync(new URL('pet.wasm', Dir));
+    const program = checkProgram(wasm);
+    const type = typeFileOf(readFileSync(new URL('pet.type.json', Dir))) as TypeFile;
+    const Noon = '2026-12-01T12:00:00.000Z';
+    const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+    const garden = (here: { id: string; kind: string; name: string }[] = [], extra: object = {}) => ({
+        place: { id: 'garden', title: 'The Garden', exits: [{ name: 'south', to: 'entry' }] },
+        near: null,
+        here,
+        lately: [],
+        ...extra,
+    });
+    const ana = { id: `person:${Ana}`, kind: 'person', name: '@ana' };
+    type Ok = Extract<StepResult, { ok: true }>;
+    async function step(world: unknown, state: unknown = null, action: unknown = null, time = Noon): Promise<Ok> {
+        const r = await runStep(
+            program,
+            { input: {}, state, replies: [], time, ...(action ? { action } : {}), ...(world ? { world } : {}) } as never,
+            { allowedHosts: [] }
+        );
+        assert.equal(r.ok, true, JSON.stringify(r));
+        return r as Ok;
+    }
+    const by = (name: string) => ({ name, args: {}, by: { id: `person:${Ana}`, label: '@ana' } });
+
+    it('is the module its source builds, and its type is one the hub takes', async () => {
+        assert.equal(sha(wasm), 'e3db3ac5f2f0025e758134ae95d30fde0fa30f1312b2ab51d44efafdfa1a4fde');
+        assert.equal(typeof type, 'object', String(type));
+        assert.deepEqual(type.fields.map(f => f.name), ['doing', 'mood', 'since']);
+        const answer = await buildSource(
+            {
+                compiler: 'assemblyscript@0.28.20',
+                entry: 'pet.ts',
+                options: ['-O3', '--runtime', 'stub', '--use', 'abort=', '--maximumMemory', '16', '--exportStart', '_initialize'],
+            },
+            ['pet.ts', 'json.ts'].map(name => ({ name, text: readFileSync(new URL(name, Dir), 'utf8') }))
+        );
+        assert.ok('module' in answer, 'error' in answer ? answer.error : '');
+        assert.equal(sha(answer.module), sha(wasm));
+    });
+
+    it('greets someone it is not by, naps alone, and its values fit its type', async () => {
+        const r = await step(garden([ana]));
+        assert.deepEqual(r.move, { approach: `person:${Ana}` });
+        assert.equal(r.emote, 'wags its tail at @ana.');
+        assert.ok(r.wake! >= 15 && r.wake! < 60);
+        const checked = checkValues('pet', r.values ?? {}, Date.parse(Noon), specsOf(type));
+        assert.deepEqual(Object.keys(checked).sort(), ['doing', 'mood', 'since']);
+        const alone = await step(garden(), null, null, '2026-12-01T12:00:01.000Z');
+        assert.ok(['sleeping', 'wandering'].includes(alone.values!.doing as string));
+        assert.ok(alone.wake! >= 180);
+        //  out of the world: it waits
+        assert.equal((await step(null)).values!.doing, 'sleeping');
+    });
+
+    it('sits when petted, comes when called', async () => {
+        const pet = await step(garden([ana]), null, by('pet'));
+        assert.deepEqual(pet.move, { approach: `person:${Ana}` });
+        assert.equal(pet.values!.doing, 'sitting');
+        assert.match(pet.emote!, /@ana/);
+        const call = await step(garden([ana]), null, by('call'));
+        assert.deepEqual(call.move, { approach: `person:${Ana}` });
+    });
+
+    it('fetches: runs to the ball, then brings it back to the thrower', async () => {
+        const thrown = await step(garden([ana]), null, by('throw'));
+        assert.deepEqual(thrown.move, { approach: 'exit:south' });
+        assert.equal(thrown.values!.doing, 'fetching');
+        assert.equal(thrown.wake, 8);
+        const back = await step(garden([ana]), thrown.keep);
+        assert.deepEqual(back.move, { approach: `person:${Ana}` });
+        assert.equal(back.values!.doing, 'sitting');
+        //  nowhere to throw it
+        const none = await runStep(
+            program,
+            { input: {}, state: null, replies: [], time: Noon, action: by('throw'), world: { ...garden([ana]), place: { id: 'x', title: 'X', exits: [] } } } as never,
+            { allowedHosts: [] }
+        );
+        assert.equal((none as Ok).refused, 'There is nowhere here to throw it.');
+    });
+
+    it("follows its keeper's place, room by room", async () => {
+        const follow = await step(garden([ana]), null, by('follow'));
+        assert.deepEqual(follow.move, { follow: true });
+        const after = await step(garden([], { keeper: { place: 'entry' } }), follow.keep);
+        assert.deepEqual(after.move, { go: 'south' });
+        const stay = await step(garden([ana]), after.keep, by('stay'));
+        assert.deepEqual(stay.move, { follow: false });
+    });
+});
+
+describe('a mob run by the live objects', () => {
+    it("its program's moves and emotes go through the hub's checks", async () => {
+        const Dir = new URL('../../../programs/pet/', import.meta.url);
+        const wasm = readFileSync(new URL('pet.wasm', Dir));
+        const sha = createHash('sha256').update(wasm).digest('hex');
+        let clock = Date.UTC(2026, 11, 1, 12);
+        const config = configWith();
+        const d = dog({ program: sha });
+        const checked = checkProgram(wasm);
+        const actions = [{ name: 'pet', label: 'Pet', args: {}, who: 'here' as const }];
+        const objects = {
+            objects: () => [d],
+            programs: new Map([[sha, { values: 'pet', moreValues: [], actions, fetch: [], dataCredit: [] }]]),
+            checkedProgram: () => checked,
+            typeAt: () => null,
+            typeOf: () => null,
+        } as unknown as BoardObjects;
+        const live = new LiveObjects({ config, objects, fetch: async () => { throw new Error('no'); }, now: () => clock }, mkdtempSync(join(tmpdir(), 'live-')));
+        const world = new World(config, () => clock);
+        const emotes: string[] = [];
+        const mobs = new Mobs({
+            config,
+            world,
+            objects: () => [d],
+            labelOf: did => (did === Ana ? '@ana' : null),
+            things: () => [],
+            keeperOf: () => Sysop,
+            now: () => clock,
+        });
+        mobs.onEmote((_, __, text) => emotes.push(text));
+        live.mobs = mobs;
+        world.enter(Ana);
+        world.move(Ana, 'garden', null, 'test');
+        await live.update(d);
+        assert.equal(mobs.standing(d)?.near, `person:${Ana}`);
+        assert.deepEqual(emotes, ['The robot dog wags its tail at @ana.']);
+        //  in the live model: in its place, with its words and the hub's actions for handlers
+        const [entity] = live.entities();
+        assert.equal(entity?.zone, 'zone:garden');
+        assert.equal(entity?.near, `person:${Ana}`);
+        assert.equal(entity?.mob?.short, 'A small robot dog is sniffing around here.');
+        assert.deepEqual(entity?.actions.map(a => `${a.name}:${a.who}`), ['pet:here', 'home:handlers', 'go:handlers', 'reset:handlers']);
+        //  petted within the minute: it comes, but its emote waits
+        assert.equal(await live.use(d, 'pet', {}, { id: `person:${Ana}`, label: '@ana' }), null);
+        assert.equal(emotes.length, 1);
+        assert.ok(live.status(d)!.log.some(l => /emote not done: too soon/.test(l)));
+        //  reset: its state as it started
+        live.reset(d);
+        assert.equal(live.states.get('coolbbs/dog')?.keep, null);
+        clock += 1;
+    });
+});

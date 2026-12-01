@@ -677,6 +677,52 @@ object's last state (`running/state.json`).
 
 Objects a BBS takes off its list are let go of on their own.
 
+### Mobs: objects that move
+
+A **mob** is a live object whose record gives it a home place, the
+places it may roam, a line for a room and a description
+([build_mobs.md](../development/build_mobs.md)): a robot dog that wanders
+the garden, comes when called and fetches. Its program moves it, by the
+exits or to stand by someone, and emotes ("The robot dog wags its tail
+at @ana."); the hub checks every move. It goes into a place only when:
+
+1. its record lets it roam there;
+2. the place takes it: each place's `mobs` says which visiting mobs it
+   takes, `none`, `own` (the default) or `any`, and how many at once
+   (`max`, 5 by default);
+3. its host may run it there: on the hub, its board's grant holds in
+   every place.
+
+```json
+"space": {
+  "ownMobsFrom": ["test2"],
+  "places": [
+    { "id": "garden", "title": "The Garden", "mobs": { "visitors": "own", "max": 3 } }
+  ]
+}
+```
+
+`ownMobsFrom` names the boards whose mobs count as the hub's own: only
+their mobs live in a place that takes its own, and only they may live
+where visitors are `none`. No board's are by default, so no mob is in the
+world until you name its board (or a place takes `any`). A mob whose home
+won't take it is left out of the world.
+
+Limits: a mob changes rooms at most once a minute, emotes once a minute,
+and a place hears at most six emotes a minute from all its mobs. Its
+runs count against its board's wakes, and it against its objects, as any
+object.
+
+```sh
+sudo hubctl space mobs              # the mobs: where each is, its keeper and host
+sudo hubctl space send-home test2/dog   # sent home, in the log
+```
+
+Its keeper (its board's sysop), the people its record names as its
+handlers, and you may send it home, send it to a place, or reset it
+(`/use dog home`, `/use dog go place=garden`, `/use dog reset`); each
+is said in its place.
+
 ### The record
 
 Bans and unbans, suspensions and resumptions, blocks and unblocks (of

@@ -37,6 +37,10 @@ export const HostImports: Record<string, [number[], number[]]> = {
     refuse: [[0x7f, 0x7f], []],
     //  run me again in so many seconds, with no action (0 or less: don't)
     wake: [[0x7f], []],
+    //  a mob's: where it asks to go (JSON), and what it does (text), the
+    //  hub checking both after the run (build_mobs.md §3)
+    move: [[0x7f, 0x7f], []],
+    emote: [[0x7f, 0x7f], []],
 };
 export const HostModule = 'cyberspace';
 

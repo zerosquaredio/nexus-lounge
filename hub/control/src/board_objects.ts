@@ -25,6 +25,7 @@
 //
 //  Running them is the scheduler's (stage 4); this only says what there is.
 
+import { mobRecordOf, type MobRecord } from './mobs.ts';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -132,6 +133,8 @@ export interface ObjectRecord {
     //  has actions then runs only when someone acts (build_object_actions.md §2)
     timed: boolean;
     look: Look;
+    //  a mob's (build_mobs.md §2): it moves
+    mob?: MobRecord;
 }
 
 //  How an object is drawn: a badge, or a grid (build_object_actions.md
@@ -143,8 +146,18 @@ export type Look = 'badge' | 'grid';
 //  hash and by an asset.item record keyed by that hash, an input of at
 //  most MaxInputBytes as JSON, and an interval no shorter than
 //  |minInterval| (a shorter one is raised to it) and no longer than a day
-export function objectRecordOf(value: unknown, nsidPrefix: string, minInterval: number): ObjectRecord | null {
+export function objectRecordOf(
+    value: unknown,
+    nsidPrefix: string,
+    minInterval: number,
+    did = ''
+): ObjectRecord | null {
     const v = obj(value);
+    //  a mob the hub can't take isn't taken at all
+    const mob = mobRecordOf(v.mob, did);
+    if (null === mob) {
+        return null;
+    }
     const program = obj(v.program);
     const sha256 = program.sha256;
     const uri = 'string' === typeof program.uri ? program.uri : '';
@@ -175,6 +188,7 @@ export function objectRecordOf(value: unknown, nsidPrefix: string, minInterval: 
         interval: Math.min(86400, Math.max(minInterval, asked)),
         timed: undefined !== v.interval,
         look: 'grid' === obj(v.look).kind ? 'grid' : 'badge',
+        ...(mob ? { mob } : {}),
     };
 }
 
@@ -435,6 +449,7 @@ export interface KeptObject {
     //  (kept before actions: timed)
     timed?: boolean;
     look: Look;
+    mob?: MobRecord;
 }
 
 export class BoardObjects {
@@ -697,7 +712,8 @@ export class BoardObjects {
             const record = objectRecordOf(
                 entry.value,
                 this.deps.config.directory.nsidPrefix,
-                this.settings.minInterval
+                this.settings.minInterval,
+                bbs.bbsDid ?? ''
             );
             if (!record || this.isBlocked(record.program.sha256)) {
                 continue;
@@ -758,6 +774,7 @@ export class BoardObjects {
                         interval: record.interval,
                         ...(record.timed ? {} : { timed: false }),
                         look: record.look,
+                        ...(record.mob ? { mob: record.mob } : {}),
                     });
                     this.save();
                     this.log(`board objects: ${kept ? 'read again' : 'took'} ${bbs.name}'s ${record.title}`);
@@ -1116,7 +1133,7 @@ export async function findProgram(
     start: string
 ): Promise<{ did: string; sha256: string } | null> {
     for (const entry of await at.listRecords(bbsDid, `${prefix}.object`, 50)) {
-        const o = objectRecordOf(entry.value, prefix, 600);
+        const o = objectRecordOf(entry.value, prefix, 600, bbsDid);
         if (o && o.program.sha256.startsWith(start)) {
             return { did: o.program.did, sha256: o.program.sha256 };
         }
