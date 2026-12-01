@@ -885,6 +885,47 @@ describe('chat through the hub', () => {
     });
 });
 
+describe("the chat page's send", () => {
+    //  the page's own submit handler, run with stand-ins for what it uses
+    const handler = () => {
+        const from = ChatScript.indexOf("form.addEventListener('submit', function (e) {");
+        const to = ChatScript.indexOf("//  the room isn't always told at once", from);
+        assert.ok(from > 0 && to > from, 'the handler is found');
+        return ChatScript.slice(from, to).replace("form.addEventListener('submit', ", 'return (');
+    };
+
+    it('sends plain text to your place, and hands commands to command()', () => {
+        const sent: string[] = [];
+        const commands: string[] = [];
+        const run = (text: string) => {
+            const input = { value: text };
+            const submit = new Function(
+                'input', 'ws', 'clean', 'system', 'command', 'raw', 'artItems', 'findArt', 'shareArt', 'here', 'ticket',
+                handler()
+            )(
+                input,
+                {},
+                (t: string) => t,
+                () => {},
+                (t: string) => (t.startsWith('/') ? (commands.push(t), true) : false),
+                (line: string) => void sent.push(line),
+                [],
+                () => null,
+                () => {},
+                '#p-garden',
+                { room: '#space' }
+            ) as (e: { preventDefault(): void }) => void;
+            submit({ preventDefault() {} });
+            return input.value;
+        };
+        assert.equal(run('hello from the garden'), '');
+        assert.deepEqual(sent, ['PRIVMSG #p-garden :hello from the garden']);
+        run('/look');
+        assert.deepEqual(commands, ['/look']);
+        assert.equal(sent.length, 1);
+    });
+});
+
 describe('art in the chat page', () => {
     it('offers pictures, ANSI or text, with the colours and the character set filled in', () => {
         //  the script parses as it is sent

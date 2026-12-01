@@ -815,15 +815,15 @@ export const ChatScript = String.raw`(function () {
         var text = clean(input.value).trim();
         if (!text || !ws) { return; }
         //  /art NAME shares a piece; /art alone lists them
-        var command = /^\/art(?:\s+(.+))?$/i.exec(text);
-        if (command) {
+        var art = /^\/art(?:\s+(.+))?$/i.exec(text);
+        if (art) {
             input.value = '';
             if (!artItems.length) { return system('This hub offers no art.'); }
-            if (!command[1]) {
+            if (!art[1]) {
                 return system('Art: ' + artItems.map(function (a) { return a.name; }).join(', '));
             }
-            var piece = findArt(command[1].trim());
-            return piece ? shareArt(piece) : system('No art called ' + command[1].trim() + '.');
+            var piece = findArt(art[1].trim());
+            return piece ? shareArt(piece) : system('No art called ' + art[1].trim() + '.');
         }
         if (new TextEncoder().encode(text).length > 400) { return system('That message is too long.'); }
         if (command(text)) { input.value = ''; return; }
