@@ -841,7 +841,7 @@ export const MapScript = String.raw`(function () {
     //  a square chosen: a piece to move, or where the one picked goes
     function pick(i) {
         var o = state.entities.get(shown.id), squares = o && gridSquares(o);
-        if (!squares) { return; }
+        if (!squares || !canAct()) { return; }
         var p = shown.picked;
         if (null === p) {
             if (squares[i]) { shown.picked = i; }
@@ -855,7 +855,10 @@ export const MapScript = String.raw`(function () {
         }
         updateObject();
     }
+    //  whether the viewer may act: in the world, where the hub has places
+    function canAct() { return !!standing() || !zones().length; }
     function play(from, to) {
+        if (!canAct()) { return; }
         var o = state.entities.get(shown.id), squares = o && gridSquares(o), a = o && actionOf(o, 'move');
         var text = squares && moveText(squares, from, to, shown.promote);
         if (!text) { return; }
@@ -913,11 +916,18 @@ export const MapScript = String.raw`(function () {
                 board.moves.scrollTop = board.moves.scrollHeight;
             }
         }
-        var said = JSON.stringify(o.actions || []);
+        //  what can be done with it is for those in the world (who have
+        //  the chat open), as the hub's rules say; others only look
+        var inWorld = canAct();
+        var said = JSON.stringify([o.actions || [], inWorld]);
         if (said !== shown.actions) {
             shown.actions = said;
             while (shown.forms.firstChild) { shown.forms.removeChild(shown.forms.firstChild); }
-            (o.actions || []).forEach(function (a) { shown.forms.appendChild(actionForm(o, a)); });
+            if (inWorld) {
+                (o.actions || []).forEach(function (a) { shown.forms.appendChild(actionForm(o, a)); });
+            } else if ((o.actions || []).length) {
+                shown.forms.appendChild(html('p', 'Join the chat to use ' + o.title + ': only those in the world can.', 'dim'));
+            }
         }
     }
 
@@ -1120,7 +1130,7 @@ export const MapScript = String.raw`(function () {
                 mobsAt(place.id).forEach(function (o) {
                     var by = o.near && state.entities.get(o.near);
                     var mob = html('p', o.mob.short + (o.near ? ' (by ' + (/^exit:/.test(o.near) ? 'the way ' + o.near.slice(5) : by ? (by.label || by.title || nameOf(by)) : 'something') + ')' : ''), 'objects');
-                    if ((o.actions || []).length) {
+                    if ((o.actions || []).length && standing()) {
                         var use = html('button', o.title);
                         use.type = 'button';
                         use.addEventListener('click', function () { openObject(o.id); });
