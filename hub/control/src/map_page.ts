@@ -998,11 +998,23 @@ export const MapScript = String.raw`(function () {
             g.appendChild(m);
         };
         mobs.filter(function (o) { return !byDrawn(o); }).forEach(drawMob);
-        peopleAt(zone.id).forEach(function (person) {
-            var near = nearOf(person.id), a = near ? anchor(near, 0) : null;
-            if (!a) { return; }
+        //  someone by something not yet placed (a mob drawn after the
+        //  people) is tried again once it is; anyone still without a place
+        //  gets a spot of their own, never dropped
+        var later = [], spare = 0;
+        var placePerson = function (person, last) {
+            var near = nearOf(person.id);
+            //  at the entrance: named under the place's circle instead
+            if (!near) { return; }
+            var a = anchor(near, 0);
+            if (!a && !last) { later.push(person); return; }
+            if (!a) {
+                a = { x: W / 2 + 70 + (spare % 3) * 90, y: H / 2 + 100 + Math.floor(spare / 3) * 18 };
+                spare++;
+            }
             var n = count[near] = (count[near] || 0) + 1, px, py;
-            var box = /^leaf:/.test(near) || (state.entities.get(near) || {}).type === 'object';
+            var thing = state.entities.get(near) || {};
+            var box = /^leaf:/.test(near) || ('object' === thing.type && !thing.mob);
             if (box) {
                 //  under a board's box, one to a line
                 px = a.x - 60;
@@ -1024,8 +1036,10 @@ export const MapScript = String.raw`(function () {
             if (here && !mine) { dot.addEventListener('click', function () { send('approach', { near: person.id }); }); }
             g.appendChild(dot);
             g.appendChild(el('text', { class: mine ? 'you' : '', x: px + 8, y: py + 4 }, clip(person.label, 18)));
-        });
+        };
+        peopleAt(zone.id).forEach(function (person) { placePerson(person, false); });
         mobs.filter(byDrawn).forEach(drawMob);
+        later.forEach(function (person) { placePerson(person, true); });
         svg.appendChild(g);
     }
 
