@@ -12,10 +12,14 @@
 //  the chat page, a BBS's door. Only the hub's moderators move other people,
 //  and the person moved is told.
 //
+//  Where exactly (space.ts): each place has a frame in metres, and each
+//  person stands at a spot in it, picked when what they stand near changes.
+//
 //  Kept in memory only: where people stand is never written anywhere.
 
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
+import { DefaultSize, layoutOf, MaxSize, MinSize, pairOf, point, spotBy, type Layout, type Point } from './space.ts';
 
 export interface Exit {
     name: string;
@@ -33,6 +37,10 @@ export interface Place {
     //  the mobs it takes (build_mobs.md §5): visiting mobs from none, its
     //  owner's own, or any; and how many visiting at once
     mobs: { visitors: MobVisitors; max: number };
+    //  its size in metres, across (x) and deep (z), and the spots the
+    //  admin set for its doors and boards (space.ts)
+    size: { x: number; z: number };
+    spots: Record<string, Point>;
 }
 
 export type MobVisitors = 'none' | 'own' | 'any';
@@ -50,6 +58,11 @@ export interface Standing {
     //  place's entrance)
     near: string | null;
     since: string;
+    //  where exactly (space.ts); where they walked from, if they walked
+    //  (within the place), and how fast, in metres a second
+    at: Point;
+    from: Point | null;
+    speed: number;
 }
 
 //  Someone moved: arrived (from null), left (to null), went by an exit, or
@@ -89,6 +102,8 @@ export function placesOf(config: HubConfig): Place[] {
                 exits: [],
                 entry: true,
                 mobs: { ...DefaultPlaceMobs },
+                size: { ...DefaultSize },
+                spots: {},
             },
         ];
     }
@@ -150,7 +165,29 @@ export function placesOf(config: HubConfig): Place[] {
             mobs.visitors = visitors as MobVisitors;
             mobs.max = max as number;
         }
-        places.push({ id, title, description, room, exits, entry: 0 === i, mobs });
+        let size = { ...DefaultSize };
+        if (undefined !== p.size) {
+            const xz = pairOf(p.size);
+            if (!xz || xz.some(n => n < MinSize || n > MaxSize)) {
+                throw bad(`${id}'s size is [across, deep] in metres, each ${MinSize} to ${MaxSize}`);
+            }
+            size = { x: xz[0], z: xz[1] };
+        }
+        const spots: Record<string, Point> = {};
+        if (undefined !== p.spots) {
+            const given = (p.spots && 'object' === typeof p.spots && !Array.isArray(p.spots) ? p.spots : null) as Record<string, unknown> | null;
+            if (!given) {
+                throw bad(`${id}'s spots are { "exit:<name>" or "leaf:<board>": [x, z] }`);
+            }
+            for (const [k, v] of Object.entries(given)) {
+                const xz = pairOf(v);
+                if (!/^(exit:.{1,24}|leaf:[a-z0-9-]{1,40})$/.test(k) || !xz) {
+                    throw bad(`${id}'s spots are { "exit:<name>" or "leaf:<board>": [x, z] } in metres, from the middle (x east, z south)`);
+                }
+                spots[k] = point(xz[0], xz[1]);
+            }
+        }
+        places.push({ id, title, description, room, exits, entry: 0 === i, mobs, size, spots });
     }
     const byId = new Map(places.map(p => [p.id, p]));
     if (byId.size !== places.length) {
@@ -170,6 +207,10 @@ export function placesOf(config: HubConfig): Place[] {
         }
         if (p.exits.length > MaxExits) {
             throw bad(`${p.id} has more than ${MaxExits} exits`);
+        }
+        const odd = Object.keys(p.spots).find(k => k.startsWith('exit:') && !p.exits.some(e => `exit:${e.name}` === k));
+        if (odd) {
+            throw bad(`${p.id}'s spots name ${odd}, which isn't one of its exits`);
         }
     }
     //  every place can be reached from the entryway
@@ -245,6 +286,15 @@ export class World {
     left = new Map<string, { standing: Standing; at: number }>();
     listeners: ((m: Move) => void)[] = [];
     now: () => number;
+    //  how fast people walk, in metres a second
+    walkSpeed: number;
+    //  what the world doesn't keep itself, filled in by whoever builds it:
+    //  the boards a place shows (by name), where something other than a
+    //  person stands (a mob; an object, by its board), and the other things
+    //  standing in a place (mobs), so nobody is put on top of them
+    boardsIn: (place: string) => string[] = () => [];
+    thingAt: (id: string, place: string) => Point | null = () => null;
+    othersIn: (place: string) => { id: string; at: Point }[] = () => [];
 
     constructor(config: HubConfig, now: () => number = Date.now) {
         this.places = placesOf(config);
@@ -252,13 +302,63 @@ export class World {
         this.byId = new Map(this.places.map(p => [p.id, p]));
         this.entry = this.places[0]!;
         this.now = now;
+        this.walkSpeed = config.space.walkSpeed;
+    }
+
+    //  A place's layout: its size, and where its doors and boards are
+    layout(placeId: string): Layout | null {
+        const p = this.byId.get(placeId);
+        return p ? layoutOf(p.size, p.exits.map(e => e.name), this.boardsIn(p.id), p.spots) : null;
+    }
+
+    //  Where |near| stands in |placeId|: an exit or a board, by the layout;
+    //  someone there; anything else, as filled in; null for the middle or
+    //  what isn't there
+    anchor(placeId: string, near: string | null): Point | null {
+        if (null === near) {
+            return null;
+        }
+        if (near.startsWith('exit:') || near.startsWith('leaf:')) {
+            return this.layout(placeId)?.spots[near] ?? null;
+        }
+        if (near.startsWith('person:')) {
+            const s = this.where.get(near.slice(7));
+            return s && s.place === placeId ? s.at : null;
+        }
+        return this.thingAt(near, placeId);
+    }
+
+    //  A free spot in |placeId| by |near|, for |self| (an entity id), away
+    //  from everyone else standing there
+    spotFor(placeId: string, near: string | null, self: string): Point {
+        const place = this.byId.get(placeId)!;
+        const taken: Point[] = [];
+        for (const [did, s] of this.where) {
+            if (s.place === placeId && `person:${did}` !== self) {
+                taken.push(s.at);
+            }
+        }
+        for (const o of this.othersIn(placeId)) {
+            if (o.id !== self) {
+                taken.push(o.at);
+            }
+        }
+        return spotBy(place.size, this.anchor(placeId, near), taken, !!near?.startsWith('leaf:'));
+    }
+
+    //  Standing in |placeId| by |near|, at a free spot; walked from |was|
+    //  when that is in the same place
+    standingAt(placeId: string, near: string | null, self: string, was: Standing | null, speed = this.walkSpeed): Standing {
+        const at = this.spotFor(placeId, near, self);
+        const from = was && was.place === placeId ? was.at : null;
+        return { place: placeId, near, since: this.stamp(), at, from, speed };
     }
 
     onMove(listener: (m: Move) => void): void {
         this.listeners.push(listener);
     }
 
-    private stamp(): string {
+    stamp(): string {
         return new Date(this.now()).toISOString();
     }
 
@@ -275,11 +375,13 @@ export class World {
     //  Where someone would arrive now
     arrival(did: string): Standing {
         const was = this.left.get(did);
+        const self = `person:${did}`;
         if (was && this.now() - was.at < RememberMs && this.byId.has(was.standing.place)) {
             //  what they stood near may have gone: then the entrance
-            return { place: was.standing.place, near: was.standing.near?.startsWith('exit:') ? was.standing.near : null, since: this.stamp() };
+            const near = was.standing.near?.startsWith('exit:') ? was.standing.near : null;
+            return this.standingAt(was.standing.place, near, self, null);
         }
-        return { place: this.entry.id, near: null, since: this.stamp() };
+        return this.standingAt(this.entry.id, null, self, null);
     }
 
     //  Someone stepped into the world (their first chat connection opened)
@@ -329,8 +431,9 @@ export class World {
     private forget(id: string, place: string, instead: string | null = null): void {
         for (const [other, s] of this.where) {
             if (s.place === place && s.near === id) {
+                //  where they are, by something else: they don't move
                 const near = instead === `person:${other}` ? null : instead;
-                const to = { ...s, near, since: this.stamp() };
+                const to = { ...s, near, since: this.stamp(), from: null };
                 this.where.set(other, to);
                 this.tell({ did: other, from: s, to, exit: null, by: null });
             }
@@ -386,7 +489,7 @@ export class World {
         if (s.near === near) {
             return null;
         }
-        const to = { ...s, near, since: this.stamp() };
+        const to = this.standingAt(s.place, near, `person:${did}`, s);
         this.where.set(did, to);
         this.tell({ did, from: s, to, exit: null, by: null });
         return null;
@@ -416,7 +519,7 @@ export class World {
             const back = there.exits.find(e => e.to === s.place);
             arriving = back ? `exit:${back.name}` : null;
         }
-        const to: Standing = { place: placeId, near: arriving, since: this.stamp() };
+        const to = this.standingAt(placeId, arriving, `person:${did}`, s);
         this.where.set(did, to);
         this.tell({ did, from: s, to, exit, by });
         if (placeId !== s.place) {

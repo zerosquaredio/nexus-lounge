@@ -225,6 +225,12 @@ their rooms' settings and the doorway check of decision 3.3 as they come.
 - `hubctl space mobs` and `space send-home BOARD/RKEY`.
 - The fork publishes an object's `mob` as written (at most 4 KB).
 - The robot dog: [programs/pet](../../programs/pet/README.md).
+- **Speed** (added 2026-12-01, with positions, build_places.md §6.6
+  stage 1): the record's `mob.speed`, `{ walk, run }` in metres a second
+  (both optional; a small robot's 1.4 and 4 without; `run` at least
+  `walk`), capped by the hub's `space.maxSpeed`. A program's `approach`
+  may ask `pace: "run"`. Each mob stands at a spot (`at`) beside what it
+  is near, and walks there at its speed, which views animate.
 - **Walked through** (2026-12-01): the walk-through found the map
   drawing mobs and people off it or over each other, controls shown to
   those not in the world, petting not walking you up, calling not

@@ -78,6 +78,7 @@ describe("a record's mob", () => {
             short: 'A small robot dog is here.',
             long: 'A small robot dog is here.',
             handlers: [],
+            speed: { walk: 1.4, run: 4 },
         });
         const full = mobRecordOf(
             { ...mob, roams: ['entry', 'garden'], long: 'Felt ears.', handlers: ['board:coolbbs', Ana] },
@@ -121,8 +122,8 @@ describe("a record's mob", () => {
 
     it("reads what a program asks, and nothing else", () => {
         assert.deepEqual(mobAskOf({ go: 'north' }), { go: 'north' });
-        assert.deepEqual(mobAskOf({ approach: null }), { approach: null });
-        assert.deepEqual(mobAskOf({ approach: 'exit:north' }), { approach: 'exit:north' });
+        assert.deepEqual(mobAskOf({ approach: null }), { approach: null, pace: 'walk' });
+        assert.deepEqual(mobAskOf({ approach: 'exit:north', pace: 'run' }), { approach: 'exit:north', pace: 'run' });
         assert.deepEqual(mobAskOf({ home: true }), { home: true });
         assert.deepEqual(mobAskOf({ follow: false }), { follow: false });
         for (const bad of [null, {}, { go: 3 }, { home: 'yes' }, { teleport: 'cellar' }, { go: 'x'.repeat(41) }]) {
@@ -169,7 +170,15 @@ describe('mobs in the places', () => {
     });
 
     it('starts at home, said as arriving', () => {
-        assert.deepEqual(mobs.standing(objects[0]!), { place: 'garden', near: null, since: new Date(clock).toISOString() });
+        //  just south of the middle, the way in; at a dog's walk
+        assert.deepEqual(mobs.standing(objects[0]!), {
+            place: 'garden',
+            near: null,
+            since: new Date(clock).toISOString(),
+            at: { x: 0, y: 0, z: 2.2 },
+            from: null,
+            speed: 1.4,
+        });
         assert.equal(moves.length, 1);
         assert.equal(moves[0]!.from, null);
         assert.equal(moves[0]!.to?.place, 'garden');
@@ -191,7 +200,15 @@ describe('mobs in the places', () => {
     it('goes by an exit: in its roams, where the room takes it, once a minute', () => {
         const d = objects[0]!;
         assert.equal(mobs.ask(d, { go: 'south' }, null), null);
-        assert.deepEqual(mobs.standing(d), { place: 'entry', near: 'exit:north', since: new Date(clock).toISOString() });
+        //  a step in from the north door (the place is 20 m deep)
+        assert.deepEqual(mobs.standing(d), {
+            place: 'entry',
+            near: 'exit:north',
+            since: new Date(clock).toISOString(),
+            at: { x: 0, y: 0, z: -7.8 },
+            from: null,
+            speed: 1.4,
+        });
         assert.equal(moves.at(-1)?.exit, 'south');
         //  too soon
         assert.match(mobs.ask(d, { go: 'north' }, null) ?? '', /too soon/);

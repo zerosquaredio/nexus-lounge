@@ -19,7 +19,8 @@ import type { KeptObject } from './board_objects.ts';
 import type { HubConfig } from './config.ts';
 import { parseSet } from './groups.ts';
 import { plainText } from './object_actions.ts';
-import { findExit, PlaceIdRe, type Place, type World } from './world.ts';
+import type { Point } from './space.ts';
+import { findExit, PlaceIdRe, type Place, type Standing, type World } from './world.ts';
 
 export const MaxShort = 100;
 export const MaxLong = 1000;
@@ -43,7 +44,12 @@ export interface MobRecord {
     long: string;
     //  who may look after it (§9): sets of people (groups.ts)
     handlers: string[];
+    //  how fast it goes, in metres a second: walking, and at most (running);
+    //  the hub's space.maxSpeed caps both
+    speed?: { walk: number; run: number };
 }
+
+export const DefaultMobSpeed = { walk: 1.4, run: 4 };
 
 const obj = (v: unknown): Record<string, unknown> =>
     v && 'object' === typeof v && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -104,16 +110,24 @@ export function mobRecordOf(value: unknown, did: string): MobRecord | null | und
             handlers.push(h.trim());
         }
     }
-    return { home, roams, short, long: long || short, handlers };
+    const speed = { ...DefaultMobSpeed };
+    if (undefined !== m.speed) {
+        const s = obj(m.speed);
+        const ok = (v: unknown) => undefined === v || ('number' === typeof v && v > 0 && v <= 1000);
+        if (!m.speed || 'object' !== typeof m.speed || !ok(s.walk) || !ok(s.run)) {
+            return null;
+        }
+        speed.walk = (s.walk as number | undefined) ?? speed.walk;
+        speed.run = (s.run as number | undefined) ?? Math.max(speed.walk, speed.run);
+        if (speed.run < speed.walk) {
+            return null;
+        }
+    }
+    return { home, roams, short, long: long || short, handlers, speed };
 }
 
-//  Where a mob is
-export interface MobStanding {
-    place: string;
-    //  "exit:<name>", an entity id, or null (the place's entrance)
-    near: string | null;
-    since: string;
-}
+//  Where a mob is: as where a person is (world.ts), its spot and its walk
+export type MobStanding = Standing;
 
 //  A mob moved: arrived in the world (from null), left it (to null), went
 //  by an exit, or stepped up to something
@@ -139,7 +153,7 @@ export interface WorldView {
 //  What a program may ask (build_mobs.md §3)
 export type MobAsk =
     | { go: string }
-    | { approach: string | null }
+    | { approach: string | null; pace?: 'walk' | 'run' }
     | { home: true }
     | { follow: boolean };
 
@@ -149,7 +163,8 @@ export function mobAskOf(value: unknown): MobAsk | null {
         return { go: m.go };
     }
     if ('approach' in m && (null === m.approach || ('string' === typeof m.approach && m.approach.length <= 300))) {
-        return { approach: m.approach as string | null };
+        const pace = 'run' === m.pace ? 'run' : 'walk';
+        return { approach: m.approach as string | null, pace };
     }
     if (true === m.home) {
         return { home: true };
@@ -212,6 +227,17 @@ export class Mobs {
                 this.log(`mobs: can't read ${deps.file}: ${(e as Error).message}`);
             }
         }
+        //  where the mobs stand, so nobody is put on top of one, and so
+        //  people can stand by one
+        deps.world.othersIn = place => {
+            const out: { id: string; at: Point }[] = [];
+            for (const [id, k] of this.kept) {
+                if (k.at?.place === place && k.at.at) {
+                    out.push({ id, at: k.at.at });
+                }
+            }
+            return out;
+        };
         //  people's arrivals and leavings, as lines of the places' activity
         deps.world.onMove(m => {
             const name = deps.labelOf(m.did);
@@ -253,6 +279,24 @@ export class Mobs {
         return this.mobs().find(o => mobId(o) === id) ?? null;
     }
 
+    //  Where a mob stands in |place|, if it is there
+    positionOf(id: string, place: string): Point | null {
+        const at = this.kept.get(id)?.at;
+        return at && at.place === place && at.at ? at.at : null;
+    }
+
+    //  How fast |o| goes, at |pace|, within the hub's cap
+    speedOf(o: KeptObject, pace: 'walk' | 'run' = 'walk'): number {
+        const s = o.mob!.speed ?? DefaultMobSpeed;
+        return Math.min(s[pace], this.deps.config.space.maxSpeed);
+    }
+
+    //  Standing in |placeId| by |near|, at a free spot: walked from |was|
+    //  within a place
+    private stand(o: KeptObject, placeId: string, near: string | null, was: MobStanding | null, pace: 'walk' | 'run' = 'walk'): MobStanding {
+        return this.deps.world.standingAt(placeId, near, mobId(o), was, this.speedOf(o, pace));
+    }
+
     //  Whether a board's mobs count as the hub's own
     private own(o: KeptObject): boolean {
         return this.deps.config.space.ownMobsFrom.includes(o.bbs);
@@ -288,10 +332,15 @@ export class Mobs {
         const world = this.deps.world;
         const at = k.at ? world.place(k.at.place) : null;
         if (k.at && at && this.mayBeIn(o, at) && !this.takes(at, o)) {
+            //  kept from before there were spots: one now
+            if (!k.at.at) {
+                k.at = this.stand(o, k.at.place, k.at.near, null);
+                this.save();
+            }
             return k.at;
         }
         const home = world.place(o.mob!.home);
-        const next = home && !this.takes(home, o) ? { place: home.id, near: null, since: this.stamp() } : null;
+        const next = home && !this.takes(home, o) ? this.stand(o, home.id, null, null) : null;
         if (next?.place !== k.at?.place) {
             const from = k.at;
             k.at = next;
@@ -393,7 +442,7 @@ export class Mobs {
         if (near === id || at.near === near) {
             return null;
         }
-        const to = { ...at, near, since: this.stamp() };
+        const to = this.stand(o, at.place, near, at, ask.pace);
         this.kept.get(id)!.at = to;
         this.tell({ id, title: o.title, from: at, to, exit: null, by: null });
         this.save();
@@ -413,7 +462,7 @@ export class Mobs {
         }
         if (at?.place === placeId) {
             if (by && at.near) {
-                const to = { ...at, near: null, since: this.stamp() };
+                const to = this.stand(o, at.place, null, at);
                 k.at = to;
                 this.tell({ id, title: o.title, from: at, to, exit: null, by });
                 this.save();
@@ -437,7 +486,7 @@ export class Mobs {
             const back = there.exits.find(e => e.to === at.place);
             near = back ? `exit:${back.name}` : null;
         }
-        const to = { place: placeId, near, since: this.stamp() };
+        const to = this.stand(o, placeId, near, null);
         k.at = to;
         k.movedAt = this.now();
         this.tell({ id, title: o.title, from: at, to, exit, by });

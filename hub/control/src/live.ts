@@ -35,12 +35,13 @@ import type { Chat } from './chat.ts';
 import type { HubConfig } from './config.ts';
 import type { Directory } from './directory.ts';
 import type { Actor, ObjectEntity } from './live_objects.ts';
-import { checkArgs, sayLine, type ActionArgs, type ActionSpec } from './object_actions.ts';
+import { checkArgs, MobActionNames, sayLine, type ActionArgs, type ActionSpec } from './object_actions.ts';
 import type { DoorAccess, Presence } from './presence.ts';
 import type { Profiles } from './profiles.ts';
 import type { Bbs, Registry } from './registry.ts';
 import { WebTermPath } from './webterm.ts';
 import { acceptWebSocket, isUpgrade, type WsPeer } from './websocket.ts';
+import type { Layout, Point } from './space.ts';
 import type { Move, World } from './world.ts';
 import type { MobMove, Mobs } from './mobs.ts';
 export type { ObjectEntity };
@@ -110,6 +111,9 @@ export interface ZoneEntity {
     exits: { name: string; to: string }[];
     room: string;
     entry: boolean;
+    //  its size and where its doors and boards are, in metres from its
+    //  middle, x east and z south (space.ts)
+    layout?: Layout;
 }
 
 export type Entity = PersonEntity | LeafEntity | RoomEntity | ZoneEntity | ObjectEntity;
@@ -126,6 +130,11 @@ export interface PresenceItem {
     //  in the world: what they stand near ("exit:<name>", an entity id),
     //  or null for the place's entrance
     near?: string | null;
+    //  in the world: where exactly, where they walked from (within the
+    //  place) since |since|, and how fast, in metres a second (space.ts)
+    at?: Point;
+    from?: Point | null;
+    speed?: number;
 }
 
 export interface Group {
@@ -300,6 +309,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 exits: p.exits.map(e => ({ name: e.name, to: zoneId(e.to) })),
                 room: p.room,
                 entry: p.entry,
+                layout: world.layout(p.id)!,
             });
         }
         for (const c of world.channels) {
@@ -312,7 +322,17 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
             }
             const id = account(did);
             const zone = zoneId(at.place);
-            presence.push({ id: `${id}@${zone}`, person: id, place: zone, since: at.since, source: 'world', near: at.near });
+            presence.push({
+                id: `${id}@${zone}`,
+                person: id,
+                place: zone,
+                since: at.since,
+                source: 'world',
+                near: at.near,
+                at: at.at,
+                from: at.from,
+                speed: at.speed,
+            });
             members.get(zone)?.push(id);
         }
         for (const [zone, ids] of members) {
@@ -739,6 +759,12 @@ export class Live {
         }
         if (!this.sources.presence.mayChat(actor)) {
             return "You can't act in the common space.";
+        }
+        //  only those in the world act on what is in it (but the hub's own
+        //  commands for a mob's handlers, which send it home from anywhere)
+        const world = this.sources.chat && this.sources.config.space.chat.enabled ? this.sources.world : null;
+        if (world && !world.where.has(actor) && !MobActionNames.has(name)) {
+            return "You're not in the world: open the chat to step in first.";
         }
         const state = this.viewers.size ? this.state : buildState(this.sources, this.visits());
         const object = state.entities.find((e): e is ObjectEntity => 'object' === e.type && e.id === objectId);

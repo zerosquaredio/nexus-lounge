@@ -335,6 +335,25 @@ export function createSite(deps: SiteDeps): Site {
     if (liveObjects) {
         liveObjects.mobs = mobs;
     }
+    //  where things stand (space.ts): the boards in the entryway, as the
+    //  live model shows them; a mob where it is; an object by its board
+    if (world) {
+        world.boardsIn = place =>
+            place === world.entry.id
+                ? registry
+                      .list()
+                      .filter(b => 'active' === b.state && !!presence?.ratingAllowed(b))
+                      .map(b => b.name)
+                : [];
+        world.thingAt = (id, place) => {
+            const mob = mobs?.positionOf(id, place);
+            if (mob) {
+                return mob;
+            }
+            const o = liveObjects?.deps.objects.objects().find(x => !x.mob && mobId(x) === id);
+            return o ? (world.layout(place)?.spots[`leaf:${o.bbs}`] ?? null) : null;
+        };
+    }
     const moderators: GroupSet[] = [parseSet('group:moderators')];
     //  whether someone looks after a mob: its record's handlers, or the
     //  hub's moderators (its keeper always may, as its owner)

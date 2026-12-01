@@ -84,10 +84,13 @@ describe('who stands where', () => {
 
     it('brings people in at the entryway, and moves them by exits to stand by the way back', () => {
         const { w, moves } = world();
-        assert.deepEqual(w.enter(Ana), { place: 'entry', near: null, since: '2026-11-29T12:00:00.000Z' });
+        const t = '2026-11-29T12:00:00.000Z';
+        //  just south of the middle, the way in
+        assert.deepEqual(w.enter(Ana), { place: 'entry', near: null, since: t, at: { x: 0, y: 0, z: 2.2 }, from: null, speed: 4 });
         assert.deepEqual(w.roomsFor(Ana), ['#space', '#trade']);
         assert.equal(w.go(Ana, 'n'), null);
-        assert.deepEqual(w.where.get(Ana), { place: 'garden', near: 'exit:south', since: '2026-11-29T12:00:00.000Z' });
+        //  a step in from the south door; from another place, so no walk
+        assert.deepEqual(w.where.get(Ana), { place: 'garden', near: 'exit:south', since: t, at: { x: 0, y: 0, z: 7.8 }, from: null, speed: 4 });
         assert.equal(w.roomOf(Ana), '#p-garden');
         assert.deepEqual(
             moves.map(m => [m.from?.place ?? null, m.to?.place ?? null, m.exit]),

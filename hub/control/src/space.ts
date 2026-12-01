@@ -1,0 +1,169 @@
+//  Positions in a place (build_places.md §6, stage 1): each place has a
+//  frame in metres, as Minecraft's (so generated maps can follow its
+//  rules): the origin in the middle of the place, x east, z south, y up,
+//  one unit a metre. The hub lays out where a place's doors and boards are
+//  (the admin may set any of them), and keeps where each person and mob
+//  stands; where they stand is still said in words too (`near`), which
+//  the text views, permissions and mobs' programs use, and positions follow
+//  from it: stepping up to something picks a free spot beside it.
+//
+//  Movement is sent as an intention (§6.1, 7): where something was, where
+//  it is going, from when, at what speed; each view animates it.
+
+export interface Point {
+    x: number;
+    y: number;
+    z: number;
+}
+
+export interface Layout {
+    //  across (x, west to east) and deep (z, north to south), in metres
+    size: { x: number; z: number };
+    //  "exit:<name>", "leaf:<board>": where each stands
+    spots: Record<string, Point>;
+}
+
+export const DefaultSize = { x: 30, z: 20 };
+export const MinSize = 4;
+export const MaxSize = 500;
+//  how far from something one stands by it, and how close two may stand
+const Beside = 1.2;
+const Apart = 0.8;
+//  kept this far inside a place's walls
+const Margin = 0.5;
+
+export const point = (x: number, z: number, y = 0): Point => ({ x: round(x), y: round(y), z: round(z) });
+const round = (n: number) => Math.round(n * 100) / 100;
+export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+//  Where a door goes, by its name, as fractions of the half-size; then
+//  spare spots for other names, in order
+const Doors: Record<string, [number, number]> = {
+    north: [0, -0.9],
+    south: [0, 0.9],
+    east: [0.85, 0],
+    west: [-0.85, 0],
+    northeast: [0.8, -0.8],
+    northwest: [-0.8, -0.8],
+    southeast: [0.8, 0.8],
+    southwest: [-0.8, 0.8],
+    up: [0.4, -0.9],
+    down: [-0.4, 0.9],
+};
+const Spare: [number, number][] = [
+    [-0.4, -0.9],
+    [0.4, 0.9],
+    [-0.85, -0.5],
+    [0.85, 0.5],
+    [-0.85, 0.5],
+    [0.85, -0.5],
+    [0.4, -0.9],
+    [-0.4, 0.9],
+    [0.8, -0.8],
+    [-0.8, 0.8],
+    [-0.8, -0.8],
+    [0.8, 0.8],
+];
+
+//  A place's layout: its size, its doors on its walls by their names, its
+//  boards (|boards|, by name) round the middle, as the map has always drawn
+//  them; any spot the admin set (|given|) in place of the hub's
+export function layoutOf(
+    size: { x: number; z: number },
+    exits: string[],
+    boards: string[],
+    given: Record<string, Point> = {}
+): Layout {
+    const hx = size.x / 2;
+    const hz = size.z / 2;
+    const spots: Record<string, Point> = {};
+    const used = new Set<string>();
+    const take = (f: [number, number]) => {
+        used.add(f.join());
+        return point(f[0] * hx, f[1] * hz);
+    };
+    const later: string[] = [];
+    for (const name of exits) {
+        const f = Doors[name.replace(/\s+/g, '')];
+        if (f && !used.has(f.join())) {
+            spots[`exit:${name}`] = take(f);
+        } else {
+            later.push(name);
+        }
+    }
+    for (const name of later) {
+        const f = Spare.find(s => !used.has(s.join()));
+        spots[`exit:${name}`] = f ? take(f) : point(0, 0);
+    }
+    const sorted = [...boards].sort();
+    const n = sorted.length;
+    sorted.forEach((name, i) => {
+        //  an even number of boards starts beside the middle, not above it
+        const a = -Math.PI / 2 + (n % 2 ? 0 : Math.PI / n) + (2 * Math.PI * i) / Math.max(n, 1);
+        spots[`leaf:${name}`] = point(0.75 * hx * Math.cos(a), -0.08 * hz + 0.69 * hz * Math.sin(a));
+    });
+    for (const [k, p] of Object.entries(given)) {
+        if (k in spots) {
+            spots[k] = inside(size, p);
+        }
+    }
+    return { size: { ...size }, spots };
+}
+
+//  |p| kept within a place's walls
+export function inside(size: { x: number; z: number }, p: Point): Point {
+    const hx = size.x / 2 - Margin;
+    const hz = size.z / 2 - Margin;
+    return point(Math.max(-hx, Math.min(hx, p.x)), Math.max(-hz, Math.min(hz, p.z)), p.y);
+}
+
+//  A free spot to stand by |target| (null: the middle of the place): a step
+//  from it towards the middle, else round it, never closer than a little
+//  to anyone in |taken|; in front of a board (|board|), along it
+export function spotBy(size: { x: number; z: number }, target: Point | null, taken: Point[], board = false): Point {
+    const free = (p: Point) => taken.every(t => Math.hypot(t.x - p.x, t.z - p.z) >= Apart);
+    const within = (p: Point) => {
+        const q = inside(size, p);
+        return q.x === p.x && q.z === p.z;
+    };
+    const tries: Point[] = [];
+    if (board && target) {
+        //  in front of it (south of it on the map), along it, a row at a time
+        for (let row = 0; row < 4; row++) {
+            for (let k = 0; k < 7; k++) {
+                const dx = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.1;
+                tries.push(point(target.x + dx, target.z + 1.6 + row * 0.9, target.y));
+            }
+        }
+    } else {
+        const at = target ?? point(0, 0);
+        //  towards the middle (from the middle itself: south, the way in)
+        const dx = -at.x;
+        const dz = -at.z;
+        const d = Math.hypot(dx, dz);
+        const start = d > 0.01 ? Math.atan2(dz, dx) : Math.PI / 2;
+        const radii = target ? [Beside, 2, 2.8, 3.6] : [2.2, 3, 3.8, 4.6];
+        for (const r of radii) {
+            for (let k = 0; k < 12; k++) {
+                const a = start + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 6);
+                tries.push(point(at.x + r * Math.cos(a), at.z + r * Math.sin(a), at.y));
+            }
+        }
+    }
+    const fits = tries.find(p => within(p) && free(p)) ?? tries.find(within) ?? tries[0]!;
+    return inside(size, fits);
+}
+
+//  How long a walk from |from| to |to| takes at |speed| metres a second
+export function walkMs(from: Point | null, to: Point, speed: number): number {
+    return from && speed > 0 ? Math.round((distance(from, to) / speed) * 1000) : 0;
+}
+
+//  A size or spot from the settings: [x, z] in metres
+export function pairOf(v: unknown): [number, number] | null {
+    return Array.isArray(v) &&
+        2 === v.length &&
+        v.every(n => 'number' === typeof n && Number.isFinite(n) && Math.abs(n) <= MaxSize)
+        ? [v[0] as number, v[1] as number]
+        : null;
+}

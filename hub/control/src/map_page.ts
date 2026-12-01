@@ -511,8 +511,18 @@ export const MapScript = String.raw`(function () {
         });
         var zone = p.rooms.filter(function (r) { return 'zone' === r.type; })[0] || null, mine = standing();
         var here = !!(mine && zone && mine.place === zone.id);
+        //  where the hub laid out the place's boards and doors (space.ts)
+        var spotOf = function (id) {
+            var s = zone && zone.layout && zone.layout.spots[id];
+            return s ? project(zone, s) : null;
+        };
+        p.leaves.forEach(function (l) { at[l.id] = spotOf(l.id) || at[l.id]; });
         //  the place's doors, at the edges
         var doors = zone ? doorsOf(zone) : [];
+        doors.forEach(function (d) {
+            var s = spotOf('exit:' + d.exit.name);
+            if (s) { d.x = s.x; d.y = s.y; }
+        });
         doors.forEach(function (d) {
             at['exit:' + d.exit.name] = { x: d.x, y: d.y };
             var to = state.entities.get(d.exit.to), g = el('g', { class: 'door', tabindex: 0, role: 'button' });
@@ -543,12 +553,15 @@ export const MapScript = String.raw`(function () {
         all.forEach(function (place) {
             var c = at[place.id], room = 'room' === place.type || 'zone' === place.type;
             //  in a place, those at its entrance stand round the middle
-            var people = 'zone' === place.type ? peopleAt(place.id).filter(function (x) { return !nearOf(x.id); }) : peopleAt(place.id);
+            //  (where the hub says where exactly, everyone is drawn there)
+            var people = 'zone' !== place.type ? peopleAt(place.id) : place.layout ? [] :
+                peopleAt(place.id).filter(function (x) { return !nearOf(x.id); });
+            var counted = 'zone' === place.type ? peopleAt(place.id).length : people.length;
             var g = el('g', { class: 'place' + ('leaf' === place.type && !place.online ? ' off' : '') + (canOpen(place) ? ' go' : '') });
             var emblem = emblemOf(place), half = emblem ? 90 : 70;
             var label = clip(nameOf(place), emblem ? 13 : 16);
             var title = nameOf(place) + ('leaf' === place.type ? (place.online ? ', online' : ', offline') : 'zone' === place.type ? '' : ', chat') +
-                ', ' + people.length + (1 === people.length ? ' person' : ' people');
+                ', ' + counted + (1 === counted ? ' person' : ' people');
             g.appendChild(el('title', {}, title));
             if (room) {
                 g.appendChild(el('circle', { class: 'hub', cx: c.x, cy: c.y, r: 46 }));
@@ -942,8 +955,122 @@ export const MapScript = String.raw`(function () {
         });
         return found;
     }
+    //  A spot in a place (metres from its middle, x east, z south) on the
+    //  map: the place fills it, the same scale both ways
+    function project(zone, p) {
+        var l = zone.layout, s = Math.min(W / l.size.x, H / l.size.z);
+        return { x: W / 2 + p.x * s, y: H / 2 + p.z * s };
+    }
+    //  Walks (build_places.md §6.1, 7): each thing glides from where it was
+    //  drawn to where it now stands, at its speed; arriving from elsewhere,
+    //  it is simply there
+    var motion = {}, nearLayer = null, frame = 0;
+    function glide(id, place, to, speed) {
+        var m = motion[id], now = Date.now();
+        var at = function (x) {
+            var t = x.dur ? Math.min(1, (now - x.start) / x.dur) : 1;
+            return { x: x.from.x + (x.to.x - x.from.x) * t, z: x.from.z + (x.to.z - x.from.z) * t, moving: t < 1 };
+        };
+        if (!m || m.place !== place || m.to.x !== to.x || m.to.z !== to.z) {
+            var was = m && m.place === place ? at(m) : null;
+            var dur = was ? Math.min(15000, 1000 * Math.sqrt(Math.pow(to.x - was.x, 2) + Math.pow(to.z - was.z, 2)) / (speed > 0 ? speed : 4)) : 0;
+            m = motion[id] = { from: was || to, to: { x: to.x, z: to.z }, start: now, dur: dur, place: place };
+        }
+        return at(m);
+    }
+    function presenceOf(personId, placeId) {
+        var found = null;
+        state.presence.forEach(function (x) {
+            if (x.person === personId && 'world' === x.source && x.place === placeId) { found = x; }
+        });
+        return found;
+    }
+    //  Everyone in a place the hub lays out, where they stand: mobs, then
+    //  people, each a mark and a name; marks still in place are moved apart
+    //  only to be drawn, never over one another
+    function drawPlaced(zone) {
+        var g = el('g', { class: 'near' }), spots = [], moving = false, mine = standing();
+        var here = !!(mine && mine.place === zone.id);
+        var inside = function (x, y) {
+            return { x: Math.max(12, Math.min(W - 130, x)), y: Math.max(16, Math.min(H - 16, y)) };
+        };
+        var free = function (x, y) {
+            var taken = function (q) {
+                return spots.some(function (t) { return Math.abs(t.x - q.x) < 120 && Math.abs(t.y - q.y) < 16; });
+            };
+            for (var col = 0; col < 4; col++) {
+                for (var k = 0; k < 21; k++) {
+                    var q = inside(x - col * 130, y + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 18);
+                    if (!taken(q)) { spots.push(q); return q; }
+                }
+            }
+            return inside(x, y);
+        };
+        var where = function (id, at, speed) {
+            var m = glide(id, zone.id, at, speed), q = project(zone, m);
+            moving = moving || m.moving;
+            return m.moving ? inside(q.x, q.y) : free(q.x, q.y);
+        };
+        var byWhat = function (near) {
+            if (!near) { return ''; }
+            var target = state.entities.get(near);
+            return ', by ' + (/^exit:/.test(near) ? 'the way ' + near.slice(5) : target ? (target.label || target.title || nameOf(target)) : 'something');
+        };
+        mobsAt(zone.id).forEach(function (o) {
+            if (!o.at) { return; }
+            var q = where(o.id, o.at, o.speed), m = el('g', { class: 'mob' });
+            m.appendChild(el('title', {}, o.title + ': ' + o.mob.short));
+            m.appendChild(el('rect', { x: q.x - 6, y: q.y - 6, width: 12, height: 12, rx: 3 }));
+            m.appendChild(el('text', { x: q.x + 10, y: q.y + 4 }, clip(o.title, 18)));
+            if ((o.actions || []).length) {
+                m.setAttribute('tabindex', '0');
+                m.setAttribute('role', 'button');
+                m.setAttribute('aria-label', o.title);
+                m.addEventListener('click', function (e) { e.stopPropagation(); openObject(o.id); });
+                m.addEventListener('keydown', function (e) {
+                    if ('Enter' === e.key || ' ' === e.key) { e.preventDefault(); e.stopPropagation(); openObject(o.id); }
+                });
+            }
+            g.appendChild(m);
+        });
+        peopleAt(zone.id).forEach(function (person) {
+            var item = presenceOf(person.id, zone.id);
+            if (!item || !item.at) { return; }
+            var q = where(person.id, item.at, item.speed), you_ = person.id === you ? ' you' : '';
+            var says = person.label + byWhat(item.near);
+            if (person.picture && /^\/pictures\/[0-9a-f]{64}$/.test(person.picture.url)) {
+                var face = el('image', { class: 'face', href: person.picture.url, x: q.x - 9, y: q.y - 9, width: 18, height: 18, preserveAspectRatio: 'xMidYMid slice' });
+                face.appendChild(el('title', {}, says));
+                g.appendChild(face);
+                g.appendChild(el('circle', { class: 'ring' + you_, cx: q.x, cy: q.y, r: 9 }));
+            } else {
+                var dot = el('circle', { class: 'dot' + you_, cx: q.x, cy: q.y, r: 5 });
+                dot.appendChild(el('title', {}, says));
+                g.appendChild(dot);
+            }
+            if (here && !you_) {
+                var hit = el('circle', { class: 'step', cx: q.x, cy: q.y, r: 10, fill: 'transparent' });
+                hit.appendChild(el('title', {}, 'Walk up to ' + person.label));
+                hit.addEventListener('click', function (e) { e.stopPropagation(); send('approach', { near: person.id }); });
+                g.appendChild(hit);
+            }
+            g.appendChild(el('text', { class: you_ ? 'you' : '', x: q.x + 12, y: q.y + 4 }, clip(person.label, 18)));
+        });
+        if (nearLayer && nearLayer.parentNode) { nearLayer.parentNode.removeChild(nearLayer); }
+        svg.appendChild(g);
+        nearLayer = g;
+        //  while something walks, drawn again each frame
+        if (moving && !frame) {
+            frame = requestAnimationFrame(function () {
+                frame = 0;
+                var z = shownZone();
+                if (z && z.layout && nearLayer && nearLayer.parentNode) { drawPlaced(z); }
+            });
+        }
+    }
     //  People who stand near something: by it, a name beside each
     function drawNear(zone, at, here) {
+        if (zone.layout) { return drawPlaced(zone); }
         var g = el('g', { class: 'near' }), count = {}, placed = {};
         var anchor = function (near, depth) {
             if (at[near]) { return at[near]; }

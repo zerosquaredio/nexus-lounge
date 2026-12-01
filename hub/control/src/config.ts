@@ -150,6 +150,10 @@ export interface HubConfig {
         //  BBSes whose mobs count as the hub's own, for places that take
         //  their own mobs (build_mobs.md §5); none by default
         ownMobsFrom: string[];
+        //  how fast people walk in the places, and the fastest a mob may
+        //  go, in metres a second (build_places.md §6)
+        walkSpeed: number;
+        maxSpeed: number;
         //  a BBS that has sent no report for this long counts as having
         //  nobody on (it reports every minute)
         reportTimeoutSeconds: number;
@@ -286,6 +290,8 @@ export const Defaults: HubConfig = {
         excludeOpenBbses: false,
         vouchedFrom: [],
         ownMobsFrom: [],
+        walkSpeed: 4,
+        maxSpeed: 12,
         reportTimeoutSeconds: 180,
         pictures: true,
         chat: {
@@ -422,6 +428,12 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         !config.space.ownMobsFrom.every(n => 'string' === typeof n)
     ) {
         throw new HubError('config', 'space.ownMobsFrom is a list of BBS names');
+    }
+    for (const k of ['walkSpeed', 'maxSpeed'] as const) {
+        const v = config.space[k];
+        if ('number' !== typeof v || !(v >= 0.1 && v <= 100)) {
+            throw new HubError('config', `space.${k} is metres a second, 0.1 to 100`);
+        }
     }
     const chat = config.space.chat;
     if ('boolean' !== typeof chat.enabled) {

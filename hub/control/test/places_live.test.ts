@@ -97,6 +97,17 @@ describe('places in the live model', () => {
                 [`person:${Ben}`, 'zone:garden', 'world', 'exit:south'],
             ]
         );
+        //  where exactly, and each place's layout to draw it by (space.ts)
+        assert.deepEqual(
+            state.presence.map(p => [p.at, p.from, p.speed]),
+            [
+                [{ x: 0, y: 0, z: 2.2 }, null, 4],
+                [{ x: 0, y: 0, z: 7.8 }, null, 4],
+            ]
+        );
+        const layout = (zones[0] as { layout?: { size: unknown; spots: Record<string, unknown> } }).layout;
+        assert.deepEqual(layout?.size, { x: 30, z: 20 });
+        assert.deepEqual(layout?.spots['exit:north'], { x: 0, y: 0, z: -9 });
         assert.deepEqual(state.groups, [
             { id: 'group:zone:entry', place: 'zone:entry', members: [`person:${Ana}`] },
             { id: 'group:zone:garden', place: 'zone:garden', members: [`person:${Ben}`] },

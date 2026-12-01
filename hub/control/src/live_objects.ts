@@ -30,6 +30,7 @@ import { checkObjectValues, GridTypes, ValueTypes, type Values } from './object_
 import { allowedHosts, runStep, type Reply, type StepLimits, type StepResult } from './program.ts';
 import { mobAskOf, type Mobs } from './mobs.ts';
 import { MobActionNames, MobActions } from './object_actions.ts';
+import type { Point } from './space.ts';
 
 //  how often the scheduler looks for objects due, at most and at least
 const TickMs = 15_000;
@@ -98,6 +99,12 @@ export interface ObjectEntity {
     //  a mob's (build_mobs.md §4): what it stands near, and its words
     near?: string | null;
     mob?: { short: string; long: string; home: string };
+    //  a mob's: where exactly, where it walked from since |since|, and how
+    //  fast (space.ts), as for people
+    at?: Point;
+    from?: Point | null;
+    speed?: number;
+    since?: string;
     //  how to draw it: a badge, or a grid (a board drawn from its values),
     //  when its record asks for one and its first type has one
     look: { kind: Look; credit: { text: string; url: string }[] };
@@ -608,7 +615,13 @@ export class LiveObjects {
                 kinds,
                 more,
                 zone: at ? `zone:${at.place}` : null,
-                ...(at && o.mob ? { near: at.near, mob: { short: o.mob.short, long: o.mob.long, home: o.mob.home } } : {}),
+                ...(at && o.mob
+                    ? {
+                          near: at.near,
+                          mob: { short: o.mob.short, long: o.mob.long, home: o.mob.home },
+                          ...(at.at ? { at: at.at, from: at.from ?? null, speed: at.speed, since: at.since } : {}),
+                      }
+                    : {}),
                 look: {
                     kind: 'grid' === o.look && program && GridTypes[program.values] ? 'grid' : 'badge',
                     credit: program?.dataCredit ?? [],

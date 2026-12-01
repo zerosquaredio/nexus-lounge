@@ -1,6 +1,6 @@
 # Places and the MUD view (hub plan H23)
 
-Status: Stage 1 built, deployed (2026-11-29; the hub has an entryway, a garden, a cellar and `#trade`) and walked through (2026-11-30: talk, `/look`, `/who`, moving, `/me`, `#trade`); stages 2 and 3 outlined; coordinates, physics, simulation levels and portals designed (§6)
+Status: Stage 1 built, deployed (2026-11-29; the hub has an entryway, a garden, a cellar and `#trade`) and walked through (2026-11-30: talk, `/look`, `/who`, moving, `/me`, `#trade`); stages 2 and 3 outlined; coordinates, physics, simulation levels and portals designed (§6); positions (§6.6 stage 1) built 2026-12-01
 Last updated: 2026-12-01
 
 The hub's common space grows from one room into places joined by exits,
@@ -226,7 +226,10 @@ views and permissions already use.
    where everything in it is: people, boards, objects, mobs, exits. Metres,
    not pixels: no view's resolution is the truth. Each place has its own
    frame; exits join frames at their doorways, so there is no one
-   coordinate system for the whole world.
+   coordinate system for the whole world. **The frame is Minecraft's**
+   (decided 2026-12-01), so generated maps can follow its rules: the
+   origin in the middle of the place, x east, z south, y up, a unit a
+   metre (a block).
 2. **Every view translates down; text moves translate up.** The 3D view
    uses positions as they are. The 2D map projects them onto its canvas,
    whatever the screen's size, and moves markers and labels apart only
@@ -250,6 +253,11 @@ views and permissions already use.
 7. **Movement is sent as intentions,** not streams, below level 3
    (§6.3): where something is heading, from when, at what speed; each
    viewer animates it, as chess clocks count down in the viewer.
+   **Everything that moves has a speed** (decided 2026-12-01): people
+   walk at the hub's `space.walkSpeed`; a mob's record gives how fast it
+   walks and at most runs (`mob.speed`, [build_mobs.md](build_mobs.md)),
+   both within the hub's `space.maxSpeed`. At level 3 the same limits
+   bound what the physics lets anything do.
 8. **The map's layout changes as little as it can** from update to
    update: anchored, only overlaps nudged, so it doesn't jump about when
    one person moves.
@@ -445,6 +453,19 @@ with groups' permissions in places; level 3 portals after level 3
 1. **Positions:** each place's size and anchors in the settings, laid
    out by default; positions worked out from `near` (approaching picks a
    spot); the map drawn from them (§6.1). Nothing else changes.
+   **Built 2026-12-01.** As built: `space.ts` lays a place out (30 by 20
+   m by default, or its `size`): doors on the walls by their names, the
+   rest in spare spots; boards round the middle, as the map always drew
+   them; the admin's `spots` (`exit:<name>`, `leaf:<board>`) in place of
+   any. Stepping up to something picks a free spot a step from it towards
+   the middle (in front of a board, along it), never within 0.8 m of
+   anyone; at the entrance, round the middle. Those by something that
+   leaves stay where they are. The live model sends each zone's `layout`,
+   and `at`, `from` and `speed` for people and mobs
+   ([live_model.md](live_model.md)); the map draws everyone where they
+   stand and animates their walks. Mobs keep their spots across a
+   restart (`mobs.json`); people's, as before, only in memory. Since the
+   same day, only someone in the world may use an object's actions.
 2. **Positions as the truth:** `near` worked out from them, with slack;
    mobs may ask for a position; heights within a place, and the map's
    layers.
@@ -471,8 +492,8 @@ Each stage is of use alone, and none undoes an earlier one.
 - Whether a place's room should keep a short scrollback for people
   arriving, as MUD rooms don't but chat rooms often do.
 - ~~Positions in shared coordinates~~: designed in §6 (2026-12-01).
-- What a place's anchors look like in the settings before there is a
-  floor-plan tool (§6.6 stage 1): a few named spots per place, or a
-  grid.
+- ~~What a place's anchors look like in the settings~~: laid out by
+  the hub, any of them set by name in `spots` (2026-12-01). Landmarks of
+  their own (a fountain to stand by) when the views can show them.
 - Which physics engine for level 3 (§6.3, 5), and whether viewers run
   the same one to predict.

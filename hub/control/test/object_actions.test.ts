@@ -566,8 +566,10 @@ describe('who may act on an object', () => {
 
     it('holds each person, and the objects of each board, to so many actions a minute', async () => {
         let clock = Date.parse('2026-11-29T12:00:00Z');
-        const { live, entity } = setup({ perPerson: { actions: 3 }, perOwner: { actions: 5 } });
+        const { live, world, entity } = setup({ perPerson: { actions: 3 }, perOwner: { actions: 5 } });
         live.now = () => clock;
+        world.enter(OtherSysopDid);
+        world.enter(SysopDid);
         const use = (did: string) => live.use(did, live.actorOf(did), entity.id, 'look', {});
         for (let i = 0; i < 3; i++) {
             assert.equal(await use(OtherSysopDid), null);
@@ -590,15 +592,15 @@ describe('who may act on an object', () => {
         const use = (name: string, args: unknown = {}, object = entity.id) =>
             live.use(ben, by, object, name, args);
 
+        //  only those in the world act on what is in it
+        assert.equal(await use('look'), "You're not in the world: open the chat to step in first.");
+        world.enter(ben);
         assert.equal(await use('add', {}, 'object:did:plc:cool/none'), "There's nothing like that here.");
         assert.equal(await use('dance'), 'Visitors can\'t do "dance".');
         assert.equal(await use('look'), null, 'anyone may');
-        assert.match((await use('wave'))!, /^Only someone in the same place as Visitors/);
-        assert.match((await use('add'))!, /^Only someone near Visitors can do that/);
         assert.equal(await use('wind'), 'Only the owner of Visitors can do that.');
 
         //  the object stands in the entryway, where its board is
-        world.enter(ben);
         assert.equal(await use('wave'), null);
         assert.match((await use('add'))!, /^Only someone near/);
         assert.equal(world.approach(ben, entity.id, new Set([entity.id])), null);
@@ -607,12 +609,14 @@ describe('who may act on an object', () => {
         assert.deepEqual(acted.at(-1), { object: entity.id, action: 'add', args: { amount: 2 }, by });
         //  elsewhere, not near it
         world.go(ben, 'north');
+        assert.match((await use('wave'))!, /^Only someone in the same place as Visitors/);
         assert.match((await use('reset'))!, /^Only someone in|^Only someone near/);
         assert.equal(acted.length, 3);
     });
 
     it('takes a use message on the live stream, answering a refusal with a notice', async () => {
-        const { live, acted, entity } = setup();
+        const { live, world, acted, entity } = setup();
+        world.enter(OtherSysopDid);
         const sent: Record<string, unknown>[] = [];
         const viewer = {
             you: `person:${OtherSysopDid}`,
@@ -659,8 +663,11 @@ describe('who may act on an object', () => {
         assert.equal(acted.length, 2);
     });
 
-    it("lets the object's owner use any of its actions, from anywhere", async () => {
-        const { live, acted, entity } = setup();
+    it("lets the object's owner use any of its actions, from anywhere in the world", async () => {
+        const { live, world, acted, entity } = setup();
+        assert.match((await live.use(SysopDid, live.actorOf(SysopDid), entity.id, 'wind', {}))!, /not in the world/);
+        world.enter(SysopDid);
+        world.go(SysopDid, 'north');
         assert.equal(await live.use(SysopDid, live.actorOf(SysopDid), entity.id, 'wind', {}), null);
         assert.equal(await live.use(SysopDid, live.actorOf(SysopDid), entity.id, 'reset', {}), null);
         assert.equal(acted.length, 2);

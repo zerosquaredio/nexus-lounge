@@ -111,6 +111,18 @@ what they stand by (`exit:<name>`, a person, leaf or object id), or null
 for the place's entrance. Leaves and live objects carry `zone`: the
 entryway's.
 
+**Where exactly** (added 2026-12-01, [build_places.md](build_places.md)
+§6): each zone has a `layout`, `{ size: { x, z }, spots }`: its size in
+metres and where its doors (`exit:<name>`) and boards (`leaf:<name>`)
+stand, each `{ x, y, z }`. The frame is Minecraft's: the origin in the
+middle of the place, x east, z south, y up, a unit a metre. Someone in the
+world's item also has `at` (where they stand), `from` (where they walked
+from, within the place, since `since`, or null) and `speed` (metres a
+second); a mob's entity has the same four. A view draws things where they
+stand, scaled to fit, and animates a walk from where it last drew them;
+it may move marks apart to draw them, never back to the hub. `near` stays
+the truth for now; `at` follows from it.
+
 **groups:** `place`, `members` (person ids). Who is together: who is in
 the room, or, with places, one group per zone.
 
@@ -180,7 +192,9 @@ it, for its handlers (`who: "handlers"`): `home`, `go` (`place`) and
 ## Using objects
 
 A viewer who may move may also use a live object's action, from
-anywhere (added 2026-11-29, [build_object_actions.md](build_object_actions.md) §3):
+anywhere in the world (added 2026-11-29, [build_object_actions.md](build_object_actions.md) §3;
+since 2026-12-01, only someone in the world, but for a mob's hub
+commands, `home`, `go` and `reset`):
 
 ```json
 { "$type": "nexus.cyberspace.dev.space.use", "object": "object:did:plc:…/visitors", "action": "add", "args": { "amount": 2 } }

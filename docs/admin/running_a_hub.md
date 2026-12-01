@@ -344,6 +344,17 @@ Without any set, there is one place, the lounge, with the room
   characters, a description up to 1000.
 - Changing places means restarting the hub. Where people stand is only in
   its memory: after a restart everyone arrives at the entryway again.
+- **Where exactly** ([build_places.md](../development/build_places.md)
+  §6): each place is 30 by 20 metres unless you give a `size`
+  (`[across, deep]`, 4 to 500 each). Positions follow Minecraft's frame:
+  the middle of the place is 0, 0, x runs east and z south, in metres. The
+  hub puts each door on the wall its name says (north, south-east, up
+  and down near the top and bottom; other names in spare spots) and the
+  boards round the middle, and picks a free spot for each person and mob
+  beside what they step up to. To put a door or board somewhere else:
+  `"spots": { "exit:the stairs": [-12, 0], "leaf:coolbbs": [8, -6] }`.
+  People walk at `space.walkSpeed` (4 metres a second); no mob goes faster
+  than `space.maxSpeed` (12).
 
 Someone is in the world while they have the chat open, on the hub's page or
 through their BBS's door; they move by an exit, or step up to someone or
