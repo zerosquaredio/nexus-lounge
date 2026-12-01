@@ -1,0 +1,136 @@
+# Build spec: groups, one way to name a set of people
+
+Status: specified 2026-12-01; not yet built
+Last updated: 2026-12-01
+
+Permissions are starting to name people in several places: a mob's
+handlers ([build_mobs.md](build_mobs.md) §9), which visiting mobs a room
+takes, who may use an object's actions
+([build_object_actions.md](build_object_actions.md) §2), and later who
+may enter a board's room. Each could invent its own way of saying who.
+This spec gives them one: a **set** of people, written the same way
+everywhere, checked by one function ("is this person in this set?").
+
+Today the hub has fixed sets, each made for one purpose: the admin
+(whoever runs `hubctl`), each board's sysop (from registration), each
+board's members (from the boards' reports), and `space.vouchedFrom`
+(boards whose members without an AT account are shown). No named groups,
+no lists.
+
+## 1. Decisions
+
+1. **One vocabulary.** Wherever a permission names people, it takes a
+   list of up to 10 **sets**, a person being allowed when in any of them
+   (§2). The forms are the same in `hub.json`, in a board's or keeper's
+   record, and in `hubctl`.
+2. **Three sources of sets:** groups the hub works out for itself
+   (built in), groups the admin keeps (`hubctl group`), and lists people
+   keep themselves, as **Bluesky lists**, read by the hub.
+3. **A person's list never grants power over the hub.** A Bluesky list,
+   or anything a board or keeper names, only ever gives people rights over
+   that owner's own things (their mob, their room). The hub's own powers
+   (moderating, approving, the admin's settings) stay with the admin, and
+   the admin's groups.
+4. **Conditions on time**, on any set: how long someone's AT account has
+   existed, how long since they first came to this hub, how long they've
+   been a member of a board. Against throwaway accounts, mainly: waiting is
+   the one thing a throwaway can't skip.
+5. **People without an AT account** are a set of their own, `guests`,
+   and in none of the others unless a set says so: they're shown only
+   where the hub allows them (`space.vouchedFrom`), known only by their
+   board and local name (`alice@coolbbs`), and can't be named one by one.
+
+## 2. The forms
+
+| Form | Who |
+|---|---|
+| `did:plc:…`, `@ana.example.com` | one person (a handle is turned into its DID when the setting is made, and kept as the DID) |
+| `group:everyone` | anyone in the world (who may talk: signed in, or confirmed at their board), guests included where allowed |
+| `group:signed-in` | anyone in the world with an AT account (everyone but guests) |
+| `group:guests` | people in the world without an AT account, shown through a board the hub vouches for (`alice@coolbbs`) |
+| `group:sysops` | the sysops of the hub's registered, active boards |
+| `group:moderators` | the hub's moderators (today: the admin's accounts, `notices.dmTo`; later a list of their own) |
+| `board:coolbbs` | coolbbs's members (as its reports say), guests among them only if coolbbs is vouched for |
+| `board:coolbbs/sysop` | coolbbs's sysop |
+| `group:NAME` | a group the admin keeps (§3) |
+| `list:at://did:plc:…/app.bsky.graph.list/…` | the members of a Bluesky list (§4) |
+
+**Time conditions**, after any form but a single person, as `?` and
+`&`-joined pairs, each a whole number of days from 1 to 3650:
+
+| Condition | Met when |
+|---|---|
+| `accountDays=N` | their AT account was created N or more days ago (from its first PLC operation, as registration's minimum age checks) |
+| `hubDays=N` | they first signed in to this hub N or more days ago |
+| `memberDays=N` | (with `board:`) they have been that board's member N or more days |
+
+So `group:signed-in?accountDays=30&hubDays=7`: anyone with an AT account
+a month old who first came here a week ago. Guests meet no `accountDays`
+or `hubDays` (they have neither); `memberDays` works for them.
+
+## 3. The admin's groups
+
+```
+group list                     the admin's groups, with how many each
+group show NAME                its members
+group add NAME WHO... [--note TEXT]
+                               WHO: @handles or DIDs, up to 500 a group
+group remove NAME WHO...
+group delete NAME
+```
+
+`NAME`: `[a-z][a-z0-9-]{0,23}`, not one of the built-in names. Kept in
+the hub's database, read again every half minute as the other admin
+settings are, each change in the moderation log with who made it. A
+group used by a setting can't be deleted until the setting stops naming
+it (the command says which).
+
+## 4. Bluesky lists
+
+People already keep lists in the Bluesky app (`app.bsky.graph.list`,
+curation lists): public records in their own account. A keeper naming one
+as their mob's handlers manages it there, with nothing new for the hub to
+store or for them to learn.
+
+- **Only the owner's own lists,** for the owner's own things: a list
+  named in a record must be in the same account as the record (decision 3).
+  The hub's admin may name anyone's list in `hub.json` or a group.
+- **Read, not trusted live:** the hub reads a named list when the setting
+  is first seen and again hourly, up to 500 members; a list it can't read
+  holds no one until it can.
+- **Public:** a Bluesky list's members are visible to anyone. Right for
+  "who may look after my pet", wrong for anything that should be private;
+  the docs say so where they offer it.
+- Moderation lists (`modlist`) aren't used: those are for muting and
+  blocking, and mean something else in Bluesky.
+
+## 5. Limits
+
+10 sets a permission; 500 members an admin's group, 50 groups; 500
+members read from a list, 100 lists read in all, each hourly. The check
+itself only consults what the hub already holds (presence, boards'
+members, profiles, its groups, the lists read), never fetching while
+someone waits.
+
+## 6. In the hub
+
+- `groups.ts` (new): parsing a set, `inSet(person, set)` and
+  `inAny(person, sets)`, the admin's groups (store), and the list reader.
+  A person here is what the world already knows of someone: their DID if
+  they have one, their board and local name if a guest, their boards.
+- `registry.ts`: `hub_group (name, note, created_at)` and
+  `hub_group_member (name, did, added_at)`; `profile.created_at` is
+  already when someone first signed in (for `hubDays`); boards' members'
+  first-seen dates for `memberDays` are kept from the boards' reports.
+- `cli.ts`: the commands.
+- First users: a mob's handlers (build_mobs.md §9: `handlers` becomes a
+  list of sets), and rooms' `mobs.visitors` and `items` (§5, §8 there),
+  which gain the sets as a fourth choice beside `none`, `own` and `any`.
+
+## 7. Stages
+
+1. The forms and the check, the built-in groups, the time conditions,
+   the admin's groups and their commands, with tests.
+2. Bluesky lists.
+3. Each permission that names people taking sets, as each is built
+   (mobs first).

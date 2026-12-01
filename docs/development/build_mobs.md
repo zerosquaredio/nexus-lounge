@@ -227,11 +227,11 @@ A keeper may name **handlers**: people, or a group, who may look after
 the mob in the keeper's place. Not walking it (following stays the
 keeper's), but setting it right and sending it somewhere.
 
-- **One list, in the mob's record:** `mob.handlers: { people, boards }`.
-  `people`: up to 20 accounts (DIDs). `boards`: up to 5 boards by name,
-  meaning the people the hub knows as those boards' members (as the
-  world already knows who may talk through a board). The keeper changes
-  the list by changing the record.
+- **One list, in the mob's record:** `mob.handlers`, up to 10 sets of
+  people in the forms of [build_groups.md](build_groups.md) §2: accounts,
+  boards' members, the hub's groups, the keeper's own Bluesky lists, with
+  conditions on time if wanted (`board:coolbbs?memberDays=30`). The keeper
+  changes it by changing the record, or the Bluesky list it names.
 - **One new `who` level for actions:** `handlers`, meaning the keeper and
   those the list names, beside `anyone`, `here`, `near` and `owner`
   ([build_object_actions.md](build_object_actions.md) §2), whose `owner`
