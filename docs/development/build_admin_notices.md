@@ -1,7 +1,10 @@
 # Build spec: a direct message to the admin when something waits
 
 Status: built 2026-11-30 (several admins, and who did what, added the
-same day); not yet deployed
+same day); deployed 2026-12-01 (hub `3447335`). Bluesky's chat service
+granted the narrow permission (`granular`), and the test DM arrived once
+the admin followed the hub's account (their chat setting: people they
+follow).
 Last updated: 2026-11-30
 
 When a board's objects name a program the hub hasn't approved, or a type
