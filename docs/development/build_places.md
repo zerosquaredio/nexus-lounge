@@ -1,6 +1,6 @@
 # Places and the MUD view (hub plan H23)
 
-Status: Stage 1 built (2026-11-29), not yet deployed; stages 2 and 3 outlined
+Status: Stage 1 built and deployed (2026-11-29; the hub has an entryway, a garden, a cellar and `#trade`), waiting on a walk-through; stages 2 and 3 outlined
 Last updated: 2026-11-29
 
 The hub's common space grows from one room into places joined by exits,
