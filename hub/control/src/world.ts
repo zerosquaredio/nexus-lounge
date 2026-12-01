@@ -317,11 +317,20 @@ export class World {
         this.forget(id, place);
     }
 
-    //  Nobody stands near someone who has gone from |place|
-    private forget(id: string, place: string): void {
+    //  Something (a mob) moved off within |place|: those standing by it
+    //  stay where it was, by what it was by (|was|), or at the entrance
+    //  if that was them
+    leftBehind(id: string, place: string, was: string | null): void {
+        this.forget(id, place, was);
+    }
+
+    //  Nobody stands near someone who has gone from |place|: they are left
+    //  by |instead|, or at the entrance
+    private forget(id: string, place: string, instead: string | null = null): void {
         for (const [other, s] of this.where) {
             if (s.place === place && s.near === id) {
-                const to = { ...s, near: null, since: this.stamp() };
+                const near = instead === `person:${other}` ? null : instead;
+                const to = { ...s, near, since: this.stamp() };
                 this.where.set(other, to);
                 this.tell({ did: other, from: s, to, exit: null, by: null });
             }

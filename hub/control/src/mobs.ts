@@ -478,9 +478,12 @@ export class Mobs {
             const way = m.to.near?.startsWith('exit:') ? ` from the ${m.to.near.slice(5)}` : '';
             this.heard(m.to.place, `${m.title} arrived${way}.`);
         }
-        //  nobody stands near a mob that has gone
+        //  nobody stands near a mob that has gone; within a place, those by
+        //  it stay where it was, not dragged along
         if (m.from && m.from.place !== m.to?.place) {
             this.deps.world.forgetThing(m.id, m.from.place);
+        } else if (m.from && m.to && m.from.near !== m.to.near) {
+            this.deps.world.leftBehind(m.id, m.from.place, m.from.near);
         }
         for (const l of this.movers) {
             l(m);

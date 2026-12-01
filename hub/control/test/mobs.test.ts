@@ -241,6 +241,24 @@ describe('mobs in the places', () => {
         assert.equal(world.where.get(Ana)?.near, null);
     });
 
+    it('someone standing by a mob that moves off within its place stays where it was', () => {
+        const d = objects[0]!;
+        world.enter(Ana);
+        world.move(Ana, 'garden', null, 'test');
+        assert.equal(mobs.ask(d, { approach: 'exit:down' }, null), null);
+        world.approach(Ana, mobId(d), new Set([mobId(d)]));
+        //  it bounds off after a ball: Ana stays by the way down
+        assert.equal(mobs.ask(d, { approach: 'exit:south' }, null), null);
+        assert.equal(world.where.get(Ana)?.near, 'exit:down');
+        //  it comes up to her while she's by it: she stays where they both
+        //  were, by the way south, and its going off leaves her there
+        world.approach(Ana, mobId(d), new Set([mobId(d)]));
+        mobs.ask(d, { approach: `person:${Ana}` }, null);
+        assert.equal(world.where.get(Ana)?.near, 'exit:south');
+        mobs.ask(d, { approach: 'exit:down' }, null);
+        assert.equal(world.where.get(Ana)?.near, 'exit:south');
+    });
+
     it('is told what anyone there sees; its keeper only while following, set only by its keeper', () => {
         const d = objects[0]!;
         world.enter(Ana);
