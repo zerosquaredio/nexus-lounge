@@ -946,7 +946,19 @@ export const MapScript = String.raw`(function () {
         //  stands near, or along the bottom
         mobsAt(zone.id).forEach(function (o, i) {
             var a = o.near ? (/^person:/.test(o.near) && nearOf(o.near) ? anchor(nearOf(o.near), 0) : anchor(o.near, 0)) : null;
-            var px = a ? a.x + 40 + (i % 2) * 12 : 140 + i * 130, py = a ? a.y - 28 - i * 6 : 470;
+            //  as people are: from what it stands by, a step towards the
+            //  middle (doors sit at the map's edges); kept within the map
+            var px, py;
+            if (a) {
+                var dx = W / 2 - a.x, dy = H / 2 - a.y, d = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+                px = a.x + (dx / d) * (44 + 14 * i) + 14;
+                py = a.y + (dy / d) * (44 + 14 * i);
+            } else {
+                px = W / 2 - 160 + i * 110;
+                py = H / 2 + 150;
+            }
+            px = Math.max(12, Math.min(W - 130, px));
+            py = Math.max(16, Math.min(H - 16, py));
             placed[o.id] = { x: px, y: py };
             var m = el('g', { class: 'mob' });
             m.appendChild(el('title', {}, o.title + ': ' + o.mob.short));
