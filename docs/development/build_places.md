@@ -1,6 +1,6 @@
 # Places and the MUD view (hub plan H23)
 
-Status: Stage 1 built, deployed (2026-11-29; the hub has an entryway, a garden, a cellar and `#trade`) and walked through (2026-11-30: talk, `/look`, `/who`, moving, `/me`, `#trade`); stages 2 and 3 outlined; coordinates, physics and simulation levels designed (§6)
+Status: Stage 1 built, deployed (2026-11-29; the hub has an entryway, a garden, a cellar and `#trade`) and walked through (2026-11-30: talk, `/look`, `/who`, moving, `/me`, `#trade`); stages 2 and 3 outlined; coordinates, physics, simulation levels and portals designed (§6)
 Last updated: 2026-12-01
 
 The hub's common space grows from one room into places joined by exits,
@@ -389,7 +389,58 @@ A host can make its own place's physics strange or unfair; the harm
 stays in that place, and the hub can withdraw the hosting: the same
 bargain as boards running programs.
 
-### 6.5 Stages
+### 6.6 Portals (designed 2026-12-01)
+
+A portal is a pair of linked openings: walk into one, come out of the
+other, and, in a 3D view, see through it. An original design of a
+general mechanic: our own look and names, not any game's.
+
+1. **An exit with a shape.** Exits already join two places' frames at
+   their doorways (§6.1, 1). A portal is the same link made of two flat
+   openings, each with a position, a facing and a size, in one place or
+   in two. Going through is leaving by an exit, so everything that holds
+   for exits holds for portals: who may enter the far place, blocks,
+   mobs' three yeses, the always-on checks of §6.3, 1. **A portal is never
+   a way into a place one is kept out of.**
+2. **Crossing maps position, velocity and facing** from one opening's
+   frame to the other's: speed in, speed out, so falling into an opening
+   in the floor can throw you out of one in a wall.
+3. **By formula below level 3:** a thrown thing's path is worked out in
+   pieces; the moment it meets an opening is exact, its velocity is
+   mapped there, and it goes on under the far place's formula.
+4. **Down afterwards:** in a `gravity` place, the far place's down; in a
+   `surfaces` place, the surface the far opening is on (the last floor
+   touched, §6.2).
+5. **Seeing through needs the far place's agreement.** Drawing the far
+   side means a viewer near the opening is also sent the part of the far
+   place visible through it: more than its own zone, so more load, and
+   people over there can be seen from elsewhere. A place's setting says
+   whether it takes see-through portals; without it, its portals are
+   walk-through only, drawn as a surface.
+6. **Who makes them:** the admin or a place's owner places fixed
+   portals in the settings (or, for a board's places, its record).
+   Placing them in play (a portal tool) is a permission of each place:
+   which of its surfaces take openings, who may place them (a set of
+   people, [build_groups.md](build_groups.md)), how many each, and for
+   how long; rate-limited as everything is.
+7. **At each level of detail:**
+   - text: "A shimmering ring hangs on the north wall; through it you can
+     see the garden.", and `/go ring` takes you through;
+   - the 2D map: the two openings as linked markers, a line between them
+     even across places;
+   - 3D: the far side drawn in the opening.
+8. **Level 3 across hosts is the hard edge.** Ends in places run by
+   different hosts would mean handing a thing in flight from one host's
+   physics to the other's. So at first a level 3 portal joins places on
+   one host only; across hosts, crossing works at levels 1 and 2, by
+   formula.
+
+**Stages:** fixed walk-through portals with the physics modes (§6.7,
+stage 3); see-through portals with the 3D view; portals placed in play
+with groups' permissions in places; level 3 portals after level 3
+(§6.7, stage 5), one host first.
+
+### 6.7 Stages
 
 1. **Positions:** each place's size and anchors in the settings, laid
    out by default; positions worked out from `near` (approaching picks a
@@ -406,6 +457,10 @@ bargain as boards running programs.
 6. **Hosting** (§6.4): places on boards and leaves through the tunnel;
    then direct connections to hosts with public addresses.
 
+Portals (§6.6) come in alongside: walk-through with stage 3, see-through
+with the 3D view, placed in play with groups in places, level 3 after
+stage 5.
+
 Each stage is of use alone, and none undoes an earlier one.
 
 ## 7. Open questions
@@ -417,7 +472,7 @@ Each stage is of use alone, and none undoes an earlier one.
   arriving, as MUD rooms don't but chat rooms often do.
 - ~~Positions in shared coordinates~~: designed in §6 (2026-12-01).
 - What a place's anchors look like in the settings before there is a
-  floor-plan tool (§6.5 stage 1): a few named spots per place, or a
+  floor-plan tool (§6.7 stage 1): a few named spots per place, or a
   grid.
 - Which physics engine for level 3 (§6.3, 5), and whether viewers run
   the same one to predict.
