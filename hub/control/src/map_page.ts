@@ -935,21 +935,42 @@ export const MapScript = String.raw`(function () {
         var anchor = function (near, depth) {
             if (at[near]) { return at[near]; }
             if (placed[near]) { return placed[near]; }
-            //  near an object: by its board; near a person: by them
+            //  near an object: by its board (a mob is placed by itself, not
+            //  by its board); near a person: by what they stand near
             var e = state.entities.get(near);
-            if (e && 'object' === e.type && at[e.owner]) { return at[e.owner]; }
-            if (placed[near]) { return placed[near]; }
+            if (e && 'object' === e.type && !e.mob && at[e.owner]) { return at[e.owner]; }
             if (depth < 3 && nearOf(near)) { return anchor(nearOf(near), depth + 1); }
             return null;
         };
+        //  inside the map, leaving room for a name to the right
+        var inside = function (x, y) {
+            return { x: Math.max(12, Math.min(W - 130, x)), y: Math.max(16, Math.min(H - 16, y)) };
+        };
         //  mobs (build_mobs.md §4): a small box with its name, by what it
         //  stands near, or along the bottom
-        mobsAt(zone.id).forEach(function (o, i) {
-            var a = o.near ? (/^person:/.test(o.near) && nearOf(o.near) ? anchor(nearOf(o.near), 0) : anchor(o.near, 0)) : null;
+        //  by a person who is drawn: just beside them, drawn after the
+        //  people; by anything else, or a person at the entrance (or one
+        //  standing by it in turn), before them, so people can stand by it
+        var mobs = mobsAt(zone.id);
+        var byDrawn = function (o) {
+            var near = o.near && /^person:/.test(o.near) ? nearOf(o.near) : null;
+            return !!near && near !== o.id;
+        };
+        var drawMob = function (o, i) {
+            var px, py, a;
+            if (byDrawn(o) && placed[o.near]) {
+                //  just under the person, its name under theirs
+                px = placed[o.near].x;
+                py = placed[o.near].y + 18;
+                a = null;
+            } else {
+                a = o.near && !/^person:/.test(o.near) ? anchor(o.near, 0) : null;
+            }
             //  as people are: from what it stands by, a step towards the
             //  middle (doors sit at the map's edges); kept within the map
-            var px, py;
-            if (a) {
+            if (undefined !== px) {
+                //  placed by its person, above
+            } else if (a) {
                 var dx = W / 2 - a.x, dy = H / 2 - a.y, d = Math.max(1, Math.sqrt(dx * dx + dy * dy));
                 px = a.x + (dx / d) * (44 + 14 * i) + 14;
                 py = a.y + (dy / d) * (44 + 14 * i);
@@ -957,8 +978,9 @@ export const MapScript = String.raw`(function () {
                 px = W / 2 - 160 + i * 110;
                 py = H / 2 + 150;
             }
-            px = Math.max(12, Math.min(W - 130, px));
-            py = Math.max(16, Math.min(H - 16, py));
+            var kept = inside(px, py);
+            px = kept.x;
+            py = kept.y;
             placed[o.id] = { x: px, y: py };
             var m = el('g', { class: 'mob' });
             m.appendChild(el('title', {}, o.title + ': ' + o.mob.short));
@@ -974,7 +996,8 @@ export const MapScript = String.raw`(function () {
                 });
             }
             g.appendChild(m);
-        });
+        };
+        mobs.filter(function (o) { return !byDrawn(o); }).forEach(drawMob);
         peopleAt(zone.id).forEach(function (person) {
             var near = nearOf(person.id), a = near ? anchor(near, 0) : null;
             if (!a) { return; }
@@ -990,15 +1013,19 @@ export const MapScript = String.raw`(function () {
                 px = a.x + (dx / d) * (34 + 16 * n) + (n % 2 ? 10 : -10);
                 py = a.y + (dy / d) * (34 + 16 * n);
             }
+            var kept = inside(px, py);
+            px = kept.x;
+            py = kept.y;
             placed[person.id] = { x: px, y: py };
             var mine = person.id === you ? ' you' : '';
             var dot = el('circle', { class: 'dot' + mine + (here && !mine ? ' step' : ''), cx: px, cy: py, r: 5 });
             var target = state.entities.get(near);
-            dot.appendChild(el('title', {}, person.label + ', by ' + (/^exit:/.test(near) ? 'the way ' + near.slice(5) : target ? (target.label || nameOf(target) || target.title) : 'something')));
+            dot.appendChild(el('title', {}, person.label + ', by ' + (/^exit:/.test(near) ? 'the way ' + near.slice(5) : target ? (target.label || target.title || nameOf(target)) : 'something')));
             if (here && !mine) { dot.addEventListener('click', function () { send('approach', { near: person.id }); }); }
             g.appendChild(dot);
             g.appendChild(el('text', { class: mine ? 'you' : '', x: px + 8, y: py + 4 }, clip(person.label, 18)));
         });
+        mobs.filter(byDrawn).forEach(drawMob);
         svg.appendChild(g);
     }
 
@@ -1065,7 +1092,7 @@ export const MapScript = String.raw`(function () {
             people.forEach(function (x, i) {
                 if (i) { line.appendChild(document.createTextNode(', ')); }
                 var near = 'zone' === place.type && nearOf(x.id), by = near && state.entities.get(near);
-                var where = near ? ' (by ' + (/^exit:/.test(near) ? 'the way ' + near.slice(5) : by ? (by.label || nameOf(by)) : 'something') + ')' : '';
+                var where = near ? ' (by ' + (/^exit:/.test(near) ? 'the way ' + near.slice(5) : by ? (by.label || by.title || nameOf(by)) : 'something') + ')' : '';
                 if (x.id === you || !window.hubWho) { line.appendChild(document.createTextNode(x.label + where)); return; }
                 var b = html('button', x.label, 'who');
                 b.type = 'button';
