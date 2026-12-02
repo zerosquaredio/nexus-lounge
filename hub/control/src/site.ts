@@ -722,6 +722,9 @@ export function createSite(deps: SiteDeps): Site {
 
     //  A BBS's name as its listing gives it, or as it's registered
     function bbsTitle(name: string): string {
+        if ('hub' === name) {
+            return `this hub (${config.domain})`;
+        }
         const bbs = registry.list().find(b => b.name === name);
         return (bbs && deps.directory?.forBbs(bbs)?.listing.name) || name;
     }

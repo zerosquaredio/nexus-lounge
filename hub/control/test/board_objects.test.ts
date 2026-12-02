@@ -317,6 +317,39 @@ describe('the objects BBSes publish', () => {
         assert.ok(again.checkedProgram(Program));
     });
 
+    it("takes the hub's own mobs from hub.json, kept by the hub, and lets go of one taken out", async () => {
+        const mascot = {
+            name: 'mascot',
+            title: 'The hub cat',
+            program: { sha256: Program, did: Author },
+            input: { name: 'Berlin' },
+            mob: { home: 'entry', short: 'A cat naps on the windowsill.' },
+        };
+        let mobs = [mascot];
+        const config = () =>
+            makeConfig({
+                domain: 'hub.example',
+                site: { publicUrl: 'https://hub.example', signingKey: 'k' },
+                compute: { enabled: true, owners: ['coolbbs'], programs: [Program], fetch: ['api.open-meteo.com'] },
+                space: { enabled: true, mobs },
+            });
+        const hubOnly = (c = config()) =>
+            new BoardObjects({ config: c, list: () => [], at: at as never, linked: () => false, now: () => clock }, dir);
+        const o = hubOnly();
+        await o.refresh();
+        assert.deepEqual(
+            o.objects().map(x => [x.bbs, x.did, x.rkey, x.title, x.mob?.home]),
+            [['hub', 'did:web:hub.example', 'mascot', 'The hub cat', 'entry']]
+        );
+        //  taken out of hub.json: let go
+        mobs = [];
+        const without = hubOnly();
+        await without.refresh();
+        assert.deepEqual(without.objects(), []);
+        //  one hub.json gives that the hub can't take: left out, and said
+        assert.throws(() => makeConfig({ space: { enabled: true, mobs: [{ name: 'x' }] } }), /space.mobs/);
+    });
+
     it('lists programs among what the admin can block, by a short hash too', async () => {
         await make().refresh();
         const art = artOnHub({ library: '', boardArt: join(dir, 'none'), boardObjects: dir });

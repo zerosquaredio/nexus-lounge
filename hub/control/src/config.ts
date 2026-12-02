@@ -5,6 +5,16 @@ import { bandwidthBytes, DefaultReservedNames } from './rules.ts';
 import { checkWorld } from './world.ts';
 import { HubError } from './errors.ts';
 
+//  One of the hub's own mobs, as hub.json gives it
+export interface HubMob {
+    name: string;
+    title: string;
+    program: { sha256: string; did: string };
+    input?: Record<string, unknown>;
+    interval?: number;
+    mob: Record<string, unknown>;
+}
+
 export interface HubConfig {
     //  BBSes get <name>.<domain>; the hub's own pages are at <domain>
     domain: string;
@@ -164,6 +174,11 @@ export interface HubConfig {
         //  what a board's room may be: how many a board, the length of a
         //  title and a description, and how many exits a room
         boardPlaceLimits: { rooms: number; title: number; description: number; exits: number };
+        //  the hub's own mobs (build_mobs.md stage 2): kept by the hub, run
+        //  under its own say, each naming a program the admin approved (by
+        //  its module's hash and the account that publishes it), as a
+        //  board's object record does
+        mobs: HubMob[];
         //  how fast people walk in the places, and the fastest a mob may
         //  go, in metres a second (build_places.md §6): 30 by default, a
         //  cheetah's sprint, a hummingbird's dive
@@ -312,6 +327,7 @@ export const Defaults: HubConfig = {
         ownMobsFrom: [],
         boardPlaces: {},
         boardPlaceLimits: { rooms: 12, title: 80, description: 1000, exits: 10 },
+        mobs: [],
         walkSpeed: 4,
         maxSpeed: 30,
         nearBy: 2,
@@ -475,6 +491,31 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
                 `space.boardPlaces.${name} is { "rooms": "free" | "approve", "whileOffline": true | false, "max": 0 to 200 (optional) }`
             );
         }
+    }
+    const mobs = config.space.mobs;
+    const hubMobBad =
+        'space.mobs is a list of { "name", "title", "program": { "sha256", "did" }, "input": {}, "interval": seconds, "mob": { "home", "short", ... } }';
+    if (!Array.isArray(mobs) || mobs.length > 20) {
+        throw new HubError('config', `${hubMobBad}, up to 20`);
+    }
+    for (const m of mobs) {
+        if (
+            !m ||
+            'object' !== typeof m ||
+            'string' !== typeof m.name ||
+            !/^[a-z0-9][a-z0-9-]{0,62}$/.test(m.name) ||
+            'string' !== typeof m.title ||
+            !m.program ||
+            !/^[0-9a-f]{64}$/.test(String(m.program.sha256)) ||
+            !/^did:[a-z]+:[a-zA-Z0-9._:%-]{1,200}$/.test(String(m.program.did)) ||
+            !m.mob ||
+            'object' !== typeof m.mob
+        ) {
+            throw new HubError('config', hubMobBad);
+        }
+    }
+    if (new Set(mobs.map(m => m.name)).size !== mobs.length) {
+        throw new HubError('config', 'space.mobs: each has a name of its own');
     }
     const limits = config.space.boardPlaceLimits;
     const within = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;

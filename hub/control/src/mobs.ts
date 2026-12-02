@@ -318,7 +318,9 @@ export class Mobs {
 
     //  Whether a board's mobs count as the hub's own
     private own(o: KeptObject): boolean {
-        return this.deps.config.space.ownMobsFrom.includes(o.bbs);
+        //  the hub's own mobs (space.mobs) are its own, as those of the
+        //  boards the admin names
+        return 'hub' === o.bbs || this.deps.config.space.ownMobsFrom.includes(o.bbs);
     }
 
     //  Whether |place| takes |o|: as its home (any, or the hub's own, even

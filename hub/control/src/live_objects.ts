@@ -611,7 +611,8 @@ export class LiveObjects {
             const entity: ObjectEntity = {
                 id: `object:${o.did}/${o.rkey}`,
                 type: 'object',
-                owner: `leaf:${o.bbs}`,
+                //  the hub's own: "hub", its admins answering for it
+                owner: 'hub' === o.bbs ? 'hub' : `leaf:${o.bbs}`,
                 title: o.title,
                 kind: program?.values ?? '',
                 kinds,
@@ -635,7 +636,8 @@ export class LiveObjects {
                 updatedAt: s?.updatedAt ? new Date(s.updatedAt).toISOString() : null,
                 stale: this.stale(o),
                 page: pageOf(o),
-                record: `at://${o.did}/${prefix}.object/${o.rkey}`,
+                //  the hub's own have no record: hub.json gives them
+                record: 'hub' === o.bbs ? `hub.json: space.mobs ${o.rkey}` : `at://${o.did}/${prefix}.object/${o.rkey}`,
             };
             return [entity];
         });

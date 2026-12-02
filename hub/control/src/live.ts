@@ -926,6 +926,10 @@ export class Live {
         if (bbs && bbs.sysopDid === actor) {
             return null;
         }
+        //  the hub's own: its admins are its owner
+        if ('hub' === object.owner && this.sources.admin?.(actor)) {
+            return null;
+        }
         if ('anyone' === who) {
             return null;
         }

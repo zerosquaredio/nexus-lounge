@@ -181,7 +181,15 @@ robot dog:
    views in text and on the map, `send-home`, and the robot dog, kept by
    test2. Needs places stage 1 deployed.
 2. **Hub-kept mobs.** The hub publishing objects from its own account
-   (a mascot in the entryway), under the hub's own grant.
+   (a mascot in the entryway), under the hub's own grant. **Built
+   2026-12-02, from `hub.json` instead** (decided that day: no new
+   permission for the hub's account; publishing them on the network can
+   come later): `space.mobs`, each as a board's object record says it
+   (title, a vetted program by hash and publisher, input, interval,
+   `mob`), read with the boards' objects and kept under the name `hub`
+   (reserved, so no board's), as `did:web:<domain>`. The hub is its
+   keeper: places count it as their own, the hub's admins are its owner
+   and handlers, and it follows no one.
 3. **People adopting pets.** A person's own record (in their AT account)
    naming an approved program and its host (the hub, or a board that
    offers pets), with the person as keeper: their name, description and

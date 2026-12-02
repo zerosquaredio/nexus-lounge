@@ -765,6 +765,34 @@ handlers, and you may send it home, send it to a place, or reset it
 (`/use dog home`, `/use dog go place=garden`, `/use dog reset`); each
 is said in its place.
 
+**The hub's own mobs.** A mascot the hub keeps itself, not a board: list
+it in `hub.json`, naming a program you approved (`hubctl compute approve`)
+by its module's hash and the account that publishes it, as a board's
+object does:
+
+```json
+"space": {
+  "mobs": [
+    {
+      "name": "mascot",
+      "title": "The hub cat",
+      "program": { "sha256": "fbac35bf…", "did": "did:plc:…" },
+      "input": {},
+      "interval": 300,
+      "mob": { "home": "entry", "roams": ["entry", "garden"],
+               "short": "A grey cat naps on the windowsill.",
+               "long": "…" }
+    }
+  ]
+}
+```
+
+Restart the hub. It is kept as `hub/NAME` (`hubctl space mobs`), its
+page at `/objects/hub/NAME`; places count it as their own (`own`), and
+you and the other admins are its owner and handlers. Up to 20; with
+live objects on (`compute.enabled`). Taking one out of the list lets it
+go.
+
 ### Boards' rooms
 
 A board may add rooms of its own to the hub, if you let it

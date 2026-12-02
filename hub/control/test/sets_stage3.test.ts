@@ -63,6 +63,20 @@ describe("a place's visiting mobs, by sets", () => {
     });
 });
 
+describe("the hub's own mobs (build_mobs.md stage 2)", () => {
+    it("count as the hub's own, where a place takes its own", () => {
+        const config = makeConfig({
+            space: { enabled: true, places: [{ id: 'entry', title: 'The Entryway', exits: [{ name: 'up', to: 'loft', back: 'down' }] }, { id: 'loft', title: 'The Loft', mobs: { visitors: 'own', max: 2 } }] },
+        });
+        const world = new World(config);
+        const cat = { bbs: 'hub', mob: { home: 'entry', roams: 'any', short: 'A cat.', long: '', handlers: [] } } as never;
+        const dog = { bbs: 'coolbbs', mob: { home: 'entry', roams: 'any', short: 'A dog.', long: '', handlers: [] } } as never;
+        const mobs = new Mobs({ config, world, objects: () => [cat, dog], labelOf: () => null, things: () => [], keeperOf: () => null });
+        assert.equal(mobs.takes(world.place('loft')!, cat), null);
+        assert.match(mobs.takes(world.place('loft')!, dog)!, /doesn't take/);
+    });
+});
+
 describe("a board's room, open to those it names", () => {
     it('reads who may go in, its own lists alone', () => {
         const limits = { rooms: 12, title: 80, description: 1000, exits: 10 };

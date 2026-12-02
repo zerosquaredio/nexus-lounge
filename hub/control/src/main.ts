@@ -279,6 +279,7 @@ if (config.compute.enabled) {
                 refused: did => assetBlocks.refuses(did) || statuses.inactive(did),
                 log,
                 grants,
+                hubDid: `did:web:${config.domain}`,
             },
             join(dirname(config.database), 'board-objects')
         );

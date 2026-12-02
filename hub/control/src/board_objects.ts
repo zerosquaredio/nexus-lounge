@@ -84,7 +84,14 @@ export interface BoardObjectsDeps {
     now?: () => number;
     //  the admin's settings (compute_grants.ts); hub.json's alone if not given
     grants?: Grants;
+    //  the hub's own DID, for its own objects (space.mobs): did:web of its
+    //  domain unless given
+    hubDid?: string;
 }
+
+//  The keeper the hub's own objects are kept under: a name no BBS can have
+//  (rules.ts reserves it)
+export const HubKeeper = 'hub';
 
 interface Named {
     sha256: string;
@@ -528,8 +535,28 @@ export class BoardObjects {
         return this.deps.grants ?? configGrants(this.settings);
     }
 
+    //  The hub itself, as the keeper of its own objects
+    hubBbs(): Bbs {
+        return {
+            name: HubKeeper,
+            sysopDid: '',
+            bbsDid: this.deps.hubDid ?? `did:web:${this.deps.config.domain}`,
+            state: 'active',
+            stateReason: null,
+            createdAt: '',
+            webPort: 0,
+            wsPort: 0,
+            connected: true,
+            lastConnectedAt: null,
+            lastDisconnectedAt: null,
+        };
+    }
+
     //  whether the hub takes objects from this BBS at all
     allowed(bbs: Bbs): boolean {
+        if (HubKeeper === bbs.name) {
+            return this.settings.enabled;
+        }
         return (
             this.settings.enabled &&
             'active' === bbs.state &&
@@ -580,7 +607,9 @@ export class BoardObjects {
     //  type neither blocked nor its publisher refused, and rated as the hub
     //  shows (value types §5.2)
     typeAllowed(bbs: Bbs, t: KeptType): boolean {
-        const mode = this.grants.typesFor(bbs.name);
+        //  the hub's own objects: any type the hub keeps (it came with a
+        //  program the admin approved), as any, not blocked and rated
+        const mode = HubKeeper === bbs.name ? 'free' : this.grants.typesFor(bbs.name);
         return (
             ('free' === mode || ('approve' === mode && this.grants.typeApproved(t.sha256))) &&
             !this.isBlocked(t.sha256) &&
@@ -595,11 +624,13 @@ export class BoardObjects {
     //  the order taken
     objects(): KeptObject[] {
         const bbses = new Map(this.deps.list().map(bbs => [bbs.name, bbs]));
+        bbses.set(HubKeeper, this.hubBbs());
         const typesOf = new Map<string, Set<string>>();
         return [...this.kept.values()]
             .filter(o => {
                 const bbs = bbses.get(o.bbs);
-                if (!bbs || !this.allowed(bbs) || !this.deps.linked(bbs) || !this.runnable(o.program)) {
+                const linked = !!bbs && (HubKeeper === bbs.name || this.deps.linked(bbs));
+                if (!bbs || !this.allowed(bbs) || !linked || !this.runnable(o.program)) {
                     return false;
                 }
                 const addresses = this.boardAddresses(o.program);
@@ -689,7 +720,7 @@ export class BoardObjects {
     private async read(only?: string[]): Promise<void> {
         const bbses = this.deps.list();
         const registered = new Set(bbses.map(b => b.name));
-        this.drop(o => !registered.has(o.bbs));
+        this.drop(o => HubKeeper !== o.bbs && !registered.has(o.bbs));
         for (const [key, at] of this.failed) {
             if (this.now() - at >= RetryMs) {
                 this.failed.delete(key);
@@ -697,6 +728,9 @@ export class BoardObjects {
         }
         for (const bbs of bbses.filter(b => !only || only.includes(b.name))) {
             await this.readOne(bbs);
+        }
+        if (!only) {
+            await this.readHub();
         }
         this.prune();
     }
@@ -755,6 +789,42 @@ export class BoardObjects {
         if (records.length < listMax) {
             this.drop(o => o.bbs === bbs.name && !published.has(keyOf(o.bbs, o.rkey)));
         }
+        await this.takeAll(bbs, published);
+    }
+
+    //  The hub's own objects (space.mobs, build_mobs.md stage 2): read from
+    //  hub.json as a board's from its records, kept under HubKeeper
+    private async readHub(): Promise<void> {
+        const hub = this.hubBbs();
+        const prefix = this.deps.config.directory.nsidPrefix;
+        const published = new Map<string, { record: ObjectRecord; rkey: string; cid: string }>();
+        if (this.settings.enabled) {
+            for (const m of this.deps.config.space.mobs) {
+                const value = {
+                    title: m.title,
+                    program: { sha256: m.program.sha256, uri: `at://${m.program.did}/${prefix}.asset.item/${m.program.sha256}` },
+                    input: m.input ?? {},
+                    ...(undefined === m.interval ? { interval: 300 } : { interval: m.interval }),
+                    mob: m.mob,
+                };
+                const record = objectRecordOf(value, prefix, this.settings.minInterval, hub.bbsDid!);
+                if (!record) {
+                    this.log(`board objects: the hub's own ${m.name} can't be taken as hub.json gives it`);
+                    continue;
+                }
+                const cid = createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32);
+                published.set(keyOf(HubKeeper, m.name), { record, rkey: m.name, cid });
+            }
+        }
+        this.drop(o => HubKeeper === o.bbs && !published.has(keyOf(o.bbs, o.rkey)));
+        await this.takeAll(hub, published);
+    }
+
+    //  Keep what |bbs| publishes, its programs fetched if vetted
+    private async takeAll(
+        bbs: Bbs,
+        published: Map<string, { record: ObjectRecord; rkey: string; cid: string }>
+    ): Promise<void> {
         for (const [key, { record, rkey, cid }] of published) {
             const sha = record.program.sha256;
             try {
@@ -786,7 +856,7 @@ export class BoardObjects {
                 if (kept?.cid !== cid) {
                     this.kept.set(key, {
                         bbs: bbs.name,
-                        did: bbs.bbsDid,
+                        did: bbs.bbsDid ?? '',
                         rkey,
                         cid,
                         title: record.title,
