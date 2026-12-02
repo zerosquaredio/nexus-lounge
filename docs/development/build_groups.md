@@ -1,6 +1,6 @@
 # Build spec: groups, one way to name a set of people
 
-Status: stage 1 built and deployed (2026-12-01: `groups.ts`, `hubctl group`, schema 19); stage 2 (Bluesky lists) built 2026-12-02
+Status: stage 1 built and deployed (2026-12-01: `groups.ts`, `hubctl group`, schema 19); stages 2 (Bluesky lists) and 3 (more permissions) built 2026-12-02
 Last updated: 2026-12-01
 
 Permissions are starting to name people in several places: a mob's
@@ -147,4 +147,12 @@ someone waits.
    At most 100 lists held. A list in a board's record must be the
    board's own (`mob.handlers` already checks it).
 3. Each permission that names people taking sets, as each is built
-   (mobs first).
+   (mobs first). **Built 2026-12-02** for: a mob's handlers (stage 1);
+   a place's `mobs.visitors` (a list of sets beside `none`, `own` and
+   `any`: a mob whose keeper is in one, in `hub.json`, DIDs not handles);
+   a board's room's `enter` (who may go in; its sysop and the hub's
+   admins always may); and an object's `who` (`{ ACTION: [sets] }`, in
+   place of its program's level for that action, shown as `listed`; its
+   board's sysop and the hub's admins always may). In a record, sets are
+   checked once (`recordSets`): no handles, and a list only the record's
+   own account's. The fork publishes `enter` and `who` (`8da55d3a`).

@@ -604,8 +604,10 @@ export class LiveObjects {
             //  a mob has the hub's own actions for its handlers, over any
             //  of its program's called the same
             const own = program?.actions ?? [];
-            const actions =
+            const named =
                 at && o.mob ? [...own.filter(a => !MobActionNames.has(a.name)), ...MobActions] : own;
+            //  those its record names sets of people for: theirs alone
+            const actions = named.map(a => (o.who?.[a.name] ? { ...a, who: 'listed' as const } : a));
             const entity: ObjectEntity = {
                 id: `object:${o.did}/${o.rkey}`,
                 type: 'object',

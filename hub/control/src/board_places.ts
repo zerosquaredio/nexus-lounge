@@ -20,6 +20,7 @@ import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
 import { DefaultPlaceMobs, PlaceIdRe, type Exit, type Place } from './world.ts';
 import { DefaultSize, MaxSize, MinSize, pairOf, point, type Point } from './space.ts';
+import { recordSets } from './groups.ts';
 
 export type RoomStatus = 'open' | 'waiting' | 'suspended' | 'refused';
 
@@ -36,6 +37,8 @@ export interface BoardRoom {
     exits: Exit[];
     //  the door's name in the hub's place, for the room that is the way in
     door: string | null;
+    //  who may go in (build_groups.md sets), if the board says; else anyone
+    enter?: string[];
 }
 
 interface Saved {
@@ -90,9 +93,14 @@ export function roomRecordOf(
     bbs: string,
     rkey: string,
     value: unknown,
-    limits: HubConfig['space']['boardPlaceLimits']
+    limits: HubConfig['space']['boardPlaceLimits'],
+    did = ''
 ): BoardRoom | null {
     const v = obj(value);
+    const enter = undefined === v.enter ? undefined : recordSets(v.enter, did);
+    if (null === enter) {
+        return null;
+    }
     if (!PlaceIdRe.test(rkey)) {
         return null;
     }
@@ -137,7 +145,7 @@ export function roomRecordOf(
             spots[k] = point(xz[0], xz[1]);
         }
     }
-    return { bbs, id: rkey, title, description, size, spots, exits, door };
+    return { bbs, id: rkey, title, description, size, spots, exits, door, ...(enter?.length ? { enter } : {}) };
 }
 
 //  A board's rooms together: at most |max|, by id; the first with a door is
@@ -374,7 +382,9 @@ export class BoardPlaces {
             this.log(`board places: can't read ${bbs.name}'s records: ${(e as Error).message}`);
             return;
         }
-        const read = records.map(r => roomRecordOf(bbs.name, r.rkey, r.value, limits)).filter((r): r is BoardRoom => !!r);
+        const read = records
+            .map(r => roomRecordOf(bbs.name, r.rkey, r.value, limits, bbs.bbsDid ?? ''))
+            .filter((r): r is BoardRoom => !!r);
         this.keep(bbs.name, roomsOf(read, max));
     }
 

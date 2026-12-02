@@ -728,7 +728,9 @@ at @ana."); the hub checks every move. It goes into a place only when:
 
 1. its record lets it roam there;
 2. the place takes it: each place's `mobs` says which visiting mobs it
-   takes, `none`, `own` (the default) or `any`, and how many at once
+   takes, `none`, `own` (the default), `any`, or a list of sets of people
+   whose mobs it takes (`["board:coolbbs/sysop", "group:pet-keepers"]`:
+   a mob whose keeper is in one; DIDs, not handles), and how many at once
    (`max`, 5 by default);
 3. its host may run it there: on the hub, its board's grant holds in
    every place.
@@ -803,6 +805,10 @@ sudo hubctl world door test2 garden        # the door in another place (entry: b
 The running hub does each within seconds, and says so in its log.
 Taking a board out of `boardPlaces` (and restarting) shuts all its rooms.
 A board's rooms show only where its rating may be shown, as its listing.
+
+A room's record may say who may go in (`enter`: up to 10 sets of
+people, such as `board:test2` or the board's own Bluesky list); others
+find its door shut, but its sysop and you always may.
 
 **Its sysop** owns its rooms, under your rules. Clicking someone on the
 map or in the chat, the sysop may send them out of the board's rooms, keep

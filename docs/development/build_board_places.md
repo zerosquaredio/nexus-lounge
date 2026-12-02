@@ -91,7 +91,9 @@ decides whether they appear and where their door is.
 }
 ```
 
-`door` on one room only, its way in: the name its door has in the hub's
+`enter` (optional): who may go in, up to 10 sets of people
+([build_groups.md](build_groups.md)); its sysop and the hub's admins
+always may. `door` on one room only, its way in: the name its door has in the hub's
 place (the hub adds its way back, `out`). `exits` only to the board's own
 room ids, one way each: a room lists its own, so the way back is the
 other room's exit. The hub keeps only rooms reached from the way in. Added to the boards' permission set

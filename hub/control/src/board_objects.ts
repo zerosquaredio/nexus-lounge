@@ -26,6 +26,7 @@
 //  Running them is the scheduler's (stage 4); this only says what there is.
 
 import { mobRecordOf, type MobRecord } from './mobs.ts';
+import { recordSets } from './groups.ts';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -135,6 +136,9 @@ export interface ObjectRecord {
     look: Look;
     //  a mob's (build_mobs.md §2): it moves
     mob?: MobRecord;
+    //  who may use each of its actions, as sets of people, where its record
+    //  says (build_groups.md stage 3), in place of its program's level
+    who?: Record<string, string[]>;
 }
 
 //  How an object is drawn: a badge, or a grid (build_object_actions.md
@@ -180,6 +184,21 @@ export function objectRecordOf(
     if (Buffer.byteLength(JSON.stringify(input)) > MaxInputBytes) {
         return null;
     }
+    let who: Record<string, string[]> | undefined;
+    if (undefined !== v.who) {
+        const given = obj(v.who);
+        if (v.who !== given || Object.keys(given).length > 20) {
+            return null;
+        }
+        who = {};
+        for (const [name, sets] of Object.entries(given)) {
+            const checked = /^[a-z][a-z0-9-]{0,31}$/.test(name) ? recordSets(sets, did) : null;
+            if (!checked) {
+                return null;
+            }
+            who[name] = checked;
+        }
+    }
     const asked = Number.isInteger(v.interval) ? (v.interval as number) : minInterval;
     return {
         title: str(v.title, 60) ?? 'A live object',
@@ -189,6 +208,7 @@ export function objectRecordOf(
         timed: undefined !== v.interval,
         look: 'grid' === obj(v.look).kind ? 'grid' : 'badge',
         ...(mob ? { mob } : {}),
+        ...(who && Object.keys(who).length ? { who } : {}),
     };
 }
 
@@ -450,6 +470,7 @@ export interface KeptObject {
     timed?: boolean;
     look: Look;
     mob?: MobRecord;
+    who?: Record<string, string[]>;
 }
 
 export class BoardObjects {
@@ -775,6 +796,7 @@ export class BoardObjects {
                         ...(record.timed ? {} : { timed: false }),
                         look: record.look,
                         ...(record.mob ? { mob: record.mob } : {}),
+                        ...(record.who ? { who: record.who } : {}),
                     });
                     this.save();
                     this.log(`board objects: ${kept ? 'read again' : 'took'} ${bbs.name}'s ${record.title}`);

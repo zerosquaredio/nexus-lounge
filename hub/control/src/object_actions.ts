@@ -14,7 +14,9 @@ export type ArgSpec =
     | { kind: 'boolean' };
 
 //  handlers: a mob's keeper and those its record names (build_mobs.md §9)
-export type Who = 'anyone' | 'here' | 'near' | 'owner' | 'handlers';
+//  listed: those the object's own record names for that action, as sets
+//  of people (build_groups.md stage 3); never in a program's manifest
+export type Who = 'anyone' | 'here' | 'near' | 'owner' | 'handlers' | 'listed';
 export const Whos: Who[] = ['anyone', 'here', 'near', 'owner', 'handlers'];
 
 //  What every mob has, given by the hub, not its program (build_mobs.md
@@ -257,6 +259,8 @@ export function whoWords(who: Who, title: string): string {
             return `${title}'s owner`;
         case 'handlers':
             return `${title}'s handlers`;
+        case 'listed':
+            return `those ${title}'s owner names`;
     }
 }
 

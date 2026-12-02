@@ -19,6 +19,7 @@
 
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
+import { settingSets } from './groups.ts';
 import {
     DefaultSize,
     distance,
@@ -61,7 +62,9 @@ export interface Place {
     owner?: string;
 }
 
-export type MobVisitors = 'none' | 'own' | 'any';
+//  or the sets of people (build_groups.md) whose mobs it takes: a mob
+//  whose keeper is in one
+export type MobVisitors = 'none' | 'own' | 'any' | string[];
 export const DefaultPlaceMobs = { visitors: 'own' as MobVisitors, max: 5 };
 
 export interface Channel {
@@ -169,16 +172,19 @@ export function placesOf(config: HubConfig): Place[] {
         const mobs = { ...DefaultPlaceMobs };
         if (undefined !== p.mobs) {
             const m = (p.mobs && 'object' === typeof p.mobs ? p.mobs : null) as Record<string, unknown> | null;
-            const visitors = m?.visitors ?? mobs.visitors;
+            let visitors = m?.visitors ?? mobs.visitors;
             const max = m?.max ?? mobs.max;
+            if (Array.isArray(visitors)) {
+                visitors = settingSets(visitors, `space.places: ${id}'s mobs.visitors`);
+            }
             if (
                 !m ||
-                !['none', 'own', 'any'].includes(visitors as string) ||
+                !(Array.isArray(visitors) || ['none', 'own', 'any'].includes(visitors as string)) ||
                 !Number.isInteger(max) ||
                 (max as number) < 0 ||
                 (max as number) > 50
             ) {
-                throw bad(`${id}'s mobs: { "visitors": "none" | "own" | "any", "max": 0 to 50 }`);
+                throw bad(`${id}'s mobs: { "visitors": "none" | "own" | "any" | [ sets of people ], "max": 0 to 50 }`);
             }
             mobs.visitors = visitors as MobVisitors;
             mobs.max = max as number;

@@ -189,6 +189,9 @@ export interface LiveSources {
     //  whether someone is among a mob's handlers (its record's sets, the
     //  hub's moderators), beside its keeper
     mayHandle?: (object: string, did: string) => boolean;
+    //  whether someone is in the sets an object's record names for one of
+    //  its actions (build_groups.md stage 3)
+    mayListed?: (object: string, action: string, did: string) => boolean;
 }
 
 export const zoneId = (place: string) => `zone:${place}`;
@@ -805,7 +808,7 @@ export class Live {
         if (!action) {
             return `${object.title} can't do "${name.slice(0, 24)}".`;
         }
-        const who = this.mayUse(actor, object, action.who);
+        const who = this.mayUse(actor, object, action.who, action.name);
         if (who) {
             return who;
         }
@@ -918,7 +921,7 @@ export class Live {
 
     //  Whether |actor| may use an action of |object| that |who| may: its
     //  owner (its board's sysop) always may. Returns why not, if not
-    mayUse(actor: string, object: ObjectEntity, who: ActionSpec['who']): string | null {
+    mayUse(actor: string, object: ObjectEntity, who: ActionSpec['who'], action = ''): string | null {
         const bbs = object.owner.startsWith('leaf:') ? this.sources.registry.get(object.owner.slice(5)) : null;
         if (bbs && bbs.sysopDid === actor) {
             return null;
@@ -933,6 +936,11 @@ export class Live {
             return this.sources.mayHandle?.(object.id, actor)
                 ? null
                 : `Only those who look after ${object.title} can do that.`;
+        }
+        if ('listed' === who) {
+            return this.sources.mayListed?.(object.id, action, actor)
+                ? null
+                : `Only those ${object.title}'s owner names can do that.`;
         }
         const at = this.sources.world?.where.get(actor);
         const here = !!at && !!object.zone && zoneId(at.place) === object.zone;

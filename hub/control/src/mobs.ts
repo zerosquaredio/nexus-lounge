@@ -198,6 +198,9 @@ export interface MobsDeps {
     things: (place: string) => { id: string; kind: 'object' | 'leaf'; name: string }[];
     //  a board's sysop, its mobs' keeper
     keeperOf: (bbs: string) => string | null;
+    //  whether someone is in any of these sets (groups.ts), for places that
+    //  take the mobs of those they name
+    inSets?: (did: string, sets: string[]) => boolean;
     //  the file it keeps its mobs' places in
     file?: string | null;
     now?: () => number;
@@ -329,7 +332,10 @@ export class Mobs {
             return `${place.title} is shut.`;
         }
         const own = this.own(o) || place.owner === o.bbs;
-        const allowed = 'any' === rule || (own && (home || 'own' === rule));
+        //  sets of people: a mob whose keeper is in one is welcome
+        const keeper = this.deps.keeperOf(o.bbs);
+        const named = Array.isArray(rule) && !!keeper && !!this.deps.inSets?.(keeper, rule);
+        const allowed = 'any' === rule || named || (own && (home || 'own' === rule));
         if (!allowed) {
             return `${place.title} doesn't take ${o.title}.`;
         }

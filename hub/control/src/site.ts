@@ -330,6 +330,7 @@ export function createSite(deps: SiteDeps): Site {
                       return [...leaves, ...objects];
                   },
                   keeperOf: bbs => registry.get(bbs)?.sysopDid ?? null,
+                  inSets: (did, sets) => inSetsNamed(did, sets),
                   file: joinPath(liveObjects.dir, 'mobs.json'),
                   now,
                   log,
@@ -358,6 +359,20 @@ export function createSite(deps: SiteDeps): Site {
         };
     }
     const moderators: GroupSet[] = [parseSet('group:moderators')];
+    //  whether someone is in any of the sets a setting or record names
+    //  (build_groups.md); one that no longer parses names no one
+    function inSetsNamed(did: string, sets: readonly string[]): boolean {
+        return groups.inAny(
+            { did },
+            sets.flatMap(text => {
+                try {
+                    return [parseSet(text)];
+                } catch {
+                    return [];
+                }
+            })
+        );
+    }
     //  whether someone looks after a mob: its record's handlers, or the
     //  hub's moderators (its keeper always may, as its owner)
     const mayHandle = (id: string, did: string): boolean => {
@@ -413,6 +428,11 @@ export function createSite(deps: SiteDeps): Site {
             //  kept out by its board's sysop
             if (p?.owner && boardPlaces.blocked(p.owner, did)) {
                 return `You've been asked to keep out of ${p.owner}'s rooms.`;
+            }
+            //  a room open only to those its board names (but its sysop)
+            const enter = p?.owner ? boardPlaces.find(placeId)?.enter : undefined;
+            if (p?.owner && enter?.length && registry.get(p.owner)?.sysopDid !== did && !inSetsNamed(did, enter)) {
+                return `${p.title} is open only to those ${p.owner} names.`;
             }
             if (!p?.owner || roomOpen(placeId)) {
                 return null;
@@ -520,6 +540,16 @@ export function createSite(deps: SiteDeps): Site {
                       mobs,
                       mayHandle,
                       admin: isAdmin,
+                      //  those an object's record names for an action; its
+                      //  board's sysop and the hub's admins always may
+                      mayListed: (id, action, did) => {
+                          const o = liveObjects?.deps.objects.objects().find(x => mobId(x) === id);
+                          const sets = o?.who?.[action];
+                          return (
+                              !!o &&
+                              (registry.get(o.bbs)?.sysopDid === did || isAdmin(did) || (!!sets && inSetsNamed(did, sets)))
+                          );
+                      },
                       act: async (id, action, args, by) => {
                           if (MobActionNames.has(action) && mobs?.byId(id)) {
                               return handleMob(id, action, args, by.label);

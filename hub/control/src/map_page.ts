@@ -766,7 +766,8 @@ export const MapScript = String.raw`(function () {
     }
     function actionOf(o, name) { return (o.actions || []).filter(function (a) { return a.name === name; })[0] || null; }
     //  a form for an action: its arguments, then a button saying it
-    var WhoSaid = { here: 'for those in this place', near: 'for those standing near it', owner: 'for its owner' };
+    var WhoSaid = { here: 'for those in this place', near: 'for those standing near it', owner: 'for its owner',
+        handlers: 'for those who look after it', listed: 'for those its owner names' };
     function actionForm(o, a) {
         var f = html('form'), names = Object.keys(a.args || {});
         names.forEach(function (k) {

@@ -325,7 +325,8 @@ describe("a board's sysop, in its rooms", () => {
             async start() { return ''; }, async finish() { throw new Error('unused'); }, createSession() { return ''; },
             session: () => ({ did: as, handle: 'someone.example', expiresAt: Date.now() + 60_000 }), endSession() {},
         };
-        const boardPlaces = new BoardPlaces({ config, list: () => registry.list(), at: fakeAt({ reading, hall }), linked: () => true });
+        const records: Record<string, unknown> = { reading, hall };
+        const boardPlaces = new BoardPlaces({ config, list: () => registry.list(), at: fakeAt(records), linked: () => true });
         const site = createSite({ config, registry, signin: signin as never, chat: chat as never, world, boardPlaces });
         await new Promise<void>(r => site.listen(0, '127.0.0.1', () => r()));
         const { port } = site.address() as { port: number };
@@ -403,6 +404,15 @@ describe("a board's sysop, in its rooms", () => {
             assert.equal((await post('/space/admin', { person: `person:${Carl}`, do: 'unblock' })).status, 200);
             assert.equal(moderation.blockOf([Carl], 'space'), null);
             assert.equal((await post('/space/admin', { person: `person:${Ana}`, do: 'block' })).status, 400, 'not yourself');
+
+            //  a room open only to those its board names (build_groups.md
+            //  stage 3): its sysop and those named may; others not
+            records.hall = { ...hall, enter: ['board:otherbbs'] };
+            await boardPlaces.refresh();
+            world.go(Carl, 'the reading room');
+            assert.match(world.go(Carl, 'east')!, /The Hall is open only to those coolbbs names/);
+            world.go(Ben, 'east');
+            assert.equal(world.where.get(Ben)!.place, 'coolbbs.hall', 'its sysop');
         } finally {
             site.closeAllConnections();
             await new Promise(r => site.close(r));

@@ -180,6 +180,47 @@ export async function resolveSets(
     return out;
 }
 
+//  Sets a record names (a board's, a keeper's), checked: up to MaxSets,
+//  each a form the hub reads, none a handle (a record can't have one
+//  turned into its DID), and any Bluesky list the record's own account's
+//  (|did|), as decision 3 says. null if not
+export function recordSets(value: unknown, did: string): string[] | null {
+    if (!Array.isArray(value) || value.length > MaxSets) {
+        return null;
+    }
+    const out: string[] = [];
+    for (const v of value) {
+        if ('string' !== typeof v || v.length > 600) {
+            return null;
+        }
+        try {
+            const set = parseSet(v);
+            if ('handle' === set.kind || ('list' === set.kind && set.owner !== did)) {
+                return null;
+            }
+        } catch {
+            return null;
+        }
+        out.push(v.trim());
+    }
+    return out;
+}
+
+//  Sets the admin names in hub.json: as a record's, but any list will do,
+//  and handles aren't turned into DIDs there either. Throws why not
+export function settingSets(value: unknown, what: string): string[] {
+    if (!Array.isArray(value) || value.length > MaxSets || !value.every(v => 'string' === typeof v)) {
+        throw new HubError('config', `${what} is a list of up to ${MaxSets} sets of people`);
+    }
+    for (const v of value as string[]) {
+        const set = parseSet(v);
+        if ('handle' === set.kind) {
+            throw new HubError('config', `${what}: name people by their DID here, not ${v}`);
+        }
+    }
+    return (value as string[]).map(v => v.trim());
+}
+
 export interface GroupInfo {
     name: string;
     note: string;
