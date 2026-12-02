@@ -60,6 +60,17 @@ export interface Place {
     //  a board's room: the board's name (build_board_places.md); the hub's
     //  own have none
     owner?: string;
+    //  ways into text worlds (build_places.md §5, stage 3): going through
+    //  one opens its board's terminal; stood by as "portal:<name>"
+    portals?: Portal[];
+}
+
+export interface Portal {
+    name: string;
+    title: string;
+    description: string;
+    //  the board whose terminal it opens
+    board: string;
 }
 
 //  or the sets of people (build_groups.md) whose mobs it takes: a mob
@@ -346,7 +357,9 @@ export class World {
     //  A place's layout: its size, and where its doors and boards are
     layout(placeId: string): Layout | null {
         const p = this.byId.get(placeId);
-        return p ? layoutOf(p.size, p.exits.map(e => e.name), this.boardsIn(p.id), p.spots) : null;
+        return p
+            ? layoutOf(p.size, p.exits.map(e => e.name), this.boardsIn(p.id), p.spots, (p.portals ?? []).map(x => x.name))
+            : null;
     }
 
     //  Where |near| stands in |placeId|: an exit or a board, by the layout;
@@ -356,7 +369,7 @@ export class World {
         if (null === near) {
             return null;
         }
-        if (near.startsWith('exit:') || near.startsWith('leaf:')) {
+        if (near.startsWith('exit:') || near.startsWith('leaf:') || near.startsWith('portal:')) {
             return this.layout(placeId)?.spots[near] ?? null;
         }
         if (near.startsWith('person:')) {
@@ -674,7 +687,15 @@ export class World {
         if (near === `person:${did}`) {
             return "You're already there.";
         }
-        if (null !== near && !(near.startsWith('exit:') ? here.exits.some(e => `exit:${e.name}` === near) : present.has(near))) {
+        const portal = (n: string) => (here.portals ?? []).some(x => `portal:${x.name}` === n);
+        if (
+            null !== near &&
+            !(near.startsWith('exit:')
+                ? here.exits.some(e => `exit:${e.name}` === near)
+                : near.startsWith('portal:')
+                  ? portal(near)
+                  : present.has(near))
+        ) {
             return "That isn't here.";
         }
         if (s.near === near) {

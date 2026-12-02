@@ -56,6 +56,11 @@ export function mapPane(listHtml: string): string {
 .map .door rect { fill: var(--bg); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 2; }
 .map .door text { font-size: 12px; }
 .map .door, .map .step { cursor: pointer; }
+.map .portal circle { fill: var(--bg); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 3 3; }
+.map .portal text { font-size: 12px; }
+.map .portal { cursor: pointer; }
+.map .portal.off circle { stroke: var(--line); }
+.map .portal:hover circle, .map .portal:focus circle { stroke-width: 3.5; }
 .map .floor { fill: transparent; stroke: var(--line); stroke-dasharray: 2 6; cursor: crosshair; }
 .map .door:hover rect, .map .door:focus rect { stroke-width: 3; }
 .map .near text { fill: var(--dim); font-size: 11px; }
@@ -360,6 +365,14 @@ export const MapScript = String.raw`(function () {
         var last = opened.length ? opened[opened.length - 1] : null;
         ws.send(JSON.stringify({ $type: base + '.at', place: last ? 'leaf:' + last.name : null }));
     }
+    //  Through a portal into a text world: its board's terminal, opened now
+    //  (a new window must open on the click itself), and, for someone in
+    //  the world, a walk up to it, to stand by it while away
+    function enterPortal(x, here) {
+        if (!x.terminal) { setStatus(x.title + ' is closed: ' + x.board + ' is offline.'); return; }
+        openBoard({ name: x.board, terminal: x.terminal });
+        if (here) { send('approach', { near: 'portal:' + x.name }); }
+    }
     function openBoard(leaf) {
         for (var i = 0; i < opened.length; i++) {
             if (opened[i].name === leaf.name && !opened[i].win.closed) { opened[i].win.focus(); return; }
@@ -566,6 +579,23 @@ export const MapScript = String.raw`(function () {
             g.addEventListener('keydown', function (e) { if ('Enter' === e.key || ' ' === e.key) { e.preventDefault(); use(); } });
             svg.appendChild(g);
         });
+        //  ways into text worlds (build_places.md §5, stage 3): through one,
+        //  its board's terminal opens, and they stand by it
+        ((zone && zone.portals) || []).forEach(function (x) {
+            var s = spotOf('portal:' + x.name);
+            if (!s) { return; }
+            at['portal:' + x.name] = { x: s.x, y: s.y };
+            var g = el('g', { class: 'portal' + (x.terminal ? '' : ' off'), tabindex: 0, role: 'button' });
+            var says = x.title + (x.description ? ': ' + x.description : '') + (x.terminal ? '' : ' (' + x.board + ' is offline)');
+            g.setAttribute('aria-label', (here ? 'Enter ' : '') + says);
+            g.appendChild(el('title', {}, says));
+            g.appendChild(el('circle', { cx: s.x, cy: s.y, r: 11 }));
+            g.appendChild(el('text', { x: s.x, y: s.y + 26, 'text-anchor': 'middle' }, clip(x.title, 18)));
+            var go = function () { enterPortal(x, here); };
+            g.addEventListener('click', go);
+            g.addEventListener('keydown', function (e) { if ('Enter' === e.key || ' ' === e.key) { e.preventDefault(); go(); } });
+            svg.appendChild(g);
+        });
         //  someone in two places at once: a line between them
         var where = {};
         state.presence.forEach(function (x) { if ('world' !== x.source) { (where[x.person] = where[x.person] || []).push(x.place); } });
@@ -687,9 +717,16 @@ export const MapScript = String.raw`(function () {
                 g.setAttribute('tabindex', '0');
                 g.setAttribute('role', 'button');
                 g.setAttribute('aria-label', 'Open ' + nameOf(place));
-                g.addEventListener('click', function () { openBoard(place); });
+                //  a board is a text world too: it opens, and someone in the
+                //  world walks up to it, to stand by it while away
+                var enter = function () {
+                    openBoard(place);
+                    var me = standing();
+                    if (me && zone && me.place === zone.id && place.zone === zone.id) { send('approach', { near: place.id }); }
+                };
+                g.addEventListener('click', enter);
                 g.addEventListener('keydown', function (e) {
-                    if ('Enter' === e.key || ' ' === e.key) { e.preventDefault(); openBoard(place); }
+                    if ('Enter' === e.key || ' ' === e.key) { e.preventDefault(); enter(); }
                 });
             } else if ('zone' === place.type && here) {
                 //  back to the middle (the entrance)

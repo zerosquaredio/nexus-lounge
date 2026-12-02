@@ -682,7 +682,34 @@ export const ChatScript = String.raw`(function () {
         mobsIn(z.id).forEach(function (e) { system(e.mob.short); });
         var boards = [];
         live.entities.forEach(function (e) { if ('leaf' === e.type && e.zone === z.id) { boards.push((e.title || e.name) + (e.online ? '' : ' (offline)')); } });
-        if (boards.length) { system('Boards: ' + boards.join(', ') + '.'); }
+        if (boards.length) { system('Boards: ' + boards.join(', ') + '. /enter BOARD to go in.'); }
+        var portals = (z.portals || []).map(function (x) { return x.title + (x.terminal ? '' : ' (closed)'); });
+        if (portals.length) { system('Into other worlds: ' + portals.join(', ') + '. /enter NAME to go in.'); }
+    }
+    //  Into a text world (build_places.md §5, stage 3): a portal here, or a
+    //  board here, by the start of its name; its terminal opens in a new
+    //  window, and they walk up to it, to stand by it while away
+    function enterWorld(name) {
+        var z = myZone(), want = (name || '').toLowerCase(), found = null;
+        if (!z) { return system("You aren't standing anywhere yet."); }
+        if (!want) { return system('Enter what? /look lists the ways into other worlds here.'); }
+        (z.portals || []).forEach(function (x) {
+            if (!found && (0 === x.name.indexOf(want) || 0 === x.title.toLowerCase().indexOf(want))) {
+                found = { near: 'portal:' + x.name, title: x.title, board: x.board, terminal: x.terminal };
+            }
+        });
+        live.entities.forEach(function (e) {
+            if (!found && 'leaf' === e.type && e.zone === z.id &&
+                (0 === e.name.indexOf(want) || 0 === String(e.title || '').toLowerCase().indexOf(want))) {
+                found = { near: e.id, title: e.title || e.name, board: e.name, terminal: e.online ? e.terminal : null };
+            }
+        });
+        if (!found) { return system('No way into another world called ' + name + ' here.'); }
+        if (!found.terminal) { return system(found.title + ' is closed: ' + found.board + ' is offline.'); }
+        var win = window.open(found.terminal, 'bbs-' + found.board);
+        if (!win) { return system('Your browser stopped ' + found.title + ' opening in a new window.'); }
+        liveSend('approach', { near: found.near });
+        system('You step into ' + found.title + ', in a new window.');
     }
     function mobsIn(zoneId) {
         var out = [];
@@ -807,7 +834,7 @@ export const ChatScript = String.raw`(function () {
         if ('near' === action.who && mine && mine.near !== found.id && found.zone === mine.place) { liveSend('approach', { near: found.id }); }
         liveSend('use', { object: found.id, action: action.name, args: args });
     }
-    var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /who, ' +
+    var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /enter BOARD, /who, ' +
         '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME.';
     //  The world's commands; true if it was one
     function command(text) {
@@ -827,6 +854,7 @@ export const ChatScript = String.raw`(function () {
             case 'who': who(); return true;
             case 'go': if (arg) { liveSend('go', { exit: arg }); } else { system('Go which way?'); } return true;
             case 'use': useCommand(arg); return true;
+            case 'enter': enterWorld(arg); return true;
             case 'approach': case 'near': {
                 if (!arg) { liveSend('approach', { near: null }); return true; }
                 var found = findHere(arg);

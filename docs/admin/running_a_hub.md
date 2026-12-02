@@ -834,6 +834,11 @@ The running hub does each within seconds, and says so in its log.
 Taking a board out of `boardPlaces` (and restarting) shuts all its rooms.
 A board's rooms show only where its rating may be shown, as its listing.
 
+A room may also have **portals** into the board's text worlds (a MUD it
+runs, say): marked on the map, and `/enter NAME` in the chat; going
+through opens the board's terminal in a new window, while the person is
+shown standing by the portal. Closed while the board is offline.
+
 A room's record may say who may go in (`enter`: up to 10 sets of
 people, such as `board:test2` or the board's own Bluesky list); others
 find its door shut, but its sysop and you always may.

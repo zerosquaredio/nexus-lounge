@@ -39,6 +39,8 @@ export interface BoardRoom {
     door: string | null;
     //  who may go in (build_groups.md sets), if the board says; else anyone
     enter?: string[];
+    //  ways into its text worlds (build_places.md §5, stage 3), up to five
+    portals?: { name: string; title: string; description: string }[];
 }
 
 interface Saved {
@@ -68,6 +70,8 @@ export interface BoardPlacesDeps {
 const MinReadGapMs = 60 * 1000;
 //  the way back out from the room that is the way in
 export const WayOut = 'out';
+//  a room's portals into its board's text worlds, at most
+const MaxPortals = 5;
 
 //  A room's place id: the board's name and the room's own id
 export const placeIdOf = (bbs: string, id: string) => `${bbs}.${id}`;
@@ -100,6 +104,22 @@ export function roomRecordOf(
     const enter = undefined === v.enter ? undefined : recordSets(v.enter, did);
     if (null === enter) {
         return null;
+    }
+    const portals: NonNullable<BoardRoom['portals']> = [];
+    if (undefined !== v.portals) {
+        if (!Array.isArray(v.portals) || v.portals.length > MaxPortals) {
+            return null;
+        }
+        for (const raw of v.portals) {
+            const x = obj(raw);
+            const n = name(x.name);
+            const t = text(x.title, 60);
+            const d = undefined === x.description ? '' : text(x.description, 300, true);
+            if (!n || !/^[a-z0-9][a-z0-9 -]{0,23}$/.test(n) || !t || null === d || portals.some(p => p.name === n)) {
+                return null;
+            }
+            portals.push({ name: n, title: t, description: d });
+        }
     }
     if (!PlaceIdRe.test(rkey)) {
         return null;
@@ -139,13 +159,28 @@ export function roomRecordOf(
         for (const [k, p] of Object.entries(obj(v.spots))) {
             const xz = pairOf(p);
             const exit = k.startsWith('exit:') ? k.slice(5) : null;
-            if (!xz || !exit || !(exit === WayOut || exits.some(x => x.name === exit))) {
+            const portal = k.startsWith('portal:') ? k.slice(7) : null;
+            const known = exit
+                ? exit === WayOut || exits.some(x => x.name === exit)
+                : !!portal && portals.some(p => p.name === portal);
+            if (!xz || !known) {
                 return null;
             }
             spots[k] = point(xz[0], xz[1]);
         }
     }
-    return { bbs, id: rkey, title, description, size, spots, exits, door, ...(enter?.length ? { enter } : {}) };
+    return {
+        bbs,
+        id: rkey,
+        title,
+        description,
+        size,
+        spots,
+        exits,
+        door,
+        ...(enter?.length ? { enter } : {}),
+        ...(portals.length ? { portals } : {}),
+    };
 }
 
 //  A board's rooms together: at most |max|, by id; the first with a door is
@@ -198,6 +233,7 @@ export function placesOf(rooms: BoardRoom[], host: string): Place[] {
             size: r.size ?? { ...DefaultSize },
             spots: r.spots,
             owner: r.bbs,
+            ...(r.portals ? { portals: r.portals.map(p => ({ ...p, board: r.bbs })) } : {}),
         };
     });
 }

@@ -91,7 +91,9 @@ decides whether they appear and where their door is.
 }
 ```
 
-`enter` (optional): who may go in, up to 10 sets of people
+`portals` (optional, up to 5): ways into the board's text worlds, each
+`{ name, title, description }`, opening the board's terminal
+([build_places.md](build_places.md) §5, stage 3). `enter` (optional): who may go in, up to 10 sets of people
 ([build_groups.md](build_groups.md)); its sysop and the hub's admins
 always may. `door` on one room only, its way in: the name its door has in the hub's
 place (the hub adds its way back, `out`). `exits` only to the board's own

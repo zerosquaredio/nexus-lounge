@@ -222,6 +222,25 @@ and they're told; a hub with no `places` looks and works as before.
   person stands by the portal in the hub, shown as away in that world,
   as someone on a board is now. Each portal says which kind it leads to
   (`live` or `text`).
+- **Text worlds built 2026-12-02** (live worlds, hosted by boards per
+  §6.4, are a later stage). Every text leaf behaves the same: a BBS, a
+  MUD, any world with a terminal. A board's room record may list up to
+  five `portals` (`name`, `title`, `description`), laid out on its
+  walls as doors are (`portal:<name>`, or where its `spots` say); the
+  board's own leaf counts as one too. Going through one, from the map
+  (a click) or the chat page (`/enter NAME`), opens the board's
+  terminal in a new window, at its usual start, and walks someone in
+  the world up to it, where they stand while away; the map shows them
+  on the board too, as anyone who opened it from the hub's page. A
+  portal shows as closed while its board is offline. The door (the
+  fork's MUD view) hands over later. **Going straight into the world a
+  portal names** (a MUD run as a door, say) comes later: a board would
+  take a portal's target after sign-in, which needs the fork and
+  enig-term. A MUD run as a door already knows who someone is: the
+  board passes the signed-in user (signed in with their AT account) to
+  the door, handle and all, so it needs no change to the MUD's own
+  code. A MUD run on a headless leaf (resource_node.md) has no board in
+  front of it, and would sign people in with AT itself.
 
 ## 6. Space: coordinates, physics and simulation (designed 2026-12-01)
 

@@ -115,6 +115,31 @@ describe('places in the live model', () => {
         ]);
     });
 
+    it("sends a place's portals, with its board's terminal while the board is online", () => {
+        const { world, sources, registry } = setup();
+        world.setBoard(
+            'coolbbs',
+            [
+                {
+                    id: 'coolbbs.arcade', title: 'The Arcade', description: '', room: '#b-arcade', exits: [{ name: 'out', to: 'entry' }],
+                    entry: false, mobs: { visitors: 'own', max: 5 }, size: { x: 30, z: 20 }, spots: {}, owner: 'coolbbs',
+                    portals: [{ name: 'mud', title: 'The Old MUD', description: '', board: 'coolbbs' }],
+                },
+            ],
+            'entry',
+            'the arcade'
+        );
+        const zone = () =>
+            buildState({ ...sources, webterm: true }).entities.find(e => 'zone:coolbbs.arcade' === e.id) as {
+                portals?: { name: string; terminal: string | null }[];
+                layout?: { spots: Record<string, unknown> };
+            };
+        assert.match(zone().portals![0]!.terminal!, /^https:\/\/coolbbs\.hub\.test(:\d+)?\/_enig\/ws-term\/\?connect=1$/);
+        assert.ok(zone().layout!.spots['portal:mud'], 'on its wall');
+        registry.proxyClosed('coolbbs', 'web');
+        assert.equal(zone().portals![0]!.terminal, null, 'closed while its board is offline');
+    });
+
     it('leaves out where someone stands who keeps their presence off', () => {
         const { world, sources, profiles } = setup();
         profiles.setPresence(Ben, false);

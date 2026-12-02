@@ -114,6 +114,10 @@ export interface ZoneEntity {
     //  its size and where its doors and boards are, in metres from its
     //  middle, x east and z south (space.ts)
     layout?: Layout;
+    //  ways into text worlds (build_places.md §5, stage 3): going through
+    //  one opens its board's terminal, null while the board is offline;
+    //  stood by as "portal:<name>"
+    portals?: { name: string; title: string; description: string; board: string; terminal: string | null }[];
 }
 
 export type Entity = PersonEntity | LeafEntity | RoomEntity | ZoneEntity | ObjectEntity;
@@ -316,6 +320,18 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 room: p.room,
                 entry: p.entry,
                 layout: world.layout(p.id)!,
+                ...(p.portals?.length
+                    ? {
+                          portals: p.portals.map(x => {
+                              const bbs = s.registry.get(x.board);
+                              const url = hubUrl(s.config, `${x.board}.${s.config.domain}`);
+                              return {
+                                  ...x,
+                                  terminal: bbs?.connected && s.webterm ? `${url}${WebTermPath}?connect=1` : null,
+                              };
+                          }),
+                      }
+                    : {}),
             });
         }
         for (const c of world.channels) {

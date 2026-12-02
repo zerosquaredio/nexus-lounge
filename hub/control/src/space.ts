@@ -72,7 +72,10 @@ export function layoutOf(
     size: { x: number; z: number },
     exits: string[],
     boards: string[],
-    given: Record<string, Point> = {}
+    given: Record<string, Point> = {},
+    //  portals into text worlds (build_places.md §5, stage 3), by name:
+    //  in the spare spots after the doors
+    portals: string[] = []
 ): Layout {
     const hx = size.x / 2;
     const hz = size.z / 2;
@@ -94,6 +97,10 @@ export function layoutOf(
     for (const name of later) {
         const f = Spare.find(s => !used.has(s.join()));
         spots[`exit:${name}`] = f ? take(f) : point(0, 0);
+    }
+    for (const name of portals) {
+        const f = Spare.find(s => !used.has(s.join()));
+        spots[`portal:${name}`] = f ? take(f) : point(0, -0.5 * hz);
     }
     const sorted = [...boards].sort();
     const n = sorted.length;

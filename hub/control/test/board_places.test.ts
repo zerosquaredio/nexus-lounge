@@ -419,3 +419,41 @@ describe("a board's sysop, in its rooms", () => {
         }
     });
 });
+
+describe('portals into text worlds (places stage 3)', () => {
+    const Limits = { rooms: 12, title: 80, description: 1000, exits: 10 };
+    const room = {
+        title: 'The Arcade',
+        door: { name: 'the arcade' },
+        portals: [{ name: 'mud', title: 'The Old MUD', description: 'A text world from 1994.' }],
+        spots: { 'portal:mud': [6, -4] },
+    };
+
+    it("reads a room's portals, and puts them on its walls", () => {
+        const r = roomRecordOf('coolbbs', 'arcade', room, Limits)!;
+        assert.deepEqual(r.portals, [{ name: 'mud', title: 'The Old MUD', description: 'A text world from 1994.' }]);
+        const bad: unknown[] = [
+            { ...room, portals: [{ name: 'mud' }] },
+            { ...room, portals: [{ name: 'Bad!', title: 'x' }] },
+            { ...room, portals: Array.from({ length: 6 }, (_, i) => ({ name: `p${i}`, title: 'x' })) },
+            { ...room, portals: [room.portals[0], room.portals[0]] },
+            { ...room, spots: { 'portal:other': [1, 1] } },
+        ];
+        for (const v of bad) {
+            assert.equal(roomRecordOf('coolbbs', 'arcade', v, Limits), null, JSON.stringify(v));
+        }
+        const [place] = placesOf(roomsOf([r], 12), 'entry');
+        assert.deepEqual(place!.portals, [{ name: 'mud', title: 'The Old MUD', description: 'A text world from 1994.', board: 'coolbbs' }]);
+        //  laid out: where the record says, or in a spare spot
+        const w = new World(setting('free'));
+        w.later = (_ms, fn) => fn();
+        w.setBoard('coolbbs', [place!], 'entry', 'the arcade');
+        assert.deepEqual(w.layout('coolbbs.arcade')!.spots['portal:mud'], { x: 6, y: 0, z: -4 });
+        //  someone may step up to it, and stands by it
+        w.enter(Ana);
+        w.go(Ana, 'the arcade');
+        assert.equal(w.approach(Ana, 'portal:mud', new Set()), null);
+        assert.equal(w.where.get(Ana)!.near, 'portal:mud');
+        assert.equal(w.approach(Ana, 'portal:nowhere', new Set()), "That isn't here.");
+    });
+});
