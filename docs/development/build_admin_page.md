@@ -13,6 +13,11 @@ small departures:
 
 Admins find the page linked from their profile.
 
+**Deployed and walked through** on 2026-12-02 (hub `6fdc7ff`, `admins.page`
+on). The page worked for the root admin and for an admin in the group,
+and showed "Not found" to a board's sysop who isn't a hub admin. A test
+report was closed from the page and logged as `web:<DID>`.
+
 Today almost every decision an admin makes is `hubctl` over SSH:
 - boards' applications;
 - rooms waiting;
