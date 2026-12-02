@@ -5,7 +5,11 @@ same day (steps 1 to 3, 5's hub half and 6): tickets (`signon.ts`), its
 routes, links, the `/me` setting (schema 21, which also keeps whether a
 board takes it with its last report, for `hubctl show`), the edge
 routing `/_hub/signon` to the hub, the privacy notice, and the "Sign in
-with Bluesky" button. 11 new tests. Next: the fork's part (step 4).
+with Bluesky" button. 11 new tests. **The fork's part built** the same
+day (steps 4 and 5's fork half, fork `91a859b5`): `hub_sign_on.js`, the
+WebSocket login trying a ticket first, `atProto.hub.signOn` in presence
+reports, the handle-less button on `/_enig/signin`, docs. Next: deploy,
+and the walk-through (step 7).
 
 Someone signed in at the hub opens a board's terminal (from the map, a
 portal, the chat page or the board's page) and is logged in to the board

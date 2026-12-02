@@ -299,6 +299,9 @@ atProto: {
         presence: {
             enabled: true
         }
+        //  people signed in at the hub are logged in when they open the
+        //  board from there, if the hub allows this board (see below)
+        signOn: true
     }
     //  the board's own account publishes its listing (§7)
     publishing: {
@@ -321,6 +324,12 @@ Notes:
   you. A path after `@file:` is taken from the config's folder. If the
   file can't be read, the board only logs a warning and the hub refuses
   its reports, so check the log after starting (§6.4).
+- **Sign-on from the hub** (`signOn`) trusts the hub's word for who
+  someone is: when they open your board from the hub, they're logged in
+  as the user linked to their Bluesky account, with nothing to type. The
+  hub must allow your board too; ask its admin. Without it, people log in
+  as usual (once a month with web sign-in). See the fork's docs
+  ([Sign-On From the Hub](https://github.com/zerosquaredio/enigma-bbs/blob/atproto-login/website/src/content/docs/servers/contentservers/atproto-handler.md#sign-on-from-the-hub)).
 - **Ports:** if you change 8080 or 8810, register the same ones on the hub
   (they're in the agent config it makes).
 - **Who may join** once they've logged in with Bluesky is
