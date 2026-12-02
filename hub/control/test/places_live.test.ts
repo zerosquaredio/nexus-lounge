@@ -276,6 +276,12 @@ describe("the admin's moves", () => {
             state.entities.filter(e => 'object' === e.type).map(e => [e.id, (e as { zone: string }).zone])
         );
         assert.deepEqual(zones, { 'object:did:plc:board/dog': 'zone:garden', 'object:did:plc:board/clock': 'zone:entry' });
+        //  the hub's own mob is shown too, though no board's
+        const hubs = buildState({
+            ...live.sources,
+            objects: () => [{ ...entity('zone:entry', true), id: 'object:did:web:hub.test/greeter', owner: 'hub' }],
+        });
+        assert.ok(hubs.entities.some(e => 'object:did:web:hub.test/greeter' === e.id));
 
         const ana = peer();
         const ben = peer();

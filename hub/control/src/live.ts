@@ -360,10 +360,11 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
         groups.push({ id: `group:${room}`, place: room, members: members.sort() });
     }
 
-    //  live objects, of the leaves shown only, where their boards are
+    //  live objects, of the leaves shown only, where their boards are; and
+    //  the hub's own (build_mobs.md stage 2)
     const shown = new Set(leaves.map(l => l.id));
     const objects = (s.objects?.() ?? [])
-        .filter(o => shown.has(o.owner))
+        .filter(o => shown.has(o.owner) || 'hub' === o.owner)
         //  a mob is in its own place; other objects where their boards are
         .map(o => (entryZone && !o.mob ? { ...o, zone: entryZone } : o));
 
