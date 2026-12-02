@@ -222,7 +222,9 @@ and they're told; a hub with no `places` looks and works as before.
   person stands by the portal in the hub, shown as away in that world,
   as someone on a board is now. Each portal says which kind it leads to
   (`live` or `text`).
-- **Text worlds built 2026-12-02** (live worlds, hosted by boards per
+- **Text worlds built 2026-12-02, and walked through on test2 the same
+  day** (its Reading Room's portal "The Old Terminal", from the map and
+  `/enter`; live worlds, hosted by boards per
   §6.4, are a later stage). Every text leaf behaves the same: a BBS, a
   MUD, any world with a terminal. A board's room record may list up to
   five `portals` (`name`, `title`, `description`), laid out on its
