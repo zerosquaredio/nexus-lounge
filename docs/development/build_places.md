@@ -211,6 +211,16 @@ and they're told; a hub with no `places` looks and works as before.
   portal and hands the person over; what happens inside is the board's,
   drawn by the same views when it speaks the live model.
 - The same permission as stage 2, with its own level.
+- **Text-only worlds** (decided 2026-12-02): a world that doesn't speak
+  the live model (a MUD as it is) can only be played in a terminal, so a
+  view that draws places doesn't carry someone into it. Going through its
+  portal opens the board's terminal instead: in a new browser tab from
+  the 2D map or a 3D view on a screen, or on a screen inside the world in
+  VR (typed on a keyboard, or by voice to text). Text views (the chat
+  page, the door) hand over to it as a door does now. Meanwhile, the
+  person stands by the portal in the hub, shown as away in that world,
+  as someone on a board is now. Each portal says which kind it leads to
+  (`live` or `text`).
 
 ## 6. Space: coordinates, physics and simulation (designed 2026-12-01)
 
