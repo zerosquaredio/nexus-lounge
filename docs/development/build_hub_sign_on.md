@@ -1,0 +1,138 @@
+# Build: signed in at the hub, signed in at its boards
+
+Status: planned 2026-12-02. Hub plan H26.
+
+Someone signed in at the hub opens a board's terminal (from the map, a
+portal, the chat page or the board's page) and is logged in to the board
+straight away: no handle to type, no approval page, not even the first
+time. The hub vouches for who they are with a short-lived, single-use
+ticket, and the board, if its sysop chose to trust its hub, logs them
+in as the user linked to that account.
+
+Alongside it, a smaller change: a **"Sign in with Bluesky" button** that
+needs no handle, on the hub's sign-in page and on a board's own web
+sign-in page.
+
+## 1. What can't be done, and why this instead
+
+No site can tell that a browser is signed in to Bluesky. There's no
+shared cookie, and AT OAuth is built so a site learns who you are only
+after you approve it once. So the first sign-in anywhere always needs one
+approval. This plan makes that one approval at the hub cover every board
+on it.
+
+The hub is the right one to vouch: boards already trust it (they're
+registered with it and hold a tunnel token), and the terminal pages at
+`<board>.<domain>` are the hub's own. Members only ever give a board the
+bare `atproto` scope (identity, nothing else), so a board that takes the
+hub's word misses nothing it would have had from its own sign-in.
+
+## 2. Decisions
+
+1. **A ticket, redeemed by the board.** The hub makes a random ticket
+   that names one person (DID and handle) and one board, lasting 60
+   seconds and usable once. The board sends it back to the hub with its
+   tunnel token and gets the identity. A ticket for test2 is no use to
+   any other board, and a ticket seen a second time gets nothing. No
+   signatures or keys to manage, and no schema change: tickets live in
+   the hub's memory, and a restart drops them, which only means a normal
+   login.
+2. **How the ticket reaches the board: a cookie on the board's address,
+   which the hub serves.** The flow:
+   1. A link to `https://<domain>/signon/<board>` on the hub's own host,
+      where the hub's session cookie is. Signed in: the hub makes a
+      ticket. Not signed in, or the board doesn't take sign-on: no
+      ticket.
+   2. A redirect to `https://<board>.<domain>/_hub/signon?t=<ticket>`,
+      which the hub serves (boards can't put pages there). It sets the
+      cookie `hub_signon=<ticket>` for that host alone, with `Path=/ws`,
+      `Max-Age=60`, `HttpOnly`, `Secure` and `SameSite=Strict`, then
+      redirects to the terminal.
+   3. enig-term connects to `wss://<board>.<domain>/ws` as now. The
+      cookie goes with it, down the tunnel, to the board.
+
+   This needs **no change to enig-term**. The hub's session cookie stays
+   on the hub's own host, so boards never see it.
+3. **Login forgery is refused.** Someone could make a ticket for their
+   own account and send a victim a link that plants it, so the victim's
+   terminal logs in as them. To stop that, `/_hub/signon` takes a ticket
+   only when the browser says the request came from the same site
+   (`Sec-Fetch-Site: same-origin` or `same-site`, which a redirect from
+   the hub's host gives, and a link from anywhere else doesn't). A
+   browser that sends no such header gets a "Continue as @handle"
+   button instead, so the person sees whose sign-in it is before going
+   on.
+4. **The sysop chooses.** On the board, `atProto.hub.signOn` is off by
+   default; turned on, the board trusts its hub's word for who someone
+   is. The board says so in its presence reports, and the hub sends
+   people the sign-on way only to boards that take it. For other boards
+   the links stay as they are now.
+5. **The board's rules still apply.** The board logs in whoever is
+   linked to that DID. If no user is linked, it's the same as AT login:
+   link an account or apply, where the board allows them. Banned,
+   locked and pending accounts go where they always go. The board
+   checks the connection's Origin (its hub address) as web sign-in
+   does, and that it's secure (the edge forwards `https`).
+6. **The hub's limits.** It makes tickets only for someone signed in
+   and not suspended at the hub, for a board that is registered, online
+   and not suspended. Each person can have at most 10 tickets a minute,
+   and at most 1,000 can wait at once. Every ticket made and redeemed is
+   logged with DID and board, under the hub's 3-month log rule.
+7. **People can opt out.** A setting on the hub's `/space` page, "Sign
+   me in to boards", is on by default. Turned off, the hub makes no
+   tickets for them. The privacy page says that opening a board from
+   the hub tells that board who you are, if it takes sign-on.
+8. **Handle-less sign-in.** The hub's sign-in page gains a "Sign in
+   with Bluesky" button that starts at `https://bsky.social` (the
+   setting `signIn.defaultServer`), with the handle field kept for
+   anyone on another host. The fork's `/_enig/signin` does the same for
+   boards with web addresses of their own. That flow isn't tied to a
+   DID in advance, so it takes the DID approved and looks up its
+   handle.
+
+## 3. Steps
+
+1. **The hub's tickets** (`signon.ts`): make, redeem and expire them,
+   with the limits; tests.
+2. **The hub's routes:**
+   - `GET /signon/<board>` on the hub's host;
+   - `GET /_hub/signon` on a board's address, with the same-site check
+     and the "Continue as" fallback;
+   - `POST /api/bbs/signon` for the board, with its tunnel token
+     (body `{ticket}`, answering `{did, handle}`, or 404 whatever went
+     wrong, so the board learns nothing more).
+3. **The hub's links:** the live model's `terminal` for a board that
+   takes sign-on, and its portals, become `/signon/<board>`. So does the
+   board page's "Connect in your browser", so someone not signed in
+   simply goes to the terminal as now. Also the `/space` setting, and
+   the privacy page text.
+4. **The fork:**
+   - `core/atproto/hub_sign_on.js` redeems a ticket;
+   - the WebSocket login server tries `hub_signon` before the web
+     sign-in cookie, and on success hands the identity to the existing
+     web sign-in menu (`firstMenuSignedIn`). Anything that fails falls
+     back to the normal login;
+   - `atProto.hub.signOn`, and the board's hub address added to the
+     allowed origins;
+   - presence reports say whether the board takes sign-on;
+   - config schema, docs and tests.
+5. **Handle-less sign-in:** the hub's button and `signIn.defaultServer`,
+   and the fork's button.
+6. **Walked through** on test2, which takes sign-on, and test, which
+   doesn't. Check each of these:
+   - a first visit straight from the map;
+   - a portal;
+   - not signed in at the hub;
+   - opted out;
+   - a ticket replayed;
+   - a planted link refused;
+   - a DID with no linked user going to apply.
+
+## 4. Later
+
+- Going straight into a portal's world (a door or a MUD) with the same
+  identity, not just the board's front: the ticket could name where to
+  go.
+- Taking sign-on as part of the registration handshake, with the
+  board's other permissions.
+- Hubs vouching for each other's members, if there are ever several.

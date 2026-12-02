@@ -823,6 +823,15 @@ serves a library baked by the admin):
 | Done when | A board publishes a model from its own account and someone turns it and plays its animation on the hub's page, in a browser, with nothing fetched from anywhere but the hub |
 | Status | **Working on the public hub for test2** (2026-11-27): all three stages built ([build_3d_slice.md](build_3d_slice.md) §6). test2 publishes five models from its own account; the hub checks them, lists them in the gallery and shows each on its own page with a viewer (Reset view, Full screen), with blocking and withdrawal tried live. `assets.models` is on for test2 alone until the terms cover other boards' models (decision 8). Left: the trials after stage 3 (quotas against the hub's disk and memory, stripping textures' metadata) ([trials.md](trials.md) §2) |
 
+### H26. Signed in at the hub, signed in at its boards
+
+| | |
+|---|---|
+| Implements | [build_hub_sign_on.md](build_hub_sign_on.md): someone signed in at the hub opens a board's terminal and is logged in at once, with a single-use ticket the hub makes and the board redeems with its tunnel token; boards choose to take it (`atProto.hub.signOn`), people can turn it off; and a "Sign in with Bluesky" button that needs no handle, on the hub and on boards' own sign-in pages |
+| Depends on | H3 (sign-in), H5 (the web terminal), H17 (the map); F18's presence reports |
+| Done when | Someone signed in at the hub opens test2 from the map for the first time and is at test2's logged-in menus without typing anything, while a planted or replayed ticket gets only the normal login |
+| Status | Planned (2026-12-02) |
+
 ### H24. Compute (later)
 
 | | |
