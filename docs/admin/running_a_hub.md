@@ -249,7 +249,10 @@ When a BBS is removed, its name is held for 90 days;
 
 The sign-in page has a **Sign in with Bluesky** button that needs no
 handle: it starts at `site.signInServer` (`https://bsky.social` by
-default), where someone already signed in to Bluesky only approves.
+default). The first time in a browser, Bluesky's sign-in page asks for
+the password; after that it remembers the account there, and people only
+approve. (Being signed in to the Bluesky app doesn't count: the app keeps
+its own sign-in, which other sites can't use.)
 People on other AT servers type their handle as before. `""` removes the
 button.
 

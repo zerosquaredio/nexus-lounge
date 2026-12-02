@@ -855,8 +855,8 @@ ${agreement()}
 ${
     config.site.signInServer && signin.startAt
         ? `<p><button name="via" value="server">Sign in with Bluesky</button></p>
-<p class="hint">Signed in to Bluesky in this browser? You only need to approve.
-On another AT server? Give your handle instead:</p>`
+<p class="hint">Bluesky's own sign-in page asks for your password the first time; after that it remembers
+you in this browser, and you only approve. On another AT server? Give your handle instead:</p>`
         : ''
 }
 <label for="handle">Sign in with your Bluesky (AT Protocol) handle</label>

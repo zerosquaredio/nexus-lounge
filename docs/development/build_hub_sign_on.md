@@ -8,8 +8,13 @@ routing `/_hub/signon` to the hub, the privacy notice, and the "Sign in
 with Bluesky" button. 11 new tests. **The fork's part built** the same
 day (steps 4 and 5's fork half, fork `91a859b5`): `hub_sign_on.js`, the
 WebSocket login trying a ticket first, `atProto.hub.signOn` in presence
-reports, the handle-less button on `/_enig/signin`, docs. Next: deploy,
-and the walk-through (step 7).
+reports, the handle-less button on `/_enig/signin`, docs. **Deployed and walked through on test2** the same day: signed in at
+the hub as test2's sysop, the Reading Room's Old Terminal opened test2
+straight into its logged-in menus; with "Sign me in to boards" off, it
+asked for a login as usual. The handle-less button works, but the first
+time in a browser Bluesky's sign-in page still asks for the password:
+being signed in to the Bluesky app doesn't count, as the app keeps its
+own sign-in. The page's hint says so now.
 
 Someone signed in at the hub opens a board's terminal (from the map, a
 portal, the chat page or the board's page) and is logged in to the board
