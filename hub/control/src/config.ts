@@ -78,6 +78,12 @@ export interface HubConfig {
         //  127.0.0.1, for the browser to come back after approving
         callbackPort: number;
     };
+    //  who runs the hub: its root admin (a handle or DID), and the hub
+    //  group whose members the root makes admins too (hubctl group add
+    //  admins @handle). Admins are the hub's moderators: they may always
+    //  join the common space, and see boards' rooms not yet open. Without a
+    //  root, those notices.dmTo names are the admins, as before
+    admins: { root: string | null; group: string };
     //  a direct message to the admin when something waits for their say
     //  (build_admin_notices.md), from the hub's account over Bluesky chat
     notices: {
@@ -278,6 +284,7 @@ export const Defaults: HubConfig = {
         tlsKeyFile: '',
     },
     hubAccount: { callbackPort: 7220 },
+    admins: { root: null, group: 'admins' },
     notices: { dmTo: [], chatScope: 'granular' },
     observedStatus: { enabled: true, settleSeconds: 20, intervalSeconds: 15 },
     site: {
@@ -370,6 +377,7 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         control: { ...Defaults.control, ...(overrides.control as object) },
         tunnel: { ...Defaults.tunnel, ...(overrides.tunnel as object) },
         hubAccount: { ...Defaults.hubAccount, ...(overrides.hubAccount as object) },
+        admins: { ...Defaults.admins, ...(overrides.admins as object) },
         notices: { ...Defaults.notices, ...(overrides.notices as object) },
         observedStatus: { ...Defaults.observedStatus, ...(overrides.observedStatus as object) },
         site: { ...Defaults.site, ...(overrides.site as object) },
@@ -631,6 +639,12 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
     const isAccount = (v: unknown) =>
         'string' === typeof v &&
         (/^did:(plc|web):[a-zA-Z0-9._:%-]{1,200}$/.test(v) || /^@?[a-zA-Z0-9.-]{3,253}$/.test(v));
+    if (null !== config.admins.root && !isAccount(config.admins.root)) {
+        throw new HubError('config', 'admins.root is the root admin\'s handle or DID: "admin.example.com"');
+    }
+    if ('string' !== typeof config.admins.group || !/^[a-z][a-z0-9-]{0,23}$/.test(config.admins.group)) {
+        throw new HubError('config', 'admins.group is the name of the hub group of admins: "admins"');
+    }
     if (!Array.isArray(dmTo) || dmTo.length > 10 || !dmTo.every(isAccount) || new Set(dmTo).size !== dmTo.length) {
         throw new HubError('config', 'notices.dmTo is a list of up to 10 admins\' handles or DIDs: [ "admin.example.com" ]');
     }

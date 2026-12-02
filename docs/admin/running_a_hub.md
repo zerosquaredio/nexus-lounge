@@ -385,7 +385,7 @@ written the same way everywhere ([build_groups.md](../development/build_groups.m
 |---|---|
 | `did:plc:...` | one person (a handle given in a setting is kept as its DID) |
 | `group:everyone`, `group:signed-in`, `group:guests` | anyone in the world; those with an AT account; those without one, shown through a board you vouch for (`space.vouchedFrom`) |
-| `group:sysops`, `group:moderators` | the sysops of active boards; your own accounts (`notices.dmTo`) |
+| `group:sysops`, `group:moderators` | the sysops of active boards; the hub's admins (`admins.root` and the `admins` group; without a root, `notices.dmTo`) |
 | `board:coolbbs`, `board:coolbbs/sysop` | a board's members, as its reports say (unless they said they aren't); its sysop |
 | `group:NAME` | a group of your own (below) |
 
@@ -543,6 +543,24 @@ sudo hubctl compute unapprove program 41340577f7a7
 
 Each change goes in the moderation log. A program or type approved in
 `hub.json` is taken off there (and the hub restarted).
+
+**The hub's admins.** The root admin is named in `hub.json`; it adds
+others to the hub group `admins` (as any group, below), and takes them
+out again. Admins are the hub's moderators (`group:moderators`): they
+may always join the common space, member of a board or not, and see
+boards' rooms that aren't open yet.
+
+```json
+"admins": { "root": "you.bsky.social" }
+```
+
+```sh
+sudo hubctl group add admins @other-admin.bsky.social
+sudo hubctl group remove admins @other-admin.bsky.social
+```
+
+Without a root, those `notices.dmTo` names are the admins, as before;
+with one, `notices.dmTo` only says who gets the DMs below.
 
 **A DM when something waits.** List the admins' handles in `hub.json` and
 the hub sends each a Bluesky direct message, from its own account, when a
@@ -762,9 +780,9 @@ and its mobs may live there.
   `boardPlaceLimits.rooms`.
 
 A room waiting, or suspended, is open to the hub's admins alone (those
-in `notices.dmTo`): go through its door from the map or chat to look
-round before you approve it. Its door shows as shut to everyone else,
-and its title and who is in it are not sent to them.
+in `admins`, above): go through its door from the map or chat to look
+round before you approve it. Everyone else sees neither its door, its
+title nor who is in it.
 
 ```sh
 sudo hubctl world rooms                    # every board's rooms, with their say-so

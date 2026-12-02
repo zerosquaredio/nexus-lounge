@@ -380,6 +380,10 @@ export function createSite(deps: SiteDeps): Site {
     //  chat room allow; to the hub's admins first, to look round
     const boardPlaces = deps.boardPlaces ?? null;
     const isAdmin = (did: string) => groups.inAny({ did }, moderators);
+    //  the hub's admins may always join the common space
+    if (presence) {
+        presence.isAdmin = isAdmin;
+    }
     let boardTimer: ReturnType<typeof setInterval> | null = null;
     if (world && boardPlaces) {
         const held = (room: string) => !chat || chat.holds(room);

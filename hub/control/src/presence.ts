@@ -157,6 +157,9 @@ export class Presence {
     directory: Directory | null;
     moderation: Moderation;
     now: () => number;
+    //  whether someone is one of the hub's admins (groups.ts), set by
+    //  whoever builds the site
+    isAdmin: (did: string) => boolean = () => false;
 
     constructor(
         registry: Registry,
@@ -339,6 +342,10 @@ export class Presence {
     mayJoin(did: string): boolean {
         if (this.blockOf(did)) {
             return false;
+        }
+        //  the hub's admins, member of a BBS or not
+        if (this.isAdmin(did)) {
+            return true;
         }
         if ('anyone' === this.config.space.join) {
             return true;

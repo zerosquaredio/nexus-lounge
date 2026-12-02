@@ -317,17 +317,25 @@ export class Groups {
         return !!this.db.prepare("SELECT 1 FROM bbs WHERE sysop_did = ? AND state = 'active'").get(did);
     }
 
-    //  The hub's moderators: today the admin's accounts (notices.dmTo), by
-    //  DID, or by the handle they signed in here with
-    private isModerator(did: string): boolean {
-        const admins = this.config.notices.dmTo.map(a => a.replace(/^@/, '').toLowerCase());
+    //  The hub's moderators, its admins: the root admin (admins.root; else,
+    //  as before there was one, those notices.dmTo names), by DID or by the
+    //  handle they signed in here with, and the members of the admins'
+    //  group (admins.group), whom the root adds
+    isModerator(did: string): boolean {
+        const root = this.config.admins.root;
+        const admins = (root ? [root] : this.config.notices.dmTo).map(a => a.replace(/^@/, '').toLowerCase());
         if (admins.includes(did.toLowerCase())) {
             return true;
         }
         const row = this.db.prepare('SELECT handle FROM profile WHERE did = ?').get(did) as
             | { handle: string | null }
             | undefined;
-        return !!row?.handle && admins.includes(row.handle.toLowerCase());
+        if (row?.handle && admins.includes(row.handle.toLowerCase())) {
+            return true;
+        }
+        return !!this.db
+            .prepare('SELECT 1 FROM hub_group_member WHERE name = ? AND did = ?')
+            .get(this.config.admins.group, did);
     }
 
     //  Since when the board says someone is its member; null if it doesn't,

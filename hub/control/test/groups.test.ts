@@ -163,6 +163,21 @@ describe('groups: the check', () => {
         assert.ok(!inSet(alice, 'group:moderators'));
     });
 
+    it('admins: the root admin, and those the root adds to the admins group, who may always join', () => {
+        setUp({ admins: { root: 'admin.example.com' }, notices: { dmTo: [Bob] } });
+        profiles.signedIn({ did: Alice, handle: 'admin.example.com' });
+        assert.ok(inSet(alice, 'group:moderators'), 'the root');
+        assert.ok(!inSet({ did: Bob }, 'group:moderators'), 'notices.dmTo only gets the DMs, with a root');
+        groups.add('admins', [Bob]);
+        assert.ok(inSet({ did: Bob }, 'group:moderators'), 'added by the root');
+        //  in the common space, a member of no BBS
+        assert.equal(presence.mayJoin(Bob), false);
+        presence.isAdmin = did => groups.inAny({ did }, [parseSet('group:moderators')]);
+        assert.equal(presence.mayJoin(Bob), true);
+        assert.throws(() => makeConfig({ admins: { root: 'not a handle!' } }), /admins.root/);
+        assert.throws(() => makeConfig({ admins: { group: 'Bad Name' } }), /admins.group/);
+    });
+
     it("a board's members, as its reports say, unless they said they aren't", () => {
         report('coolbbs', [{ did: Alice, name: 'alice' }, { user: 'dave' }]);
         assert.ok(inSet(alice, 'board:coolbbs'));
