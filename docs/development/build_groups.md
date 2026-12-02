@@ -96,7 +96,8 @@ store or for them to learn.
   named in a record must be in the same account as the record (decision 3).
   The hub's admin may name anyone's list in `hub.json` or a group.
 - **Read, not trusted live:** the hub reads a named list when the setting
-  is first seen and again hourly, up to 500 members; a list it can't read
+  is first seen and again hourly, keeping only members it knows (signed
+  in here, or its boards' members), up to 500; a list it can't read
   holds no one until it can.
 - **Public:** a Bluesky list's members are visible to anyone. Right for
   "who may look after my pet", wrong for anything that should be private;
@@ -141,8 +142,12 @@ someone waits.
 2. Bluesky lists. **Built 2026-12-02.** As built: a list asked about is
    read in the background (`learnLists`, five a minute), from its
    owner's account: the list record (a curation list, else no one) and
-   its `listitem` records naming it, up to 500 members; kept in memory,
-   read again hourly, and until first read it holds no one. One that
+   its `listitem` records naming it; **only the members the hub knows**
+   (signed in here, or reported by one of its boards) are kept, up to
+   500, so no one else's DID is held (decided 2026-12-02); kept in
+   memory, read again hourly, and until first read it holds no one.
+   Someone the hub didn't know when a list was read, asked about, has
+   it read again within ten minutes. One that
    can't be read keeps what it held and is tried again in ten minutes.
    At most 100 lists held. A list in a board's record must be the
    board's own (`mob.handlers` already checks it).

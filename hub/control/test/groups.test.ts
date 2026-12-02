@@ -261,6 +261,9 @@ describe('groups: the check', () => {
     it("a Bluesky list: no one until it's read, then its members; a moderation list no one", async () => {
         const uri = `at://${Bob}/app.bsky.graph.list/3kabc`;
         const mod = `at://${Bob}/app.bsky.graph.list/3kmod`;
+        const Stranger = `did:plc:${'s'.repeat(24)}`;
+        const Newcomer = `did:plc:${'n'.repeat(24)}`;
+        profiles.signedIn({ did: Alice, handle: 'alice.example' });
         assert.ok(!inSet(alice, `list:${uri}`));
         assert.deepEqual([...groups.wantedLists], [uri]);
         let down = false;
@@ -275,6 +278,9 @@ describe('groups: the check', () => {
             async listRecords() {
                 return [
                     { value: { list: uri, subject: Alice } },
+                    //  on the list, but not known to the hub: not kept
+                    { value: { list: uri, subject: Stranger } },
+                    { value: { list: uri, subject: Newcomer } },
                     { value: { list: mod, subject: Alice } },
                     { value: { list: `at://${Bob}/app.bsky.graph.list/other`, subject: OtherSysopDid } },
                 ];
@@ -282,6 +288,16 @@ describe('groups: the check', () => {
         };
         assert.equal(await groups.learnLists(at), 1);
         assert.ok(inSet(alice, `list:${uri}`));
+        assert.deepEqual([...groups.lists.get(uri)!.members], [Alice], "only those the hub knows");
+        //  someone new to the hub, on the list: read again soon, not hourly
+        profiles.signedIn({ did: Newcomer, handle: 'new.example' });
+        assert.ok(!inSet({ did: Newcomer }, `list:${uri}`));
+        assert.equal(groups.wantedLists.has(uri), false, 'not at once');
+        clock += 11 * 60 * 1000;
+        assert.ok(!inSet({ did: Newcomer }, `list:${uri}`));
+        assert.ok(groups.wantedLists.has(uri), 'ten minutes on');
+        await groups.learnLists(at);
+        assert.ok(inSet({ did: Newcomer }, `list:${uri}`));
         assert.ok(!inSet({ did: OtherSysopDid }, `list:${uri}`), 'on another list');
         assert.ok(!inSet(guest, `list:${uri}`));
         assert.ok(!inSet(alice, `list:${mod}`));

@@ -247,9 +247,10 @@ export class Groups {
     log: (action: string, subject: string, detail: string) => void;
     //  DIDs whose account age is wanted, for learnAccounts
     wanted = new Set<string>();
-    //  Bluesky lists read (stage 2): their members, kept in memory, and
-    //  when each was read; and those asked about, for learnLists
-    lists = new Map<string, { members: Set<string>; readAt: number; ok: boolean }>();
+    //  Bluesky lists read (stage 2): their members the hub knows, kept in
+    //  memory, when each was read, and how many people the hub knew then;
+    //  and those asked about, for learnLists
+    lists = new Map<string, { members: Set<string>; readAt: number; ok: boolean; known: number }>();
     wantedLists = new Set<string>();
 
     constructor(deps: GroupsDeps) {
@@ -310,11 +311,18 @@ export class Groups {
             case 'list': {
                 //  as last read; until read once, it holds no one
                 const l = this.lists.get(set.uri);
-                const due = l ? this.now() - l.readAt >= (l.ok ? ListMs : ListRetryMs) : true;
+                const member = !!p.did && !!l?.members.has(p.did);
+                const age = l ? this.now() - l.readAt : Infinity;
+                //  due hourly; sooner, if it failed, or if someone the hub
+                //  didn't know when it was read is asked about
+                const due =
+                    !l ||
+                    age >= (l.ok ? ListMs : ListRetryMs) ||
+                    (!member && !!p.did && age >= ListRetryMs && this.knownCount() > l.known);
                 if (due && (l || this.lists.size < MaxLists)) {
                     this.wantedLists.add(set.uri);
                 }
-                return !!p.did && !!l?.members.has(p.did);
+                return member;
             }
         }
     }
@@ -458,10 +466,28 @@ export class Groups {
         return learnt;
     }
 
+    //  Whom the hub knows: those who signed in here, and those its boards
+    //  report as members, by DID
+    knownDids(): Set<string> {
+        const rows = this.db
+            .prepare('SELECT did FROM profile UNION SELECT did FROM bbs_member WHERE did IS NOT NULL')
+            .all() as { did: string }[];
+        return new Set(rows.map(r => r.did));
+    }
+
+    knownCount(): number {
+        const row = this.db
+            .prepare('SELECT COUNT(*) AS n FROM (SELECT did FROM profile UNION SELECT did FROM bbs_member WHERE did IS NOT NULL)')
+            .get() as { n: number };
+        return row.n;
+    }
+
     //  Read the Bluesky lists asked about (up to |limit| at a time): a
-    //  curation list's members, up to MaxListMembers, from its owner's
-    //  account. A list that is gone, or a moderation list, holds no one; one
-    //  that can't be read keeps what it held, and is tried again soon
+    //  curation list's members, from its owner's account, keeping only
+    //  those the hub knows (signed in here, or a member of one of its
+    //  boards), up to MaxListMembers: nobody else's DID is held. A list
+    //  that is gone, or a moderation list, holds no one; one that can't be
+    //  read keeps what it held, and is tried again soon
     async learnLists(
         at: {
             getRecord(did: string, collection: string, rkey: string): Promise<{ value: unknown } | null>;
@@ -470,6 +496,7 @@ export class Groups {
         limit = 5
     ): Promise<number> {
         let read = 0;
+        const known = this.knownDids();
         for (const uri of [...this.wantedLists].slice(0, limit)) {
             this.wantedLists.delete(uri);
             const [, owner = '', , rkey = ''] = uri.replace(/^at:\/\//, '').match(/^([^/]+)\/([^/]+)\/(.+)$/) ?? [];
@@ -483,7 +510,7 @@ export class Groups {
                     //  account, each naming the list and one person
                     for (const item of await at.listRecords(owner, 'app.bsky.graph.listitem', 5000)) {
                         const v = item.value as { list?: unknown; subject?: unknown };
-                        if (v?.list === uri && 'string' === typeof v.subject && isDid(v.subject)) {
+                        if (v?.list === uri && 'string' === typeof v.subject && known.has(v.subject)) {
                             members.add(v.subject);
                             if (members.size >= MaxListMembers) {
                                 break;
@@ -491,9 +518,14 @@ export class Groups {
                         }
                     }
                 }
-                this.lists.set(uri, { members, readAt: this.now(), ok: true });
+                this.lists.set(uri, { members, readAt: this.now(), ok: true, known: known.size });
             } catch {
-                this.lists.set(uri, { members: before?.members ?? new Set(), readAt: this.now(), ok: false });
+                this.lists.set(uri, {
+                    members: before?.members ?? new Set(),
+                    readAt: this.now(),
+                    ok: false,
+                    known: before?.known ?? 0,
+                });
             }
             read++;
         }
