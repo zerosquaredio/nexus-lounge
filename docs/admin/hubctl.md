@@ -1,0 +1,234 @@
+# hubctl: the command reference
+
+`hubctl` is the hub's admin command line. On the hub's server, run it with
+`sudo`:
+
+```sh
+sudo hubctl COMMAND [ARGUMENTS] [--OPTIONS]
+sudo hubctl help        # the short list, as below
+```
+
+It is a wrapper (`hub/control/hubctl.sh`, installed as `/usr/local/bin/hubctl`)
+that runs the hub's own CLI (`hub/control/src/cli.ts`) as the `hub` user,
+with the hub's settings (`/srv/hub/hub.json`) and secrets. What you do is
+kept in the moderation log under your own login (`hubctl:<you>`).
+
+This page lists every command. [running_a_hub.md](running_a_hub.md) says
+when you would use them; the short list is `hubctl help`. A test keeps the
+two in step: a command added to `hubctl help` and not here fails it.
+
+## Conventions
+
+- **Who:** a DID (`did:plc:…`), or an `@handle` where a command says so
+  (it is looked up then, and kept as the DID). `user@bbs` is a BBS member
+  without an AT account; `*@bbs` is all of that BBS's members without one.
+- **Hashes:** a file, program or type is named by its SHA-256, or by its
+  first 12 or more digits, as the gallery, reports and logs show them.
+- **Times:** `--for 30m`, `12h`, `7d` (up to four digits, then `m`, `h` or
+  `d`), or `forever`.
+- **Text options** (`--reason`, `--note`, `--outcome`) take one quoted
+  argument: `--reason "spam in the garden"`. A reason given to a block or a
+  suspension is shown to the one it is about.
+- **When it takes effect:** most commands change the database, which the
+  running hub reads again every few seconds (moderation) or half a minute
+  (art, compute). Those that ask the running hub to act (moving someone,
+  boards' rooms, a mob sent home) say so, and the hub's log
+  (`journalctl -u hub-control`) says whether it did. A change to `hub.json`
+  itself needs a restart (`sudo systemctl restart hub-control`).
+- **Errors** print one line and exit 1.
+
+## BBSes
+
+| Command | What it does |
+|---|---|
+| `hubctl add NAME --sysop DID [--did BBS_DID] [--out FILE]` | Register a BBS. Prints its token once (keep it: it isn't shown again) and writes its agent config to `FILE`, or prints it. `--did` is the BBS's own AT account, if it has one. |
+| `hubctl list` | All BBSes, with their state and whether each is connected. |
+| `hubctl show NAME` | One BBS in full. |
+| `hubctl suspend NAME [--reason TEXT]` | Probation: its tunnel is cut within a minute and new ones refused, until resumed. Its sysop sees the reason. |
+| `hubctl resume NAME` | Lift a suspension. |
+| `hubctl rotate-token NAME [--out FILE]` | A new token (the old one stops working at once) and a new agent config. |
+| `hubctl set-did NAME DID\|clear` | Set or clear the BBS's own AT account, for its handle. |
+| `hubctl remove NAME` | Delete everything of it. Its name is held for 90 days so nobody else takes it at once. |
+| `hubctl release NAME` | Free a removed BBS's name early. |
+
+```sh
+sudo hubctl add coolbbs --sysop did:plc:abc… --out /tmp/coolbbs-agent.toml
+sudo hubctl suspend coolbbs --reason "Spam from its members; write to abuse@"
+```
+
+## Applications
+
+When `registration.approval` is on, sysops apply on the hub's site.
+
+| Command | What it does |
+|---|---|
+| `hubctl applications [--all]` | Applications waiting, oldest first. `--all`: rejected ones too. |
+| `hubctl approve NAME` | Register it; its sysop gets the agent config on the site. |
+| `hubctl reject NAME [--reason TEXT]` | Turn it down; the sysop sees the reason for 30 days. |
+| `hubctl ban DID [--reason TEXT]` | For good: remove every BBS the DID runs (or is), and refuse it registering another, as sysop or as BBS account. |
+| `hubctl unban DID` | Take it off the ban list (its BBSes stay removed). |
+| `hubctl bans` | The DIDs banned. |
+
+## Generated configs
+
+Each prints a file for the tunnel server, the edge or a BBS's agent; the
+deploy script (`scripts/deploy.sh configs`) uses them.
+
+| Command | What it does |
+|---|---|
+| `hubctl agent-config NAME --token TOKEN [--web-port N] [--ws-port N]` | A BBS's tunnel agent config. |
+| `hubctl frps-config` | The tunnel server's config. |
+| `hubctl caddyfile` | The edge's (Caddy's) config. |
+| `hubctl chat-command [--binary PATH]` | How to start the chat server (freeq); it needs `HUB_CHAT_SECRET` set, as the control plane does. |
+| `hubctl web-terminal-digest` | The fingerprint of `webTerminal.root`, to pin it in `hub.json`. |
+
+## The directory
+
+| Command | What it does |
+|---|---|
+| `hubctl directory list` | Every listing the hub holds, and whose BBS it is. |
+| `hubctl directory hide DID [--reason TEXT]` | Keep an account's listing out of the directory. |
+| `hubctl directory unhide DID` | Show it again. |
+| `hubctl directory hidden` | The accounts hidden. |
+| `hubctl directory sweep` | Fetch every listing now (the hub also does this daily). |
+
+## The hub's own AT account
+
+The hub publishes the status it observes from its own account.
+
+| Command | What it does |
+|---|---|
+| `hubctl hub-account connect HANDLE` | Prints a link to approve in a browser, then waits for the browser to come back (to the hub's site on an https:// address, else to 127.0.0.1). |
+| `hubctl hub-account show` | The account connected: its handle, its DID, and when. |
+| `hubctl hub-account disconnect` | Give the session back and forget the account. |
+| `hubctl observed` | Each BBS: what the hub sees, and what it published. |
+
+## DMs to the admins
+
+Set up with `notices.dmTo` in `hub.json` (and the hub account connected
+again, for its chat permission).
+
+| Command | What it does |
+|---|---|
+| `hubctl notices` | Whether DMs are on, to whom, the chat permission asked for and granted, and how many items are untold. |
+| `hubctl notices test` | Send each admin a test DM now. |
+
+## Art
+
+Takes effect within half a minute.
+
+| Command | What it does |
+|---|---|
+| `hubctl assets` | The art on the hub: the hub's library, what it took from BBSes and whose it is, people's pictures on the map, and what is blocked. |
+| `hubctl asset block SHA256 [--reason TEXT]` | Stop showing and serving a file, and the piece it belongs to, anywhere on the hub, and refuse it if offered again. |
+| `hubctl asset unblock SHA256` | Lift that. |
+| `hubctl asset refuse DID [--reason TEXT]` | Take no art from that account at all, and let go of what was taken (a BBS's splash, emblem and art; a person's picture on the map). |
+| `hubctl asset accept DID` | Take its art again. |
+
+## What boards may run (live objects)
+
+Takes effect within half a minute; these settings sit over `hub.json`'s
+`compute` settings, which stay the base.
+
+| Command | What it does |
+|---|---|
+| `hubctl compute` | Each board's settings for live objects, and the programs and types approved, saying which come from `hub.json`. |
+| `hubctl compute board NAME [--objects on\|off] [--types none\|approve\|free] [--note TEXT]` | Whether the hub takes `NAME`'s live objects, and whether they may use value types of its own (`approve`: each type approved below). |
+| `hubctl compute board NAME --reset` | Back to what `hub.json` says. |
+| `hubctl compute waiting` | Programs and types boards' objects name that wait for you, by board. |
+| `hubctl compute approve program\|type SHA256 [--note TEXT]` | Approve one. Check a program's source first (`program check`). |
+| `hubctl compute unapprove program\|type SHA256` | Take an approval back. |
+| `hubctl programs` | The programs BBSes' objects name: each by its module's hash, whether it is vetted, and whether its source has been checked. |
+| `hubctl program check SHA256 [--bbs NAME]` | Build the program's source as its manifest says and see whether it gives the same module; the object's page then says so. A program not vetted yet isn't on the hub: give the BBS whose object names it (as the hub's log does), and its source is fetched to be checked, not kept or run. |
+
+```sh
+sudo hubctl compute waiting
+sudo hubctl program check 41340577f7a7 --bbs coolbbs
+sudo hubctl compute approve program 41340577f7a7 --note "weather, source checked"
+```
+
+## Abuse reports
+
+From the report form on the hub's site, by anyone.
+
+| Command | What it does |
+|---|---|
+| `hubctl abuse reports [--all]` | Open reports. `--all`: closed ones too. |
+| `hubctl abuse report ID` | One report in full. |
+| `hubctl abuse close ID [--outcome TEXT]` | Done with it: what it said, and how to reply, are deleted; what it was about and the outcome stay. |
+
+## Usage
+
+| Command | What it does |
+|---|---|
+| `hubctl usage [--days N] [--json]` | Each day: BBSes, people, the common space's peaks, reports and blocks; and each BBS's time connected and traffic. Totals only, no DIDs; counted while the control plane runs. |
+
+## The common space: moderation
+
+Takes effect within seconds.
+
+| Command | What it does |
+|---|---|
+| `hubctl space block WHO [--room] [--for 30m\|12h\|7d] [--reason TEXT]` | Block someone from the whole common space, or with `--room` only its chat; for good unless `--for`. They are told it was the hub's admin, and why. |
+| `hubctl space unblock ID` | Lift a block (its ID from `space blocks`). |
+| `hubctl space blocks [--all]` | Blocks in force. `--all`: lifted and ended ones too. |
+| `hubctl space move DID [PLACE] [--near WHAT]` | Move someone in the world: to `PLACE` (a place's id), or by `WHAT` in theirs (`exit:north`, `person:did:…`, `leaf:coolbbs`, …). They are told a moderator moved them. |
+| `hubctl space reports [--all]` | Open reports about people in the space, and where each was made. `--all`: closed ones too. |
+| `hubctl space report ID` | One report, with what was said in the room, where it was made, and (in a board's room) that its sysop sees it too, though not who made it. |
+| `hubctl space close ID [--outcome TEXT]` | Done with it: what was said is let go; the outcome is kept, and a board's sysop sees it. |
+| `hubctl space log [--limit N]` | What was done (blocks, moves, reports, rooms approved, sysops' acts in their rooms, …), latest last, with who did it. |
+| `hubctl space mobs` | The mobs: where each is, its keeper and its host. |
+| `hubctl space send-home MOB` | Send a mob home (`MOB` as `BOARD/RKEY`, from `space mobs`). |
+
+```sh
+sudo hubctl space block did:plc:abc… --for 7d --reason "harassment in #trade"
+sudo hubctl space close 12 --outcome "blocked for a week"
+```
+
+The hub's admins can also send someone to the entryway, block and unblock
+them from the map or chat, by clicking them; those are in the same log.
+
+## Boards' rooms
+
+Which boards may add rooms is `space.boardPlaces` in `hub.json`
+([running_a_hub.md](running_a_hub.md), "Boards' rooms"). A room waiting or
+suspended is open to the hub's admins alone, so you can go in and look
+round first. Each command asks the running hub, which says in its log
+whether it did.
+
+| Command | What it does |
+|---|---|
+| `hubctl world rooms` | Every board's rooms, each with its say-so (`waiting`, `open`, `refused`, `suspended`), its door and exits. |
+| `hubctl world approve ROOM` | Open a waiting room to everyone (`ROOM` as `BOARD.ID`, from `world rooms`). |
+| `hubctl world refuse ROOM` | Don't show it, until the board changes it. |
+| `hubctl world suspend ROOM` | Shut a room that breaks the hub's rules: admins alone may go in; those inside go out by the board's door. |
+| `hubctl world restore ROOM` | Open a suspended room again. |
+| `hubctl world door BOARD PLACE` | Put a board's door in another of the hub's places (`entry`: back to the entryway). |
+
+```sh
+sudo hubctl world rooms
+sudo hubctl world approve test2.reading
+```
+
+## Groups, and the hub's admins
+
+Groups are sets of people you keep, for permissions that name people
+(`group:NAME`; [build_groups.md](../development/build_groups.md) has the
+other forms, such as a board's members).
+
+| Command | What it does |
+|---|---|
+| `hubctl group list` | The groups, with how many each. |
+| `hubctl group show NAME` | Its members. |
+| `hubctl group add NAME WHO... [--note TEXT]` | Add `@handles` or DIDs; makes the group if it's new (up to 50 groups, 500 people each). |
+| `hubctl group remove NAME WHO...` | Take them out. |
+| `hubctl group delete NAME` | Delete the group. |
+| `hubctl group check SET WHO` | Whether someone is in a set (`group:NAME`, `board:coolbbs`, …), as the hub sees it now. |
+
+**The hub's admins** are its root admin (`admins.root` in `hub.json`) and
+the members of the group `admins`. The root makes someone an admin with:
+
+```sh
+sudo hubctl group add admins @other-admin.bsky.social
+sudo hubctl group remove admins @other-admin.bsky.social
+```

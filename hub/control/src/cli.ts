@@ -33,7 +33,7 @@ import { artOnHub, AssetBlocks, resolveHash } from './asset_blocks.ts';
 import { SourceChecks, type CheckedFiles, type SourceCheck } from './source_check.ts';
 import { fetchProgramSource, findProgram } from './board_objects.ts';
 
-const Usage = `Usage: node src/cli.ts [--config FILE] COMMAND
+export const Usage = `Usage: node src/cli.ts [--config FILE] COMMAND
 
 BBSes
   add NAME --sysop DID [--did BBS_DID] [--out FILE]
@@ -89,7 +89,8 @@ The hub's own AT account (it publishes observed status)
                          for the browser to come back (to the hub's site on
                          an https:// address, else to 127.0.0.1)
   hub-account show
-  hub-account disconnect gives the session back and forgets the account
+  hub-account disconnect
+                         gives the session back and forgets the account
   observed               each BBS: what the hub sees, and what it published
 
 A DM to the admin when something waits (hub.json's notices.dmTo)
@@ -159,11 +160,13 @@ Usage (counted while the control plane runs; totals only, no DIDs)
 
 The common space: moderation (takes effect within seconds)
   space block WHO [--room] [--for 30m|12h|7d] [--reason TEXT]
-  space move DID [PLACE] [--near WHAT]   move someone in the world (they're told)
                          WHO is a DID, user@bbs (a BBS member without an AT
                          account) or *@bbs (all of that BBS's); from the whole
                          space, or with --room only its chat; for good unless
                          --for. They are told it was the hub's admin, and why
+  space move DID [PLACE] [--near WHAT]
+                         move someone in the world (they're told): to PLACE
+                         (a place's id), or by WHAT in theirs
   space unblock ID
   space blocks [--all]   blocks in force (--all: lifted and ended ones too)
   space reports [--all]  open reports (--all: closed ones too)
@@ -195,6 +198,10 @@ Groups: sets of people the admin keeps, for permissions that name people
   group remove NAME WHO...
   group delete NAME
   group check SET WHO    whether someone is in a set, as the hub sees it now
+The hub's admins are its root (hub.json's admins.root) and the members of
+the group admins: group add admins @handle makes someone an admin
+
+The full reference: docs/admin/hubctl.md
 `;
 
 //  options that take no value

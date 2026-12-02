@@ -7,6 +7,9 @@ for why it works this way, the [hub spec](../development/hub.md).
 
 ## 1. The admin command line
 
+**Every command, with its options, is in the
+[hubctl reference](hubctl.md).** This guide says when you'd use them.
+
 Everything here is done with the control plane's command line, on the hub's
 server, as the user the hub runs as, with its config:
 
