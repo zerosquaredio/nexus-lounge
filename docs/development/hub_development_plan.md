@@ -985,5 +985,12 @@ As built (2026-11-22 to 25); day-to-day use is in
   This generalises them: one kind of request, one inbox per area, and
   each area's admins deciding for it. Wants the admin page above, and
   sets of people (build_groups.md) for whom an approval covers.
+  **Against floods** (agreed 2026-12-02): a request goes out only with
+  its object's owner's say (its program may suggest one, never send
+  it); one open request per object per area, asking again while one is
+  open changing nothing; after a decline, a wait (a week, say) before
+  that object asks that area again, unless the area's admins invite it;
+  an unanswered request lapses after 30 days; and a cap on the open
+  requests one owner has across all their objects.
 - **Cost model:** free for all, donation-supported, or paid tiers for heavy
   use.
