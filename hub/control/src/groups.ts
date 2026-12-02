@@ -18,6 +18,15 @@ export const MaxGroups = 50;
 export const MaxNote = 300;
 const MaxDays = 3650;
 const DayMs = 24 * 60 * 60 * 1000;
+//  Bluesky lists (stage 2): read again this often; at most this many
+//  members read from one, and this many lists held in all
+const ListMs = 60 * 60 * 1000;
+export const MaxListMembers = 500;
+export const MaxLists = 100;
+//  a list that couldn't be read is tried again after this long
+const ListRetryMs = 10 * 60 * 1000;
+//  a curation list, not a moderation list (build_groups.md §4)
+const CurateList = 'app.bsky.graph.defs#curatelist';
 
 export const BuiltIn = ['everyone', 'signed-in', 'guests', 'sysops', 'moderators'] as const;
 export type BuiltInGroup = (typeof BuiltIn)[number];
@@ -197,6 +206,10 @@ export class Groups {
     log: (action: string, subject: string, detail: string) => void;
     //  DIDs whose account age is wanted, for learnAccounts
     wanted = new Set<string>();
+    //  Bluesky lists read (stage 2): their members, kept in memory, and
+    //  when each was read; and those asked about, for learnLists
+    lists = new Map<string, { members: Set<string>; readAt: number; ok: boolean }>();
+    wantedLists = new Set<string>();
 
     constructor(deps: GroupsDeps) {
         this.db = deps.db;
@@ -253,10 +266,15 @@ export class Groups {
                     return !!p.did && p.did === this.sysopOf(set.board);
                 }
                 return null !== this.memberSince(p, set.board);
-            case 'list':
-                //  Bluesky lists come in stage 2: until read, a list
-                //  holds no one
-                return false;
+            case 'list': {
+                //  as last read; until read once, it holds no one
+                const l = this.lists.get(set.uri);
+                const due = l ? this.now() - l.readAt >= (l.ok ? ListMs : ListRetryMs) : true;
+                if (due && (l || this.lists.size < MaxLists)) {
+                    this.wantedLists.add(set.uri);
+                }
+                return !!p.did && !!l?.members.has(p.did);
+            }
         }
     }
 
@@ -397,6 +415,48 @@ export class Groups {
             learnt++;
         }
         return learnt;
+    }
+
+    //  Read the Bluesky lists asked about (up to |limit| at a time): a
+    //  curation list's members, up to MaxListMembers, from its owner's
+    //  account. A list that is gone, or a moderation list, holds no one; one
+    //  that can't be read keeps what it held, and is tried again soon
+    async learnLists(
+        at: {
+            getRecord(did: string, collection: string, rkey: string): Promise<{ value: unknown } | null>;
+            listRecords(did: string, collection: string, max?: number): Promise<{ value: unknown }[]>;
+        },
+        limit = 5
+    ): Promise<number> {
+        let read = 0;
+        for (const uri of [...this.wantedLists].slice(0, limit)) {
+            this.wantedLists.delete(uri);
+            const [, owner = '', , rkey = ''] = uri.replace(/^at:\/\//, '').match(/^([^/]+)\/([^/]+)\/(.+)$/) ?? [];
+            const before = this.lists.get(uri);
+            try {
+                const list = await at.getRecord(owner, 'app.bsky.graph.list', rkey);
+                const purpose = (list?.value as { purpose?: unknown } | undefined)?.purpose;
+                const members = new Set<string>();
+                if (list && CurateList === purpose) {
+                    //  its items are records of their own in the owner's
+                    //  account, each naming the list and one person
+                    for (const item of await at.listRecords(owner, 'app.bsky.graph.listitem', 5000)) {
+                        const v = item.value as { list?: unknown; subject?: unknown };
+                        if (v?.list === uri && 'string' === typeof v.subject && isDid(v.subject)) {
+                            members.add(v.subject);
+                            if (members.size >= MaxListMembers) {
+                                break;
+                            }
+                        }
+                    }
+                }
+                this.lists.set(uri, { members, readAt: this.now(), ok: true });
+            } catch {
+                this.lists.set(uri, { members: before?.members ?? new Set(), readAt: this.now(), ok: false });
+            }
+            read++;
+        }
+        return read;
     }
 
     //  The admin's groups

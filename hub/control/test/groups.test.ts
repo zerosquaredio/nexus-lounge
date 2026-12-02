@@ -258,8 +258,41 @@ describe('groups: the check', () => {
         assert.ok(!groups.inAny({ did: Bob }, []));
     });
 
-    it("a Bluesky list holds no one until it's read (stage 2)", () => {
-        assert.ok(!inSet(alice, `list:at://${Bob}/app.bsky.graph.list/3kabc`));
+    it("a Bluesky list: no one until it's read, then its members; a moderation list no one", async () => {
+        const uri = `at://${Bob}/app.bsky.graph.list/3kabc`;
+        const mod = `at://${Bob}/app.bsky.graph.list/3kmod`;
+        assert.ok(!inSet(alice, `list:${uri}`));
+        assert.deepEqual([...groups.wantedLists], [uri]);
+        let down = false;
+        const at = {
+            async getRecord(did: string, collection: string, rkey: string) {
+                if (down) {
+                    throw new Error('unreachable');
+                }
+                assert.deepEqual([did, collection], [Bob, 'app.bsky.graph.list']);
+                return { value: { purpose: '3kmod' === rkey ? 'app.bsky.graph.defs#modlist' : 'app.bsky.graph.defs#curatelist' } };
+            },
+            async listRecords() {
+                return [
+                    { value: { list: uri, subject: Alice } },
+                    { value: { list: mod, subject: Alice } },
+                    { value: { list: `at://${Bob}/app.bsky.graph.list/other`, subject: OtherSysopDid } },
+                ];
+            },
+        };
+        assert.equal(await groups.learnLists(at), 1);
+        assert.ok(inSet(alice, `list:${uri}`));
+        assert.ok(!inSet({ did: OtherSysopDid }, `list:${uri}`), 'on another list');
+        assert.ok(!inSet(guest, `list:${uri}`));
+        assert.ok(!inSet(alice, `list:${mod}`));
+        await groups.learnLists(at);
+        assert.ok(!inSet(alice, `list:${mod}`), 'a moderation list holds no one');
+        //  read again after an hour; unreachable then, it keeps its members
+        clock += 61 * 60 * 1000;
+        inSet(alice, `list:${uri}`);
+        down = true;
+        await groups.learnLists(at);
+        assert.ok(inSet(alice, `list:${uri}`));
     });
 });
 

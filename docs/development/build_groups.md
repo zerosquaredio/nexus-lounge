@@ -1,6 +1,6 @@
 # Build spec: groups, one way to name a set of people
 
-Status: stage 1 built and deployed (2026-12-01: `groups.ts`, `hubctl group`, schema 19)
+Status: stage 1 built and deployed (2026-12-01: `groups.ts`, `hubctl group`, schema 19); stage 2 (Bluesky lists) built 2026-12-02
 Last updated: 2026-12-01
 
 Permissions are starting to name people in several places: a mob's
@@ -138,6 +138,13 @@ someone waits.
    count a member unless they denied it, on an active board; a list parses
    but holds no one until stage 2; `hubctl group check SET WHO` answers
    one check, for the admin.
-2. Bluesky lists.
+2. Bluesky lists. **Built 2026-12-02.** As built: a list asked about is
+   read in the background (`learnLists`, five a minute), from its
+   owner's account: the list record (a curation list, else no one) and
+   its `listitem` records naming it, up to 500 members; kept in memory,
+   read again hourly, and until first read it holds no one. One that
+   can't be read keeps what it held and is tried again in ten minutes.
+   At most 100 lists held. A list in a board's record must be the
+   board's own (`mob.handlers` already checks it).
 3. Each permission that names people taking sets, as each is built
    (mobs first).

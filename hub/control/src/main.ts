@@ -50,6 +50,8 @@ const directory = config.directory.enabled ? new Directory(registry, config) : n
 const groups = new Groups({ db: registry.db, config });
 setInterval(() => {
     void groups.learnAccounts(did => at.accountCreated(did)).catch(e => log(`groups: ${(e as Error).message}`));
+    //  and the Bluesky lists asked about (stage 2)
+    void groups.learnLists(at).catch(e => log(`groups: ${(e as Error).message}`));
 }, 60_000).unref();
 let stream: { stop(): void } | null = null;
 //  an account's published art changed (the stream says so); set once the
