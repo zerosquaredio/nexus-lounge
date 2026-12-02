@@ -216,7 +216,8 @@ and they're told; a hub with no `places` looks and works as before.
   view that draws places doesn't carry someone into it. Going through its
   portal opens the board's terminal instead: in a new browser tab from
   the 2D map or a 3D view on a screen, or on a screen inside the world in
-  VR (typed on a keyboard, or by voice to text). Text views (the chat
+  VR (typed on a keyboard, or by voice to text), or VR offers to leave
+  for a browser window (details when VR is built). Text views (the chat
   page, the door) hand over to it as a door does now. Meanwhile, the
   person stands by the portal in the hub, shown as away in that world,
   as someone on a board is now. Each portal says which kind it leads to

@@ -1,6 +1,6 @@
 # Build: boards add rooms (places stage 2)
 
-Status: planned 2026-12-02. The outline is [build_places.md](build_places.md)
+Status: planned 2026-12-02, its decisions confirmed the same day. The outline is [build_places.md](build_places.md)
 §5; this is how it is built. Stage 3 (whole worlds a board runs itself,
 text-only ones opened in a terminal) comes after.
 
@@ -17,29 +17,44 @@ decides whether they appear and where their door is.
    it); behind it, the board's rooms, joined by exits among themselves.
    An exit may lead only to another of the same board's rooms, or back
    out through its door. No board links into the hub's places or
-   another board's rooms; portals between them wait for stage 3.
-2. **Hosted by the hub, so up while the board is down.** The rooms are
-   records the hub has read; they stay open while the board is offline,
-   as its listing does. A record withdrawn closes its room; anyone in it
-   is moved to the room's door, or, if that went too, to the place the
-   door stood in, and told.
+   another board's rooms; portals between them wait for stage 3, and
+   other doors straight into a board's rooms may come later. One door
+   makes a plain start for a board newly connected.
+2. **Hosted by the hub; up while the board is down if the hub says.**
+   The rooms are records the hub has read, so it can keep them open
+   while the board is offline, as its listing is; whether it does is
+   the hub's choice, board by board (`whileOffline`, §1.3), and later
+   part of what a board and hub agree on when it registers. Closed
+   while offline, its door is shown shut. A record withdrawn closes its
+   room; anyone in it is moved to the room's door, or, if that went
+   too, to the place the door stood in, and told.
 3. **The permission, at first in the settings.** `space.boardPlaces`
-   names each board that may and how: `{ "test2": "free" }` or
-   `"approve"` (each room waits for an admin); a board not named may not
-   (`none`), and its records are read but not shown. As live objects'
-   `owners` are now. Setting it at registration, and changing it from the
-   admin page, come later (§4).
+   names each board that may and how:
+   `{ "test2": { "rooms": "approve", "whileOffline": true, "max": 12 } }`:
+   `rooms` `free`, or `approve` (each room waits for an admin); a board
+   not named may not (`none`), and its records are read but not shown.
+   As live objects' `owners` are now. Setting it at registration, and
+   changing it from the admin page, come later (§4). **A room waiting
+   is open to the hub's admins alone,** so they can go in and look
+   round before they approve it.
 4. **Ids.** A board's room is the place `<board>.<id>` (its own id
    `[a-z0-9-]{1,24}`, as the hub's places), so two boards' rooms never
    clash, and the hub's own ids (which have no dot) never do either. Its
    chat room is `#b-<board>-<id>`, created when the room opens.
-5. **Limits.** At most `space.boardPlaceMax` rooms a board (12), titles
-   80 characters, descriptions 1000, ten exits a room. Rated as a
+5. **Limits, the hub's to set.** At most `max` rooms a board
+   (`space.boardPlaceLimits.rooms`, 12, unless the board's own entry
+   says), titles of `title` characters (80), descriptions of
+   `description` (1000), `exits` a room (10). Rated as a
    listing is (the board's rating, and the room's own words checked as
    its listing's are), reportable, blockable by the admin as art is.
-6. **Its owner.** A board's sysop is its rooms' owner: they may move
-   people within them and block people from them, like a moderator
-   there (moderation.ts), and are told of reports about them. Their
+6. **Its owner, under the hub's rules.** A board's sysop is its rooms'
+   owner: they may move people within them and block people from them,
+   like a moderator there (moderation.ts), and are told of reports about
+   them. The rooms stay subject to the hub's permissions: a room, or all
+   of a board's, that breaks them is **suspended** by an admin (`hubctl
+   world suspend`): closed to everyone but the hub's admins, its owner
+   told, those inside moved out; or the board's permission is taken
+   away (`none`), which closes them all. Their
    mobs may live there (`home`) without the admin naming the board in
    `space.ownMobsFrom`.
 7. **Laid out as the hub's.** A room record may give its size and spots
@@ -79,8 +94,9 @@ other way, as the hub's places are. Added to the boards' permission set
 3. **The world takes them:** `World` gains places that come and go (the
    hub's own stay fixed); doors in the hub's places; chat rooms created
    and closed with them; those inside moved out when one closes.
-4. **Approving:** `hubctl world rooms` lists them, `approve` / `refuse`
-   for a board on `approve`, `door <room> <place>` moves a door.
+4. **Approving and suspending:** `hubctl world rooms` lists them;
+   `approve`, `refuse`, `suspend`, `restore`; `door <board> <place>`
+   moves a board's door. Kept in `data/board-places.json`.
 5. **The owner's powers**, and ratings, reports and blocks.
 6. **Views:** nothing new for the map, chat page and door beyond
    showing whose a room is ("test2's"); the map's list of places groups
