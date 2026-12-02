@@ -1344,7 +1344,7 @@ ${Usage}`);
                         [
                             `Report #${r.id}, ${r.createdAt}${r.closedAt ? `, closed ${r.closedAt}: ${plain(r.outcome ?? '')}` : ''}`,
                             `  about   ${plain(r.label)}`,
-                            ...(r.place ? [`  where   ${r.place}${r.board ? ` (${r.board}'s room; its sysop sees this report, but not who made it)` : ''}`] : []),
+                            ...(r.place ? [`  where   ${r.place}${r.board ? ` (${r.board}'s room; ${r.person === `person:${registry.get(r.board)?.sysopDid}` ? 'about its sysop, so for the admins alone' : 'its sysop sees this report, not who made it'})` : ''}`] : []),
                             `  block   ${r.subject ? describeSubject(r.subject) : '(the hub could not tell)'}` +
                                 `${r.person.startsWith('person:via:') ? '  (a BBS says this is them; they never confirmed it)' : ''}`,
                             `  from    ${r.reporter.startsWith('did:') ? who(r.reporter, '') : plain(r.reporter)}`,

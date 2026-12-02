@@ -813,7 +813,8 @@ Reports about someone in a board's room come to you, with what was said
 there, as any report, and say where (`hubctl space report ID`). The
 board's sysop sees them too, at `/space/reports` (linked from the
 panel): who was reported, what for, and what was said in its rooms; not
-who reported. Closing one stays yours.
+who reported, and never a report about the sysop themselves. Closing one
+stays yours.
 A board publishing rooms needs its board account connected again once,
 from its board account menu, to allow the new record type.
 

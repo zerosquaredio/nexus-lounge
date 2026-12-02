@@ -1462,7 +1462,9 @@ the name the BBS gives, never as your own account.</p>
     function roomReportsPage(who: WebSession, bbs: string): string {
         const rooms = new Set(world?.places.filter(p => p.owner === bbs).map(p => p.room.toLowerCase()) ?? []);
         const titleOf = (place: string | null) => (place && world?.place(place)?.title) || 'a room since gone';
+        //  never one about the sysop themselves: that stays with the admins
         const list = (moderation?.reportsIn(bbs) ?? [])
+            .filter(r => r.person !== `person:${who.did}`)
             .map(r => {
                 const said = r.messages.filter(m => m.room && rooms.has(m.room.toLowerCase()));
                 return `<article><h3>${esc(r.label)} <span class="dim">in ${esc(titleOf(r.place))}, ${esc(r.createdAt.slice(0, 16).replace('T', ' '))} UTC</span></h3>

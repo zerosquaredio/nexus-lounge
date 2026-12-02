@@ -174,7 +174,7 @@ Takes effect within seconds.
 | `hubctl space blocks [--all]` | Blocks in force. `--all`: lifted and ended ones too. |
 | `hubctl space move DID [PLACE] [--near WHAT]` | Move someone in the world: to `PLACE` (a place's id), or by `WHAT` in theirs (`exit:north`, `person:did:…`, `leaf:coolbbs`, …). They are told a moderator moved them. |
 | `hubctl space reports [--all]` | Open reports about people in the space, and where each was made. `--all`: closed ones too. |
-| `hubctl space report ID` | One report, with what was said in the room, where it was made, and (in a board's room) that its sysop sees it too, though not who made it. |
+| `hubctl space report ID` | One report, with what was said in the room, where it was made, and (in a board's room) that its sysop sees it too, though not who made it (nor one about the sysop). |
 | `hubctl space close ID [--outcome TEXT]` | Done with it: what was said is let go; the outcome is kept, and a board's sysop sees it. |
 | `hubctl space log [--limit N]` | What was done (blocks, moves, reports, rooms approved, sysops' acts in their rooms, …), latest last, with who did it. |
 | `hubctl space mobs` | The mobs: where each is, its keeper and its host. |

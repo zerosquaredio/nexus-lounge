@@ -376,10 +376,15 @@ describe("a board's sysop, in its rooms", () => {
             assert.equal((await post('/space/report', { person: `person:${Carl}`, note: 'Shouting in the reading room.' })).status, 200);
             const report = new Moderation(registry.db).reports()[0]!;
             assert.deepEqual([report.place, report.board], ['coolbbs.reading', 'coolbbs']);
+            //  one about the sysop himself, in his rooms: the admins' alone
+            world.enter(Ben);
+            world.go(Ben, 'the reading room');
+            assert.equal((await post('/space/report', { person: `person:${Ben}`, note: 'The sysop was rude.' })).status, 200);
             as = Ben;
             const reports = await (await fetch(`http://127.0.0.1:${port}/space/reports`, { headers: { Cookie: 'hub_session=x', Host: 'hub.test' } })).text();
             assert.match(reports, /Shouting in the reading room/);
             assert.match(reports, /in The Reading Room/);
+            assert.equal(reports.includes('The sysop was rude'), false, "not about the sysop, to the sysop");
             assert.equal(reports.includes(Ana), false, 'who reported is not shown');
             const space = await (await fetch(`http://127.0.0.1:${port}/space`, { headers: { Cookie: 'hub_session=x', Host: 'hub.test' } })).text();
             assert.match(space, /href="\/space\/reports">Reports in coolbbs's rooms/, 'linked from the space page');
