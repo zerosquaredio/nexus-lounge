@@ -992,7 +992,9 @@ export class Live {
                 m.did,
                 'the hub' === m.by
                     ? `The room you were in is shut now${to ? `: you're back in ${to}` : ''}.`
-                    : `A moderator moved you${to ? ` to ${to}` : ''}.`
+                    : m.by.startsWith('owner:')
+                      ? `${m.by.slice(6)}'s sysop asked you to leave its rooms${to ? `: you're back in ${to}` : ''}.`
+                      : `A moderator moved you${to ? ` to ${to}` : ''}.`
             );
         }
         this.tick();

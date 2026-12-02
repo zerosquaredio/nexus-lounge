@@ -298,3 +298,73 @@ describe("boards' rooms on the running hub", () => {
         }
     });
 });
+
+describe("a board's sysop, in its rooms", () => {
+    it('sends someone out, keeps them out for a time, and lets them back; never an admin', async () => {
+        const Carl = 'did:plc:carlcarlcarlcarlcarlcarl';
+        const config = setting('free');
+        const registry = new Registry(':memory:', config.registration);
+        //  Ben is coolbbs's sysop; Ana the hub's admin; Carl a visitor
+        registry.add('coolbbs', Ben, Board, { web: 8080, ws: 8810 });
+        registry.proxyOpened('coolbbs', 'web', null);
+        const profiles = new Profiles(registry.db);
+        for (const did of [Ana, Ben, Carl]) {
+            profiles.signedIn({ did, handle: `${did.slice(8, 12)}.example` });
+        }
+        const world = new World(config);
+        world.later = (_ms, fn) => fn();
+        let held = new Set<string>();
+        const chat = {
+            rooms: [] as string[], bind() {}, present: () => [], connected: () => [], sweep() {}, recent: () => [],
+            roomsOf: () => [], relocate() {}, activeAt: () => null, connections: () => 0,
+            setRooms(rooms: string[]) { held = new Set(rooms); },
+            holds: (room: string) => held.has(room),
+        };
+        let as = Ben;
+        const signin = {
+            async start() { return ''; }, async finish() { throw new Error('unused'); }, createSession() { return ''; },
+            session: () => ({ did: as, handle: 'someone.example', expiresAt: Date.now() + 60_000 }), endSession() {},
+        };
+        const boardPlaces = new BoardPlaces({ config, list: () => registry.list(), at: fakeAt({ reading, hall }), linked: () => true });
+        const site = createSite({ config, registry, signin: signin as never, chat: chat as never, world, boardPlaces });
+        await new Promise<void>(r => site.listen(0, '127.0.0.1', () => r()));
+        const { port } = site.address() as { port: number };
+        const act = async (person: string, what: string, forText = '1d') => {
+            const r = await fetch(`http://127.0.0.1:${port}/space/room`, {
+                method: 'POST',
+                headers: { Origin: 'https://hub.test', Cookie: 'hub_session=x', Host: 'hub.test' },
+                body: new URLSearchParams({ person: `person:${person}`, do: what, for: forText }),
+            });
+            return { status: r.status, body: (await r.json()) as { said?: string; error?: string } };
+        };
+        try {
+            await boardPlaces.refresh();
+            world.enter(Ana);
+            world.enter(Carl);
+            world.go(Carl, 'the reading room');
+            world.go(Carl, 'east');
+            assert.equal(world.where.get(Carl)!.place, 'coolbbs.hall');
+            //  out, by the board's door
+            assert.equal((await act(Carl, 'out')).status, 200);
+            assert.deepEqual([world.where.get(Carl)!.place, world.where.get(Carl)!.near], ['entry', 'exit:the reading room']);
+            assert.match((await act(Carl, 'out')).body.error!, /aren't in your rooms/);
+            //  kept out
+            assert.equal((await act(Carl, 'block', '1h')).status, 200);
+            assert.match(world.go(Carl, 'the reading room')!, /asked to keep out of coolbbs's rooms/);
+            assert.match((await act(Carl, 'block', 'soon')).body.error!, /For how long/);
+            //  never an admin; and only a sysop with rooms
+            assert.match((await act(Ana, 'block')).body.error!, /admins/);
+            as = Carl;
+            assert.equal((await act(Ben, 'out')).status, 403);
+            as = Ben;
+            //  let back in
+            assert.equal((await act(Carl, 'unblock')).status, 200);
+            assert.equal(world.go(Carl, 'the reading room'), null);
+            const log = new Moderation(registry.db).history(10).map(e => e.action);
+            assert.deepEqual(log.filter(a => a.startsWith('room-')), ['room-out', 'room-block', 'room-unblock']);
+        } finally {
+            site.closeAllConnections();
+            await new Promise(r => site.close(r));
+        }
+    });
+});

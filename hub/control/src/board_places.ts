@@ -44,6 +44,9 @@ interface Saved {
     status: Record<string, { status: RoomStatus; was: string }>;
     //  by board: the hub place its door stands in, if an admin moved it
     doors: Record<string, string>;
+    //  by board, then DID: whom its sysop keeps out of its rooms, until
+    //  when (null: for good), and who said
+    blocks: Record<string, Record<string, { until: string | null; by: string; at: string }>>;
 }
 
 export interface BoardPlacesDeps {
@@ -195,7 +198,7 @@ export class BoardPlaces {
     deps: BoardPlacesDeps;
     log: (line: string) => void;
     now: () => number;
-    saved: Saved = { rooms: {}, status: {}, doors: {} };
+    saved: Saved = { rooms: {}, status: {}, doors: {}, blocks: {} };
     settleMs = 5_000;
     private listeners: ((bbs: string) => void)[] = [];
     private queue: Promise<void> = Promise.resolve();
@@ -209,7 +212,7 @@ export class BoardPlaces {
         if (deps.file && existsSync(deps.file)) {
             try {
                 const s = JSON.parse(readFileSync(deps.file, 'utf8')) as Partial<Saved>;
-                this.saved = { rooms: s.rooms ?? {}, status: s.status ?? {}, doors: s.doors ?? {} };
+                this.saved = { rooms: s.rooms ?? {}, status: s.status ?? {}, doors: s.doors ?? {}, blocks: s.blocks ?? {} };
             } catch (e) {
                 this.log(`board places: can't read ${deps.file}: ${(e as Error).message}`);
             }
@@ -278,6 +281,34 @@ export class BoardPlaces {
         }
         this.save();
         this.tell(bbs);
+    }
+
+    //  Whether |bbs|'s sysop keeps |did| out of its rooms now
+    blocked(bbs: string, did: string): boolean {
+        const b = this.saved.blocks[bbs]?.[did];
+        return !!b && (null === b.until || Date.parse(b.until) > this.now());
+    }
+
+    //  |bbs|'s sysop (|by|) keeps |did| out of its rooms, for |forMs| (null:
+    //  for good), or (block false) lets them back in
+    block(bbs: string, did: string, block: boolean, forMs: number | null = null, by = ''): void {
+        const all = (this.saved.blocks[bbs] ??= {});
+        if (block) {
+            all[did] = {
+                until: null === forMs ? null : new Date(this.now() + forMs).toISOString(),
+                by,
+                at: new Date(this.now()).toISOString(),
+            };
+        } else {
+            delete all[did];
+        }
+        //  ended ones go
+        for (const [d, b] of Object.entries(all)) {
+            if (null !== b.until && Date.parse(b.until) <= this.now()) {
+                delete all[d];
+            }
+        }
+        this.save();
     }
 
     find(placeId: string): BoardRoom | null {

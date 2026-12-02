@@ -488,7 +488,7 @@ export class World {
 
     //  Everyone in |placeId| but those |stays| keeps goes out: a board's
     //  room by the board's door, else to the entryway; told
-    clear(placeId: string, stays: (did: string) => boolean): void {
+    clear(placeId: string, stays: (did: string) => boolean, by = 'the hub'): void {
         const p = this.byId.get(placeId);
         if (!p) {
             return;
@@ -502,9 +502,9 @@ export class World {
                 continue;
             }
             if (door) {
-                this.moveTo(did, door.h.id, `exit:${door.e.name}`, null, 'the hub');
+                this.moveTo(did, door.h.id, `exit:${door.e.name}`, null, by);
             } else {
-                this.moveTo(did, this.entry.id, null, null, 'the hub');
+                this.moveTo(did, this.entry.id, null, null, by);
             }
         }
     }

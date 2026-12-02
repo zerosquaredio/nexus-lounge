@@ -2,7 +2,11 @@
 
 Status: planned 2026-12-02, its decisions confirmed the same day; steps
 1 to 4 and the views' part of 6 built the same day (fork `9bf6d925`); the
-owner's powers, ratings and reports (step 5) to come. **Walked through
+owner's powers and ratings (step 5) built the same day: the sysop sends
+people out of the board's rooms and keeps them out from the who panel;
+rooms show only where the board's rating may; reports in a room reach the
+hub's admin with its lines, as any report, and telling the sysop of them
+waits for a page of their own. **Walked through
 on test2 the same day** (step 7): its Reading Room and Workshop
 published, waited, were looked round by an admin while hidden from
 everyone else, approved with hubctl, and then shown to and entered by
@@ -55,9 +59,9 @@ decides whether they appear and where their door is.
    listing is (the board's rating, and the room's own words checked as
    its listing's are), reportable, blockable by the admin as art is.
 6. **Its owner, under the hub's rules.** A board's sysop is its rooms'
-   owner: they may move people within them and block people from them,
-   like a moderator there (moderation.ts), and are told of reports about
-   them. The rooms stay subject to the hub's permissions: a room, or all
+   owner: they may send people out of them and keep people out of them
+   for a time or for good (never the hub's admins), like a moderator
+   there; later, be told of reports about them. The rooms stay subject to the hub's permissions: a room, or all
    of a board's, that breaks them is **suspended** by an admin (`hubctl
    world suspend`): closed to everyone but the hub's admins, its owner
    told, those inside moved out; or the board's permission is taken

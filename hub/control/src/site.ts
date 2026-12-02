@@ -61,7 +61,7 @@ import { pageOf as liveObjectPage, type LiveObjects } from './live_objects.ts';
 import { pgnOf } from './chess_game.ts';
 import { objectPageBody } from './object_page.ts';
 import { mapPageBody, mapPane, MapScript, MapScriptPath } from './map_page.ts';
-import { blockText, isPersonId, MaxNote, Moderation } from './moderation.ts';
+import { blockText, isPersonId, MaxNote, Moderation, parseDuration } from './moderation.ts';
 import { whoPanel, WhoScript, WhoScriptPath } from './moderation_page.ts';
 import { MapPagePath, spacePageBody, SpaceScript, SpaceScriptPath } from './space_page.ts';
 import type { HubConfig } from './config.ts';
@@ -393,17 +393,28 @@ export function createSite(deps: SiteDeps): Site {
                 return true;
             }
             const setting = boardPlaces.setting(p.owner);
+            const bbs = registry.get(p.owner);
             return (
                 !!setting &&
+                !!bbs &&
                 'open' === boardPlaces.statusOf(placeId) &&
-                (setting.whileOffline || !!registry.get(p.owner)?.connected) &&
+                (setting.whileOffline || bbs.connected) &&
+                //  rated as its listing is: shown only where it may be
+                (!presence || presence.ratingAllowed(bbs)) &&
                 held(p.room)
             );
         };
         world.isOpen = roomOpen;
         world.mayEnter = (did, placeId) => {
             const p = world.place(placeId);
-            if (!p?.owner || roomOpen(placeId) || (isAdmin(did) && held(p.room))) {
+            if (isAdmin(did) && (!p?.owner || held(p.room))) {
+                return null;
+            }
+            //  kept out by its board's sysop
+            if (p?.owner && boardPlaces.blocked(p.owner, did)) {
+                return `You've been asked to keep out of ${p.owner}'s rooms.`;
+            }
+            if (!p?.owner || roomOpen(placeId)) {
                 return null;
             }
             if (!held(p.room)) {
@@ -1128,7 +1139,7 @@ the name the BBS gives, never as your own account.</p>
                 )
                 .join('\n') || '<p class="dim">Nobody is around right now.</p>';
         if (live) {
-            const panel = whoPanel(config.space.chat.reportMinutes);
+            const panel = whoPanel(config.space.chat.reportMinutes, who ? roomsOwned(who.did) : null);
             //  the map beside the chat, unless only the map was asked for
             if (chat && 'map' !== only) {
                 return page(
@@ -1390,6 +1401,66 @@ the name the BBS gives, never as your own account.</p>
         return shown ? { label: shown.label, subject: shown.subject } : null;
     }
 
+    //  The board whose rooms |did| is the sysop of, if it has any
+    function roomsOwned(did: string): string | null {
+        return boardPlaces?.boards().find(b => registry.get(b)?.sysopDid === did) ?? null;
+    }
+
+    //  A sysop, in their board's rooms (build_board_places.md §1.6): sends
+    //  someone out of them (out), keeps them out for a time (block), or lets
+    //  them back in (unblock). Never the hub's admins; logged
+    function roomOwnerAct(res: ServerResponse, did: string, person: unknown, act: unknown, forText: unknown): void {
+        const bbs = roomsOwned(did);
+        if (!bbs || !boardPlaces || !world || !moderation) {
+            return json(res, 403, { error: "You don't have rooms here." });
+        }
+        if (!isPersonId(person) || !person.startsWith('person:did:')) {
+            return json(res, 400, { error: 'Name someone with an AT account.' });
+        }
+        const them = person.slice(7);
+        if (them === did) {
+            return json(res, 400, { error: "That's you." });
+        }
+        if (isAdmin(them)) {
+            return json(res, 403, { error: "They're one of this hub's admins." });
+        }
+        if (!muteLimit.allow(did)) {
+            return json(res, 429, { error: 'Too many changes; try again later.' });
+        }
+        const out = () => {
+            for (const p of world.places.filter(x => x.owner === bbs)) {
+                world.clear(p.id, d => d !== them, `owner:${bbs}`);
+            }
+        };
+        if ('out' === act) {
+            const inside = world.place(world.where.get(them)?.place ?? '')?.owner === bbs;
+            if (!inside) {
+                return json(res, 400, { error: "They aren't in your rooms." });
+            }
+            out();
+            moderation.log('room-out', them, `${bbs}, by ${did}`);
+            return json(res, 200, { said: 'Sent out of your rooms.' });
+        }
+        if ('block' === act) {
+            let forMs: number | null;
+            try {
+                forMs = parseDuration(String(forText ?? '1d'));
+            } catch {
+                return json(res, 400, { error: 'For how long: 1h, 1d, 7d or forever.' });
+            }
+            boardPlaces.block(bbs, them, true, forMs, did);
+            out();
+            moderation.log('room-block', them, `${bbs}, ${null === forMs ? 'for good' : String(forText)}, by ${did}`);
+            return json(res, 200, { said: 'Kept out of your rooms.' });
+        }
+        if ('unblock' === act) {
+            boardPlaces.block(bbs, them, false);
+            moderation.log('room-unblock', them, `${bbs}, by ${did}`);
+            return json(res, 200, { said: 'Let back into your rooms.' });
+        }
+        return json(res, 400, { error: 'Out, block or unblock.' });
+    }
+
     function muteFor(res: ServerResponse, did: string, person: unknown, on: boolean): void {
         if (!moderation || !isPersonId(person)) {
             return json(res, 400, { error: 'Name someone to mute.' });
@@ -1529,7 +1600,7 @@ the name the BBS gives, never as your own account.</p>
             );
         }
         const socket = config.site.publicUrl.replace(/^http/, 'ws');
-        const panel = whoPanel(config.space.chat.reportMinutes);
+        const panel = whoPanel(config.space.chat.reportMinutes, who ? roomsOwned(who.did) : null);
         return send(res, 200, page('Chat', chatPageBody(config.space.chat.room, panel), who), {
             'Content-Security-Policy': `default-src 'none'; script-src 'self'; connect-src 'self' ${socket}; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
         });
@@ -2005,6 +2076,16 @@ ${footer()}`,
                     return redirect(res, to);
                 }
                 return redirect(res, to, { 'Set-Cookie': viewCookie(view.id) });
+            }
+
+            if (moderation && boardPlaces && world && '/space/room' === path) {
+                if (!who) {
+                    return json(res, 401, { error: 'Sign in first.' });
+                }
+                if (!presence?.mayJoin(who.did)) {
+                    return json(res, 403, { error: "You can't join this hub's common space." });
+                }
+                return roomOwnerAct(res, who.did, form.get('person'), form.get('do'), form.get('for'));
             }
 
             if (moderation && ('/space/mute' === path || '/space/report' === path)) {

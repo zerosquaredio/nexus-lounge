@@ -795,6 +795,15 @@ sudo hubctl world door test2 garden        # the door in another place (entry: b
 
 The running hub does each within seconds, and says so in its log.
 Taking a board out of `boardPlaces` (and restarting) shuts all its rooms.
+A board's rooms show only where its rating may be shown, as its listing.
+
+**Its sysop** owns its rooms, under your rules. Clicking someone on the
+map or in the chat, the sysop may send them out of the board's rooms, keep
+them out for an hour, a day, a week or for good, and let them back in;
+never one of the hub's admins. Each is in the moderation log
+(`room-out`, `room-block`, `room-unblock`; `sudo hubctl space log`).
+Reports about someone in a board's room come to you, with what was said
+there, as any report.
 A board publishing rooms needs its board account connected again once,
 from its board account menu, to allow the new record type.
 
