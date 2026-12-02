@@ -55,3 +55,26 @@ been checked first-hand.
   - AwakeMUD CE, for a playable game soon. Its terms fit a hub with no
     paid perks.
   - Evennia, if going straight in with the hub identity matters more.
+
+## Direction (decided 2026-12-02)
+
+**The MUD keeps its own login.** Players often have several characters, so
+the MUD's login and characters stay as they are. The board or hub only
+decides who reaches that login: people logged in to the board, or signed
+in at the hub.
+
+1. **The browser, first.** A portal opens the board's terminal, where the
+   hub's sign-on logs them in. A door connects them to the MUD (a telnet
+   bridge to `127.0.0.1`), and they get the MUD's own login screen. The MUD
+   listens only inside the board's machine, so nothing reaches it but the
+   board. No new ports, and no change to the MUD.
+2. **MUD clients, later:** telnet over TLS. A gate on the board terminates
+   TLS and asks for a **MUD key** before passing anything on:
+   - The key is personal. People get it from the board (a menu) or the hub,
+     and can revoke or replace it.
+   - The right key passes the connection through to the MUD's login
+     untouched, so GMCP and the rest of telnet's negotiation still work. A
+     wrong key, or none, closes it. Mudlet can send the key on connect.
+   - The gate knows which board user each connection is, whatever their
+     characters, so revoking a key shuts them out.
+   - It needs a public TLS port through the hub (see frp above).
