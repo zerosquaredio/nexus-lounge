@@ -1,19 +1,31 @@
-//  The admin page (build_admin_page.md), stage 1: what waits for the hub's
-//  admins, each with what they need to decide and its buttons. Only
-//  drawing here; site.ts checks who may see it and does what the buttons
-//  say, with the same code as hubctl.
+//  The admin page (build_admin_page.md): what waits for the hub's admins,
+//  each with what they need to decide and its buttons (stage 1); the
+//  boards, and blocks on people and art (stage 2). Only drawing here;
+//  site.ts checks who may see it and does what the buttons say, with the
+//  same code as hubctl.
 
 import type { AbuseReport } from './abuse.ts';
 import { AbuseKinds } from './abuse.ts';
+import type { AssetBlock, RefusedPublisher } from './asset_blocks.ts';
 import type { BoardRoom, RoomStatus } from './board_places.ts';
 import type { Waiting } from './compute_grants.ts';
 import { esc } from './html.ts';
-import type { Report } from './moderation.ts';
-import type { Application } from './registry.ts';
+import { describeSubject, type Block, type Report } from './moderation.ts';
+import type { Application, Bbs } from './registry.ts';
 
 export const AdminPath = '/admin';
 export const AdminActPath = '/admin/act';
 export const AdminAgainPath = '/admin/again';
+export const AdminBoardsPath = '/admin/boards';
+export const AdminPeoplePath = '/admin/people';
+
+//  The admin pages, by path
+export const AdminViews: Record<string, AdminView> = {
+    [AdminPath]: 'waiting',
+    [AdminBoardsPath]: 'boards',
+    [AdminPeoplePath]: 'people',
+};
+export type AdminView = 'waiting' | 'boards' | 'people';
 
 export interface WaitingRoom {
     placeId: string;
@@ -29,15 +41,78 @@ export interface AdminItems {
     space: Report[];
 }
 
-//  What a button asks for: its kind of item, which one, and what to do
-export type AdminWhat = 'application' | 'room' | 'program' | 'type' | 'abuse' | 'space';
-export type AdminAct = 'approve' | 'reject' | 'refuse' | 'close';
+//  A board as the boards page shows it: its state, and what this hub lets
+//  it do (read-only: hub.json and hubctl set these)
+export interface AdminBoard {
+    bbs: Bbs;
+    //  its rooms in the common space: added freely, each approved, or none
+    rooms: 'free' | 'approve' | null;
+    objects: boolean;
+    types: string;
+    signOn: 'off' | 'not allowed' | 'allowed' | 'on';
+    //  its account's art refused, and its listing hidden
+    artRefused: boolean;
+    hidden: boolean;
+}
 
-//  Acts that take a second step, saying what will happen
-export const Confirmed: Partial<Record<AdminWhat, AdminAct[]>> = {
-    application: ['reject'],
-    room: ['refuse'],
-};
+export interface AdminPeople {
+    blocks: Block[];
+    hidden: { did: string; reason: string; hiddenAt: string }[];
+    art: AssetBlock[];
+    refused: RefusedPublisher[];
+}
+
+//  What a button asks for: its kind of item, which one, and what to do
+export type AdminWhat =
+    | 'application'
+    | 'room'
+    | 'program'
+    | 'type'
+    | 'abuse'
+    | 'space'
+    | 'board'
+    | 'block'
+    | 'listing'
+    | 'art'
+    | 'publisher';
+export type AdminAct =
+    | 'approve'
+    | 'reject'
+    | 'refuse'
+    | 'close'
+    | 'suspend'
+    | 'resume'
+    | 'block'
+    | 'lift'
+    | 'hide'
+    | 'unhide'
+    | 'unblock'
+    | 'accept';
+
+//  Which page an act is on, to go back to
+export function viewOf(what: AdminWhat): AdminView {
+    return 'board' === what ? 'boards' : ['block', 'listing', 'art', 'publisher'].includes(what) ? 'people' : 'waiting';
+}
+export function pathOf(view: AdminView): string {
+    return 'boards' === view ? AdminBoardsPath : 'people' === view ? AdminPeoplePath : AdminPath;
+}
+
+//  Acts that take a second step, saying what will happen: those that
+//  can't simply be taken back, and a block for good
+export function needsConfirm(what: AdminWhat, act: AdminAct, form: URLSearchParams): boolean {
+    return (
+        ('application' === what && 'reject' === act) ||
+        ('room' === what && 'refuse' === act) ||
+        ('board' === what && 'suspend' === act) ||
+        ('block' === what && 'block' === act && 'forever' === form.get('for'))
+    );
+}
+
+//  The fields a confirmed act carries through its second step
+export const CarriedFields = ['reason', 'for', 'scope'] as const;
+
+//  How long a block from the page lasts
+export const BlockLengths = ['1h', '1d', '7d', '30d', 'forever'] as const;
 
 const when = (iso: string) => esc(iso.slice(0, 16).replace('T', ' '));
 
@@ -57,6 +132,15 @@ function button(
     return `<form class="inline" method="post" action="${AdminActPath}">
 <input type="hidden" name="what" value="${what}"><input type="hidden" name="id" value="${esc(id)}">
 <input type="hidden" name="act" value="${act}">${extra}<button>${esc(label)}</button></form>`;
+}
+
+//  A form whose item is typed in: what to add, with its reason
+function addForm(what: AdminWhat, act: AdminAct, label: string, idLabel: string, placeholder: string, more = ''): string {
+    return `<form method="post" action="${AdminActPath}" class="add">
+<input type="hidden" name="what" value="${what}"><input type="hidden" name="act" value="${act}">
+<label>${esc(idLabel)} <input type="text" name="id" maxlength="200" required placeholder="${esc(placeholder)}"></label>
+${more}<label>Reason <input type="text" name="reason" maxlength="300"></label>
+<button>${esc(label)}</button></form>`;
 }
 
 function section(title: string, items: string[], none: string): string {
@@ -138,23 +222,148 @@ ${said}
 
     const total =
         items.applications.length + items.rooms.length + items.waiting.length + items.abuse.length + items.space.length;
-    return `<style>
-.item { border-top: 1px solid var(--line, #8884); padding: 0.5rem 0; }
-.item blockquote { margin: 0.5rem 1rem; white-space: pre-wrap; }
-.item form.inline { display: inline-block; margin-right: 0.5rem; }
-.said { font-size: 0.9em; }
-.notice.ok { border-left: 4px solid green; padding-left: 0.5rem; }
-.notice.error { border-left: 4px solid red; padding-left: 0.5rem; }
-</style>
-${notice ? `<p class="notice ${notice.ok ? 'ok' : 'error'}">${esc(notice.text)}</p>` : ''}
-<p>${total ? `${total} waiting for an admin.` : 'Nothing waits for an admin.'} Everything here can also be
-done with <code>hubctl</code>; the moderation log records changes made here as <code>web:</code> and your DID.
-Adding or removing boards, tokens, bans and the hub's settings stay on the command line.</p>
+    return frame(
+        'waiting',
+        notice,
+        `<p>${total ? `${total} waiting for an admin.` : 'Nothing waits for an admin.'}</p>
 ${section('Boards applying', applications, 'No applications are waiting.')}
 ${section("Boards' rooms waiting", rooms, 'No rooms are waiting.')}
 ${section('Programs and types waiting', waiting, 'Every program and type boards name is approved.')}
 ${section('Abuse reports', abuse, 'No open abuse reports.')}
-${section('Reports in the common space', space, 'No open reports.')}`;
+${section('Reports in the common space', space, 'No open reports.')}`
+    );
+}
+
+//  Every admin page: the links between them, what was just done, and
+//  what stays on the command line
+function frame(view: AdminView, notice: { ok: boolean; text: string } | undefined, body: string): string {
+    const link = (v: AdminView, label: string) =>
+        v === view ? `<strong>${label}</strong>` : `<a href="${pathOf(v)}">${label}</a>`;
+    return `<style>
+.item { border-top: 1px solid var(--line, #8884); padding: 0.5rem 0; }
+.item blockquote { margin: 0.5rem 1rem; white-space: pre-wrap; }
+form.inline { display: inline-block; margin-right: 0.5rem; }
+form.add { margin: 0.5rem 0; }
+form.add label { margin-right: 0.5rem; }
+.said { font-size: 0.9em; }
+.item code { word-break: break-all; }
+.notice.ok { border-left: 4px solid green; padding-left: 0.5rem; }
+.notice.error { border-left: 4px solid red; padding-left: 0.5rem; }
+</style>
+<p>${link('waiting', 'What waits')} · ${link('boards', 'Boards')} · ${link('people', 'Blocks')}</p>
+${notice ? `<p class="notice ${notice.ok ? 'ok' : 'error'}">${esc(notice.text)}</p>` : ''}
+${body}
+<p class="dim">Everything here can also be done with <code>hubctl</code>; the moderation log records changes made
+here as <code>web:</code> and your DID. Adding or removing boards, tokens, bans and the hub's settings stay on the
+command line.</p>`;
+}
+
+//  Stage 2: the boards, each with its state and what it may do
+export function boardsBody(
+    boards: AdminBoard[],
+    nameOf: (did: string) => string,
+    notice?: { ok: boolean; text: string }
+): string {
+    const rows = boards.map(b => {
+        const { bbs } = b;
+        const link = bbs.connected
+            ? 'connected'
+            : bbs.lastDisconnectedAt
+              ? `disconnected since ${when(bbs.lastDisconnectedAt)} UTC`
+              : 'never connected';
+        const may = [
+            `Rooms: ${b.rooms ? ('free' === b.rooms ? 'added freely' : 'each approved') : 'no'}`,
+            `live objects: ${b.objects ? `yes, types ${esc(b.types)}` : 'no'}`,
+            `sign-on: ${b.signOn}`,
+        ].join(' · ');
+        const flags = [
+            ...(b.artRefused ? ["Its account's art is refused."] : []),
+            ...(b.hidden ? ['Its listing is hidden.'] : []),
+        ];
+        const act =
+            'suspended' === bbs.state
+                ? button('board', bbs.name, 'resume', 'Resume')
+                : button('board', bbs.name, 'suspend', 'Suspend…', {
+                      name: 'reason',
+                      label: 'Reason',
+                      placeholder: 'shown to the sysop',
+                  });
+        return `<div class="item"><p><strong>${esc(bbs.name)}</strong> <span class="dim">${esc(bbs.state)}${
+            bbs.stateReason ? ` (${esc(bbs.stateReason)})` : ''
+        }, ${link}</span></p>
+<p>Sysop ${esc(nameOf(bbs.sysopDid))}${bbs.bbsDid ? `<br>Its account ${esc(nameOf(bbs.bbsDid))}` : ''}</p>
+<p class="dim">${may}</p>
+${flags.length ? `<p><strong>${flags.join(' ')}</strong></p>` : ''}
+<p>${act}</p></div>`;
+    });
+    return frame(
+        'boards',
+        notice,
+        `${section('Boards', rows, 'No boards are registered.')}
+<p class="dim">Suspending cuts a board's tunnel within a minute and refuses new ones until it's resumed; its sysop
+sees the reason. What a board may do is set in hub.json and with <code>hubctl compute</code>. On the
+command line only: <code>hubctl rotate-token NAME</code>, <code>hubctl remove NAME</code> and
+<code>hubctl ban DID</code>.</p>`
+    );
+}
+
+//  Stage 2: blocks in force on people, listings and art, each to lift,
+//  and adding one
+export function peopleBody(
+    people: AdminPeople,
+    nameOf: (did: string) => string,
+    notice?: { ok: boolean; text: string }
+): string {
+    const who = (subject: string) => esc(subject.startsWith('did:') ? nameOf(subject) : describeSubject(subject));
+    const blocks = people.blocks.map(
+        b => `<div class="item"><p><strong>${who(b.subject)}</strong>, from ${
+            'room' === b.scope ? 'the chat room' : 'the common space'
+        } ${b.until ? `until ${when(b.until)} UTC` : '<strong>for good</strong>'}; since ${when(b.createdAt)} UTC</p>
+${b.reason ? `<blockquote>${esc(b.reason)}</blockquote>` : ''}
+<p>${button('block', String(b.id), 'lift', 'Lift it')}</p></div>`
+    );
+    const lengths = BlockLengths.map(
+        l => `<option value="${l}"${'1d' === l ? ' selected' : ''}>${'forever' === l ? 'for good' : l}</option>`
+    ).join('');
+    const addBlock = addForm(
+        'block',
+        'block',
+        'Block',
+        'Who',
+        'a DID, user@bbs or *@bbs',
+        `<label>From <select name="scope"><option value="space">the common space</option><option value="room">its chat room</option></select></label>
+<label>For <select name="for">${lengths}</select></label>`
+    );
+    const hidden = people.hidden.map(
+        h => `<div class="item"><p><strong>${esc(nameOf(h.did))}</strong>, hidden since ${when(h.hiddenAt)} UTC</p>
+${h.reason ? `<blockquote>${esc(h.reason)}</blockquote>` : ''}
+<p>${button('listing', h.did, 'unhide', 'Show it again')}</p></div>`
+    );
+    const art = people.art.map(
+        a => `<div class="item"><p><code>${esc(a.sha256)}</code>, blocked ${when(a.blockedAt)} UTC</p>
+${a.reason ? `<blockquote>${esc(a.reason)}</blockquote>` : ''}
+<p>${button('art', a.sha256, 'unblock', 'Unblock')}</p></div>`
+    );
+    const refused = people.refused.map(
+        r => `<div class="item"><p><strong>${esc(nameOf(r.did))}</strong>, refused since ${when(r.refusedAt)} UTC</p>
+${r.reason ? `<blockquote>${esc(r.reason)}</blockquote>` : ''}
+<p>${button('publisher', r.did, 'accept', 'Take its art again')}</p></div>`
+    );
+    return frame(
+        'people',
+        notice,
+        `${section('People blocked', blocks, 'Nobody is blocked.')}
+<p class="dim">A blocked person is told it was the hub's admin, and why if you say. Someone in the space now is
+quicker to block from the map's who panel. A block for good asks you first.</p>
+${addBlock}
+${section('Listings hidden from the directory', hidden, 'No listings are hidden.')}
+${addForm('listing', 'hide', 'Hide it', 'Account', 'a DID')}
+${section('Art blocked', art, 'No art is blocked.')}
+<p class="dim">A blocked file, and the piece it belongs to, stops being shown and served within half a minute.</p>
+${addForm('art', 'block', 'Block it', 'File', 'its SHA-256, or the first 12 or more digits')}
+${section('Accounts whose art is refused', refused, "No account's art is refused.")}
+${addForm('publisher', 'refuse', 'Refuse its art', 'Account', 'a DID')}`
+    );
 }
 
 //  The second step, for an act that can't simply be taken back
@@ -163,8 +372,8 @@ export function confirmBody(what: AdminWhat, id: string, act: AdminAct, fields: 
         .map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`)
         .join('');
     return `<p>${esc(says)}</p>
-<form method="post" action="${AdminActPath}">${hidden}<button>Yes, ${esc(act)} it</button></form>
-<p><a href="${AdminPath}">No, back to the admin page</a></p>`;
+<form method="post" action="${AdminActPath}">${hidden}<button>Yes, ${esc(act)}</button></form>
+<p><a href="${pathOf(viewOf(what))}">No, back to the admin page</a></p>`;
 }
 
 export function staleBody(hours: number): string {

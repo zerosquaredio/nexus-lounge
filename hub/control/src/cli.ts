@@ -30,7 +30,7 @@ import { formatSet, Groups, resolveSets, type GroupPerson, type GroupSet } from 
 import { Profiles } from './profiles.ts';
 import { AbuseKinds, AbuseReports, type AbuseReport } from './abuse.ts';
 import { sizeText, Usage as UsageTrends } from './usage.ts';
-import { artOnHub, AssetBlocks, resolveHash } from './asset_blocks.ts';
+import { artDirs, artOnHub, AssetBlocks, resolveHash } from './asset_blocks.ts';
 import { SourceChecks, type CheckedFiles, type SourceCheck } from './source_check.ts';
 import { fetchProgramSource, findProgram } from './board_objects.ts';
 
@@ -347,24 +347,6 @@ export async function tellSysop(
     const handle = await lookup(sysopDid);
     const who = handle ? `@${handle} (${sysopDid})` : sysopDid;
     return `The hub doesn't tell them: let ${who} know it was ${outcome}. They'll also see it under "Your BBSes" on the hub's site.`;
-}
-
-//  where the hub keeps art: its own library, and what it took from BBSes
-//  (beside its database, as main.ts puts it)
-function artDirs(config: HubConfig): {
-    library: string;
-    boardArt: string;
-    pictures: string;
-    boardModels: string;
-    boardObjects: string;
-} {
-    return {
-        library: config.assets.library,
-        boardArt: join(dirname(config.database), 'board-art'),
-        pictures: join(dirname(config.database), 'pictures'),
-        boardModels: join(dirname(config.database), 'board-models'),
-        boardObjects: join(dirname(config.database), 'board-objects'),
-    };
 }
 
 //  The programs board_objects.ts keeps, as a check needs them

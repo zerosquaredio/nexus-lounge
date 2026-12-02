@@ -8,6 +8,7 @@ import type { AccountStatuses } from './account_status.ts';
 import type { AtClient } from './atproto.ts';
 import type { HubConfig } from './config.ts';
 import { sanitizeListing, sanitizeStatus, pointsAtHub, type Listing, type Status } from './listing.ts';
+import { Moderation } from './moderation.ts';
 import type { Bbs, Registry } from './registry.ts';
 
 export interface DirectoryEntry {
@@ -167,10 +168,17 @@ export class Directory {
             .prepare('INSERT OR REPLACE INTO directory_hidden (did, reason, hidden_at) VALUES (?, ?, ?)')
             .run(did, reason, this.now().toISOString());
         this.deleteListing(did);
+        this.log('directory-hide', did, reason);
     }
 
     unhide(did: string): void {
         this.db.prepare('DELETE FROM directory_hidden WHERE did = ?').run(did);
+        this.log('directory-unhide', did, '');
+    }
+
+    //  in the moderation log, beside the admins' other acts
+    log(action: string, did: string, note: string): void {
+        new Moderation(this.db, () => this.now().getTime()).log(action, did, note);
     }
 
     hidden(): { did: string; reason: string; hiddenAt: string }[] {

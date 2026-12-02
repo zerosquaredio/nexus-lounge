@@ -61,19 +61,38 @@ import { pageOf as liveObjectPage, type LiveObjects } from './live_objects.ts';
 import { pgnOf } from './chess_game.ts';
 import { objectPageBody } from './object_page.ts';
 import { mapPageBody, mapPane, MapScript, MapScriptPath } from './map_page.ts';
-import { blockText, isPersonId, MaxNote, Moderation, parseDuration, withActor } from './moderation.ts';
+import {
+    blockText,
+    describeSubject,
+    isPersonId,
+    MaxNote,
+    Moderation,
+    parseDuration,
+    parseSubject,
+    withActor,
+} from './moderation.ts';
 import {
     adminBody,
     AdminActPath,
     AdminAgainPath,
     AdminPath,
-    Confirmed,
+    AdminViews,
+    boardsBody,
+    CarriedFields,
     confirmBody,
+    needsConfirm,
+    pathOf,
+    peopleBody,
     staleBody,
+    viewOf as adminViewOf,
     type AdminAct,
+    type AdminBoard,
     type AdminItems,
+    type AdminPeople,
+    type AdminView,
     type AdminWhat,
 } from './admin_page.ts';
+import { artDirs, artOnHub, AssetBlocks, resolveHash } from './asset_blocks.ts';
 import { ComputeGrants } from './compute_grants.ts';
 import { whoPanel, WhoScript, WhoScriptPath } from './moderation_page.ts';
 import { MapPagePath, spacePageBody, SpaceScript, SpaceScriptPath } from './space_page.ts';
@@ -101,7 +120,7 @@ import { agentConfig } from './generate.ts';
 import { esc, page } from './html.ts';
 import { MaxApplicationNote, type Application, type Bbs, type Registry } from './registry.ts';
 import type { AtClient } from './atproto.ts';
-import type { Directory, DirectoryEntry } from './directory.ts';
+import { Directory, type DirectoryEntry } from './directory.ts';
 import type { Listing } from './listing.ts';
 import { Profiles, type Profile } from './profiles.ts';
 import { parseReport, Presence, type DoorAccess, type ReportedMember } from './presence.ts';
@@ -638,6 +657,39 @@ export function createSite(deps: SiteDeps): Site {
             space: moderation?.reports(false) ?? [],
         };
     }
+    const adminDirectory = () => deps.directory ?? new Directory(registry, config, () => new Date(now()));
+    const adminArt = () => new AssetBlocks(registry.db, now);
+    //  Stage 2: each board, and what this hub lets it do
+    function adminBoards(): AdminBoard[] {
+        const grants = adminGrants();
+        const art = adminArt();
+        const directory = adminDirectory();
+        return registry.list().map(bbs => ({
+            bbs,
+            rooms: config.space.boardPlaces[bbs.name]?.rooms ?? null,
+            objects: grants.objectsFor(bbs.name),
+            types: grants.typesFor(bbs.name),
+            signOn: !config.signOn.enabled
+                ? 'off'
+                : !signOn.allows(bbs.name)
+                  ? 'not allowed'
+                  : signOn.offers(bbs.name)
+                    ? 'on'
+                    : 'allowed',
+            artRefused: !!bbs.bbsDid && art.refuses(bbs.bbsDid),
+            hidden: !!bbs.bbsDid && directory.isHidden(bbs.bbsDid),
+        }));
+    }
+    //  ...and the blocks in force
+    function adminPeople(): AdminPeople {
+        const art = adminArt();
+        return {
+            blocks: adminLog().blocks(false),
+            hidden: adminDirectory().hidden(),
+            art: art.list(),
+            refused: art.refusedPublishers(),
+        };
+    }
     //  What a done act says, by a fixed key, so a link can't put words on
     //  the admin page
     const AdminDone: Record<string, string> = {
@@ -646,9 +698,29 @@ export function createSite(deps: SiteDeps): Site {
         opened: 'Opened',
         refused: 'Refused',
         closed: 'Closed',
+        suspended: 'Suspended',
+        resumed: 'Resumed',
+        blocked: 'Blocked',
+        lifted: 'Lifted',
+        hidden: 'Hidden',
+        unhidden: 'Shown again',
+        unblocked: 'Unblocked',
+        accepted: 'Taking its art again',
     };
-    function adminPage(res: ServerResponse, who: WebSession, status: number, notice?: { ok: boolean; text: string }): void {
-        send(res, status, page('Admin', adminBody(adminItems(), adminNameOf, notice), who));
+    function adminPage(
+        res: ServerResponse,
+        who: WebSession,
+        status: number,
+        notice?: { ok: boolean; text: string },
+        view: AdminView = 'waiting'
+    ): void {
+        const body =
+            'boards' === view
+                ? boardsBody(adminBoards(), adminNameOf, notice)
+                : 'people' === view
+                  ? peopleBody(adminPeople(), adminNameOf, notice)
+                  : adminBody(adminItems(), adminNameOf, notice);
+        send(res, status, page('Admin', body, who));
     }
     //  Does what an admin's button says, as its hubctl command does, logged
     //  as theirs. Returns the done key and what it was done to
@@ -693,6 +765,75 @@ export function createSite(deps: SiteDeps): Site {
                     throw new HubError('not-found', 'This hub has no common space.');
                 }
                 return ['closed', `report ${n}`];
+            }
+            if ('board' === what && ('suspend' === act || 'resume' === act)) {
+                const bbs = registry.setState(id, 'suspend' === act ? 'suspended' : 'active', text('reason'));
+                if ('suspend' === act) {
+                    adminLog().log('suspend', bbs.name, bbs.stateReason ?? '');
+                } else {
+                    adminLog().log('resume', bbs.name);
+                }
+                return ['suspend' === act ? 'suspended' : 'resumed', bbs.name];
+            }
+            if ('block' === what && 'block' === act) {
+                const subject = parseSubject(id);
+                if (subject.startsWith('did:') && isAdmin(subject)) {
+                    throw new HubError('usage', "They're one of this hub's admins.");
+                }
+                const scope = 'room' === form.get('scope') ? 'room' : 'space';
+                if (adminLog().blockOf([subject], scope)) {
+                    throw new HubError('usage', `${describeSubject(subject)} is blocked there already.`);
+                }
+                adminLog().block(subject, scope, {
+                    forMs: parseDuration(form.get('for') ?? '1d'),
+                    reason: text('reason'),
+                });
+                chat?.sweep();
+                live?.tick();
+                return ['blocked', subject];
+            }
+            if ('block' === what && 'lift' === act) {
+                const n = Number(id);
+                if (!Number.isInteger(n) || n < 1) {
+                    throw new HubError('usage', 'Not a block number.');
+                }
+                const block = adminLog().unblock(n);
+                return ['lifted', block.subject];
+            }
+            if ('listing' === what && ('hide' === act || 'unhide' === act)) {
+                if (!isDid(id)) {
+                    throw new HubError('usage', `"${id}" is not a did:plc or did:web.`);
+                }
+                if ('hide' === act) {
+                    adminDirectory().hide(id, text('reason'));
+                } else {
+                    adminDirectory().unhide(id);
+                }
+                return ['hide' === act ? 'hidden' : 'unhidden', id];
+            }
+            if ('art' === what && ('block' === act || 'unblock' === act)) {
+                const hash = resolveHash(id, artOnHub(artDirs(config)));
+                if ('block' === act) {
+                    adminArt().block(hash, text('reason'));
+                    return ['blocked', hash.slice(0, 12)];
+                }
+                if (!adminArt().unblock(hash)) {
+                    throw new HubError('not-found', `${hash.slice(0, 12)} wasn't blocked.`);
+                }
+                return ['unblocked', hash.slice(0, 12)];
+            }
+            if ('publisher' === what && ('refuse' === act || 'accept' === act)) {
+                if ('refuse' === act) {
+                    if (isAdmin(id)) {
+                        throw new HubError('usage', "That's one of this hub's admins.");
+                    }
+                    adminArt().refuse(id, text('reason'));
+                    return ['refused', id];
+                }
+                if (!adminArt().accept(id)) {
+                    throw new HubError('not-found', `${id}'s art wasn't refused.`);
+                }
+                return ['accepted', id];
             }
             throw new HubError('usage', 'That button was not understood.');
         });
@@ -2438,23 +2579,43 @@ ${footer()}`,
                 const what = form.get('what') as AdminWhat;
                 const act = form.get('act') as AdminAct;
                 const id = (form.get('id') ?? '').trim().slice(0, 200);
-                if (Confirmed[what]?.includes(act) && 'yes' !== form.get('confirm')) {
+                const view = adminViewOf(what);
+                if (needsConfirm(what, act, form) && 'yes' !== form.get('confirm')) {
                     const reason = (form.get('reason') ?? '').slice(0, 300);
-                    const says =
-                        'application' === what
-                            ? `Reject the application for ${id}? Its sysop sees it was turned down${
-                                  reason ? `, with your reason: “${reason}”` : ''
-                              }, and may apply again.`
-                            : `Refuse the room ${id}? Nobody but admins sees it until its board changes it.`;
-                    return send(res, 200, page('Are you sure?', confirmBody(what, id, act, { reason }, says), who!));
+                    const fields = Object.fromEntries(CarriedFields.map(f => [f, (form.get(f) ?? '').slice(0, 300)]));
+                    let says: string;
+                    if ('application' === what) {
+                        says = `Reject the application for ${id}? Its sysop sees it was turned down${
+                            reason ? `, with your reason: “${reason}”` : ''
+                        }, and may apply again.`;
+                    } else if ('room' === what) {
+                        says = `Refuse the room ${id}? Nobody but admins sees it until its board changes it.`;
+                    } else if ('board' === what) {
+                        says = `Suspend ${id}? Its tunnel is cut within a minute and new ones are refused until you resume it. Its sysop sees that it's suspended${
+                            reason ? `, with your reason: “${reason}”` : ''
+                        }.`;
+                    } else {
+                        let whom = id;
+                        try {
+                            whom = describeSubject(parseSubject(id));
+                        } catch {
+                            //  said as typed; the act itself refuses it
+                        }
+                        says = `Block ${whom} from ${
+                            'room' === form.get('scope') ? 'the chat room' : 'the common space'
+                        } for good? They're told the hub's admin blocked them${
+                            reason ? `, and why: “${reason}”` : ''
+                        }. You can lift it here later.`;
+                    }
+                    return send(res, 200, page('Are you sure?', confirmBody(what, id, act, fields, says), who!));
                 }
                 try {
                     const [done, x] = adminDo(who!, what, id, act, form);
                     log(`admin page: ${who!.did} ${act} ${what} ${id}`);
-                    return redirect(res, `${AdminPath}?done=${done}&x=${encodeURIComponent(x)}`);
+                    return redirect(res, `${pathOf(view)}?done=${done}&x=${encodeURIComponent(x)}`);
                 } catch (e) {
                     if (e instanceof HubError) {
-                        return adminPage(res, who!, 400, { ok: false, text: e.message });
+                        return adminPage(res, who!, 400, { ok: false, text: e.message }, view);
                     }
                     throw e;
                 }
@@ -3171,7 +3332,7 @@ ${footer()}`,
             return who ? send(res, 200, spacePage(who), spaceHeaders(who)) : redirect(res, '/signin');
         }
 
-        if (AdminPath === path) {
+        if (Object.hasOwn(AdminViews, path)) {
             const gate = adminGate(who);
             if ('hidden' === gate) {
                 return send(res, 404, page('Not found', '<p>Nothing here.</p>', who ?? undefined));
@@ -3185,7 +3346,8 @@ ${footer()}`,
                 res,
                 who!,
                 200,
-                done && /^[A-Za-z0-9 ._:-]*$/.test(x) ? { ok: true, text: `${done}: ${x}.` } : undefined
+                done && /^[A-Za-z0-9 ._:-]*$/.test(x) ? { ok: true, text: `${done}: ${x}.` } : undefined,
+                AdminViews[path]
             );
         }
 

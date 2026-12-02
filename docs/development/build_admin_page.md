@@ -18,6 +18,18 @@ on). The page worked for the root admin and for an admin in the group,
 and showed "Not found" to a board's sysop who isn't a hub admin. A test
 report was closed from the page and logged as `web:<DID>`.
 
+**Stage 2 built** the same day (4 new tests): `/admin/boards` and
+`/admin/people`, with links between the three pages. Departures:
+- Boards are listed as items, not a table, so they fit a phone.
+- "Hidden directory listings" and "blocked art" are on the people page
+  (titled Blocks), beside blocks on people.
+- `directory hide` and `unhide` are now written to the moderation log,
+  from hubctl too; they weren't before.
+- The page refuses to block, or refuse the art of, one of the hub's
+  admins, as the map's who panel already does. hubctl doesn't check.
+- `artDirs` moved from `cli.ts` to `asset_blocks.ts`, so the page resolves
+  a short hash the same way the command does.
+
 Today almost every decision an admin makes is `hubctl` over SSH:
 - boards' applications;
 - rooms waiting;

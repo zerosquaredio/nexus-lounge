@@ -5,9 +5,10 @@
 //  hub, which looks again every half a minute (refresh()).
 
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Library, LibraryItem } from './bake.ts';
+import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import { Moderation } from './moderation.ts';
 import { isDid } from './rules.ts';
@@ -132,6 +133,24 @@ export function artOnHub(dirs: {
         }
     }
     return out;
+}
+
+//  where the hub keeps art: its own library, and what it took from BBSes
+//  (beside its database, as main.ts puts it)
+export function artDirs(config: HubConfig): {
+    library: string;
+    boardArt: string;
+    pictures: string;
+    boardModels: string;
+    boardObjects: string;
+} {
+    return {
+        library: config.assets.library,
+        boardArt: join(dirname(config.database), 'board-art'),
+        pictures: join(dirname(config.database), 'pictures'),
+        boardModels: join(dirname(config.database), 'board-models'),
+        boardObjects: join(dirname(config.database), 'board-objects'),
+    };
 }
 
 //  A hash the admin typed: whole, or the start of one (12 characters at

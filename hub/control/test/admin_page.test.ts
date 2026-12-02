@@ -1,4 +1,4 @@
-//  The admin page (build_admin_page.md), stage 1
+//  The admin page (build_admin_page.md), stages 1 and 2
 
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -306,6 +306,123 @@ describe('the admin page', () => {
         assert.doesNotMatch(page.body, /Approved/);
         const other = await call('GET', '/admin?done=visit%20evil&x=a', alice);
         assert.doesNotMatch(other.body, /visit evil/);
+    });
+});
+
+describe('the admin page, stage 2', () => {
+    beforeEach(() => start());
+
+    it('is there only for admins', async () => {
+        const bob = await as({ did: SysopDid, handle: 'bob.example' });
+        assert.equal((await call('GET', '/admin/boards', bob)).status, 404);
+        assert.equal((await call('GET', '/admin/people', bob)).status, 404);
+        assert.equal((await act(bob, { what: 'block', id: OtherSysopDid, act: 'block', for: '1d' })).status, 404);
+        assert.equal(new Moderation(registry.db).blocks().length, 0);
+    });
+
+    it('suspends a board once confirmed, and resumes it', async () => {
+        registry.apply('coolbbs', SysopDid);
+        registry.approve('coolbbs');
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        const page = (await call('GET', '/admin/boards', alice)).body;
+        assert.match(page, /Boards \(1\)/);
+        assert.match(page, /coolbbs/);
+        assert.match(page, /never connected/);
+        assert.match(page, /Rooms: no/);
+        assert.match(page, /sign-on: off/);
+
+        const ask = await act(alice, { what: 'board', id: 'coolbbs', act: 'suspend', reason: 'Spam rooms' });
+        assert.equal(ask.status, 200);
+        assert.match(ask.body, /Suspend coolbbs\?.*Spam rooms/);
+        assert.equal(registry.get('coolbbs')?.state, 'active', 'not yet');
+        const done = await act(alice, { what: 'board', id: 'coolbbs', act: 'suspend', reason: 'Spam rooms', confirm: 'yes' });
+        assert.equal(done.location, '/admin/boards?done=suspended&x=coolbbs');
+        assert.equal(registry.get('coolbbs')?.state, 'suspended');
+        assert.equal(registry.get('coolbbs')?.stateReason, 'Spam rooms');
+        assert.match((await call('GET', done.location!, alice)).body, /Suspended: coolbbs\.[\s\S]*Resume/);
+
+        const back = await act(alice, { what: 'board', id: 'coolbbs', act: 'resume' });
+        assert.equal(back.location, '/admin/boards?done=resumed&x=coolbbs');
+        assert.equal(registry.get('coolbbs')?.state, 'active');
+        const log = new Moderation(registry.db).history(10).filter(e => ['suspend', 'resume'].includes(e.action));
+        assert.deepEqual(log.map(e => [e.action, e.subject, e.actor]), [
+            ['suspend', 'coolbbs', `web:${Root}`],
+            ['resume', 'coolbbs', `web:${Root}`],
+        ]);
+        assert.equal((await act(alice, { what: 'board', id: 'nosuch', act: 'resume' })).status, 400);
+    });
+
+    it('blocks people, for good only once confirmed, and lifts blocks', async () => {
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        const day = await act(alice, { what: 'block', id: SysopDid, act: 'block', for: '1d', scope: 'space', reason: 'Shouting' });
+        assert.equal(day.location, `/admin/people?done=blocked&x=${encodeURIComponent(SysopDid)}`);
+        const moderation = new Moderation(registry.db);
+        const [block] = moderation.blocks();
+        assert.equal(block?.subject, SysopDid);
+        assert.ok(block?.until, 'for a day');
+        assert.equal(block?.reason, 'Shouting');
+
+        const again = await act(alice, { what: 'block', id: SysopDid, act: 'block', for: '1d' });
+        assert.equal(again.status, 400, 'blocked already');
+
+        const ask = await act(alice, { what: 'block', id: '*@coolbbs', act: 'block', for: 'forever', scope: 'room' });
+        assert.equal(ask.status, 200);
+        assert.match(ask.body, /Block \*@coolbbs from the chat room for good\?/);
+        assert.match(ask.body, /name="scope" value="room"/);
+        assert.equal(moderation.blocks().length, 1, 'not yet');
+        await act(alice, { what: 'block', id: '*@coolbbs', act: 'block', for: 'forever', scope: 'room', confirm: 'yes' });
+        const good = moderation.blocks().find(b => 'vouched:coolbbs' === b.subject);
+        assert.equal(good?.scope, 'room');
+        assert.equal(good?.until, null);
+
+        const page = (await call('GET', '/admin/people', alice)).body;
+        assert.match(page, /People blocked \(2\)/);
+        assert.match(page, /Shouting/);
+        assert.match(page, /\*@coolbbs/);
+
+        const lifted = await act(alice, { what: 'block', id: String(block!.id), act: 'lift' });
+        assert.equal(lifted.status, 303);
+        assert.equal(moderation.blocks().length, 1);
+
+        const admin = await act(alice, { what: 'block', id: Root, act: 'block', for: '1d' });
+        assert.equal(admin.status, 400);
+        assert.match(admin.body, /one of this hub&#39;s admins/);
+        assert.equal((await act(alice, { what: 'block', id: 'nobody', act: 'block', for: '1d' })).status, 400);
+        assert.equal((await act(alice, { what: 'block', id: SysopDid, act: 'block', for: '2y' })).status, 400);
+
+        const log = new Moderation(registry.db).history(10).filter(e => ['block', 'unblock'].includes(e.action));
+        assert.equal(log.length, 3);
+        assert.ok(log.every(e => `web:${Root}` === e.actor));
+    });
+
+    it('hides listings, blocks art and refuses accounts, and undoes each', async () => {
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        const ok = (form: Record<string, string>) => act(alice, form).then(r => assert.equal(r.status, 303, r.body));
+        await ok({ what: 'listing', id: SysopDid, act: 'hide', reason: 'Not a BBS' });
+        await ok({ what: 'art', id: Sha, act: 'block', reason: 'Gore' });
+        await ok({ what: 'publisher', id: OtherSysopDid, act: 'refuse', reason: 'Repeated' });
+        const page = (await call('GET', '/admin/people', alice)).body;
+        assert.match(page, /Listings hidden from the directory \(1\)[\s\S]*Not a BBS/);
+        assert.match(page, new RegExp(`Art blocked \\(1\\)[\\s\\S]*${Sha}[\\s\\S]*Gore`));
+        assert.match(page, /Accounts whose art is refused \(1\)[\s\S]*Repeated/);
+
+        await ok({ what: 'listing', id: SysopDid, act: 'unhide' });
+        await ok({ what: 'art', id: Sha, act: 'unblock' });
+        await ok({ what: 'publisher', id: OtherSysopDid, act: 'accept' });
+        assert.match((await call('GET', '/admin/people', alice)).body, /No listings are hidden[\s\S]*No art is blocked[\s\S]*No account&#39;s art is refused/);
+
+        const actions = new Moderation(registry.db).history(20).filter(e => `web:${Root}` === e.actor).map(e => e.action);
+        assert.deepEqual(actions, [
+            'directory-hide',
+            'asset-block',
+            'asset-refuse',
+            'directory-unhide',
+            'asset-unblock',
+            'asset-accept',
+        ]);
+        assert.equal((await act(alice, { what: 'art', id: Sha, act: 'unblock' })).status, 400, "wasn't blocked");
+        assert.equal((await act(alice, { what: 'listing', id: 'bob', act: 'hide' })).status, 400);
+        assert.equal((await act(alice, { what: 'publisher', id: Root, act: 'refuse' })).status, 400);
     });
 });
 

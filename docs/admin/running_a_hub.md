@@ -43,8 +43,20 @@ the hub's site ([build_admin_page.md](../development/build_admin_page.md)):
 Each comes with what you need to decide, and the buttons that approve,
 reject, refuse or close it. Each button runs the same code as its `hubctl`
 command, and the moderation log records it as `web:` and your DID
-(`hubctl space log`). Rejecting an application and refusing a room ask
-first.
+(`hubctl space log`).
+
+Two more pages, linked at the top of each:
+- **Boards** (`/admin/boards`): each board's state and connection, its
+  sysop and account, and what this hub lets it do (rooms, live objects,
+  sign-on), read-only. Suspend and resume.
+- **Blocks** (`/admin/people`): blocks on people in the common space,
+  listings hidden from the directory, blocked art, and accounts whose art
+  is refused. Each can be lifted, and new ones added, as `hubctl space
+  block`, `directory hide`, `asset block` and `asset refuse` would.
+
+Rejecting an application, refusing a room, suspending a board and blocking
+someone for good each ask first. The page won't block or refuse the art of
+one of the hub's admins.
 
 ```json
 "admins": { "root": "did:plc:…", "group": "admins", "page": true, "freshHours": 12 }

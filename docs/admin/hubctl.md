@@ -38,8 +38,11 @@ two in step: a command added to `hubctl help` and not here fails it.
 - **Errors** print one line and exit 1.
 - **The admin page** (`admins.page`) does the approving, rejecting,
   refusing and closing of what waits from a browser, with the same code
-  as these commands. Its changes show in `hubctl space log` as `web:` and
-  the admin's DID ([running_a_hub.md](running_a_hub.md) §1).
+  as these commands. It also suspends and resumes boards, and adds and
+  lifts blocks: `space block`, `directory hide`, `asset block` and `asset
+  refuse`. Its changes show in `hubctl space log` as `web:` and the
+  admin's DID ([running_a_hub.md](running_a_hub.md) §1). `directory hide`
+  and `unhide` are logged there now too, from either.
 
 ## BBSes
 
