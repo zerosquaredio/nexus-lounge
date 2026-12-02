@@ -228,7 +228,13 @@ their rooms' settings and the doorway check of decision 3.3 as they come.
 - **Speed** (added 2026-12-01, with positions, build_places.md §6.6
   stage 1): the record's `mob.speed`, `{ walk, run }` in metres a second
   (both optional; a small robot's 1.4 and 4 without; `run` at least
-  `walk`), capped by the hub's `space.maxSpeed`. A program's `approach`
+  `walk`), capped by the hub's `space.maxSpeed` (30 by default since
+  2026-12-02, fast enough for a cheetah or a darting hummingbird). The
+  speed is the owner's to set, a board's or, with the hub's leave, a
+  person's headless leaf's: the program that makes a kind of creature
+  gives it that kind's speeds, and one creature's record may give its
+  own instead. The hub knows no kinds of creature; it only caps the
+  speed, and falls back to a small robot's. A program's `approach`
   may ask `pace: "run"`. Each mob stands at a spot (`at`) beside what it
   is near, and walks there at its speed, which views animate.
 - **Walked through** (2026-12-01): the walk-through found the map

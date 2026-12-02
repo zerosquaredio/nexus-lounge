@@ -151,7 +151,8 @@ export interface HubConfig {
         //  their own mobs (build_mobs.md §5); none by default
         ownMobsFrom: string[];
         //  how fast people walk in the places, and the fastest a mob may
-        //  go, in metres a second (build_places.md §6)
+        //  go, in metres a second (build_places.md §6): 30 by default, a
+        //  cheetah's sprint, a hummingbird's dive
         walkSpeed: number;
         maxSpeed: number;
         //  a BBS that has sent no report for this long counts as having
@@ -291,7 +292,7 @@ export const Defaults: HubConfig = {
         vouchedFrom: [],
         ownMobsFrom: [],
         walkSpeed: 4,
-        maxSpeed: 12,
+        maxSpeed: 30,
         reportTimeoutSeconds: 180,
         pictures: true,
         chat: {
