@@ -354,7 +354,9 @@ Without any set, there is one place, the lounge, with the room
   beside what they step up to. To put a door or board somewhere else:
   `"spots": { "exit:the stairs": [-12, 0], "leaf:coolbbs": [8, -6] }`.
   People walk at `space.walkSpeed` (4 metres a second); no mob goes faster
-  than `space.maxSpeed` (30, a cheetah's sprint; up to 100). Each mob's
+  than `space.maxSpeed` (30, a cheetah's sprint; up to 100). Someone is
+  "by" something within `space.nearBy` metres of it (2), and stays by it
+  until it is more than `space.nearUntil` away (3). Each mob's
   owner sets how fast it goes; this only caps it. A calmer hub may want it
   lower.
 

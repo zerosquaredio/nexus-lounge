@@ -401,6 +401,7 @@ describe('chat through the hub', () => {
             },
         });
         world = new World(config);
+        world.later = (_ms, fn) => fn();
         registry = new Registry(':memory:', config.registration);
         bbsToken = registry.add('coolbbs', SysopDid, null, { web: 8080, ws: 8810 }).token;
         presence = new Presence(registry, config, new Profiles(registry.db));

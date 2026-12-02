@@ -77,6 +77,7 @@ describe('who stands where', () => {
     function world() {
         let clock = Date.UTC(2026, 10, 29, 12);
         const w = new World(config(), () => clock);
+        w.later = (_ms, fn) => fn();
         const moves: Move[] = [];
         w.onMove(m => moves.push(m));
         return { w, moves, later: (ms: number) => (clock += ms) };
@@ -96,6 +97,8 @@ describe('who stands where', () => {
             moves.map(m => [m.from?.place ?? null, m.to?.place ?? null, m.exit]),
             [
                 [null, 'entry', null],
+                //  up to the door first, then through it
+                ['entry', 'entry', null],
                 ['entry', 'garden', 'north'],
             ]
         );
@@ -118,14 +121,16 @@ describe('who stands where', () => {
         assert.equal(w.where.get(Ana)?.near, null);
     });
 
-    it('lets go of whoever stood near someone who left', () => {
+    it('lets go of whoever stood near someone who walked off or left, and they stay put', () => {
         const { w, moves } = world();
         w.enter(Ana);
         w.enter(Ben);
         w.approach(Ana, `person:${Ben}`, new Set([`person:${Ben}`]));
+        const at = w.where.get(Ana)!.at;
         w.go(Ben, 'north');
         assert.equal(w.where.get(Ana)?.near, null);
-        assert.equal(moves.at(-1)?.did, Ana);
+        assert.deepEqual(w.where.get(Ana)?.at, at);
+        assert.ok(moves.some(m => m.did === Ana && null === m.to?.near));
     });
 
     it('puts someone back where they were if they come back soon, at the entryway if not', () => {

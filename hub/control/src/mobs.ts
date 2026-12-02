@@ -19,7 +19,7 @@ import type { KeptObject } from './board_objects.ts';
 import type { HubConfig } from './config.ts';
 import { parseSet } from './groups.ts';
 import { plainText } from './object_actions.ts';
-import type { Point } from './space.ts';
+import { inside, pairOf, point, type Point } from './space.ts';
 import { findExit, PlaceIdRe, type Place, type Standing, type World } from './world.ts';
 
 export const MaxShort = 100;
@@ -143,9 +143,13 @@ export interface MobMove {
 
 //  What a program is told of the world (build_mobs.md §3)
 export interface WorldView {
-    place: { id: string; title: string; exits: { name: string; to: string }[] };
+    //  its size, [x, z] in metres (space.ts)
+    place: { id: string; title: string; exits: { name: string; to: string }[]; size: [number, number] };
     near: string | null;
-    here: { id: string; kind: 'person' | 'object' | 'mob' | 'leaf'; name: string }[];
+    //  where it stands, [x, z]: metres from the middle, east and south
+    at: [number, number];
+    //  each with where it stands, if it stands somewhere
+    here: { id: string; kind: 'person' | 'object' | 'mob' | 'leaf'; name: string; at?: [number, number] }[];
     lately: string[];
     keeper?: { place: string | null };
 }
@@ -154,6 +158,7 @@ export interface WorldView {
 export type MobAsk =
     | { go: string }
     | { approach: string | null; pace?: 'walk' | 'run' }
+    | { to: [number, number]; pace?: 'walk' | 'run' }
     | { home: true }
     | { follow: boolean };
 
@@ -165,6 +170,10 @@ export function mobAskOf(value: unknown): MobAsk | null {
     if ('approach' in m && (null === m.approach || ('string' === typeof m.approach && m.approach.length <= 300))) {
         const pace = 'run' === m.pace ? 'run' : 'walk';
         return { approach: m.approach as string | null, pace };
+    }
+    const spot = pairOf(m.to);
+    if (spot) {
+        return { to: spot, pace: 'run' === m.pace ? 'run' : 'walk' };
     }
     if (true === m.home) {
         return { home: true };
@@ -238,8 +247,15 @@ export class Mobs {
             }
             return out;
         };
+        //  where a mob stands, for what stands by it
+        const before = deps.world.thingAt;
+        deps.world.thingAt = (id, place) => this.positionOf(id, place) ?? before(id, place);
         //  people's arrivals and leavings, as lines of the places' activity
         deps.world.onMove(m => {
+            //  a mob by someone who moved off stays by them while in reach
+            if (m.from) {
+                this.resettle(`person:${m.did}`, m.from.place);
+            }
             const name = deps.labelOf(m.did);
             if (!name) {
                 return;
@@ -382,9 +398,22 @@ export class Mobs {
                 here.push({ id: mobId(m), kind: 'mob', name: m.title });
             }
         }
+        const xz = (p: Point | null | undefined): [number, number] | undefined => (p ? [p.x, p.z] : undefined);
+        for (const h of here) {
+            const p = xz(this.deps.world.anchor(place.id, h.id));
+            if (p) {
+                h.at = p;
+            }
+        }
         const view: WorldView = {
-            place: { id: place.id, title: place.title, exits: place.exits.map(e => ({ name: e.name, to: e.to })) },
+            place: {
+                id: place.id,
+                title: place.title,
+                exits: place.exits.map(e => ({ name: e.name, to: e.to })),
+                size: [place.size.x, place.size.z],
+            },
             near: at.near,
+            at: xz(at.at)!,
             here,
             lately: [...(this.lately.get(place.id) ?? [])],
         };
@@ -427,13 +456,50 @@ export class Mobs {
         if ('home' in ask) {
             return this.goTo(o, o.mob!.home, null, null);
         }
-        const place = this.deps.world.place(at.place)!;
+        const world = this.deps.world;
+        const place = world.place(at.place)!;
+        const k = this.kept.get(id)!;
         if ('go' in ask) {
             const exit = findExit(place, ask.go);
             if (!exit) {
                 return `no exit called ${ask.go.slice(0, 40)}`;
             }
-            return this.goTo(o, exit.to, exit.name, null);
+            const there = world.place(exit.to);
+            const refused = there ? this.whyNot(o, there, null) : `there's no place called ${exit.to}`;
+            if (refused) {
+                return refused;
+            }
+            //  through the door once at it: first up to it, if not there
+            const door = `exit:${exit.name}`;
+            let walking = at;
+            if (at.near !== door) {
+                walking = this.stand(o, at.place, door, at);
+                k.at = walking;
+                this.tell({ id, title: o.title, from: at, to: walking, exit: null, by: null });
+                this.save();
+            }
+            const through = () => {
+                if (this.kept.get(id)?.at === walking) {
+                    const why = this.goTo(o, exit.to, exit.name, null);
+                    if (why) {
+                        this.log(`mobs: ${id}: ${why}`);
+                    }
+                }
+            };
+            const wait = world.arrivesAt(walking) - world.now();
+            if (wait > 0) {
+                world.later(wait, through);
+            } else {
+                through();
+            }
+            return null;
+        }
+        if ('to' in ask) {
+            const to = world.standingOn(at.place, inside(place.size, point(ask.to[0], ask.to[1])), id, at, this.speedOf(o, ask.pace));
+            k.at = to;
+            this.tell({ id, title: o.title, from: at, to, exit: null, by: null });
+            this.save();
+            return null;
         }
         const near = ask.approach;
         if (null !== near && !this.view(o)!.here.some(h => h.id === near) && !place.exits.some(e => `exit:${e.name}` === near)) {
@@ -469,17 +535,9 @@ export class Mobs {
             }
             return null;
         }
-        if (!this.mayBeIn(o, there)) {
-            return `${o.title} doesn't roam to ${there.title}`;
-        }
-        const refused = this.takes(there, o);
+        const refused = this.whyNot(o, there, by);
         if (refused) {
             return refused;
-        }
-        //  its host may run it there: on the hub, its board's grant holds
-        //  in every hub place (places stage 3 adds boards' own worlds)
-        if (!by && this.now() - k.movedAt < MoveGapMs) {
-            return 'too soon to change rooms again';
         }
         let near: string | null = null;
         if (exit && at) {
@@ -492,6 +550,43 @@ export class Mobs {
         this.tell({ id, title: o.title, from: at, to, exit, by });
         this.save();
         return null;
+    }
+
+    //  Why |o| may not go to |there| now, if not: its record, the place,
+    //  and (by its own program) a minute between rooms
+    private whyNot(o: KeptObject, there: Place, by: string | null): string | null {
+        if (!this.mayBeIn(o, there)) {
+            return `${o.title} doesn't roam to ${there.title}`;
+        }
+        const refused = this.takes(there, o);
+        if (refused) {
+            return refused;
+        }
+        //  its host may run it there: on the hub, its board's grant holds
+        //  in every hub place (places stage 3 adds boards' own worlds)
+        if (!by && this.now() - (this.kept.get(mobId(o))?.movedAt ?? 0) < MoveGapMs) {
+            return 'too soon to change rooms again';
+        }
+        return null;
+    }
+
+    //  Mobs by |id| (a person, a mob) that moved within |place| or left
+    //  it: by it while it is within reach, else by whatever is nearest
+    private resettle(id: string, place: string): void {
+        for (const [mid, k] of this.kept) {
+            const s = k.at;
+            if (!s || mid === id || s.place !== place || s.near !== id) {
+                continue;
+            }
+            const near = this.deps.world.nearest(place, s.at, mid, id);
+            if (near === s.near) {
+                continue;
+            }
+            k.at = { ...s, near };
+            this.save();
+            const o = this.byId(mid);
+            this.tell({ id: mid, title: o?.title ?? 'Something', from: s, to: k.at, exit: null, by: null });
+        }
     }
 
     //  An emote, said in its place as "<title> <text>". Returns why not
@@ -527,12 +622,11 @@ export class Mobs {
             const way = m.to.near?.startsWith('exit:') ? ` from the ${m.to.near.slice(5)}` : '';
             this.heard(m.to.place, `${m.title} arrived${way}.`);
         }
-        //  nobody stands near a mob that has gone; within a place, those by
-        //  it stay where it was, not dragged along
-        if (m.from && m.from.place !== m.to?.place) {
-            this.deps.world.forgetThing(m.id, m.from.place);
-        } else if (m.from && m.to && m.from.near !== m.to.near) {
-            this.deps.world.leftBehind(m.id, m.from.place, m.from.near);
+        //  those by a mob that moved stay where they stand, by it while it
+        //  is within reach (never dragged along)
+        if (m.from) {
+            this.deps.world.resettle(m.id, m.from.place);
+            this.resettle(m.id, m.from.place);
         }
         for (const l of this.movers) {
             l(m);

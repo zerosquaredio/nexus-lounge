@@ -472,6 +472,7 @@ describe('who may act on an object', () => {
         const presence = new Presence(registry, config, profiles);
         profiles.signedIn({ did: OtherSysopDid, handle: 'ben.example' });
         const world = new World(config);
+        world.later = (_ms, fn) => fn();
         const acted: unknown[] = [];
         const actions: ActionSpec[] = actionsOf([
             ...Actions,

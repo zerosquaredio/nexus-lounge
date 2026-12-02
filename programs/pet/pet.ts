@@ -5,10 +5,9 @@
 //  greets someone arriving, comes when called (from its room, or from the
 //  next one: it trots over, a room at a time), sits when someone standing
 //  by it pets it, and fetches a ball thrown for it (a ball that exists
-//  only in its own state:
-//  it lands near an exit or someone, the dog runs to it, and on its next
-//  run brings it back to whoever threw it). Its keeper may set it
-//  following them, or tell it to stay.
+//  only in its own state: it lands near the far side of the room from
+//  whoever threw it, the dog runs to it, and on its next run runs it back
+//  to them). Its keeper may set it following them, or tell it to stay.
 //
 //  It asks the hub to move it (move) and says what it does (emote); the
 //  hub decides whether it may, so a move refused is simply not made, and
@@ -168,6 +167,35 @@ function approach(id: string): void {
     move('{"approach":' + quote(id) + '}');
 }
 
+//  A number in the place's frame, to a tenth of a metre
+function metres(n: f64): string {
+    return (Math.round(n * 10) / 10).toString();
+}
+
+//  [x, z] from the hub (metres from the middle, east and south), or none
+function pair(v: Value | null, out: f64[]): bool {
+    if (v == null) return false;
+    const x = v.at(0);
+    const z = v.at(1);
+    if (x == null || z == null || !x.isNum() || !z.isNum()) return false;
+    out[0] = x.num;
+    out[1] = z.num;
+    return true;
+}
+
+//  Where someone in its place stands, by id, if the hub said
+function spotOf(world: Value | null, id: string, out: f64[]): bool {
+    if (world == null) return false;
+    const here = world.get('here');
+    if (here == null) return false;
+    for (let i = 0; ; i++) {
+        const h = here.at(i);
+        if (h == null) return false;
+        if (str(h.get('id')) == id) return pair(h.get('at'), out);
+    }
+    return false;
+}
+
 export function step(): void {
     const len = input_len();
     const buf = new ArrayBuffer(len);
@@ -230,21 +258,39 @@ export function step(): void {
                 }
             }
         } else if (name == 'throw') {
-            //  it lands near an exit, or near someone else, if anyone
-            const others: string[] = [];
-            for (let i = 0; i < ids.length; i++) if (ids[i] != byId) others.push(ids[i]);
-            const choices = exitNames.length + others.length;
-            if (choices == 0) {
-                refuse('There is nowhere here to throw it.');
-                return;
+            //  it lands near the far side of the room from the thrower (from
+            //  the dog, if the hub doesn't say where they are): straight
+            //  across the middle, a little to one side
+            const size: f64[] = [30, 20];
+            const place = world != null ? world.get('place') : null;
+            if (place != null) pair(place.get('size'), size);
+            const from: f64[] = [0, 0];
+            if (!spotOf(world, byId, from) && world != null) pair(world.get('at'), from);
+            let ux = -from[0];
+            let uz = -from[1];
+            let d = Math.sqrt(ux * ux + uz * uz);
+            if (d < 1) {
+                //  from the middle: any way at all
+                const a = (<f64>pick(16, time + '|' + byId, 9) * Math.PI) / 8;
+                ux = Math.cos(a);
+                uz = Math.sin(a);
+                d = 1;
             }
-            const at = pick(choices, time + '|' + byId, 3);
-            ball = at < exitNames.length ? 'exit:' + exitNames[at] : others[at - exitNames.length];
+            ux /= d;
+            uz /= d;
+            //  out to four fifths of the way to the walls
+            const hx = size[0] * 0.4;
+            const hz = size[1] * 0.4;
+            const reach = Math.min(Math.abs(ux) > 0.01 ? hx / Math.abs(ux) : 1e9, Math.abs(uz) > 0.01 ? hz / Math.abs(uz) : 1e9);
+            const aside = <f64>(pick(5, time + '|' + byId, 3) - 2);
+            const x = Math.max(-hx, Math.min(hx, ux * reach - uz * aside));
+            const z = Math.max(-hz, Math.min(hz, uz * reach + ux * aside));
+            ball = metres(x) + ',' + metres(z);
             thrower = byId;
             throwerName = byName;
             become('fetching', time);
             mood = 'happy';
-            approach(ball);
+            move('{"to":[' + ball + '],"pace":"run"}');
             emote('bounds after the ball, skidding on the turns.');
             wakeIn = 8;
         } else if (name == 'follow') {
@@ -269,8 +315,8 @@ export function step(): void {
         let there = false;
         for (let i = 0; i < ids.length; i++) if (ids[i] == thrower) there = true;
         if (there) {
-            approach(thrower);
-            log('brings the ball back to ' + throwerName);
+            move('{"approach":' + quote(thrower) + ',"pace":"run"}');
+            emote('races back to ' + throwerName + ' and drops the ball at their feet.');
             become('sitting', time);
         } else {
             become('idle', time);

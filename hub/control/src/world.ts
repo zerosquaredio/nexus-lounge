@@ -19,7 +19,20 @@
 
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
-import { DefaultSize, layoutOf, MaxSize, MinSize, pairOf, point, spotBy, type Layout, type Point } from './space.ts';
+import {
+    DefaultSize,
+    distance,
+    inside,
+    layoutOf,
+    MaxSize,
+    MinSize,
+    pairOf,
+    point,
+    spotBy,
+    walkMs,
+    type Layout,
+    type Point,
+} from './space.ts';
 
 export interface Exit {
     name: string;
@@ -288,6 +301,13 @@ export class World {
     now: () => number;
     //  how fast people walk, in metres a second
     walkSpeed: number;
+    //  how close is by something, and how far one may be and stay by it
+    nearBy: number;
+    nearUntil: number;
+    //  runs |fn| after |ms| (walking to a door, then through it)
+    later: (ms: number, fn: () => void) => void = (ms, fn) => {
+        setTimeout(fn, ms).unref?.();
+    };
     //  what the world doesn't keep itself, filled in by whoever builds it:
     //  the boards a place shows (by name), where something other than a
     //  person stands (a mob; an object, by its board), and the other things
@@ -303,6 +323,8 @@ export class World {
         this.entry = this.places[0]!;
         this.now = now;
         this.walkSpeed = config.space.walkSpeed;
+        this.nearBy = config.space.nearBy;
+        this.nearUntil = config.space.nearUntil;
     }
 
     //  A place's layout: its size, and where its doors and boards are
@@ -350,8 +372,62 @@ export class World {
     //  when that is in the same place
     standingAt(placeId: string, near: string | null, self: string, was: Standing | null, speed = this.walkSpeed): Standing {
         const at = this.spotFor(placeId, near, self);
-        const from = was && was.place === placeId ? was.at : null;
+        const from = was && was.place === placeId ? this.whereNow(was) : null;
         return { place: placeId, near, since: this.stamp(), at, from, speed };
+    }
+
+    //  Standing at |p| in |placeId| (kept inside its walls), by whatever
+    //  is nearest there, if anything is near; walked from |was|
+    standingOn(placeId: string, p: Point, self: string, was: Standing | null, speed = this.walkSpeed): Standing {
+        const at = inside(this.byId.get(placeId)!.size, p);
+        const from = was && was.place === placeId ? this.whereNow(was) : null;
+        return { place: placeId, near: this.nearest(placeId, at, self), since: this.stamp(), at, from, speed };
+    }
+
+    //  Where |s| is at this moment: along its walk, while it walks
+    whereNow(s: Standing): Point {
+        const ms = walkMs(s.from, s.at, s.speed);
+        if (!s.from || ms <= 0) {
+            return s.at;
+        }
+        const t = Math.max(0, Math.min(1, (this.now() - Date.parse(s.since)) / ms));
+        return point(s.from.x + (s.at.x - s.from.x) * t, s.from.z + (s.at.z - s.from.z) * t, s.at.y);
+    }
+
+    //  When |s|'s walk ends (ms since the epoch)
+    arrivesAt(s: Standing): number {
+        return Date.parse(s.since) + walkMs(s.from, s.at, s.speed);
+    }
+
+    //  What someone (|self|) standing at |at| in |placeId| is by (§6.1, 3):
+    //  |keep|, what they were by, while it is within reach; else the
+    //  nearest door, board, person or mob within reach; else nothing
+    nearest(placeId: string, at: Point, self: string, keep: string | null = null): string | null {
+        const kept = keep && keep !== self ? this.anchor(placeId, keep) : null;
+        if (kept && distance(kept, at) <= this.nearUntil) {
+            return keep;
+        }
+        let best: string | null = null;
+        let bestD = this.nearBy;
+        const consider = (id: string, p: Point) => {
+            const d = distance(p, at);
+            if (id !== self && d <= bestD) {
+                best = id;
+                bestD = d;
+            }
+        };
+        for (const [id, p] of Object.entries(this.layout(placeId)?.spots ?? {})) {
+            consider(id, p);
+        }
+        for (const [did, s] of this.where) {
+            if (s.place === placeId) {
+                consider(`person:${did}`, s.at);
+            }
+        }
+        for (const o of this.othersIn(placeId)) {
+            consider(o.id, o.at);
+        }
+        return best;
     }
 
     onMove(listener: (m: Move) => void): void {
@@ -411,29 +487,21 @@ export class World {
             }
         }
         this.tell({ did, from: standing, to: null, exit: null, by: null });
-        this.forget(`person:${did}`, standing.place);
+        this.resettle(`person:${did}`, standing.place);
     }
 
-    //  Nobody stands near something (a mob) that has gone from |place|
-    forgetThing(id: string, place: string): void {
-        this.forget(id, place);
-    }
-
-    //  Something (a mob) moved off within |place|: those standing by it
-    //  stay where it was, by what it was by (|was|), or at the entrance
-    //  if that was them
-    leftBehind(id: string, place: string, was: string | null): void {
-        this.forget(id, place, was);
-    }
-
-    //  Nobody stands near someone who has gone from |place|: they are left
-    //  by |instead|, or at the entrance
-    private forget(id: string, place: string, instead: string | null = null): void {
+    //  Something (|id|: a person, a mob) moved within |place| or left it:
+    //  those by it stay where they stand, by it while it is within reach,
+    //  else by whatever is nearest them, if anything is (§6.1, 3)
+    resettle(id: string, place: string): void {
         for (const [other, s] of this.where) {
-            if (s.place === place && s.near === id) {
-                //  where they are, by something else: they don't move
-                const near = instead === `person:${other}` ? null : instead;
-                const to = { ...s, near, since: this.stamp(), from: null };
+            if (s.place !== place || s.near !== id) {
+                continue;
+            }
+            const near = this.nearest(place, s.at, `person:${other}`, id);
+            if (near !== s.near) {
+                //  only what they are by changes: a walk goes on
+                const to = { ...s, near };
                 this.where.set(other, to);
                 this.tell({ did: other, from: s, to, exit: null, by: null });
             }
@@ -467,7 +535,44 @@ export class World {
                 ? `There's no exit called ${exitName.trim().slice(0, 24)}. The ways out: ${names.join(', ')}.`
                 : 'There is no way out of here but leaving.';
         }
-        this.moveTo(did, exit.to, null, exit.name, null);
+        //  through the door once at it: first a walk up to it, if they
+        //  aren't there yet; anything else they do meanwhile calls it off
+        const door = `exit:${exit.name}`;
+        let walking = s;
+        if (s.near !== door) {
+            walking = this.standingAt(s.place, door, `person:${did}`, s);
+            this.where.set(did, walking);
+            this.tell({ did, from: s, to: walking, exit: null, by: null });
+            this.resettle(`person:${did}`, s.place);
+        }
+        const through = () => {
+            if (this.where.get(did) === walking) {
+                this.moveTo(did, exit.to, null, exit.name, null);
+            }
+        };
+        const wait = this.arrivesAt(walking) - this.now();
+        if (wait > 0) {
+            this.later(wait, through);
+        } else {
+            through();
+        }
+        return null;
+    }
+
+    //  Walk to a spot in the place they're in: |x|, |z| metres from its
+    //  middle (east, south). Returns what to tell them if they can't
+    walk(did: string, x: number, z: number): string | null {
+        const s = this.where.get(did);
+        if (!s) {
+            return "You're not in the world: open the chat to step in.";
+        }
+        if (![x, z].every(n => Number.isFinite(n) && Math.abs(n) <= MaxSize)) {
+            return "That isn't anywhere here.";
+        }
+        const to = this.standingOn(s.place, point(x, z), `person:${did}`, s);
+        this.where.set(did, to);
+        this.tell({ did, from: s, to, exit: null, by: null });
+        this.resettle(`person:${did}`, s.place);
         return null;
     }
 
@@ -492,6 +597,7 @@ export class World {
         const to = this.standingAt(s.place, near, `person:${did}`, s);
         this.where.set(did, to);
         this.tell({ did, from: s, to, exit: null, by: null });
+        this.resettle(`person:${did}`, s.place);
         return null;
     }
 
@@ -522,8 +628,6 @@ export class World {
         const to = this.standingAt(placeId, arriving, `person:${did}`, s);
         this.where.set(did, to);
         this.tell({ did, from: s, to, exit, by });
-        if (placeId !== s.place) {
-            this.forget(`person:${did}`, s.place);
-        }
+        this.resettle(`person:${did}`, s.place);
     }
 }

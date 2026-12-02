@@ -676,13 +676,13 @@ export class Live {
             return;
         }
         v.said.push(this.now());
-        let message: { $type?: unknown; place?: unknown; exit?: unknown; near?: unknown };
+        let message: { $type?: unknown; place?: unknown; exit?: unknown; near?: unknown; x?: unknown; z?: unknown };
         try {
             message = JSON.parse(text) as typeof message;
         } catch {
             return;
         }
-        if (`${this.nsid}.go` === message?.$type || `${this.nsid}.approach` === message?.$type) {
+        if ([`${this.nsid}.go`, `${this.nsid}.approach`, `${this.nsid}.walk`].includes(message?.$type as string)) {
             return this.move(v, message);
         }
         if (`${this.nsid}.use` === message?.$type) {
@@ -719,8 +719,10 @@ export class Live {
 
     //  Moving, by the viewer's own word (H23): { "$type": "<nsid>.go",
     //  "exit": "north" } or { "$type": "<nsid>.approach", "near": "<id>" |
-    //  null }. What can't be done is answered with a notice
-    move(v: Viewer, message: { $type?: unknown; exit?: unknown; near?: unknown }): void {
+    //  null }, or { "$type": "<nsid>.walk", "x": <metres>, "z": <metres> }
+    //  (to a spot in their place, from its middle, east and south). What
+    //  can't be done is answered with a notice
+    move(v: Viewer, message: { $type?: unknown; exit?: unknown; near?: unknown; x?: unknown; z?: unknown }): void {
         const world = this.sources.world;
         if (!world || !v.actor) {
             return;
@@ -729,6 +731,11 @@ export class Live {
         let refused: string | null;
         if (`${this.nsid}.go` === message.$type) {
             refused = 'string' === typeof message.exit ? world.go(v.actor, message.exit.slice(0, 40)) : 'Go which way?';
+        } else if (`${this.nsid}.walk` === message.$type) {
+            if ('number' !== typeof message.x || 'number' !== typeof message.z) {
+                return;
+            }
+            refused = world.walk(v.actor, message.x, message.z);
         } else {
             const near = message.near;
             if (null !== near && ('string' !== typeof near || near.length > 200)) {

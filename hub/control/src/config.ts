@@ -155,6 +155,10 @@ export interface HubConfig {
         //  cheetah's sprint, a hummingbird's dive
         walkSpeed: number;
         maxSpeed: number;
+        //  someone is by something within |nearBy| metres of it, and stays
+        //  by it until it is more than |nearUntil| away (§6.1, 3)
+        nearBy: number;
+        nearUntil: number;
         //  a BBS that has sent no report for this long counts as having
         //  nobody on (it reports every minute)
         reportTimeoutSeconds: number;
@@ -293,6 +297,8 @@ export const Defaults: HubConfig = {
         ownMobsFrom: [],
         walkSpeed: 4,
         maxSpeed: 30,
+        nearBy: 2,
+        nearUntil: 3,
         reportTimeoutSeconds: 180,
         pictures: true,
         chat: {
@@ -435,6 +441,15 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         if ('number' !== typeof v || !(v >= 0.1 && v <= 100)) {
             throw new HubError('config', `space.${k} is metres a second, 0.1 to 100`);
         }
+    }
+    for (const k of ['nearBy', 'nearUntil'] as const) {
+        const v = config.space[k];
+        if ('number' !== typeof v || !(v >= 0.5 && v <= 50)) {
+            throw new HubError('config', `space.${k} is metres, 0.5 to 50`);
+        }
+    }
+    if (config.space.nearUntil < config.space.nearBy) {
+        throw new HubError('config', 'space.nearUntil is at least space.nearBy');
     }
     const chat = config.space.chat;
     if ('boolean' !== typeof chat.enabled) {

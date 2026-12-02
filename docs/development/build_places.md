@@ -1,6 +1,6 @@
 # Places and the MUD view (hub plan H23)
 
-Status: Stage 1 built, deployed (2026-11-29; the hub has an entryway, a garden, a cellar and `#trade`) and walked through (2026-11-30: talk, `/look`, `/who`, moving, `/me`, `#trade`); stages 2 and 3 outlined; coordinates, physics, simulation levels and portals designed (§6); positions (§6.6 stage 1) built 2026-12-01
+Status: Stage 1 built, deployed (2026-11-29; the hub has an entryway, a garden, a cellar and `#trade`) and walked through (2026-11-30: talk, `/look`, `/who`, moving, `/me`, `#trade`); stages 2 and 3 outlined; coordinates, physics, simulation levels and portals designed (§6); positions (§6.6 stage 1) built 2026-12-01; positions as the truth (stage 2) built 2026-12-02, but for heights
 Last updated: 2026-12-01
 
 The hub's common space grows from one room into places joined by exits,
@@ -468,7 +468,20 @@ with groups' permissions in places; level 3 portals after level 3
    same day, only someone in the world may use an object's actions.
 2. **Positions as the truth:** `near` worked out from them, with slack;
    mobs may ask for a position; heights within a place, and the map's
-   layers.
+   layers. **Built 2026-12-02, but for heights** (they wait for a place
+   with a stage or a balcony to show). As built: someone is by the
+   nearest door, board, person or mob within `space.nearBy` (2 m) of
+   where they stand, and stays by it until it is more than
+   `space.nearUntil` (3 m) away; those by something that moves stay
+   where they stand, by it while it is in reach (`World.nearest`,
+   `resettle`). People may walk to a spot (`walk`, live_model.md; a
+   click on the map's floor); mobs' programs may ask for one (`{ to:
+   [x, z], pace }`) and are told where they and everything there stand
+   (build_mobs.md). Going by a door from away from it is a walk up to
+   it first, then through it once there, the hub's own timer; anything
+   else asked for meanwhile calls it off. A walk starts from where they
+   are along any walk not yet done. The dog's fetch is a run to the far
+   side of the room from the thrower, then back.
 3. **The physics modes at level 1** (§6.2), with the 3D view: throws and
    jumps by formula; `gravity` first, then `weightless`, then `surfaces`.
 4. **Level 2:** walls checked against a place's walkable area, once

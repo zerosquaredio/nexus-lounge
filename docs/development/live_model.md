@@ -120,8 +120,10 @@ world's item also has `at` (where they stand), `from` (where they walked
 from, within the place, since `since`, or null) and `speed` (metres a
 second); a mob's entity has the same four. A view draws things where they
 stand, scaled to fit, and animates a walk from where it last drew them;
-it may move marks apart to draw them, never back to the hub. `near` stays
-the truth for now; `at` follows from it.
+it may move marks apart to draw them, never back to the hub. Since
+2026-12-02 `at` is the truth: `near` is what is within 2 m of it, kept
+until it is more than 3 m away (the hub's `space.nearBy` and
+`nearUntil`).
 
 **groups:** `place`, `members` (person ids). Who is together: who is in
 the room, or, with places, one group per zone.
@@ -144,11 +146,17 @@ a door's member who confirmed their BBS) may move by sending:
 ```json
 { "$type": "nexus.cyberspace.dev.space.go", "exit": "north" }
 { "$type": "nexus.cyberspace.dev.space.approach", "near": "person:did:plc:…" }
+{ "$type": "nexus.cyberspace.dev.space.walk", "x": 6.5, "z": -3 }
 ```
 
 `go` takes an exit of their place (its name, or the start of only one);
+from away from it, they walk up to it first and go through once there
+(since 2026-12-02: two moves, the walk and then the going).
 `approach` takes something in their place, an exit (`exit:<name>`), or
-null for the entrance. Arriving by an exit, they stand by the way back.
+null for the entrance. `walk` takes a spot in their place, metres from
+its middle (x east, z south), kept inside its walls; they are by
+whatever is within 2 m of it, if anything. Arriving by an exit, they
+stand by the way back.
 
 What the hub can't do is answered to that viewer alone:
 

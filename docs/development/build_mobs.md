@@ -88,28 +88,35 @@ neither are unchanged.
 
 ```json
 "world": {
-  "place": { "id": "garden", "title": "The Garden", "exits": ["south", "the gate"] },
+  "place": { "id": "garden", "title": "The Garden", "exits": ["south", "the gate"], "size": [30, 20] },
   "near": "person:did:plc:…",
-  "here": [ { "id": "person:did:plc:…", "kind": "person", "name": "Ana" },
+  "at": [4.5, -2],
+  "here": [ { "id": "person:did:plc:…", "kind": "person", "name": "Ana", "at": [5.7, -2] },
             { "id": "object:…", "kind": "object", "name": "Chessboard" } ],
   "lately": [ "Ana arrived from the south.", "Ana threw a ball." ],
   "keeper": { "place": "entry" }
 }
 ```
 
-`keeper` only while it is following (decision 5). `lately`: the room's
+`size`, `at` and each `here`'s `at` (since 2026-12-02): metres, [x, z]
+from the middle of the place, x east, z south ([build_places.md](build_places.md)
+§6). `keeper` only while it is following (decision 5). `lately`: the room's
 last five lines of activity (arrivals, leavings, emotes, actions), as
 anyone there saw them.
 
 **Out, beside its values, state and `wake`:**
 
 ```json
-"move": { "go": "the gate" }              // or { "approach": "person:did:plc:…" }, or { "home": true }
+"move": { "go": "the gate" }              // or { "approach": "person:did:plc:…", "pace": "run" },
+                                           // { "to": [-12, 8], "pace": "run" }, or { "home": true }
 "emote": "wags its tail at Ana."           // ≤ 140 characters, said as "<name> wags its tail at Ana."
 ```
 
 A move the hub refuses (no such exit, the room won't take it, too soon,
 not in `roams`) leaves it where it is; the next run sees where it is.
+`go` from away from the door walks it up to the door first, and through
+once there (since 2026-12-02); `to` walks it to a spot, kept inside the
+walls; `pace` is `walk` (the default) or `run`.
 
 ## 4. In the live model and the views
 

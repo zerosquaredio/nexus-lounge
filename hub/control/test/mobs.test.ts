@@ -144,6 +144,7 @@ describe('mobs in the places', () => {
 
     function make(config = configWith()): Mobs {
         world = new World(config, () => clock);
+        world.later = (_ms, fn) => fn();
         const m = new Mobs({
             config,
             world,
@@ -258,22 +259,53 @@ describe('mobs in the places', () => {
         assert.equal(world.where.get(Ana)?.near, null);
     });
 
-    it('someone standing by a mob that moves off within its place stays where it was', () => {
+    it('someone standing by a mob stays put when it moves off, by it while it is within reach', () => {
         const d = objects[0]!;
+        const id = mobId(d);
         world.enter(Ana);
         world.move(Ana, 'garden', null, 'test');
-        assert.equal(mobs.ask(d, { approach: 'exit:down' }, null), null);
-        world.approach(Ana, mobId(d), new Set([mobId(d)]));
-        //  it bounds off after a ball: Ana stays by the way down
-        assert.equal(mobs.ask(d, { approach: 'exit:south' }, null), null);
-        assert.equal(world.where.get(Ana)?.near, 'exit:down');
-        //  it comes up to her while she's by it: she stays where they both
-        //  were, by the way south, and its going off leaves her there
-        world.approach(Ana, mobId(d), new Set([mobId(d)]));
+        assert.equal(mobs.ask(d, { to: [5, 0] }, null), null);
+        world.approach(Ana, id, new Set([id]));
+        const at = world.where.get(Ana)!.at;
+        //  a step or two away: she is still by it
+        const by = mobs.positionOf(id, 'garden')!;
+        assert.equal(mobs.ask(d, { to: [by.x + (by.x - at.x) * 1.2, by.z + (by.z - at.z) * 1.2] }, null), null);
+        assert.equal(world.where.get(Ana)?.near, id);
+        //  it bounds off after a ball: she stays where she is, by nothing
+        assert.equal(mobs.ask(d, { to: [-12, 8], pace: 'run' }, null), null);
+        assert.deepEqual(world.where.get(Ana)?.at, at);
+        assert.equal(world.where.get(Ana)?.near, null);
+        assert.equal(mobs.standing(d)?.speed, 4);
+        //  it trots up to her, and she walks off a long way: it stays put
+        //  too, by nothing
         mobs.ask(d, { approach: `person:${Ana}` }, null);
-        assert.equal(world.where.get(Ana)?.near, 'exit:south');
-        mobs.ask(d, { approach: 'exit:down' }, null);
-        assert.equal(world.where.get(Ana)?.near, 'exit:south');
+        const its = mobs.standing(d)!.at;
+        assert.equal(world.walk(Ana, -10, -6), null);
+        assert.deepEqual(mobs.standing(d)?.at, its);
+        assert.equal(mobs.standing(d)?.near, null);
+    });
+
+    it('walks up to a door before going through it, a minute between rooms', () => {
+        const d = objects[0]!;
+        const queued: (() => void)[] = [];
+        world.later = (_ms, fn) => void queued.push(fn);
+        mobs.standing(d);
+        assert.equal(mobs.ask(d, { to: [-10, -6] }, null), null);
+        assert.equal(mobs.ask(d, { go: 'south' }, null), null);
+        //  on its way to the door, still in the garden
+        assert.deepEqual([mobs.standing(d)?.place, mobs.standing(d)?.near], ['garden', 'exit:south']);
+        assert.equal(queued.length, 1);
+        queued.shift()!();
+        assert.equal(mobs.standing(d)?.place, 'entry');
+        //  turned back before it got there: it doesn't go through
+        clock += 120_000;
+        assert.equal(mobs.ask(d, { to: [5, 5] }, null), null);
+        //  (there by now)
+        clock += 10_000;
+        assert.equal(mobs.ask(d, { go: 'north' }, null), null);
+        assert.equal(mobs.ask(d, { to: [0, 0] }, null), null);
+        queued.shift()!();
+        assert.equal(mobs.standing(d)?.place, 'entry');
     });
 
     it('is told what anyone there sees; its keeper only while following, set only by its keeper', () => {
@@ -286,8 +318,16 @@ describe('mobs in the places', () => {
         world.enter(Bo);
         world.move(Bo, 'garden', null, 'test');
         const view = mobs.view(d)!;
-        assert.deepEqual(view.place, { id: 'garden', title: 'The Garden', exits: [{ name: 'down', to: 'cellar' }, { name: 'south', to: 'entry' }] });
-        assert.deepEqual(view.here, [{ id: `person:${Ana}`, kind: 'person', name: '@ana' }]);
+        assert.deepEqual(view.place, {
+            id: 'garden',
+            title: 'The Garden',
+            exits: [{ name: 'down', to: 'cellar' }, { name: 'south', to: 'entry' }],
+            size: [30, 20],
+        });
+        const ana = world.where.get(Ana)!.at;
+        assert.deepEqual(view.here, [{ id: `person:${Ana}`, kind: 'person', name: '@ana', at: [ana.x, ana.z] }]);
+        const its = mobs.standing(d)!.at;
+        assert.deepEqual(view.at, [its.x, its.z]);
         assert.deepEqual(view.lately, ['@ana arrived.']);
         assert.equal(view.keeper, undefined);
         assert.match(mobs.ask(d, { follow: true }, `person:${Ana}`) ?? '', /only its keeper/);
@@ -343,7 +383,7 @@ describe('the robot dog (programs/pet)', () => {
     const type = typeFileOf(readFileSync(new URL('pet.type.json', Dir))) as TypeFile;
     const Noon = '2026-12-01T12:00:00.000Z';
     const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
-    const garden = (here: { id: string; kind: string; name: string }[] = [], extra: object = {}) => ({
+    const garden = (here: { id: string; kind: string; name: string; at?: number[] }[] = [], extra: object = {}) => ({
         place: { id: 'garden', title: 'The Garden', exits: [{ name: 'south', to: 'entry' }] },
         near: null,
         here,
@@ -364,7 +404,7 @@ describe('the robot dog (programs/pet)', () => {
     const by = (name: string) => ({ name, args: {}, by: { id: `person:${Ana}`, label: '@ana' } });
 
     it('is the module its source builds, and its type is one the hub takes', async () => {
-        assert.equal(sha(wasm), 'aac890441bece21125d32eab7f0a9abc6d3ed90425d52acb0ab3025005069ff8');
+        assert.equal(sha(wasm), 'fbac35bf3e74c99e29df2a54a3e2039699205d8610aaaa56d22e040114ad0d15');
         assert.equal(typeof type, 'object', String(type));
         assert.deepEqual(type.fields.map(f => f.name), ['doing', 'mood', 'since']);
         const answer = await buildSource(
@@ -432,21 +472,28 @@ describe('the robot dog (programs/pet)', () => {
         assert.match(far.emote!, /can't tell where the call came from/);
     });
 
-    it('fetches: runs to the ball, then brings it back to the thrower', async () => {
-        const thrown = await step(garden([ana]), null, by('throw'));
-        assert.deepEqual(thrown.move, { approach: 'exit:south' });
+    it('fetches: runs to the far side of the room from the thrower, then runs it back', async () => {
+        const room = {
+            ...garden([{ ...ana, at: [6, 4] }]),
+            place: { id: 'garden', title: 'The Garden', exits: [{ name: 'south', to: 'entry' }], size: [30, 20] },
+            at: [5, 3],
+        };
+        const thrown = await step(room, null, by('throw'));
+        const ball = thrown.move as { to: [number, number]; pace: string };
+        assert.equal(ball.pace, 'run');
+        const [x, z] = ball.to;
+        assert.ok(x < -8 && x >= -12 && z < -4 && z >= -8, `across the middle from her: ${x}, ${z}`);
+        assert.ok(Math.hypot(x - 6, z - 4) > 15);
         assert.equal(thrown.values!.doing, 'fetching');
         assert.equal(thrown.wake, 8);
-        const back = await step(garden([ana]), thrown.keep);
-        assert.deepEqual(back.move, { approach: `person:${Ana}` });
+        const back = await step(room, thrown.keep);
+        assert.deepEqual(back.move, { approach: `person:${Ana}`, pace: 'run' });
+        assert.match(back.emote!, /races back to @ana/);
         assert.equal(back.values!.doing, 'sitting');
-        //  nowhere to throw it
-        const none = await runStep(
-            program,
-            { input: {}, state: null, replies: [], time: Noon, action: by('throw'), world: { ...garden([ana]), place: { id: 'x', title: 'X', exits: [] } } } as never,
-            { allowedHosts: [] }
-        );
-        assert.equal((none as Ok).refused, 'There is nowhere here to throw it.');
+        //  from the middle of a room of no size it was told: any way, inside
+        const anyway = await step(garden([ana]), null, by('throw'));
+        const [ax, az] = (anyway.move as { to: [number, number] }).to;
+        assert.ok(Math.abs(ax) <= 12 && Math.abs(az) <= 8 && Math.hypot(ax, az) > 7, `${ax}, ${az}`);
     });
 
     it("follows its keeper's place, room by room", async () => {
@@ -478,6 +525,7 @@ describe('a mob run by the live objects', () => {
         } as unknown as BoardObjects;
         const live = new LiveObjects({ config, objects, fetch: async () => { throw new Error('no'); }, now: () => clock }, mkdtempSync(join(tmpdir(), 'live-')));
         const world = new World(config, () => clock);
+        world.later = (_ms, fn) => fn();
         const emotes: string[] = [];
         const mobs = new Mobs({
             config,

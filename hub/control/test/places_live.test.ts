@@ -47,6 +47,7 @@ function setup() {
         profiles.setPresence(did, true);
     }
     const world = new World(config);
+    world.later = (_ms, fn) => fn();
     const chat = { present: () => [] } as unknown as Chat;
     const sources = { config, registry, presence, profiles, chat, world };
     return { config, registry, profiles, presence, world, sources };
@@ -153,6 +154,10 @@ describe('places in the live model', () => {
         assert.equal(ana.sent.at(-1)?.$type, 'nexus.cyberspace.dev.space.notice');
         assert.equal(ben.sent.some(m => String(m.$type).endsWith('.notice')), false, 'to her alone');
 
+        say({ $type: 'nexus.cyberspace.dev.space.walk', x: 6, z: -3 });
+        assert.deepEqual(world.where.get(Ana)?.at, { x: 6, y: 0, z: -3 }, 'a spot on the floor');
+        say({ $type: 'nexus.cyberspace.dev.space.walk', x: 'here', z: 0 });
+        assert.deepEqual(world.where.get(Ana)?.at, { x: 6, y: 0, z: -3 }, 'not a spot: ignored');
         say({ $type: 'nexus.cyberspace.dev.space.approach', near: `person:${Ben}` });
         assert.equal(world.where.get(Ana)?.near, `person:${Ben}`);
         say({ $type: 'nexus.cyberspace.dev.space.approach', near: 'leaf:coolbbs' });
@@ -164,7 +169,8 @@ describe('places in the live model', () => {
             { person: moved?.person, from: moved?.from, to: moved?.to, exit: moved?.exit },
             {
                 person: `person:${Ana}`,
-                from: { zone: 'zone:entry', near: 'leaf:coolbbs' },
+                //  walked up to the door first
+                from: { zone: 'zone:entry', near: 'exit:north' },
                 to: { zone: 'zone:garden', near: 'exit:south' },
                 exit: 'north',
             }
@@ -291,7 +297,7 @@ describe("the admin's moves", () => {
             {
                 object: 'object:did:plc:board/dog',
                 title: 'The robot dog',
-                from: { zone: 'zone:garden', near: null },
+                from: { zone: 'zone:garden', near: 'exit:south' },
                 to: { zone: 'zone:entry', near: 'exit:north' },
                 exit: 'south',
             }

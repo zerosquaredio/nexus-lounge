@@ -59,6 +59,8 @@ describe('a place laid out (Minecraft frame: the middle 0,0, x east, z south, me
         }
         assert.throws(() => config({ walkSpeed: 0 }), /walkSpeed/);
         assert.throws(() => config({ maxSpeed: 'fast' }), /maxSpeed/);
+        assert.throws(() => config({ nearBy: 0 }), /nearBy/);
+        assert.throws(() => config({ nearBy: 4, nearUntil: 3 }), /nearUntil/);
     });
 
     it('picks a free spot by something, a step towards the middle, never on top of anyone', () => {
@@ -87,6 +89,7 @@ describe('a place laid out (Minecraft frame: the middle 0,0, x east, z south, me
 describe('where people stand, exactly', () => {
     function world(space: Record<string, unknown> = {}) {
         const w = new World(config(space), () => Date.UTC(2026, 11, 1, 12));
+        w.later = (_ms, fn) => fn();
         w.boardsIn = place => ('entry' === place ? ['coolbbs'] : []);
         return w;
     }
@@ -138,6 +141,58 @@ describe('where people stand, exactly', () => {
         assert.equal(w.where.get(Ben)!.near, null);
         assert.deepEqual(w.where.get(Ben)!.at, by, "didn't move");
     });
+
+    it('walks them to a spot, by whatever is within reach there, inside the walls', () => {
+        const w = world();
+        w.enter(Ana);
+        w.enter(Ben);
+        assert.equal(w.walk(Ana, -6, -8), null);
+        assert.deepEqual([w.where.get(Ana)!.at, w.where.get(Ana)!.near], [point(-6, -8), 'exit:the stairs']);
+        assert.equal(w.walk(Ana, 6, 0), null);
+        assert.equal(w.where.get(Ana)!.near, null, 'nothing within 2 m');
+        //  beside someone
+        const ben = w.where.get(Ben)!.at;
+        w.walk(Ana, ben.x + 1.5, ben.z);
+        assert.equal(w.where.get(Ana)!.near, `person:${Ben}`);
+        //  Ben steps off a little: Ana is still by him; a long way: not
+        w.walk(Ben, ben.x - 1, ben.z);
+        assert.equal(w.where.get(Ana)!.near, `person:${Ben}`, 'within 3 m');
+        w.walk(Ben, -12, -8);
+        assert.equal(w.where.get(Ana)!.near, null);
+        //  past the walls: at them
+        w.walk(Ana, 100, 100);
+        assert.deepEqual(w.where.get(Ana)!.at, point(14.5, 9.5));
+        assert.match(w.walk(Ana, Number.NaN, 0)!, /isn't anywhere/);
+        assert.match(w.walk(Cy, 0, 0)!, /not in the world/);
+    });
+
+    it('goes through a door only once there: a walk up to it first, called off by any other move', () => {
+        let clock = Date.UTC(2026, 11, 1, 12);
+        const w = new World(config({ walkSpeed: 2 }), () => clock);
+        const queued: [number, () => void][] = [];
+        w.later = (ms, fn) => void queued.push([ms, fn]);
+        w.enter(Ana);
+        assert.equal(w.go(Ana, 'north'), null);
+        //  from just south of the middle to the door: 10 m at 2 m/s
+        assert.deepEqual([w.where.get(Ana)!.place, w.where.get(Ana)!.near], ['entry', 'exit:north']);
+        assert.equal(queued[0]![0], 5000);
+        //  halfway there
+        clock += 2500;
+        assert.deepEqual(w.whereNow(w.where.get(Ana)!), point(0, -2.8));
+        clock += 2500;
+        queued.shift()![1]();
+        assert.equal(w.where.get(Ana)!.place, 'garden');
+        //  already by the door, and there: through at once
+        assert.equal(w.go(Ana, 'south'), null);
+        assert.equal(w.where.get(Ana)!.place, 'entry');
+        //  turned aside on the way: it is called off
+        w.walk(Ana, 5, 5);
+        clock += 10_000;
+        w.go(Ana, 'north');
+        w.walk(Ana, 0, 0);
+        queued.shift()![1]();
+        assert.equal(w.where.get(Ana)!.place, 'entry');
+    });
 });
 
 describe("a mob's speed", () => {
@@ -151,5 +206,8 @@ describe("a mob's speed", () => {
         }
         assert.deepEqual(mobAskOf({ approach: 'exit:north', pace: 'run' }), { approach: 'exit:north', pace: 'run' });
         assert.deepEqual(mobAskOf({ approach: 'exit:north', pace: 'warp' }), { approach: 'exit:north', pace: 'walk' });
+        assert.deepEqual(mobAskOf({ to: [3, -4], pace: 'run' }), { to: [3, -4], pace: 'run' });
+        assert.equal(mobAskOf({ to: [3] }), null);
+        assert.equal(mobAskOf({ to: [3, 1e9] }), null);
     });
 });

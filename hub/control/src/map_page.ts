@@ -56,6 +56,7 @@ export function mapPane(listHtml: string): string {
 .map .door rect { fill: var(--bg); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 2; }
 .map .door text { font-size: 12px; }
 .map .door, .map .step { cursor: pointer; }
+.map .floor { fill: transparent; stroke: var(--line); stroke-dasharray: 2 6; cursor: crosshair; }
 .map .door:hover rect, .map .door:focus rect { stroke-width: 3; }
 .map .near text { fill: var(--dim); font-size: 11px; }
 .map .badge rect.sq { stroke: none; }
@@ -406,13 +407,9 @@ export const MapScript = String.raw`(function () {
         draw();
     }
 
-    //  Moving (H23), for someone in the world. |going|: a door the viewer
-    //  is walking up to, to go through once there; anything else they ask
-    //  for instead calls it off
-    var going = null;
+    //  Moving (H23), for someone in the world
     function send(kind, fields) {
         if (!ws || 1 !== ws.readyState || !base) { return; }
-        if (going && !('approach' === kind && fields.near === 'exit:' + going.exit)) { going = null; }
         var m = { $type: base + '.' + kind };
         for (var k in fields) { m[k] = fields[k]; }
         ws.send(JSON.stringify(m));
@@ -527,6 +524,25 @@ export const MapScript = String.raw`(function () {
             var s = spotOf('exit:' + d.exit.name);
             if (s) { d.x = s.x; d.y = s.y; }
         });
+        //  the place's floor: where they are, a click walks them there
+        if (zone && zone.layout && here) {
+            var l = zone.layout, k = Math.min(W / l.size.x, H / l.size.z);
+            var floor = el('rect', {
+                class: 'floor', x: W / 2 - l.size.x * k / 2, y: H / 2 - l.size.z * k / 2,
+                width: l.size.x * k, height: l.size.z * k
+            });
+            floor.appendChild(el('title', {}, 'Walk here'));
+            floor.addEventListener('click', function (e) {
+                var m = svg.getScreenCTM();
+                if (!m) { return; }
+                var q = svg.createSVGPoint();
+                q.x = e.clientX;
+                q.y = e.clientY;
+                q = q.matrixTransform(m.inverse());
+                send('walk', { x: Math.round((q.x - W / 2) / k * 10) / 10, z: Math.round((q.y - H / 2) / k * 10) / 10 });
+            });
+            svg.appendChild(floor);
+        }
         doors.forEach(function (d) {
             at['exit:' + d.exit.name] = { x: d.x, y: d.y };
             var to = state.entities.get(d.exit.to), g = el('g', { class: 'door', tabindex: 0, role: 'button' });
@@ -537,15 +553,8 @@ export const MapScript = String.raw`(function () {
             g.appendChild(el('rect', { x: d.x - w / 2, y: d.y - 13, width: w, height: 26, rx: 3 }));
             g.appendChild(el('text', { x: d.x, y: d.y + 4, 'text-anchor': 'middle' }, label));
             var use = function () {
-                if (!here) {
-                    if (to) { chosen = to.id; draw(); }
-                } else if (!zone.layout || mine.near === 'exit:' + d.exit.name) {
-                    send('go', { exit: d.exit.name });
-                } else {
-                    //  walk up to the door first, then through it (drawPlaced)
-                    send('approach', { near: 'exit:' + d.exit.name });
-                    going = { exit: d.exit.name, place: zone.id, until: Date.now() + 30000 };
-                }
+                //  (the hub walks them up to it first, then through)
+                if (here) { send('go', { exit: d.exit.name }); } else if (to) { chosen = to.id; draw(); }
             };
             g.addEventListener('click', use);
             g.addEventListener('keydown', function (e) { if ('Enter' === e.key || ' ' === e.key) { e.preventDefault(); use(); } });
@@ -1049,13 +1058,6 @@ export const MapScript = String.raw`(function () {
             var item = presenceOf(person.id, zone.id);
             if (!item || !item.at) { return; }
             var q = where(person.id, item.at, item.speed), you_ = person.id === you ? ' you' : '';
-            if (you_ && going && going.place === zone.id && item.near === 'exit:' + going.exit &&
-                !glide(person.id, zone.id, item.at, item.speed).moving) {
-                //  at the door they walked to: through it
-                var through = going;
-                going = null;
-                if (Date.now() < through.until) { send('go', { exit: through.exit }); }
-            }
             var says = person.label + byWhat(item.near);
             if (person.picture && /^\/pictures\/[0-9a-f]{64}$/.test(person.picture.url)) {
                 var face = el('image', { class: 'face', href: person.picture.url, x: q.x - 9, y: q.y - 9, width: 18, height: 18, preserveAspectRatio: 'xMidYMid slice' });
