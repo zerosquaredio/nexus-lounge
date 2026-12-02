@@ -738,6 +738,48 @@ handlers, and you may send it home, send it to a place, or reset it
 (`/use dog home`, `/use dog go place=garden`, `/use dog reset`); each
 is said in its place.
 
+### Boards' rooms
+
+A board may add rooms of its own to the hub, if you let it
+([build_board_places.md](../development/build_board_places.md)): it
+publishes each room as a record from its account (its config's
+`atProto.publishing.places`), and the hub hosts them as places behind
+one door, the board's, in the entryway. Its rooms have their own talk,
+and its mobs may live there.
+
+```json
+"space": {
+  "boardPlaces": { "test2": { "rooms": "approve", "whileOffline": false } },
+  "boardPlaceLimits": { "rooms": 12, "title": 80, "description": 1000, "exits": 10 }
+}
+```
+
+- `rooms`: `approve` has each new or changed room wait for you; `free`
+  opens them at once. A board not named adds none.
+- `whileOffline`: keep its rooms open while the board is offline, or
+  shut them (those inside go out by its door) until it is back.
+- `max` (optional): its own number of rooms, in place of
+  `boardPlaceLimits.rooms`.
+
+A room waiting, or suspended, is open to the hub's admins alone (those
+in `notices.dmTo`): go through its door from the map or chat to look
+round before you approve it. Its door shows as shut to everyone else,
+and its title and who is in it are not sent to them.
+
+```sh
+sudo hubctl world rooms                    # every board's rooms, with their say-so
+sudo hubctl world approve test2.reading    # open to everyone
+sudo hubctl world refuse test2.reading     # not shown, until the board changes it
+sudo hubctl world suspend test2.reading    # shut: it breaks the hub's rules
+sudo hubctl world restore test2.reading
+sudo hubctl world door test2 garden        # the door in another place (entry: back)
+```
+
+The running hub does each within seconds, and says so in its log.
+Taking a board out of `boardPlaces` (and restarting) shuts all its rooms.
+A board publishing rooms needs its board account connected again once,
+from its board account menu, to allow the new record type.
+
 ### The record
 
 Bans and unbans, suspensions and resumptions, blocks and unblocks (of

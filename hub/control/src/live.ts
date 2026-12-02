@@ -183,6 +183,9 @@ export interface LiveSources {
     act?: (object: string, action: string, args: ActionArgs, by: Actor) => Promise<string | null>;
     //  mobs (build_mobs.md): where they are, their moves and emotes
     mobs?: Mobs | null;
+    //  whether someone is one of the hub's admins, who alone see boards'
+    //  rooms that aren't open (build_board_places.md)
+    admin?: (did: string) => boolean;
     //  whether someone is among a mob's handlers (its record's sets, the
     //  hub's moderators), beside its keeper
     mayHandle?: (object: string, did: string) => boolean;
@@ -304,8 +307,8 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 name: p.id,
                 title: p.title,
                 description: p.description,
-                owner: null,
-                open: true,
+                owner: p.owner ? `leaf:${p.owner}` : null,
+                open: world.isOpen(p.id),
                 exits: p.exits.map(e => ({ name: e.name, to: zoneId(e.to) })),
                 room: p.room,
                 entry: p.entry,
@@ -377,17 +380,32 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
 }
 
 //  The state without the people a viewer muted
-export function hideMuted(state: LiveState, muted: ReadonlySet<string>): LiveState {
-    if (!muted.size) {
+export function hideMuted(state: LiveState, muted: ReadonlySet<string>, seesShut = true): LiveState {
+    //  boards' rooms not open (build_board_places.md): for admins alone,
+    //  with the doors into them and whoever and whatever is in them
+    const shut = new Set(
+        seesShut ? [] : state.entities.filter(e => 'zone' === e.type && !(e as ZoneEntity).open).map(e => e.id)
+    );
+    if (!muted.size && !shut.size) {
         return state;
     }
+    const zoneOf = (e: Entity) => (e as { zone?: string }).zone;
     return {
-        entities: state.entities.filter(e => !muted.has(e.id)),
-        presence: state.presence.filter(p => !muted.has(p.person)),
+        entities: state.entities
+            .filter(e => !muted.has(e.id) && !shut.has(e.id) && !shut.has(zoneOf(e) ?? ''))
+            .map(e =>
+                'zone' === e.type && shut.size
+                    ? { ...e, exits: (e as ZoneEntity).exits.filter(x => !shut.has(x.to)) }
+                    : e
+            ),
+        presence: state.presence.filter(p => !muted.has(p.person) && !shut.has(p.place)),
         groups: state.groups.map(g => ({ ...g, members: g.members.filter(m => !muted.has(m)) })),
-        links: state.links.filter(l => !muted.has(l.from) && !muted.has(l.to)),
+        links: state.links.filter(l => !muted.has(l.from) && !muted.has(l.to) && !shut.has(l.from) && !shut.has(l.to)),
     };
 }
+
+//  whether a state has boards' rooms not open
+const anyShut = (state: LiveState) => state.entities.some(e => 'zone' === e.type && !(e as ZoneEntity).open);
 
 export interface LiveChange {
     put: Partial<Record<Collection, unknown[]>>;
@@ -585,7 +603,7 @@ export class Live {
             this.state = buildState(this.sources, this.visits());
         }
         const peer = acceptWebSocket(req, socket, head);
-        const view = hideMuted(this.state, this.muted(who.muter));
+        const view = hideMuted(this.state, this.muted(who.muter), this.seesShut(who.did));
         const v: Viewer = { ...who, view, peer, at: null, atSince: '', said: [], acted: this.now() };
         this.viewers.add(v);
         peer.onClose(() => {
@@ -609,6 +627,10 @@ export class Live {
                 ...view,
             })
         );
+    }
+
+    seesShut(did: string | null): boolean {
+        return !!did && !!this.sources.admin?.(did);
     }
 
     muted(did: string | null): Set<string> {
@@ -643,11 +665,12 @@ export class Live {
                 mutes.set(v.muter, muted);
             }
             let text: string | null;
-            if (!muted.size && v.view === before) {
+            const sees = this.seesShut(v.did);
+            if (!muted.size && (sees || (!anyShut(next) && !anyShut(before))) && v.view === before) {
                 text = sharedText;
                 v.view = next;
             } else {
-                const view = hideMuted(next, muted);
+                const view = hideMuted(next, muted, sees);
                 const change = diffState(v.view, view);
                 text = change ? message(change) : null;
                 v.view = view;
@@ -879,9 +902,18 @@ export class Live {
             exit: m.exit,
             moderated: !!m.by,
         });
+        const hidden = this.inShut(m.from?.place) || this.inShut(m.to?.place);
         for (const v of this.viewers) {
-            v.peer.send(text);
+            if (!hidden || this.seesShut(v.did)) {
+                v.peer.send(text);
+            }
         }
+    }
+
+    //  Whether |place| is a board's room not open to everyone
+    inShut(place: string | undefined): boolean {
+        const world = this.sources.world;
+        return !!place && !!world && !!world.place(place)?.owner && !world.isOpen(place);
     }
 
     //  Whether |actor| may use an action of |object| that |who| may: its
@@ -956,7 +988,12 @@ export class Live {
         const shown = !!this.sources.profiles.get(m.did)?.presence && this.sources.presence.mayChat(m.did);
         if (m.by) {
             const to = m.to ? this.sources.world?.place(m.to.place)?.title : null;
-            this.tell(m.did, `A moderator moved you${to ? ` to ${to}` : ''}.`);
+            this.tell(
+                m.did,
+                'the hub' === m.by
+                    ? `The room you were in is shut now${to ? `: you're back in ${to}` : ''}.`
+                    : `A moderator moved you${to ? ` to ${to}` : ''}.`
+            );
         }
         this.tick();
         if (!shown) {
@@ -973,7 +1010,11 @@ export class Live {
             moderated: !!m.by,
         });
         const mutes = new Map<string, Set<string>>();
+        const hidden = this.inShut(m.from?.place) || this.inShut(m.to?.place);
         for (const v of this.viewers) {
+            if (hidden && !this.seesShut(v.did)) {
+                continue;
+            }
             if (v.muter) {
                 const muted = mutes.get(v.muter) ?? this.muted(v.muter);
                 mutes.set(v.muter, muted);

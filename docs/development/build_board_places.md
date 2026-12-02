@@ -1,6 +1,9 @@
 # Build: boards add rooms (places stage 2)
 
-Status: planned 2026-12-02, its decisions confirmed the same day. The outline is [build_places.md](build_places.md)
+Status: planned 2026-12-02, its decisions confirmed the same day; steps
+1 to 4 and the views' part of 6 built the same day (fork `9bf6d925`); the
+owner's powers, ratings and reports (step 5) and the walk-through (7)
+to come. The outline is [build_places.md](build_places.md)
 §5; this is how it is built. Stage 3 (whole worlds a board runs itself,
 text-only ones opened in a terminal) comes after.
 
@@ -79,8 +82,9 @@ decides whether they appear and where their door is.
 ```
 
 `door` on one room only, its way in: the name its door has in the hub's
-place. `exits` only to the board's own room ids; each is joined back the
-other way, as the hub's places are. Added to the boards' permission set
+place (the hub adds its way back, `out`). `exits` only to the board's own
+room ids, one way each: a room lists its own, so the way back is the
+other room's exit. The hub keeps only rooms reached from the way in. Added to the boards' permission set
 (AT Protocol review §2.1), so publishing it needs no new login.
 
 ## 3. Steps

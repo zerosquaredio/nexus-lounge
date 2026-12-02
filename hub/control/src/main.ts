@@ -19,6 +19,7 @@ import { AssetLibrary } from './assets.ts';
 import { BoardArt } from './board_art.ts';
 import { BoardModels } from './board_models.ts';
 import { BoardObjects } from './board_objects.ts';
+import { BoardPlaces } from './board_places.ts';
 import { ComputeGrants } from './compute_grants.ts';
 import { AdminNotices, hubChat } from './admin_notices.ts';
 import { LiveObjects } from './live_objects.ts';
@@ -314,6 +315,30 @@ if (config.compute.enabled) {
         log(`live objects: off: ${(e as Error).message}`);
     }
 }
+//  rooms boards add (build_board_places.md): only for boards the admin
+//  lets, with the common space on
+let boardPlaces: BoardPlaces | null = null;
+if (config.space.enabled && Object.keys(config.space.boardPlaces).length) {
+    boardPlaces = new BoardPlaces({
+        config,
+        list: () => registry.list(),
+        at: atClient(fetchPublicJson, config.directory.relay),
+        linked: bbs => !!directory?.shown(bbs),
+        refused: did => assetBlocks.refuses(did) || statuses.inactive(did),
+        file: join(dirname(config.database), 'board-places.json'),
+        log,
+    });
+    const places = boardPlaces;
+    const read = () => void places.refresh().catch(e => log(`board places: ${(e as Error).message}`));
+    setTimeout(read, 30_000).unref();
+    setInterval(read, 60 * 60_000).unref();
+    const before = artChanged;
+    artChanged = did => {
+        before(did);
+        places.changed(did);
+    };
+    log(`board places: on, for ${Object.keys(config.space.boardPlaces).join(', ')}`);
+}
 for (const [bbs, piece] of Object.entries(config.assets.splashes)) {
     if (!art?.find(piece)) {
         log(`assets: no art named ${piece} for ${bbs}'s splash; its pages go without`);
@@ -346,6 +371,7 @@ const site = createSite({
     boardArt,
     boardModels,
     liveObjects,
+    boardPlaces,
     groups,
     pictures,
     tunnels: () => tunnels,

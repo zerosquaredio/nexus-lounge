@@ -392,6 +392,11 @@ export class Chat {
     //  the rooms the hub holds: every place's and every channel (H23);
     //  set from world.ts, or the one room
     rooms: string[] = [];
+    //  the bot's connection while it is up: the rooms it is in, those it
+    //  holds as their operator, and a way to send it a line
+    private botRooms: Set<string> | null = null;
+    private botOpped: Set<string> | null = null;
+    private botSend: ((line: string) => void) | null = null;
 
     constructor(config: HubConfig, secret: string, log: (line: string) => void = () => {}) {
         if (secret.length < MinChatSecret) {
@@ -408,6 +413,37 @@ export class Chat {
 
     get held(): string[] {
         return (this.rooms.length ? this.rooms : [this.chat.room]).map(r => r.toLowerCase());
+    }
+
+    //  The rooms change while the hub runs (a board's rooms open and
+    //  close, build_board_places.md): the bot enters the new ones, taking
+    //  them as their operator, and leaves the gone
+    setRooms(rooms: string[]): void {
+        this.rooms = rooms;
+        const now = new Set(this.held);
+        const inRooms = this.botRooms;
+        const send = this.botSend;
+        if (!inRooms || !send || !this.ready) {
+            return;
+        }
+        for (const r of now) {
+            if (!inRooms.has(r)) {
+                inRooms.add(r);
+                send(`JOIN ${r}`);
+            }
+        }
+        for (const r of [...inRooms]) {
+            if (!now.has(r)) {
+                inRooms.delete(r);
+                this.botOpped?.delete(r);
+                send(`PART ${r}`);
+            }
+        }
+    }
+
+    //  Whether the hub holds |room| as its operator, so others may enter
+    holds(room: string): boolean {
+        return this.ready && !!this.botOpped?.has(room.toLowerCase());
     }
 
     private roomsFor(did: string): string[] {
@@ -703,6 +739,9 @@ export class Chat {
         let nick = BotNick;
         const opped = new Set<string>();
         const send = (line: string) => socket.write(`${line}\r\n`);
+        this.botRooms = rooms;
+        this.botOpped = opped;
+        this.botSend = send;
         const fail = (why: string) => {
             this.log(`chat: ${why}`);
             socket.destroy();
@@ -796,6 +835,9 @@ export class Chat {
             clearTimeout(handshake);
             if (this.bot === socket) {
                 this.bot = null;
+                this.botRooms = null;
+                this.botOpped = null;
+                this.botSend = null;
             }
             //  nobody stays in a room the hub no longer holds
             this.ready = false;

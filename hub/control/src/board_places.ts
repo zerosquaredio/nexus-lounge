@@ -1,0 +1,410 @@
+//  Rooms boards add to the hub (build_board_places.md, places stage 2). A
+//  board describes each room in a record from its own account
+//  (<nsidPrefix>.world.place, keyed by the room's id); the hub, if the
+//  admin lets that board (space.boardPlaces), reads them, checks them, and
+//  hosts them as places of its own behind one door in one of its places:
+//  the room whose record has a door is the way in, the rest reached by
+//  exits among the board's own rooms.
+//
+//  A board on "approve" has each new or changed room wait for an admin,
+//  who may go in and look round first; on "free", rooms open at once. An
+//  admin may suspend a room that breaks the hub's rules (open to admins
+//  alone) and restore it, and move a board's door to another place. What
+//  the hub read, and the admins' say, are kept in one file, so a board's
+//  rooms are there after a restart even while it is offline.
+
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import type { AtClient } from './atproto.ts';
+import type { HubConfig } from './config.ts';
+import type { Bbs } from './registry.ts';
+import { DefaultPlaceMobs, PlaceIdRe, type Exit, type Place } from './world.ts';
+import { DefaultSize, MaxSize, MinSize, pairOf, point, type Point } from './space.ts';
+
+export type RoomStatus = 'open' | 'waiting' | 'suspended' | 'refused';
+
+//  A board's room, as the hub reads it
+export interface BoardRoom {
+    bbs: string;
+    //  the board's own id for it (the record's key)
+    id: string;
+    title: string;
+    description: string;
+    size: { x: number; z: number } | null;
+    spots: Record<string, Point>;
+    //  to the board's own room ids
+    exits: Exit[];
+    //  the door's name in the hub's place, for the room that is the way in
+    door: string | null;
+}
+
+interface Saved {
+    rooms: Record<string, BoardRoom[]>;
+    //  by place id: each room's say-so, and what it was when it was given
+    status: Record<string, { status: RoomStatus; was: string }>;
+    //  by board: the hub place its door stands in, if an admin moved it
+    doors: Record<string, string>;
+}
+
+export interface BoardPlacesDeps {
+    config: HubConfig;
+    list: () => Bbs[];
+    at: AtClient | null;
+    //  whether a BBS's account is linked to it here (its listing names it)
+    linked: (bbs: Bbs) => boolean;
+    refused?: (did: string) => boolean;
+    file?: string | null;
+    log?: (line: string) => void;
+    now?: () => number;
+}
+
+//  a board's records are read no more often than this
+const MinReadGapMs = 60 * 1000;
+//  the way back out from the room that is the way in
+export const WayOut = 'out';
+
+//  A room's place id: the board's name and the room's own id
+export const placeIdOf = (bbs: string, id: string) => `${bbs}.${id}`;
+
+//  Its chat room: #b- and a short hash, as a room name is short
+export const roomOf = (placeId: string) => `#b-${createHash('sha256').update(placeId).digest('hex').slice(0, 16)}`;
+
+type Json = Record<string, unknown>;
+const obj = (v: unknown): Json => (v && 'object' === typeof v && !Array.isArray(v) ? (v as Json) : {});
+//  text from outside: without control or direction characters, trimmed;
+//  null when longer than |max| or empty (and |empty| not allowed)
+const text = (v: unknown, max: number, empty = false): string | null => {
+    if ('string' !== typeof v) {
+        return null;
+    }
+    const plain = v.replace(/(?!‍)[\p{Cc}\p{Cf}]/gu, ' ').trim();
+    return (plain || empty) && Array.from(plain).length <= max ? plain : null;
+};
+const name = (v: unknown): string | null => text(v, 24)?.toLowerCase() ?? null;
+
+//  One record, checked within |limits|: null if the hub can't take it
+export function roomRecordOf(
+    bbs: string,
+    rkey: string,
+    value: unknown,
+    limits: HubConfig['space']['boardPlaceLimits']
+): BoardRoom | null {
+    const v = obj(value);
+    if (!PlaceIdRe.test(rkey)) {
+        return null;
+    }
+    const title = text(v.title, limits.title);
+    const description = undefined === v.description ? '' : text(v.description, limits.description, true);
+    if (!title || null === description) {
+        return null;
+    }
+    let size: BoardRoom['size'] = null;
+    if (undefined !== v.size) {
+        const xz = pairOf(v.size);
+        if (!xz || xz.some(n => n < MinSize || n > MaxSize)) {
+            return null;
+        }
+        size = { x: xz[0], z: xz[1] };
+    }
+    const exits: Exit[] = [];
+    const given = undefined === v.exits ? [] : v.exits;
+    if (!Array.isArray(given) || given.length > limits.exits) {
+        return null;
+    }
+    for (const e of given) {
+        const n = name(obj(e).name);
+        const to = obj(e).to;
+        if (!n || n === WayOut || 'string' !== typeof to || !PlaceIdRe.test(to) || exits.some(x => x.name === n)) {
+            return null;
+        }
+        exits.push({ name: n, to });
+    }
+    const door = undefined === v.door ? null : name(obj(v.door).name);
+    if (undefined !== v.door && !door) {
+        return null;
+    }
+    const spots: Record<string, Point> = {};
+    if (undefined !== v.spots) {
+        for (const [k, p] of Object.entries(obj(v.spots))) {
+            const xz = pairOf(p);
+            const exit = k.startsWith('exit:') ? k.slice(5) : null;
+            if (!xz || !exit || !(exit === WayOut || exits.some(x => x.name === exit))) {
+                return null;
+            }
+            spots[k] = point(xz[0], xz[1]);
+        }
+    }
+    return { bbs, id: rkey, title, description, size, spots, exits, door };
+}
+
+//  A board's rooms together: at most |max|, by id; the first with a door is
+//  the way in (none without one); exits only to rooms kept; only rooms
+//  reached from the way in
+export function roomsOf(rooms: BoardRoom[], max: number): BoardRoom[] {
+    const sorted = [...rooms].sort((a, b) => a.id.localeCompare(b.id)).slice(0, max);
+    const way = sorted.find(r => r.door);
+    if (!way) {
+        return [];
+    }
+    const ids = new Set(sorted.map(r => r.id));
+    const kept = sorted.map(r => ({
+        ...r,
+        door: r === way ? r.door : null,
+        exits: r.exits.filter(e => ids.has(e.to) && e.to !== r.id),
+    }));
+    const byId = new Map(kept.map(r => [r.id, r]));
+    const reached = new Set([way.id]);
+    for (let grew = true; grew; ) {
+        grew = false;
+        for (const id of [...reached]) {
+            for (const e of byId.get(id)!.exits) {
+                if (!reached.has(e.to)) {
+                    reached.add(e.to);
+                    grew = true;
+                }
+            }
+        }
+    }
+    return kept.filter(r => reached.has(r.id)).map(r => ({ ...r, exits: r.exits.filter(e => reached.has(e.to)) }));
+}
+
+//  The places a board's rooms make: in the hub's own form, owned by the
+//  board, the way in with a way back out to |host|
+export function placesOf(rooms: BoardRoom[], host: string): Place[] {
+    return rooms.map(r => {
+        const id = placeIdOf(r.bbs, r.id);
+        return {
+            id,
+            title: r.title,
+            description: r.description,
+            room: roomOf(id),
+            exits: [
+                ...(r.door ? [{ name: WayOut, to: host }] : []),
+                ...r.exits.map(e => ({ name: e.name, to: placeIdOf(r.bbs, e.to) })),
+            ],
+            entry: false,
+            mobs: { ...DefaultPlaceMobs },
+            size: r.size ?? { ...DefaultSize },
+            spots: r.spots,
+            owner: r.bbs,
+        };
+    });
+}
+
+export class BoardPlaces {
+    deps: BoardPlacesDeps;
+    log: (line: string) => void;
+    now: () => number;
+    saved: Saved = { rooms: {}, status: {}, doors: {} };
+    settleMs = 5_000;
+    private listeners: ((bbs: string) => void)[] = [];
+    private queue: Promise<void> = Promise.resolve();
+    private soon = new Map<string, ReturnType<typeof setTimeout>>();
+    private lastRead = new Map<string, number>();
+
+    constructor(deps: BoardPlacesDeps) {
+        this.deps = deps;
+        this.log = deps.log ?? (() => {});
+        this.now = deps.now ?? Date.now;
+        if (deps.file && existsSync(deps.file)) {
+            try {
+                const s = JSON.parse(readFileSync(deps.file, 'utf8')) as Partial<Saved>;
+                this.saved = { rooms: s.rooms ?? {}, status: s.status ?? {}, doors: s.doors ?? {} };
+            } catch (e) {
+                this.log(`board places: can't read ${deps.file}: ${(e as Error).message}`);
+            }
+        }
+    }
+
+    get config() {
+        return this.deps.config;
+    }
+
+    onChange(listener: (bbs: string) => void): void {
+        this.listeners.push(listener);
+    }
+
+    //  What the admin lets |bbs| do, or null if nothing
+    setting(bbs: string): HubConfig['space']['boardPlaces'][string] | null {
+        return this.config.space.boardPlaces[bbs] ?? null;
+    }
+
+    //  whether the hub takes rooms from this BBS at all
+    allowed(bbs: Bbs): boolean {
+        return (
+            this.config.space.enabled &&
+            !!this.setting(bbs.name) &&
+            'active' === bbs.state &&
+            !(bbs.bbsDid && (this.deps.refused?.(bbs.bbsDid) ?? false))
+        );
+    }
+
+    //  The rooms the hub has of |bbs| (whatever their say-so)
+    roomsOf(bbs: string): BoardRoom[] {
+        return this.saved.rooms[bbs] ?? [];
+    }
+
+    boards(): string[] {
+        return Object.keys(this.saved.rooms).filter(b => this.roomsOf(b).length);
+    }
+
+    statusOf(placeId: string): RoomStatus {
+        return this.saved.status[placeId]?.status ?? 'waiting';
+    }
+
+    //  The hub place |bbs|'s door stands in, if an admin moved it
+    doorOf(bbs: string): string | null {
+        return this.saved.doors[bbs] ?? null;
+    }
+
+    //  An admin's say-so on a room. Returns why not, if not
+    setStatus(placeId: string, status: RoomStatus): string | null {
+        const room = this.find(placeId);
+        if (!room) {
+            return `There's no board room ${placeId}: hubctl world rooms lists them.`;
+        }
+        this.saved.status[placeId] = { status, was: fingerprint(room) };
+        this.save();
+        this.tell(room.bbs);
+        return null;
+    }
+
+    //  An admin moves |bbs|'s door to |place| (null: back to the entryway)
+    setDoor(bbs: string, place: string | null): void {
+        if (place) {
+            this.saved.doors[bbs] = place;
+        } else {
+            delete this.saved.doors[bbs];
+        }
+        this.save();
+        this.tell(bbs);
+    }
+
+    find(placeId: string): BoardRoom | null {
+        for (const rooms of Object.values(this.saved.rooms)) {
+            const r = rooms.find(x => placeIdOf(x.bbs, x.id) === placeId);
+            if (r) {
+                return r;
+            }
+        }
+        return null;
+    }
+
+    refresh(only?: string[]): Promise<void> {
+        const run = this.queue.then(() => this.read(only));
+        this.queue = run.catch(() => {});
+        return run;
+    }
+
+    //  One account's records changed: read that BBS's again, soon
+    changed(did: string): void {
+        const bbs = this.deps.list().find(b => b.bbsDid === did);
+        if (!bbs || this.soon.has(bbs.name) || !this.setting(bbs.name)) {
+            return;
+        }
+        const wait = Math.max(this.settleMs, (this.lastRead.get(bbs.name) ?? -Infinity) + MinReadGapMs - this.now());
+        const timer = setTimeout(() => {
+            this.soon.delete(bbs.name);
+            void this.refresh([bbs.name]).catch(e => this.log(`board places: ${(e as Error).message}`));
+        }, wait);
+        timer.unref?.();
+        this.soon.set(bbs.name, timer);
+    }
+
+    private async read(only?: string[]): Promise<void> {
+        const bbses = this.deps.list();
+        const registered = new Set(bbses.map(b => b.name));
+        for (const name of Object.keys(this.saved.rooms)) {
+            if (!registered.has(name)) {
+                this.keep(name, []);
+            }
+        }
+        for (const bbs of bbses.filter(b => !only || only.includes(b.name))) {
+            await this.readOne(bbs);
+        }
+    }
+
+    private async readOne(bbs: Bbs): Promise<void> {
+        if (!this.allowed(bbs)) {
+            this.keep(bbs.name, []);
+            return;
+        }
+        const at = this.deps.at;
+        if (!at || !bbs.bbsDid || !this.deps.linked(bbs)) {
+            return;
+        }
+        this.lastRead.set(bbs.name, this.now());
+        const limits = this.config.space.boardPlaceLimits;
+        const max = this.setting(bbs.name)!.max ?? limits.rooms;
+        let records: { rkey: string; value: unknown }[];
+        try {
+            records = await at.listRecords(bbs.bbsDid, `${this.config.directory.nsidPrefix}.world.place`, max + 50);
+        } catch (e) {
+            this.log(`board places: can't read ${bbs.name}'s records: ${(e as Error).message}`);
+            return;
+        }
+        const read = records.map(r => roomRecordOf(bbs.name, r.rkey, r.value, limits)).filter((r): r is BoardRoom => !!r);
+        this.keep(bbs.name, roomsOf(read, max));
+    }
+
+    //  |bbs|'s rooms are now |rooms|: each new or changed room waits for an
+    //  admin on "approve" (or opens, on "free"); a suspended or refused room
+    //  stays so until an admin says, or (refused) until it changes
+    private keep(bbs: string, rooms: BoardRoom[]): void {
+        const before = JSON.stringify(this.saved.rooms[bbs] ?? []);
+        const mode = this.setting(bbs)?.rooms ?? 'approve';
+        let said = false;
+        for (const r of rooms) {
+            const id = placeIdOf(bbs, r.id);
+            const now = fingerprint(r);
+            const s = this.saved.status[id];
+            if (s?.status === 'suspended' || (s && s.was === now)) {
+                continue;
+            }
+            const next: RoomStatus = 'free' === mode ? 'open' : 'waiting';
+            if (s?.status !== next || s.was !== now) {
+                this.saved.status[id] = { status: next, was: now };
+                said = true;
+                if ('waiting' === next) {
+                    this.log(`board places: ${bbs}'s room ${r.id} (${r.title}) waits for an admin: hubctl world rooms`);
+                }
+            }
+        }
+        const ids = new Set(rooms.map(r => placeIdOf(bbs, r.id)));
+        for (const id of Object.keys(this.saved.status)) {
+            if (id.startsWith(`${bbs}.`) && !ids.has(id)) {
+                delete this.saved.status[id];
+                said = true;
+            }
+        }
+        if (rooms.length) {
+            this.saved.rooms[bbs] = rooms;
+        } else {
+            delete this.saved.rooms[bbs];
+        }
+        if (said || before !== JSON.stringify(rooms)) {
+            this.save();
+            this.tell(bbs);
+        }
+    }
+
+    private tell(bbs: string): void {
+        for (const l of this.listeners) {
+            l(bbs);
+        }
+    }
+
+    save(): void {
+        const file = this.deps.file;
+        if (!file) {
+            return;
+        }
+        writeFileSync(`${file}.new`, JSON.stringify(this.saved, null, 2) + '\n');
+        renameSync(`${file}.new`, file);
+    }
+}
+
+//  What a room says, to tell whether it changed since an admin's say-so
+function fingerprint(r: BoardRoom): string {
+    return createHash('sha256').update(JSON.stringify(r)).digest('hex').slice(0, 32);
+}

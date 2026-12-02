@@ -28,6 +28,8 @@ export function collections(config: HubConfig) {
         asset: `${prefix}.asset.item`,
         //  live objects (board_objects.ts), followed when compute is on
         object: `${prefix}.object`,
+        //  boards' rooms (board_places.ts), followed when a board may add some
+        place: `${prefix}.world.place`,
     };
 }
 

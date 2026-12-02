@@ -324,7 +324,12 @@ export class Mobs {
     takes(place: Place, o: KeptObject): string | null {
         const home = o.mob!.home === place.id;
         const rule = place.mobs.visitors;
-        const allowed = 'any' === rule || (this.own(o) && (home || 'own' === rule));
+        //  a board's room: shut, or its own board's mobs count as its own
+        if (place.owner && !this.deps.world.isOpen(place.id)) {
+            return `${place.title} is shut.`;
+        }
+        const own = this.own(o) || place.owner === o.bbs;
+        const allowed = 'any' === rule || (own && (home || 'own' === rule));
         if (!allowed) {
             return `${place.title} doesn't take ${o.title}.`;
         }

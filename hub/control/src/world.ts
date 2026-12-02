@@ -38,6 +38,8 @@ export interface Exit {
     name: string;
     //  the place it leads to
     to: string;
+    //  a board's door into its rooms (build_board_places.md): the board's
+    board?: string;
 }
 
 export interface Place {
@@ -54,6 +56,9 @@ export interface Place {
     //  admin set for its doors and boards (space.ts)
     size: { x: number; z: number };
     spots: Record<string, Point>;
+    //  a board's room: the board's name (build_board_places.md); the hub's
+    //  own have none
+    owner?: string;
 }
 
 export type MobVisitors = 'none' | 'own' | 'any';
@@ -315,6 +320,11 @@ export class World {
     boardsIn: (place: string) => string[] = () => [];
     thingAt: (id: string, place: string) => Point | null = () => null;
     othersIn: (place: string) => { id: string; at: Point }[] = () => [];
+    //  boards' rooms (build_board_places.md): whether one is open to
+    //  everyone, and why someone may not go into a place, if they may not
+    isOpen: (place: string) => boolean = () => true;
+    mayEnter: (did: string, place: string) => string | null = () => null;
+    private placeListeners: (() => void)[] = [];
 
     constructor(config: HubConfig, now: () => number = Date.now) {
         this.places = placesOf(config);
@@ -434,6 +444,71 @@ export class World {
         this.listeners.push(listener);
     }
 
+    //  The places changed (a board's rooms came, went or changed)
+    onPlaces(listener: () => void): void {
+        this.placeListeners.push(listener);
+    }
+
+    //  A board's rooms are now |rooms| (none: it has none), its door into
+    //  them named |door| in the hub's place |host|. Rooms gone are cleared
+    //  first: those in them go out by the door, or to its place
+    setBoard(bbs: string, rooms: Place[], host: string | null, door: string | null): void {
+        const ids = new Set(rooms.map(r => r.id));
+        const way = rooms.find(r => r.exits.some(e => e.to === host && !e.board && !this.byId.get(e.to)?.owner));
+        const old = this.places.filter(p => p.owner === bbs);
+        const there = host && this.byId.has(host) && !this.byId.get(host)!.owner ? host : this.entry.id;
+        for (const p of old.filter(p => !ids.has(p.id))) {
+            this.clear(p.id, () => false);
+        }
+        //  the door, taken down and put up again
+        for (const p of this.places) {
+            p.exits = p.exits.filter(e => e.board !== bbs);
+        }
+        this.places = this.places.filter(p => p.owner !== bbs);
+        if (way && door) {
+            for (const r of rooms) {
+                r.exits = r.exits.map(e => (e.to === host ? { ...e, to: there } : e));
+            }
+            this.places.push(...rooms);
+            const hostPlace = this.byId.get(there)!;
+            const name = hostPlace.exits.some(e => e.name === door) ? `${door} (${bbs})` : door;
+            hostPlace.exits.push({ name, to: way.id, board: bbs });
+        }
+        this.byId = new Map(this.places.map(p => [p.id, p]));
+        //  anyone left in a room that went (a door that went too)
+        for (const [did, s] of this.where) {
+            if (!this.byId.has(s.place)) {
+                this.moveTo(did, there, null, null, 'the hub');
+            }
+        }
+        for (const l of this.placeListeners) {
+            l();
+        }
+    }
+
+    //  Everyone in |placeId| but those |stays| keeps goes out: a board's
+    //  room by the board's door, else to the entryway; told
+    clear(placeId: string, stays: (did: string) => boolean): void {
+        const p = this.byId.get(placeId);
+        if (!p) {
+            return;
+        }
+        //  a board's room: out by the board's door
+        const door = p.owner
+            ? this.places.flatMap(h => h.exits.filter(e => e.board === p.owner).map(e => ({ h, e })))[0]
+            : undefined;
+        for (const [did, s] of [...this.where]) {
+            if (s.place !== placeId || stays(did)) {
+                continue;
+            }
+            if (door) {
+                this.moveTo(did, door.h.id, `exit:${door.e.name}`, null, 'the hub');
+            } else {
+                this.moveTo(did, this.entry.id, null, null, 'the hub');
+            }
+        }
+    }
+
     stamp(): string {
         return new Date(this.now()).toISOString();
     }
@@ -535,6 +610,10 @@ export class World {
                 ? `There's no exit called ${exitName.trim().slice(0, 24)}. The ways out: ${names.join(', ')}.`
                 : 'There is no way out of here but leaving.';
         }
+        const shut = exit.to !== s.place ? this.mayEnter(did, exit.to) : null;
+        if (shut) {
+            return shut;
+        }
         //  through the door once at it: first a walk up to it, if they
         //  aren't there yet; anything else they do meanwhile calls it off
         const door = `exit:${exit.name}`;
@@ -546,7 +625,8 @@ export class World {
             this.resettle(`person:${did}`, s.place);
         }
         const through = () => {
-            if (this.where.get(did) === walking) {
+            //  (the door may have shut, or gone, meanwhile)
+            if (this.where.get(did) === walking && this.byId.has(exit.to) && !this.mayEnter(did, exit.to)) {
                 this.moveTo(did, exit.to, null, exit.name, null);
             }
         };

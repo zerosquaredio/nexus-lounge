@@ -1,0 +1,300 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { BoardPlaces, placesOf, roomRecordOf, roomsOf, type BoardRoom } from '../src/board_places.ts';
+import { makeConfig } from '../src/config.ts';
+import { hideMuted, type LiveState } from '../src/live.ts';
+import { Moderation } from '../src/moderation.ts';
+import { Registry } from '../src/registry.ts';
+import { createSite } from '../src/site.ts';
+import { World } from '../src/world.ts';
+import { Profiles } from '../src/profiles.ts';
+import { OtherSysopDid, SysopDid } from './helpers.ts';
+
+const Ana = SysopDid;
+const Ben = OtherSysopDid;
+const Limits = { rooms: 12, title: 80, description: 1000, exits: 10 };
+const Board = 'did:plc:coolboardcoolboardcoolbo';
+
+const reading = {
+    title: 'The Reading Room',
+    description: 'Shelves of old disks.',
+    size: [20, 14],
+    exits: [{ name: 'east', to: 'hall' }],
+    door: { name: 'the reading room' },
+};
+const hall = { title: 'The Hall', exits: [{ name: 'west', to: 'reading' }] };
+
+describe("a board's room records", () => {
+    it('takes a room as written, and nothing it cannot hold to', () => {
+        const r = roomRecordOf('coolbbs', 'reading', reading, Limits)!;
+        assert.deepEqual(r, {
+            bbs: 'coolbbs',
+            id: 'reading',
+            title: 'The Reading Room',
+            description: 'Shelves of old disks.',
+            size: { x: 20, z: 14 },
+            spots: {},
+            exits: [{ name: 'east', to: 'hall' }],
+            door: 'the reading room',
+        });
+        const bad: [string, unknown][] = [
+            ['Has Caps', reading],
+            ['reading', { ...reading, title: '' }],
+            ['reading', { ...reading, title: 'x'.repeat(81) }],
+            ['reading', { ...reading, size: [2, 2] }],
+            ['reading', { ...reading, exits: [{ name: 'out', to: 'hall' }] }],
+            ['reading', { ...reading, exits: [{ name: 'east', to: 'Bad Room' }] }],
+            ['reading', { ...reading, door: { name: '' } }],
+            ['reading', { ...reading, spots: { 'exit:north': [1, 1] } }],
+            ['reading', { ...reading, exits: Array.from({ length: 11 }, (_, i) => ({ name: `e${i}`, to: 'hall' })) }],
+        ];
+        for (const [rkey, value] of bad) {
+            assert.equal(roomRecordOf('coolbbs', rkey, value, Limits), null, `${rkey} ${JSON.stringify(value)}`);
+        }
+        assert.ok(roomRecordOf('coolbbs', 'reading', { ...reading, spots: { 'exit:out': [0, 6], 'exit:east': [9, 0] } }, Limits));
+    });
+
+    it('keeps one way in, the rooms reached from it, and exits only to those', () => {
+        const of = (id: string, v: object) => roomRecordOf('coolbbs', id, v, Limits)!;
+        const rooms = roomsOf(
+            [
+                of('reading', reading),
+                of('hall', { ...hall, door: { name: 'a second way in' }, exits: [{ name: 'west', to: 'reading' }, { name: 'down', to: 'gone' }] }),
+                of('attic', { title: 'The Attic' }),
+            ],
+            12
+        );
+        //  the first by id with a door is the way in: here the hall
+        assert.deepEqual(rooms.map(r => [r.id, r.door, r.exits.map(e => e.to)]), [
+            ['hall', 'a second way in', ['reading']],
+            ['reading', null, ['hall']],
+        ]);
+        assert.deepEqual(roomsOf([of('hall', hall)], 12), [], 'no way in: none');
+        assert.deepEqual(roomsOf([of('reading', reading), of('hall', hall)], 1).map(r => r.id), [], 'only the first, which is no way in');
+        const places = placesOf(roomsOf([of('reading', reading), of('hall', hall)], 12), 'entry');
+        assert.deepEqual(places.map(p => [p.id, p.owner, p.exits, p.room.startsWith('#b-')]), [
+            ['coolbbs.hall', 'coolbbs', [{ name: 'west', to: 'coolbbs.reading' }], true],
+            ['coolbbs.reading', 'coolbbs', [{ name: 'out', to: 'entry' }, { name: 'east', to: 'coolbbs.hall' }], true],
+        ]);
+    });
+});
+
+//  A stand-in for the network: |records| as a board's account has them
+function fakeAt(records: Record<string, unknown>) {
+    return {
+        listRecords: async () => Object.entries(records).map(([rkey, value]) => ({ rkey, cid: 'c', value })),
+    } as never;
+}
+
+function setting(rooms: 'free' | 'approve', whileOffline = true) {
+    return makeConfig({
+        domain: 'hub.test',
+        database: ':memory:',
+        site: { publicUrl: 'https://hub.test' },
+        notices: { dmTo: [Ana] },
+        space: {
+            enabled: true,
+            join: 'anyone',
+            chat: { enabled: true },
+            live: { enabled: true },
+            places: [
+                { id: 'entry', title: 'The Entryway', exits: [{ name: 'north', to: 'garden', back: 'south' }] },
+                { id: 'garden', title: 'The Garden' },
+            ],
+            boardPlaces: { coolbbs: { rooms, whileOffline } },
+        },
+    });
+}
+
+describe('the rooms the hub takes', () => {
+    it('has new and changed rooms wait for an admin on "approve", and keeps a suspension', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'places-'));
+        try {
+            const config = setting('approve');
+            const registry = new Registry(':memory:', config.registration);
+            registry.add('coolbbs', SysopDid, Board, { web: 8080, ws: 8810 });
+            const records: Record<string, unknown> = { reading, hall };
+            const make = () =>
+                new BoardPlaces({ config, list: () => registry.list(), at: fakeAt(records), linked: () => true, file: join(dir, 'p.json') });
+            const places = make();
+            const told: string[] = [];
+            places.onChange(b => told.push(b));
+            await places.refresh();
+            assert.deepEqual(places.roomsOf('coolbbs').map(r => r.id), ['hall', 'reading']);
+            assert.equal(places.statusOf('coolbbs.reading'), 'waiting');
+            assert.deepEqual(told, ['coolbbs']);
+            assert.equal(places.setStatus('coolbbs.reading', 'open'), null);
+            assert.match(places.setStatus('coolbbs.nowhere', 'open')!, /no board room/);
+            //  read again, unchanged: still open; changed: waits again
+            await places.refresh();
+            assert.equal(places.statusOf('coolbbs.reading'), 'open');
+            records.reading = { ...reading, title: 'The New Reading Room' };
+            await places.refresh();
+            assert.equal(places.statusOf('coolbbs.reading'), 'waiting');
+            //  suspended stays so, changed or not, and across a restart
+            places.setStatus('coolbbs.hall', 'suspended');
+            records.hall = { ...hall, title: 'A Hall' };
+            await places.refresh();
+            assert.equal(make().statusOf('coolbbs.hall'), 'suspended');
+            //  withdrawn: gone, and its say-so with it
+            delete records.hall;
+            await places.refresh();
+            assert.deepEqual(places.roomsOf('coolbbs').map(r => r.id), ['reading']);
+            assert.equal(places.saved.status['coolbbs.hall'], undefined);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it('opens rooms at once on "free"; takes none from a board not named', async () => {
+        const config = setting('free');
+        const registry = new Registry(':memory:', config.registration);
+        registry.add('coolbbs', SysopDid, Board, { web: 8080, ws: 8810 });
+        registry.add('otherbbs', OtherSysopDid, 'did:plc:otherboardotherboardothe', { web: 8081, ws: 8811 });
+        const places = new BoardPlaces({ config, list: () => registry.list(), at: fakeAt({ reading, hall }), linked: () => true });
+        await places.refresh();
+        assert.equal(places.statusOf('coolbbs.reading'), 'open');
+        assert.deepEqual(places.roomsOf('otherbbs'), []);
+    });
+});
+
+describe("boards' rooms in the world", () => {
+    const rooms = (): BoardRoom[] =>
+        roomsOf(
+            [roomRecordOf('coolbbs', 'reading', reading, Limits)!, roomRecordOf('coolbbs', 'hall', hall, Limits)!],
+            12
+        );
+
+    it('puts the door in the hub place, lets in whom it may, and sends people out when a room goes', () => {
+        const w = new World(setting('free'));
+        w.later = (_ms, fn) => fn();
+        let changes = 0;
+        w.onPlaces(() => changes++);
+        w.setBoard('coolbbs', placesOf(rooms(), 'entry'), 'entry', 'the reading room');
+        assert.equal(changes, 1);
+        assert.deepEqual(w.place('entry')!.exits.map(e => e.name), ['north', 'the reading room']);
+        const shut = new Set(['coolbbs.hall']);
+        w.mayEnter = (did, place) => (shut.has(place) && did !== Ana ? 'That door is shut.' : null);
+        w.enter(Ana);
+        w.enter(Ben);
+        assert.equal(w.go(Ben, 'the reading room'), null);
+        assert.equal(w.where.get(Ben)!.place, 'coolbbs.reading');
+        assert.equal(w.go(Ben, 'east'), 'That door is shut.');
+        w.go(Ana, 'the reading room');
+        w.go(Ana, 'east');
+        assert.equal(w.where.get(Ana)!.place, 'coolbbs.hall', 'an admin may');
+        //  out the way they came
+        w.go(Ben, 'out');
+        assert.deepEqual([w.where.get(Ben)!.place, w.where.get(Ben)!.near], ['entry', 'exit:the reading room']);
+        //  the door moved to the garden: through it from there
+        w.go(Ben, 'the reading room');
+        w.setBoard('coolbbs', placesOf(rooms(), 'garden'), 'garden', 'the reading room');
+        assert.deepEqual(w.place('entry')!.exits.map(e => e.name), ['north']);
+        assert.ok(w.place('garden')!.exits.some(e => e.name === 'the reading room'));
+        assert.deepEqual(w.place('coolbbs.reading')!.exits[0], { name: 'out', to: 'garden' });
+        //  the hall cleared: Ana goes out to the garden, by the door
+        w.clear('coolbbs.hall', () => false);
+        assert.deepEqual([w.where.get(Ana)!.place, w.where.get(Ana)!.near], ['garden', 'exit:the reading room']);
+        //  all gone: Ben, inside, goes to the garden too
+        w.setBoard('coolbbs', [], null, null);
+        assert.equal(w.where.get(Ben)!.place, 'garden');
+        assert.equal(w.place('coolbbs.reading'), null);
+        assert.deepEqual(w.place('garden')!.exits.map(e => e.name), ['south']);
+    });
+
+    it("hides rooms not open from all but admins, with their doors and who's in them", () => {
+        const state: LiveState = {
+            entities: [
+                { id: 'zone:entry', type: 'zone', exits: [{ name: 'in', to: 'zone:coolbbs.reading' }], open: true } as never,
+                { id: 'zone:coolbbs.reading', type: 'zone', exits: [], open: false } as never,
+                { id: 'object:x', type: 'object', zone: 'zone:coolbbs.reading' } as never,
+            ],
+            presence: [{ id: 'p@zone:coolbbs.reading', person: 'person:a', place: 'zone:coolbbs.reading', since: '', source: 'world' }],
+            groups: [],
+            links: [],
+        };
+        assert.equal(hideMuted(state, new Set(), true), state, 'an admin sees all');
+        const view = hideMuted(state, new Set(), false);
+        assert.deepEqual(view.entities.map(e => e.id), ['zone:entry']);
+        assert.deepEqual((view.entities[0] as { exits: unknown[] }).exits, []);
+        assert.deepEqual(view.presence, []);
+    });
+});
+
+describe("boards' rooms on the running hub", () => {
+    it('opens a room to admins first, to everyone once approved, and shuts a suspended one', async () => {
+        const config = setting('approve', false);
+        const registry = new Registry(':memory:', config.registration);
+        registry.add('coolbbs', SysopDid, Board, { web: 8080, ws: 8810 });
+        registry.proxyOpened('coolbbs', 'web', null);
+        const profiles = new Profiles(registry.db);
+        for (const did of [Ana, Ben]) {
+            profiles.signedIn({ did, handle: did === Ana ? 'ana.example' : 'ben.example' });
+        }
+        const world = new World(config);
+        world.later = (_ms, fn) => fn();
+        let held = new Set<string>();
+        const chat = {
+            rooms: [] as string[], bind() {}, present: () => [], connected: () => [], sweep() {}, recent: () => [],
+            roomsOf: () => [], relocate() {}, activeAt: () => null, connections: () => 0,
+            setRooms(rooms: string[]) { held = new Set(rooms); },
+            holds: (room: string) => held.has(room),
+        };
+        const signin = {
+            async start() { return ''; }, async finish() { throw new Error('unused'); }, createSession() { return ''; },
+            session: () => null, endSession() {},
+        };
+        const records: Record<string, unknown> = { reading, hall };
+        const boardPlaces = new BoardPlaces({ config, list: () => registry.list(), at: fakeAt(records), linked: () => true });
+        const logs: string[] = [];
+        const site = createSite({ config, registry, signin: signin as never, chat: chat as never, world, boardPlaces, log: l => logs.push(l) });
+        await new Promise<void>(r => site.listen(0, '127.0.0.1', () => r()));
+        const until = async (done: () => boolean) => {
+            for (let i = 0; i < 40 && !done(); i++) {
+                await new Promise(r => setTimeout(r, 100));
+            }
+            assert.ok(done());
+        };
+        try {
+            await boardPlaces.refresh();
+            assert.ok(world.place('coolbbs.reading'), 'hosted, waiting');
+            assert.ok(held.has(world.place('coolbbs.reading')!.room), 'its chat room held');
+            assert.equal(world.isOpen('coolbbs.reading'), false);
+            world.enter(Ana);
+            world.enter(Ben);
+            assert.equal(world.go(Ben, 'the reading room'), 'That door is shut.');
+            assert.equal(world.go(Ana, 'the reading room'), null, 'an admin looks round first');
+            assert.equal(world.where.get(Ana)!.place, 'coolbbs.reading');
+            //  approved from the command line
+            const moderation = new Moderation(registry.db);
+            moderation.log('room-say', 'coolbbs.reading', 'approve');
+            await until(() => world.isOpen('coolbbs.reading'));
+            assert.equal(world.go(Ben, 'the reading room'), null);
+            assert.equal(world.where.get(Ben)!.place, 'coolbbs.reading');
+            //  suspended: Ben goes out, Ana (an admin) stays
+            moderation.log('room-say', 'coolbbs.reading', 'suspend');
+            await until(() => world.where.get(Ben)!.place === 'entry');
+            assert.equal(world.where.get(Ana)!.place, 'coolbbs.reading');
+            //  restored; then the board goes offline: shut while it is
+            moderation.log('room-say', 'coolbbs.reading', 'restore');
+            await until(() => world.isOpen('coolbbs.reading'));
+            registry.proxyClosed('coolbbs', 'web');
+            assert.equal(world.isOpen('coolbbs.reading'), false);
+            assert.equal(world.go(Ben, 'the reading room'), 'That door is shut while coolbbs is offline.');
+            registry.proxyOpened('coolbbs', 'web', null);
+            //  withdrawn: gone, Ana out by the door's place
+            delete records.reading;
+            delete records.hall;
+            await boardPlaces.refresh();
+            assert.equal(world.place('coolbbs.reading'), null);
+            assert.equal(world.where.get(Ana)!.place, 'entry');
+            assert.ok(logs.some(l => l.includes("the admin's approve of coolbbs.reading")));
+        } finally {
+            site.closeAllConnections();
+            await new Promise(r => site.close(r));
+        }
+    });
+});

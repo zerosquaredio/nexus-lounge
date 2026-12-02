@@ -150,6 +150,14 @@ export interface HubConfig {
         //  BBSes whose mobs count as the hub's own, for places that take
         //  their own mobs (build_mobs.md §5); none by default
         ownMobsFrom: string[];
+        //  boards that may add rooms (build_board_places.md), by name: each
+        //  room open at once ("free") or waiting for an admin ("approve");
+        //  kept open while the board is offline or not; at most |max|
+        //  rooms, else limits.rooms. None by default
+        boardPlaces: Record<string, { rooms: 'free' | 'approve'; whileOffline: boolean; max?: number }>;
+        //  what a board's room may be: how many a board, the length of a
+        //  title and a description, and how many exits a room
+        boardPlaceLimits: { rooms: number; title: number; description: number; exits: number };
         //  how fast people walk in the places, and the fastest a mob may
         //  go, in metres a second (build_places.md §6): 30 by default, a
         //  cheetah's sprint, a hummingbird's dive
@@ -295,6 +303,8 @@ export const Defaults: HubConfig = {
         excludeOpenBbses: false,
         vouchedFrom: [],
         ownMobsFrom: [],
+        boardPlaces: {},
+        boardPlaceLimits: { rooms: 12, title: 80, description: 1000, exits: 10 },
         walkSpeed: 4,
         maxSpeed: 30,
         nearBy: 2,
@@ -376,6 +386,10 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
                 ...Defaults.space.live,
                 ...((overrides.space as { live?: object } | undefined)?.live ?? {}),
             },
+            boardPlaceLimits: {
+                ...Defaults.space.boardPlaceLimits,
+                ...((overrides.space as { boardPlaceLimits?: object } | undefined)?.boardPlaceLimits ?? {}),
+            },
         },
         edge: { ...Defaults.edge, ...(overrides.edge as object) },
         contact: { ...Defaults.contact, ...(overrides.contact as object) },
@@ -435,6 +449,38 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         !config.space.ownMobsFrom.every(n => 'string' === typeof n)
     ) {
         throw new HubError('config', 'space.ownMobsFrom is a list of BBS names');
+    }
+    const boardPlaces = config.space.boardPlaces;
+    if (!boardPlaces || 'object' !== typeof boardPlaces || Array.isArray(boardPlaces)) {
+        throw new HubError('config', 'space.boardPlaces is { "BOARD": { "rooms": "free" | "approve", "whileOffline": true | false } }');
+    }
+    for (const [name, b] of Object.entries(boardPlaces)) {
+        if (
+            !b ||
+            'object' !== typeof b ||
+            !['free', 'approve'].includes(b.rooms) ||
+            'boolean' !== typeof b.whileOffline ||
+            (undefined !== b.max && (!Number.isInteger(b.max) || b.max < 0 || b.max > 200))
+        ) {
+            throw new HubError(
+                'config',
+                `space.boardPlaces.${name} is { "rooms": "free" | "approve", "whileOffline": true | false, "max": 0 to 200 (optional) }`
+            );
+        }
+    }
+    const limits = config.space.boardPlaceLimits;
+    const within = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
+    if (
+        !limits ||
+        !within(limits.rooms, 0, 200) ||
+        !within(limits.title, 10, 200) ||
+        !within(limits.description, 0, 4000) ||
+        !within(limits.exits, 1, 24)
+    ) {
+        throw new HubError(
+            'config',
+            'space.boardPlaceLimits is { "rooms": 0 to 200, "title": 10 to 200, "description": 0 to 4000, "exits": 1 to 24 }'
+        );
     }
     for (const k of ['walkSpeed', 'maxSpeed'] as const) {
         const v = config.space[k];

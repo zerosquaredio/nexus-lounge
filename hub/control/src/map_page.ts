@@ -484,7 +484,13 @@ export const MapScript = String.raw`(function () {
         out.sort(function (a, b) { return a.id < b.id ? -1 : 1; });
         return out;
     }
-    function nameOf(place) { return 'leaf' === place.type || 'zone' === place.type ? place.title || place.name : place.name; }
+    function nameOf(place) {
+        if ('zone' === place.type && /^leaf:/.test(place.owner || '')) {
+            //  a board's room (build_board_places.md): whose; shut, to an admin
+            return (place.title || place.name) + ' (' + place.owner.slice(5) + "'s" + (false === place.open ? ', shut' : '') + ')';
+        }
+        return 'leaf' === place.type || 'zone' === place.type ? place.title || place.name : place.name;
+    }
     //  a board's emblem (F21), as the hub drew it, unless the view shows art
     //  as text; only a picture the hub serves itself
     var EmblemMax = { width: 64, height: 32 };

@@ -174,6 +174,17 @@ The common space: moderation (takes effect within seconds)
   space mobs             the mobs: where each is, its keeper and host
   space send-home MOB    send a mob home (MOB as BOARD/RKEY, from space mobs)
 
+Boards' rooms (build_board_places.md; space.boardPlaces says which boards
+may add them). A room waiting or suspended is open to the admins alone,
+so you can go in and look round first
+  world rooms            every board's rooms, each with its say-so
+  world approve ROOM     open a waiting room to everyone (ROOM as BOARD.ID)
+  world refuse ROOM      not shown, until the board changes it
+  world suspend ROOM     shut a room that breaks the hub's rules
+  world restore ROOM     open a suspended room again
+  world door BOARD PLACE put a board's door in another of the hub's places
+                         (entry: back to the entryway)
+
 Groups: sets of people the admin keeps, for permissions that name people
 (group:NAME; build_groups.md has the other forms)
   group list             the groups, with how many each
@@ -1164,6 +1175,63 @@ ${Usage}`);
                 throw new HubError('usage', `Unknown group command "${what}"
 
 ${Usage}`);
+            }
+            case 'world': {
+                //  boards' rooms: as the running hub last saved them; what
+                //  the admin says, the running hub does (its log says)
+                const moderation = new Moderation(registry.db);
+                const what = need(positional, 1, 'rooms, approve, refuse, suspend, restore or door');
+                const file = join(dirname(config.database), 'board-places.json');
+                const saved = (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}) as {
+                    rooms?: Record<string, { id: string; title: string; door: string | null; exits: { name: string; to: string }[] }[]>;
+                    status?: Record<string, { status: string }>;
+                    doors?: Record<string, string>;
+                };
+                const rooms = Object.entries(saved.rooms ?? {}).flatMap(([bbs, list]) => list.map(r => ({ bbs, ...r, place: `${bbs}.${r.id}` })));
+                if ('rooms' === what) {
+                    if (!rooms.length) {
+                        const allowed = Object.keys(config.space.boardPlaces);
+                        console.log(
+                            allowed.length
+                                ? `No rooms yet from ${allowed.join(', ')}.`
+                                : 'No board may add rooms: space.boardPlaces names those that may.'
+                        );
+                    }
+                    for (const r of rooms) {
+                        const status = saved.status?.[r.place]?.status ?? 'waiting';
+                        const setting = config.space.boardPlaces[r.bbs];
+                        console.log(
+                            `${r.place}  ${status}  ${plain(r.title)}` +
+                                (r.door ? `\n    the way in: "${plain(r.door)}" in ${saved.doors?.[r.bbs] ?? 'the entryway'}` : '') +
+                                (r.exits.length ? `\n    exits: ${r.exits.map(e => `${plain(e.name)} to ${e.to}`).join(', ')}` : '') +
+                                (setting ? '' : `\n    (${r.bbs} may no longer add rooms: not shown)`)
+                        );
+                    }
+                    return;
+                }
+                if (['approve', 'refuse', 'suspend', 'restore'].includes(what)) {
+                    const said = need(positional, 2, 'ROOM');
+                    if (!rooms.some(r => r.place === said)) {
+                        throw new HubError('usage', `No room ${said}: hubctl world rooms lists them, as BOARD.ID`);
+                    }
+                    moderation.log('room-say', said, what);
+                    console.log(`Asked the running hub to ${what} ${said}; its log says whether it did.`);
+                    return;
+                }
+                if ('door' === what) {
+                    const bbs = need(positional, 2, 'BOARD');
+                    const place = need(positional, 3, 'PLACE');
+                    if (!rooms.some(r => r.bbs === bbs)) {
+                        throw new HubError('usage', `${bbs} has no rooms: hubctl world rooms lists them`);
+                    }
+                    if (!PlaceIdRe.test(place)) {
+                        throw new HubError('usage', 'A place is named by its id, as in space.places');
+                    }
+                    moderation.log('room-door', bbs, 'entry' === place ? '' : place);
+                    console.log(`Asked the running hub to move ${bbs}'s door to ${place}; its log says whether it did.`);
+                    return;
+                }
+                throw new HubError('usage', `Unknown world command "${what}"\n\n${Usage}`);
             }
             case 'space': {
                 const moderation = new Moderation(registry.db);

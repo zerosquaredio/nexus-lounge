@@ -105,6 +105,9 @@ export function streamUrl(directory: Directory, cursor: string | null): string |
     if (directory.config.compute.enabled) {
         url.searchParams.append('collections', names.object);
     }
+    if (directory.config.space.enabled && Object.keys(directory.config.space.boardPlaces).length) {
+        url.searchParams.append('collections', names.place);
+    }
     if ('hub' === directory.config.directory.scope) {
         const dids = directory.registry
             .list()
@@ -152,12 +155,12 @@ export function accountsUrl(directory: Directory, dids: string[], cursor: number
     return url.toString();
 }
 
-//  The account whose art, or live objects, an event changes, if it is one
+//  The account whose art, live objects or rooms an event changes, if it is one
 export function assetChange(directory: Directory, event: JetstreamEvent): string | null {
     const names = collections(directory.config);
     return 'commit' === event.kind &&
         'string' === typeof event.did &&
-        (names.asset === event.commit?.collection || names.object === event.commit?.collection)
+        [names.asset, names.object, names.place].includes(String(event.commit?.collection ?? ''))
         ? event.did
         : null;
 }

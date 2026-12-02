@@ -94,6 +94,7 @@ import { Profiles, type Profile } from './profiles.ts';
 import { parseReport, Presence, type DoorAccess, type ReportedMember } from './presence.ts';
 import { isDid, labelForHost } from './rules.ts';
 import { World } from './world.ts';
+import { placeIdOf, placesOf as boardPlacesOf, type BoardPlaces, type RoomStatus } from './board_places.ts';
 import { mobId, Mobs } from './mobs.ts';
 import { Groups, parseSet, type GroupSet } from './groups.ts';
 import { MobActionNames } from './object_actions.ts';
@@ -150,6 +151,8 @@ export interface SiteDeps {
     liveObjects?: LiveObjects | null;
     //  sets of people (groups.ts), for mobs' handlers
     groups?: Groups | null;
+    //  the rooms boards add (board_places.ts), if any board may
+    boardPlaces?: BoardPlaces | null;
     //  people's Bluesky pictures, for the map (pictures.ts)
     pictures?: Pictures | null;
     //  what the control plane last heard from the tunnel server, for
@@ -371,6 +374,76 @@ export function createSite(deps: SiteDeps): Site {
         });
         return groups.inAny({ did }, [...sets, ...moderators]);
     };
+    //  Boards' rooms (build_board_places.md): hosted as the world's places,
+    //  open to everyone once an admin's say-so, the board's being online
+    //  (unless the hub keeps them open without it) and the hub holding its
+    //  chat room allow; to the hub's admins first, to look round
+    const boardPlaces = deps.boardPlaces ?? null;
+    const isAdmin = (did: string) => groups.inAny({ did }, moderators);
+    let boardTimer: ReturnType<typeof setInterval> | null = null;
+    if (world && boardPlaces) {
+        const held = (room: string) => !chat || chat.holds(room);
+        const roomOpen = (placeId: string): boolean => {
+            const p = world.place(placeId);
+            if (!p?.owner) {
+                return true;
+            }
+            const setting = boardPlaces.setting(p.owner);
+            return (
+                !!setting &&
+                'open' === boardPlaces.statusOf(placeId) &&
+                (setting.whileOffline || !!registry.get(p.owner)?.connected) &&
+                held(p.room)
+            );
+        };
+        world.isOpen = roomOpen;
+        world.mayEnter = (did, placeId) => {
+            const p = world.place(placeId);
+            if (!p?.owner || roomOpen(placeId) || (isAdmin(did) && held(p.room))) {
+                return null;
+            }
+            if (!held(p.room)) {
+                return 'That door is still opening: try again in a moment.';
+            }
+            if ('open' === boardPlaces.statusOf(placeId) && !registry.get(p.owner)?.connected) {
+                return `That door is shut while ${p.owner} is offline.`;
+            }
+            return 'That door is shut.';
+        };
+        world.onPlaces(() => chat?.setRooms([...world.places.map(p => p.room), ...world.channels.map(c => c.room)]));
+        //  whoever may not be in a room now goes out
+        const enforce = () => {
+            for (const p of world.places) {
+                if (p.owner && !roomOpen(p.id)) {
+                    world.clear(p.id, did => isAdmin(did) && held(p.room));
+                }
+            }
+        };
+        const sync = (bbs: string) => {
+            const rooms = boardPlaces.roomsOf(bbs).filter(r => 'refused' !== boardPlaces.statusOf(placeIdOf(bbs, r.id)));
+            const host = boardPlaces.doorOf(bbs) ?? world.entry.id;
+            world.setBoard(bbs, boardPlacesOf(rooms, host), host, rooms.find(r => r.door)?.door ?? null);
+            enforce();
+        };
+        for (const b of boardPlaces.boards()) {
+            sync(b);
+        }
+        boardPlaces.onChange(sync);
+        boardTimer = setInterval(enforce, 30_000);
+        boardTimer.unref();
+    }
+    //  An admin's say on a board's room, from hubctl world: approve,
+    //  refuse, suspend, restore; logged, as moderators' acts are
+    const roomSay = (placeId: string, say: string): void => {
+        const status: Record<string, RoomStatus> = {
+            approve: 'open',
+            restore: 'open',
+            refuse: 'refused',
+            suspend: 'suspended',
+        };
+        const why = status[say] && boardPlaces ? boardPlaces.setStatus(placeId, status[say]!) : `no such say: ${say}`;
+        log(`board places: the admin's ${say} of ${placeId}${why ? `: not done: ${why}` : ''}`);
+    };
     //  What the hub does for a mob's handlers (build_mobs.md §9): home, go
     //  PLACE, reset. Returns why not, or null when done
     const handleMob = (id: string, action: string, args: Record<string, unknown>, by: string): string | null => {
@@ -431,6 +504,7 @@ export function createSite(deps: SiteDeps): Site {
                       world,
                       mobs,
                       mayHandle,
+                      admin: isAdmin,
                       act: async (id, action, args, by) => {
                           if (MobActionNames.has(action) && mobs?.byId(id)) {
                               return handleMob(id, action, args, by.label);
@@ -2559,6 +2633,11 @@ ${footer()}`,
             }
         });
     });
+    server.on('close', () => {
+        if (boardTimer) {
+            clearInterval(boardTimer);
+        }
+    });
     //  The chat connection and the live model: only from the hub's own pages,
     //  for someone signed in. chat.ts and live.ts check the join rule
     if (chat || live) {
@@ -2578,6 +2657,14 @@ ${footer()}`,
                           if ('mob-home' === entry.action && mobs) {
                               const why = handleMob(entry.subject, 'home', {}, 'a moderator');
                               log(`mobs: the admin sent ${entry.subject} home${why ? `: not done: ${why}` : ''}`);
+                          }
+                          //  boards' rooms (build_board_places.md)
+                          if ('room-say' === entry.action) {
+                              roomSay(entry.subject, entry.detail);
+                          }
+                          if ('room-door' === entry.action && boardPlaces) {
+                              boardPlaces.setDoor(entry.subject, entry.detail || null);
+                              log(`board places: the admin moved ${entry.subject}'s door to ${entry.detail || 'the entryway'}`);
                           }
                       }
                       seen = version;
