@@ -381,6 +381,8 @@ describe("a board's sysop, in its rooms", () => {
             assert.match(reports, /Shouting in the reading room/);
             assert.match(reports, /in The Reading Room/);
             assert.equal(reports.includes(Ana), false, 'who reported is not shown');
+            const space = await (await fetch(`http://127.0.0.1:${port}/space`, { headers: { Cookie: 'hub_session=x', Host: 'hub.test' } })).text();
+            assert.match(space, /href="\/space\/reports">Reports in coolbbs's rooms/, 'linked from the space page');
             as = Carl;
             assert.equal((await fetch(`http://127.0.0.1:${port}/space/reports`, { headers: { Cookie: 'hub_session=x', Host: 'hub.test' } })).status, 404);
 

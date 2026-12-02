@@ -1139,7 +1139,7 @@ the name the BBS gives, never as your own account.</p>
                 )
                 .join('\n') || '<p class="dim">Nobody is around right now.</p>';
         if (live) {
-            const panel = whoPanel(config.space.chat.reportMinutes, who ? roomsOwned(who.did) : null, !!who && isAdmin(who.did));
+            const panel = panelFor(who);
             //  the map beside the chat, unless only the map was asked for
             if (chat && 'map' !== only) {
                 return page(
@@ -1482,6 +1482,15 @@ ${list || '<p class="dim">None.</p>'}
         );
     }
 
+    //  The who panel for |who|: with their powers as a board's sysop and as
+    //  the hub's admin, and, for a sysop, a link to the reports in its rooms
+    function panelFor(who: WebSession | null): string {
+        const owned = who ? roomsOwned(who.did) : null;
+        const link = owned ? `<p class="hint"><a href="/space/reports">Reports in ${esc(owned)}'s rooms</a></p>
+` : '';
+        return link + whoPanel(config.space.chat.reportMinutes, owned, !!who && isAdmin(who.did));
+    }
+
     //  The board whose rooms |did| is the sysop of, if it has any
     function roomsOwned(did: string): string | null {
         return boardPlaces?.boards().find(b => registry.get(b)?.sysopDid === did) ?? null;
@@ -1689,7 +1698,7 @@ ${list || '<p class="dim">None.</p>'}
             );
         }
         const socket = config.site.publicUrl.replace(/^http/, 'ws');
-        const panel = whoPanel(config.space.chat.reportMinutes, who ? roomsOwned(who.did) : null, !!who && isAdmin(who.did));
+        const panel = panelFor(who);
         return send(res, 200, page('Chat', chatPageBody(config.space.chat.room, panel), who), {
             'Content-Security-Policy': `default-src 'none'; script-src 'self'; connect-src 'self' ${socket}; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
         });
