@@ -8,15 +8,27 @@ export const WhoScriptPath = '/space/who.js';
 //  |owner|: the board whose rooms the viewer is the sysop of, if any: its
 //  sysop may send someone out of them, and keep them out
 //  (build_board_places.md §1.6)
-export function whoPanel(reportMinutes: number, owner: string | null = null): string {
-    const own = owner
-        ? `<p id="who-owner">In ${owner.replace(/[^a-z0-9-]/g, '')}'s rooms:
-<button type="button" id="who-out">Send out</button>
-<label for="who-for" class="sr">For how long</label> <select id="who-for">
+//  |admin|: the viewer is one of the hub's admins, who may send anyone to
+//  the entryway and block them from the common space
+export function whoPanel(reportMinutes: number, owner: string | null = null, admin = false): string {
+    const board = owner?.replace(/[^a-z0-9-]/g, '') ?? '';
+    const lasting = (id: string) => `<label for="${id}" class="sr">For how long</label> <select id="${id}">
 <option value="1h">for an hour</option><option value="1d" selected>for a day</option>
-<option value="7d">for a week</option><option value="forever">for good</option></select>
+<option value="7d">for a week</option><option value="forever">for good</option></select>`;
+    const own = owner
+        ? `<p id="who-owner">In ${board}'s rooms:
+<button type="button" id="who-out">Send out</button>
+${lasting('who-for')}
 <button type="button" id="who-block">Keep out</button>
-<button type="button" id="who-unblock">Let back in</button></p>`
+<button type="button" id="who-unblock">Let back in</button>
+<a href="/space/reports">Reports in your rooms</a></p>`
+        : '';
+    const hubAdmin = admin
+        ? `<p id="who-admin">As this hub's admin:
+<button type="button" id="who-a-out">Send to the entryway</button>
+${lasting('who-a-for')}
+<button type="button" id="who-a-block">Block from the space</button>
+<button type="button" id="who-a-unblock">Unblock</button></p>`
         : '';
     return `<style>
 .who-panel { border: 1px solid var(--line); border-radius: 4px; padding: .5rem .75rem; margin: .75rem 0; }
@@ -29,6 +41,7 @@ button.who { background: none; border: 0; padding: 0; margin: 0; color: inherit;
 <p><strong id="who-name"></strong> <button type="button" id="who-mute">Mute</button>
 <button type="button" id="who-close">Close</button></p>
 ${own}
+${hubAdmin}
 <form id="who-report"><label for="who-note">Report them to this hub's admin:</label>
 <textarea id="who-note" maxlength="1000" rows="3" required></textarea>
 <button>Send report</button></form>
@@ -82,12 +95,16 @@ export const WhoScript = String.raw`(function () {
         }).catch(function () { said.textContent = 'That did not work.'; });
     });
     //  a sysop, in their board's rooms
-    [['who-out', 'out'], ['who-block', 'block'], ['who-unblock', 'unblock']].forEach(function (b) {
+    //  and the hub's admins, anywhere
+    [['who-out', 'out', '/space/room', 'who-for'], ['who-block', 'block', '/space/room', 'who-for'],
+     ['who-unblock', 'unblock', '/space/room', 'who-for'], ['who-a-out', 'out', '/space/admin', 'who-a-for'],
+     ['who-a-block', 'block', '/space/admin', 'who-a-for'], ['who-a-unblock', 'unblock', '/space/admin', 'who-a-for']
+    ].forEach(function (b) {
         var button = byId(b[0]);
         if (!button) { return; }
         button.addEventListener('click', function () {
             if (!current) { return; }
-            post('/space/room', { person: current.person, 'do': b[1], 'for': byId('who-for').value }).then(function (r) {
+            post(b[2], { person: current.person, 'do': b[1], 'for': byId(b[3]).value }).then(function (r) {
                 said.textContent = r.ok ? r.body.said : (r.body.error || 'That did not work.');
             }).catch(function () { said.textContent = 'That did not work.'; });
         });

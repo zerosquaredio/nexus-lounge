@@ -548,7 +548,11 @@ Each change goes in the moderation log. A program or type approved in
 others to the hub group `admins` (as any group, below), and takes them
 out again. Admins are the hub's moderators (`group:moderators`): they
 may always join the common space, member of a board or not, and see
-boards' rooms that aren't open yet.
+boards' rooms that aren't open yet. From the map or chat, clicking
+someone, an admin may also send them to the entryway, block them from
+the common space for an hour, a day, a week or for good, and unblock
+them: the same as `hubctl space move` and `space block`, in the
+moderation log with which admin did it. Never another admin.
 
 ```json
 "admins": { "root": "you.bsky.social" }
@@ -803,7 +807,10 @@ them out for an hour, a day, a week or for good, and let them back in;
 never one of the hub's admins. Each is in the moderation log
 (`room-out`, `room-block`, `room-unblock`; `sudo hubctl space log`).
 Reports about someone in a board's room come to you, with what was said
-there, as any report.
+there, as any report, and say where (`hubctl space report ID`). The
+board's sysop sees them too, at `/space/reports` (linked from the
+panel): who was reported, what for, and what was said in its rooms; not
+who reported. Closing one stays yours.
 A board publishing rooms needs its board account connected again once,
 from its board account menu, to allow the new record type.
 

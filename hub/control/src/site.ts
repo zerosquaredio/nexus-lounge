@@ -1139,7 +1139,7 @@ the name the BBS gives, never as your own account.</p>
                 )
                 .join('\n') || '<p class="dim">Nobody is around right now.</p>';
         if (live) {
-            const panel = whoPanel(config.space.chat.reportMinutes, who ? roomsOwned(who.did) : null);
+            const panel = whoPanel(config.space.chat.reportMinutes, who ? roomsOwned(who.did) : null, !!who && isAdmin(who.did));
             //  the map beside the chat, unless only the map was asked for
             if (chat && 'map' !== only) {
                 return page(
@@ -1401,6 +1401,87 @@ the name the BBS gives, never as your own account.</p>
         return shown ? { label: shown.label, subject: shown.subject } : null;
     }
 
+    //  The hub's admin, from the who panel: sends someone to the entryway
+    //  (out), blocks them from the common space for a time (block), or
+    //  lifts that (unblock). Not on another admin; logged with who did it,
+    //  as hubctl's are
+    function adminAct(res: ServerResponse, did: string, person: unknown, act: unknown, forText: unknown): void {
+        if (!world || !moderation) {
+            return json(res, 404, { error: 'There is no common space here.' });
+        }
+        if (!isPersonId(person) || !person.startsWith('person:did:')) {
+            return json(res, 400, { error: 'Name someone with an AT account.' });
+        }
+        const them = person.slice(7);
+        if (them === did) {
+            return json(res, 400, { error: "That's you." });
+        }
+        if (isAdmin(them)) {
+            return json(res, 403, { error: "They're one of this hub's admins too." });
+        }
+        if (!muteLimit.allow(did)) {
+            return json(res, 429, { error: 'Too many changes; try again later.' });
+        }
+        const by = chatLabel(did) ?? did;
+        if ('out' === act) {
+            if (!world.where.has(them)) {
+                return json(res, 400, { error: "They aren't in the world." });
+            }
+            world.move(them, world.entry.id, null, by);
+            moderation.log('move', them, `to ${world.entry.id}, from the map, by ${by}`);
+            return json(res, 200, { said: `Sent to ${world.entry.title}.` });
+        }
+        if ('block' === act) {
+            let forMs: number | null;
+            try {
+                forMs = parseDuration(String(forText ?? '1d'));
+            } catch {
+                return json(res, 400, { error: 'For how long: 1h, 1d, 7d or forever.' });
+            }
+            if (moderation.blockOf([them], 'space')) {
+                return json(res, 400, { error: 'They are blocked already.' });
+            }
+            moderation.block(them, 'space', { forMs, reason: `by ${by}, from the map` });
+            chat?.sweep();
+            live?.tick();
+            return json(res, 200, { said: 'Blocked from the common space.' });
+        }
+        if ('unblock' === act) {
+            const block = moderation.blockOf([them], 'space');
+            if (!block) {
+                return json(res, 400, { error: "They aren't blocked." });
+            }
+            moderation.unblock(block.id);
+            return json(res, 200, { said: 'Unblocked.' });
+        }
+        return json(res, 400, { error: 'Out, block or unblock.' });
+    }
+
+    //  The reports made in |bbs|'s rooms, for its sysop: who was reported,
+    //  what for, and what was said in its rooms alone; not who reported
+    function roomReportsPage(who: WebSession, bbs: string): string {
+        const rooms = new Set(world?.places.filter(p => p.owner === bbs).map(p => p.room.toLowerCase()) ?? []);
+        const titleOf = (place: string | null) => (place && world?.place(place)?.title) || 'a room since gone';
+        const list = (moderation?.reportsIn(bbs) ?? [])
+            .map(r => {
+                const said = r.messages.filter(m => m.room && rooms.has(m.room.toLowerCase()));
+                return `<article><h3>${esc(r.label)} <span class="dim">in ${esc(titleOf(r.place))}, ${esc(r.createdAt.slice(0, 16).replace('T', ' '))} UTC</span></h3>
+<p class="pre">${esc(r.note)}</p>
+${said.length ? `<p class="dim">What was said there:</p><p class="pre">${said.map(m => esc(`${m.nick}: ${m.text}`)).join('\n')}</p>` : ''}
+<p class="dim">${r.closedAt ? `Closed by the hub's admin${r.outcome ? `: ${esc(r.outcome)}` : ''}.` : "Open: the hub's admin has it."}</p></article>`;
+            })
+            .join('\n');
+        return page(
+            `Reports in ${bbs}'s rooms`,
+            `<p>Reports people made about someone in ${esc(bbs)}'s rooms here, open or closed in the last 30 days.
+The hub's admin has each; you may send someone out of your rooms, or keep them out, from the map or chat.
+Who reported isn't shown.</p>
+${list || '<p class="dim">None.</p>'}
+<p><a href="/space">The common space</a> · <a href="/me">Your profile</a></p>`,
+            who
+        );
+    }
+
     //  The board whose rooms |did| is the sysop of, if it has any
     function roomsOwned(did: string): string | null {
         return boardPlaces?.boards().find(b => registry.get(b)?.sysopDid === did) ?? null;
@@ -1532,12 +1613,20 @@ the name the BBS gives, never as your own account.</p>
         if (!complaintLimit.allow(reporter)) {
             return json(res, 429, { error: 'You have sent several reports lately; try again later.' });
         }
+        //  where: the reported person's place, else the reporter's; and whose
+        //  room that is, for its board's sysop (build_board_places.md)
+        const place =
+            (person.startsWith('person:did:') ? world?.where.get(person.slice(7))?.place : undefined) ??
+            world?.where.get(reporter)?.place ??
+            null;
         const report = moderation.report({
             reporter,
             person,
             subject: found.subject,
             label: found.label,
             note: text,
+            place,
+            board: (place && world?.place(place)?.owner) || null,
             //  what was said where the reporter is
             messages: chat ? (chat.roomsOf(reporter).length ? chat.recent(chat.roomsOf(reporter)) : chat.recent()) : [],
         });
@@ -1600,7 +1689,7 @@ the name the BBS gives, never as your own account.</p>
             );
         }
         const socket = config.site.publicUrl.replace(/^http/, 'ws');
-        const panel = whoPanel(config.space.chat.reportMinutes, who ? roomsOwned(who.did) : null);
+        const panel = whoPanel(config.space.chat.reportMinutes, who ? roomsOwned(who.did) : null, !!who && isAdmin(who.did));
         return send(res, 200, page('Chat', chatPageBody(config.space.chat.room, panel), who), {
             'Content-Security-Policy': `default-src 'none'; script-src 'self'; connect-src 'self' ${socket}; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
         });
@@ -2076,6 +2165,16 @@ ${footer()}`,
                     return redirect(res, to);
                 }
                 return redirect(res, to, { 'Set-Cookie': viewCookie(view.id) });
+            }
+
+            if (moderation && world && '/space/admin' === path) {
+                if (!who) {
+                    return json(res, 401, { error: 'Sign in first.' });
+                }
+                if (!isAdmin(who.did)) {
+                    return json(res, 403, { error: "Only this hub's admins can do that." });
+                }
+                return adminAct(res, who.did, form.get('person'), form.get('do'), form.get('for'));
             }
 
             if (moderation && boardPlaces && world && '/space/room' === path) {
@@ -2690,6 +2789,16 @@ ${footer()}`,
 
         if ('/space' === path && presence) {
             return who ? send(res, 200, spacePage(who), spaceHeaders(who)) : redirect(res, '/signin');
+        }
+
+        if ('/space/reports' === path && moderation) {
+            if (!who) {
+                return redirect(res, '/signin');
+            }
+            const bbs = roomsOwned(who.did);
+            return bbs
+                ? send(res, 200, roomReportsPage(who, bbs))
+                : send(res, 404, page('Not found', "<p>You don't have rooms here.</p>", who));
         }
 
         if (live && MapPagePath === path) {

@@ -42,7 +42,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 19;
+const SchemaVersion = 20;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -190,7 +190,9 @@ CREATE TABLE IF NOT EXISTS space_report (
     messages   TEXT NOT NULL,
     created_at TEXT NOT NULL,
     closed_at  TEXT,
-    outcome    TEXT
+    outcome    TEXT,
+    place      TEXT,
+    board      TEXT
 );
 CREATE TABLE IF NOT EXISTS moderation_log (
     id      INTEGER PRIMARY KEY,
@@ -474,6 +476,11 @@ export class Registry {
         const waitingColumns = this.db.prepare('PRAGMA table_info(compute_waiting)').all() as { name: string }[];
         if (!waitingColumns.some(c => 'noticed_at' === c.name)) {
             this.db.exec('ALTER TABLE compute_waiting ADD COLUMN noticed_at TEXT');
+        }
+        //  where a report was made, and whose room that was (schema 20)
+        const reportPlace = this.db.prepare('PRAGMA table_info(space_report)').all() as { name: string }[];
+        if (!reportPlace.some(c => 'place' === c.name)) {
+            this.db.exec('ALTER TABLE space_report ADD COLUMN place TEXT; ALTER TABLE space_report ADD COLUMN board TEXT;');
         }
         this.db.exec(`PRAGMA user_version = ${SchemaVersion}`);
     }

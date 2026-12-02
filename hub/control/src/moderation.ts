@@ -60,6 +60,10 @@ export interface Report {
     createdAt: string;
     closedAt: string | null;
     outcome: string | null;
+    //  the place it was made about, and the board whose room that is
+    //  (build_board_places.md), where the hub could tell
+    place: string | null;
+    board: string | null;
 }
 
 export interface Mute {
@@ -194,6 +198,8 @@ interface ReportRow {
     created_at: string;
     closed_at: string | null;
     outcome: string | null;
+    place: string | null;
+    board: string | null;
 }
 
 function toReport(row: ReportRow): Report {
@@ -208,6 +214,8 @@ function toReport(row: ReportRow): Report {
         createdAt: row.created_at,
         closedAt: row.closed_at,
         outcome: row.outcome,
+        place: row.place ?? null,
+        board: row.board ?? null,
     };
 }
 
@@ -358,11 +366,20 @@ export class Moderation {
 
     // ── Reports ──
 
-    report(r: { reporter: string; person: string; subject: string | null; label: string; note: string; messages: RecentMessage[] }): Report {
+    report(r: {
+        reporter: string;
+        person: string;
+        subject: string | null;
+        label: string;
+        note: string;
+        messages: RecentMessage[];
+        place?: string | null;
+        board?: string | null;
+    }): Report {
         const { lastInsertRowid } = this.db
             .prepare(
-                `INSERT INTO space_report (reporter, person, subject, label, note, messages, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)`
+                `INSERT INTO space_report (reporter, person, subject, label, note, messages, created_at, place, board)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
             )
             .run(
                 r.reporter,
@@ -371,7 +388,9 @@ export class Moderation {
                 oneLine(r.label, MaxLabel) || r.person,
                 r.note.replace(/[^\P{C}\n]+/gu, ' ').trim().slice(0, MaxNote),
                 JSON.stringify(r.messages),
-                this.stamp()
+                this.stamp(),
+                r.place ?? null,
+                r.board ?? null
             );
         const id = Number(lastInsertRowid);
         this.log('report', r.subject ?? r.person, `report ${id} from ${r.reporter}`);
@@ -389,6 +408,17 @@ export class Moderation {
     reports(all = false): Report[] {
         const sql = `SELECT * FROM space_report ${all ? '' : 'WHERE closed_at IS NULL '}ORDER BY id`;
         return (this.db.prepare(sql).all() as unknown as ReportRow[]).map(toReport);
+    }
+
+    //  The reports made in |board|'s rooms: those open, and those closed in
+    //  the last |days| days, newest first
+    reportsIn(board: string, days = 30): Report[] {
+        const since = new Date(this.now() - days * 24 * 60 * 60 * 1000).toISOString();
+        return (
+            this.db
+                .prepare('SELECT * FROM space_report WHERE board = ? AND (closed_at IS NULL OR closed_at >= ?) ORDER BY id DESC')
+                .all(board, since) as unknown as ReportRow[]
+        ).map(toReport);
     }
 
     //  Done with: what was said is let go, the rest is kept

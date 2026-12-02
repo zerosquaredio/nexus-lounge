@@ -5,8 +5,10 @@ Status: planned 2026-12-02, its decisions confirmed the same day; steps
 owner's powers and ratings (step 5) built the same day: the sysop sends
 people out of the board's rooms and keeps them out from the who panel;
 rooms show only where the board's rating may; reports in a room reach the
-hub's admin with its lines, as any report, and telling the sysop of them
-waits for a page of their own. **Walked through
+hub's admin with its lines, as any report; since the same day each
+report keeps its place and board (schema 20), and the sysop reads those
+in its rooms at `/space/reports`, with its rooms' lines and without who
+reported. **Walked through
 on test2 the same day** (step 7): its Reading Room and Workshop
 published, waited, were looked round by an admin while hidden from
 everyone else, approved with hubctl, and then shown to and entered by

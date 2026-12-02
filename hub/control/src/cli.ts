@@ -1326,7 +1326,7 @@ ${Usage}`);
                     for (const r of all) {
                         console.log(
                             `#${r.id}  ${r.createdAt}  about ${plain(r.label)}  from ${who(r.reporter.startsWith('did:') ? r.reporter : null, r.reporter)}` +
-                                `${r.closedAt ? '  (closed)' : ''}`
+                                `${r.place ? `  in ${r.place}` : ''}${r.closedAt ? '  (closed)' : ''}`
                         );
                     }
                     return;
@@ -1337,6 +1337,7 @@ ${Usage}`);
                         [
                             `Report #${r.id}, ${r.createdAt}${r.closedAt ? `, closed ${r.closedAt}: ${plain(r.outcome ?? '')}` : ''}`,
                             `  about   ${plain(r.label)}`,
+                            ...(r.place ? [`  where   ${r.place}${r.board ? ` (${r.board}'s room; its sysop sees this report, but not who made it)` : ''}`] : []),
                             `  block   ${r.subject ? describeSubject(r.subject) : '(the hub could not tell)'}` +
                                 `${r.person.startsWith('person:via:') ? '  (a BBS says this is them; they never confirmed it)' : ''}`,
                             `  from    ${r.reporter.startsWith('did:') ? who(r.reporter, '') : plain(r.reporter)}`,

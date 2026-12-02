@@ -362,6 +362,40 @@ describe("a board's sysop, in its rooms", () => {
             assert.equal(world.go(Carl, 'the reading room'), null);
             const log = new Moderation(registry.db).history(10).map(e => e.action);
             assert.deepEqual(log.filter(a => a.startsWith('room-')), ['room-out', 'room-block', 'room-unblock']);
+
+            //  a report about Carl, made in the reading room, reaches its
+            //  sysop's page: what for, not who reported
+            const post = (path: string, fields: Record<string, string>) =>
+                fetch(`http://127.0.0.1:${port}${path}`, {
+                    method: 'POST',
+                    headers: { Origin: 'https://hub.test', Cookie: 'hub_session=x', Host: 'hub.test' },
+                    body: new URLSearchParams(fields),
+                });
+            as = Ana;
+            world.go(Ana, 'the reading room');
+            assert.equal((await post('/space/report', { person: `person:${Carl}`, note: 'Shouting in the reading room.' })).status, 200);
+            const report = new Moderation(registry.db).reports()[0]!;
+            assert.deepEqual([report.place, report.board], ['coolbbs.reading', 'coolbbs']);
+            as = Ben;
+            const reports = await (await fetch(`http://127.0.0.1:${port}/space/reports`, { headers: { Cookie: 'hub_session=x', Host: 'hub.test' } })).text();
+            assert.match(reports, /Shouting in the reading room/);
+            assert.match(reports, /in The Reading Room/);
+            assert.equal(reports.includes(Ana), false, 'who reported is not shown');
+            as = Carl;
+            assert.equal((await fetch(`http://127.0.0.1:${port}/space/reports`, { headers: { Cookie: 'hub_session=x', Host: 'hub.test' } })).status, 404);
+
+            //  the hub's admin, anywhere: to the entryway, blocked, unblocked
+            assert.equal((await post('/space/admin', { person: `person:${Ben}`, do: 'out' })).status, 403, 'not an admin');
+            as = Ana;
+            world.go(Carl, 'the reading room');
+            assert.equal((await post('/space/admin', { person: `person:${Carl}`, do: 'out' })).status, 200);
+            assert.equal(world.where.get(Carl)!.place, 'entry');
+            assert.equal((await post('/space/admin', { person: `person:${Carl}`, do: 'block', for: '1h' })).status, 200);
+            const moderation = new Moderation(registry.db);
+            assert.ok(moderation.blockOf([Carl], 'space'));
+            assert.equal((await post('/space/admin', { person: `person:${Carl}`, do: 'unblock' })).status, 200);
+            assert.equal(moderation.blockOf([Carl], 'space'), null);
+            assert.equal((await post('/space/admin', { person: `person:${Ana}`, do: 'block' })).status, 400, 'not yourself');
         } finally {
             site.closeAllConnections();
             await new Promise(r => site.close(r));
