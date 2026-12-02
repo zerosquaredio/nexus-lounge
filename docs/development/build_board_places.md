@@ -2,8 +2,12 @@
 
 Status: planned 2026-12-02, its decisions confirmed the same day; steps
 1 to 4 and the views' part of 6 built the same day (fork `9bf6d925`); the
-owner's powers, ratings and reports (step 5) and the walk-through (7)
-to come. The outline is [build_places.md](build_places.md)
+owner's powers, ratings and reports (step 5) to come. **Walked through
+on test2 the same day** (step 7): its Reading Room and Workshop
+published, waited, were looked round by an admin while hidden from
+everyone else, approved with hubctl, and then shown to and entered by
+a member. On the way, the hub gained a root admin and an admins group
+(admins.root), as admins couldn't join the common space before. The outline is [build_places.md](build_places.md)
 §5; this is how it is built. Stage 3 (whole worlds a board runs itself,
 text-only ones opened in a terminal) comes after.
 
