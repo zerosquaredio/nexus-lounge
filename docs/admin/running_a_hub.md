@@ -31,6 +31,38 @@ The examples below use `hubctl`. Changes take effect at once: the command
 line and the running control plane share the same database, so nothing needs
 restarting.
 
+### The admin page
+
+What waits for an admin can also be handled in a browser, at `/admin` on
+the hub's site ([build_admin_page.md](../development/build_admin_page.md)):
+- boards applying;
+- boards' rooms waiting;
+- programs and types waiting;
+- open reports, both kinds.
+
+Each comes with what you need to decide, and the buttons that approve,
+reject, refuse or close it. Each button runs the same code as its `hubctl`
+command, and the moderation log records it as `web:` and your DID
+(`hubctl space log`). Rejecting an application and refusing a room ask
+first.
+
+```json
+"admins": { "root": "did:plc:…", "group": "admins", "page": true, "freshHours": 12 }
+```
+
+- **Who:** the root admin and the `admins` group alone. Anyone else gets
+  "Not found". Admins find it linked from their profile (`/me`).
+- **Off by default** (`admins.page`).
+- **A fresh sign-in:** the page wants a sign-in from the last
+  `freshHours` (12 by default). An older one gets "Sign in again".
+- **Forms only from the hub's own pages.** Nothing changes from a link.
+- **SSH only:** adding or removing boards, tokens, bans, the hub's
+  account, generated configs and `hub.json`, including who is an admin.
+  The page names the command where one helps, such as checking a
+  program's source or blocking someone reported.
+- **The DMs** say "Or on your hub's admin page" when it's on. They still
+  carry no link.
+
 ## 2. Deploying
 
 `scripts/deploy.sh`, at the root of the repo, updates the hub from a

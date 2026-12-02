@@ -36,6 +36,10 @@ two in step: a command added to `hubctl help` and not here fails it.
   (`journalctl -u hub-control`) says whether it did. A change to `hub.json`
   itself needs a restart (`sudo systemctl restart hub-control`).
 - **Errors** print one line and exit 1.
+- **The admin page** (`admins.page`) does the approving, rejecting,
+  refusing and closing of what waits from a browser, with the same code
+  as these commands. Its changes show in `hubctl space log` as `web:` and
+  the admin's DID ([running_a_hub.md](running_a_hub.md) §1).
 
 ## BBSes
 

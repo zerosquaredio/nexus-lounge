@@ -29,6 +29,9 @@ export interface Identity {
 
 export interface WebSession extends Identity {
     expiresAt: number;
+    //  when they signed in (an ISO time), for pages that want a fresh
+    //  sign-in (the admin page)
+    createdAt?: string;
 }
 
 //  The OAuth library's stores, in the registry's database. Sign-in and the
@@ -246,12 +249,14 @@ export class SignIn {
             return null;
         }
         const row = this.db
-            .prepare('SELECT did, handle, expires_at FROM web_session WHERE token_hash = ?')
-            .get(hashToken(token)) as { did: string; handle: string | null; expires_at: number } | undefined;
+            .prepare('SELECT did, handle, created_at, expires_at FROM web_session WHERE token_hash = ?')
+            .get(hashToken(token)) as
+            | { did: string; handle: string | null; created_at: string; expires_at: number }
+            | undefined;
         if (!row || row.expires_at < this.now()) {
             return null;
         }
-        return { did: row.did, handle: row.handle, expiresAt: row.expires_at };
+        return { did: row.did, handle: row.handle, expiresAt: row.expires_at, createdAt: row.created_at };
     }
 
     endSession(token: string | undefined): void {

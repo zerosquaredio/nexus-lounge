@@ -1,0 +1,323 @@
+//  The admin page (build_admin_page.md), stage 1
+
+import { after, before, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { request, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { makeConfig, type HubConfig } from '../src/config.ts';
+import { Registry } from '../src/registry.ts';
+import { SignIn, type Identity } from '../src/signin.ts';
+import { createSite, type SignInLike } from '../src/site.ts';
+import { AbuseReports } from '../src/abuse.ts';
+import { ComputeGrants } from '../src/compute_grants.ts';
+import { Moderation } from '../src/moderation.ts';
+import { noticeText } from '../src/admin_notices.ts';
+import { OtherSysopDid, SysopDid } from './helpers.ts';
+import type { BoardPlaces, BoardRoom, RoomStatus } from '../src/board_places.ts';
+
+//  boards' rooms as the page needs them: one board's, with their say-so
+function fakePlaces(rooms: BoardRoom[]) {
+    const status: Record<string, RoomStatus> = {};
+    return {
+        status,
+        boards: () => ['coolbbs'],
+        roomsOf: (b: string) => ('coolbbs' === b ? rooms : []),
+        statusOf: (id: string) => status[id] ?? 'waiting',
+        setStatus(id: string, s: RoomStatus) {
+            if (!rooms.some(r => `coolbbs.${r.id}` === id)) {
+                return `There's no board room ${id}`;
+            }
+            status[id] = s;
+            return null;
+        },
+        onChange() {},
+        find: (id: string) => rooms.find(r => `coolbbs.${r.id}` === id) ?? null,
+        blocked: () => false,
+        setting: () => null,
+    };
+}
+let places: ReturnType<typeof fakePlaces> | null = null;
+
+const Root = 'did:plc:alicealicealicealicealic';
+const Sha = 'a'.repeat(64);
+
+class FakeSignIn extends SignIn {
+    next: Identity = { did: Root, handle: 'alice.example' };
+    override async start(): Promise<string> {
+        return 'https://account.example/authorize';
+    }
+    override async finish(): Promise<Identity> {
+        return this.next;
+    }
+}
+
+let server: Server | null = null;
+let port: number;
+let origin: string;
+let registry: Registry;
+let signin: FakeSignIn;
+
+interface Reply {
+    status: number;
+    location?: string;
+    body: string;
+}
+
+function call(method: string, path: string, cookie?: string, form?: Record<string, string>, headers: Record<string, string> = {}): Promise<Reply> {
+    const body = form ? new URLSearchParams(form).toString() : '';
+    const h: Record<string, string> = { ...headers };
+    if (cookie) {
+        h.Cookie = cookie;
+    }
+    if (form) {
+        h['Content-Type'] = 'application/x-www-form-urlencoded';
+        h['Content-Length'] = String(Buffer.byteLength(body));
+        h.Origin ??= origin;
+    }
+    return new Promise((resolve, reject) => {
+        const req = request({ host: '127.0.0.1', port, method, path, headers: h, agent: false }, res => {
+            let text = '';
+            res.on('data', d => (text += d));
+            res.on('end', () => resolve({ status: res.statusCode ?? 0, location: res.headers.location, body: text }));
+        });
+        req.on('error', reject);
+        req.end(body);
+    });
+}
+
+const act = (cookie: string, form: Record<string, string>, headers: Record<string, string> = {}) =>
+    call('POST', '/admin/act', cookie, form, headers);
+
+async function start(admins: Partial<HubConfig['admins']> = {}, space = false): Promise<void> {
+    await stop();
+    const config = makeConfig({
+        database: ':memory:',
+        site: { port, publicUrl: origin },
+        admins: { root: Root, page: true, ...admins },
+        space: { enabled: space },
+        registration: { approval: true, minAccountAgeDays: 0 },
+    });
+    registry = new Registry(':memory:', config.registration);
+    signin = new FakeSignIn(registry.db, config);
+    server = createSite({
+        config,
+        registry,
+        signin: signin as SignInLike,
+        boardPlaces: places as unknown as BoardPlaces | null,
+        log: () => {},
+    });
+    await new Promise<void>(r => server!.listen(port, '127.0.0.1', r));
+}
+
+function stop(): Promise<void> {
+    const s = server;
+    server = null;
+    if (!s) {
+        return Promise.resolve();
+    }
+    s.closeAllConnections();
+    return new Promise(r => s.close(() => r()));
+}
+
+before(async () => {
+    const probe = (await import('node:net')).createServer();
+    await new Promise<void>(r => probe.listen(0, '127.0.0.1', r));
+    port = (probe.address() as AddressInfo).port;
+    await new Promise<void>(r => probe.close(() => r()));
+    origin = `http://127.0.0.1:${port}`;
+});
+after(() => stop());
+
+//  sign in, keeping the session cookie
+async function as(identity: Identity): Promise<string> {
+    signin.next = identity;
+    return new Promise((resolve, reject) => {
+        const req = request(
+            { host: '127.0.0.1', port, method: 'GET', path: '/oauth/callback?code=good&state=x&iss=https://account.example', agent: false },
+            res => {
+                res.resume();
+                res.on('end', () => resolve(res.headers['set-cookie']![0]!.split(';')[0]!));
+            }
+        );
+        req.on('error', reject);
+        req.end();
+    });
+}
+
+describe('the admin page', () => {
+    beforeEach(() => start());
+
+    it('is there only for admins, with the page on', async () => {
+        assert.equal((await call('GET', '/admin')).status, 404, 'signed out');
+        const bob = await as({ did: SysopDid, handle: 'bob.example' });
+        assert.equal((await call('GET', '/admin', bob)).status, 404, 'not an admin');
+        assert.equal((await act(bob, { what: 'application', id: 'x', act: 'approve' })).status, 404);
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        const page = await call('GET', '/admin', alice);
+        assert.equal(page.status, 200);
+        assert.match(page.body, /Nothing waits for an admin/);
+
+        await start({ page: false });
+        const again = await as({ did: Root, handle: 'alice.example' });
+        assert.equal((await call('GET', '/admin', again)).status, 404, 'page off');
+    });
+
+    it("is linked from an admin's profile only", async () => {
+        await start({}, true);
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        const bob = await as({ did: SysopDid, handle: 'bob.example' });
+        assert.match((await call('GET', '/me', alice)).body, /href="\/admin">Admin</);
+        assert.doesNotMatch((await call('GET', '/me', bob)).body, /href="\/admin"/);
+    });
+
+    it('wants a fresh sign-in, to look or to act', async () => {
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        registry.db.prepare('UPDATE web_session SET created_at = ?').run(new Date(Date.now() - 13 * 3600e3).toISOString());
+        const stale = await call('GET', '/admin', alice);
+        assert.equal(stale.status, 403);
+        assert.match(stale.body, /Sign in again/);
+        assert.equal((await act(alice, { what: 'application', id: 'x', act: 'approve' })).status, 403);
+        const out = await call('POST', '/admin/again', alice, {});
+        assert.equal(out.location, '/signin');
+        assert.equal((await call('GET', '/admin', alice)).status, 404, 'signed out');
+    });
+
+    it('takes forms only from its own pages', async () => {
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        registry.apply('coolbbs', SysopDid);
+        const form = { what: 'application', id: 'coolbbs', act: 'approve' };
+        assert.equal((await act(alice, form, { Origin: 'https://evil.example' })).status, 403);
+        assert.equal((await act(alice, form, { 'Sec-Fetch-Site': 'cross-site' })).status, 404);
+        assert.equal((await call('GET', '/admin/act?what=application&id=coolbbs&act=approve', alice)).status, 404);
+        assert.equal(registry.applications(false).length, 1, 'still waiting');
+    });
+
+    it('approves and rejects applications, rejecting only once confirmed', async () => {
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        registry.apply('coolbbs', SysopDid, null, {}, 'Door games <b>and</b> art');
+        registry.apply('otherbbs', OtherSysopDid);
+        const page = await call('GET', '/admin', alice);
+        assert.match(page.body, /Boards applying \(2\)/);
+        assert.match(page.body, /Door games &lt;b&gt;and&lt;\/b&gt; art/);
+
+        const ok = await act(alice, { what: 'application', id: 'coolbbs', act: 'approve' }, { 'Sec-Fetch-Site': 'same-origin' });
+        assert.equal(ok.location, '/admin?done=approved&x=coolbbs');
+        assert.match((await call('GET', ok.location!, alice)).body, /Approved: coolbbs\./);
+        assert.equal(registry.get('coolbbs')?.state, 'active');
+
+        const ask = await act(alice, { what: 'application', id: 'otherbbs', act: 'reject', reason: 'No art yet' });
+        assert.equal(ask.status, 200);
+        assert.match(ask.body, /Reject the application for otherbbs\?.*No art yet/);
+        assert.equal(registry.applications(false).filter(a => 'pending' === a.status).length, 1, 'not yet');
+        const done = await act(alice, { what: 'application', id: 'otherbbs', act: 'reject', reason: 'No art yet', confirm: 'yes' });
+        assert.equal(done.location, '/admin?done=rejected&x=otherbbs');
+        assert.equal(registry.applications(true).find(a => 'otherbbs' === a.name)?.reason, 'No art yet');
+
+        const log = new Moderation(registry.db).history(10);
+        assert.deepEqual(
+            log.filter(e => ['approve', 'reject'].includes(e.action)).map(e => [e.action, e.subject, e.actor]),
+            [
+                ['approve', 'coolbbs', `web:${Root}`],
+                ['reject', 'otherbbs', `web:${Root}`],
+            ]
+        );
+    });
+
+    it('approves programs, and closes reports, logged as the admin', async () => {
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        const grants = new ComputeGrants(registry.db, makeConfig().compute);
+        grants.note({ kind: 'program', sha256: Sha, bbs: 'coolbbs', did: SysopDid, name: 'The pond' });
+        const report = new AbuseReports(registry.db).file({
+            bbs: null,
+            kind: 'spam',
+            details: 'Spam in the room',
+            contact: '',
+            reporter: SysopDid,
+        });
+        const page = (await call('GET', '/admin', alice)).body;
+        assert.match(page, /The pond/);
+        assert.match(page, /hubctl program check a{64}/);
+        assert.match(page, /Spam in the room/);
+
+        const ok = await act(alice, { what: 'program', id: Sha, act: 'approve', note: 'checked' });
+        assert.equal(ok.status, 303);
+        assert.ok(new ComputeGrants(registry.db, makeConfig().compute).programApproved(Sha));
+        const closed = await act(alice, { what: 'abuse', id: String(report.id), act: 'close', outcome: 'Warned them' });
+        assert.equal(closed.location, `/admin?done=closed&x=report%20${report.id}`);
+        assert.equal(new AbuseReports(registry.db).list(false).length, 0);
+
+        const log = new Moderation(registry.db).history(10);
+        assert.ok(log.some(e => 'compute-approve-program' === e.action && `web:${Root}` === e.actor));
+        assert.ok(log.some(e => 'close-abuse' === e.action && `web:${Root}` === e.actor));
+        assert.ok(log.every(e => e.actor === '' || e.actor === `web:${Root}`), 'and nothing else changed whose');
+
+        //  what isn't there, or isn't understood, is said
+        const bad = await act(alice, { what: 'abuse', id: String(report.id), act: 'close' });
+        assert.equal(bad.status, 400);
+        assert.match(bad.body, /already closed/);
+        assert.equal((await act(alice, { what: 'room', id: 'x.y', act: 'approve' })).status, 400);
+        assert.equal((await act(alice, { what: 'nonsense', id: '1', act: 'approve' })).status, 400);
+    });
+
+    it("opens and refuses boards' rooms, refusing only once confirmed", async () => {
+        const room = (id: string, title: string): BoardRoom => ({
+            bbs: 'coolbbs',
+            id,
+            title,
+            description: 'Shelves of <i>old</i> manuals',
+            size: null,
+            spots: {},
+            exits: [],
+            door: 'reading' === id ? 'coolbbs' : null,
+            portals: [{ name: 'terminal', title: 'The Old Terminal', description: '' }],
+        });
+        places = fakePlaces([room('reading', 'The Reading Room'), room('hall', 'The Hall')]);
+        await start();
+        places.status['coolbbs.hall'] = 'open';
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        const page = (await call('GET', '/admin', alice)).body;
+        assert.match(page, /Boards&#39; rooms waiting \(1\)/);
+        assert.match(page, /The Reading Room/);
+        assert.match(page, /Portals: The Old Terminal/);
+        assert.match(page, /Shelves of &lt;i&gt;old/);
+        assert.doesNotMatch(page, /The Hall/, 'open already');
+
+        const ok = await act(alice, { what: 'room', id: 'coolbbs.reading', act: 'approve' });
+        assert.equal(ok.location, '/admin?done=opened&x=coolbbs.reading');
+        assert.equal(places.status['coolbbs.reading'], 'open');
+
+        places.status['coolbbs.reading'] = 'waiting';
+        const ask = await act(alice, { what: 'room', id: 'coolbbs.reading', act: 'refuse' });
+        assert.match(ask.body, /Refuse the room coolbbs\.reading\?/);
+        assert.equal(places.status['coolbbs.reading'], 'waiting');
+        await act(alice, { what: 'room', id: 'coolbbs.reading', act: 'refuse', confirm: 'yes' });
+        assert.equal(places.status['coolbbs.reading'], 'refused');
+        const log = new Moderation(registry.db).history(10).filter(e => 'room' === e.action);
+        assert.deepEqual(log.map(e => [e.subject, e.detail, e.actor]), [
+            ['coolbbs.reading', 'approve', `web:${Root}`],
+            ['coolbbs.reading', 'refuse', `web:${Root}`],
+        ]);
+        places = null;
+    });
+
+    it('says nothing a link makes up', async () => {
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        const page = await call('GET', '/admin?done=approved&x=<script>', alice);
+        assert.doesNotMatch(page.body, /Approved/);
+        const other = await call('GET', '/admin?done=visit%20evil&x=a', alice);
+        assert.doesNotMatch(other.body, /visit evil/);
+    });
+});
+
+describe("the admins' DMs", () => {
+    it('point to the admin page, without a link, when it is on', () => {
+        const items = [
+            { kind: 'program' as const, sha256: Sha, bbs: 'coolbbs', did: SysopDid, name: 'x', firstSeen: '', lastSeen: '', noticedAt: null },
+        ];
+        assert.doesNotMatch(noticeText('hub.test', items), /admin page/);
+        const on = noticeText('hub.test', items, true);
+        assert.match(on, /admin page/);
+        assert.doesNotMatch(on, /https?:/);
+    });
+});
+

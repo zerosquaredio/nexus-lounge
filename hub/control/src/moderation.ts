@@ -89,6 +89,19 @@ export function setActor(by: string): void {
     actor = by.slice(0, 64);
 }
 
+//  |fn| done as |by| (the admin page: "web:<DID>"), then back to whoever
+//  this process acts as. Only for synchronous work, which every database
+//  change here is, so nothing else runs while it is set
+export function withActor<T>(by: string, fn: () => T): T {
+    const was = actor;
+    actor = by.slice(0, 64);
+    try {
+        return fn();
+    } finally {
+        actor = was;
+    }
+}
+
 export const MaxReason = 300;
 export const MaxNote = 1000;
 export const MaxMutes = 1000;

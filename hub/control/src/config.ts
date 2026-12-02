@@ -92,8 +92,10 @@ export interface HubConfig {
     //  group whose members the root makes admins too (hubctl group add
     //  admins @handle). Admins are the hub's moderators: they may always
     //  join the common space, and see boards' rooms not yet open. Without a
-    //  root, those notices.dmTo names are the admins, as before
-    admins: { root: string | null; group: string };
+    //  root, those notices.dmTo names are the admins, as before. page: the
+    //  admin page (/admin, build_admin_page.md), for admins signed in within
+    //  the last freshHours
+    admins: { root: string | null; group: string; page: boolean; freshHours: number };
     //  a direct message to the admin when something waits for their say
     //  (build_admin_notices.md), from the hub's account over Bluesky chat
     notices: {
@@ -307,7 +309,7 @@ export const Defaults: HubConfig = {
         tlsKeyFile: '',
     },
     hubAccount: { callbackPort: 7220 },
-    admins: { root: null, group: 'admins' },
+    admins: { root: null, group: 'admins', page: false, freshHours: 12 },
     notices: { dmTo: [], chatScope: 'granular' },
     observedStatus: { enabled: true, settleSeconds: 20, intervalSeconds: 15 },
     site: {
@@ -709,6 +711,14 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
     }
     if ('string' !== typeof config.admins.group || !/^[a-z][a-z0-9-]{0,23}$/.test(config.admins.group)) {
         throw new HubError('config', 'admins.group is the name of the hub group of admins: "admins"');
+    }
+    if (
+        'boolean' !== typeof config.admins.page ||
+        !Number.isFinite(config.admins.freshHours) ||
+        config.admins.freshHours < 0.25 ||
+        config.admins.freshHours > 168
+    ) {
+        throw new HubError('config', 'admins.page is true or false, and admins.freshHours from 0.25 to 168: 12');
     }
     if (!Array.isArray(dmTo) || dmTo.length > 10 || !dmTo.every(isAccount) || new Set(dmTo).size !== dmTo.length) {
         throw new HubError('config', 'notices.dmTo is a list of up to 10 admins\' handles or DIDs: [ "admin.example.com" ]');

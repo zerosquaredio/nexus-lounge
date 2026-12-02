@@ -61,7 +61,20 @@ import { pageOf as liveObjectPage, type LiveObjects } from './live_objects.ts';
 import { pgnOf } from './chess_game.ts';
 import { objectPageBody } from './object_page.ts';
 import { mapPageBody, mapPane, MapScript, MapScriptPath } from './map_page.ts';
-import { blockText, isPersonId, MaxNote, Moderation, parseDuration } from './moderation.ts';
+import { blockText, isPersonId, MaxNote, Moderation, parseDuration, withActor } from './moderation.ts';
+import {
+    adminBody,
+    AdminActPath,
+    AdminAgainPath,
+    AdminPath,
+    Confirmed,
+    confirmBody,
+    staleBody,
+    type AdminAct,
+    type AdminItems,
+    type AdminWhat,
+} from './admin_page.ts';
+import { ComputeGrants } from './compute_grants.ts';
 import { whoPanel, WhoScript, WhoScriptPath } from './moderation_page.ts';
 import { MapPagePath, spacePageBody, SpaceScript, SpaceScriptPath } from './space_page.ts';
 import type { HubConfig } from './config.ts';
@@ -586,6 +599,104 @@ export function createSite(deps: SiteDeps): Site {
     //  abuse reports: anyone may send them, so a few an hour from one
     //  address, and a ceiling for the whole hub in a day
     const abuse = new AbuseReports(registry.db, now);
+
+    //  ── The admin page (build_admin_page.md) ──────────────────────────
+    //  For the hub's admins, with admins.page on; anyone else is told
+    //  there's nothing here. Looking and acting both want a sign-in from
+    //  the last admins.freshHours
+    function adminGate(who: WebSession | null): 'hidden' | 'stale' | 'ok' {
+        if (!config.admins.page || !who || !isAdmin(who.did)) {
+            return 'hidden';
+        }
+        const at = who.createdAt ? Date.parse(who.createdAt) : NaN;
+        return Number.isFinite(at) && now() - at <= config.admins.freshHours * 60 * 60 * 1000 ? 'ok' : 'stale';
+    }
+    const adminLog = () => moderation ?? new Moderation(registry.db, now);
+    const adminGrants = () => new ComputeGrants(registry.db, config.compute, now);
+    const adminProfiles = () => profiles ?? new Profiles(registry.db);
+    function adminNameOf(did: string): string {
+        const handle = adminProfiles().get(did)?.handle;
+        return handle ? `@${handle} (${did})` : did;
+    }
+    function adminItems(): AdminItems {
+        const places = boardPlaces;
+        return {
+            applications: registry.applications(false).filter(a => 'pending' === a.status),
+            rooms: places
+                ? places
+                      .boards()
+                      .flatMap(b =>
+                          places.roomsOf(b).map(room => {
+                              const placeId = placeIdOf(b, room.id);
+                              return { placeId, room, status: places.statusOf(placeId) };
+                          })
+                      )
+                      .filter(r => 'waiting' === r.status)
+                : [],
+            waiting: adminGrants().waiting(),
+            abuse: abuse.list(false),
+            space: moderation?.reports(false) ?? [],
+        };
+    }
+    //  What a done act says, by a fixed key, so a link can't put words on
+    //  the admin page
+    const AdminDone: Record<string, string> = {
+        approved: 'Approved',
+        rejected: 'Rejected',
+        opened: 'Opened',
+        refused: 'Refused',
+        closed: 'Closed',
+    };
+    function adminPage(res: ServerResponse, who: WebSession, status: number, notice?: { ok: boolean; text: string }): void {
+        send(res, status, page('Admin', adminBody(adminItems(), adminNameOf, notice), who));
+    }
+    //  Does what an admin's button says, as its hubctl command does, logged
+    //  as theirs. Returns the done key and what it was done to
+    function adminDo(who: WebSession, what: AdminWhat, id: string, act: AdminAct, form: URLSearchParams): [string, string] {
+        return withActor(`web:${who.did}`, (): [string, string] => {
+            const text = (name: string) => (form.get(name) ?? '').slice(0, 300);
+            if ('application' === what && 'approve' === act) {
+                const bbs = registry.approve(id);
+                adminLog().log('approve', bbs.name, `for ${bbs.sysopDid}`);
+                return ['approved', bbs.name];
+            }
+            if ('application' === what && 'reject' === act) {
+                const app = registry.reject(id, text('reason'));
+                adminLog().log('reject', app.name, app.reason ?? '');
+                return ['rejected', app.name];
+            }
+            if ('room' === what && ('approve' === act || 'refuse' === act)) {
+                if (!boardPlaces) {
+                    throw new HubError('not-found', "This hub doesn't take boards' rooms.");
+                }
+                const why = boardPlaces.setStatus(id, 'approve' === act ? 'open' : 'refused');
+                if (why) {
+                    throw new HubError('not-found', why);
+                }
+                adminLog().log('room', id, act);
+                return ['approve' === act ? 'opened' : 'refused', id];
+            }
+            if (('program' === what || 'type' === what) && 'approve' === act) {
+                adminGrants().approve(what, id, text('note'));
+                return ['approved', `${what} ${id.slice(0, 12)}`];
+            }
+            if (('abuse' === what || 'space' === what) && 'close' === act) {
+                const n = Number(id);
+                if (!Number.isInteger(n) || n < 1) {
+                    throw new HubError('usage', 'Not a report number.');
+                }
+                if ('abuse' === what) {
+                    abuse.close(n, text('outcome'));
+                } else if (moderation) {
+                    moderation.closeReport(n, text('outcome'));
+                } else {
+                    throw new HubError('not-found', 'This hub has no common space.');
+                }
+                return ['closed', `report ${n}`];
+            }
+            throw new HubError('usage', 'That button was not understood.');
+        });
+    }
     const abuseLimit = new Limiter(5, 60 * 60 * 1000, now);
     const abuseDayLimit = new Limiter(200, 24 * 60 * 60 * 1000, now);
     const muteLimit = new Limiter(60, 60 * 60 * 1000, now);
@@ -1094,7 +1205,9 @@ ${picture}
 ${signOnSection}
 ${membershipsSection(who)}
 ${mutesSection(who)}
-<p>${bbses} · <a href="/space">Who's around</a> · <a href="/">The directory</a></p>
+<p>${bbses} · <a href="/space">Who's around</a> · <a href="/">The directory</a>${
+            config.admins.page && isAdmin(who.did) ? ` · <a href="${AdminPath}">Admin</a>` : ''
+        }</p>
 <h2>Remove your profile</h2>
 <form method="post" action="/me/forget"><button>Remove it and sign out</button></form>
 <p class="hint">The hub keeps only what is shown above. Removing it signs you out everywhere; signing in
@@ -2309,6 +2422,44 @@ ${footer()}`,
             }
             const form = await readForm(req);
 
+            if (AdminActPath === path || AdminAgainPath === path) {
+                const gate = adminGate(who);
+                const site = req.headers['sec-fetch-site'];
+                if ('hidden' === gate || (undefined !== site && 'same-origin' !== site)) {
+                    return send(res, 404, page('Not found', '<p>Nothing here.</p>', who ?? undefined));
+                }
+                if (AdminAgainPath === path) {
+                    signin.endSession(token);
+                    return redirect(res, '/signin', { 'Set-Cookie': sessionCookie('', 0) });
+                }
+                if ('stale' === gate) {
+                    return send(res, 403, page('Sign in again', staleBody(config.admins.freshHours), who!));
+                }
+                const what = form.get('what') as AdminWhat;
+                const act = form.get('act') as AdminAct;
+                const id = (form.get('id') ?? '').trim().slice(0, 200);
+                if (Confirmed[what]?.includes(act) && 'yes' !== form.get('confirm')) {
+                    const reason = (form.get('reason') ?? '').slice(0, 300);
+                    const says =
+                        'application' === what
+                            ? `Reject the application for ${id}? Its sysop sees it was turned down${
+                                  reason ? `, with your reason: “${reason}”` : ''
+                              }, and may apply again.`
+                            : `Refuse the room ${id}? Nobody but admins sees it until its board changes it.`;
+                    return send(res, 200, page('Are you sure?', confirmBody(what, id, act, { reason }, says), who!));
+                }
+                try {
+                    const [done, x] = adminDo(who!, what, id, act, form);
+                    log(`admin page: ${who!.did} ${act} ${what} ${id}`);
+                    return redirect(res, `${AdminPath}?done=${done}&x=${encodeURIComponent(x)}`);
+                } catch (e) {
+                    if (e instanceof HubError) {
+                        return adminPage(res, who!, 400, { ok: false, text: e.message });
+                    }
+                    throw e;
+                }
+            }
+
             if ('/space/chat/token' === path) {
                 return chatToken(res, who);
             }
@@ -3018,6 +3169,24 @@ ${footer()}`,
 
         if ('/space' === path && presence) {
             return who ? send(res, 200, spacePage(who), spaceHeaders(who)) : redirect(res, '/signin');
+        }
+
+        if (AdminPath === path) {
+            const gate = adminGate(who);
+            if ('hidden' === gate) {
+                return send(res, 404, page('Not found', '<p>Nothing here.</p>', who ?? undefined));
+            }
+            if ('stale' === gate) {
+                return send(res, 403, page('Sign in again', staleBody(config.admins.freshHours), who!));
+            }
+            const done = AdminDone[url.searchParams.get('done') ?? ''];
+            const x = (url.searchParams.get('x') ?? '').slice(0, 80);
+            return adminPage(
+                res,
+                who!,
+                200,
+                done && /^[A-Za-z0-9 ._:-]*$/.test(x) ? { ok: true, text: `${done}: ${x}.` } : undefined
+            );
         }
 
         if ('/space/reports' === path && moderation) {

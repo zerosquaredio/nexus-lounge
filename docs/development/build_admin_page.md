@@ -1,7 +1,17 @@
 # Build: the admin page
 
 Status: planned 2026-12-02. From the hub plan's open question "an admin
-page for moderation, in place of the command line" (H18).
+page for moderation, in place of the command line" (H18). **Stage 1
+built** the same day (`admin_page.ts`, 9 new tests): the settings are
+`admins.page` and `admins.freshHours`, beside the root and group. Two
+small departures:
+- A room decision made on the page is logged as `room` (approve or
+  refuse), not `room-say`. The hub applies it at once, and a `room-say`
+  entry would have it applied twice.
+- A waiting program shows the `hubctl program check` command rather than
+  its check's result, which needs the programs' files.
+
+Admins find the page linked from their profile.
 
 Today almost every decision an admin makes is `hubctl` over SSH:
 - boards' applications;
@@ -21,13 +31,13 @@ access requests (hub plan, open questions) will land later.
    of the `admins` group, as the hub already counts them (`isAdmin`).
    Anyone else gets a 404, so the page doesn't advertise itself. It's at
    `/admin` on the hub's own host only, never at a board's address.
-2. **Off unless turned on.** `admin.page` in hub.json is off by default.
+2. **Off unless turned on.** `admins.page` in hub.json is off by default.
    A hub that wants SSH only keeps it that way, and everything stays in
    `hubctl` either way.
 3. **A fresh sign-in.** Admin power in a browser is a bigger target than
    an SSH key, which is why the DMs deliberately carried no links
    (build_admin_notices.md). So the page asks for a hub sign-in made in the
-   last 12 hours (`admin.freshHours`). An older session gets "Sign in
+   last 12 hours (`admins.freshHours`). An older session gets "Sign in
    again to use the admin page". With Bluesky's sign-in page remembering
    the browser, that's usually one approval. The fresh sign-in covers
    looking as well as acting, since reports hold what people said.
@@ -90,7 +100,7 @@ and the usage totals.
 
 ## 3. Steps
 
-1. `admin.page` and `admin.freshHours` in `config.ts`; when a session
+1. `admins.page` and `admins.freshHours` in `config.ts`; when a session
    was made, from `web_session.created_at` (it's already kept).
 2. `admin_page.ts`: the pages, drawn from the same sources `hubctl`
    reads. In `site.ts`: the routes, the admin and freshness checks, and

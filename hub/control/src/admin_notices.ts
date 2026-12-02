@@ -48,7 +48,7 @@ export function hubChat(account: HubAccount): ChatSender {
 }
 
 //  The message: plain words, a board's own words quoted and marked as its
-export function noticeText(domain: string, items: Waiting[]): string {
+export function noticeText(domain: string, items: Waiting[], adminPage = false): string {
     const lines = [`${domain}: ${items.length} waiting for you.`];
     for (const w of items.slice(0, MaxListed)) {
         const name = plainText(w.name, MaxName);
@@ -58,11 +58,15 @@ export function noticeText(domain: string, items: Waiting[]): string {
         lines.push(`and ${items.length - MaxListed} more`);
     }
     lines.push('See them with: hubctl compute waiting');
+    if (adminPage) {
+        //  no link: a lookalike message mustn't lead to a lookalike page
+        lines.push("Or on your hub's admin page.");
+    }
     return lines.join('\n');
 }
 
 export interface NoticeDeps {
-    config: Pick<HubConfig, 'domain' | 'notices'>;
+    config: Pick<HubConfig, 'domain' | 'notices'> & { admins?: { page: boolean } };
     grants: { unnoticed(): Waiting[]; markNoticed(items: Waiting[]): void };
     chat: ChatSender;
     resolveHandle: (handle: string) => Promise<string>;
@@ -137,7 +141,7 @@ export class AdminNotices {
         this.lastTry = this.now();
         this.busy = true;
         try {
-            const failed = await this.sendAll(noticeText(this.deps.config.domain, items));
+            const failed = await this.sendAll(noticeText(this.deps.config.domain, items, !!this.deps.config.admins?.page));
             for (const to of this.deps.config.notices.dmTo) {
                 const f = failed.find(x => x.to === to);
                 if (f && f.why !== this.lastError.get(to)) {
