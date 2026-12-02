@@ -827,7 +827,7 @@ serves a library baked by the admin):
 
 | | |
 |---|---|
-| Implements | [build_hub_sign_on.md](build_hub_sign_on.md): someone signed in at the hub opens a board's terminal and is logged in at once, with a single-use ticket the hub makes and the board redeems with its tunnel token; boards choose to take it (`atProto.hub.signOn`), people can turn it off; and a "Sign in with Bluesky" button that needs no handle, on the hub and on boards' own sign-in pages |
+| Implements | [build_hub_sign_on.md](build_hub_sign_on.md): someone signed in at the hub opens a board's terminal and is logged in at once, with a single-use ticket the hub makes and the board redeems with its tunnel token; the hub turns it on (`signOn.enabled`) and allows boards (`signOn.boards`), whose sysops then choose to take it (`atProto.hub.signOn`); people can turn it off; and a "Sign in with Bluesky" button that needs no handle, on the hub and on boards' own sign-in pages |
 | Depends on | H3 (sign-in), H5 (the web terminal), H17 (the map); F18's presence reports |
 | Done when | Someone signed in at the hub opens test2 from the map for the first time and is at test2's logged-in menus without typing anything, while a planted or replayed ticket gets only the normal login |
 | Status | Planned (2026-12-02) |

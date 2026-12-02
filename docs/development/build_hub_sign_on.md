@@ -62,11 +62,23 @@ hub's word misses nothing it would have had from its own sign-in.
    browser that sends no such header gets a "Continue as @handle"
    button instead, so the person sees whose sign-in it is before going
    on.
-4. **The sysop chooses.** On the board, `atProto.hub.signOn` is off by
-   default; turned on, the board trusts its hub's word for who someone
-   is. The board says so in its presence reports, and the hub sends
-   people the sign-on way only to boards that take it. For other boards
-   the links stay as they are now.
+4. **The hub allows it, then the sysop chooses.** Three switches, and
+   all three must be on:
+   - **`signOn.enabled`** in hub.json (off by default). This is the
+     hub's own switch for ticket sign-on. Off, the hub makes no tickets,
+     its sign-on routes answer 404, and its links stay as they are now.
+   - **`signOn.boards`** in hub.json: the boards whose sysops may use
+     it, either `"all"` or a list of board names (`[]` by default, so
+     the hub's admin allows boards on purpose).
+   - **`atProto.hub.signOn`** on the board (off by default). Turned on,
+     the board trusts its hub's word for who someone is.
+
+   The board says it takes sign-on in its presence reports. The hub
+   sends people the sign-on way only to boards with all three on, and
+   refuses to redeem a ticket for a board it doesn't allow, whatever
+   that board says. For other boards the links stay as they are now.
+   `hubctl` shows each board's state: allowed or not, and taken or
+   not.
 5. **The board's rules still apply.** The board logs in whoever is
    linked to that DID. If no user is linked, it's the same as AT login:
    link an account or apply, where the board allows them. Banned,
@@ -93,7 +105,8 @@ hub's word misses nothing it would have had from its own sign-in.
 ## 3. Steps
 
 1. **The hub's tickets** (`signon.ts`): make, redeem and expire them,
-   with the limits; tests.
+   with the limits; the settings `signOn.enabled` and `signOn.boards`
+   in `config.ts`; tests.
 2. **The hub's routes:**
    - `GET /signon/<board>` on the hub's host;
    - `GET /_hub/signon` on a board's address, with the same-site check
@@ -118,8 +131,12 @@ hub's word misses nothing it would have had from its own sign-in.
    - config schema, docs and tests.
 5. **Handle-less sign-in:** the hub's button and `signIn.defaultServer`,
    and the fork's button.
-6. **Walked through** on test2, which takes sign-on, and test, which
-   doesn't. Check each of these:
+6. **Docs:** both settings in `running_a_hub.md`, and the board state
+   in `hubctl.md`.
+7. **Walked through** on test2, which the hub allows and which takes
+   sign-on, and test, which doesn't. Check each of these:
+   - test2 with `signOn.enabled` off, and with test2 not in
+     `signOn.boards`;
    - a first visit straight from the map;
    - a portal;
    - not signed in at the hub;
