@@ -245,6 +245,39 @@ runs the hub, at the foot of its front page.
 When a BBS is removed, its name is held for 90 days;
 `hubctl release NAME` frees it early.
 
+### Signing in, and signing in to boards
+
+The sign-in page has a **Sign in with Bluesky** button that needs no
+handle: it starts at `site.signInServer` (`https://bsky.social` by
+default), where someone already signed in to Bluesky only approves.
+People on other AT servers type their handle as before. `""` removes the
+button.
+
+Someone signed in at the hub can also be signed in at a board when they
+open it from the hub (the map, a portal, `/enter`, or "Connect in your
+browser" on the board's page), with no handle and no approval page
+([build_hub_sign_on.md](../development/build_hub_sign_on.md)). The hub
+gives a one-minute, single-use ticket that the board sends back with its
+tunnel token, to learn who it is. Three switches must all be on:
+
+- **`signOn.enabled`** in hub.json, the hub's own switch (off by
+  default);
+- **`signOn.boards`**, the boards whose sysops may use it: `"all"`, or a
+  list of names (none by default);
+- **`atProto.hub.signOn`** on the board, the sysop's choice. The board
+  says so in its presence reports, so it also needs
+  `atProto.hub.presence`.
+
+```json
+"signOn": { "enabled": true, "boards": ["test2"] }
+```
+
+`hubctl show NAME` gives a board's state, allowed or not and taken or not,
+and the hub's log has a line each time a board starts or stops taking it,
+and for each sign-on (the DID and the board). Each person may turn it
+off on their `/me` page. A ticket names only the person's DID and handle,
+which is what the board would learn if they signed in there themselves.
+
 ## 4. Moderation
 
 The hub has two kinds of moderation, for two different things.

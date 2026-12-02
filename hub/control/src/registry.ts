@@ -42,7 +42,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 20;
+const SchemaVersion = 21;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -149,7 +149,9 @@ CREATE TABLE IF NOT EXISTS bbs_member (
 CREATE INDEX IF NOT EXISTS bbs_member_did ON bbs_member (did);
 CREATE TABLE IF NOT EXISTS bbs_report (
     bbs         TEXT PRIMARY KEY REFERENCES bbs (name) ON DELETE CASCADE,
-    reported_at INTEGER NOT NULL
+    reported_at INTEGER NOT NULL,
+    --  whether it said it takes sign-on from the hub (schema 21, signon.ts)
+    sign_on     INTEGER NOT NULL DEFAULT 0
 );
 --  a person's answer, signed in at the hub, to a BBS saying they are a
 --  member there: "confirmed" or "denied"
@@ -461,6 +463,14 @@ export class Registry {
         const profileColumns = this.db.prepare('PRAGMA table_info(profile)').all() as { name: string }[];
         if (!profileColumns.some(c => 'picture' === c.name)) {
             this.db.exec('ALTER TABLE profile ADD COLUMN picture INTEGER NOT NULL DEFAULT 1');
+        }
+        const reportedColumns = this.db.prepare('PRAGMA table_info(bbs_report)').all() as { name: string }[];
+        if (!reportedColumns.some(c => 'sign_on' === c.name)) {
+            this.db.exec('ALTER TABLE bbs_report ADD COLUMN sign_on INTEGER NOT NULL DEFAULT 0');
+        }
+        //  whether opening a board from the hub signs them in (schema 21)
+        if (!profileColumns.some(c => 'sign_on' === c.name)) {
+            this.db.exec('ALTER TABLE profile ADD COLUMN sign_on INTEGER NOT NULL DEFAULT 1');
         }
         //  the art a report is about, by hash (schema 13)
         const reportColumns = this.db.prepare('PRAGMA table_info(abuse_report)').all() as { name: string }[];

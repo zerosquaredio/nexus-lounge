@@ -33,3 +33,4 @@ change:
 | Backups kept up to 12 months | the backup pull's retention (14 nightly, 12 monthly) |
 | A removed BBS's name held 90 days | `NameHoldDays` in `control/src/registry.ts` |
 | Closed reports lose what they said | `abuse.ts` and `moderation.ts` |
+| Signing in to BBSes: DID and handle only, a one-minute single-use ticket in `hub_signon` for that BBS's address, logged, can be turned off | `control/src/signon.ts`; `signOnStart()`, `signOnHandOff()` and `/me/signon` in `control/src/site.ts` |

@@ -126,7 +126,15 @@ export interface HubConfig {
         //  the public client's signing key: made on first start and kept
         //  private (readable by the hub's user only). Unused on 127.0.0.1
         signingKey: string;
+        //  where "Sign in with Bluesky" starts, for someone who gives no
+        //  handle: an AT sign-in server's https:// address; "" for no button
+        signInServer: string;
     };
+    //  signed in at the hub, signed in at its boards (build_hub_sign_on.md):
+    //  the hub's own switch for ticket sign-on, and the boards whose sysops
+    //  may use it ("all", or their names). A board takes it only when it
+    //  turns it on too (atProto.hub.signOn)
+    signOn: { enabled: boolean; boards: 'all' | string[] };
     //  the web terminal the hub serves for every BBS: a copy of enig-term's
     //  release (its dist/ directory); empty for none. digest pins the
     //  release: print it with "node src/cli.ts web-terminal-digest"
@@ -307,7 +315,9 @@ export const Defaults: HubConfig = {
         port: 7210,
         publicUrl: 'http://127.0.0.1:7210',
         signingKey: './data/oauth_signing_key.json',
+        signInServer: 'https://bsky.social',
     },
+    signOn: { enabled: false, boards: [] },
     webTerminal: { root: '', digest: '' },
     directory: {
         enabled: true,
@@ -397,6 +407,7 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         notices: { ...Defaults.notices, ...(overrides.notices as object) },
         observedStatus: { ...Defaults.observedStatus, ...(overrides.observedStatus as object) },
         site: { ...Defaults.site, ...(overrides.site as object) },
+        signOn: { ...Defaults.signOn, ...(overrides.signOn as object) },
         webTerminal: { ...Defaults.webTerminal, ...(overrides.webTerminal as object) },
         directory: { ...Defaults.directory, ...(overrides.directory as object) },
         space: {
@@ -680,6 +691,19 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
     const isAccount = (v: unknown) =>
         'string' === typeof v &&
         (/^did:(plc|web):[a-zA-Z0-9._:%-]{1,200}$/.test(v) || /^@?[a-zA-Z0-9.-]{3,253}$/.test(v));
+    if (
+        'string' !== typeof config.site.signInServer ||
+        ('' !== config.site.signInServer && !/^https:\/\/[a-z0-9.-]+(:\d+)?\/?$/i.test(config.site.signInServer))
+    ) {
+        throw new HubError('config', 'site.signInServer is an https:// address, or "" for none: "https://bsky.social"');
+    }
+    {
+        const { enabled, boards } = config.signOn;
+        const names = Array.isArray(boards) && boards.every(n => 'string' === typeof n && /^[a-z0-9-]{1,63}$/.test(n));
+        if ('boolean' !== typeof enabled || !('all' === boards || names)) {
+            throw new HubError('config', 'signOn.enabled is true or false, and signOn.boards "all" or a list of BBS names: [ "coolbbs" ]');
+        }
+    }
     if (null !== config.admins.root && !isAccount(config.admins.root)) {
         throw new HubError('config', 'admins.root is the root admin\'s handle or DID: "admin.example.com"');
     }

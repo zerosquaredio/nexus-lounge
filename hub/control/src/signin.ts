@@ -184,6 +184,15 @@ export class SignIn {
         return url.toString();
     }
 
+    //  As start(), for someone who gives no handle ("Sign in with
+    //  Bluesky"): they approve at |server| (site.signInServer), as whichever
+    //  account they are signed in to there
+    async startAt(server: string): Promise<string> {
+        const client = await this.getClient();
+        const url = await client.authorize(server, { scope: 'atproto', state: '{}' });
+        return url.toString();
+    }
+
     //  The browser came back: who it is
     async finish(params: URLSearchParams): Promise<Identity> {
         const client = await this.getClient();
@@ -196,6 +205,16 @@ export class SignIn {
             handle = null;
         }
         const did = session.did;
+        //  no handle given: the account's own, checked both ways (null if
+        //  it doesn't check out)
+        if (!handle) {
+            try {
+                const info = await client.identityResolver.resolve(did);
+                handle = 'handle.invalid' === info.handle ? null : info.handle.toLowerCase();
+            } catch {
+                handle = null;
+            }
+        }
         //  identity is all the hub needs: give the AT session back
         await session
             .signOut()

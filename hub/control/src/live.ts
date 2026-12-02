@@ -39,6 +39,7 @@ import { checkArgs, MobActionNames, sayLine, type ActionArgs, type ActionSpec } 
 import type { DoorAccess, Presence } from './presence.ts';
 import type { Profiles } from './profiles.ts';
 import type { Bbs, Registry } from './registry.ts';
+import { SignOnPath } from './signon.ts';
 import { WebTermPath } from './webterm.ts';
 import { acceptWebSocket, isUpgrade, type WsPeer } from './websocket.ts';
 import type { Layout, Point } from './space.ts';
@@ -196,6 +197,21 @@ export interface LiveSources {
     //  whether someone is in the sets an object's record names for one of
     //  its actions (build_groups.md stage 3)
     mayListed?: (object: string, action: string, did: string) => boolean;
+    //  whether a board takes sign-on from the hub (signon.ts): its
+    //  terminal is then opened through the hub's /signon/<board>, which
+    //  signs them in on the way
+    signOn?: (bbs: string) => boolean;
+}
+
+//  The web terminal for a BBS, through the hub's sign-on where the board
+//  takes it; null where the hub serves none
+export function terminalOf(s: LiveSources, bbs: string): string | null {
+    if (!s.webterm) {
+        return null;
+    }
+    return s.signOn?.(bbs)
+        ? `${s.config.site.publicUrl}${SignOnPath}${bbs}`
+        : `${hubUrl(s.config, `${bbs}.${s.config.domain}`)}${WebTermPath}?connect=1`;
 }
 
 export const zoneId = (place: string) => `zone:${place}`;
@@ -260,7 +276,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
             title: entry?.listing.name ?? null,
             url,
             online: bbs.connected,
-            terminal: s.webterm ? `${url}${WebTermPath}?connect=1` : null,
+            terminal: terminalOf(s, bbs.name),
             emblem: s.emblemOf?.(bbs) ?? null,
             ...(entryZone ? { zone: entryZone } : {}),
         });
@@ -324,11 +340,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                     ? {
                           portals: p.portals.map(x => {
                               const bbs = s.registry.get(x.board);
-                              const url = hubUrl(s.config, `${x.board}.${s.config.domain}`);
-                              return {
-                                  ...x,
-                                  terminal: bbs?.connected && s.webterm ? `${url}${WebTermPath}?connect=1` : null,
-                              };
+                              return { ...x, terminal: bbs?.connected ? terminalOf(s, x.board) : null };
                           }),
                       }
                     : {}),

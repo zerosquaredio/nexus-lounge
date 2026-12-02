@@ -94,6 +94,8 @@ describe('generated configs', () => {
         assert.match(text, /tls internal/);
         //  a BBS's page at its own address uses the hub's VGA font
         assert.match(text, /@hubpage path \/ \/fonts\/vga-8x16\.woff \/_enig\/ws-term /);
+        //  and the hand-off from the hub's sign-on (signon.ts)
+        assert.match(text, /@hubpage path [^\n]* \/_hub\/signon\n/);
     });
 
     it("keeps the hub's view cookie from BBSes, and passes their own on", () => {

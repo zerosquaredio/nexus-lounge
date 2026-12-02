@@ -43,7 +43,7 @@ two in step: a command added to `hubctl help` and not here fails it.
 |---|---|
 | `hubctl add NAME --sysop DID [--did BBS_DID] [--out FILE]` | Register a BBS. Prints its token once (keep it: it isn't shown again) and writes its agent config to `FILE`, or prints it. `--did` is the BBS's own AT account, if it has one. |
 | `hubctl list` | All BBSes, with their state and whether each is connected. |
-| `hubctl show NAME` | One BBS in full. |
+| `hubctl show NAME` | One BBS in full. With `signOn.enabled`, also whether this hub allows it sign-on from the hub and whether it takes it ([running_a_hub.md](running_a_hub.md) §3). |
 | `hubctl suspend NAME [--reason TEXT]` | Probation: its tunnel is cut within a minute and new ones refused, until resumed. Its sysop sees the reason. |
 | `hubctl resume NAME` | Lift a suspension. |
 | `hubctl rotate-token NAME [--out FILE]` | A new token (the old one stops working at once) and a new agent config. |

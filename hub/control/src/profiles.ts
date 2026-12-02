@@ -13,6 +13,8 @@ export interface Profile {
     presence: boolean;
     //  whether the map shows their Bluesky picture (pictures.ts)
     picture: boolean;
+    //  whether opening a board from the hub signs them in there (signon.ts)
+    signOn: boolean;
 }
 
 interface ProfileRow {
@@ -22,6 +24,7 @@ interface ProfileRow {
     signed_in_at: string;
     presence: number;
     picture: number;
+    sign_on: number;
 }
 
 function toProfile(row: ProfileRow): Profile {
@@ -32,6 +35,7 @@ function toProfile(row: ProfileRow): Profile {
         signedInAt: row.signed_in_at,
         presence: 1 === row.presence,
         picture: 0 !== row.picture,
+        signOn: 0 !== row.sign_on,
     };
 }
 
@@ -64,6 +68,11 @@ export class Profiles {
 
     setPresence(did: string, on: boolean): Profile | null {
         this.db.prepare('UPDATE profile SET presence = ? WHERE did = ?').run(on ? 1 : 0, did);
+        return this.get(did);
+    }
+
+    setSignOn(did: string, on: boolean): Profile | null {
+        this.db.prepare('UPDATE profile SET sign_on = ? WHERE did = ?').run(on ? 1 : 0, did);
         return this.get(did);
     }
 

@@ -1,6 +1,11 @@
 # Build: signed in at the hub, signed in at its boards
 
-Status: planned 2026-12-02. Hub plan H26.
+Status: planned 2026-12-02. Hub plan H26. **The hub's part built** the
+same day (steps 1 to 3, 5's hub half and 6): tickets (`signon.ts`), its
+routes, links, the `/me` setting (schema 21, which also keeps whether a
+board takes it with its last report, for `hubctl show`), the edge
+routing `/_hub/signon` to the hub, the privacy notice, and the "Sign in
+with Bluesky" button. 11 new tests. Next: the fork's part (step 4).
 
 Someone signed in at the hub opens a board's terminal (from the map, a
 portal, the chat page or the board's page) and is logged in to the board
@@ -51,6 +56,10 @@ hub's word misses nothing it would have had from its own sign-in.
    3. enig-term connects to `wss://<board>.<domain>/ws` as now. The
       cookie goes with it, down the tunnel, to the board.
 
+   The edge sends `/_hub/signon` at a board's address to the hub, as it
+   does the board's page and the terminal, so the Caddyfile must be made
+   again when this is deployed.
+
    This needs **no change to enig-term**. The hub's session cookie stays
    on the hub's own host, so boards never see it.
 3. **Login forgery is refused.** Someone could make a ticket for their
@@ -96,7 +105,7 @@ hub's word misses nothing it would have had from its own sign-in.
    the hub tells that board who you are, if it takes sign-on.
 8. **Handle-less sign-in.** The hub's sign-in page gains a "Sign in
    with Bluesky" button that starts at `https://bsky.social` (the
-   setting `signIn.defaultServer`), with the handle field kept for
+   setting `site.signInServer`), with the handle field kept for
    anyone on another host. The fork's `/_enig/signin` does the same for
    boards with web addresses of their own. That flow isn't tied to a
    DID in advance, so it takes the DID approved and looks up its
@@ -129,7 +138,7 @@ hub's word misses nothing it would have had from its own sign-in.
      allowed origins;
    - presence reports say whether the board takes sign-on;
    - config schema, docs and tests.
-5. **Handle-less sign-in:** the hub's button and `signIn.defaultServer`,
+5. **Handle-less sign-in:** the hub's button and `site.signInServer`,
    and the fork's button.
 6. **Docs:** both settings in `running_a_hub.md`, and the board state
    in `hubctl.md`.

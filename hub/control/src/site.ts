@@ -108,10 +108,13 @@ import {
     type Identity,
     type WebSession,
 } from './signin.ts';
+import { HandOffPath, SignOn, SignOnPath, TicketCookie, TicketSeconds } from './signon.ts';
 import { clientConfig, fileFor, policy, WebTermPath, type WebTerm } from './webterm.ts';
 
 export interface SignInLike {
     start(handle: string): Promise<string>;
+    //  "Sign in with Bluesky", from a sign-in server, with no handle
+    startAt?(server: string): Promise<string>;
     finish(params: URLSearchParams): Promise<Identity>;
     createSession(identity: Identity): string;
     session(token: string | undefined): WebSession | null;
@@ -272,6 +275,8 @@ export function createSite(deps: SiteDeps): Site {
     const changeLimit = new Limiter(10, 60 * 60 * 1000, now);
     const profiles = config.space.enabled ? new Profiles(registry.db, () => new Date(now())) : null;
     const presence = profiles ? new Presence(registry, config, profiles, deps.directory ?? null, now) : null;
+    //  signed in at the hub, signed in at its boards (build_hub_sign_on.md)
+    const signOn = new SignOn(config, now);
     const reportLimit = new Limiter(30, 60 * 1000, now);
     const chatLimit = new Limiter(30, 60 * 1000, now);
     const chat = presence ? (deps.chat ?? null) : null;
@@ -522,6 +527,7 @@ export function createSite(deps: SiteDeps): Site {
                       directory: deps.directory ?? null,
                       chat,
                       webterm: !!deps.webterm,
+                      signOn: bbs => signOn.offers(bbs),
                       emblemOf: bbs => {
                           const emblem = emblemOf(bbs);
                           return emblem
@@ -585,6 +591,8 @@ export function createSite(deps: SiteDeps): Site {
     const muteLimit = new Limiter(60, 60 * 60 * 1000, now);
     //  live objects used from their pages, by one person in a minute
     const useLimit = new Limiter(30, 60 * 1000, now);
+    //  sign-on tickets a BBS redeems in a minute
+    const redeemLimit = new Limiter(120, 60 * 1000, now);
     //  where signing in leads
     const home = profiles ? '/me' : '/bbs';
 
@@ -843,10 +851,17 @@ gets an address under <code>${esc(config.domain)}</code>, reachable from anywher
             `${intro}
 ${error ? `<p class="error">${esc(error)}</p>` : ''}
 <form method="post" action="/signin">
-<label for="handle">Sign in with your Bluesky (AT Protocol) handle</label>
-<input type="text" id="handle" name="handle" placeholder="you.bsky.social" autocomplete="username" required>
 ${agreement()}
-<button>Sign in</button>
+${
+    config.site.signInServer && signin.startAt
+        ? `<p><button name="via" value="server">Sign in with Bluesky</button></p>
+<p class="hint">Signed in to Bluesky in this browser? You only need to approve.
+On another AT server? Give your handle instead:</p>`
+        : ''
+}
+<label for="handle">Sign in with your Bluesky (AT Protocol) handle</label>
+<input type="text" id="handle" name="handle" placeholder="you.bsky.social" autocomplete="username">
+<button name="via" value="handle">Sign in</button>
 </form>
 <p class="hint">Signing in only tells the hub who you are. It can't post or read anything in your account,
 and it keeps no access to it afterwards.</p>
@@ -1049,6 +1064,17 @@ a copy the hub keeps.</p>
 <form method="post" action="/me/picture"><input type="hidden" name="picture" value="on"><button>Use my picture</button></form>`
 }`
             : '';
+        const signOnSection = config.signOn.enabled
+            ? `<h2>Signing in to boards</h2>
+${
+    profile.signOn
+        ? `<p><strong>On:</strong> opening a board from this hub signs you in there, where the board takes it.
+The board learns who you are (your account and handle), as it would if you signed in there yourself.</p>
+<form method="post" action="/me/signon"><input type="hidden" name="signon" value="off"><button>Stop signing me in</button></form>`
+        : `<p><strong>Off:</strong> boards you open from this hub ask you to log in as usual.</p>
+<form method="post" action="/me/signon"><input type="hidden" name="signon" value="on"><button>Sign me in to boards</button></form>`
+}`
+            : '';
         const bbses = registry.listForSysop(who.did).length
             ? '<a href="/bbs">Your BBSes</a>'
             : 'Run a BBS? <a href="/bbs">Register it here</a>';
@@ -1065,6 +1091,7 @@ ${shown}
 <p class="hint">Off unless you turn it on. A BBS that reports who is on it has its own setting for you
 too, and the stricter one wins.</p>
 ${picture}
+${signOnSection}
 ${membershipsSection(who)}
 ${mutesSection(who)}
 <p>${bbses} · <a href="/space">Who's around</a> · <a href="/">The directory</a></p>
@@ -1273,9 +1300,18 @@ the name the BBS gives, never as your own account.</p>
         if (!reportLimit.allow(bbs.name)) {
             return json(res, 429, { error: 'Too many reports; one a minute is plenty.' });
         }
+        const takes = true === (body as { signOn?: unknown }).signOn;
+        if (takes !== signOn.takes.has(bbs.name)) {
+            log(
+                `sign-on: ${bbs.name} ${takes ? 'takes' : 'no longer takes'} it${
+                    takes && !signOn.allows(bbs.name) ? ', but this hub doesn\'t allow it (signOn)' : ''
+                }`
+            );
+        }
+        signOn.reported(bbs.name, takes);
         try {
             const members = parseReport(body);
-            presence.report(bbs, members);
+            presence.report(bbs, members, takes);
             live?.poke();
             return json(res, 200, { ok: true, members: members.length, active: activeMembers(members) });
         } catch (e) {
@@ -1284,6 +1320,104 @@ the name the BBS gives, never as your own account.</p>
             }
             throw e;
         }
+    }
+
+    //  A BBS learns whom a sign-on ticket is for (signon.ts): authenticated
+    //  by its tunnel token, for tickets made for it alone. Anything wrong is
+    //  the same "no", so it learns nothing more
+    async function signOnRedeem(req: IncomingMessage, res: ServerResponse): Promise<void> {
+        const auth = String(req.headers.authorization ?? '');
+        const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+        let body: { bbs?: unknown; ticket?: unknown } | null;
+        try {
+            body = JSON.parse(await readBody(req, 1024)) as typeof body;
+        } catch {
+            return json(res, 400, { error: 'A JSON object: {"bbs", "ticket"}.' });
+        }
+        const bbs = registry.authenticate(body?.bbs, token);
+        if (!bbs) {
+            return json(res, 401, { error: 'Not a BBS on this hub, or the wrong token.' });
+        }
+        if (!redeemLimit.allow(bbs.name)) {
+            return json(res, 429, { error: 'Too many at once.' });
+        }
+        const who = signOn.redeem(body?.ticket, bbs.name);
+        if (!who) {
+            log(`sign-on: ${bbs.name} gave a ticket that isn't good`);
+            return json(res, 404, { error: 'No such ticket.' });
+        }
+        log(`sign-on: ${who.did} signed in at ${bbs.name}`);
+        return json(res, 200, { did: who.did, handle: who.handle });
+    }
+
+    //  The way into a BBS's terminal from the hub's pages: signed in here,
+    //  at a board that takes sign-on, with a ticket on the way; otherwise
+    //  straight to the terminal, as before
+    function signOnStart(res: ServerResponse, who: WebSession | null, name: string): void {
+        const bbs = registry.get(name.toLowerCase());
+        if (!bbs || 'active' !== bbs.state) {
+            return send(res, 404, page('Not found', `<p>No BBS is registered as ${esc(name)}.</p>`, who ?? undefined));
+        }
+        const address = hubUrl(`${bbs.name}.${config.domain}`);
+        const terminal = `${address}${WebTermPath}?connect=1`;
+        if (!who || !bbs.connected || !signOn.offers(bbs.name) || false === profiles?.get(who.did)?.signOn) {
+            return redirect(res, terminal);
+        }
+        const ticket = signOn.make(who, bbs.name);
+        if (!ticket) {
+            log(`sign-on: no ticket for ${who.did} at ${bbs.name} (too many)`);
+            return redirect(res, terminal);
+        }
+        return redirect(res, `${address}${HandOffPath}?t=${ticket}`);
+    }
+
+    //  At a BBS's address: the ticket goes into a cookie for that address
+    //  alone, on the WebSocket's path, and on to the terminal. Taken only
+    //  from the hub's own redirect (the browser says same site); otherwise,
+    //  so that nobody can plant their own sign-in in someone else's
+    //  terminal with a link, a page names whose sign-in it is first, and
+    //  its button posts from this address
+    async function signOnHandOff(req: IncomingMessage, res: ServerResponse, bbs: Bbs): Promise<void> {
+        const address = hubUrl(`${bbs.name}.${config.domain}`);
+        const terminal = `${address}${WebTermPath}?connect=1`;
+        let ticket: string | null;
+        let sure: boolean;
+        if ('POST' === req.method) {
+            if (req.headers.origin !== address) {
+                return send(res, 403, page('Not allowed', '<p>Not allowed.</p>'));
+            }
+            ticket = (await readForm(req)).get('t');
+            sure = true;
+        } else {
+            ticket = new URL(req.url ?? '/', address).searchParams.get('t');
+            const site = String(req.headers['sec-fetch-site'] ?? '');
+            sure = 'same-origin' === site || 'same-site' === site;
+        }
+        const who = signOn.peek(ticket, bbs.name);
+        if (!who) {
+            return redirect(res, terminal);
+        }
+        if (!sure) {
+            const name = who.handle ? `@${who.handle}` : who.did;
+            return send(
+                res,
+                200,
+                page(
+                    `${bbs.name}.${config.domain}`,
+                    `<p>Open ${esc(bbs.name)} signed in as <strong>${esc(name)}</strong>?</p>
+<form method="post" action="${HandOffPath}"><input type="hidden" name="t" value="${esc(ticket ?? '')}">
+<button>Continue as ${esc(name)}</button></form>
+<p class="hint">Not you? <a href="${esc(terminal)}">Open it without signing in</a>.</p>`
+                ),
+                { 'Referrer-Policy': 'no-referrer' }
+            );
+        }
+        return redirect(res, terminal, {
+            'Set-Cookie': `${TicketCookie}=${ticket}; Path=/ws; Max-Age=${TicketSeconds}; HttpOnly; SameSite=Strict${
+                secure ? '; Secure' : ''
+            }`,
+            'Referrer-Policy': 'no-referrer',
+        });
     }
 
     //  A BBS asking for one of its members, inside the BBS (F19): the BBS by
@@ -1797,6 +1931,18 @@ it is your BBS's password on this hub. If you lose it, come back for a new token
 
     //  A BBS's own address (name.domain): its page, and the web terminal
     function bbsSite(req: IncomingMessage, res: ServerResponse, label: string, path: string): void {
+        if (HandOffPath === path && ('GET' === req.method || 'POST' === req.method)) {
+            const bbs = registry.get(label);
+            if (!bbs || 'active' !== bbs.state) {
+                return send(res, 404, page('Not found', '<p>Nothing here.</p>'));
+            }
+            return void signOnHandOff(req, res, bbs).catch(e => {
+                log(`sign-on hand-off failed: ${(e as Error).message}`);
+                if (!res.headersSent) {
+                    send(res, 500, page('Something went wrong', '<p>Something went wrong.</p>'));
+                }
+            });
+        }
         if ('GET' !== req.method && 'HEAD' !== req.method) {
             return send(res, 405, page('Not allowed', '<p>Not allowed.</p>'));
         }
@@ -1878,7 +2024,9 @@ it is your BBS's password on this hub. If you lose it, come back for a new token
 
     function boardPage(bbs: Bbs, view: View): string {
         const connect = deps.webterm
-            ? `<p><a href="${WebTermPath}?connect=1">Connect in your browser</a></p>`
+            ? `<p><a href="${
+                  signOn.offers(bbs.name) ? esc(`${config.site.publicUrl}${SignOnPath}${bbs.name}`) : `${WebTermPath}?connect=1`
+              }">Connect in your browser</a></p>`
             : '';
         const entry = deps.directory?.forBbs(bbs) ?? null;
         const title = entry ? entry.listing.name : `${bbs.name}.${config.domain}`;
@@ -2131,6 +2279,12 @@ ${footer()}`,
         if ('POST' === req.method && '/api/bbs/presence' === path) {
             return presenceReport(req, res);
         }
+        if ('POST' === req.method && '/api/bbs/signon' === path) {
+            return signOnRedeem(req, res);
+        }
+        if ('GET' === req.method && path.startsWith(SignOnPath) && /^[a-z0-9-]{1,63}$/i.test(path.slice(SignOnPath.length))) {
+            return signOnStart(res, who, path.slice(SignOnPath.length));
+        }
         if ('POST' === req.method && '/api/bbs/chat/token' === path) {
             return doorChatToken(req, res, url);
         }
@@ -2248,6 +2402,24 @@ ${footer()}`,
 
             if ('/signin' === path) {
                 const handle = (form.get('handle') ?? '').trim().replace(/^@/, '');
+                //  "Sign in with Bluesky": no handle; they approve at the
+                //  sign-in server, as whoever they are signed in to there. A
+                //  handle typed wins (Enter in its box presses the first
+                //  button, which is this one)
+                if ('server' === form.get('via') && !handle && config.site.signInServer && signin.startAt) {
+                    if (agreementText() && 'yes' !== form.get('agree')) {
+                        return send(res, 400, landing('To sign in, tick the box to confirm.'));
+                    }
+                    if (!signinLimit.allow(clientAddress(req))) {
+                        return send(res, 429, landing('Too many sign-in attempts. Try again in a few minutes.'));
+                    }
+                    try {
+                        return redirect(res, await signin.startAt(config.site.signInServer));
+                    } catch (e) {
+                        log(`signin start failed at ${config.site.signInServer}: ${(e as Error).message}`);
+                        return send(res, 400, landing("Couldn't start signing in. Please try again."));
+                    }
+                }
                 if (!HandleRe.test(handle) || handle.length > 253) {
                     return send(
                         res,
@@ -2360,6 +2532,19 @@ ${footer()}`,
                     moderation.unmute(who.did, person);
                     live?.poke();
                 }
+                return redirect(res, '/me');
+            }
+
+            if (profiles && '/me/signon' === path) {
+                const value = form.get('signon');
+                if ('on' !== value && 'off' !== value) {
+                    return send(res, 400, page('Not understood', '<p>That form was not understood.</p>', who));
+                }
+                if (!changeLimit.allow(who.did)) {
+                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
+                }
+                profiles.get(who.did) ?? profiles.signedIn(who);
+                profiles.setSignOn(who.did, 'on' === value);
                 return redirect(res, '/me');
             }
 

@@ -5,6 +5,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
 import { dirname, join } from 'node:path';
 import { chatScopes, HubAccount, HubAccountCallbackPath } from './hub_account.ts';
 import { AdminNotices, hubChat } from './admin_notices.ts';
@@ -284,7 +285,32 @@ function describe(bbs: Bbs, config: HubConfig): string {
         `  BBS DID   ${bbs.bbsDid ?? '(none)'}`,
         `  ports     web ${bbs.webPort}, WebSocket ${bbs.wsPort} (on its own machine)`,
         `  created   ${bbs.createdAt}`,
+        ...(config.signOn.enabled ? [`  sign-on   ${signOnState(bbs, config)}`] : []),
     ].join('\n');
+}
+
+//  Sign-on from the hub (signon.ts): whether this hub allows the board,
+//  and whether the board said it takes it in its last report
+function signOnState(bbs: Bbs, config: HubConfig): string {
+    const { boards } = config.signOn;
+    const allowed = 'all' === boards || boards.includes(bbs.name);
+    let takes = false;
+    try {
+        const db = new DatabaseSync(config.database, { readOnly: true });
+        try {
+            const row = db.prepare('SELECT sign_on FROM bbs_report WHERE bbs = ?').get(bbs.name) as
+                | { sign_on: number }
+                | undefined;
+            takes = 1 === row?.sign_on;
+        } finally {
+            db.close();
+        }
+    } catch {
+        //  no report yet, or the database can't be read here
+    }
+    return `${allowed ? 'allowed by this hub' : 'not allowed by this hub (signOn.boards)'}; ${
+        takes ? 'the board takes it' : "the board doesn't take it"
+    } (its last report)${allowed && takes ? ': on' : ''}`;
 }
 
 function giveAgentConfig(

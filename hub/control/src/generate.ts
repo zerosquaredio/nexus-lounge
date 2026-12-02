@@ -5,6 +5,7 @@ import { VgaFontPath } from './art_html.ts';
 import { chatDomain, ChatSecretEnv } from './chat.ts';
 import { FrpsAdminPasswordEnv, type HubConfig } from './config.ts';
 import { BbsExactPaths, BbsPrefixPaths, OddPathRe2 } from './rules.ts';
+import { HandOffPath } from './signon.ts';
 
 //  A cookie's Domain attribute, wherever it is among the others (RE2, for
 //  Caddy, in a Caddyfile quoted string)
@@ -222,8 +223,9 @@ ${tls}
 		}
 
 		#  served by the hub, not the BBS: its page, the font that page and
-		#  views use, and the web terminal
-		@hubpage path / ${VgaFontPath} /_enig/ws-term /_enig/ws-term/*
+		#  views use, the web terminal, and the hand-off that signs someone
+		#  in to the BBS from the hub (signon.ts)
+		@hubpage path / ${VgaFontPath} /_enig/ws-term /_enig/ws-term/* ${HandOffPath}
 		handle @hubpage {
 			reverse_proxy ${config.site.host}:${config.site.port} {
 				header_up -X-Real-IP

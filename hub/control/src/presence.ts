@@ -194,8 +194,9 @@ export class Presence {
         return this.mayJoin(did) && !this.blockOf(did, 'room');
     }
 
-    //  A BBS's report replaces everything it said before, at once
-    report(bbs: Bbs, members: ReportedMember[]): void {
+    //  A BBS's report replaces everything it said before, at once; with it,
+    //  whether it takes sign-on from the hub (signon.ts)
+    report(bbs: Bbs, members: ReportedMember[], signOn = false): void {
         const at = new Date(this.now()).toISOString();
         const before = new Map(
             (
@@ -219,8 +220,8 @@ export class Presence {
                 insert.run(bbs.name, key, m.did ?? null, m.name, m.memberSince, m.online ? 1 : 0, since);
             }
             this.db
-                .prepare('INSERT OR REPLACE INTO bbs_report (bbs, reported_at) VALUES (?, ?)')
-                .run(bbs.name, this.now());
+                .prepare('INSERT OR REPLACE INTO bbs_report (bbs, reported_at, sign_on) VALUES (?, ?, ?)')
+                .run(bbs.name, this.now(), signOn ? 1 : 0);
             this.db.exec('COMMIT');
         } catch (e) {
             this.db.exec('ROLLBACK');
