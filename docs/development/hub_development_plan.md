@@ -968,5 +968,22 @@ As built (2026-11-22 to 25); day-to-day use is in
   each) weren't made for "anyone" ([resource_node.md](resource_node.md)
   §10).
 - **An admin page** for moderation, in place of the command line (H18).
+- **Access requests, approved where they land** (raised 2026-12-02, a
+  later stage). Today what an object or a board wants from the hub is
+  said in files: `hub.json` (which boards may add rooms or run objects,
+  places' `mobs.visitors`), and approvals from the command line
+  (`hubctl compute approve`, `hubctl world approve`). Instead: an object,
+  or its keeper, **asks** to be let into an area (the hub, a board, a
+  room: to run there, to visit, to carry things in), and that area's
+  admins (the hub's admins; a board's sysop; a room's owner) **receive
+  the request**, see what it is and who keeps it, and **approve or
+  decline from a page**, without editing anything. Approvals are kept
+  as data with who gave them, can be taken back, and the files stay as
+  defaults. The pieces already exist in small: programs and types
+  waiting for the admin, noted and DMed (`compute waiting`,
+  build_admin_notices.md), and rooms waiting (build_board_places.md).
+  This generalises them: one kind of request, one inbox per area, and
+  each area's admins deciding for it. Wants the admin page above, and
+  sets of people (build_groups.md) for whom an approval covers.
 - **Cost model:** free for all, donation-supported, or paid tiers for heavy
   use.
