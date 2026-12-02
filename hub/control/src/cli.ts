@@ -1272,7 +1272,9 @@ ${Usage}`);
                                 `${o.bbs}/${o.rkey}  ${plain(o.title)}: ${at ? `in ${at.place}${at.near ? `, by ${at.near}` : ''}` : 'not in the world'}` +
                                     `${where[mobId(o)]?.following ? ', following its keeper' : ''}\n` +
                                     `    home ${o.mob!.home}, roams ${'any' === o.mob!.roams ? 'anywhere' : o.mob!.roams.join(', ')}; ` +
-                                    `kept by ${o.bbs} (sysop ${keeper}), run by the hub under ${o.bbs}'s grant`
+                                    ('hub' === o.bbs
+                                        ? "kept by the hub itself (hub.json's space.mobs), its admins answering for it"
+                                        : `kept by ${o.bbs} (sysop ${keeper}), run by the hub under ${o.bbs}'s grant`)
                             );
                         }
                         return;
