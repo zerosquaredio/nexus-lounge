@@ -832,6 +832,15 @@ serves a library baked by the admin):
 | Done when | Someone signed in at the hub opens test2 from the map for the first time and is at test2's logged-in menus without typing anything, while a planted or replayed ticket gets only the normal login |
 | Status | Planned (2026-12-02) |
 
+### H27. The admin page
+
+| | |
+|---|---|
+| Implements | [build_admin_page.md](build_admin_page.md): the hub's admins see what waits (applications, rooms, programs and types, reports) and act on it from `/admin`, signed in at the hub within the last 12 hours; the same actions as `hubctl`, logged as `web:<DID>`; keys, removals, bans and settings stay SSH-only. `admin.page`, off by default |
+| Depends on | H8 (applications), H18 (moderation), H23 (rooms), H24's waiting list; the admins group |
+| Done when | An admin approves a room and closes a report from a browser, and both show in the moderation log under their DID |
+| Status | Planned (2026-12-02) |
+
 ### H24. Compute (later)
 
 | | |
