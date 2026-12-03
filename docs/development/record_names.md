@@ -246,6 +246,15 @@ development step only (no new dependency in the fork or the hub).
    objects added to the set (vision repo `f0b48b0`), to be published
    again; whether test2 gains them without connecting again is the open
    question, given the expanded grant.
+
+   **Step 4 done, 2026-12-03: it arrives.** Without connecting again,
+   test2's live object was refused at 10:27 UTC and written at 10:57, and
+   the stored scope then named live objects: the grant is expanded again
+   when the token is refreshed (about hourly). **Stage 0 shows permission
+   sets work** for the final names (decision 2). Recorded in
+   [trials.md](trials.md) §2b. The title was put back (config before:
+   `config.hjson.pre-trial-undo`); test2 keeps asking for the trial set
+   until the switch.
 1. **The Lexicons:** every record's schema and the two permission sets,
    written and checked, with the review points of decision 5 settled.
    *Done 2026-11-28 (§5).*

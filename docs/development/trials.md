@@ -190,6 +190,28 @@ real programs.
   bad coordinate gives status 400 with `{"error":true,"reason":…}`. Both
   are kept as test fixtures.
 
+## 2b. The permission set (record names, stage 0)
+
+### What it showed (2026-12-03)
+
+[record_names.md](record_names.md) stage 0, on test2 with
+`nexus.cyberspace.dev.authBoard` from the project account
+(`cnxlexicon.bsky.social`):
+- **A set works.** Bluesky's approval screen took it, and test2 published
+  its listing, art, rooms and live objects as before.
+- **The grant is stored expanded:** the session's scope is
+  `repo?collection=…` naming the set's types, not the set's name.
+- **A type the set doesn't name is refused:** a live object's change got
+  `403 Missing required scope "repo:nexus.cyberspace.dev.object?action=create"`.
+- **A type added to the set arrives without connecting again,** at the
+  next token refresh: added at about 09:55 UTC, refused at 10:27, written
+  at 10:57; the stored scope then named it. So within about an hour, not
+  the day the plan allowed for.
+- **Two things to know:** the set must name every type boards publish
+  (rooms had come since it was drafted), and a board must be restarted
+  after `permissionSet` is set, as its client metadata (which declares
+  the scope) is built at startup.
+
 ## 3. Later designs (nothing built yet)
 
 | What | Suggested | Spec |
