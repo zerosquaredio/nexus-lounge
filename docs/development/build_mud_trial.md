@@ -28,7 +28,7 @@ portal on the map and landed straight at AwakeMUD's login (hub log "signed
 in at test2 through awakemud"; test2 "Web sign-in: through a portal").
 The first try went to test2's usual login: cnx-tester1 had "Signing in to
 boards" off at `/me`, which the hub honours, as designed. Two things found
-on the way, both fixed in the hub and waiting to deploy: the person's walk
+on the way, both fixed in the hub and deployed 2026-12-03 (`6331709`): the person's walk
 up to the portal happened behind the new window (`9265ef8`: the window now
 waits for the walk), and suspending a board forgot its rooms' approvals
 (`8e43cf5`, in known_bugs.md). Not yet tried: someone outside the room's

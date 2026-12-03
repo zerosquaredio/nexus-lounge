@@ -115,8 +115,8 @@ While a board isn't allowed rooms, the hub drops them, and it dropped the
 admin's approval of each along with them. Now a suspended board's
 approvals are kept for when it's resumed (`board_places.ts`, with a test).
 Rooms dropped for any other reason (the board removed, or no longer allowed
-rooms) still lose theirs. Fixed in the commit after `ceaae50`; not deployed
-yet.
+rooms) still lose theirs. Fixed in `8e43cf5`, deployed 2026-12-03 (hub
+`6331709`).
 
 ### A program's source is published incomplete when it is more than one file
 
