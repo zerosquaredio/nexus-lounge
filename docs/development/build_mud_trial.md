@@ -12,7 +12,17 @@ MUD can't reach the internet; nothing is published. MySQL uses about
 - The database runs as its own user, read-only too, besides the MUD.
 
 **Step 2 started:** the door (`AWAKE` in test2's doors menu, sysops only)
-is in test2's config; checking it from the terminal is next.
+is in test2's config. Tried from the terminal: the login worked, but what
+was typed didn't show. A BBS terminal never echoes locally, and AwakeMUD,
+like most MUDs, expects its client to, taking echo over only around its
+password prompt. The fork's `telnet_bridge` gained `localEcho` (fork
+`4b651539`): the bridge echoes the caller's typing while the remote isn't
+echoing, and answers the remote's echo negotiation itself, keeping it from
+the caller's client. The door sets it; test2 runs that image.
+
+The staff contact address the game shows (compiled in, a placeholder in
+the source) is set on the server, `STAFF_EMAIL` in
+`/srv/test2mud/settings.env`.
 
 The first step of
 [mud_research.md](mud_research.md)'s direction: a board hosts a MUD, and
