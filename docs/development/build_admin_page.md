@@ -30,6 +30,13 @@ report was closed from the page and logged as `web:<DID>`.
 - `artDirs` moved from `cli.ts` to `asset_blocks.ts`, so the page resolves
   a short hash the same way the command does.
 
+**Stage 2 deployed and walked through** on 2026-12-02/03 (hub `77433c9`).
+Suspending test2 from the page cut its tunnel within 18 seconds, and the
+hub let go of its art and objects. Its members couldn't join the space
+while it was offline. Resuming brought it back. A 1-day block on its sysop
+from the page showed them "The admin of hub.cyberspace.nexus has blocked
+you from its common space until … UTC: Testing."
+
 Today almost every decision an admin makes is `hubctl` over SSH:
 - boards' applications;
 - rooms waiting;
