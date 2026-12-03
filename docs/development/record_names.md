@@ -227,6 +227,14 @@ development step only (no new dependency in the fork or the hub).
       through.
 
    Record the result in [trials.md](trials.md).
+
+   Started 2026-12-03. On the way: the set needed rooms
+   (`nexus.cyberspace.dev.world.place`), which boards publish since the
+   trial was drafted, and was published again. Setting `permissionSet`
+   in a running board isn't enough: the client metadata the board
+   publishes (its OAuth scope) is built at startup, so the board must be
+   restarted, or Bluesky refuses the set as "not declared in the client
+   metadata".
 1. **The Lexicons:** every record's schema and the two permission sets,
    written and checked, with the review points of decision 5 settled.
    *Done 2026-11-28 (§5).*
