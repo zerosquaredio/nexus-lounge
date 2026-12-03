@@ -177,7 +177,9 @@ hub's server, which hosts test2.
   `"outsiders": "join"`, a page saying "The Shadowrun Terminal is open only
   to members of BBS test2." with a link to test2's front door; or
   `"refuse"` (the default), the page alone. test2's portal says `join`.
-  Deployed 2026-12-03 (hub `4b5e30c`, test2 on `b7ee029a`).
+  Deployed 2026-12-03 (hub `4b5e30c`, test2 on `b7ee029a`), and walked
+  through: zerosquaredio got the page and its front-door link, and
+  cnx-tester1 still went straight to AwakeMUD's login.
 - **Telling DikuMUD's authors: not yet** (decided 2026-12-03). It's under
   development, not public, and may change a lot before it opens. Their
   licence asks to be told of a new MUD on its code; that's for when it
