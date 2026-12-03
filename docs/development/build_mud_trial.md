@@ -11,7 +11,10 @@ MUD can't reach the internet; nothing is published. MySQL uses about
   test2's container would have cut it off from the MUD.
 - The database runs as its own user, read-only too, besides the MUD.
 
-**Step 2 started:** the door (`AWAKE` in test2's doors menu, sysops only)
+**Step 2 done** 2026-12-02: walked through from test2's terminal: login,
+echo, the hidden password, backspace, and quitting back to the doors menu.
+The first character, Mux, is staff (`mud.sh staff`; `Rank` needs
+backquotes in MySQL 8). How it got there: the door (`AWAKE` in test2's doors menu, sysops only)
 is in test2's config. Tried from the terminal: the login worked, but what
 was typed didn't show. A BBS terminal never echoes locally, and AwakeMUD,
 like most MUDs, expects its client to, taking echo over only around its
