@@ -401,7 +401,9 @@ export class BoardPlaces {
 
     private async readOne(bbs: Bbs): Promise<void> {
         if (!this.allowed(bbs)) {
-            this.keep(bbs.name, []);
+            //  A suspended board's rooms go while it is, but an admin's
+            //  say-so on each stays for when it is resumed
+            this.keep(bbs.name, [], 'suspended' === bbs.state);
             return;
         }
         const at = this.deps.at;
@@ -426,8 +428,9 @@ export class BoardPlaces {
 
     //  |bbs|'s rooms are now |rooms|: each new or changed room waits for an
     //  admin on "approve" (or opens, on "free"); a suspended or refused room
-    //  stays so until an admin says, or (refused) until it changes
-    private keep(bbs: string, rooms: BoardRoom[]): void {
+    //  stays so until an admin says, or (refused) until it changes. With
+    //  |keepSaid|, the say-so on rooms not among |rooms| is kept
+    private keep(bbs: string, rooms: BoardRoom[], keepSaid = false): void {
         const before = JSON.stringify(this.saved.rooms[bbs] ?? []);
         const mode = this.setting(bbs)?.rooms ?? 'approve';
         let said = false;
@@ -448,7 +451,7 @@ export class BoardPlaces {
             }
         }
         const ids = new Set(rooms.map(r => placeIdOf(bbs, r.id)));
-        for (const id of Object.keys(this.saved.status)) {
+        for (const id of keepSaid ? [] : Object.keys(this.saved.status)) {
             if (id.startsWith(`${bbs}.`) && !ids.has(id)) {
                 delete this.saved.status[id];
                 said = true;

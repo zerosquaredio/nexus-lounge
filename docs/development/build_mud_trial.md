@@ -23,8 +23,11 @@ password prompt. The fork's `telnet_bridge` gained `localEcho` (fork
 echoing, and answers the remote's echo negotiation itself, keeping it from
 the caller's client. The door sets it; test2 runs that image.
 
-**Step 3 built** 2026-12-02 (hub and fork `18d65bf0`, with tests), not yet
-deployed:
+**Step 3 built** 2026-12-02 (hub `ceaae50` and fork `18d65bf0`, with
+tests), and **step 4 deployed** 2026-12-03: both, and test2's room "The
+Shadowrun Terminal" (from the Reading Room's `curtain` exit; its `enter` the
+hub's admins and cnx-tester1; its portal `awakemud` names the `awakeMud`
+door). Its rooms wait for an admin's approval. Step 3's changes:
 - **Hub:** a portal's terminal link on the map is
   `/signon/<board>?portal=<name>` where the board takes sign-on. The ticket
   keeps the portal only if the map has it among that board's portals

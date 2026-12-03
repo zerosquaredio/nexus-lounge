@@ -107,6 +107,17 @@ tests in the file pass.
 
 ## Fixed
 
+### Suspending a board forgot its rooms' approvals
+
+Found 2026-12-03, in the MUD trial: after test2 was suspended and resumed
+in the admin page's walk-through, its rooms all waited for approval again.
+While a board isn't allowed rooms, the hub drops them, and it dropped the
+admin's approval of each along with them. Now a suspended board's
+approvals are kept for when it's resumed (`board_places.ts`, with a test).
+Rooms dropped for any other reason (the board removed, or no longer allowed
+rooms) still lose theirs. Fixed in the commit after `ceaae50`; not deployed
+yet.
+
 ### A program's source is published incomplete when it is more than one file
 
 Found 2026-11-28. A program's asset record carries one source file, but the

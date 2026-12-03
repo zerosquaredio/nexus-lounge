@@ -149,6 +149,22 @@ describe('the rooms the hub takes', () => {
         }
     });
 
+    it("keeps an admin's say-so on a suspended board's rooms, for when it's resumed", async () => {
+        const config = setting('approve');
+        const registry = new Registry(':memory:', config.registration);
+        registry.add('coolbbs', SysopDid, Board, { web: 8080, ws: 8810 });
+        const places = new BoardPlaces({ config, list: () => registry.list(), at: fakeAt({ reading, hall }), linked: () => true });
+        await places.refresh();
+        places.setStatus('coolbbs.reading', 'open');
+        registry.setState('coolbbs', 'suspended');
+        await places.refresh();
+        assert.deepEqual(places.roomsOf('coolbbs'), [], 'gone while suspended');
+        registry.setState('coolbbs', 'active');
+        await places.refresh();
+        assert.equal(places.statusOf('coolbbs.reading'), 'open', 'still approved');
+        assert.equal(places.statusOf('coolbbs.hall'), 'waiting');
+    });
+
     it('opens rooms at once on "free"; takes none from a board not named', async () => {
         const config = setting('free');
         const registry = new Registry(':memory:', config.registration);
