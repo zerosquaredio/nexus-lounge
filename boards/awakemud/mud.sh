@@ -208,9 +208,11 @@ backup() {
 staff() {
     local name=${1:-}
     [[ "$name" =~ ^[A-Za-z]{2,20}$ ]] || die 'usage: staff NAME (letters only)'
-    docker exec "$DB" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE" -e "
-        UPDATE pfiles SET Rank = 10 WHERE Name = '"'$name'"';
-        SELECT idnum, Name, Rank FROM pfiles WHERE Name = '"'$name'"';"'
+    #  Rank is a reserved word in MySQL 8, hence the backquotes
+    docker exec -i "$DB" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE"' <<SQL
+UPDATE pfiles SET \`Rank\` = 10 WHERE Name = '$name';
+SELECT idnum, Name, \`Rank\` FROM pfiles WHERE Name = '$name';
+SQL
 }
 
 case "${1:-}" in
