@@ -42,7 +42,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 22;
+const SchemaVersion = 23;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -70,6 +70,8 @@ CREATE TABLE IF NOT EXISTS tunnel_proxy (
     proxy      TEXT NOT NULL,
     run_id     TEXT,
     opened_at  TEXT NOT NULL,
+    --  a MUD proxy's portal, which the hub's MUD gate routes by (schema 23)
+    route      TEXT,
     PRIMARY KEY (name, proxy)
 );
 
@@ -370,6 +372,18 @@ CREATE TABLE IF NOT EXISTS access_grant (
     revoked_at TEXT
 );
 CREATE INDEX IF NOT EXISTS access_grant_bbs ON access_grant (bbs);
+--  MUD clients' keys (schema 23, mud_keys.ts): one per person per board's
+--  MUD (named by its portal), kept as a hash. A board's go with it
+CREATE TABLE IF NOT EXISTS mud_key (
+    id         INTEGER PRIMARY KEY,
+    hash       TEXT NOT NULL UNIQUE,
+    did        TEXT NOT NULL,
+    bbs        TEXT NOT NULL REFERENCES bbs (name) ON DELETE CASCADE,
+    portal     TEXT NOT NULL,
+    made_at    TEXT NOT NULL,
+    used_at    TEXT,
+    UNIQUE (did, bbs, portal)
+);
 CREATE TABLE IF NOT EXISTS web_session (
     token_hash TEXT PRIMARY KEY,
     did        TEXT NOT NULL,
@@ -485,6 +499,11 @@ export class Registry {
                 'ALTER TABLE bbs ADD COLUMN web_port INTEGER NOT NULL DEFAULT 8080; ' +
                     'ALTER TABLE bbs ADD COLUMN ws_port INTEGER NOT NULL DEFAULT 8810;'
             );
+        }
+        //  a MUD proxy's portal (schema 23), on a table made before it
+        const proxyTable = this.db.prepare('PRAGMA table_info(tunnel_proxy)').all() as { name: string }[];
+        if (proxyTable.length && !proxyTable.some(c => 'route' === c.name)) {
+            this.db.exec('ALTER TABLE tunnel_proxy ADD COLUMN route TEXT');
         }
         this.db.exec(Schema);
         //  columns added to an existing table (schema 11)
@@ -901,13 +920,13 @@ export class Registry {
 
     //  Tunnel bookkeeping, from the tunnel server's hooks. A BBS is
     //  connected while it has any proxy open.
-    proxyOpened(name: string, proxy: string, runId: string | null): void {
+    proxyOpened(name: string, proxy: string, runId: string | null, route: string | null = null): void {
         const before = this.openProxies(name);
         this.db
             .prepare(
-                'INSERT OR REPLACE INTO tunnel_proxy (name, proxy, run_id, opened_at) VALUES (?, ?, ?, ?)'
+                'INSERT OR REPLACE INTO tunnel_proxy (name, proxy, run_id, opened_at, route) VALUES (?, ?, ?, ?, ?)'
             )
-            .run(name, proxy, runId, this.stamp());
+            .run(name, proxy, runId, this.stamp(), route);
         if (0 === before) {
             this.db.prepare('UPDATE bbs SET last_connected_at = ? WHERE name = ?').run(this.stamp(), name);
         }
@@ -951,6 +970,14 @@ export class Registry {
             this.proxyClosed(row.name, row.proxy);
         }
         return rows.map(row => `${row.name}/${row.proxy}`);
+    }
+
+    //  The portals whose MUD |name|'s tunnel serves now (its MUD proxies)
+    mudRoutes(name: string): string[] {
+        const rows = this.db
+            .prepare('SELECT route FROM tunnel_proxy WHERE name = ? AND route IS NOT NULL ORDER BY route')
+            .all(name) as { route: string }[];
+        return rows.map(r => r.route);
     }
 
     openProxies(name: string): number {

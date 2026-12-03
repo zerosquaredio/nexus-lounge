@@ -39,6 +39,7 @@ import { checkArgs, MobActionNames, sayLine, type ActionArgs, type ActionSpec } 
 import type { DoorAccess, Presence } from './presence.ts';
 import type { Profiles } from './profiles.ts';
 import type { Bbs, Registry } from './registry.ts';
+import { MudPagePath } from './mud_keys.ts';
 import { SignOnPath } from './signon.ts';
 import { WebTermPath } from './webterm.ts';
 import { acceptWebSocket, isUpgrade, type WsPeer } from './websocket.ts';
@@ -118,7 +119,16 @@ export interface ZoneEntity {
     //  ways into text worlds (build_places.md §5, stage 3): going through
     //  one opens its board's terminal, null while the board is offline;
     //  stood by as "portal:<name>"
-    portals?: { name: string; title: string; description: string; board: string; terminal: string | null }[];
+    //  mud: the page for a MUD key, where the board takes MUD clients
+    //  through the hub's gate (build_mud_clients.md), else null
+    portals?: {
+        name: string;
+        title: string;
+        description: string;
+        board: string;
+        terminal: string | null;
+        mud: string | null;
+    }[];
 }
 
 export type Entity = PersonEntity | LeafEntity | RoomEntity | ZoneEntity | ObjectEntity;
@@ -201,6 +211,9 @@ export interface LiveSources {
     //  terminal is then opened through the hub's /signon/<board>, which
     //  signs them in on the way
     signOn?: (bbs: string) => boolean;
+    //  whether a board's MUD through |portal| takes MUD clients now: the
+    //  hub lets it, and its MUD proxy is up (build_mud_clients.md)
+    mudClients?: (bbs: string, portal: string) => boolean;
 }
 
 //  The web terminal for a BBS, through the hub's sign-on where the board
@@ -343,7 +356,13 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                     ? {
                           portals: p.portals.map(x => {
                               const bbs = s.registry.get(x.board);
-                              return { ...x, terminal: bbs?.connected ? terminalOf(s, x.board, x.name) : null };
+                              return {
+                                  ...x,
+                                  terminal: bbs?.connected ? terminalOf(s, x.board, x.name) : null,
+                                  mud: s.mudClients?.(x.board, x.name)
+                                      ? `${s.config.site.publicUrl}${MudPagePath}?bbs=${encodeURIComponent(x.board)}&portal=${encodeURIComponent(x.name)}`
+                                      : null,
+                              };
                           }),
                       }
                     : {}),

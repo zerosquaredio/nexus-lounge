@@ -78,6 +78,23 @@ transport.heartbeatTimeout = ${heartbeatTimeout(config)}
 ${proxy('ws', options.wsPort ?? 8810, ['/ws'])}${proxy('web', options.webPort ?? 8080, EnigmaWebLocations)}`;
 }
 
+//  A board's MUD proxy (build_mud_clients.md), for its agent beside the
+//  others: the hub's MUD gate reaches |localIp|:|localPort| (a relay to the
+//  MUD, or the MUD itself) through it, for players with a key for |portal|
+export function mudProxyConfig(name: string, portal: string, localPort: number, localIp = '127.0.0.1'): string {
+    return `
+#  MUD clients through the hub's gate, for the portal ${tomlString(portal)}
+[[proxies]]
+name = ${tomlString(`mud-${portal.replace(/ /g, '-')}`)}
+type = "tcpmux"
+multiplexer = "httpconnect"
+subdomain = ${tomlString(name)}
+routeByHTTPUser = ${tomlString(portal)}
+localIP = ${tomlString(localIp)}
+localPort = ${localPort}
+`;
+}
+
 //  How the agent knows it reached the hub: the hub's name in its certificate,
 //  from an authority the agent's system trusts. The token goes only to it
 function agentTls(config: HubConfig): string {
@@ -114,6 +131,17 @@ transport.tls.keyFile = ${tomlString(config.tunnel.tlsKeyFile)}
 `;
 }
 
+//  Where the hub's MUD gate reaches boards' MUD proxies: on this machine
+//  only (proxyBindAddr), so nothing but the gate gets to a board's MUD
+function mudPort(config: HubConfig): string {
+    if (!config.mudClients.enabled) {
+        return '';
+    }
+    return `#  the hub's MUD gate reaches boards' MUDs here (build_mud_clients.md)
+tcpmuxHTTPConnectPort = ${config.mudClients.connectPort}
+`;
+}
+
 //  The tunnel server's config (frps)
 export function frpsConfig(config: HubConfig): string {
     const control = `${config.control.host}:${config.control.port}`;
@@ -128,7 +156,7 @@ subDomainHost = ${tomlString(config.domain)}
 transport.tls.force = true
 ${frpsTls(config)}#  no raw TCP or UDP ports for anyone
 allowPorts = []
-#  close an agent's tunnel, and every session in it, when no heartbeat has
+${mudPort(config)}#  close an agent's tunnel, and every session in it, when no heartbeat has
 #  been accepted for this long. The control plane refuses those of a
 #  suspended BBS or an old token, so this is how they are cut; an agent
 #  that sends none is cut too

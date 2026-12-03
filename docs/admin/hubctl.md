@@ -158,7 +158,7 @@ sudo hubctl compute approve program 41340577f7a7 --note "weather, source checked
 
 A sysop asks on the hub's site (**Your BBSes**) for what `hub.json` grants
 boards: rooms (each approved, open at once, or open while offline), live
-objects, object types of their own, sign-on and art. What you approve is a
+objects, object types of their own, sign-on, art, and MUD clients. What you approve is a
 grant, kept beside `hub.json` (which stays the default and is changed only
 there), and takes effect within half a minute; a grant can be taken back.
 The admin page does the same ([build_access_requests.md](../development/build_access_requests.md)).
@@ -176,6 +176,24 @@ The admin page does the same ([build_access_requests.md](../development/build_ac
 sudo hubctl requests
 sudo hubctl requests approve 4
 sudo hubctl requests decline 5 --reason "publish a listing first"
+```
+
+## MUD clients
+
+Players' keys for the hub's MUD gate, where MUD clients (Mudlet, TinTin++)
+connect over TLS to a board's MUD ([build_mud_clients.md](../development/build_mud_clients.md)).
+A player makes their key on the hub's site, beside the MUD's portal; the
+gate checks at every connection that they may still go through it.
+
+| Command | What it does |
+|---|---|
+| `hubctl mud keys [BOARD]` | The keys people made, by number, with who, for which MUD, and when made and last used. |
+| `hubctl mud revoke ID` | Take a key back (logged): the gate closes anything connected with it within a minute. |
+| `hubctl mud proxy BOARD PORTAL PORT [--local-ip IP]` | The lines a board adds to its agent's config to take MUD clients through PORTAL, its MUD (or a relay to it) listening at IP:PORT, 127.0.0.1 by default. |
+
+```sh
+sudo hubctl mud keys test2
+sudo hubctl mud proxy test2 awakemud 18820
 ```
 
 ## Abuse reports

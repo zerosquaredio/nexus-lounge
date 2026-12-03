@@ -14,7 +14,9 @@ import { ObservedStatus } from './observed.ts';
 import { loadConfig, type HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import { ComputeGrants, type TypesMode, type VettedKind } from './compute_grants.ts';
-import { agentConfig, caddyfile, chatCommand, frpsConfig, heartbeatTimeout } from './generate.ts';
+import { agentConfig, caddyfile, chatCommand, frpsConfig, heartbeatTimeout, mudProxyConfig } from './generate.ts';
+import { MudKeys } from './mud_keys.ts';
+import { PortalRe } from './signon.ts';
 import { Registry, type Bbs } from './registry.ts';
 import { loadWebTerm } from './webterm.ts';
 import { atClient, claimedHandle } from './atproto.ts';
@@ -146,6 +148,15 @@ beside hub.json, and can be taken back
   requests invite ID     let a declined board ask again now
   grants [BOARD]         what boards were granted on request
   grants revoke ID       take a grant back: the board loses it
+
+MUD clients (build_mud_clients.md): players' keys for the hub's MUD gate
+  mud keys [BOARD]       the keys people made, each with who and when
+  mud revoke ID          take a key back: anything connected with it is
+                         closed within a minute
+  mud proxy BOARD PORTAL PORT [--local-ip IP]
+                         the lines a board adds to its agent to take MUD
+                         clients through PORTAL, its MUD (or a relay to it)
+                         at IP:PORT (127.0.0.1 by default)
 
 Live objects' programs (the hub runs those approved)
   programs               the programs BBSes' objects name: each by its
@@ -1024,6 +1035,48 @@ ${Usage}`);
                     console.log(`#${g.id}  ${g.bbs}  ${AskNames[g.what]} (${g.what})  since ${g.grantedAt}${g.grantedBy ? ` by ${g.grantedBy}` : ''}${g.requestId ? `, request #${g.requestId}` : ''}`);
                 }
                 return;
+            }
+            case 'mud': {
+                const keys = new MudKeys(registry.db);
+                const what = positional[1];
+                if ('revoke' === what) {
+                    const n = Number(need(positional, 2, 'ID'));
+                    if (!Number.isInteger(n) || n < 1) {
+                        throw new HubError('usage', 'A key is named by its number, as hubctl mud keys lists them');
+                    }
+                    const key = keys.remove(n, true);
+                    if (!key) {
+                        throw new HubError('not-found', `No MUD key #${n}`);
+                    }
+                    console.log(`Taken back: ${key.did}'s key for ${key.bbs}/${key.portal}. The gate closes anything connected with it within a minute.`);
+                    return;
+                }
+                if ('keys' === what) {
+                    const list = keys.list(positional[2] ? { bbs: positional[2] } : {});
+                    if (!list.length) {
+                        console.log(positional[2] ? `Nobody has a MUD key for ${positional[2]}.` : 'Nobody has a MUD key.');
+                    }
+                    for (const k of list) {
+                        console.log(`#${k.id}  ${k.bbs}/${k.portal}  ${k.did}  made ${k.madeAt}${k.usedAt ? `, last used ${k.usedAt}` : ', not used yet'}`);
+                    }
+                    return;
+                }
+                if ('proxy' === what) {
+                    const board = need(positional, 2, 'BOARD');
+                    const portal = need(positional, 3, 'PORTAL');
+                    const port = Number(need(positional, 4, 'PORT'));
+                    if (!PortalRe.test(portal)) {
+                        throw new HubError('usage', "PORTAL is the portal's name, as the board publishes it");
+                    }
+                    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+                        throw new HubError('usage', 'PORT is a port, 1 to 65535');
+                    }
+                    console.log(mudProxyConfig(board, portal, port, options['local-ip'] ?? '127.0.0.1').trimStart());
+                    return;
+                }
+                throw new HubError('usage', `Unknown mud command "${what ?? ''}"
+
+${Usage}`);
             }
             case 'programs': {
                 const dir = artDirs(config).boardObjects;

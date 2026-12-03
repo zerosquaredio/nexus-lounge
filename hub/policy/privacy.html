@@ -1,4 +1,4 @@
-<p class="dim">For hub.cyberspace.nexus. Last updated 2 December 2026.</p>
+<p class="dim">For hub.cyberspace.nexus. Last updated 3 December 2026.</p>
 
 <p>This hub is run by <strong>zerosquared.io</strong> (Charles Lucas, Oregon, USA). It keeps as little about
 you as it can, sells nothing, and shows no ads. This notice says what it keeps, why, and for how long.</p>
@@ -18,6 +18,12 @@ hub, the hub signs you in there too: it gives the BBS your <strong>DID</strong> 
 the same as the BBS would learn if you signed in there yourself. It does this through a one-minute,
 single-use ticket, held in a cookie, <code>hub_signon</code>, for that BBS's address alone. The hub logs
 each sign-in (your DID and the BBS). You can turn this off on your <a href="/me">profile</a>.</p>
+<p>If a BBS here lets you play its MUD from a MUD client (such as Mudlet), you can make a <strong>MUD
+key</strong> for it on the hub, beside the MUD's portal. The hub keeps a scrambled copy of the key, never the
+key itself, with which MUD it's for, and when you made it and last used it. The hub's MUD gate decrypts
+your connection and passes it down the BBS's tunnel, as the edge does for web pages (§5), without recording
+what's in it. It logs each connection: your DID, the MUD, and the internet address you connected from. You
+can remove your key on your profile at any time.</p>
 
 <h2>2. In the common space</h2>
 <ul>
@@ -57,10 +63,10 @@ you, and who you are are deleted; what it was about and the outcome stay.</p>
 suspending, banning or blocking), naming the BBS or account and the reason, for the long term.</p>
 
 <h2>5. Traffic and logs</h2>
-<p>To carry visitors to a BBS, the hub's edge decrypts the connection and passes it down the BBS's tunnel; it
+<p>To carry visitors to a BBS, the hub's edge (and, for MUD clients, its MUD gate) decrypts the connection and passes it down the BBS's tunnel; it
 doesn't record what's in it, and keeps no log of pages visited. The hub's own programs log what they do (for
 example, which BBS connected, or who signed in, by DID) and some internet addresses, such as those of
-refused connections. Logs never contain messages or what reports say, and are kept for <strong>3
+refused connections and of connections through the MUD gate. Logs never contain messages or what reports say, and are kept for <strong>3
 months</strong>. Internet addresses are also held in memory for a short time to limit how often someone can
 try to sign in or send reports.</p>
 
@@ -93,8 +99,8 @@ that backup is deleted; backups are used only to restore the hub.</p>
 <ul>
 <li>Turn being shown in the common space on or off, your picture on the map, and being signed in to
 BBSes you open from the hub, and see what the hub holds about you, on your <a href="/me">profile</a>.</li>
-<li>Remove your profile there: it deletes your profile, your answers about BBSes, your picture, and your
-sign-ins.</li>
+<li>Remove your profile there: it deletes your profile, your answers about BBSes, your picture, your MUD
+keys, and your sign-ins.</li>
 <li>Remove your BBS: what the hub holds about it is deleted, its art among it, except its name, held for 90
 days, its daily usage totals (§7), and abuse reports and moderation records about it (§4).</li>
 <li>Ask about anything else, or ask for a copy or deletion of what the hub holds, by writing to

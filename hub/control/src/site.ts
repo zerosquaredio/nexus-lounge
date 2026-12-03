@@ -107,8 +107,10 @@ import {
     MaxAskNote,
     offeredAsks,
     roomSettingOf,
+    takesMudClients,
     type BoardAsk,
 } from './access.ts';
+import { MudKeys, MudPagePath, type MudKey } from './mud_keys.ts';
 import { whoPanel, WhoScript, WhoScriptPath } from './moderation_page.ts';
 import { MapPagePath, spacePageBody, SpaceScript, SpaceScriptPath } from './space_page.ts';
 import type { HubConfig } from './config.ts';
@@ -131,7 +133,7 @@ import { type View, viewById, viewCss, ViewCookie, ViewPath, viewPicker, Views }
 import type { AssetLibrary, PublicItem } from './assets.ts';
 import type { Pictures } from './pictures.ts';
 import type { ArtKind, BoardArt } from './board_art.ts';
-import { agentConfig } from './generate.ts';
+import { agentConfig, tunnelName } from './generate.ts';
 import { esc, page } from './html.ts';
 import { MaxApplicationNote, type Application, type Bbs, type Registry } from './registry.ts';
 import type { AtClient } from './atproto.ts';
@@ -155,7 +157,7 @@ import {
     type Identity,
     type WebSession,
 } from './signin.ts';
-import { HandOffPath, portalOf, SignOn, SignOnPath, TicketCookie, TicketSeconds } from './signon.ts';
+import { HandOffPath, portalOf, PortalRe, SignOn, SignOnPath, TicketCookie, TicketSeconds } from './signon.ts';
 import { clientConfig, fileFor, policy, WebTermPath, type WebTerm } from './webterm.ts';
 
 export interface SignInLike {
@@ -206,6 +208,8 @@ export interface SiteDeps {
     //  boards' requests, and what they were granted (access.ts); made
     //  from the database if not given
     access?: Access | null;
+    //  MUD clients' keys (mud_keys.ts); made from the database if not given
+    mudKeys?: MudKeys | null;
     //  people's Bluesky pictures, for the map (pictures.ts)
     pictures?: Pictures | null;
     //  what the control plane last heard from the tunnel server, for
@@ -216,7 +220,12 @@ export interface SiteDeps {
 }
 
 //  The site, with how many are watching the live model (usage trends)
-export type Site = Server & { liveViewers(): number };
+//  and why someone may not reach a board's MUD from a MUD client (the gate
+//  asks, mud_gate.ts)
+export type Site = Server & {
+    liveViewers(): number;
+    mudShut(did: string, bbs: string, portal: string): string | null;
+};
 
 //  A BBS's member, found for its door
 interface DoorFound {
@@ -327,6 +336,8 @@ export function createSite(deps: SiteDeps): Site {
     const presence = profiles ? new Presence(registry, config, profiles, deps.directory ?? null, now) : null;
     //  boards' requests and grants (build_access_requests.md)
     const access = deps.access ?? new Access(registry.db, now);
+    //  MUD clients' keys (build_mud_clients.md)
+    const mudKeys = deps.mudKeys ?? new MudKeys(registry.db, () => new Date(now()));
     //  signed in at the hub, signed in at its boards (build_hub_sign_on.md)
     const signOn = new SignOn(config, now, access);
     const reportLimit = new Limiter(30, 60 * 1000, now);
@@ -580,6 +591,8 @@ export function createSite(deps: SiteDeps): Site {
                       chat,
                       webterm: !!deps.webterm,
                       signOn: bbs => signOn.offers(bbs),
+                      mudClients: (bbs, portal) =>
+                          takesMudClients(config, bbs, w => access.has(bbs, w)) && registry.mudRoutes(bbs).includes(portal),
                       emblemOf: bbs => {
                           const emblem = emblemOf(bbs);
                           return emblem
@@ -670,6 +683,8 @@ export function createSite(deps: SiteDeps): Site {
                 return signOn.allows(bbs);
             case 'art':
                 return fileHas(config, bbs, 'art') || access.has(bbs, 'art');
+            case 'mud-clients':
+                return takesMudClients(config, bbs, w => access.has(bbs, w));
         }
     }
     const adminProfiles = () => profiles ?? new Profiles(registry.db);
@@ -1511,6 +1526,7 @@ ${picture}
 ${signOnSection}
 ${membershipsSection(who)}
 ${mutesSection(who)}
+${mudKeysSection(who)}
 <p>${bbses} · <a href="/space">Who's around</a> · <a href="/">The directory</a>${
             config.admins.page && isAdmin(who.did) ? ` · <a href="${AdminPath}">Admin</a>` : ''
         }</p>
@@ -1800,10 +1816,14 @@ the name the BBS gives, never as your own account.</p>
     }
 
     //  Whether a portal's room keeps |did| out (or someone not signed in,
-    //  where the room names who may go in): the page they get in place of
-    //  the board, with the board's front door if its portal says 'join';
-    //  null if they may go through
-    function portalShut(did: string | null, bbs: string, portal: string): { title: string; body: string } | null {
+    //  where the room names who may go in): what they're told, and whether
+    //  its portal offers outsiders the board's front door; null if they may
+    //  go through
+    function roomKeepsOut(
+        did: string | null,
+        bbs: string,
+        portal: string
+    ): { title: string; text: string; join: boolean } | null {
         const place = world?.places.find(p => p.portals?.some(x => x.board === bbs && x.name === portal));
         const room = place ? boardPlaces?.find(place.id) : null;
         if (!place || !room) {
@@ -1812,21 +1832,142 @@ the name the BBS gives, never as your own account.</p>
         const x = place.portals!.find(p => p.board === bbs && p.name === portal)!;
         const sysop = registry.get(bbs)?.sysopDid;
         if (did && boardPlaces!.blocked(bbs, did)) {
-            return { title: place.title, body: `<p>You've been asked to keep out of ${esc(bbs)}'s rooms.</p>` };
+            return { title: place.title, text: `You've been asked to keep out of ${bbs}'s rooms.`, join: false };
         }
         const enter = room.enter ?? [];
         if (!enter.length || (did && (did === sysop || inSetsNamed(did, enter)))) {
             return null;
         }
-        const who =
-            1 === enter.length && `board:${bbs}` === enter[0]
-                ? `members of BBS ${esc(bbs)}`
-                : `those ${esc(bbs)} names`;
-        const door =
-            'join' === x.outsiders
-                ? `<p><a href="${esc(`${SignOnPath}${bbs}`)}">Go to ${esc(bbs)}'s front door</a> to join it.</p>`
-                : '';
-        return { title: place.title, body: `<p>${esc(place.title)} is open only to ${who}.</p>${door}` };
+        const who = 1 === enter.length && `board:${bbs}` === enter[0] ? `members of BBS ${bbs}` : `those ${bbs} names`;
+        return { title: place.title, text: `${place.title} is open only to ${who}.`, join: 'join' === x.outsiders };
+    }
+
+    //  The page someone the room keeps out gets in place of the board, with
+    //  the board's front door if its portal says 'join'; null if they may
+    //  go through
+    function portalShut(did: string | null, bbs: string, portal: string): { title: string; body: string } | null {
+        const shut = roomKeepsOut(did, bbs, portal);
+        if (!shut) {
+            return null;
+        }
+        const door = shut.join
+            ? `<p><a href="${esc(`${SignOnPath}${bbs}`)}">Go to ${esc(bbs)}'s front door</a> to join it.</p>`
+            : '';
+        return { title: shut.title, body: `<p>${esc(shut.text)}</p>${door}` };
+    }
+
+    //  Why |did| may not reach |name|'s MUD through |portal| from a MUD
+    //  client now, or null (build_mud_clients.md): the board is active and
+    //  takes MUD clients, the portal is on the map, they aren't blocked from
+    //  the common space, and the portal's room lets them in. The gate asks
+    //  at every connection, and every minute for those through it
+    function mudShut(did: string, name: string, portal: string): string | null {
+        const bbs = registry.get(name);
+        if (!bbs || 'active' !== bbs.state) {
+            return `${name} isn't open on this hub.`;
+        }
+        if (!takesMudClients(config, bbs.name, w => access.has(bbs.name, w))) {
+            return `${bbs.name} doesn't take MUD clients through this hub.`;
+        }
+        if (!portalOf(world?.places, bbs.name, portal)) {
+            return `${bbs.name} has no portal called "${portal}" on the map.`;
+        }
+        const blocked = blockedFrom(did, 'space');
+        if (blocked) {
+            return blocked;
+        }
+        return roomKeepsOut(did, bbs.name, portal)?.text ?? null;
+    }
+
+    function mudUrl(bbs: string, portal: string): string {
+        return `${MudPagePath}?bbs=${encodeURIComponent(bbs)}&portal=${encodeURIComponent(portal)}`;
+    }
+
+    function mudKeyForm(bbs: string, portal: string, act: 'make' | 'remove', label: string, back = ''): string {
+        return `<form class="inline" method="post" action="${MudPagePath}"><input type="hidden" name="bbs" value="${esc(
+            bbs
+        )}"><input type="hidden" name="portal" value="${esc(portal)}"><input type="hidden" name="act" value="${act}">${
+            back ? `<input type="hidden" name="back" value="${esc(back)}">` : ''
+        }<button>${esc(label)}</button></form>`;
+    }
+
+    //  Someone's key to a board's MUD (build_mud_clients.md): how to
+    //  connect, and their key, shown once just after it's made (|made|)
+    function mudPage(who: WebSession, name: string, portal: string, made?: string): string {
+        const place = world?.places.find(p => p.portals?.some(x => x.board === name && x.name === portal));
+        const title = place?.portals?.find(x => x.board === name && x.name === portal)?.title ?? portal;
+        const mine = mudKeys.mine(who.did, name, portal);
+        const shut = mudShut(who.did, name, portal);
+        if (shut) {
+            return page(
+                title,
+                `<p>${esc(shut)}</p>${
+                    mine
+                        ? `<p>You have a key for it, which works only while you may go in.</p>
+<p>${mudKeyForm(name, portal, 'remove', 'Remove your key')}</p>`
+                        : ''
+                }<p><a href="/me">Your profile</a></p>`,
+                who
+            );
+        }
+        const host = tunnelName(config);
+        const port = config.mudClients.port;
+        const up = registry.mudRoutes(name).includes(portal);
+        const used = (k: MudKey) => (k.usedAt ? `last used ${esc(k.usedAt.slice(0, 16).replace('T', ' '))} UTC` : 'not used yet');
+        const keyPart = made
+            ? `<h2>Your key</h2>
+<p><code class="key">${esc(made)}</code></p>
+<p><strong>Copy it now.</strong> The hub keeps only a fingerprint of it and can't show it again; if you
+lose it, make another.</p>`
+            : mine
+              ? `<h2>Your key</h2>
+<p>You have one, made ${esc(mine.madeAt.slice(0, 16).replace('T', ' '))} UTC, ${used(mine)}.</p>
+<p>${mudKeyForm(name, portal, 'make', 'Replace it')} ${mudKeyForm(name, portal, 'remove', 'Remove it')}</p>
+<p class="hint">Replacing it ends the old one, and anything connected with it.</p>`
+              : `<h2>Your key</h2>
+<p>The gate asks for a key of your own, for this MUD alone. ${mudKeyForm(name, portal, 'make', 'Make a key')}</p>`;
+        return page(
+            title,
+            `<p>Play <strong>${esc(title)}</strong> (on ${esc(name)}) from a MUD client, such as Mudlet or
+TinTin++, over a secure connection.</p>
+<table>
+<tr><th>Server</th><td><code>${esc(host)}</code></td></tr>
+<tr><th>Port</th><td><code>${port}</code>, with TLS (secure connection) on</td></tr>
+</table>
+${up ? '' : `<p class="hint">${esc(name)}'s MUD isn't connected to the hub just now. Your key works once it is.</p>`}
+${keyPart}
+<h2>Connecting</h2>
+<p>The gate asks for your MUD key: paste it and press Enter. Then you're at the MUD's own login, as in
+the browser.</p>
+<ul>
+<li><strong>Mudlet:</strong> a new profile with server <code>${esc(host)}</code> and port <code>${port}</code>,
+and "Secure" ticked. Leave its character name and password empty: the gate wants the key first.</li>
+<li><strong>TinTin++:</strong> <code>#ssl ${esc(name)} ${esc(host)} ${port}</code></li>
+</ul>
+<p class="hint">Your key works while you may go through this portal on the map. Anyone with it gets in as
+you, so keep it to yourself, and replace it if it gets out. The hub logs each connection through its gate
+(who, which MUD, when, and from what address) for three months; see the privacy notice.</p>
+<p><a href="/me">Your profile</a></p>`,
+            who
+        );
+    }
+
+    //  Someone's MUD keys, on their profile
+    function mudKeysSection(who: WebSession): string {
+        const keys = mudKeys.list({ did: who.did });
+        if (!keys.length) {
+            return '';
+        }
+        const rows = keys
+            .map(
+                k => `<tr><td><a href="${esc(mudUrl(k.bbs, k.portal))}">${esc(k.portal)} on ${esc(k.bbs)}</a></td>
+<td class="dim">made ${esc(k.madeAt.slice(0, 10))}${k.usedAt ? `, last used ${esc(k.usedAt.slice(0, 10))}` : ', not used yet'}</td>
+<td>${mudKeyForm(k.bbs, k.portal, 'remove', 'Remove', 'me')}</td></tr>`
+            )
+            .join('');
+        return `<h2>Your MUD keys</h2>
+<p class="hint">For playing boards' MUDs from a MUD client, through the hub's gate.</p>
+<table>${rows}</table>`;
     }
 
     //  At a BBS's address: the ticket goes into a cookie for that address
@@ -3048,6 +3189,33 @@ ${footer()}`,
                 return redirect(res, '/me');
             }
 
+            //  someone's key to a board's MUD (build_mud_clients.md)
+            if (MudPagePath === path) {
+                const name = (form.get('bbs') ?? '').trim().toLowerCase();
+                const portal = form.get('portal') ?? '';
+                const act = form.get('act');
+                if (!/^[a-z0-9-]{1,63}$/.test(name) || !PortalRe.test(portal) || ('make' !== act && 'remove' !== act)) {
+                    return send(res, 400, page('Not understood', '<p>That form was not understood.</p>', who));
+                }
+                if (!changeLimit.allow(who.did)) {
+                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
+                }
+                if ('remove' === act) {
+                    const mine = mudKeys.mine(who.did, name, portal);
+                    if (mine) {
+                        mudKeys.remove(mine.id);
+                        log(`site: ${who.did} removed their MUD key for ${name}/${portal}`);
+                    }
+                    return redirect(res, 'me' === form.get('back') ? '/me' : mudUrl(name, portal));
+                }
+                if (mudShut(who.did, name, portal)) {
+                    return send(res, 403, mudPage(who, name, portal));
+                }
+                const { key } = mudKeys.make(who.did, name, portal);
+                log(`site: ${who.did} made a MUD key for ${name}/${portal}`);
+                return send(res, 200, mudPage(who, name, portal, key), { 'Cache-Control': 'no-store' });
+            }
+
             if (moderation && '/me/unmute' === path) {
                 const person = form.get('person');
                 if (isPersonId(person)) {
@@ -3092,6 +3260,9 @@ ${footer()}`,
                     profiles.remove(who.did);
                     deps.pictures?.forget(who.did);
                     moderation?.forget(who.did);
+                    for (const k of mudKeys.list({ did: who.did })) {
+                        mudKeys.remove(k.id);
+                    }
                     chat?.sweep();
                     live?.tick();
                     log(`site: ${who.did} removed their profile`);
@@ -3628,6 +3799,18 @@ ${footer()}`,
             return who ? send(res, 200, spacePage(who, 'map'), spaceHeaders(who)) : redirect(res, '/signin');
         }
 
+        if (MudPagePath === path) {
+            if (!who) {
+                return redirect(res, '/signin');
+            }
+            const name = (url.searchParams.get('bbs') ?? '').toLowerCase();
+            const portal = url.searchParams.get('portal') ?? '';
+            if (!/^[a-z0-9-]{1,63}$/.test(name) || !PortalRe.test(portal)) {
+                return send(res, 404, page('Not found', '<p>Nothing here.</p>', who));
+            }
+            return send(res, 200, mudPage(who, name, portal));
+        }
+
         if ('/me' === path && profiles) {
             if (!who) {
                 return redirect(res, '/signin');
@@ -3777,5 +3960,5 @@ ${footer()}`,
     }
     server.keepAliveTimeout = 120_000;
     server.headersTimeout = 125_000;
-    return Object.assign(server, { liveViewers: () => live?.viewers.size ?? 0 });
+    return Object.assign(server, { liveViewers: () => live?.viewers.size ?? 0, mudShut });
 }

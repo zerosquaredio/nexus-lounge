@@ -61,6 +61,7 @@ export function mapPane(listHtml: string): string {
 .map .portal { cursor: pointer; }
 .map .portal.off circle { stroke: var(--line); }
 .map .portal:hover circle, .map .portal:focus circle { stroke-width: 3.5; }
+.map .mudlink text { font-size: 11px; fill: var(--accent); text-decoration: underline; }
 .map .floor { fill: transparent; stroke: var(--line); stroke-dasharray: 2 6; cursor: crosshair; }
 .map .door:hover rect, .map .door:focus rect { stroke-width: 3; }
 .map .near text { fill: var(--dim); font-size: 11px; }
@@ -621,6 +622,14 @@ export const MapScript = String.raw`(function () {
             g.addEventListener('click', go);
             g.addEventListener('keydown', function (e) { if ('Enter' === e.key || ' ' === e.key) { e.preventDefault(); go(); } });
             svg.appendChild(g);
+            //  the same MUD from a MUD client: the page for a key
+            //  (build_mud_clients.md), from the hub's own address only
+            if ('string' === typeof x.mud && 0 === x.mud.indexOf(location.origin + '/mud?')) {
+                var a = el('a', { href: x.mud, target: '_blank', rel: 'noopener', class: 'mudlink' });
+                a.appendChild(el('title', {}, x.title + ' from a MUD client'));
+                a.appendChild(el('text', { x: s.x, y: s.y + 40, 'text-anchor': 'middle' }, 'MUD client'));
+                svg.appendChild(a);
+            }
         });
         //  someone in two places at once: a line between them
         var where = {};

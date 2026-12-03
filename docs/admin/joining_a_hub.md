@@ -153,7 +153,9 @@ and whether your board has it:
 - **sign-on from the hub**, so members who open your board from the hub
   are signed in already;
 - **its art on the hub**: its splash screen, emblem, art pieces and, where
-  the hub takes them, 3D models.
+  the hub takes them, 3D models;
+- **MUD clients, through the hub's gate**, for a MUD behind one of your
+  portals (§4.2).
 
 To ask for one, choose it under **Ask for**, add a note for the admins
 if it helps (what you'll do with it), and press **Ask**. The page shows
@@ -168,6 +170,45 @@ you: the answer shows on the same page.
 You may have 10 requests waiting at once, across your boards. Some things
 need another first: staying open while offline needs rooms, and object
 types need live objects.
+
+### 4.2 A MUD, from MUD clients
+
+If your board hosts a MUD behind a portal (a door bridging to it, as in
+[build_mud_trial.md](../development/build_mud_trial.md)), players can also
+reach it from a MUD client (Mudlet, TinTin++), through the hub's MUD gate.
+They make a key on the hub's site, beside your portal, and the gate lets
+them through only while your portal's room lets them in. Nothing is opened
+on your machine: the gate reaches your MUD through your tunnel agent.
+
+1. Have the hub allow it: ask for "MUD clients" (§4.1).
+2. Something on your machine that reaches the MUD: the MUD itself on
+   `127.0.0.1`, or, where it runs on a closed network of its own (as in a
+   Docker network marked `internal`), a relay to it published to
+   `127.0.0.1` only.
+3. A proxy in your agent's config, beside the others, routed by the
+   portal's name. The hub prints it (the portal's name, then where the MUD
+   or relay listens):
+
+   ```sh
+   hubctl mud proxy coolbbs awakemud 18820
+   ```
+
+   ```toml
+   [[proxies]]
+   name = "mud-awakemud"
+   type = "tcpmux"
+   multiplexer = "httpconnect"
+   subdomain = "coolbbs"
+   routeByHTTPUser = "awakemud"
+   localIP = "127.0.0.1"
+   localPort = 18820
+   ```
+
+   Ask the hub's admin for these lines if you can't run hubctl. Restart
+   the agent; its log says the proxy started, or why the hub refused it.
+
+The MUD sees every player coming from your relay's address, as it does
+through the door. Its own login, characters and rules stay as they are.
 
 ## 5. Run the tunnel agent
 

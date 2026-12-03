@@ -1,6 +1,6 @@
 //  Access requests, stage 1 (build_access_requests.md): a board asks the
 //  hub for something hub.json grants boards (rooms, live objects, its own
-//  object types, sign-on, art), and the hub's admins approve or decline it
+//  object types, sign-on, art, MUD clients), and the hub's admins approve or decline it
 //  on the admin page or with hubctl. An approval is kept as a grant, with
 //  who gave it and when, and can be taken back. hub.json stays the default:
 //  what it grants holds whatever is here, and is changed only there.
@@ -21,7 +21,15 @@ import { currentActor, Moderation, withActor } from './moderation.ts';
 import type { Bbs } from './registry.ts';
 
 //  What a board may ask for, each as a hub.json setting does today
-export type BoardAsk = 'rooms' | 'rooms-free' | 'rooms-offline' | 'objects' | 'types' | 'sign-on' | 'art';
+export type BoardAsk =
+    | 'rooms'
+    | 'rooms-free'
+    | 'rooms-offline'
+    | 'objects'
+    | 'types'
+    | 'sign-on'
+    | 'art'
+    | 'mud-clients';
 export const BoardAsks: readonly BoardAsk[] = [
     'rooms',
     'rooms-free',
@@ -30,6 +38,7 @@ export const BoardAsks: readonly BoardAsk[] = [
     'types',
     'sign-on',
     'art',
+    'mud-clients',
 ];
 
 //  How each is named, to the sysop and the admins
@@ -41,6 +50,7 @@ export const AskNames: Record<BoardAsk, string> = {
     types: 'object types of its own, each approved by an admin',
     'sign-on': 'sign-on from the hub',
     art: 'its art on the hub',
+    'mud-clients': "MUD clients, through the hub's gate",
 };
 
 export type RequestStatus = 'open' | 'approved' | 'declined' | 'lapsed' | 'withdrawn';
@@ -168,7 +178,9 @@ export function offeredAsks(config: HubConfig): BoardAsk[] {
               ? config.compute.enabled
               : 'sign-on' === a
                 ? config.signOn.enabled
-                : true
+                : 'mud-clients' === a
+                  ? config.mudClients.enabled
+                  : true
     );
 }
 
@@ -190,7 +202,15 @@ export function fileHas(config: HubConfig, bbs: string, what: BoardAsk): boolean
             return 'all' === config.signOn.boards || config.signOn.boards.includes(bbs);
         case 'art':
             return config.assets.boardArt.includes(bbs);
+        case 'mud-clients':
+            return 'all' === config.mudClients.boards || config.mudClients.boards.includes(bbs);
     }
+}
+
+//  Whether |bbs| may take MUD clients through the hub's gate: the hub has
+//  the gate on, and hub.json or a grant lets the board
+export function takesMudClients(config: HubConfig, bbs: string, granted: (what: BoardAsk) => boolean): boolean {
+    return config.mudClients.enabled && (fileHas(config, bbs, 'mud-clients') || granted('mud-clients'));
 }
 
 //  A board's rooms setting: hub.json's, with what it was granted here on

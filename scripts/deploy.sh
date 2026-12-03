@@ -21,7 +21,7 @@
 #                         Other networks it's on (a MUD's) are joined again.
 #    mud CMD [ARG]        Run boards/awakemud/mud.sh CMD on the server, from
 #                         this repo's HEAD (build, start, stop, status, check,
-#                         backup, staff NAME). See boards/awakemud/README.md.
+#                         relay, backup, staff NAME). See boards/awakemud/README.md.
 #
 #  Settings (environment):
 #    HUB_SSH            ssh destination, a user with sudo (required)
@@ -267,8 +267,8 @@ exit 1
 mud() {
     need_ssh
     local cmd=${1:-} arg=${2:-} rev home=${MUD_HOME:-/srv/test2mud}
-    [[ "$cmd" =~ ^(build|start|stop|status|check|backup|staff)$ ]] ||
-        die 'usage: mud build|start|stop|status|check|backup|staff NAME'
+    [[ "$cmd" =~ ^(build|start|stop|status|check|relay|backup|staff)$ ]] ||
+        die 'usage: mud build|start|stop|status|check|relay|backup|staff NAME'
     [[ "$arg" =~ ^[A-Za-z0-9]*$ ]] || die "not a name: $arg"
     rev=$(rev_of "$REPO" HEAD)
     if [ -n "$(git -C "$REPO" status --porcelain -- boards/awakemud)" ]; then

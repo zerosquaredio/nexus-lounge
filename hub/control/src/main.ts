@@ -22,18 +22,27 @@ import { BoardObjects } from './board_objects.ts';
 import { BoardPlaces } from './board_places.ts';
 import { ComputeGrants } from './compute_grants.ts';
 import { AdminNotices, hubChat } from './admin_notices.ts';
-import { Access } from './access.ts';
+import { Access, takesMudClients } from './access.ts';
 import { LiveObjects } from './live_objects.ts';
 import { atClient } from './atproto.ts';
 import { Directory } from './directory.ts';
 import { followStream } from './jetstream.ts';
 import { fetchPublicJson, type FetchReply } from './net.ts';
+import { readFileSync, statSync } from 'node:fs';
+import { MudGate } from './mud_gate.ts';
+import { MudKeys } from './mud_keys.ts';
 
 const config = loadConfig(process.argv[2] ?? process.env.HUB_CONFIG);
 const registry = new Registry(config.database, config.registration);
 const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`);
 
-const server = createControlServer({ config, registry, log });
+//  what boards were granted on request (access.ts), beside hub.json's:
+//  read again every half minute, so hubctl's decisions reach the hub
+const access = new Access(registry.db);
+//  players' keys for the MUD gate (mud_keys.ts)
+const mudKeys = new MudKeys(registry.db);
+const mudClients = (bbs: string) => takesMudClients(config, bbs, what => access.has(bbs, what));
+const server = createControlServer({ config, registry, log, mudClients });
 server.listen(config.control.port, config.control.host, () => {
     log(`hub control for ${config.domain} on ${config.control.host}:${config.control.port}`);
 });
@@ -49,9 +58,6 @@ const directory = config.directory.enabled ? new Directory(registry, config) : n
 //  sets of people, for permissions that name people (groups.ts): the
 //  accounts' ages asked about are looked up in the background
 const groups = new Groups({ db: registry.db, config });
-//  what boards were granted on request (access.ts), beside hub.json's:
-//  read again every half minute, so hubctl's decisions reach the hub
-const access = new Access(registry.db);
 setInterval(() => {
     void groups.learnAccounts(did => at.accountCreated(did)).catch(e => log(`groups: ${(e as Error).message}`));
     //  and the Bluesky lists asked about (stage 2)
@@ -403,6 +409,7 @@ const site = createSite({
     boardPlaces,
     groups,
     access,
+    mudKeys,
     pictures,
     tunnels: () => tunnels,
     log,
@@ -412,12 +419,45 @@ site.listen(config.site.port, config.site.host, () => {
     chat?.start();
 });
 
+//  MUD clients over TLS (build_mud_clients.md): the gate, with the tunnel's
+//  certificate (renewed daily by tunnel-cert.sh, so read again when it
+//  changes)
+let mudGate: ReturnType<MudGate['listen']> | null = null;
+if (config.mudClients.enabled) {
+    const { tlsCertFile, tlsKeyFile } = config.tunnel;
+    if (!tlsCertFile) {
+        log('mud gate: off, since tunnel.tlsCertFile names no certificate for it');
+    } else {
+        const gate = new MudGate({ config, keys: mudKeys, shut: (did, bbs, portal) => site.mudShut(did, bbs, portal), log });
+        const read = () => ({ cert: readFileSync(tlsCertFile), key: readFileSync(tlsKeyFile) });
+        const stamp = () => `${statSync(tlsCertFile).mtimeMs}/${statSync(tlsKeyFile).mtimeMs}`;
+        let seen = stamp();
+        mudGate = gate.listen(read());
+        mudGate.on('listening', () =>
+            log(`mud gate on ${config.mudClients.bindAddr}:${config.mudClients.port}, to boards through 127.0.0.1:${config.mudClients.connectPort}`)
+        );
+        mudGate.on('error', e => log(`mud gate: ${e.message}`));
+        setInterval(() => {
+            try {
+                if (stamp() !== seen) {
+                    mudGate?.setSecureContext(read());
+                    seen = stamp();
+                    log('mud gate: its certificate changed; new connections get the new one');
+                }
+            } catch (e) {
+                log(`mud gate: couldn't read its certificate again: ${(e as Error).message}`);
+            }
+        }, 10 * 60_000).unref();
+    }
+}
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.on(signal, () => {
         stream?.stop();
         chat?.stop();
         clearInterval(checkTimer);
         site.close();
+        mudGate?.close();
         server.close(() => {
             registry.close();
             process.exit(0);

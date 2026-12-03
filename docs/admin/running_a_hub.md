@@ -367,6 +367,43 @@ and for each sign-on (the DID and the board). Each person may turn it
 off on their `/me` page. A ticket names only the person's DID and handle,
 which is what the board would learn if they signed in there themselves.
 
+### MUD clients
+
+A board that hosts a MUD behind a portal can let players in from a MUD
+client (Mudlet, TinTin++) as well as the browser
+([build_mud_clients.md](../development/build_mud_clients.md)). They connect
+to the hub's **MUD gate**, a TLS port of its own; it asks for a key the
+player made on the hub's site, beside the portal, and checks at every
+connection (and every minute after) that they may still go through that
+portal: its room's `enter` list, the board's blocks and the hub's. Then it
+passes the connection, untouched, through frps to the board's MUD. The MUD
+keeps its own login.
+
+```json
+"mudClients": { "enabled": true, "bindAddr": "::", "port": 4443, "boards": ["test2"] }
+```
+
+- **`boards`**: those that may take MUD clients, `"all"` or names; others
+  may ask for it on **Your BBSes** (Boards' requests).
+- **The certificate** is the tunnel's (`tunnel.tlsCertFile`, for the
+  hub's own name), which players connect to. Without one the gate stays
+  off. The gate reads it again within ten minutes of its renewal.
+- **frps** gets `tcpmuxHTTPConnectPort` (`mudClients.connectPort`, 7480
+  by default) on `127.0.0.1`, where only the gate reaches boards' MUDs:
+  regenerate `frps.toml` with `hubctl frps-config` and restart frps.
+- **The firewall** opens the gate's port: `ufw allow 4443/tcp comment
+  "hub MUD gate"`.
+- **Limits:** `maxConnections` (200) through the gate at once, `perKey`
+  (3) on one key; 10 wrong keys from one address in 10 minutes make it
+  wait; 20 new connections a minute from one address.
+
+A board takes part with a `tcpmux` proxy in its agent, routed by its
+portal's name (`hubctl mud proxy BOARD PORTAL PORT` prints the lines), to
+its MUD or a relay to it. `hubctl mud keys` lists players' keys and
+`hubctl mud revoke ID` takes one back. The hub logs each connection
+through the gate (the DID, the board and portal, and the address) and
+each refusal.
+
 ## 4. Moderation
 
 The hub has two kinds of moderation, for two different things.
@@ -1074,7 +1111,7 @@ The hub's programs log what happened, never what anyone said:
 
 | Program | Logs |
 |---|---|
-| Control plane | Starts and stops; each BBS's agent logging in and opening routes, and refusals; certificates asked for; sign-ins, registrations and changes on the site, by DID; people's chat connections closed and why; reports filed (by number, not what they say) |
+| Control plane | Starts and stops; each BBS's agent logging in and opening routes, and refusals; certificates asked for; sign-ins, registrations and changes on the site, by DID; people's chat connections closed and why; reports filed (by number, not what they say); connections through the MUD gate (the DID, the board's MUD, and the address), and those it kept out |
 | frps (tunnel server) | Warnings only: refused agents, and requests for paths a BBS doesn't serve (the path, never the request's content) |
 | Caddy (edge) | Its own certificates and errors; no access log |
 | freeq (chat) | Connections and sign-ins, by DID; never messages |

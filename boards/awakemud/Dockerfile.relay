@@ -1,0 +1,15 @@
+# syntax=docker/dockerfile:1
+#
+#  A relay from the board's machine to the MUD, for MUD clients through the
+#  hub's gate (build_mud_clients.md). The MUD's network is internal, and the
+#  board's tunnel agent runs on the machine itself, so this joins both: it
+#  listens on a port published to 127.0.0.1 only, and passes each
+#  connection on to awakemud:4000, untouched. mud.sh builds and runs it.
+
+FROM ubuntu:24.04
+RUN apt-get update && apt-get install -y --no-install-recommends socat \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd -g 10001 relay \
+    && useradd -u 10001 -g relay -M -s /usr/sbin/nologin relay
+USER relay
+ENTRYPOINT ["socat"]

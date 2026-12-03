@@ -5,10 +5,13 @@
 #    mud.sh start          Start the database and the MUD, and connect the
 #                          board's container to their network. A MUD running
 #                          an older build of the image is replaced.
-#    mud.sh stop          Stop both (the board's container stays connected)
+#    mud.sh stop          Stop both, and the relay (the board's container
+#                          stays connected)
 #    mud.sh status         Containers, memory, and the network's members
 #    mud.sh check          From the board's container, check the MUD answers;
-#                          check the MUD can't reach the internet
+#                          check the MUD can't reach the internet; check the
+#                          relay answers
+#    mud.sh relay          Start the relay for MUD clients (start does too)
 #    mud.sh backup         Dump the database and the lib/ volume to backups/
 #    mud.sh staff NAME     Make the character NAME staff (rank 10). Its
 #                          player must be logged out first.
@@ -18,6 +21,8 @@
 #    MUD_BOARD    test2bbs, the board's container
 #    MUD_PREFIX   test2mud: the network, containers and volumes are named
 #                 from it (test2mud, test2mud-db, test2mud-mud, ...)
+#    MUD_RELAY_PORT  18820: where the relay for MUD clients listens, on
+#                 127.0.0.1 only; "" for no relay
 #
 #  $MUD_HOME/settings.env (optional, not secret) can set STAFF_EMAIL, the
 #  contact address the game shows, in place of its placeholder. It is
@@ -26,6 +31,12 @@
 #  The MUD and its database have no published ports, and their network is
 #  internal: no way out to the internet. Only the board's container joins it,
 #  and reaches the MUD at awakemud:4000.
+#
+#  MUD clients come through the hub's gate (build_mud_clients.md): the
+#  board's tunnel agent, on this machine, reaches the MUD through a relay
+#  (socat, $MUD_PREFIX-relay) that joins the MUD's network and listens on
+#  127.0.0.1:$MUD_RELAY_PORT. The relay is on a network of its own too, to
+#  publish its port; the MUD and database still have no way out.
 
 set -euo pipefail
 
@@ -40,6 +51,10 @@ MUD_PREFIX=${MUD_PREFIX:-test2mud}
 NET=$MUD_PREFIX
 DB=$MUD_PREFIX-db
 MUD=$MUD_PREFIX-mud
+RELAY=$MUD_PREFIX-relay
+RELAY_NET=$MUD_PREFIX-relay
+RELAY_PORT=${MUD_RELAY_PORT-18820}
+RELAY_IMAGE=mudrelay:1
 IMAGE=awakemud:${COMMIT:0:7}
 SECRETS=$MUD_HOME/secrets.env
 SETTINGS=$MUD_HOME/settings.env
@@ -163,11 +178,33 @@ start() {
         echo "Connected $MUD_BOARD to $NET."
     fi
     echo "Started $DB and $MUD ($IMAGE)."
+    relay
+}
+
+#  The relay for MUD clients, if MUD_RELAY_PORT names a port
+relay() {
+    [ -n "$RELAY_PORT" ] || return 0
+    [[ "$RELAY_PORT" =~ ^[0-9]{2,5}$ ]] || die "MUD_RELAY_PORT isn't a port"
+    if ! docker image inspect "$RELAY_IMAGE" >/dev/null 2>&1; then
+        echo "Building $RELAY_IMAGE..."
+        docker buildx build --load -q -t "$RELAY_IMAGE" -f "$HERE/Dockerfile.relay" "$HERE" >/dev/null
+    fi
+    docker network inspect "$RELAY_NET" >/dev/null 2>&1 ||
+        docker network create "$RELAY_NET" >/dev/null
+    if ! running "$RELAY"; then
+        docker rm "$RELAY" >/dev/null 2>&1 || true
+        #  on its own network first, to publish its port (127.0.0.1 only);
+        #  then on the MUD's, where it finds awakemud
+        docker run -d --name "$RELAY" --network "$RELAY_NET" --restart unless-stopped             -p "127.0.0.1:$RELAY_PORT:4000"             --cap-drop ALL --security-opt no-new-privileges             --memory 64m --memory-swap 64m --pids-limit 300 --read-only             "$RELAY_IMAGE" TCP-LISTEN:4000,fork,reuseaddr,max-children=200 TCP:awakemud:4000 >/dev/null
+        docker network connect "$NET" "$RELAY"
+    fi
+    echo "Relay for MUD clients on 127.0.0.1:$RELAY_PORT."
 }
 
 stop() {
+    docker stop -t 5 "$RELAY" >/dev/null 2>&1 || true
     docker stop -t 30 "$MUD" "$DB" >/dev/null 2>&1 || true
-    echo "Stopped $MUD and $DB."
+    echo "Stopped $MUD, $DB and the relay."
 }
 
 status() {
@@ -220,6 +257,7 @@ case "${1:-}" in
     start) start ;;
     stop) stop ;;
     status) status ;;
+    relay) relay ;;
     check) check ;;
     backup) backup ;;
     staff) staff "${2:-}" ;;

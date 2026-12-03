@@ -10,6 +10,7 @@
 
 import type { Registry } from './registry.ts';
 import { AllowedLocations, bandwidthBytes } from './rules.ts';
+import { PortalRe } from './signon.ts';
 
 export type Decision =
     | { reject: false; unchange: true }
@@ -44,6 +45,23 @@ const AllowedProxyFields = new Set([
     'metas',
 ]);
 
+//  A MUD proxy's (build_mud_clients.md): a tcpmux proxy that the hub's MUD
+//  gate reaches by an HTTP CONNECT to the board's own name, routed by the
+//  portal it names. No passwords, custom domains or locations
+const AllowedMudFields = new Set([
+    'user',
+    'proxy_name',
+    'proxy_type',
+    'subdomain',
+    'multiplexer',
+    'route_by_http_user',
+    'use_encryption',
+    'use_compression',
+    'bandwidth_limit',
+    'bandwidth_limit_mode',
+    'metas',
+]);
+
 function isEmpty(value: unknown): boolean {
     return (
         null === value ||
@@ -71,6 +89,9 @@ export interface HookEvent {
 
 export interface HookDeps {
     registry: Registry;
+    //  whether a board may take MUD clients through the hub's gate (none:
+    //  no board may)
+    mudClients?: (bbs: string) => boolean;
     //  each proxy's limit, in frp's terms ("1MB" or "500KB" a second, in
     //  and out together), enforced by frps; empty for none
     bandwidthLimit?: string;
@@ -100,14 +121,20 @@ export function decide(op: unknown, rawContent: unknown, deps: HookDeps): Decisi
             bbs = 'string' === typeof user.user ? user.user : null;
             proxy = 'string' === typeof content.proxy_name ? content.proxy_name : undefined;
             const registered = deps.registry.authenticate(user.user, obj(user.metas).token);
+            const mud = 'tcpmux' === content.proxy_type;
             decision = registered
-                ? limited(checkProxy(content, registered.name), content, deps.bandwidthLimit)
+                ? limited(
+                      mud ? checkMudProxy(content, registered.name, deps.mudClients) : checkProxy(content, registered.name),
+                      content,
+                      deps.bandwidthLimit
+                  )
                 : refuse('Unknown BBS, wrong token, or suspended');
             if (!decision.reject && registered && proxy) {
                 deps.registry.proxyOpened(
                     registered.name,
                     proxy,
-                    'string' === typeof user.run_id ? user.run_id : null
+                    'string' === typeof user.run_id ? user.run_id : null,
+                    mud ? String(content.route_by_http_user) : null
                 );
             }
             break;
@@ -160,6 +187,28 @@ function limited(decision: Decision, content: Content, limit: string | undefined
             bandwidth_limit_mode: 'server',
         },
     };
+}
+
+function checkMudProxy(content: Content, name: string, mudClients: HookDeps['mudClients']): Decision {
+    for (const [field, value] of Object.entries(content)) {
+        if (!AllowedMudFields.has(field) && !isEmpty(value)) {
+            return refuse(`Proxy option ${field} is not allowed`);
+        }
+    }
+    if (!mudClients?.(name)) {
+        return refuse(`This hub doesn't let ${name} take MUD clients`);
+    }
+    if ('httpconnect' !== content.multiplexer) {
+        return refuse('A MUD proxy uses multiplexer "httpconnect"');
+    }
+    if (content.subdomain !== name) {
+        return refuse(`Subdomain ${String(content.subdomain)} is not this BBS's (${name})`);
+    }
+    const portal = content.route_by_http_user;
+    if ('string' !== typeof portal || !PortalRe.test(portal)) {
+        return refuse('A MUD proxy names its portal in routeByHTTPUser');
+    }
+    return Allow;
 }
 
 function checkProxy(content: Content, name: string): Decision {

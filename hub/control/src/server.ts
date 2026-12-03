@@ -19,6 +19,8 @@ export interface ServerDeps {
     config: HubConfig;
     registry: Registry;
     log?: (line: string) => void;
+    //  whether a board may take MUD clients (frp_plugin.ts)
+    mudClients?: (bbs: string) => boolean;
 }
 
 //  The registered, active BBS a host name belongs to, if any
@@ -80,6 +82,7 @@ export function createControlServer(deps: ServerDeps): Server {
                 decision = decide(body.op, body.content, {
                     registry: deps.registry,
                     bandwidthLimit: deps.config.tunnel.bandwidthLimit,
+                    mudClients: deps.mudClients,
                     onEvent: event => {
                         if ('Ping' !== event.op || event.decision.reject) {
                             log(describe(event));

@@ -137,6 +137,23 @@ export interface HubConfig {
     //  may use it ("all", or their names). A board takes it only when it
     //  turns it on too (atProto.hub.signOn)
     signOn: { enabled: boolean; boards: 'all' | string[] };
+    //  MUD clients over TLS (build_mud_clients.md): a gate on the hub, at
+    //  bindAddr:port, where a MUD client connects with a key made at the
+    //  hub. It ends TLS with the tunnel's certificate (tunnel.tlsCertFile),
+    //  so players use that name, and reaches a board's MUD through frps's
+    //  tcpmux port (connectPort, on 127.0.0.1 only). boards: those the hub
+    //  lets take MUD clients ("all", or names); others may ask (access.ts).
+    //  maxConnections: all at once, through the gate; perKey: at once, on
+    //  one person's key
+    mudClients: {
+        enabled: boolean;
+        bindAddr: string;
+        port: number;
+        connectPort: number;
+        boards: 'all' | string[];
+        maxConnections: number;
+        perKey: number;
+    };
     //  the web terminal the hub serves for every BBS: a copy of enig-term's
     //  release (its dist/ directory); empty for none. digest pins the
     //  release: print it with "node src/cli.ts web-terminal-digest"
@@ -320,6 +337,15 @@ export const Defaults: HubConfig = {
         signInServer: 'https://bsky.social',
     },
     signOn: { enabled: false, boards: [] },
+    mudClients: {
+        enabled: false,
+        bindAddr: '127.0.0.1',
+        port: 4443,
+        connectPort: 7480,
+        boards: [],
+        maxConnections: 200,
+        perKey: 3,
+    },
     webTerminal: { root: '', digest: '' },
     directory: {
         enabled: true,
@@ -410,6 +436,7 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         observedStatus: { ...Defaults.observedStatus, ...(overrides.observedStatus as object) },
         site: { ...Defaults.site, ...(overrides.site as object) },
         signOn: { ...Defaults.signOn, ...(overrides.signOn as object) },
+        mudClients: { ...Defaults.mudClients, ...(overrides.mudClients as object) },
         webTerminal: { ...Defaults.webTerminal, ...(overrides.webTerminal as object) },
         directory: { ...Defaults.directory, ...(overrides.directory as object) },
         space: {
@@ -704,6 +731,30 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         const names = Array.isArray(boards) && boards.every(n => 'string' === typeof n && /^[a-z0-9-]{1,63}$/.test(n));
         if ('boolean' !== typeof enabled || !('all' === boards || names)) {
             throw new HubError('config', 'signOn.enabled is true or false, and signOn.boards "all" or a list of BBS names: [ "coolbbs" ]');
+        }
+    }
+    {
+        const m = config.mudClients;
+        const names = Array.isArray(m.boards) && m.boards.every(n => 'string' === typeof n && /^[a-z0-9-]{1,63}$/.test(n));
+        if ('boolean' !== typeof m.enabled || !('all' === m.boards || names)) {
+            throw new HubError('config', 'mudClients.enabled is true or false, and mudClients.boards "all" or a list of BBS names: [ "coolbbs" ]');
+        }
+        for (const [what, port] of [
+            ['port', m.port],
+            ['connectPort', m.connectPort],
+        ] as const) {
+            if (!Number.isInteger(port) || port < 1 || port > 65535) {
+                throw new HubError('config', `mudClients.${what} is a port, 1 to 65535`);
+            }
+        }
+        if ('string' !== typeof m.bindAddr || !m.bindAddr) {
+            throw new HubError('config', 'mudClients.bindAddr is the address the gate listens on: "::" for all');
+        }
+        if (!Number.isInteger(m.maxConnections) || m.maxConnections < 1 || m.maxConnections > 10_000) {
+            throw new HubError('config', 'mudClients.maxConnections is a whole number from 1 to 10000');
+        }
+        if (!Number.isInteger(m.perKey) || m.perKey < 1 || m.perKey > 20) {
+            throw new HubError('config', 'mudClients.perKey is a whole number from 1 to 20');
         }
     }
     if (null !== config.admins.root && !isAccount(config.admins.root)) {

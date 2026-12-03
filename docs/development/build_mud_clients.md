@@ -1,7 +1,8 @@
 # Build: MUD clients over TLS
 
 Status: planned 2026-12-03; decisions accepted the same day (the gate on
-the hub, port 4443, and a line in the privacy notice). The second step of
+the hub, port 4443, and a line in the privacy notice). **Steps 1 to 3
+built** the same day (§3, "As built"); not deployed yet. The second step of
 [mud_research.md](mud_research.md)'s direction, after the browser path
 ([build_mud_trial.md](build_mud_trial.md), done). Hub plan H30.
 
@@ -131,6 +132,43 @@ people the room lets in reach the MUD's login.
    TinTin++, log in, check that GMCP works (Mudlet's map or its GMCP
    panel). Replace the key, and the old one fails. zerosquaredio, not a
    test2 member, can't make one.
+
+### As built (steps 1 to 3)
+
+- **The hub:** `mud_gate.ts` (the gate: `KeyReader` holds the client's
+  telnet negotiation and reads the key's line; the checks, the CONNECT
+  through frps, the limits, and a check every minute of those through);
+  `mud_keys.ts` (registry schema 23: `mud_key`, and `tunnel_proxy.route`,
+  the portal a MUD proxy serves). `hub.json`'s `mudClients`. The gate
+  starts with the control plane when it's on and the tunnel has a
+  certificate, and reads the certificate again within ten minutes of it
+  changing.
+- **The frp hook** takes a `tcpmux` proxy only from a board allowed MUD
+  clients (`takesMudClients`: `mudClients.boards`, or a grant of the new
+  ask "mud-clients"), with multiplexer `httpconnect`, its own subdomain and
+  a portal's name in `routeByHTTPUser`; nothing else (no passwords, custom
+  domains or locations). frps gets `tcpmuxHTTPConnectPort` when the gate is
+  on.
+- **The site:** `mudShut` (the gate's check, shared with the key page:
+  the board active and allowed, the portal on the map, no space block, and
+  the room's list, with `portalShut` now built on the same
+  `roomKeepsOut`); the key page at `/mud?bbs=&portal=` (the key shown once,
+  `no-store`; Replace, Remove); "Your MUD keys" on `/me`; removing a profile
+  removes its keys. The map shows "MUD client" under a portal whose board
+  takes MUD clients and whose MUD proxy is up.
+- **hubctl:** `mud keys [BOARD]`, `mud revoke ID` (logged as
+  `mud-key-revoke`), and `mud proxy BOARD PORTAL PORT` (the agent's lines).
+- **test2's side:** `mud.sh` starts a relay (socat, `test2mud-relay`) on
+  the MUD's network and its own, published at `127.0.0.1:18820` only.
+- **Tests:** `test/mud_clients.test.ts` (the hook, settings, keys, the
+  key reader, the gate against a stand-in frps and MUD, the key page), and
+  `hub/test/e2e_mud.sh` with real frps and frpc (22 checks, passed on the
+  dev VM): a CONNECT reaches only that board's portal, the gate's TLS and
+  key prompt in the running hub, and five dishonest MUD proxies refused.
+- **Departures:** the key page is `/mud?bbs=&portal=` rather than a path
+  (portal names may have spaces). The gate also limits new connections to
+  20 a minute from one address. The privacy notice's draft is in
+  `hub/policy/privacy.html`, to be read before it goes up.
 
 ## 4. Later
 

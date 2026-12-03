@@ -857,7 +857,7 @@ serves a library baked by the admin):
 | Implements | [build_mud_clients.md](build_mud_clients.md): a TLS gate on the hub, on a port of its own, that asks for a personal MUD key made at the hub and checks the room's `enter` list at every connection, then passes the stream untouched through frps (`tcpmux`) to the board's relay to the MUD; a board opts in, and the hub agrees (`hub.json` or a request) |
 | Depends on | H28 (the MUD through a portal), H29 (access requests) |
 | Done when | cnx-tester1 makes a key and plays AwakeMUD from Mudlet and TinTin++, with GMCP working; a replaced key fails; someone the room keeps out can't make one |
-| Status | Planned (2026-12-03); decisions accepted: the gate on the hub, port 4443, a line in the privacy notice |
+| Status | Planned (2026-12-03); decisions accepted: the gate on the hub, port 4443, a line in the privacy notice. **Built** (2026-12-03): the gate (`mud_gate.ts`), keys (`mud_keys.ts`, schema 23), the frp hook's `tcpmux` proxies, the key page and `/me`, the map's link, the "MUD clients" ask, `hubctl mud`, test2's relay; tests and `e2e_mud.sh`. Not deployed yet |
 
 ### H29. Access requests
 

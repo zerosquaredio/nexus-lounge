@@ -19,10 +19,25 @@ on the hub's server; the plan is
 | Database | `test2mud-db` | MySQL 8.4 (pinned digest), 384 MB, its data in the volume `test2mud-db` |
 | MUD | `test2mud-mud`, alias `awakemud` | port 4000 on the network only, 512 MB, read-only apart from the volume `test2mud-lib` at `/app/lib` |
 | Board | `test2bbs` | joins `test2mud`; its door connects to `awakemud:4000` |
+| Relay | `test2mud-relay` | for MUD clients: socat, on `test2mud` and its own network `test2mud-relay`, published at `127.0.0.1:18820` only, 64 MB, read-only |
 | Home | `/srv/test2mud` | `secrets.env` (root only), `src/` (the source), `kit/` (this folder), `backups/` |
 
-Both containers drop all capabilities, can't gain privileges, and have a
-process limit. The database runs as its own user (999).
+All three drop all capabilities, can't gain privileges, and have a
+process limit. The database runs as its own user (999), the relay as its
+own (10001).
+
+## MUD clients
+
+Players with a MUD client (Mudlet, TinTin++) come through the hub's MUD
+gate ([build_mud_clients.md](../../docs/development/build_mud_clients.md)),
+which reaches the MUD down test2's tunnel. test2's agent runs on the server
+itself, outside Docker, so the relay gives it a way in: `start` starts it
+(set `MUD_RELAY_PORT=""` for none), and `deploy.sh mud relay` starts it
+alone. Its own network lets it publish its port, on `127.0.0.1` only; the
+MUD and database stay on `test2mud`, with no way out.
+
+test2's agent (`/srv/test2bbs/agent.toml`) has the proxy for it, from
+`sudo hubctl mud proxy test2 awakemud 18820`.
 
 ## The database password
 
@@ -46,7 +61,7 @@ From a checkout of this repo:
 ```
 HUB_SSH=ubuntu@15.204.57.9 bash scripts/deploy.sh mud build    # fetch the pinned commit, build awakemud:26aad8d
 HUB_SSH=ubuntu@15.204.57.9 bash scripts/deploy.sh mud start    # database, MUD, and connect test2bbs
-HUB_SSH=ubuntu@15.204.57.9 bash scripts/deploy.sh mud check    # the board reaches it; it can't reach out
+HUB_SSH=ubuntu@15.204.57.9 bash scripts/deploy.sh mud check    # the board and the relay reach it; it can't reach out
 HUB_SSH=ubuntu@15.204.57.9 bash scripts/deploy.sh mud status
 ```
 
