@@ -850,6 +850,15 @@ serves a library baked by the admin):
 | Done when | cnx-tester1 goes through the portal on the map, straight to AwakeMUD's login, makes a character, plays, and quits back to test2; someone not let in can't |
 | Status | **Done** (2026-12-03): walked through as cnx-tester1, straight from the portal to AwakeMUD's login and back to test2. Open to test2's members (`board:test2`, door `GM[users]`); in the nightly backup. Someone outside the room's list gets a page saying the room is for test2's members, with test2's front door (a portal's `outsiders: join`). Also from it: the bridge's `localEcho` (fork `4b651539`), and two hub fixes (`9265ef8`, `8e43cf5`). Next, when wanted: MUD clients over TLS |
 
+### H29. Access requests
+
+| | |
+|---|---|
+| Implements | [build_access_requests.md](build_access_requests.md): a board asks the hub for what `hub.json` grants it today (rooms, live objects, its own types, sign-on, art), and later a mob asks a place to let it visit; the area's admins approve or decline from a page; approvals kept as data with who and when, revocable, over the files' defaults; the agreed rules against floods |
+| Depends on | H27 (the admin page), build_groups.md (sets of people) |
+| Done when | test2's sysop asks for sign-on from `/bbs`, an admin approves it on the admin page and it works without editing `hub.json`; a decline makes them wait a week unless invited |
+| Status | Planned (2026-12-03) |
+
 ### H24. Compute (later)
 
 | | |
@@ -1018,6 +1027,7 @@ As built (2026-11-22 to 25); day-to-day use is in
   open changing nothing; after a decline, a wait (a week, say) before
   that object asks that area again, unless the area's admins invite it;
   an unanswered request lapses after 30 days; and a cap on the open
-  requests one owner has across all their objects.
+  requests one owner has across all their objects. **Planned** as H29,
+  [build_access_requests.md](build_access_requests.md) (2026-12-03).
 - **Cost model:** free for all, donation-supported, or paid tiers for heavy
   use.

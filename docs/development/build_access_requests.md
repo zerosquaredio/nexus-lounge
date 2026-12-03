@@ -1,0 +1,150 @@
+# Build: access requests
+
+Status: planned 2026-12-03. From the hub plan's open question "Access
+requests, approved where they land", with its rules against floods (agreed
+2026-12-02). Builds on the admin page (H27) and sets of people
+(build_groups.md).
+
+Today everything a board or an object gets on the hub is said in files or
+commands: `hub.json` (which boards may add rooms, run live objects, use
+sign-on, show art and models; which mobs a place lets in), and `hubctl`
+(`compute board`, `world approve`). Nothing can **ask**. A sysop who wants
+rooms writes to the hub's admin, who edits `hub.json` on the server and
+restarts the hub; a mob that wants to visit a place simply can't.
+
+This plan adds requests: a board, or an object's keeper, asks an area for
+something; that area's admins see the request with what they need to
+decide, and approve or decline it from a page. Approvals are kept as data,
+with who gave them and when, and can be taken back. The files stay as
+defaults.
+
+## 1. Decisions
+
+1. **Two kinds, in two stages.**
+   - **Stage 1, a board asks the hub** for what `hub.json` grants a board
+     today: rooms (with free or approve, and while offline), live objects,
+     its own object types, sign-on, and art and models. The sysop asks
+     from their board's page at the hub (`/bbs`); the hub's admins decide
+     on the admin page. This is the one outside boards need first: it's
+     how a new board gets going without the hub's admin editing files.
+   - **Stage 2, an object asks a place:** a mob asks to visit or roam a
+     place whose `mobs.visitors` keeps it out. Its keeper sends the
+     request (the mob's program may suggest one, never send it). The
+     place's admins decide: the hub's admins for the hub's places, the
+     board's sysop for a board's rooms, on a new sysop page beside
+     `/space/reports`.
+2. **Approvals are data, over the files.** A grant is kept in the hub's
+   database with what, for whom, who approved and when. What `hub.json`
+   says still holds, as a default: the page shows a grant from the file as
+   "set in hub.json" and can't take it back (that stays an edit). A grant
+   from the page can be taken back from the page. No restart either way:
+   the running hub reads both.
+3. **Against floods** (as agreed):
+   - only someone who may speak for the asker sends a request: a board's
+     sysop for the board, a mob's keeper for the mob;
+   - one open request per asker, per area, per thing asked: asking again
+     while one is open changes nothing;
+   - after a decline, that asker waits **7 days** before asking that area
+     for that thing again, unless the area's admins invite it (a button on
+     the declined request);
+   - an unanswered request **lapses after 30 days**;
+   - **at most 10 open requests** per owner across all they keep.
+4. **Each request says what it is and why.** The asker picks what they
+   want from a fixed list (no free-form permissions) and may add a note
+   (up to 500 characters) for the admins. The admins see the board or
+   object, its keeper, its rating and record, and the note; a decline may
+   give a reason, which the asker sees.
+5. **Telling the admins.** The hub's admins get the existing DMs (no
+   links, as now): "a board asks for rooms", counted with the other things
+   waiting. Sysops get no DMs in stage 2: their page shows a count, and
+   the who panel in their rooms links to it, as reports do now.
+6. **Logged.** Every request, decision, invitation and taking back goes
+   in the moderation log, as `web:<DID>` or `hubctl:<login>`, and shows on
+   the admin page's Log.
+7. **Also in hubctl.** `hubctl requests` lists what's open;
+   `hubctl requests approve|decline ID [--reason TEXT]` decides; `hubctl
+   grants` lists grants from the page, and `hubctl grants revoke ID` takes
+   one back. The page and the commands share the code, as elsewhere.
+
+## 2. Stage 1: a board asks the hub
+
+**What a board may ask for** (each matching a `hub.json` setting today):
+
+| Ask | Grants | Same as in hub.json |
+|---|---|---|
+| Rooms | add rooms, each waiting for an admin | `space.boardPlaces.<bbs>.rooms: approve` |
+| Rooms, open at once | rooms open without waiting | `rooms: free` |
+| Rooms while offline | its rooms stay open while it's offline | `whileOffline: true` |
+| Live objects | run live objects | `compute.owners` (or the board's `--objects on`) |
+| Its own object types | name types, each waiting for an admin | `compute.boardTypes.<bbs>: approve` |
+| Sign-on | the hub signs people in at it | `signOn.boards` |
+| Art | its emblem, splash and art on the hub | `assets.boardArt` |
+
+Models need art and the hub's own `assets.models.enabled`, so they come
+with art.
+
+**For the sysop, on `/bbs`:** each of their boards lists what it has
+(and from where: the file, or approved on date), what it may ask for, and
+any request open or declined (with the reason, and when it may ask again).
+"Ask" opens a short form: what, and a note.
+
+**For the hub's admins:** requests join "What waits" on the admin page:
+the board, its sysop, its rating and listing, how long it has been on the
+hub, what it asks, and the note. Approve, or decline with a reason. The
+Boards view shows each board's grants, with "Take back" on those from the
+page.
+
+**Data:** `access_request` (id, kind, area, asker, owner DID, what, note,
+asked, status open, approved, declined, lapsed or withdrawn, decided by
+and when, reason, invited) and `access_grant` (area, subject, what, by,
+when, taken back by and when). Registry schema bump, with a backup before.
+
+**Where the hub reads grants:** beside each setting it reads today
+(`ComputeGrants.objectsFor` and `boardTypes`, `BoardPlaces.setting`,
+`SignOn.allows`, the art check): the file's answer, or a grant's.
+
+## 3. Stage 2: an object asks a place
+
+**What a mob may ask:** to visit a place (come in when its program walks
+it there), or to roam it (make it one of its `roams`, where its record
+allows). A grant covers that mob only, by its record (board and rkey),
+and lasts until taken back or the mob is withdrawn.
+
+**Who asks:** the mob's keeper, from its panel on the map ("Ask to visit
+this place", shown where `visitors` keeps it out). The mob's program may
+suggest a request (`ask` beside `go`); the keeper is shown the suggestion
+and sends it or not.
+
+**Who decides:** the place's admins. For the hub's places, the hub's
+admins on the admin page. For a board's room, its sysop, on a new page,
+`/space/requests`, with the same approve and decline, linked from their
+rooms' who panel with a count.
+
+**Where the hub reads grants:** `Mobs.takes`, beside `visitors`.
+
+## 4. Steps
+
+Stage 1:
+1. The tables and `access.ts` (requests, grants, the flood rules, lapsing),
+   with tests.
+2. The reads: each setting's check takes grants too, with tests that a
+   grant opens what the file would and taking it back shuts it.
+3. `/bbs` for sysops, and the admin page (What waits; Boards), with tests.
+4. `hubctl requests` and `grants`; the DMs; the log.
+5. Docs: running_a_hub.md, hubctl.md, joining_a_hub.md (how a board
+   asks).
+6. Deploy (schema bump, database backed up first), and walk through:
+   test2's sysop asks for sign-on as if new (after its file grant is
+   moved out), an admin approves; a decline, the wait, and an invite.
+
+Stage 2 follows once stage 1 is in use.
+
+## 5. Later
+
+- Requests from people, not objects: to enter a room whose `enter` keeps
+  them out (today they're told so, and pointed to the board's front door
+  where the portal says `join`).
+- Requests between boards (one board's mobs into another's rooms) need
+  only stage 2 plus the room owner deciding.
+- Grants with an end date, and grants to sets of people rather than one
+  board or mob.
