@@ -1,6 +1,6 @@
 # Build: the MUD trial, through the browser
 
-Status: planned 2026-12-02. **Step 1 done** the same day: built and
+Status: planned 2026-12-02. **The trial's browser path is done** (2026-12-03): steps 1 to 5 walked through, open to test2's members, in the nightly backup. Next, when wanted: MUD clients (§5). **Step 1 done** the same day: built and
 running beside test2 (`boards/awakemud/`, run by `deploy.sh mud`). The
 board answers at `awakemud:4000`; the other board can't resolve it; the
 MUD can't reach the internet; nothing is published. MySQL uses about
