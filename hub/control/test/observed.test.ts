@@ -105,6 +105,29 @@ describe('checking the tunnel server', () => {
         assert.match(logs.join('\n'), /no longer has otherbbs\/otherbbs\.web/);
     });
 
+    it('asks for each kind of proxy, so a MUD proxy (tcpmux) is kept too', async () => {
+        registry.proxyOpened('coolbbs', 'coolbbs.web', null);
+        registry.proxyOpened('coolbbs', 'coolbbs.mud-awakemud', null, 'awakemud');
+        clock = new Date(clock.getTime() + 60 * 1000);
+        const asked: string[] = [];
+        const byType = (async (url: string) => {
+            asked.push(url);
+            const name = url.endsWith('/tcpmux') ? 'coolbbs.mud-awakemud' : 'coolbbs.web';
+            return new Response(JSON.stringify({ proxies: [{ name, status: 'online' }] }), { status: 200 });
+        }) as unknown as typeof fetch;
+        const seen: unknown[] = [];
+        const r = await checkTunnels(
+            registry,
+            { port: 7400, password: 'x', fetch: byType, now: () => clock, types: ['http', 'tcpmux'], onProxies: p => seen.push(...p) },
+            log
+        );
+        assert.equal(r, 'ok');
+        assert.deepEqual(asked, ['http://127.0.0.1:7400/api/proxy/http', 'http://127.0.0.1:7400/api/proxy/tcpmux']);
+        assert.deepEqual(registry.mudRoutes('coolbbs'), ['awakemud']);
+        assert.equal(seen.length, 2);
+        assert.doesNotMatch(logs.join('\n'), /no longer has/);
+    });
+
     it('keeps a proxy opened moments ago, which the list may not show yet', async () => {
         clock = new Date(clock.getTime() + 60 * 1000);
         registry.proxyOpened('coolbbs', 'coolbbs.web', null);

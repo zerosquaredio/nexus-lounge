@@ -35,6 +35,10 @@ export interface TunnelCheckOptions {
     timeoutMs?: number;
     //  given the tunnel server's proxies, with their traffic (usage trends)
     onProxies?: (proxies: readonly Record<string, unknown>[]) => void;
+    //  the kinds of proxy the hub's boards open: frps lists each kind on
+    //  its own. 'http' always; 'tcpmux' too when MUD clients are on, or
+    //  their proxies would be forgotten (build_mud_clients.md)
+    types?: readonly string[];
 }
 
 export async function checkTunnels(
@@ -42,12 +46,42 @@ export async function checkTunnels(
     options: TunnelCheckOptions,
     log: Log
 ): Promise<TunnelCheck> {
-    const doFetch = options.fetch ?? fetch;
     const asked = (options.now ?? (() => new Date()))();
     const openedBefore = new Date(asked.getTime() - ListingGraceMs).toISOString();
+    const proxies: unknown[] = [];
+    for (const type of options.types ?? ['http']) {
+        const listed = await listProxies(registry, options, type, log);
+        if ('string' === typeof listed) {
+            return listed;
+        }
+        proxies.push(...listed);
+    }
+    options.onProxies?.(proxies.filter(p => p && 'object' === typeof p) as Record<string, unknown>[]);
+    const online = new Set<string>();
+    for (const p of proxies) {
+        const { name, status } = (p ?? {}) as { name?: unknown; status?: unknown };
+        if ('string' === typeof name && 'online' === status) {
+            online.add(name);
+        }
+    }
+    const closed = registry.reconcileProxies(online, openedBefore);
+    if (closed.length) {
+        log(`tunnels: the tunnel server no longer has ${closed.join(', ')}; closed`);
+    }
+    return 'ok';
+}
+
+//  One kind of proxy from the tunnel server's admin API, or why not
+async function listProxies(
+    registry: Registry,
+    options: TunnelCheckOptions,
+    type: string,
+    log: Log
+): Promise<unknown[] | Exclude<TunnelCheck, 'ok'>> {
+    const doFetch = options.fetch ?? fetch;
     let resp: Response;
     try {
-        resp = await doFetch(`http://127.0.0.1:${options.port}/api/proxy/http`, {
+        resp = await doFetch(`http://127.0.0.1:${options.port}/api/proxy/${type}`, {
             headers: { Authorization: `Basic ${Buffer.from(`hub:${options.password}`).toString('base64')}` },
             signal: AbortSignal.timeout(options.timeoutMs ?? 5000),
         });
@@ -83,19 +117,7 @@ export async function checkTunnels(
         log("tunnels: the tunnel server's admin API sent no proxy list");
         return 'error';
     }
-    options.onProxies?.(proxies.filter(p => p && 'object' === typeof p));
-    const online = new Set<string>();
-    for (const p of proxies) {
-        const { name, status } = (p ?? {}) as { name?: unknown; status?: unknown };
-        if ('string' === typeof name && 'online' === status) {
-            online.add(name);
-        }
-    }
-    const closed = registry.reconcileProxies(online, openedBefore);
-    if (closed.length) {
-        log(`tunnels: the tunnel server no longer has ${closed.join(', ')}; closed`);
-    }
-    return 'ok';
+    return proxies;
 }
 
 //  ---- publishing ----

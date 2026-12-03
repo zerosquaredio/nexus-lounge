@@ -149,6 +149,7 @@ const check = async () => {
                     port: config.tunnel.adminPort,
                     password: adminPassword,
                     onProxies: proxies => usage.traffic(proxies),
+                    types: config.mudClients.enabled ? ['http', 'tcpmux'] : ['http'],
                 },
                 log
             );
