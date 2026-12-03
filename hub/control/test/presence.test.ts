@@ -237,6 +237,21 @@ describe('who may join the common space', () => {
         assert.equal(presence.mayJoin(Alice), true);
     });
 
+    it('says why someone is kept out, where it knows more than "not a member"', () => {
+        setUp({ memberDays: 7 });
+        assert.equal(presence.joinHint(Alice), null, 'a member of nothing');
+        report('coolbbs', [member({ memberSince: new Date(clock - 3 * 86_400_000).toISOString() })]);
+        assert.match(presence.joinHint(Alice)!, /member of coolbbs for 7 days: from \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/);
+        report('coolbbs', [member({ memberSince: new Date(clock - 8 * 86_400_000).toISOString() })]);
+        assert.equal(presence.joinHint(Alice), null, 'may join');
+        registry.setState('coolbbs', 'suspended');
+        assert.equal(presence.mayJoin(Alice), false);
+        assert.match(presence.joinHint(Alice)!, /coolbbs is suspended on this hub for now/);
+        registry.setState('coolbbs', 'active');
+        presence.answer(Alice, 'coolbbs', 'denied');
+        assert.equal(presence.joinHint(Alice), null, 'they said no to it');
+    });
+
     it('refuses bad settings', () => {
         assert.throws(() => makeConfig({ space: { join: 'everyone' } }), /space\.join/);
         assert.throws(() => makeConfig({ space: { memberDays: -1 } }), /memberDays/);

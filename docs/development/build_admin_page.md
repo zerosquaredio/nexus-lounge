@@ -37,6 +37,15 @@ while it was offline. Resuming brought it back. A 1-day block on its sysop
 from the page showed them "The admin of hub.cyberspace.nexus has blocked
 you from its common space until … UTC: Testing."
 
+**Stage 3 built** 2026-12-03 (3 new tests): `/admin/log`, the moderation
+log newest first, 50 a page with "Older" links (`Moderation.latest`), each
+entry saying who did it, and the usage totals of the last two weeks, as
+`hubctl usage` reads them, in tables that scroll sideways on a phone.
+Read-only. Alongside it, outside the admin page: `/space` now says why
+someone is kept out where the hub knows more than "not a member"
+(`Presence.joinHint`): a BBS of theirs suspended, one that admits anyone
+(where the hub leaves those out), or the days of membership still to wait.
+
 Today almost every decision an admin makes is `hubctl` over SSH:
 - boards' applications;
 - rooms waiting;

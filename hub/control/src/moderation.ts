@@ -269,6 +269,16 @@ export class Moderation {
         ).reverse();
     }
 
+    //  Newest first, |limit| of them, older than entry |before| if given
+    //  (the admin page's log, a page at a time)
+    latest(limit = 50, before: number | null = null): LogEntry[] {
+        return (
+            null === before
+                ? this.db.prepare('SELECT * FROM moderation_log ORDER BY id DESC LIMIT ?').all(limit)
+                : this.db.prepare('SELECT * FROM moderation_log WHERE id < ? ORDER BY id DESC LIMIT ?').all(before, limit)
+        ) as unknown as LogEntry[];
+    }
+
     //  Changes with every action the admin takes, so a running hub notices
     //  one made from the command line
     version(): number {

@@ -13,6 +13,8 @@ import { ComputeGrants } from '../src/compute_grants.ts';
 import { Moderation } from '../src/moderation.ts';
 import { noticeText } from '../src/admin_notices.ts';
 import { OtherSysopDid, SysopDid } from './helpers.ts';
+import { Usage as UsageTrends } from '../src/usage.ts';
+import { withActor } from '../src/moderation.ts';
 import type { BoardPlaces, BoardRoom, RoomStatus } from '../src/board_places.ts';
 
 //  boards' rooms as the page needs them: one board's, with their say-so
@@ -423,6 +425,57 @@ describe('the admin page, stage 2', () => {
         assert.equal((await act(alice, { what: 'art', id: Sha, act: 'unblock' })).status, 400, "wasn't blocked");
         assert.equal((await act(alice, { what: 'listing', id: 'bob', act: 'hide' })).status, 400);
         assert.equal((await act(alice, { what: 'publisher', id: Root, act: 'refuse' })).status, 400);
+    });
+});
+
+describe('the admin page, stage 3', () => {
+    beforeEach(() => start());
+
+    it('is there only for admins', async () => {
+        const bob = await as({ did: SysopDid, handle: 'bob.example' });
+        assert.equal((await call('GET', '/admin/log', bob)).status, 404);
+    });
+
+    it('shows the log newest first, a page at a time, saying who did what', async () => {
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        const moderation = new Moderation(registry.db);
+        moderation.log('suspend', 'coolbbs', 'Spam <rooms>');
+        withActor('hubctl:alice', () => moderation.log('resume', 'coolbbs', ''));
+        withActor(`web:${Root}`, () => moderation.log('block', `did:${SysopDid.slice(4)}`, 'for 1d'));
+        const page = (await call('GET', '/admin/log', alice)).body;
+        assert.match(page, /<strong>Log<\/strong>/, 'its own link, current');
+        const at = (text: string) => page.indexOf(text);
+        assert.ok(at('block') < at('resume') && at('resume') < at('suspend'), 'newest first');
+        assert.match(page, /\(by the hub\)/);
+        assert.match(page, /\(by alice, with hubctl\)/);
+        assert.match(page, /, on this page\)/);
+        assert.match(page, /Spam &lt;rooms&gt;/, 'what was said, escaped');
+        assert.doesNotMatch(page, /Older/, 'one page');
+
+        for (let i = 0; i < 60; i++) {
+            moderation.log('hide', `did:plc:${String(i).padStart(24, 'x')}`, `n${i}`);
+        }
+        const first = (await call('GET', '/admin/log', alice)).body;
+        assert.match(first, /n59/);
+        assert.doesNotMatch(first, /n9\b/);
+        const older = /href="\/admin\/log\?before=(\d+)"/.exec(first);
+        assert.ok(older, 'a link to older entries');
+        const second = (await call('GET', `/admin/log?before=${older[1]}`, alice)).body;
+        assert.match(second, /n9\b/);
+        assert.match(second, /suspend/);
+        assert.doesNotMatch(second, /n59/);
+        assert.equal((await call('GET', '/admin/log?before=x', alice)).status, 200, 'a bad page is the first');
+    });
+
+    it('shows the usage totals, with no one named', async () => {
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        assert.match((await call('GET', '/admin/log', alice)).body, /Nothing counted yet/);
+        registry.apply('coolbbs', SysopDid);
+        registry.approve('coolbbs');
+        new UsageTrends(registry).sample({ live: 3, chat: 2 });
+        const page = (await call('GET', '/admin/log', alice)).body;
+        assert.match(page, /<th>most connected<\/th>/);
+        assert.match(page, /<td>\d{4}-\d{2}-\d{2}<\/td><td>1<\/td>/, "today's row: one BBS");
     });
 });
 

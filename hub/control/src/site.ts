@@ -75,9 +75,11 @@ import {
     adminBody,
     AdminActPath,
     AdminAgainPath,
+    AdminLogPage,
     AdminPath,
     AdminViews,
     boardsBody,
+    logBody,
     CarriedFields,
     confirmBody,
     needsConfirm,
@@ -93,6 +95,7 @@ import {
     type AdminWhat,
 } from './admin_page.ts';
 import { artDirs, artOnHub, AssetBlocks, resolveHash } from './asset_blocks.ts';
+import { Usage as UsageTrends } from './usage.ts';
 import { ComputeGrants } from './compute_grants.ts';
 import { whoPanel, WhoScript, WhoScriptPath } from './moderation_page.ts';
 import { MapPagePath, spacePageBody, SpaceScript, SpaceScriptPath } from './space_page.ts';
@@ -712,15 +715,25 @@ export function createSite(deps: SiteDeps): Site {
         who: WebSession,
         status: number,
         notice?: { ok: boolean; text: string },
-        view: AdminView = 'waiting'
+        view: AdminView = 'waiting',
+        before: number | null = null
     ): void {
         const body =
             'boards' === view
                 ? boardsBody(adminBoards(), adminNameOf, notice)
                 : 'people' === view
                   ? peopleBody(adminPeople(), adminNameOf, notice)
-                  : adminBody(adminItems(), adminNameOf, notice);
+                  : 'log' === view
+                    ? adminLogBody(before, notice)
+                    : adminBody(adminItems(), adminNameOf, notice);
         send(res, status, page('Admin', body, who));
+    }
+    //  Stage 3: the log a page at a time, from |before| back, and the usage
+    //  totals of the last two weeks, as hubctl space log and usage read them
+    function adminLogBody(before: number | null, notice?: { ok: boolean; text: string }): string {
+        const entries = adminLog().latest(AdminLogPage + 1, before);
+        const older = entries.length > AdminLogPage ? entries[AdminLogPage - 1]!.id : null;
+        return logBody(entries.slice(0, AdminLogPage), older, new UsageTrends(registry).days(14), adminNameOf, notice);
     }
     //  Does what an admin's button says, as its hubctl command does, logged
     //  as theirs. Returns the done key and what it was done to
@@ -1430,9 +1443,12 @@ the name the BBS gives, never as your own account.</p>
             );
         }
         if (!presence?.mayJoin(who.did)) {
+            const hint = presence?.joinHint(who.did);
             return page(
                 "Who's around",
-                `<p>This hub's common space is for members of its BBSes. Once a BBS here says you are a member
+                hint
+                    ? `<p class="warn">${esc(hint)}</p>`
+                    : `<p>This hub's common space is for members of its BBSes. Once a BBS here says you are a member
 (turn on being shown in its own settings), you can join.</p>
 <p><a href="/me">Your profile</a> · <a href="/">The directory</a></p>`,
                 who
@@ -3383,7 +3399,8 @@ ${footer()}`,
                 who!,
                 200,
                 done && /^[A-Za-z0-9 ._:-]*$/.test(x) ? { ok: true, text: `${done}: ${x}.` } : undefined,
-                AdminViews[path]
+                AdminViews[path],
+                /^[1-9][0-9]{0,15}$/.test(url.searchParams.get('before') ?? '') ? Number(url.searchParams.get('before')) : null
             );
         }
 

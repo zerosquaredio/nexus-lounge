@@ -839,7 +839,7 @@ serves a library baked by the admin):
 | Implements | [build_admin_page.md](build_admin_page.md): the hub's admins see what waits (applications, rooms, programs and types, reports) and act on it from `/admin`, signed in at the hub within the last 12 hours; the same actions as `hubctl`, logged as `web:<DID>`; keys, removals, bans and settings stay SSH-only. `admins.page`, off by default |
 | Depends on | H8 (applications), H18 (moderation), H23 (rooms), H24's waiting list; the admins group |
 | Done when | An admin approves a room and closes a report from a browser, and both show in the moderation log under their DID |
-| Status | Planned (2026-12-02); **stage 1 built, deployed and walked through** the same day (what waits, and acting on it); **stage 2 built, deployed and walked through** the same day (boards: suspend and resume; blocks on people, listings and art). Stage 3 (the moderation log and usage totals) not yet built |
+| Status | Planned (2026-12-02); **stage 1 built, deployed and walked through** the same day (what waits, and acting on it); **stage 2 built, deployed and walked through** the same day (boards: suspend and resume; blocks on people, listings and art); **stage 3 built** 2026-12-03 (the moderation log and usage totals, `/admin/log`) |
 
 ### H28. A MUD through a portal (trial)
 

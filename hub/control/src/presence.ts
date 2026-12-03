@@ -358,6 +358,40 @@ export class Presence {
         });
     }
 
+    //  Why someone who may not join is kept out, in words, where the hub
+    //  knows more than "not a member": a BBS of theirs that is suspended,
+    //  that doesn't count here, or that they haven't been a member of long
+    //  enough. null if none says more (or they may join)
+    joinHint(did: string): string | null {
+        if (this.mayJoin(did) || this.blockOf(did)) {
+            return null;
+        }
+        const waited = this.now() - this.config.space.memberDays * 24 * 60 * 60 * 1000;
+        const hints: string[] = [];
+        for (const m of this.memberships(did)) {
+            const bbs = this.registry.get(m.bbs);
+            if (!bbs || 'denied' === m.answer) {
+                continue;
+            }
+            if ('suspended' === bbs.state) {
+                hints.push(
+                    `${bbs.name} is suspended on this hub for now, so its members can't join the common space until it's back.`
+                );
+            } else if (!this.counts(bbs)) {
+                hints.push(`${bbs.name} lets anyone join it, so membership there doesn't count toward joining here.`);
+            } else if (Date.parse(m.memberSince) > waited) {
+                const from = new Date(Date.parse(m.memberSince) + this.config.space.memberDays * 24 * 60 * 60 * 1000);
+                hints.push(
+                    `You can join once you've been a member of ${bbs.name} for ${this.config.space.memberDays} days: from ${from
+                        .toISOString()
+                        .slice(0, 16)
+                        .replace('T', ' ')} UTC.`
+                );
+            }
+        }
+        return hints.length ? hints.join(' ') : null;
+    }
+
     //  Who is shown in the common space now
     around(): PersonShown[] {
         const out: PersonShown[] = [];

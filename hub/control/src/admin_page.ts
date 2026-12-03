@@ -1,6 +1,7 @@
 //  The admin page (build_admin_page.md): what waits for the hub's admins,
 //  each with what they need to decide and its buttons (stage 1); the
-//  boards, and blocks on people and art (stage 2). Only drawing here;
+//  boards, and blocks on people and art (stage 2); the moderation log and
+//  the usage totals (stage 3). Only drawing here;
 //  site.ts checks who may see it and does what the buttons say, with the
 //  same code as hubctl.
 
@@ -10,7 +11,8 @@ import type { AssetBlock, RefusedPublisher } from './asset_blocks.ts';
 import type { BoardRoom, RoomStatus } from './board_places.ts';
 import type { Waiting } from './compute_grants.ts';
 import { esc } from './html.ts';
-import { describeSubject, type Block, type Report } from './moderation.ts';
+import { describeSubject, type Block, type LogEntry, type Report } from './moderation.ts';
+import { sizeText, type UsageBbsDay, type UsageDay } from './usage.ts';
 import type { Application, Bbs } from './registry.ts';
 
 export const AdminPath = '/admin';
@@ -18,14 +20,18 @@ export const AdminActPath = '/admin/act';
 export const AdminAgainPath = '/admin/again';
 export const AdminBoardsPath = '/admin/boards';
 export const AdminPeoplePath = '/admin/people';
+export const AdminLogPath = '/admin/log';
+//  the log's entries a page at a time
+export const AdminLogPage = 50;
 
 //  The admin pages, by path
 export const AdminViews: Record<string, AdminView> = {
     [AdminPath]: 'waiting',
     [AdminBoardsPath]: 'boards',
     [AdminPeoplePath]: 'people',
+    [AdminLogPath]: 'log',
 };
-export type AdminView = 'waiting' | 'boards' | 'people';
+export type AdminView = 'waiting' | 'boards' | 'people' | 'log';
 
 export interface WaitingRoom {
     placeId: string;
@@ -94,7 +100,13 @@ export function viewOf(what: AdminWhat): AdminView {
     return 'board' === what ? 'boards' : ['block', 'listing', 'art', 'publisher'].includes(what) ? 'people' : 'waiting';
 }
 export function pathOf(view: AdminView): string {
-    return 'boards' === view ? AdminBoardsPath : 'people' === view ? AdminPeoplePath : AdminPath;
+    return 'boards' === view
+        ? AdminBoardsPath
+        : 'people' === view
+          ? AdminPeoplePath
+          : 'log' === view
+            ? AdminLogPath
+            : AdminPath;
 }
 
 //  Acts that take a second step, saying what will happen: those that
@@ -247,10 +259,15 @@ form.add { margin: 0.5rem 0; }
 form.add label { margin-right: 0.5rem; }
 .said { font-size: 0.9em; }
 .item code { word-break: break-all; }
+.item p { overflow-wrap: anywhere; }
 .notice.ok { border-left: 4px solid green; padding-left: 0.5rem; }
 .notice.error { border-left: 4px solid red; padding-left: 0.5rem; }
+.wide { overflow-x: auto; }
+.wide table { border-collapse: collapse; font-size: 0.9em; }
+.wide th, .wide td { padding: 0.2rem 0.5rem; text-align: right; white-space: nowrap; }
+.wide th:first-child, .wide td:first-child { text-align: left; }
 </style>
-<p>${link('waiting', 'What waits')} · ${link('boards', 'Boards')} · ${link('people', 'Blocks')}</p>
+<p>${link('waiting', 'What waits')} · ${link('boards', 'Boards')} · ${link('people', 'Blocks')} · ${link('log', 'Log')}</p>
 ${notice ? `<p class="notice ${notice.ok ? 'ok' : 'error'}">${esc(notice.text)}</p>` : ''}
 ${body}
 <p class="dim">Everything here can also be done with <code>hubctl</code>; the moderation log records changes made
@@ -380,4 +397,68 @@ export function staleBody(hours: number): string {
     return `<p>The admin page needs a sign-in from the last ${hours} hours. Sign in again to use it:
 signing out here sends you to sign in.</p>
 <form method="post" action="${AdminAgainPath}"><button>Sign in again</button></form>`;
+}
+
+//  Stage 3: the moderation log, newest first, a page at a time (as hubctl
+//  space log), and the usage totals of the last two weeks (as hubctl
+//  usage): counts only, no one named
+export function logBody(
+    entries: LogEntry[],
+    older: number | null,
+    usage: { hub: UsageDay[]; bbses: UsageBbsDay[] },
+    nameOf: (did: string) => string,
+    notice?: { ok: boolean; text: string }
+): string {
+    const subject = (s: string) => esc(s.startsWith('did:') ? nameOf(s) : describeSubject(s));
+    const by = (actor: string) =>
+        !actor
+            ? 'the hub'
+            : actor.startsWith('web:did:')
+              ? `${esc(nameOf(actor.slice(4)))}, on this page`
+              : actor.startsWith('hubctl:')
+                ? `${esc(actor.slice(7))}, with hubctl`
+                : esc(actor);
+    const log = entries.length
+        ? entries
+              .map(
+                  e => `<div class="item"><p>${when(e.at)} UTC · <strong>${esc(e.action)}</strong> ${subject(e.subject)}${
+                      e.detail ? ` · ${esc(e.detail)}` : ''
+                  } <span class="dim">(by ${by(e.actor)})</span></p></div>`
+              )
+              .join('')
+        : '<p>Nothing logged.</p>';
+    const more = null === older ? '' : `<p><a href="${AdminLogPath}?before=${older}">Older</a></p>`;
+    const days = [...usage.hub].reverse();
+    const hub = days.length
+        ? `<div class="wide"><table><tr><th>Day</th><th>BBSes</th><th>active</th><th>most connected</th><th>people</th>
+<th>shown</th><th>signed in</th><th>map</th><th>chat</th><th>reports</th><th>blocks</th></tr>${days
+              .map(
+                  d => `<tr><td>${esc(d.day)}</td><td>${d.bbsRegistered}</td><td>${d.bbsActive}</td><td>${d.bbsConnectedPeak}</td>
+<td>${d.people}</td><td>${d.presenceOn}</td><td>${d.signedIn}</td><td>${d.livePeak}</td><td>${d.chatPeak}</td>
+<td>${d.reports}</td><td>${d.blocks}</td></tr>`
+              )
+              .join('')}</table></div>`
+        : '<p>Nothing counted yet: usage is counted while the hub runs.</p>';
+    const rows = [...usage.bbses].reverse();
+    const bbses = rows.length
+        ? `<div class="wide"><table><tr><th>Day</th><th>BBS</th><th>connected</th><th>in</th><th>out</th>
+<th>most connections</th></tr>${rows
+              .map(
+                  b => `<tr><td>${esc(b.day)}</td><td>${esc(b.bbs)}</td><td>${(b.connectedSeconds / 3600).toFixed(1)} h</td>
+<td>${esc(sizeText(b.bytesIn))}</td><td>${esc(sizeText(b.bytesOut))}</td><td>${b.connsPeak}</td></tr>`
+              )
+              .join('')}</table></div>`
+        : '';
+    return frame(
+        'log',
+        notice,
+        `<h2>The moderation log</h2>
+<p class="dim">What was done, newest first: by the hub's admins on this page or with hubctl, and by the hub
+itself.</p>
+${log}${more}
+<h2>Usage, the last two weeks</h2>
+<p class="dim">Counted while the hub runs: totals only, with no one named. The map and chat columns are the most
+at once.</p>
+${hub}${bbses ? `<h3>Each BBS</h3>${bbses}` : ''}`
+    );
 }

@@ -40,8 +40,8 @@ two in step: a command added to `hubctl help` and not here fails it.
   refusing and closing of what waits from a browser, with the same code
   as these commands. It also suspends and resumes boards, and adds and
   lifts blocks: `space block`, `directory hide`, `asset block` and `asset
-  refuse`. Its changes show in `hubctl space log` as `web:` and the
-  admin's DID ([running_a_hub.md](running_a_hub.md) §1). `directory hide`
+  refuse`. Its Log page shows what `space log` and `usage` do. Its changes
+  show in `hubctl space log` as `web:` and the admin's DID ([running_a_hub.md](running_a_hub.md) §1). `directory hide`
   and `unhide` are logged there now too, from either.
 
 ## BBSes

@@ -45,7 +45,7 @@ reject, refuse or close it. Each button runs the same code as its `hubctl`
 command, and the moderation log records it as `web:` and your DID
 (`hubctl space log`).
 
-Two more pages, linked at the top of each:
+Three more pages, linked at the top of each:
 - **Boards** (`/admin/boards`): each board's state and connection, its
   sysop and account, and what this hub lets it do (rooms, live objects,
   sign-on), read-only. Suspend and resume.
@@ -53,6 +53,11 @@ Two more pages, linked at the top of each:
   listings hidden from the directory, blocked art, and accounts whose art
   is refused. Each can be lifted, and new ones added, as `hubctl space
   block`, `directory hide`, `asset block` and `asset refuse` would.
+- **Log** (`/admin/log`): the moderation log, newest first, 50 at a time
+  with a link to older entries, each saying who did it (on this page, with
+  hubctl, or the hub itself), as `hubctl space log` shows it; and the
+  usage totals of the last two weeks, as `hubctl usage` shows them.
+  Read-only.
 
 Rejecting an application, refusing a room, suspending a board and blocking
 someone for good each ask first. The page won't block or refuse the art of
