@@ -229,6 +229,16 @@ check() {
     echo -n 'Published ports: '
     docker container inspect -f '{{len .HostConfig.PortBindings}}' "$DB" "$MUD" | tr '\n' ' '
     echo '(both should be 0)'
+    if [ -n "$RELAY_PORT" ]; then
+        echo -n "The relay, 127.0.0.1:$RELAY_PORT: "
+        if timeout 8 bash -c "exec 3<>/dev/tcp/127.0.0.1/$RELAY_PORT; head -c 200 <&3 >/dev/null"; then
+            echo 'answers'
+        else
+            die "the relay doesn't reach the MUD"
+        fi
+        echo -n 'Published: '
+        docker container inspect -f '{{json .HostConfig.PortBindings}}' "$RELAY"
+    fi
 }
 
 backup() {
