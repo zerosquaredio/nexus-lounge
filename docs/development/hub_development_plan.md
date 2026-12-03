@@ -848,7 +848,16 @@ serves a library baked by the admin):
 | Implements | [build_mud_trial.md](build_mud_trial.md): AwakeMUD CE beside test2, reachable only from test2's container; a `telnet_bridge` door on test2; a portal whose sign-on ticket names it, so the board goes straight to the MUD's door; the MUD's own login and characters untouched |
 | Depends on | H23 (rooms and portals), H26 (sign-on) |
 | Done when | cnx-tester1 goes through the portal on the map, straight to AwakeMUD's login, makes a character, plays, and quits back to test2; someone not let in can't |
-| Status | **Done** (2026-12-03): walked through as cnx-tester1, straight from the portal to AwakeMUD's login and back to test2. Open to test2's members (`board:test2`, door `GM[users]`); in the nightly backup. Someone outside the room's list gets a page saying the room is for test2's members, with test2's front door (a portal's `outsiders: join`). Also from it: the bridge's `localEcho` (fork `4b651539`), and two hub fixes (`9265ef8`, `8e43cf5`). Next, when wanted: MUD clients over TLS |
+| Status | **Done** (2026-12-03): walked through as cnx-tester1, straight from the portal to AwakeMUD's login and back to test2. Open to test2's members (`board:test2`, door `GM[users]`); in the nightly backup. Someone outside the room's list gets a page saying the room is for test2's members, with test2's front door (a portal's `outsiders: join`). Also from it: the bridge's `localEcho` (fork `4b651539`), and two hub fixes (`9265ef8`, `8e43cf5`). Next, when wanted: MUD clients over TLS (H30) |
+
+### H30. MUD clients over TLS
+
+| | |
+|---|---|
+| Implements | [build_mud_clients.md](build_mud_clients.md): a TLS gate on the hub, on a port of its own, that asks for a personal MUD key made at the hub and checks the room's `enter` list at every connection, then passes the stream untouched through frps (`tcpmux`) to the board's relay to the MUD; a board opts in, and the hub agrees (`hub.json` or a request) |
+| Depends on | H28 (the MUD through a portal), H29 (access requests) |
+| Done when | cnx-tester1 makes a key and plays AwakeMUD from Mudlet and TinTin++, with GMCP working; a replaced key fails; someone the room keeps out can't make one |
+| Status | Planned (2026-12-03); decisions accepted: the gate on the hub, port 4443, a line in the privacy notice |
 
 ### H29. Access requests
 
