@@ -365,13 +365,39 @@ export const MapScript = String.raw`(function () {
         var last = opened.length ? opened[opened.length - 1] : null;
         ws.send(JSON.stringify({ $type: base + '.at', place: last ? 'leaf:' + last.name : null }));
     }
-    //  Through a portal into a text world: its board's terminal, opened now
-    //  (a new window must open on the click itself), and, for someone in
-    //  the world, a walk up to it, to stand by it while away
+    //  Through a portal into a text world: its board's terminal. Someone in
+    //  the world walks up to it first, to stand by it while away: a new
+    //  window must open on the click itself, so it opens empty now, and goes
+    //  to the terminal once they're there (or after a few seconds at most)
     function enterPortal(x, here) {
         if (!x.terminal) { setStatus(x.title + ' is closed: ' + x.board + ' is offline.'); return; }
-        openBoard({ name: x.board, terminal: x.terminal });
-        if (here) { send('approach', { near: 'portal:' + x.name }); }
+        var open = opened.some(function (o) { return o.name === x.board && !o.win.closed; });
+        if (!here || open) {
+            openBoard({ name: x.board, terminal: x.terminal });
+            if (here) { send('approach', { near: 'portal:' + x.name }); }
+            return;
+        }
+        var win = window.open('', 'bbs-' + x.board);
+        if (!win) { setStatus('Your browser stopped the board opening in a new window.'); return; }
+        //  a window still empty (not one by that name already elsewhere)
+        try {
+            if ('about:blank' === win.location.href) { win.document.title = x.title; win.document.body.textContent = 'Walking up to ' + x.title + '...'; }
+        } catch (e) { /* another site's page: leave it be */ }
+        opened = opened.filter(function (o) { return o.name !== x.board; });
+        opened.push({ name: x.board, win: win });
+        tell();
+        send('approach', { near: 'portal:' + x.name });
+        var near = 'portal:' + x.name, started = Date.now();
+        var wait = function () {
+            var mine = standing(), m = motion[you];
+            var there = mine && mine.near === near && m && Date.now() - m.start >= m.dur;
+            if (there || Date.now() - started > 6000 || win.closed) {
+                if (!win.closed) { win.location.href = x.terminal; }
+                return;
+            }
+            setTimeout(wait, 150);
+        };
+        setTimeout(wait, 150);
     }
     function openBoard(leaf) {
         for (var i = 0; i < opened.length; i++) {
