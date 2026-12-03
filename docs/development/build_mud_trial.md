@@ -1,6 +1,20 @@
 # Build: the MUD trial, through the browser
 
-Status: planned 2026-12-02. The first step of
+Status: planned 2026-12-02. **Step 1 done** the same day: built and
+running beside test2 (`boards/awakemud/`, run by `deploy.sh mud`). The
+board answers at `awakemud:4000`; the other board can't resolve it; the
+MUD can't reach the internet; nothing is published. MySQL uses about
+290 MB of its 384, the MUD about 70 MB. Departures:
+- **No compose file.** The server has no `docker compose`, and the boards
+  run under plain `docker run`, so `mud.sh` starts the containers itself.
+- **`deploy.sh board` now carries other networks over**, or replacing
+  test2's container would have cut it off from the MUD.
+- The database runs as its own user, read-only too, besides the MUD.
+
+**Step 2 started:** the door (`AWAKE` in test2's doors menu, sysops only)
+is in test2's config; checking it from the terminal is next.
+
+The first step of
 [mud_research.md](mud_research.md)'s direction: a board hosts a MUD, and
 the people it lets in reach the MUD's own login through a portal on the
 map. MUD clients (Mudlet, TinTin++) come later, through a TLS gate (§5).
