@@ -23,6 +23,17 @@ password prompt. The fork's `telnet_bridge` gained `localEcho` (fork
 echoing, and answers the remote's echo negotiation itself, keeping it from
 the caller's client. The door sets it; test2 runs that image.
 
+**Step 5 walked through** 2026-12-03: cnx-tester1 went through the room's
+portal on the map and landed straight at AwakeMUD's login (hub log "signed
+in at test2 through awakemud"; test2 "Web sign-in: through a portal").
+The first try went to test2's usual login: cnx-tester1 had "Signing in to
+boards" off at `/me`, which the hub honours, as designed. Two things found
+on the way, both fixed in the hub and waiting to deploy: the person's walk
+up to the portal happened behind the new window (`9265ef8`: the window now
+waits for the walk), and suspending a board forgot its rooms' approvals
+(`8e43cf5`, in known_bugs.md). Not yet tried: someone outside the room's
+`enter` list.
+
 **Step 3 built** 2026-12-02 (hub `ceaae50` and fork `18d65bf0`, with
 tests), and **step 4 deployed** 2026-12-03: both, and test2's room "The
 Shadowrun Terminal" (from the Reading Room's `curtain` exit; its `enter` the
