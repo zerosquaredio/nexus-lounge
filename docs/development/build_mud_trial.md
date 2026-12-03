@@ -164,9 +164,16 @@ hub's server, which hosts test2.
 
 ## 4. Open questions, after the trial
 
-- **Opening it up:** to everyone the hub lets in, or test2's members only.
-  DikuMUD's licence asks to be told of a new MUD running on its code; we'd
-  tell them when it opens, not for a closed trial.
+- **Opening it up: decided 2026-12-03, test2's members only**, as it's
+  part of test2. The room's `enter` is `board:test2`, and the door's `acs`
+  is `GM[users]`. The doors menu lists it (`AWAKE`), from test2's own copy
+  of the theme's art (`config/art/TEST2DOORS.ANS`).
+- **Telling DikuMUD's authors: not yet** (decided 2026-12-03). It's under
+  development, not public, and may change a lot before it opens. Their
+  licence asks to be told of a new MUD on its code; that's for when it
+  opens to the public.
+- **Backups: in the nightly backup** since 2026-12-03 (the database dump
+  and the `lib/` volume).
 - **Privacy:** the MUD keeps its own accounts and logs. That's the
   board's, under the board's privacy notice. The hub's notice doesn't
   change, since nothing about the MUD reaches the hub.

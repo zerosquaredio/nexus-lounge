@@ -58,9 +58,11 @@ best-effort.
 out of the game, then `deploy.sh mud staff NAME` (rank 10, the highest, as
 AwakeMUD's README says), and log in again.
 
-**Backups:** `deploy.sh mud backup` writes a database dump and a copy of the
-`lib/` volume (player houses, storage, vehicles, the game's own files) to
-`/srv/test2mud/backups/`. Take one before any update.
+**Backups:** the hub server's nightly backup (`hub-backup`) holds a
+database dump, a copy of the `lib/` volume (player houses, storage,
+vehicles, the game's own files) and `/srv/test2mud`'s settings. By hand,
+`deploy.sh mud backup` writes the first two to `/srv/test2mud/backups/`.
+Take one before any update.
 
 **Updating:** change `COMMIT` in `mud.sh`, back up, `build`, then
 `stop`, `docker rm test2mud-mud`, and `start`. The `lib/` volume keeps the
