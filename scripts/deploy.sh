@@ -18,6 +18,10 @@
 #                         image TAG (e.g. enigma-bbs:aabead7f), keeping its
 #                         ports, volumes, memory cap and restart policy. Goes
 #                         back to the old image if the new one doesn't stay up.
+#                         Other networks it's on (a MUD's) are joined again.
+#    mud CMD [ARG]        Run boards/awakemud/mud.sh CMD on the server, from
+#                         this repo's HEAD (build, start, stop, status, check,
+#                         backup, staff NAME). See boards/awakemud/README.md.
 #
 #  Settings (environment):
 #    HUB_SSH            ssh destination, a user with sudo (required)
@@ -28,6 +32,7 @@
 #    HUB_CTL            the admin CLI wrapper on the server (hubctl)
 #    HUB_CONTROL_PORT   the control plane's port, for /healthz (7200)
 #    FORK               checkout of the ENiGMA½ fork, for board-image
+#    MUD_HOME           the MUD's home on the server (/srv/test2mud)
 #
 #  The server layout this expects is in hub/README.md. Files are exported
 #  with core.autocrlf off, so scripts keep LF line endings from Windows too.
@@ -228,14 +233,20 @@ sudo docker container inspect "$NAME" >/dev/null 2>&1 || { echo "deploy: no cont
 #  its settings, as run options
 read -r -a opts <<<"$(sudo docker container inspect -f '"'"'{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}-p {{if .HostIp}}{{.HostIp}}:{{end}}{{.HostPort}}:{{$p}} {{end}}{{end}}{{range .HostConfig.Binds}}-v {{.}} {{end}}{{with .HostConfig.Memory}}--memory {{.}} {{end}}--restart {{.HostConfig.RestartPolicy.Name}}'"'"' "$NAME")"
 old=$(sudo docker container inspect -f "{{.Config.Image}}" "$NAME")
+#  networks besides the default one (a MUD network), joined again after it starts
+read -r -a nets <<<"$(sudo docker container inspect -f '"'"'{{range $n, $v := .NetworkSettings.Networks}}{{if ne $n "bridge"}}{{$n}} {{end}}{{end}}'"'"' "$NAME")"
 start() {
-    sudo docker run -d --name "$NAME" "${opts[@]}" "$1" >/dev/null
+    sudo docker run -d --name "$NAME" "${opts[@]}" "$1" >/dev/null || return 1
+    local n
+    for n in "${nets[@]}"; do
+        sudo docker network connect "$n" "$NAME" || return 1
+    done
 }
 stays_up() {
     sleep 20
     [ "$(sudo docker container inspect -f "{{.State.Running}} {{.RestartCount}}" "$NAME")" = "true 0" ]
 }
-echo "Replacing $NAME ($old) with $TAG: ${opts[*]}"
+echo "Replacing $NAME ($old) with $TAG: ${opts[*]}${nets[*]:+ (and networks ${nets[*]})}"
 sudo docker stop -t 25 "$NAME" >/dev/null
 sudo docker rename "$NAME" "$NAME.previous"
 if start "$TAG" && stays_up; then
@@ -253,6 +264,27 @@ exit 1
 ' "$name" "$tag"
 }
 
+mud() {
+    need_ssh
+    local cmd=${1:-} arg=${2:-} rev home=${MUD_HOME:-/srv/test2mud}
+    [[ "$cmd" =~ ^(build|start|stop|status|check|backup|staff)$ ]] ||
+        die 'usage: mud build|start|stop|status|check|backup|staff NAME'
+    [[ "$arg" =~ ^[A-Za-z0-9]*$ ]] || die "not a name: $arg"
+    rev=$(rev_of "$REPO" HEAD)
+    if [ -n "$(git -C "$REPO" status --porcelain -- boards/awakemud)" ]; then
+        echo "deploy: note: boards/awakemud has uncommitted changes; using the commit $rev without them" >&2
+    fi
+    #  the kit (Dockerfile and mud.sh) at HEAD, then the command
+    git -C "$REPO" -c core.autocrlf=false archive --format=tar "$rev:boards/awakemud" |
+        ssh -T "$HUB_SSH" "set -e
+            sudo rm -rf '$home/kit.new'
+            sudo install -d -m 755 '$home' '$home/kit.new'
+            sudo tar -C '$home/kit.new' --no-same-owner -xf -
+            sudo rm -rf '$home/kit'
+            sudo mv '$home/kit.new' '$home/kit'"
+    ssh -T "$HUB_SSH" "sudo MUD_HOME='$home' bash '$home/kit/mud.sh' '$cmd' '$arg'"
+}
+
 case "${1:-}" in
     hub) deploy_hub "${2:-}" ;;
     rollback) rollback ;;
@@ -260,6 +292,7 @@ case "${1:-}" in
     status) status ;;
     board-image) board_image "${2:-}" ;;
     board) board "${2:-}" "${3:-}" ;;
+    mud) mud "${2:-}" "${3:-}" ;;
     -h | --help | help) usage ;;
     *) usage 1 >&2 ;;
 esac

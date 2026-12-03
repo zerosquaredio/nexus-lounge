@@ -1,0 +1,205 @@
+#!/usr/bin/env bash
+#  AwakeMUD CE beside a board, on the board's server. Run as root (sudo).
+#
+#    mud.sh build          Fetch the pinned commit and build awakemud:<commit>
+#    mud.sh start          Start the database and the MUD, and connect the
+#                          board's container to their network
+#    mud.sh stop           Stop both (the board's container stays connected)
+#    mud.sh status         Containers, memory, and the network's members
+#    mud.sh check          From the board's container, check the MUD answers;
+#                          check the MUD can't reach the internet
+#    mud.sh backup         Dump the database and the lib/ volume to backups/
+#    mud.sh staff NAME     Make the character NAME staff (rank 10). Its
+#                          player must be logged out first.
+#
+#  Settings (environment), with the trial's values:
+#    MUD_HOME     /srv/test2mud: secrets.env, src/ (the source), backups/
+#    MUD_BOARD    test2bbs, the board's container
+#    MUD_PREFIX   test2mud: the network, containers and volumes are named
+#                 from it (test2mud, test2mud-db, test2mud-mud, ...)
+#
+#  The MUD and its database have no published ports, and their network is
+#  internal: no way out to the internet. Only the board's container joins it,
+#  and reaches the MUD at awakemud:4000.
+
+set -euo pipefail
+
+COMMIT=26aad8df71226413d0015713dc028ee114d5bc5c
+REPO_URL=https://github.com/luciensadi/AwakeMUD.git
+MYSQL_IMAGE=mysql:8.4@sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+MUD_HOME=${MUD_HOME:-/srv/test2mud}
+MUD_BOARD=${MUD_BOARD:-test2bbs}
+MUD_PREFIX=${MUD_PREFIX:-test2mud}
+NET=$MUD_PREFIX
+DB=$MUD_PREFIX-db
+MUD=$MUD_PREFIX-mud
+IMAGE=awakemud:${COMMIT:0:7}
+SECRETS=$MUD_HOME/secrets.env
+
+die() {
+    echo "mud: $*" >&2
+    exit 1
+}
+
+[ "$(id -u)" = 0 ] || die 'run as root (sudo)'
+
+#  The database's passwords, made once and kept in secrets.env (root only)
+secrets() {
+    install -d -m 755 "$MUD_HOME"
+    if [ ! -f "$SECRETS" ]; then
+        (
+            umask 077
+            {
+                echo "MYSQL_ROOT_PASSWORD=$(openssl rand -hex 24)"
+                echo "MYSQL_DATABASE=AwakeMUD"
+                echo "MYSQL_USER=AwakeMUD"
+                echo "MYSQL_PASSWORD=$(openssl rand -hex 24)"
+            } >"$SECRETS"
+        )
+        echo "Made $SECRETS."
+    fi
+    chmod 600 "$SECRETS"
+}
+
+build() {
+    secrets
+    command -v git >/dev/null || die 'git is needed to fetch the source'
+    if [ ! -d "$MUD_HOME/src/.git" ]; then
+        git clone -q "$REPO_URL" "$MUD_HOME/src"
+    fi
+    git -C "$MUD_HOME/src" cat-file -e "$COMMIT^{commit}" 2>/dev/null ||
+        git -C "$MUD_HOME/src" fetch -q origin
+    git -C "$MUD_HOME/src" -c advice.detachedHead=false checkout -q "$COMMIT"
+    #  a clean export of the commit, as the build context
+    local ctx pwfile
+    ctx=$(mktemp -d)
+    pwfile=$(mktemp)
+    trap 'rm -rf "$ctx" "$pwfile"' RETURN
+    git -C "$MUD_HOME/src" archive "$COMMIT" | tar -C "$ctx" -xf -
+    grep '^MYSQL_PASSWORD=' "$SECRETS" | cut -d= -f2- | tr -d '\n' >"$pwfile"
+    echo "Building $IMAGE (this takes a while)..."
+    docker buildx build --load --progress=plain \
+        --secret id=mysql_password,src="$pwfile" \
+        -t "$IMAGE" -f "$HERE/Dockerfile" "$ctx" >"$MUD_HOME/build-${COMMIT:0:7}.log" 2>&1 ||
+        { tail -40 "$MUD_HOME/build-${COMMIT:0:7}.log" >&2; die "the build failed; log in $MUD_HOME/build-${COMMIT:0:7}.log"; }
+    echo "Built $IMAGE (log in $MUD_HOME/build-${COMMIT:0:7}.log)."
+}
+
+running() {
+    [ "$(docker container inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]
+}
+
+start() {
+    [ -f "$SECRETS" ] || die "no $SECRETS; run build first"
+    docker image inspect "$IMAGE" >/dev/null 2>&1 || die "no image $IMAGE; run build first"
+    docker network inspect "$NET" >/dev/null 2>&1 ||
+        docker network create --internal "$NET" >/dev/null
+
+    if ! running "$DB"; then
+        docker rm "$DB" >/dev/null 2>&1 || true
+        #  The first start loads AwakeMUD's schema, with the project's own
+        #  script, from the source's SQL/.
+        docker run -d --name "$DB" --network "$NET" --restart unless-stopped \
+            --env-file "$SECRETS" \
+            -v "$MUD_PREFIX-db:/var/lib/mysql" \
+            -v "$MUD_HOME/src/SQL:/docker-entrypoint-initdb.d/sql-source:ro" \
+            -v "$MUD_HOME/src/docker/db/init-db.sh:/docker-entrypoint-initdb.d/00-init-db.sh:ro" \
+            --user 999:999 --cap-drop ALL --security-opt no-new-privileges \
+            --memory 384m --memory-swap 384m --pids-limit 200 \
+            --read-only --tmpfs /tmp --tmpfs /var/run/mysqld:uid=999,gid=999 \
+            --health-cmd 'mysqladmin ping -h 127.0.0.1 --silent' \
+            --health-interval 5s --health-retries 60 \
+            "$MYSQL_IMAGE" \
+            --innodb-buffer-pool-size=64M --performance-schema=OFF \
+            --skip-name-resolve --max-connections=30 >/dev/null
+    fi
+    echo -n "Waiting for the database"
+    for _ in $(seq 1 120); do
+        [ "$(docker container inspect -f '{{.State.Health.Status}}' "$DB")" = healthy ] && break
+        running "$DB" || { echo; docker logs --tail 30 "$DB" >&2; die 'the database stopped'; }
+        echo -n .
+        sleep 2
+    done
+    echo
+    [ "$(docker container inspect -f '{{.State.Health.Status}}' "$DB")" = healthy ] ||
+        { docker logs --tail 30 "$DB" >&2; die 'the database did not come up'; }
+
+    if ! running "$MUD"; then
+        docker rm "$MUD" >/dev/null 2>&1 || true
+        docker run -d --name "$MUD" --network "$NET" --network-alias awakemud \
+            --restart unless-stopped \
+            -v "$MUD_PREFIX-lib:/app/lib" \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --memory 512m --memory-swap 512m --pids-limit 100 \
+            --read-only --tmpfs /tmp \
+            "$IMAGE" >/dev/null
+    fi
+
+    if ! docker container inspect -f '{{json .NetworkSettings.Networks}}' "$MUD_BOARD" |
+        grep -q "\"$NET\""; then
+        docker network connect "$NET" "$MUD_BOARD"
+        echo "Connected $MUD_BOARD to $NET."
+    fi
+    echo "Started $DB and $MUD ($IMAGE)."
+}
+
+stop() {
+    docker stop -t 30 "$MUD" "$DB" >/dev/null 2>&1 || true
+    echo "Stopped $MUD and $DB."
+}
+
+status() {
+    docker ps -a --filter "name=^$MUD_PREFIX-" --format '{{.Names}}  {{.Image}}  {{.Status}}'
+    docker stats --no-stream --format '{{.Name}}  {{.MemUsage}}  {{.CPUPerc}}' "$DB" "$MUD" 2>/dev/null || true
+    echo "On $NET: $(docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' "$NET" 2>/dev/null)"
+}
+
+check() {
+    echo -n "From $MUD_BOARD, awakemud:4000: "
+    if docker exec "$MUD_BOARD" node -e '
+        const s = require("net").connect(4000, "awakemud");
+        let got = "";
+        s.setTimeout(8000, () => { console.log("no answer"); process.exit(1); });
+        s.on("data", d => { got += d; if (got.length > 200) { console.log("answers"); process.exit(0); } });
+        s.on("error", e => { console.log(e.message); process.exit(1); });'; then :; else die 'the board cannot reach the MUD'; fi
+    echo -n "From $MUD, the internet: "
+    if docker exec "$MUD" bash -c 'exec 3<>/dev/tcp/1.1.1.1/443' 2>/dev/null; then
+        die 'the MUD can reach the internet; its network should be internal'
+    fi
+    echo 'unreachable, as it should be'
+    echo -n 'Published ports: '
+    docker container inspect -f '{{len .HostConfig.PortBindings}}' "$DB" "$MUD" | tr '\n' ' '
+    echo '(both should be 0)'
+}
+
+backup() {
+    install -d -m 700 "$MUD_HOME/backups"
+    local at
+    at=$(date -u +%Y%m%d-%H%M%S)
+    docker exec "$DB" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot --single-transaction "$MYSQL_DATABASE"' |
+        gzip >"$MUD_HOME/backups/db-$at.sql.gz"
+    docker run --rm --network none -v "$MUD_PREFIX-lib:/data:ro" --entrypoint tar "$IMAGE" -C /data -czf - . \
+        >"$MUD_HOME/backups/lib-$at.tar.gz"
+    echo "Backed up to $MUD_HOME/backups/{db,lib}-$at.*"
+}
+
+staff() {
+    local name=${1:-}
+    [[ "$name" =~ ^[A-Za-z]{2,20}$ ]] || die 'usage: staff NAME (letters only)'
+    docker exec "$DB" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE" -e "
+        UPDATE pfiles SET Rank = 10 WHERE Name = '"'$name'"';
+        SELECT idnum, Name, Rank FROM pfiles WHERE Name = '"'$name'"';"'
+}
+
+case "${1:-}" in
+    build) build ;;
+    start) start ;;
+    stop) stop ;;
+    status) status ;;
+    check) check ;;
+    backup) backup ;;
+    staff) staff "${2:-}" ;;
+    *) sed -n '2,/^$/s/^# \{0,2\}//p' "$0" >&2; exit 1 ;;
+esac
