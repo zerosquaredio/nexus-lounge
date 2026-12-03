@@ -58,6 +58,8 @@ been checked first-hand.
 
 ## Direction (decided 2026-12-02)
 
+The first step is planned in [build_mud_trial.md](build_mud_trial.md).
+
 **The MUD keeps its own login.** Players often have several characters, so
 the MUD's login and characters stay as they are. The board or hub only
 decides who reaches that login: people logged in to the board, or signed

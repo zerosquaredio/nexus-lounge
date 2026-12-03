@@ -841,6 +841,15 @@ serves a library baked by the admin):
 | Done when | An admin approves a room and closes a report from a browser, and both show in the moderation log under their DID |
 | Status | Planned (2026-12-02); **stage 1 built, deployed and walked through** the same day (what waits, and acting on it); **stage 2 built** the same day (boards: suspend and resume; blocks on people, listings and art) |
 
+### H28. A MUD through a portal (trial)
+
+| | |
+|---|---|
+| Implements | [build_mud_trial.md](build_mud_trial.md): AwakeMUD CE beside test2, reachable only from test2's container; a `telnet_bridge` door on test2; a portal whose sign-on ticket names it, so the board goes straight to the MUD's door; the MUD's own login and characters untouched |
+| Depends on | H23 (rooms and portals), H26 (sign-on) |
+| Done when | cnx-tester1 goes through the portal on the map, straight to AwakeMUD's login, makes a character, plays, and quits back to test2; someone not let in can't |
+| Status | Planned (2026-12-02) |
+
 ### H24. Compute (later)
 
 | | |

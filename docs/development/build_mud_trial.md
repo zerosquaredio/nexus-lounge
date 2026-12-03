@@ -1,0 +1,120 @@
+# Build: the MUD trial, through the browser
+
+Status: planned 2026-12-02. The first step of
+[mud_research.md](mud_research.md)'s direction: a board hosts a MUD, and
+the people it lets in reach the MUD's own login through a portal on the
+map. MUD clients (Mudlet, TinTin++) come later, through a TLS gate (§5).
+
+The trial runs **AwakeMUD CE** (Shadowrun, C++) beside **test2**, on the
+hub's server, which hosts test2.
+
+## 1. Decisions
+
+1. **The MUD keeps its own login and characters.** Nothing in its code
+   changes for the trial. The board decides who reaches the login.
+2. **Only the board reaches it.** The MUD and its database are on a Docker
+   network of their own, marked `internal`: no published ports, and no way
+   out to the internet. test2's container joins that network, and nothing
+   else does. This is the "listens only inside the board's machine" of the
+   direction, done with containers.
+3. **In through a door.** test2 gets a door, ENiGMA's `telnet_bridge` to
+   the MUD at `awakemud:4000`, shown in its doors menu. Someone logged in
+   to test2 picks it and gets AwakeMUD's login screen. Quitting the MUD
+   brings them back to test2's menu.
+4. **Straight in from the map.** A portal goes to the MUD's door, not
+   test2's main menu:
+   - The hub's sign-on ticket carries the portal's name: `/signon/<board>?portal=<name>`.
+     The hub only accepts a portal that the board's rooms list.
+   - The board maps a portal's name to one of its menus in its own config
+     (`atProto.publishing.places`, beside the portal it publishes). That
+     mapping isn't published.
+   - After sign-on, a ticket naming a mapped portal goes to that menu in
+     place of the usual first menu. Without sign-on (it's off, or the
+     person opted out), they log in as usual and land in the main menu,
+     with the door one choice away.
+5. **Closed during the trial.** The portal's room lets in the hub's admins
+   and cnx-tester1 only (its `enter` list), and the door is limited to
+   test2's sysops in its menu. Opening it is a later decision (§4).
+6. **Contained, since it's old C code facing players.** The MUD runs as
+   an unprivileged user, with all capabilities dropped,
+   `no-new-privileges`, limits on memory (512 MB) and processes, and a
+   read-only filesystem apart from its world and player files. MySQL is
+   limited to 384 MB.
+7. **Its licences, kept.** AwakeMUD CE's, AwakeMUD's, CircleMUD's and
+   DikuMUD's terms:
+   - **No paid perks, no material profit.** The hub has none.
+   - **The login screen and `credits` stay as they are.** They credit
+     AwakeMUD CE (Lucien Sadi and Finster), AwakeMUD (Che, Rift, Flynn and
+     Fastjack), CircleMUD and DikuMUD.
+   - **The source is public.** The trial builds an unmodified pinned
+     commit. If we change the code, our changes go in a public fork.
+   - The portal's description also says it's AwakeMUD CE.
+8. **Built on the server, from a pinned commit.** The trial uses commit
+   `26aad8d` (2026-11-20), with MySQL 8.4 (supported; 5.7 isn't). The
+   database password is compiled into the MUD's binary (its
+   `mysql_config.cpp`), so the image is built on the server and never
+   pushed anywhere. The password is kept in `/srv/test2mud/secrets.env`,
+   not in the repo.
+
+## 2. What's added
+
+**In the hub's repo** (`boards/awakemud/`):
+- `Dockerfile`: builds the pinned commit, without the GitHub integration,
+  and runs it from a slim image as a plain user. The timezone is
+  America/Los_Angeles, which its game clock needs.
+- `compose.yaml`: the MUD and MySQL on the internal network, with the
+  limits from decision 6.
+- `README.md`: how to build, start, back up (`mysqldump`, and the `lib/`
+  player files) and update it, and how to make the first staff character
+  (its rank set to 10 in the database).
+- `scripts/deploy.sh mud`, to build and start it on the server.
+
+**In the fork:**
+- `atProto.publishing.places`: a portal may name a `menu`, which stays on
+  the board.
+- Hub sign-on: the redeemed identity carries the portal, and a mapped
+  portal goes to its menu. Tests.
+
+**In the hub:**
+- `/signon/<board>?portal=<name>`: the ticket keeps the portal, and
+  `/api/bbs/signon` returns it.
+- A portal's terminal link goes by way of it. Tests.
+
+**On test2** (its config, not the code):
+- The `awakeMud` menu (`telnet_bridge`), in its doors menu for sysops.
+- A room for the portal: "The Shadowrun Terminal", reached from the
+  Reading Room, with its `enter` list.
+
+## 3. Steps
+
+1. **The MUD on the server:**
+   - The Dockerfile and compose file.
+   - Build, start, and check from inside test2's container that
+     `awakemud:4000` answers, while nothing outside it can reach it.
+   - Then the first staff character.
+2. **The door on test2.** Check from the board's terminal that AwakeMUD's
+   login screen works: colour, its password prompt (which turns echo off),
+   and quitting back to the menu.
+3. **The portal straight in:** the hub and fork changes, with tests.
+4. **The room on test2**, and deploy the hub and fork.
+5. **Walk through** as cnx-tester1: go into the room on the map, through
+   the portal, straight to AwakeMUD's login. Make a character, play a
+   little, quit back to test2. Someone not on the `enter` list can't go in.
+
+## 4. Open questions, after the trial
+
+- **Opening it up:** to everyone the hub lets in, or test2's members only.
+  DikuMUD's licence asks to be told of a new MUD running on its code; we'd
+  tell them when it opens, not for a closed trial.
+- **Privacy:** the MUD keeps its own accounts and logs. That's the
+  board's, under the board's privacy notice. The hub's notice doesn't
+  change, since nothing about the MUD reaches the hub.
+- **Memory:** the server has about 2.5 GB free. If the MUD and MySQL use
+  more than planned, the trial moves to a board on its own machine.
+
+## 5. Later: MUD clients
+
+As in [mud_research.md](mud_research.md): telnet over TLS through a gate
+on the board, which asks for a personal MUD key before passing the
+connection to the MUD's login. That needs a public TLS port through the
+hub. Its own plan, once the browser path works.
