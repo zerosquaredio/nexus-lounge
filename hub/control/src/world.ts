@@ -71,6 +71,8 @@ export interface Portal {
     description: string;
     //  the board whose terminal it opens
     board: string;
+    //  someone its room keeps out is shown the board's front door
+    outsiders?: 'join';
 }
 
 //  or the sets of people (build_groups.md) whose mobs it takes: a mob

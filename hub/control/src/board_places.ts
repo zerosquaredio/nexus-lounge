@@ -39,8 +39,10 @@ export interface BoardRoom {
     door: string | null;
     //  who may go in (build_groups.md sets), if the board says; else anyone
     enter?: string[];
-    //  ways into its text worlds (build_places.md §5, stage 3), up to five
-    portals?: { name: string; title: string; description: string }[];
+    //  ways into its text worlds (build_places.md §5, stage 3), up to five.
+    //  outsiders: someone the room keeps out is shown the board's front
+    //  door ('join'), or only told no (unset, the record's 'refuse')
+    portals?: { name: string; title: string; description: string; outsiders?: 'join' }[];
 }
 
 interface Saved {
@@ -118,7 +120,7 @@ export function roomRecordOf(
             if (!n || !/^[a-z0-9][a-z0-9 -]{0,23}$/.test(n) || !t || null === d || portals.some(p => p.name === n)) {
                 return null;
             }
-            portals.push({ name: n, title: t, description: d });
+            portals.push({ name: n, title: t, description: d, ...('join' === x.outsiders ? { outsiders: 'join' as const } : {}) });
         }
     }
     if (!PlaceIdRe.test(rkey)) {

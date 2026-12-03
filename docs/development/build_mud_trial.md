@@ -168,6 +168,15 @@ hub's server, which hosts test2.
   part of test2. The room's `enter` is `board:test2`, and the door's `acs`
   is `GM[users]`. The doors menu lists it (`AWAKE`), from test2's own copy
   of the theme's art (`config/art/TEST2DOORS.ANS`).
+- **Someone the room keeps out** (found 2026-12-03, as zerosquaredio, who
+  isn't a test2 member): the room's list kept them out, but its portal,
+  seen on the map from outside, still opened test2, at its screen for
+  linking an account or applying. Since then (hub and fork `b7ee029a`)
+  every portal link goes by way of the hub's `/signon/<board>`, which
+  checks the room first, and a portal says what outsiders get:
+  `"outsiders": "join"`, a page saying "The Shadowrun Terminal is open only
+  to members of BBS test2." with a link to test2's front door; or
+  `"refuse"` (the default), the page alone. test2's portal says `join`.
 - **Telling DikuMUD's authors: not yet** (decided 2026-12-03). It's under
   development, not public, and may change a lot before it opens. Their
   licence asks to be told of a new MUD on its code; that's for when it

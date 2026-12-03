@@ -1615,15 +1615,50 @@ the name the BBS gives, never as your own account.</p>
         }
         const address = hubUrl(`${bbs.name}.${config.domain}`);
         const terminal = `${address}${WebTermPath}?connect=1`;
+        const through = portalOf(world?.places, bbs.name, portal);
+        const shut = through ? portalShut(who?.did ?? null, bbs.name, through) : null;
+        if (shut) {
+            return send(res, 403, page(shut.title, shut.body, who ?? undefined));
+        }
         if (!who || !bbs.connected || !signOn.offers(bbs.name) || false === profiles?.get(who.did)?.signOn) {
             return redirect(res, terminal);
         }
-        const ticket = signOn.make(who, bbs.name, portalOf(world?.places, bbs.name, portal));
+        const ticket = signOn.make(who, bbs.name, through);
         if (!ticket) {
             log(`sign-on: no ticket for ${who.did} at ${bbs.name} (too many)`);
             return redirect(res, terminal);
         }
         return redirect(res, `${address}${HandOffPath}?t=${ticket}`);
+    }
+
+    //  Whether a portal's room keeps |did| out (or someone not signed in,
+    //  where the room names who may go in): the page they get in place of
+    //  the board, with the board's front door if its portal says 'join';
+    //  null if they may go through
+    function portalShut(did: string | null, bbs: string, portal: string): { title: string; body: string } | null {
+        const place = world?.places.find(p => p.portals?.some(x => x.board === bbs && x.name === portal));
+        const room = place ? boardPlaces?.find(place.id) : null;
+        if (!place || !room) {
+            return null;
+        }
+        const x = place.portals!.find(p => p.board === bbs && p.name === portal)!;
+        const sysop = registry.get(bbs)?.sysopDid;
+        if (did && boardPlaces!.blocked(bbs, did)) {
+            return { title: place.title, body: `<p>You've been asked to keep out of ${esc(bbs)}'s rooms.</p>` };
+        }
+        const enter = room.enter ?? [];
+        if (!enter.length || (did && (did === sysop || inSetsNamed(did, enter)))) {
+            return null;
+        }
+        const who =
+            1 === enter.length && `board:${bbs}` === enter[0]
+                ? `members of BBS ${esc(bbs)}`
+                : `those ${esc(bbs)} names`;
+        const door =
+            'join' === x.outsiders
+                ? `<p><a href="${esc(`${SignOnPath}${bbs}`)}">Go to ${esc(bbs)}'s front door</a> to join it.</p>`
+                : '';
+        return { title: place.title, body: `<p>${esc(place.title)} is open only to ${who}.</p>${door}` };
     }
 
     //  At a BBS's address: the ticket goes into a cookie for that address

@@ -134,7 +134,8 @@ describe('places in the live model', () => {
                 portals?: { name: string; terminal: string | null }[];
                 layout?: { spots: Record<string, unknown> };
             };
-        assert.match(zone().portals![0]!.terminal!, /^https:\/\/coolbbs\.hub\.test(:\d+)?\/_enig\/ws-term\/\?connect=1$/);
+        //  always by way of the hub, which checks its room lets them in
+        assert.match(zone().portals![0]!.terminal!, /\/signon\/coolbbs\?portal=mud$/);
         assert.ok(zone().layout!.spots['portal:mud'], 'on its wall');
         //  where the board takes sign-on, by way of it, naming the portal
         const signed = buildState({ ...sources, webterm: true, signOn: () => true }).entities.find(

@@ -204,13 +204,15 @@ export interface LiveSources {
 }
 
 //  The web terminal for a BBS, through the hub's sign-on where the board
-//  takes it; null where the hub serves none. From a |portal|, sign-on
-//  carries its name, for the board to start them in its menu
+//  takes it; null where the hub serves none. A |portal| always goes by way
+//  of the hub's /signon/<board>, which checks its room lets them in, and
+//  where sign-on is on, carries its name for the board to start them in
+//  its menu
 export function terminalOf(s: LiveSources, bbs: string, portal?: string): string | null {
     if (!s.webterm) {
         return null;
     }
-    return s.signOn?.(bbs)
+    return portal || s.signOn?.(bbs)
         ? `${s.config.site.publicUrl}${SignOnPath}${bbs}${portal ? `?portal=${encodeURIComponent(portal)}` : ''}`
         : `${hubUrl(s.config, `${bbs}.${s.config.domain}`)}${WebTermPath}?connect=1`;
 }

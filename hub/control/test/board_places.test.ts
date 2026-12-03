@@ -473,3 +473,71 @@ describe('portals into text worlds (places stage 3)', () => {
         assert.equal(w.approach(Ana, 'portal:nowhere', new Set()), "That isn't here.");
     });
 });
+
+describe("a portal whose room names who may go in", () => {
+    it("tells someone it keeps out so, with the board's front door if the portal says 'join'", async () => {
+        const Carl = 'did:plc:carlcarlcarlcarlcarlcarl';
+        const config = setting('free');
+        const registry = new Registry(':memory:', config.registration);
+        //  Ben is coolbbs's sysop; Carl no member of it
+        registry.add('coolbbs', Ben, Board, { web: 8080, ws: 8810 });
+        registry.proxyOpened('coolbbs', 'web', null);
+        const profiles = new Profiles(registry.db);
+        for (const did of [Ben, Carl]) {
+            profiles.signedIn({ did, handle: `${did.slice(8, 12)}.example` });
+        }
+        const world = new World(config);
+        world.later = (_ms, fn) => fn();
+        const chat = {
+            rooms: [] as string[], bind() {}, present: () => [], connected: () => [], sweep() {}, recent: () => [],
+            roomsOf: () => [], relocate() {}, activeAt: () => null, connections: () => 0,
+            setRooms() {}, holds: () => true,
+        };
+        const sessions: Record<string, string> = { ben: Ben, carl: Carl };
+        const signin = {
+            async start() { return ''; }, async finish() { throw new Error('unused'); }, createSession() { return ''; },
+            session: (token: string) =>
+                sessions[token] ? { did: sessions[token]!, handle: null, expiresAt: Date.now() + 60_000 } : null,
+            endSession() {},
+        };
+        const terminal = (outsiders?: string) => ({
+            ...reading,
+            exits: [],
+            enter: ['board:coolbbs'],
+            portals: [{ name: 'mud', title: 'The Old MUD', ...(outsiders ? { outsiders } : {}) }],
+        });
+        const records: Record<string, unknown> = { reading: terminal('join') };
+        const boardPlaces = new BoardPlaces({ config, list: () => registry.list(), at: fakeAt(records), linked: () => true });
+        const site = createSite({ config, registry, signin: signin as never, chat: chat as never, world, boardPlaces, log: () => {} });
+        await new Promise<void>(r => site.listen(0, '127.0.0.1', () => r()));
+        const port = (site.address() as { port: number }).port;
+        const go = async (who?: string) => {
+            const res = await fetch(`http://127.0.0.1:${port}/signon/coolbbs?portal=mud`, {
+                redirect: 'manual',
+                headers: who ? { Cookie: `hub_session=${who}` } : {},
+            });
+            return { status: res.status, body: await res.text() };
+        };
+        try {
+            await boardPlaces.refresh();
+            assert.equal(world.place('coolbbs.reading')?.portals?.[0]?.outsiders, 'join');
+
+            const carl = await go('carl');
+            assert.equal(carl.status, 403);
+            assert.match(carl.body, /The Reading Room is open only to members of BBS coolbbs\./);
+            assert.match(carl.body, /<a href="\/signon\/coolbbs">Go to coolbbs's front door<\/a>/);
+            assert.equal((await go()).status, 403, 'nobody signed in');
+            assert.equal((await go('ben')).status, 303, 'its sysop goes through');
+
+            //  'refuse', or unset: told no, and no more
+            records.reading = terminal('refuse');
+            await boardPlaces.refresh();
+            const refused = await go('carl');
+            assert.equal(refused.status, 403);
+            assert.doesNotMatch(refused.body, /front door/);
+        } finally {
+            site.closeAllConnections();
+            await new Promise(r => site.close(r));
+        }
+    });
+});
