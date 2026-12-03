@@ -830,7 +830,7 @@ serves a library baked by the admin):
 | Implements | [build_hub_sign_on.md](build_hub_sign_on.md): someone signed in at the hub opens a board's terminal and is logged in at once, with a single-use ticket the hub makes and the board redeems with its tunnel token; the hub turns it on (`signOn.enabled`) and allows boards (`signOn.boards`), whose sysops then choose to take it (`atProto.hub.signOn`); people can turn it off; and a "Sign in with Bluesky" button that needs no handle, on the hub and on boards' own sign-in pages |
 | Depends on | H3 (sign-in), H5 (the web terminal), H17 (the map); F18's presence reports |
 | Done when | Someone signed in at the hub opens test2 from the map for the first time and is at test2's logged-in menus without typing anything, while a planted or replayed ticket gets only the normal login |
-| Status | Planned (2026-12-02) |
+| Status | **Working on the public hub for test2** (2026-12-02, deployed and walked through; [build_hub_sign_on.md](build_hub_sign_on.md)). Since 2026-12-03 a ticket can carry the portal someone came through (H28) |
 
 ### H27. The admin page
 
@@ -839,7 +839,7 @@ serves a library baked by the admin):
 | Implements | [build_admin_page.md](build_admin_page.md): the hub's admins see what waits (applications, rooms, programs and types, reports) and act on it from `/admin`, signed in at the hub within the last 12 hours; the same actions as `hubctl`, logged as `web:<DID>`; keys, removals, bans and settings stay SSH-only. `admins.page`, off by default |
 | Depends on | H8 (applications), H18 (moderation), H23 (rooms), H24's waiting list; the admins group |
 | Done when | An admin approves a room and closes a report from a browser, and both show in the moderation log under their DID |
-| Status | Planned (2026-12-02); **stage 1 built, deployed and walked through** the same day (what waits, and acting on it); **stage 2 built** the same day (boards: suspend and resume; blocks on people, listings and art) |
+| Status | Planned (2026-12-02); **stage 1 built, deployed and walked through** the same day (what waits, and acting on it); **stage 2 built, deployed and walked through** the same day (boards: suspend and resume; blocks on people, listings and art). Stage 3 (the moderation log and usage totals) not yet built |
 
 ### H28. A MUD through a portal (trial)
 
