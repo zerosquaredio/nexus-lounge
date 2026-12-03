@@ -32,6 +32,13 @@ first `build`. AwakeMUD compiles its database password into the binary
 password as a build secret, and is never pushed anywhere. Changing the
 password means a rebuild.
 
+## The staff contact address
+
+AwakeMUD shows a staff address on its login screen and in its frozen,
+banned and policy messages. It's compiled in, and set by `STAFF_EMAIL=` in
+`/srv/test2mud/settings.env` (not in this repo). After changing it, `build`
+and then `start`, which replaces the running MUD with the new build.
+
 ## Using it
 
 From a checkout of this repo:

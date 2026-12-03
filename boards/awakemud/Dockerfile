@@ -20,6 +20,14 @@ COPY . .
 RUN printf '%s\n' 'const char *github_issues_url = "";' \
         'const char *github_authentication = "";' > src/github_config.cpp \
     && cp lib/etc/houses.template lib/etc/houses
+#  The staff contact address the game shows (login screen, frozen and
+#  banned messages, its policy, MSSP), in place of its placeholder.
+#  mud.sh checks it looks like an address.
+ARG STAFF_EMAIL=""
+RUN if [ -n "$STAFF_EMAIL" ]; then \
+        sed -i "s|<insert_staff_email_here>|$STAFF_EMAIL|" src/config.hpp \
+        && grep -qF "\"$STAFF_EMAIL\"" src/config.hpp; \
+    fi
 #  Mode 0 is the project's "mainport" build: no sanitisers, no debug or
 #  builder-port settings. The OS flags are the project's Docker ones.
 RUN --mount=type=secret,id=mysql_password,required=true \

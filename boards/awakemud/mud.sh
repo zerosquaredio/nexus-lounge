@@ -3,8 +3,9 @@
 #
 #    mud.sh build          Fetch the pinned commit and build awakemud:<commit>
 #    mud.sh start          Start the database and the MUD, and connect the
-#                          board's container to their network
-#    mud.sh stop           Stop both (the board's container stays connected)
+#                          board's container to their network. A MUD running
+#                          an older build of the image is replaced.
+#    mud.sh stop          Stop both (the board's container stays connected)
 #    mud.sh status         Containers, memory, and the network's members
 #    mud.sh check          From the board's container, check the MUD answers;
 #                          check the MUD can't reach the internet
@@ -17,6 +18,10 @@
 #    MUD_BOARD    test2bbs, the board's container
 #    MUD_PREFIX   test2mud: the network, containers and volumes are named
 #                 from it (test2mud, test2mud-db, test2mud-mud, ...)
+#
+#  $MUD_HOME/settings.env (optional, not secret) can set STAFF_EMAIL, the
+#  contact address the game shows, in place of its placeholder. It is
+#  compiled in, so changing it means build, then start.
 #
 #  The MUD and its database have no published ports, and their network is
 #  internal: no way out to the internet. Only the board's container joins it,
@@ -37,6 +42,7 @@ DB=$MUD_PREFIX-db
 MUD=$MUD_PREFIX-mud
 IMAGE=awakemud:${COMMIT:0:7}
 SECRETS=$MUD_HOME/secrets.env
+SETTINGS=$MUD_HOME/settings.env
 
 die() {
     echo "mud: $*" >&2
@@ -79,9 +85,17 @@ build() {
     trap 'rm -rf "$ctx" "$pwfile"' RETURN
     git -C "$MUD_HOME/src" archive "$COMMIT" | tar -C "$ctx" -xf -
     grep '^MYSQL_PASSWORD=' "$SECRETS" | cut -d= -f2- | tr -d '\n' >"$pwfile"
+    local email=
+    if [ -f "$SETTINGS" ]; then
+        email=$(grep '^STAFF_EMAIL=' "$SETTINGS" | cut -d= -f2- | tr -d '\r\n' || true)
+    fi
+    if [ -n "$email" ] && ! [[ "$email" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
+        die "STAFF_EMAIL in $SETTINGS isn't an address"
+    fi
     echo "Building $IMAGE (this takes a while)..."
     docker buildx build --load --progress=plain \
         --secret id=mysql_password,src="$pwfile" \
+        --build-arg STAFF_EMAIL="$email" \
         -t "$IMAGE" -f "$HERE/Dockerfile" "$ctx" >"$MUD_HOME/build-${COMMIT:0:7}.log" 2>&1 ||
         { tail -40 "$MUD_HOME/build-${COMMIT:0:7}.log" >&2; die "the build failed; log in $MUD_HOME/build-${COMMIT:0:7}.log"; }
     echo "Built $IMAGE (log in $MUD_HOME/build-${COMMIT:0:7}.log)."
@@ -126,6 +140,12 @@ start() {
     [ "$(docker container inspect -f '{{.State.Health.Status}}' "$DB")" = healthy ] ||
         { docker logs --tail 30 "$DB" >&2; die 'the database did not come up'; }
 
+    #  a MUD on an older build of the image is replaced
+    if running "$MUD" && [ "$(docker container inspect -f '{{.Image}}' "$MUD")" != \
+        "$(docker image inspect -f '{{.Id}}' "$IMAGE")" ]; then
+        echo "Replacing $MUD with the new build of $IMAGE."
+        docker stop -t 30 "$MUD" >/dev/null
+    fi
     if ! running "$MUD"; then
         docker rm "$MUD" >/dev/null 2>&1 || true
         docker run -d --name "$MUD" --network "$NET" --network-alias awakemud \
