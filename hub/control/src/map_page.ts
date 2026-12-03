@@ -627,7 +627,9 @@ export const MapScript = String.raw`(function () {
             if ('string' === typeof x.mud && 0 === x.mud.indexOf(location.origin + '/mud?')) {
                 var a = el('a', { href: x.mud, target: '_blank', rel: 'noopener', class: 'mudlink' });
                 a.appendChild(el('title', {}, x.title + ' from a MUD client'));
-                a.appendChild(el('text', { x: s.x, y: s.y + 40, 'text-anchor': 'middle' }, 'MUD client'));
+                //  below the portal's name, or above the portal by the map's
+                //  bottom edge, where it would be cut off
+                a.appendChild(el('text', { x: s.x, y: s.y + 44 > H ? s.y - 18 : s.y + 40, 'text-anchor': 'middle' }, 'MUD client'));
                 svg.appendChild(a);
             }
         });
