@@ -18,6 +18,7 @@
 import { randomBytes } from 'node:crypto';
 import type { HubConfig } from './config.ts';
 import { hashToken } from './tokens.ts';
+import { NoGrants, type Granted } from './access.ts';
 
 export const TicketSeconds = 60;
 //  per person, a minute
@@ -69,16 +70,21 @@ export class SignOn {
     //  sign-on (atProto.hub.signOn)
     takes = new Set<string>();
 
-    constructor(config: HubConfig, now: () => number = Date.now) {
+    //  boards granted sign-on on request (access.ts)
+    access: Granted;
+
+    constructor(config: HubConfig, now: () => number = Date.now, access: Granted = NoGrants) {
         this.config = config;
         this.now = now;
+        this.access = access;
     }
 
     //  Whether the hub lets this board take sign-on: its own switch, and
-    //  the board among those allowed. The board must also take it.
+    //  the board among those allowed, or granted it. The board must also
+    //  take it.
     allows(bbs: string): boolean {
         const { enabled, boards } = this.config.signOn;
-        return enabled && ('all' === boards || boards.includes(bbs));
+        return enabled && ('all' === boards || boards.includes(bbs) || this.access.has(bbs, 'sign-on'));
     }
 
     //  What a board's presence report said: whether it takes sign-on

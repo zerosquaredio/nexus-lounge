@@ -21,6 +21,7 @@ import type { Bbs } from './registry.ts';
 import { DefaultPlaceMobs, PlaceIdRe, type Exit, type Place } from './world.ts';
 import { DefaultSize, MaxSize, MinSize, pairOf, point, type Point } from './space.ts';
 import { recordSets } from './groups.ts';
+import { roomSettingOf, type Granted } from './access.ts';
 
 export type RoomStatus = 'open' | 'waiting' | 'suspended' | 'refused';
 
@@ -66,6 +67,8 @@ export interface BoardPlacesDeps {
     file?: string | null;
     log?: (line: string) => void;
     now?: () => number;
+    //  boards granted rooms on request (access.ts), beside hub.json's
+    access?: Granted;
 }
 
 //  a board's records are read no more often than this
@@ -273,9 +276,11 @@ export class BoardPlaces {
         this.listeners.push(listener);
     }
 
-    //  What the admin lets |bbs| do, or null if nothing
+    //  What the admin lets |bbs| do, or null if nothing: hub.json's
+    //  space.boardPlaces, with what it was granted on request
     setting(bbs: string): HubConfig['space']['boardPlaces'][string] | null {
-        return this.config.space.boardPlaces[bbs] ?? null;
+        const access = this.deps.access;
+        return roomSettingOf(this.config, bbs, what => access?.has(bbs, what) ?? false);
     }
 
     //  whether the hub takes rooms from this BBS at all

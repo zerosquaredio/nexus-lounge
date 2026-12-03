@@ -97,6 +97,18 @@ import {
 import { artDirs, artOnHub, AssetBlocks, resolveHash } from './asset_blocks.ts';
 import { Usage as UsageTrends } from './usage.ts';
 import { ComputeGrants } from './compute_grants.ts';
+import {
+    Access,
+    AskNames,
+    DeclineWaitDays,
+    fileHas,
+    LapseDays,
+    isBoardAsk,
+    MaxAskNote,
+    offeredAsks,
+    roomSettingOf,
+    type BoardAsk,
+} from './access.ts';
 import { whoPanel, WhoScript, WhoScriptPath } from './moderation_page.ts';
 import { MapPagePath, spacePageBody, SpaceScript, SpaceScriptPath } from './space_page.ts';
 import type { HubConfig } from './config.ts';
@@ -191,6 +203,9 @@ export interface SiteDeps {
     groups?: Groups | null;
     //  the rooms boards add (board_places.ts), if any board may
     boardPlaces?: BoardPlaces | null;
+    //  boards' requests, and what they were granted (access.ts); made
+    //  from the database if not given
+    access?: Access | null;
     //  people's Bluesky pictures, for the map (pictures.ts)
     pictures?: Pictures | null;
     //  what the control plane last heard from the tunnel server, for
@@ -310,8 +325,10 @@ export function createSite(deps: SiteDeps): Site {
     const changeLimit = new Limiter(10, 60 * 60 * 1000, now);
     const profiles = config.space.enabled ? new Profiles(registry.db, () => new Date(now())) : null;
     const presence = profiles ? new Presence(registry, config, profiles, deps.directory ?? null, now) : null;
+    //  boards' requests and grants (build_access_requests.md)
+    const access = deps.access ?? new Access(registry.db, now);
     //  signed in at the hub, signed in at its boards (build_hub_sign_on.md)
-    const signOn = new SignOn(config, now);
+    const signOn = new SignOn(config, now, access);
     const reportLimit = new Limiter(30, 60 * 1000, now);
     const chatLimit = new Limiter(30, 60 * 1000, now);
     const chat = presence ? (deps.chat ?? null) : null;
@@ -634,7 +651,27 @@ export function createSite(deps: SiteDeps): Site {
         return Number.isFinite(at) && now() - at <= config.admins.freshHours * 60 * 60 * 1000 ? 'ok' : 'stale';
     }
     const adminLog = () => moderation ?? new Moderation(registry.db, now);
-    const adminGrants = () => new ComputeGrants(registry.db, config.compute, now);
+    const adminGrants = () => new ComputeGrants(registry.db, config.compute, now, access);
+    //  What |bbs| has now, from hub.json, hubctl or a grant
+    function boardHas(bbs: string, what: BoardAsk): boolean {
+        const rooms = () => roomSettingOf(config, bbs, w => access.has(bbs, w));
+        switch (what) {
+            case 'rooms':
+                return !!rooms();
+            case 'rooms-free':
+                return 'free' === rooms()?.rooms;
+            case 'rooms-offline':
+                return !!rooms()?.whileOffline;
+            case 'objects':
+                return adminGrants().objectsFor(bbs);
+            case 'types':
+                return 'none' !== adminGrants().typesFor(bbs);
+            case 'sign-on':
+                return signOn.allows(bbs);
+            case 'art':
+                return fileHas(config, bbs, 'art') || access.has(bbs, 'art');
+        }
+    }
     const adminProfiles = () => profiles ?? new Profiles(registry.db);
     function adminNameOf(did: string): string {
         const handle = adminProfiles().get(did)?.handle;
@@ -642,8 +679,14 @@ export function createSite(deps: SiteDeps): Site {
     }
     function adminItems(): AdminItems {
         const places = boardPlaces;
+        const directory = deps.directory ?? null;
         return {
             applications: registry.applications(false).filter(a => 'pending' === a.status),
+            requests: access.open().map(request => {
+                const bbs = registry.get(request.bbs);
+                const listing = bbs ? (directory?.forBbs(bbs)?.listing ?? null) : null;
+                return { request, bbs, listing: listing ? { name: listing.name, rating: listing.rating } : null };
+            }),
             rooms: places
                 ? places
                       .boards()
@@ -669,7 +712,7 @@ export function createSite(deps: SiteDeps): Site {
         const directory = adminDirectory();
         return registry.list().map(bbs => ({
             bbs,
-            rooms: config.space.boardPlaces[bbs.name]?.rooms ?? null,
+            rooms: roomSettingOf(config, bbs.name, w => access.has(bbs.name, w))?.rooms ?? null,
             objects: grants.objectsFor(bbs.name),
             types: grants.typesFor(bbs.name),
             signOn: !config.signOn.enabled
@@ -681,6 +724,11 @@ export function createSite(deps: SiteDeps): Site {
                     : 'allowed',
             artRefused: !!bbs.bbsDid && art.refuses(bbs.bbsDid),
             hidden: !!bbs.bbsDid && directory.isHidden(bbs.bbsDid),
+            art: boardHas(bbs.name, 'art'),
+            grants: access.grants(bbs.name),
+            declined: access
+                .requests({ bbs: bbs.name, status: 'declined' })
+                .filter(r => !r.invitedAt && null !== access.askAgainAt(r)),
         }));
     }
     //  ...and the blocks in force
@@ -709,6 +757,9 @@ export function createSite(deps: SiteDeps): Site {
         unhidden: 'Shown again',
         unblocked: 'Unblocked',
         accepted: 'Taking its art again',
+        declined: 'Declined',
+        invited: 'It may ask again',
+        revoked: 'Taken back',
     };
     function adminPage(
         res: ServerResponse,
@@ -744,6 +795,28 @@ export function createSite(deps: SiteDeps): Site {
                 const bbs = registry.approve(id);
                 adminLog().log('approve', bbs.name, `for ${bbs.sysopDid}`);
                 return ['approved', bbs.name];
+            }
+            if ('request' === what || 'grant' === what || 'declined' === what) {
+                const n = Number(id);
+                if (!Number.isInteger(n) || n < 1) {
+                    throw new HubError('usage', 'Not a request or grant number.');
+                }
+                if ('request' === what && 'approve' === act) {
+                    const { request } = access.approve(n);
+                    return ['approved', `${request.bbs}: ${AskNames[request.what]}`];
+                }
+                if ('request' === what && 'decline' === act) {
+                    const request = access.decline(n, text('reason'));
+                    return ['declined', `${request.bbs}: ${AskNames[request.what]}`];
+                }
+                if ('declined' === what && 'invite' === act) {
+                    const request = access.invite(n);
+                    return ['invited', `${request.bbs}: ${AskNames[request.what]}`];
+                }
+                if ('grant' === what && 'revoke' === act) {
+                    const grant = access.revoke(n);
+                    return ['revoked', `${grant.bbs}: ${AskNames[grant.what]}`];
+                }
             }
             if ('application' === what && 'reject' === act) {
                 const app = registry.reject(id, text('reason'));
@@ -1221,6 +1294,80 @@ list above, with a <strong>New token</strong> button for its agent config.</p>`
 <table><tr><th>BBS</th><th>Status</th><th></th></tr>${apps.map(row).join('')}</table>${waiting}`;
     }
 
+    //  What each of a sysop's active BBSes may do on this hub, where that
+    //  comes from, its requests, and asking for more
+    //  (build_access_requests.md)
+    function accessSection(who: WebSession, notice?: { ok: boolean; text: string }): string {
+        const mine = registry.listForSysop(who.did).filter(b => 'active' === b.state);
+        const offered = offeredAsks(config);
+        if (!mine.length || !offered.length) {
+            return '';
+        }
+        const day = (iso: string) => esc(iso.slice(0, 10));
+        const boards = mine.map(bbs => {
+            const latest = access.latestFor(bbs.name);
+            const granted = new Map(access.grants(bbs.name).map(g => [g.what, g]));
+            const askable: BoardAsk[] = [];
+            const items = offered.map(what => {
+                const name = esc(AskNames[what]);
+                if (boardHas(bbs.name, what)) {
+                    const g = granted.get(what);
+                    const from = fileHas(config, bbs.name, what)
+                        ? "set by the hub's admin"
+                        : g
+                          ? `approved ${day(g.grantedAt)}`
+                          : "set by the hub's admin";
+                    return `<li><strong>Yes:</strong> ${name} <span class="dim">(${from})</span></li>`;
+                }
+                const r = latest.get(what);
+                if (r && 'open' === r.status) {
+                    return `<li><strong>Asked:</strong> ${name} <span class="dim">(${day(r.askedAt)}, waiting for the hub's admins)</span>
+<form class="inline" method="post" action="/bbs/ask/withdraw"><input type="hidden" name="id" value="${r.id}"><button>Withdraw</button></form></li>`;
+                }
+                const wait = r ? access.askAgainAt(r) : null;
+                if (r && 'declined' === r.status) {
+                    if (!wait) askable.push(what);
+                    return `<li><strong>Declined:</strong> ${name} <span class="dim">(${day(r.decidedAt ?? r.askedAt)}${
+                        r.reason ? `: ${esc(r.reason)}` : ''
+                    }${wait ? `; you may ask again from ${day(wait)}` : r.invitedAt ? '; the admins invite you to ask again' : ''})</span></li>`;
+                }
+                const needs =
+                    'rooms-offline' === what && !boardHas(bbs.name, 'rooms')
+                        ? 'rooms'
+                        : 'types' === what && !boardHas(bbs.name, 'objects')
+                          ? 'objects'
+                          : null;
+                if (needs) {
+                    return `<li><span class="dim">No: ${name} (ask for ${esc(AskNames[needs])} first)</span></li>`;
+                }
+                askable.push(what);
+                return `<li><span class="dim">No:</span> ${name}${
+                    r && 'lapsed' === r.status ? ' <span class="dim">(your last request lapsed unanswered)</span>' : ''
+                }</li>`;
+            });
+            const form = askable.length
+                ? `<form method="post" action="/bbs/ask">
+<input type="hidden" name="name" value="${esc(bbs.name)}">
+<label for="ask-${esc(bbs.name)}">Ask for</label>
+<select id="ask-${esc(bbs.name)}" name="what">${askable
+                      .map(a => `<option value="${a}">${esc(AskNames[a])}</option>`)
+                      .join('')}</select>
+<label for="note-${esc(bbs.name)}">A note for the admins (optional): what you'll do with it</label>
+<textarea id="note-${esc(bbs.name)}" name="note" rows="3" maxlength="${MaxAskNote}"></textarea>
+<button>Ask</button>
+</form>`
+                : '';
+            return `<h3>${esc(bbs.name)}</h3>
+<ul>${items.join('')}</ul>
+${form}`;
+        });
+        return `<h2 id="access">What your BBSes may do here</h2>
+${notice ? `<p class="${notice.ok ? 'hint' : 'error'}">${esc(notice.text)}</p>` : ''}
+<p class="hint">The hub's admins decide each request, and their answer shows on this page. After a decline,
+you may ask for that again after ${DeclineWaitDays} days. A request nobody answers lapses after ${LapseDays} days.</p>
+${boards.join('')}`;
+    }
+
     //  What a sysop confirms of their BBS's content, from the ratings this
     //  hub lists
     function ratingText(): string {
@@ -1235,7 +1382,12 @@ list above, with a <strong>New token</strong> button for its agent config.</p>`
             : `Nothing on my BBS goes beyond a "${highest}" rating, and its listing says so.`;
     }
 
-    function dashboard(who: WebSession, error?: string, values: Record<string, string> = {}): string {
+    function dashboard(
+        who: WebSession,
+        error?: string,
+        values: Record<string, string> = {},
+        accessNotice?: { ok: boolean; text: string }
+    ): string {
         const mine = registry.listForSysop(who.did);
         const max = config.registration.maxBbsPerSysop;
         const canAdd = config.registration.open && mine.length < max;
@@ -1306,7 +1458,7 @@ ${
             : '';
         return page(
             'Your BBSes',
-            `${list}${applicationList(who)}${add}${account}${remove}<p>${profiles ? '<a href="/me">Your profile</a> · ' : ''}<a href="/">The directory</a></p>`,
+            `${list}${accessSection(who, accessNotice)}${applicationList(who)}${add}${account}${remove}<p>${profiles ? '<a href="/me">Your profile</a> · ' : ''}<a href="/">The directory</a></p>`,
             who
         );
     }
@@ -2640,6 +2792,12 @@ ${footer()}`,
                         says = `Reject the application for ${id}? Its sysop sees it was turned down${
                             reason ? `, with your reason: “${reason}”` : ''
                         }, and may apply again.`;
+                    } else if ('grant' === what) {
+                        const n = Number(id);
+                        const g = Number.isInteger(n) ? access.grant(n) : null;
+                        says = g
+                            ? `Take back ${AskNames[g.what]} from ${g.bbs}? It loses it at once, and may ask for it again.`
+                            : `Take back grant #${id}?`;
                     } else if ('room' === what) {
                         says = `Refuse the room ${id}? Nobody but admins sees it until its board changes it.`;
                     } else if ('board' === what) {
@@ -2996,6 +3154,58 @@ ${footer()}`,
                 } catch (e) {
                     if (e instanceof HubError) {
                         return send(res, 400, dashboard(who, e.message, values));
+                    }
+                    throw e;
+                }
+            }
+
+            //  a sysop asks for something for their BBS, or withdraws that
+            //  (build_access_requests.md)
+            if ('/bbs/ask' === path || '/bbs/ask/withdraw' === path) {
+                const fail = (status: number, text: string) =>
+                    send(res, status, dashboard(who, undefined, {}, { ok: false, text }));
+                if (!changeLimit.allow(who.did)) {
+                    return fail(429, 'Too many changes. Try again later.');
+                }
+                try {
+                    if ('/bbs/ask/withdraw' === path) {
+                        const n = Number(form.get('id'));
+                        if (!Number.isInteger(n) || n < 1) {
+                            return fail(400, 'Not a request.');
+                        }
+                        const r = withActor(`web:${who.did}`, () => access.withdraw(n, who.did));
+                        log(`site: ${who.did} withdrew request #${n} for ${r.bbs}`);
+                        return redirect(res, '/bbs#access');
+                    }
+                    const name = (form.get('name') ?? '').trim().toLowerCase();
+                    const bbs = registry.get(name);
+                    //  the same answer for "not yours" and "no such BBS"
+                    if (!bbs || bbs.sysopDid !== who.did) {
+                        return fail(404, `You have no BBS called "${name}".`);
+                    }
+                    const what = form.get('what');
+                    if (!isBoardAsk(what)) {
+                        return fail(400, 'Ask for one of those listed.');
+                    }
+                    const { request, already } = withActor(`web:${who.did}`, () =>
+                        access.ask(bbs, who.did, what, form.get('note') ?? '', w => boardHas(bbs.name, w), offeredAsks(config))
+                    );
+                    if (!already) {
+                        log(`site: ${who.did} asked for ${what} for ${bbs.name} (#${request.id})`);
+                    }
+                    return send(
+                        res,
+                        200,
+                        dashboard(who, undefined, {}, {
+                            ok: true,
+                            text: already
+                                ? `You asked for that already, on ${request.askedAt.slice(0, 10)}; it waits for the admins.`
+                                : `Asked. ${bbs.name}'s request waits for the hub's admins.`,
+                        })
+                    );
+                } catch (e) {
+                    if (e instanceof HubError) {
+                        return fail(400, e.message);
                     }
                     throw e;
                 }

@@ -36,6 +36,7 @@ restarting.
 What waits for an admin can also be handled in a browser, at `/admin` on
 the hub's site ([build_admin_page.md](../development/build_admin_page.md)):
 - boards applying;
+- boards asking for something (below, "Boards' requests");
 - boards' rooms waiting;
 - programs and types waiting;
 - open reports, both kinds.
@@ -48,7 +49,8 @@ command, and the moderation log records it as `web:` and your DID
 Three more pages, linked at the top of each:
 - **Boards** (`/admin/boards`): each board's state and connection, its
   sysop and account, and what this hub lets it do (rooms, live objects,
-  sign-on), read-only. Suspend and resume.
+  sign-on, art). Suspend and resume; take back what a board was granted on
+  request, and let a declined board ask again.
 - **Blocks** (`/admin/people`): blocks on people in the common space,
   listings hidden from the directory, blocked art, and accounts whose art
   is refused. Each can be lifted, and new ones added, as `hubctl space
@@ -59,8 +61,8 @@ Three more pages, linked at the top of each:
   usage totals of the last two weeks, as `hubctl usage` shows them.
   Read-only.
 
-Rejecting an application, refusing a room, suspending a board and blocking
-someone for good each ask first. The page won't block or refuse the art of
+Rejecting an application, refusing a room, suspending a board, taking back
+a grant and blocking someone for good each ask first. The page won't block or refuse the art of
 one of the hub's admins.
 
 ```json
@@ -209,6 +211,41 @@ With `registration.open` on, two settings decide who gets in from the site:
 These are what make a ban stick: someone banned can make a new account, but
 it has to wait out the age, and get past you. Approvals and rejections go in
 the moderation log.
+
+### Boards' requests
+
+What a board may do beyond being listed (rooms in the world, live objects
+and types of its own, sign-on, its art) is set in `hub.json`, or granted
+when its sysop asks for it on the site
+([build_access_requests.md](../development/build_access_requests.md)).
+A request shows on the admin page (What waits), with the board, its
+sysop, its listing and rating, how long it has been on the hub, and its
+note; the DMs count it with the other things waiting. Approve it or
+decline it, with a reason the sysop sees:
+
+```sh
+sudo hubctl requests                  # those waiting, oldest first
+sudo hubctl requests approve 4
+sudo hubctl requests decline 5 --reason "publish a listing first"
+sudo hubctl grants                    # what was granted, by number
+sudo hubctl grants revoke 2
+```
+
+- **A grant adds to `hub.json`, never takes away.** What `hub.json` grants
+  holds whatever is decided here, and is changed only there. `hubctl
+  compute board` still has the last word on live objects and types.
+- **No restart.** An approval, or taking one back, reaches the running hub
+  within half a minute, and what it concerns (the board's rooms, art,
+  models or objects) is read again then.
+- **Against floods:** only a board's sysop asks; one request per board and
+  thing at a time (asking again changes nothing); after a decline, 7 days
+  before asking for it again, unless you invite them (**Let it ask again**
+  on the Boards page, or `hubctl requests invite`); a request nobody
+  answers lapses after 30 days; at most 10 waiting per sysop.
+- **Logged:** each request, decision, invitation and grant taken back is
+  in the moderation log, with who did it.
+- **Removing a board** removes its requests and grants: a new board under
+  the same name starts with nothing.
 
 A BBS's own AT account, for its handle under the hub, is set with
 `hubctl set-did coolbbs did:plc:...` or by the sysop on the site. The steps

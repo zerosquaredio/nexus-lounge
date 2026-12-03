@@ -1,6 +1,6 @@
 //  A direct message to the admin when something waits for their say
 //  (build_admin_notices.md): a program or type boards' objects name that
-//  the hub hasn't approved. Sent from the hub's own AT account, over
+//  the hub hasn't approved, or a board asking for something (access.ts). Sent from the hub's own AT account, over
 //  Bluesky chat, to each admin hub.json's notices.dmTo names.
 //
 //  The message only tells: what waits, and the command to look at it. It
@@ -9,6 +9,7 @@
 
 import type { HubConfig } from './config.ts';
 import type { Waiting } from './compute_grants.ts';
+import { AskNames, type AccessRequest } from './access.ts';
 import type { HubAccount } from './hub_account.ts';
 import { ChatService } from './hub_account.ts';
 import { plainText } from './object_actions.ts';
@@ -48,16 +49,25 @@ export function hubChat(account: HubAccount): ChatSender {
 }
 
 //  The message: plain words, a board's own words quoted and marked as its
-export function noticeText(domain: string, items: Waiting[], adminPage = false): string {
-    const lines = [`${domain}: ${items.length} waiting for you.`];
-    for (const w of items.slice(0, MaxListed)) {
-        const name = plainText(w.name, MaxName);
-        lines.push(`${w.kind} ${w.sha256.slice(0, 12)} named by ${w.bbs}${name ? ` ("${name}")` : ''}`);
+export function noticeText(domain: string, items: Waiting[], adminPage = false, asks: AccessRequest[] = []): string {
+    const lines = [`${domain}: ${items.length + asks.length} waiting for you.`];
+    const listed = [
+        ...asks.map(r => `${r.bbs} asks for ${AskNames[r.what]}`),
+        ...items.map(w => {
+            const name = plainText(w.name, MaxName);
+            return `${w.kind} ${w.sha256.slice(0, 12)} named by ${w.bbs}${name ? ` ("${name}")` : ''}`;
+        }),
+    ];
+    lines.push(...listed.slice(0, MaxListed));
+    if (listed.length > MaxListed) {
+        lines.push(`and ${listed.length - MaxListed} more`);
     }
-    if (items.length > MaxListed) {
-        lines.push(`and ${items.length - MaxListed} more`);
+    if (asks.length) {
+        lines.push('See the requests with: hubctl requests');
     }
-    lines.push('See them with: hubctl compute waiting');
+    if (items.length) {
+        lines.push('See them with: hubctl compute waiting');
+    }
     if (adminPage) {
         //  no link: a lookalike message mustn't lead to a lookalike page
         lines.push("Or on your hub's admin page.");
@@ -67,7 +77,10 @@ export function noticeText(domain: string, items: Waiting[], adminPage = false):
 
 export interface NoticeDeps {
     config: Pick<HubConfig, 'domain' | 'notices'> & { admins?: { page: boolean } };
-    grants: { unnoticed(): Waiting[]; markNoticed(items: Waiting[]): void };
+    //  what boards' objects name that waits (none, where compute is off)
+    grants?: { unnoticed(): Waiting[]; markNoticed(items: Waiting[]): void } | null;
+    //  boards' requests (access.ts)
+    requests?: { unnoticed(): AccessRequest[]; markNoticed(items: AccessRequest[]): void } | null;
     chat: ChatSender;
     resolveHandle: (handle: string) => Promise<string>;
     log?: (line: string) => void;
@@ -131,8 +144,9 @@ export class AdminNotices {
         if (this.busy) {
             return 'later';
         }
-        const items = this.deps.grants.unnoticed();
-        if (!items.length) {
+        const items = this.deps.grants?.unnoticed() ?? [];
+        const asks = this.deps.requests?.unnoticed() ?? [];
+        if (!items.length && !asks.length) {
             return 'nothing';
         }
         if (this.now() - this.lastTry < NoticeWindowMs) {
@@ -141,7 +155,9 @@ export class AdminNotices {
         this.lastTry = this.now();
         this.busy = true;
         try {
-            const failed = await this.sendAll(noticeText(this.deps.config.domain, items, !!this.deps.config.admins?.page));
+            const failed = await this.sendAll(
+                noticeText(this.deps.config.domain, items, !!this.deps.config.admins?.page, asks)
+            );
             for (const to of this.deps.config.notices.dmTo) {
                 const f = failed.find(x => x.to === to);
                 if (f && f.why !== this.lastError.get(to)) {
@@ -155,7 +171,8 @@ export class AdminNotices {
             if (failed.length === this.deps.config.notices.dmTo.length) {
                 return 'failed';
             }
-            this.deps.grants.markNoticed(items);
+            this.deps.grants?.markNoticed(items);
+            this.deps.requests?.markNoticed(asks);
             return 'sent';
         } finally {
             this.busy = false;
@@ -165,7 +182,7 @@ export class AdminNotices {
     //  hubctl notices test: a message to each admin now; who couldn't get it
     test(): Promise<{ to: string; why: string }[]> {
         return this.sendAll(
-            `${this.deps.config.domain}: a test message. The hub will DM you here when a program or type waits for you.`
+            `${this.deps.config.domain}: a test message. The hub will DM you here when a program or type, or a board's request, waits for you.`
         );
     }
 }

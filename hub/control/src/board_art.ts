@@ -21,6 +21,7 @@ import { bakeOne, Prefix, type Library, type LibraryItem } from './bake.ts';
 import type { AtClient } from './atproto.ts';
 import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
+import type { Granted } from './access.ts';
 
 //  the font the web terminal draws with, in its release
 export const FontInRelease = 'fonts/pc/cp437-8x16.psf';
@@ -49,6 +50,8 @@ export interface BoardArtDeps {
     blocked?: (sha256: string) => boolean;
     //  whether the hub refuses all art from an account (hubctl asset refuse)
     refused?: (did: string) => boolean;
+    //  boards granted art on request (access.ts), beside assets.boardArt
+    access?: Granted;
 }
 
 //  A piece a BBS publishes (its asset.item record), as the hub reads it
@@ -311,7 +314,7 @@ export class BoardArt {
     allowed(bbs: Bbs): boolean {
         return (
             'active' === bbs.state &&
-            this.deps.config.assets.boardArt.includes(bbs.name) &&
+            (this.deps.config.assets.boardArt.includes(bbs.name) || !!this.deps.access?.has(bbs.name, 'art')) &&
             !(bbs.bbsDid && (this.deps.refused?.(bbs.bbsDid) ?? false))
         );
     }

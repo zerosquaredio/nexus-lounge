@@ -89,6 +89,11 @@ export function setActor(by: string): void {
     actor = by.slice(0, 64);
 }
 
+//  Who is acting now, as the log will say
+export function currentActor(): string {
+    return actor;
+}
+
 //  |fn| done as |by| (the admin page: "web:<DID>"), then back to whoever
 //  this process acts as. Only for synchronous work, which every database
 //  change here is, so nothing else runs while it is set

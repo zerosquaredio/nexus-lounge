@@ -154,6 +154,30 @@ sudo hubctl program check 41340577f7a7 --bbs coolbbs
 sudo hubctl compute approve program 41340577f7a7 --note "weather, source checked"
 ```
 
+## Boards' requests
+
+A sysop asks on the hub's site (**Your BBSes**) for what `hub.json` grants
+boards: rooms (each approved, open at once, or open while offline), live
+objects, object types of their own, sign-on and art. What you approve is a
+grant, kept beside `hub.json` (which stays the default and is changed only
+there), and takes effect within half a minute; a grant can be taken back.
+The admin page does the same ([build_access_requests.md](../development/build_access_requests.md)).
+
+| Command | What it does |
+|---|---|
+| `hubctl requests [--all]` | Requests waiting, oldest first, with the sysop, the board's age on the hub and its note (`--all`: every one, with how each was decided). |
+| `hubctl requests approve ID` | Grant it: the board has it within half a minute. |
+| `hubctl requests decline ID [--reason TEXT]` | Its sysop sees the reason on the site, and may ask for that again after 7 days. |
+| `hubctl requests invite ID` | Let a declined board ask again now. |
+| `hubctl grants [BOARD]` | What boards were granted on request, by grant number. |
+| `hubctl grants revoke ID` | Take a grant back: the board loses it within half a minute. |
+
+```sh
+sudo hubctl requests
+sudo hubctl requests approve 4
+sudo hubctl requests decline 5 --reason "publish a listing first"
+```
+
 ## Abuse reports
 
 From the report form on the hub's site, by anyone.

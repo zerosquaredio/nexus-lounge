@@ -105,7 +105,8 @@ export function streamUrl(directory: Directory, cursor: string | null): string |
     if (directory.config.compute.enabled) {
         url.searchParams.append('collections', names.object);
     }
-    if (directory.config.space.enabled && Object.keys(directory.config.space.boardPlaces).length) {
+    //  boards' rooms: from those hub.json lets, or granted rooms on request
+    if (directory.config.space.enabled) {
         url.searchParams.append('collections', names.place);
     }
     if ('hub' === directory.config.directory.scope) {

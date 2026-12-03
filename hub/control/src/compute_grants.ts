@@ -13,6 +13,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import { Moderation } from './moderation.ts';
+import { NoGrants, type Granted } from './access.ts';
 
 export type TypesMode = 'none' | 'approve' | 'free';
 export type VettedKind = 'program' | 'type';
@@ -84,14 +85,22 @@ export class ComputeGrants implements Grants {
     compute: HubConfig['compute'];
     now: () => number;
     moderation: Moderation;
+    //  what boards were granted on request (access.ts), beside hub.json's
+    access: Granted;
     private boards = new Map<string, BoardGrant>();
     private vetted = new Set<string>();
     private seen = '';
 
-    constructor(db: DatabaseSync, compute: HubConfig['compute'], now: () => number = Date.now) {
+    constructor(
+        db: DatabaseSync,
+        compute: HubConfig['compute'],
+        now: () => number = Date.now,
+        access: Granted = NoGrants
+    ) {
         this.db = db;
         this.compute = compute;
         this.now = now;
+        this.access = access;
         this.moderation = new Moderation(db, now);
         this.refresh();
     }
@@ -144,24 +153,25 @@ export class ComputeGrants implements Grants {
     }
 
     //  Whether the hub takes |bbs|'s live objects: its setting here, or
-    //  hub.json's compute.owners
+    //  hub.json's compute.owners, or a grant on request
     objectsFor(bbs: string): boolean {
         const set = this.boards.get(bbs)?.objects;
         if (null !== set && undefined !== set) {
             return set;
         }
-        const owners = this.compute.owners;
-        return 'registered' === owners || owners.includes(bbs);
+        return this.fromConfig(bbs).objects || this.access.has(bbs, 'objects');
     }
 
     //  Whether |bbs|'s objects may use types of its own, and how: its
-    //  setting here, or hub.json's compute.boardTypes
+    //  setting here, or hub.json's compute.boardTypes, or a grant on
+    //  request (each type approved)
     typesFor(bbs: string): TypesMode {
         const set = this.boards.get(bbs)?.types;
         if (set) {
             return set;
         }
-        return Object.hasOwn(this.compute.boardTypes, bbs) ? this.compute.boardTypes[bbs]! : 'none';
+        const file = this.fromConfig(bbs).types;
+        return 'none' !== file ? file : this.access.has(bbs, 'types') ? 'approve' : 'none';
     }
 
     programApproved(sha256: string): boolean {

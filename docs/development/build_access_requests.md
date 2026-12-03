@@ -1,6 +1,7 @@
 # Build: access requests
 
-Status: planned 2026-12-03. From the hub plan's open question "Access
+Status: planned 2026-12-03; decisions accepted, and **stage 1 built** the
+same day (steps 1 to 5 below; not deployed yet). From the hub plan's open question "Access
 requests, approved where they land", with its rules against floods (agreed
 2026-12-02). Builds on the admin page (H27) and sets of people
 (build_groups.md).
@@ -138,6 +139,28 @@ Stage 1:
    moved out), an admin approves; a decline, the wait, and an invite.
 
 Stage 2 follows once stage 1 is in use.
+
+### As built (stage 1)
+
+- `hub/control/src/access.ts`: requests and grants (registry schema 22,
+  `access_request` and `access_grant`, each removed with its board), the
+  flood rules, lapsing, and what each grant opens (`roomSettingOf`,
+  `fileHas`). The running hub reads grants again every half minute and
+  at once after its own changes; a change re-reads what it concerns
+  (the board's rooms, art, models, objects).
+- The checks: `BoardPlaces.setting`, `BoardArt.allowed` and
+  `BoardModels.allowed`, `ComputeGrants.objectsFor` and `typesFor`
+  (`hubctl compute board` still has the last word), `SignOn.allows`.
+  The board modules now start whenever their feature is on, since a grant
+  can come later; the stream follows rooms' records whenever the space is
+  on.
+- Sysops' asking is under "What your BBSes may do here" on `/bbs`
+  (`/bbs/ask`, `/bbs/ask/withdraw`). Only what the hub has on is offered
+  (rooms with the space, objects and types with compute, sign-on with
+  `signOn.enabled`; art always). A sysop's note isn't put in the DMs.
+- Asking again for something already granted in `hub.json` is refused;
+  "rooms while offline" needs rooms, and types need live objects.
+- Tests: `test/access.test.ts`.
 
 ## 5. Later
 

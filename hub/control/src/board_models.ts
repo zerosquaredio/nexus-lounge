@@ -21,6 +21,7 @@ import type { AtClient } from './atproto.ts';
 import type { HubConfig } from './config.ts';
 import { checkGlb, checkPreviewPng, LightBudget, type ModelFigures } from './gltf.ts';
 import type { Bbs } from './registry.ts';
+import type { Granted } from './access.ts';
 
 //  a model's preview picture: no more than this, either way
 export const MaxPreviewBytes = 2 * 1024 * 1024;
@@ -46,6 +47,8 @@ export interface BoardModelsDeps {
     refused?: (did: string) => boolean;
     log?: (line: string) => void;
     now?: () => number;
+    //  boards granted art on request (access.ts), whose models come with it
+    access?: Granted;
 }
 
 //  A file a record names: its hash and size, and the blob to fetch it by
@@ -228,7 +231,7 @@ export class BoardModels {
         return (
             this.settings.enabled &&
             'active' === bbs.state &&
-            this.deps.config.assets.boardArt.includes(bbs.name) &&
+            (this.deps.config.assets.boardArt.includes(bbs.name) || !!this.deps.access?.has(bbs.name, 'art')) &&
             !(bbs.bbsDid && (this.deps.refused?.(bbs.bbsDid) ?? false))
         );
     }

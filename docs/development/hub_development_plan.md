@@ -857,7 +857,7 @@ serves a library baked by the admin):
 | Implements | [build_access_requests.md](build_access_requests.md): a board asks the hub for what `hub.json` grants it today (rooms, live objects, its own types, sign-on, art), and later a mob asks a place to let it visit; the area's admins approve or decline from a page; approvals kept as data with who and when, revocable, over the files' defaults; the agreed rules against floods |
 | Depends on | H27 (the admin page), build_groups.md (sets of people) |
 | Done when | test2's sysop asks for sign-on from `/bbs`, an admin approves it on the admin page and it works without editing `hub.json`; a decline makes them wait a week unless invited |
-| Status | Planned (2026-12-03) |
+| Status | Planned (2026-12-03). **Stage 1 built** (2026-12-03): requests and grants (`access.ts`, schema 22), the flood rules and lapsing; each setting's check takes grants too (rooms, art and models, live objects and types, sign-on); asking on `/bbs`; "Boards asking" on the admin page, grants and invitations on its Boards page; `hubctl requests` and `grants`; the DMs; the log. Not deployed yet |
 
 ### H24. Compute (later)
 
@@ -1028,6 +1028,7 @@ As built (2026-11-22 to 25); day-to-day use is in
   that object asks that area again, unless the area's admins invite it;
   an unanswered request lapses after 30 days; and a cap on the open
   requests one owner has across all their objects. **Planned** as H29,
-  [build_access_requests.md](build_access_requests.md) (2026-12-03).
+  [build_access_requests.md](build_access_requests.md) (2026-12-03);
+  stage 1 (boards asking the hub) built the same day.
 - **Cost model:** free for all, donation-supported, or paid tiers for heavy
   use.

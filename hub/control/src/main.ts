@@ -22,6 +22,7 @@ import { BoardObjects } from './board_objects.ts';
 import { BoardPlaces } from './board_places.ts';
 import { ComputeGrants } from './compute_grants.ts';
 import { AdminNotices, hubChat } from './admin_notices.ts';
+import { Access } from './access.ts';
 import { LiveObjects } from './live_objects.ts';
 import { atClient } from './atproto.ts';
 import { Directory } from './directory.ts';
@@ -48,6 +49,9 @@ const directory = config.directory.enabled ? new Directory(registry, config) : n
 //  sets of people, for permissions that name people (groups.ts): the
 //  accounts' ages asked about are looked up in the background
 const groups = new Groups({ db: registry.db, config });
+//  what boards were granted on request (access.ts), beside hub.json's:
+//  read again every half minute, so hubctl's decisions reach the hub
+const access = new Access(registry.db);
 setInterval(() => {
     void groups.learnAccounts(did => at.accountCreated(did)).catch(e => log(`groups: ${(e as Error).message}`));
     //  and the Bluesky lists asked about (stage 2)
@@ -194,9 +198,10 @@ if (config.assets.library) {
         log(`assets: can't load ${config.assets.library}: ${(e as Error).message}`);
     }
 }
-//  BBSes' own splash screens, from those the hub takes them from (F21)
+//  BBSes' own splash screens, from those the hub takes them from (F21):
+//  assets.boardArt, and boards granted art on request
 let boardArt: BoardArt | null = null;
-if (config.assets.boardArt.length) {
+{
     try {
         boardArt = new BoardArt(
             {
@@ -208,6 +213,7 @@ if (config.assets.boardArt.length) {
                 linked: bbs => !!directory?.shown(bbs),
                 blocked,
                 refused: did => assetBlocks.refuses(did) || statuses.inactive(did),
+                access,
             },
             join(dirname(config.database), 'board-art')
         );
@@ -228,7 +234,7 @@ if (config.assets.boardArt.length) {
 //  the 3D models they publish (build_3d_slice.md): only when turned on, and
 //  from the same BBSes as their art
 let boardModels: BoardModels | null = null;
-if (config.assets.models.enabled && config.assets.boardArt.length) {
+if (config.assets.models.enabled) {
     try {
         boardModels = new BoardModels(
             {
@@ -239,6 +245,7 @@ if (config.assets.models.enabled && config.assets.boardArt.length) {
                 blocked,
                 refused: did => assetBlocks.refuses(did) || statuses.inactive(did),
                 log,
+                access,
             },
             join(dirname(config.database), 'board-models')
         );
@@ -257,18 +264,23 @@ if (config.assets.models.enabled && config.assets.boardArt.length) {
 //  live objects BBSes publish, and the hub running their programs (build
 //  spec of the live object slice): only when compute is on
 let liveObjects: LiveObjects | null = null;
+//  a board's objects to read again, when its grants change
+let objectsChanged: () => void = () => {};
+//  a DM to the admins about what newly waits: programs and types boards'
+//  objects name (where compute is on), and boards' requests
+const notices = new AdminNotices({
+    config,
+    requests: access,
+    chat: hubChat(account),
+    resolveHandle: h => at.resolveHandle(h),
+    log,
+});
 if (config.compute.enabled) {
     try {
         //  what boards may run, as the admin sets it (hubctl compute), over
         //  hub.json's: read again every half minute
-        const grants = new ComputeGrants(registry.db, config.compute);
-        const notices = new AdminNotices({
-            config,
-            grants,
-            chat: hubChat(account),
-            resolveHandle: h => at.resolveHandle(h),
-            log,
-        });
+        const grants = new ComputeGrants(registry.db, config.compute, Date.now, access);
+        notices.deps.grants = grants;
         const boardObjects = new BoardObjects(
             {
                 config,
@@ -304,9 +316,8 @@ if (config.compute.enabled) {
             if (r.more) {
                 void boardObjects.retry().catch(e => log(`board objects: ${(e as Error).message}`));
             }
-            //  a DM to the admin about what newly waits
-            void notices.tick().catch(e => log(`admin notices: ${(e as Error).message}`));
         }, 30_000).unref();
+        objectsChanged = () => void boardObjects.refresh().catch(e => log(`board objects: ${(e as Error).message}`));
         liveObjects.start();
         const before = artChanged;
         artChanged = did => {
@@ -319,9 +330,9 @@ if (config.compute.enabled) {
     }
 }
 //  rooms boards add (build_board_places.md): only for boards the admin
-//  lets, with the common space on
+//  lets (space.boardPlaces, or granted on request), with the common space on
 let boardPlaces: BoardPlaces | null = null;
-if (config.space.enabled && Object.keys(config.space.boardPlaces).length) {
+if (config.space.enabled) {
     boardPlaces = new BoardPlaces({
         config,
         list: () => registry.list(),
@@ -330,6 +341,7 @@ if (config.space.enabled && Object.keys(config.space.boardPlaces).length) {
         refused: did => assetBlocks.refuses(did) || statuses.inactive(did),
         file: join(dirname(config.database), 'board-places.json'),
         log,
+        access,
     });
     const places = boardPlaces;
     const read = () => void places.refresh().catch(e => log(`board places: ${(e as Error).message}`));
@@ -340,8 +352,22 @@ if (config.space.enabled && Object.keys(config.space.boardPlaces).length) {
         before(did);
         places.changed(did);
     };
-    log(`board places: on, for ${Object.keys(config.space.boardPlaces).join(', ')}`);
+    log(`board places: on, for ${Object.keys(config.space.boardPlaces).join(', ') || 'boards granted rooms'}`);
 }
+//  a board granted something, or a grant taken back: what it concerns is
+//  read again now, not at the hourly read
+access.onChange(boards => {
+    log(`access: grants changed for ${boards.join(', ')}`);
+    void boardPlaces?.refresh(boards).catch(e => log(`board places: ${(e as Error).message}`));
+    void boardArt?.refresh().catch(e => log(`board art: ${(e as Error).message}`));
+    void boardArt?.refreshPieces().catch(e => log(`board art: ${(e as Error).message}`));
+    void boardModels?.refresh().catch(e => log(`board models: ${(e as Error).message}`));
+    objectsChanged();
+});
+setInterval(() => {
+    access.refresh();
+    void notices.tick().catch(e => log(`admin notices: ${(e as Error).message}`));
+}, 30_000).unref();
 for (const [bbs, piece] of Object.entries(config.assets.splashes)) {
     if (!art?.find(piece)) {
         log(`assets: no art named ${piece} for ${bbs}'s splash; its pages go without`);
@@ -376,6 +402,7 @@ const site = createSite({
     liveObjects,
     boardPlaces,
     groups,
+    access,
     pictures,
     tunnels: () => tunnels,
     log,

@@ -33,6 +33,7 @@ import { sizeText, Usage as UsageTrends } from './usage.ts';
 import { artDirs, artOnHub, AssetBlocks, resolveHash } from './asset_blocks.ts';
 import { SourceChecks, type CheckedFiles, type SourceCheck } from './source_check.ts';
 import { fetchProgramSource, findProgram } from './board_objects.ts';
+import { Access, AskNames, fileHas, roomSettingOf } from './access.ts';
 
 export const Usage = `Usage: node src/cli.ts [--config FILE] COMMAND
 
@@ -133,6 +134,18 @@ compute settings, which stay the base)
                          SHA256 may be its first 12 or more digits; check a
                          program's source first (program check)
   compute unapprove program|type SHA256
+
+Boards' requests (build_access_requests.md): a sysop asks on the hub's
+site for what hub.json grants boards; what you approve is granted at once,
+beside hub.json, and can be taken back
+  requests [--all]       those waiting, oldest first (--all: every one)
+  requests approve ID    grant it: the board has it within half a minute
+  requests decline ID [--reason TEXT]
+                         its sysop sees the reason, and may ask for that
+                         again after 7 days
+  requests invite ID     let a declined board ask again now
+  grants [BOARD]         what boards were granted on request
+  grants revoke ID       take a grant back: the board loses it
 
 Live objects' programs (the hub runs those approved)
   programs               the programs BBSes' objects name: each by its
@@ -293,7 +306,8 @@ function describe(bbs: Bbs, config: HubConfig): string {
 //  and whether the board said it takes it in its last report
 function signOnState(bbs: Bbs, config: HubConfig): string {
     const { boards } = config.signOn;
-    const allowed = 'all' === boards || boards.includes(bbs.name);
+    let allowed = 'all' === boards || boards.includes(bbs.name);
+    let granted = false;
     let takes = false;
     try {
         const db = new DatabaseSync(config.database, { readOnly: true });
@@ -302,13 +316,20 @@ function signOnState(bbs: Bbs, config: HubConfig): string {
                 | { sign_on: number }
                 | undefined;
             takes = 1 === row?.sign_on;
+            //  granted on request (access.ts)
+            granted =
+                !allowed &&
+                !!db
+                    .prepare("SELECT 1 FROM access_grant WHERE bbs = ? AND what = 'sign-on' AND revoked_at IS NULL")
+                    .get(bbs.name);
+            allowed ||= granted;
         } finally {
             db.close();
         }
     } catch {
         //  no report yet, or the database can't be read here
     }
-    return `${allowed ? 'allowed by this hub' : 'not allowed by this hub (signOn.boards)'}; ${
+    return `${allowed ? `allowed by this hub${granted ? ' (granted on request)' : ''}` : 'not allowed by this hub (signOn.boards)'}; ${
         takes ? 'the board takes it' : "the board doesn't take it"
     } (its last report)${allowed && takes ? ': on' : ''}`;
 }
@@ -801,7 +822,8 @@ export async function run(argv: string[]): Promise<void> {
                 throw new HubError('usage', `Unknown asset command "${what}"\n\n${Usage}`);
             }
             case 'compute': {
-                const grants = new ComputeGrants(registry.db, config.compute);
+                const access = new Access(registry.db);
+                const grants = new ComputeGrants(registry.db, config.compute, Date.now, access);
                 const dir = artDirs(config).boardObjects;
                 const what = positional[1];
                 const on = (v: string | undefined, flag: string): boolean | undefined => {
@@ -845,9 +867,14 @@ export async function run(argv: string[]): Promise<void> {
                         const set = here.get(name);
                         const objects = grants.objectsFor(name);
                         const types = grants.typesFor(name);
-                        const from = (mine: unknown) => (null === mine || undefined === mine ? 'hub.json' : 'hubctl');
+                        const from = (mine: unknown, what: 'objects' | 'types') =>
+                            null !== mine && undefined !== mine
+                                ? 'hubctl'
+                                : !fileHas(config, name, what) && access.has(name, what)
+                                  ? 'granted on request'
+                                  : 'hub.json';
                         console.log(
-                            `  ${name}  objects ${objects ? 'on' : 'off'} (${from(set?.objects)}), own types ${types} (${from(set?.types)})${
+                            `  ${name}  objects ${objects ? 'on' : 'off'} (${from(set?.objects, 'objects')}), own types ${types} (${from(set?.types, 'types')})${
                                 set?.note ? `; ${plain(set.note)}` : ''
                             }`
                         );
@@ -927,6 +954,76 @@ export async function run(argv: string[]): Promise<void> {
                     return;
                 }
                 throw new HubError('usage', `Unknown compute command "${what}"\n\n${Usage}`);
+            }
+            case 'requests': {
+                const access = new Access(registry.db);
+                const what = positional[1];
+                const id = (): number => {
+                    const n = Number(need(positional, 2, 'ID'));
+                    if (!Number.isInteger(n) || n < 1) {
+                        throw new HubError('usage', 'A request is named by its number, as hubctl requests lists them');
+                    }
+                    return n;
+                };
+                if (!what) {
+                    const list = 'true' === options.all ? access.requests() : access.open();
+                    if (!list.length) {
+                        console.log(options.all ? 'No board has asked for anything.' : 'No board is asking for anything.');
+                    }
+                    for (const r of list) {
+                        const bbs = registry.get(r.bbs);
+                        console.log(
+                            `#${r.id}  ${r.bbs} asks for ${AskNames[r.what]} (${r.what})  ${r.status}` +
+                                `
+    asked ${r.askedAt} by ${r.owner}${bbs ? `; on this hub since ${bbs.createdAt.slice(0, 10)}` : ''}` +
+                                (r.note ? `
+    note: ${plain(r.note)}` : '') +
+                                (r.decidedAt && 'open' !== r.status
+                                    ? `
+    ${r.status} ${r.decidedAt}${r.decidedBy ? ` by ${r.decidedBy}` : ''}${r.reason ? `: ${plain(r.reason)}` : ''}${r.invitedAt ? `; invited to ask again ${r.invitedAt}` : ''}`
+                                    : '')
+                        );
+                    }
+                    return;
+                }
+                if ('approve' === what) {
+                    const { request, grant } = access.approve(id());
+                    console.log(`Approved: ${request.bbs} has ${AskNames[request.what]} (grant #${grant.id}); the running hub takes it within half a minute.`);
+                    return;
+                }
+                if ('decline' === what) {
+                    const request = access.decline(id(), options.reason ?? '');
+                    console.log(`Declined #${request.id}; ${request.bbs}'s sysop sees it on the hub's site. They may ask again after 7 days.`);
+                    return;
+                }
+                if ('invite' === what) {
+                    const request = access.invite(id());
+                    console.log(`${request.bbs} may ask for ${AskNames[request.what]} again now.`);
+                    return;
+                }
+                throw new HubError('usage', `Unknown requests command "${what}"
+
+${Usage}`);
+            }
+            case 'grants': {
+                const access = new Access(registry.db);
+                if ('revoke' === positional[1]) {
+                    const n = Number(need(positional, 2, 'ID'));
+                    if (!Number.isInteger(n) || n < 1) {
+                        throw new HubError('usage', 'A grant is named by its number, as hubctl grants lists them');
+                    }
+                    const grant = access.revoke(n);
+                    console.log(`Taken back: ${grant.bbs} no longer has ${AskNames[grant.what]}; the running hub lets it go within half a minute.`);
+                    return;
+                }
+                const grants = access.grants(positional[1]);
+                if (!grants.length) {
+                    console.log(positional[1] ? `${positional[1]} was granted nothing on request.` : 'No board was granted anything on request.');
+                }
+                for (const g of grants) {
+                    console.log(`#${g.id}  ${g.bbs}  ${AskNames[g.what]} (${g.what})  since ${g.grantedAt}${g.grantedBy ? ` by ${g.grantedBy}` : ''}${g.requestId ? `, request #${g.requestId}` : ''}`);
+                }
+                return;
             }
             case 'programs': {
                 const dir = artDirs(config).boardObjects;
@@ -1203,18 +1300,24 @@ ${Usage}`);
                     doors?: Record<string, string>;
                 };
                 const rooms = Object.entries(saved.rooms ?? {}).flatMap(([bbs, list]) => list.map(r => ({ bbs, ...r, place: `${bbs}.${r.id}` })));
+                const access = new Access(registry.db);
                 if ('rooms' === what) {
                     if (!rooms.length) {
-                        const allowed = Object.keys(config.space.boardPlaces);
+                        const allowed = [
+                            ...new Set([
+                                ...Object.keys(config.space.boardPlaces),
+                                ...access.grants().filter(g => g.what.startsWith('rooms')).map(g => g.bbs),
+                            ]),
+                        ];
                         console.log(
                             allowed.length
                                 ? `No rooms yet from ${allowed.join(', ')}.`
-                                : 'No board may add rooms: space.boardPlaces names those that may.'
+                                : 'No board may add rooms: space.boardPlaces names those that may, beside those granted rooms on request.'
                         );
                     }
                     for (const r of rooms) {
                         const status = saved.status?.[r.place]?.status ?? 'waiting';
-                        const setting = config.space.boardPlaces[r.bbs];
+                        const setting = roomSettingOf(config, r.bbs, w => access.has(r.bbs, w));
                         console.log(
                             `${r.place}  ${status}  ${plain(r.title)}` +
                                 (r.door ? `\n    the way in: "${plain(r.door)}" in ${saved.doors?.[r.bbs] ?? 'the entryway'}` : '') +

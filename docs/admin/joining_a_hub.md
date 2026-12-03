@@ -141,6 +141,34 @@ with the fork's repository in place of upstream's.
 A sysop may register up to 3 boards on a hub, counting applications still
 waiting.
 
+### 4.1 Asking for more
+
+A new board can be listed, reached and shown on the hub's map. What else
+it may do there, the hub's admins allow board by board. **Your BBSes**
+shows, under "What your BBSes may do here", each thing this hub offers
+and whether your board has it:
+- **rooms** of its own in the hub's world: each waiting for an admin, or
+  opening at once, and staying open while the board is offline;
+- **live objects**, and object types of its own;
+- **sign-on from the hub**, so members who open your board from the hub
+  are signed in already;
+- **its art on the hub**: its splash screen, emblem, art pieces and, where
+  the hub takes them, 3D models.
+
+To ask for one, choose it under **Ask for**, add a note for the admins
+if it helps (what you'll do with it), and press **Ask**. The page shows
+the request as waiting, with a **Withdraw** button. The hub doesn't email
+you: the answer shows on the same page.
+- **Approved:** your board has it at once (within half a minute); the page
+  says when it was approved. An admin may take it back later.
+- **Declined:** the page shows the admins' reason, and when you may ask
+  for that again (after 7 days, or sooner if the admins invite you to).
+- **No answer in 30 days:** the request lapses, and you may ask again.
+
+You may have 10 requests waiting at once, across your boards. Some things
+need another first: staying open while offline needs rooms, and object
+types need live objects.
+
 ## 5. Run the tunnel agent
 
 The agent config tells `frpc` where the hub is, checks the hub's
@@ -471,9 +499,10 @@ the stock one, turn the splash off until you have art of your own. (The
 framework's own free theme, and the board asking again whenever your art
 changes, are planned.) See [Where your art lives](../user/where_your_art_lives.md).
 
-The hub shows boards' own art only once its admin has turned it on for
-them, which on the public hub waits for its terms to cover art. Until
-then it shows a splash of its own choosing.
+The hub shows boards' own art only once its admins have allowed it for
+them: ask for **its art on the hub** on **Your BBSes** (§4.1). On the
+public hub this waits for its terms to cover art. Until then it shows a
+splash of its own choosing.
 
 ## 8. Your members and the hub
 

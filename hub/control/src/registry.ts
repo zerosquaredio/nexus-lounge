@@ -42,7 +42,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 21;
+const SchemaVersion = 22;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -337,6 +337,39 @@ CREATE TABLE IF NOT EXISTS account_age (
     created_at TEXT,
     checked_at TEXT NOT NULL
 );
+--  access requests (schema 22, access.ts): a board asks the hub for
+--  something hub.json grants boards; an approval is kept as a grant. A
+--  board's go with it when it's removed
+CREATE TABLE IF NOT EXISTS access_request (
+    id         INTEGER PRIMARY KEY,
+    kind       TEXT NOT NULL,
+    area       TEXT NOT NULL,
+    bbs        TEXT NOT NULL REFERENCES bbs (name) ON DELETE CASCADE,
+    owner      TEXT NOT NULL,
+    what       TEXT NOT NULL,
+    note       TEXT NOT NULL DEFAULT '',
+    asked_at   TEXT NOT NULL,
+    status     TEXT NOT NULL CHECK (status IN ('open', 'approved', 'declined', 'lapsed', 'withdrawn')),
+    decided_by TEXT,
+    decided_at TEXT,
+    reason     TEXT,
+    invited_at TEXT,
+    noticed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS access_request_bbs ON access_request (bbs);
+CREATE INDEX IF NOT EXISTS access_request_owner ON access_request (owner, status);
+CREATE TABLE IF NOT EXISTS access_grant (
+    id         INTEGER PRIMARY KEY,
+    area       TEXT NOT NULL,
+    bbs        TEXT NOT NULL REFERENCES bbs (name) ON DELETE CASCADE,
+    what       TEXT NOT NULL,
+    request_id INTEGER,
+    granted_by TEXT NOT NULL,
+    granted_at TEXT NOT NULL,
+    revoked_by TEXT,
+    revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS access_grant_bbs ON access_grant (bbs);
 CREATE TABLE IF NOT EXISTS web_session (
     token_hash TEXT PRIMARY KEY,
     did        TEXT NOT NULL,

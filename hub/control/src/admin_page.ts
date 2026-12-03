@@ -1,7 +1,8 @@
 //  The admin page (build_admin_page.md): what waits for the hub's admins,
 //  each with what they need to decide and its buttons (stage 1); the
 //  boards, and blocks on people and art (stage 2); the moderation log and
-//  the usage totals (stage 3). Only drawing here;
+//  the usage totals (stage 3); boards' requests and their grants
+//  (build_access_requests.md). Only drawing here;
 //  site.ts checks who may see it and does what the buttons say, with the
 //  same code as hubctl.
 
@@ -14,6 +15,7 @@ import { esc } from './html.ts';
 import { describeSubject, type Block, type LogEntry, type Report } from './moderation.ts';
 import { sizeText, type UsageBbsDay, type UsageDay } from './usage.ts';
 import type { Application, Bbs } from './registry.ts';
+import { AskNames, type AccessGrant, type AccessRequest } from './access.ts';
 
 export const AdminPath = '/admin';
 export const AdminActPath = '/admin/act';
@@ -39,8 +41,17 @@ export interface WaitingRoom {
     status: RoomStatus;
 }
 
+//  A board's request, with what the admins need to decide it
+export interface AdminRequest {
+    request: AccessRequest;
+    bbs: Bbs | null;
+    //  its listing in the directory, if linked
+    listing: { name: string; rating: string } | null;
+}
+
 export interface AdminItems {
     applications: Application[];
+    requests: AdminRequest[];
     rooms: WaitingRoom[];
     waiting: Waiting[];
     abuse: AbuseReport[];
@@ -59,6 +70,12 @@ export interface AdminBoard {
     //  its account's art refused, and its listing hidden
     artRefused: boolean;
     hidden: boolean;
+    //  its art taken (assets.boardArt, or granted)
+    art: boolean;
+    //  what it was granted on request, and its requests declined lately
+    //  (which an admin may invite it to ask again)
+    grants: AccessGrant[];
+    declined: AccessRequest[];
 }
 
 export interface AdminPeople {
@@ -80,7 +97,10 @@ export type AdminWhat =
     | 'block'
     | 'listing'
     | 'art'
-    | 'publisher';
+    | 'publisher'
+    | 'request'
+    | 'grant'
+    | 'declined';
 export type AdminAct =
     | 'approve'
     | 'reject'
@@ -93,11 +113,16 @@ export type AdminAct =
     | 'hide'
     | 'unhide'
     | 'unblock'
-    | 'accept';
+    | 'accept'
+    | 'decline'
+    | 'invite'
+    | 'revoke';
 
 //  Which page an act is on, to go back to
 export function viewOf(what: AdminWhat): AdminView {
-    return 'board' === what ? 'boards' : ['block', 'listing', 'art', 'publisher'].includes(what) ? 'people' : 'waiting';
+    return ['board', 'grant', 'declined'].includes(what)
+        ? 'boards'
+        : ['block', 'listing', 'art', 'publisher'].includes(what) ? 'people' : 'waiting';
 }
 export function pathOf(view: AdminView): string {
     return 'boards' === view
@@ -116,6 +141,7 @@ export function needsConfirm(what: AdminWhat, act: AdminAct, form: URLSearchPara
         ('application' === what && 'reject' === act) ||
         ('room' === what && 'refuse' === act) ||
         ('board' === what && 'suspend' === act) ||
+        ('grant' === what && 'revoke' === act) ||
         ('block' === what && 'block' === act && 'forever' === form.get('for'))
     );
 }
@@ -177,6 +203,24 @@ ${a.note ? `<blockquote>${esc(a.note)}</blockquote>` : ''}
         })}</p></div>`
     );
 
+    const requests = items.requests.map(({ request: r, bbs, listing }) => {
+        const age = bbs ? Math.floor((Date.parse(r.askedAt) - Date.parse(bbs.createdAt)) / 86_400_000) : null;
+        return `<div class="item"><p><strong>${esc(r.bbs)}</strong> asks for <strong>${esc(AskNames[r.what])}</strong>
+<span class="dim">#${r.id}, ${when(r.askedAt)} UTC</span></p>
+<p>Sysop: ${esc(nameOf(r.owner))}<br>
+${
+    listing
+        ? `Its listing: “${esc(listing.name)}”, rated ${esc(listing.rating)}`
+        : '<span class="dim">No listing linked to it here.</span>'
+}${null !== age ? `<br>On this hub ${age} day${1 === age ? '' : 's'}${bbs && 'active' !== bbs.state ? `, ${esc(bbs.state)}` : ''}` : ''}</p>
+${r.note ? `<blockquote>${esc(r.note)}</blockquote>` : ''}
+<p>${button('request', String(r.id), 'approve', 'Approve')} ${button('request', String(r.id), 'decline', 'Decline…', {
+            name: 'reason',
+            label: 'Reason',
+            placeholder: 'shown to the sysop',
+        })}</p></div>`;
+    });
+
     const rooms = items.rooms.map(({ placeId, room }) => {
         const exits = room.exits.map(e => esc(e.name)).join(', ');
         const portals = (room.portals ?? []).map(p => esc(p.title)).join(', ');
@@ -233,12 +277,18 @@ ${said}
     });
 
     const total =
-        items.applications.length + items.rooms.length + items.waiting.length + items.abuse.length + items.space.length;
+        items.applications.length +
+        items.requests.length +
+        items.rooms.length +
+        items.waiting.length +
+        items.abuse.length +
+        items.space.length;
     return frame(
         'waiting',
         notice,
         `<p>${total ? `${total} waiting for an admin.` : 'Nothing waits for an admin.'}</p>
 ${section('Boards applying', applications, 'No applications are waiting.')}
+${section('Boards asking', requests, 'No board is asking for anything.')}
 ${section("Boards' rooms waiting", rooms, 'No rooms are waiting.')}
 ${section('Programs and types waiting', waiting, 'Every program and type boards name is approved.')}
 ${section('Abuse reports', abuse, 'No open abuse reports.')}
@@ -292,7 +342,21 @@ export function boardsBody(
             `Rooms: ${b.rooms ? ('free' === b.rooms ? 'added freely' : 'each approved') : 'no'}`,
             `live objects: ${b.objects ? `yes, types ${esc(b.types)}` : 'no'}`,
             `sign-on: ${b.signOn}`,
+            `art: ${b.art ? 'yes' : 'no'}`,
         ].join(' · ');
+        const granted = b.grants.map(
+            g => `<li>${esc(AskNames[g.what])} <span class="dim">(approved ${when(g.grantedAt)} UTC)</span> ${button(
+                'grant',
+                String(g.id),
+                'revoke',
+                'Take back…'
+            )}</li>`
+        );
+        const declined = b.declined.map(
+            r => `<li>Declined: ${esc(AskNames[r.what])} <span class="dim">(${when(r.decidedAt ?? r.askedAt)} UTC${
+                r.reason ? `: ${esc(r.reason)}` : ''
+            })</span> ${button('declined', String(r.id), 'invite', 'Let it ask again')}</li>`
+        );
         const flags = [
             ...(b.artRefused ? ["Its account's art is refused."] : []),
             ...(b.hidden ? ['Its listing is hidden.'] : []),
@@ -310,6 +374,8 @@ export function boardsBody(
         }, ${link}</span></p>
 <p>Sysop ${esc(nameOf(bbs.sysopDid))}${bbs.bbsDid ? `<br>Its account ${esc(nameOf(bbs.bbsDid))}` : ''}</p>
 <p class="dim">${may}</p>
+${granted.length ? `<p>Granted on request:</p><ul>${granted.join('')}</ul>` : ''}
+${declined.length ? `<ul>${declined.join('')}</ul>` : ''}
 ${flags.length ? `<p><strong>${flags.join(' ')}</strong></p>` : ''}
 <p>${act}</p></div>`;
     });
@@ -318,7 +384,8 @@ ${flags.length ? `<p><strong>${flags.join(' ')}</strong></p>` : ''}
         notice,
         `${section('Boards', rows, 'No boards are registered.')}
 <p class="dim">Suspending cuts a board's tunnel within a minute and refuses new ones until it's resumed; its sysop
-sees the reason. What a board may do is set in hub.json and with <code>hubctl compute</code>. On the
+sees the reason. What a board may do is set in hub.json and with <code>hubctl compute</code>, or granted on
+its request; only a grant can be taken back here, and the board loses it at once. On the
 command line only: <code>hubctl rotate-token NAME</code>, <code>hubctl remove NAME</code> and
 <code>hubctl ban DID</code>.</p>`
     );
