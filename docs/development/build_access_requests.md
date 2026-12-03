@@ -1,7 +1,8 @@
 # Build: access requests
 
 Status: planned 2026-12-03; decisions accepted, and **stage 1 built** the
-same day (steps 1 to 5 below; not deployed yet). From the hub plan's open question "Access
+same day, deployed (`1cc185f`) and walked through on the public hub
+(step 6 below). From the hub plan's open question "Access
 requests, approved where they land", with its rules against floods (agreed
 2026-12-02). Builds on the admin page (H27) and sets of people
 (build_groups.md).
@@ -161,6 +162,25 @@ Stage 2 follows once stage 1 is in use.
 - Asking again for something already granted in `hub.json` is refused;
   "rooms while offline" needs rooms, and types need live objects.
 - Tests: `test/access.test.ts`.
+
+### Walkthrough (2026-12-03, public hub)
+
+test2 was taken out of `signOn.boards` in `hub.json`, so its sign-on
+needed a request. Each of these did what it should:
+- test2's sysop asked for sign-on from the hub on `/bbs`, with a note. The
+  page showed it as asked, with Withdraw.
+- An admin saw it under "Boards asking" on `/admin` and approved it. The
+  sysop's page said "Yes … (approved …)", `hubctl show test2` said
+  "allowed by this hub (granted on request)", and the AwakeMUD portal
+  signed its members straight in again.
+- The sysop asked for rooms that open at once; the admin declined with a
+  reason. The sysop saw the reason and the date they could ask again
+  (seven days on). "Let it ask again" on the Boards view lifted the wait.
+- `hubctl requests --all` and `grants` showed both requests and the one
+  grant, and the log has `access-ask`, `-approve`, `-decline` and
+  `-invite`, each with the account that did it.
+
+test2's sign-on now comes from the grant, not from `hub.json`.
 
 ## 5. Later
 
