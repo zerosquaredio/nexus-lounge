@@ -235,6 +235,17 @@ development step only (no new dependency in the fork or the hub).
    publishes (its OAuth scope) is built at startup, so the board must be
    restarted, or Bluesky refuses the set as "not declared in the client
    metadata".
+
+   Steps 2 and 3, 2026-12-03: connected again, test2's approval worked,
+   and the session stores the set **expanded into the types it names**
+   (`repo?collection=…&collection=…`, five types), not the set's name. Its
+   listing, art, rooms and live objects published as before. Renaming a
+   live object (Berlin's weather, "(trial)" added; config before:
+   `config.hjson.pre-trial-object`) was refused: `403 Missing required
+   scope "repo:nexus.cyberspace.dev.object?action=create"`. Step 4: live
+   objects added to the set (vision repo `f0b48b0`), to be published
+   again; whether test2 gains them without connecting again is the open
+   question, given the expanded grant.
 1. **The Lexicons:** every record's schema and the two permission sets,
    written and checked, with the review points of decision 5 settled.
    *Done 2026-11-28 (§5).*
