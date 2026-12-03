@@ -23,6 +23,26 @@ password prompt. The fork's `telnet_bridge` gained `localEcho` (fork
 echoing, and answers the remote's echo negotiation itself, keeping it from
 the caller's client. The door sets it; test2 runs that image.
 
+**Step 3 built** 2026-12-02 (hub and fork `18d65bf0`, with tests), not yet
+deployed:
+- **Hub:** a portal's terminal link on the map is
+  `/signon/<board>?portal=<name>` where the board takes sign-on. The ticket
+  keeps the portal only if the map has it among that board's portals
+  (`portalOf`), and `/api/bbs/signon` returns it.
+- **Fork:** a portal in `atProto.publishing.places` may name a `menu`
+  (not published). Someone signed on through it starts there, past the
+  login sequence, and leaving it goes to the web sign-in menu's
+  `portalReturn` (default `mainMenu`), which isn't drawn until then
+  (`MenuStack.returnTo()`).
+- Departures:
+  - **Someone with a second factor (OTP) goes the usual way**, through
+    their code and the login sequence, and lands in the main menu. A
+    portal mustn't skip the second factor.
+  - **The door's own access check is the real gate.** A hand-made
+    `/signon/test2?portal=…` link skips the room, but the board still
+    checks the door's `acs`, and anyone the door refuses goes the usual
+    way.
+
 The staff contact address the game shows (compiled in, a placeholder in
 the source) is set on the server, `STAFF_EMAIL` in
 `/srv/test2mud/settings.env`.

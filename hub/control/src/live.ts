@@ -204,13 +204,14 @@ export interface LiveSources {
 }
 
 //  The web terminal for a BBS, through the hub's sign-on where the board
-//  takes it; null where the hub serves none
-export function terminalOf(s: LiveSources, bbs: string): string | null {
+//  takes it; null where the hub serves none. From a |portal|, sign-on
+//  carries its name, for the board to start them in its menu
+export function terminalOf(s: LiveSources, bbs: string, portal?: string): string | null {
     if (!s.webterm) {
         return null;
     }
     return s.signOn?.(bbs)
-        ? `${s.config.site.publicUrl}${SignOnPath}${bbs}`
+        ? `${s.config.site.publicUrl}${SignOnPath}${bbs}${portal ? `?portal=${encodeURIComponent(portal)}` : ''}`
         : `${hubUrl(s.config, `${bbs}.${s.config.domain}`)}${WebTermPath}?connect=1`;
 }
 
@@ -340,7 +341,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                     ? {
                           portals: p.portals.map(x => {
                               const bbs = s.registry.get(x.board);
-                              return { ...x, terminal: bbs?.connected ? terminalOf(s, x.board) : null };
+                              return { ...x, terminal: bbs?.connected ? terminalOf(s, x.board, x.name) : null };
                           }),
                       }
                     : {}),

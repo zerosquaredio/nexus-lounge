@@ -136,6 +136,11 @@ describe('places in the live model', () => {
             };
         assert.match(zone().portals![0]!.terminal!, /^https:\/\/coolbbs\.hub\.test(:\d+)?\/_enig\/ws-term\/\?connect=1$/);
         assert.ok(zone().layout!.spots['portal:mud'], 'on its wall');
+        //  where the board takes sign-on, by way of it, naming the portal
+        const signed = buildState({ ...sources, webterm: true, signOn: () => true }).entities.find(
+            e => 'zone:coolbbs.arcade' === e.id
+        ) as { portals?: { terminal: string | null }[] };
+        assert.match(signed.portals![0]!.terminal!, /\/signon\/coolbbs\?portal=mud$/);
         registry.proxyClosed('coolbbs', 'web');
         assert.equal(zone().portals![0]!.terminal, null, 'closed while its board is offline');
     });

@@ -140,7 +140,7 @@ import {
     type Identity,
     type WebSession,
 } from './signin.ts';
-import { HandOffPath, SignOn, SignOnPath, TicketCookie, TicketSeconds } from './signon.ts';
+import { HandOffPath, portalOf, SignOn, SignOnPath, TicketCookie, TicketSeconds } from './signon.ts';
 import { clientConfig, fileFor, policy, WebTermPath, type WebTerm } from './webterm.ts';
 
 export interface SignInLike {
@@ -1600,14 +1600,15 @@ the name the BBS gives, never as your own account.</p>
             log(`sign-on: ${bbs.name} gave a ticket that isn't good`);
             return json(res, 404, { error: 'No such ticket.' });
         }
-        log(`sign-on: ${who.did} signed in at ${bbs.name}`);
-        return json(res, 200, { did: who.did, handle: who.handle });
+        log(`sign-on: ${who.did} signed in at ${bbs.name}${who.portal ? ` through ${who.portal}` : ''}`);
+        return json(res, 200, { did: who.did, handle: who.handle, ...(who.portal ? { portal: who.portal } : {}) });
     }
 
     //  The way into a BBS's terminal from the hub's pages: signed in here,
     //  at a board that takes sign-on, with a ticket on the way; otherwise
-    //  straight to the terminal, as before
-    function signOnStart(res: ServerResponse, who: WebSession | null, name: string): void {
+    //  straight to the terminal, as before. From a portal on the map, the
+    //  ticket carries its name, if the board's rooms have that portal
+    function signOnStart(res: ServerResponse, who: WebSession | null, name: string, portal: string | null): void {
         const bbs = registry.get(name.toLowerCase());
         if (!bbs || 'active' !== bbs.state) {
             return send(res, 404, page('Not found', `<p>No BBS is registered as ${esc(name)}.</p>`, who ?? undefined));
@@ -1617,7 +1618,7 @@ the name the BBS gives, never as your own account.</p>
         if (!who || !bbs.connected || !signOn.offers(bbs.name) || false === profiles?.get(who.did)?.signOn) {
             return redirect(res, terminal);
         }
-        const ticket = signOn.make(who, bbs.name);
+        const ticket = signOn.make(who, bbs.name, portalOf(world?.places, bbs.name, portal));
         if (!ticket) {
             log(`sign-on: no ticket for ${who.did} at ${bbs.name} (too many)`);
             return redirect(res, terminal);
@@ -2537,7 +2538,7 @@ ${footer()}`,
             return signOnRedeem(req, res);
         }
         if ('GET' === req.method && path.startsWith(SignOnPath) && /^[a-z0-9-]{1,63}$/i.test(path.slice(SignOnPath.length))) {
-            return signOnStart(res, who, path.slice(SignOnPath.length));
+            return signOnStart(res, who, path.slice(SignOnPath.length), url.searchParams.get('portal'));
         }
         if ('POST' === req.method && '/api/bbs/chat/token' === path) {
             return doorChatToken(req, res, url);

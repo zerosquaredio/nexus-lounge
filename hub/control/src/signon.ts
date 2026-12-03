@@ -7,6 +7,10 @@
 //  serves, and the board sends it back with its tunnel token to learn who
 //  it is. Each ticket lasts a minute, is for one board, and works once.
 //
+//  A ticket made from a portal on the map (/signon/<board>?portal=<name>)
+//  also carries the portal's name, one the board's rooms list, so the board
+//  can start them in that portal's menu (build_mud_trial.md).
+//
 //  Three switches must all be on: the hub's (signOn.enabled), the hub's
 //  allowing that board (signOn.boards), and the board's own
 //  (atProto.hub.signOn, which it says in its presence reports).
@@ -26,13 +30,32 @@ export const TicketCookie = 'hub_signon';
 //  route that makes one: /signon/<board>)
 export const HandOffPath = '/_hub/signon';
 export const SignOnPath = '/signon/';
+//  a portal's name, as board_places.ts takes it
+export const PortalRe = /^[a-z0-9][a-z0-9 -]{0,23}$/;
 
 export interface SignOnIdentity {
     did: string;
     handle: string | null;
 }
 
-interface Waiting extends SignOnIdentity {
+//  |portal| if it is one of |bbs|'s portals in |places| (the map's), else
+//  null: what a sign-on ticket may carry
+export function portalOf(
+    places: readonly { portals?: readonly { name: string; board: string }[] }[] | undefined,
+    bbs: string,
+    portal: string | null
+): string | null {
+    return portal && PortalRe.test(portal) && places?.some(p => p.portals?.some(x => x.board === bbs && x.name === portal))
+        ? portal
+        : null;
+}
+
+//  what the board learns: who, and the portal they came through, if any
+export interface SignOnTicket extends SignOnIdentity {
+    portal: string | null;
+}
+
+interface Waiting extends SignOnTicket {
     bbs: string;
     expiresAt: number;
 }
@@ -73,10 +96,11 @@ export class SignOn {
         return this.allows(bbs) && this.takes.has(bbs);
     }
 
-    //  A ticket for |who| at |bbs|, or null: the hub doesn't let that
-    //  board take sign-on, they've had their tickets for the minute, or too
-    //  many wait.
-    make(who: SignOnIdentity, bbs: string): string | null {
+    //  A ticket for |who| at |bbs|, through |portal| if given, or null: the
+    //  hub doesn't let that board take sign-on, they've had their tickets
+    //  for the minute, or too many wait. The caller checks the portal is
+    //  one of the board's.
+    make(who: SignOnIdentity, bbs: string, portal: string | null = null): string | null {
         if (!this.allows(bbs)) {
             return null;
         }
@@ -93,6 +117,7 @@ export class SignOn {
         this.waiting.set(hashToken(ticket), {
             did: who.did,
             handle: who.handle,
+            portal: portal && PortalRe.test(portal) ? portal : null,
             bbs,
             expiresAt: now + TicketSeconds * 1000,
         });
@@ -102,7 +127,7 @@ export class SignOn {
     //  Whom |ticket| is for, if it is for |bbs|, still good, and the hub
     //  still lets that board take sign-on; null otherwise. Gone either way:
     //  a ticket is looked at once.
-    redeem(ticket: unknown, bbs: string): SignOnIdentity | null {
+    redeem(ticket: unknown, bbs: string): SignOnTicket | null {
         if ('string' !== typeof ticket || !/^[A-Za-z0-9_-]{43}$/.test(ticket)) {
             return null;
         }
@@ -112,7 +137,7 @@ export class SignOn {
         if (!found || found.bbs !== bbs || found.expiresAt <= this.now() || !this.allows(bbs)) {
             return null;
         }
-        return { did: found.did, handle: found.handle };
+        return { did: found.did, handle: found.handle, portal: found.portal };
     }
 
     //  Whom a ticket is for, without using it up: for the "Continue as"

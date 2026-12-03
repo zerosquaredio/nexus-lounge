@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { makeConfig, type HubConfig } from '../src/config.ts';
 import { Registry } from '../src/registry.ts';
 import { SignIn, type Identity } from '../src/signin.ts';
-import { SignOn, TicketsPerMinute } from '../src/signon.ts';
+import { portalOf, SignOn, TicketsPerMinute } from '../src/signon.ts';
 import { createSite, type SignInLike } from '../src/site.ts';
 import { Profiles } from '../src/profiles.ts';
 import { OtherSysopDid, SysopDid } from './helpers.ts';
@@ -48,7 +48,7 @@ describe('sign-on tickets', () => {
         assert.equal(s.redeem(t, 'coolbbs'), null, 'gone once looked at by the wrong board');
 
         const u = s.make(who, 'coolbbs')!;
-        assert.deepEqual(s.redeem(u, 'coolbbs'), who);
+        assert.deepEqual(s.redeem(u, 'coolbbs'), { ...who, portal: null });
         assert.equal(s.redeem(u, 'coolbbs'), null, 'used');
 
         const v = s.make(who, 'coolbbs')!;
@@ -59,6 +59,26 @@ describe('sign-on tickets', () => {
         for (const bad of [undefined, 1, '', 'x', `${t}x`, { t }]) {
             assert.equal(s.redeem(bad, 'coolbbs'), null);
         }
+    });
+
+    it("carry the portal they came through, one of the board's", () => {
+        const s = on();
+        const who = { did: Alice, handle: 'a.example' };
+        const t = s.make(who, 'coolbbs', 'awake mud')!;
+        assert.deepEqual(s.peek(t, 'coolbbs'), who, 'the page names only who');
+        assert.deepEqual(s.redeem(t, 'coolbbs'), { ...who, portal: 'awake mud' });
+        assert.equal(s.redeem(s.make(who, 'coolbbs', 'Bad!')!, 'coolbbs')!.portal, null);
+
+        const places = [
+            { portals: [{ name: 'awake mud', board: 'coolbbs' }] },
+            { portals: [{ name: 'doors', board: 'otherbbs' }] },
+            {},
+        ];
+        assert.equal(portalOf(places, 'coolbbs', 'awake mud'), 'awake mud');
+        assert.equal(portalOf(places, 'coolbbs', 'doors'), null, "another board's");
+        assert.equal(portalOf(places, 'coolbbs', 'nowhere'), null);
+        assert.equal(portalOf(places, 'coolbbs', null), null);
+        assert.equal(portalOf(undefined, 'coolbbs', 'awake mud'), null, 'no map');
     });
 
     it('stop working when the hub stops allowing the board', () => {
@@ -259,6 +279,12 @@ describe('sign-on through the site', () => {
         assert.equal(ok.status, 200);
         assert.deepEqual(JSON.parse(ok.body), { did: Alice, handle: 'alice.example' });
         assert.equal((await redeem(t2)).status, 404, 'used');
+
+        //  a portal the map doesn't have (here, no map at all) isn't carried
+        const t3 = ticketIn(
+            (await call('GET', '/signon/coolbbs?portal=mud', { headers: { Cookie: cookie } })).location
+        );
+        assert.deepEqual(JSON.parse((await redeem(t3)).body), { did: Alice, handle: 'alice.example' });
     });
 
     it('asks first when the browser does not say the hub sent it', async () => {
