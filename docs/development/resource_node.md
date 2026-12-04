@@ -195,13 +195,26 @@ files kept on the node, and the board can publish models from it.
 - **The link** is the owner's to make and break, and both must be
   theirs: the hub links only a node and a leaf with the same owner (or,
   publicly, with records naming each other, §2).
-- **The way in:** beside the node, on the same machine, the head uses the
-  node's loopback API (§3), with a token of its own, limited to its rules.
-  On another machine it goes through the hub, which takes the head's
-  request on its tunnel and passes it to the node's, checking the link
-  and the rules; the node still opens nothing to the internet.
-- **For everyone:** what a head publishes goes into the space as any
-  leaf's assets do (§5.2): the hub checks it, keeps its own copy and
+- **The way in, on the same machine:**
+  - **Directly, through the filesystem,** for a drive's files: the node
+    shares the drive's directory with the head's system user, read-only or
+    read-write as the rules say, and nothing else (not its other folders,
+    its config or its sign-ins). A BBS's file area can then simply be that
+    directory (in Docker, a bind mount of it into the board's container).
+    The operating system enforces only read or write; the node watches
+    the directory, hashes what's new, and holds quotas after the fact,
+    since it no longer sees each write as it happens.
+  - **Through the node's loopback API** (§3), with a token of its own
+    limited to its rules, for whatever the node must decide as it happens:
+    publishing (below), and drives the owner wants checked and logged file
+    by file.
+- **On another machine,** the head goes through the hub, which takes the
+  head's request on its tunnel and passes it to the node's, checking the
+  link and the rules; the node still opens nothing to the internet.
+- **For everyone:** publishing always goes through the node, even for a
+  head that writes the drive directly, so whatever reaches the hub is what
+  the node chose to send. It goes into the space as any leaf's assets do
+  (§5.2): the hub checks it, keeps its own copy and
   serves that, so the public never reaches the node, and a home machine
   that's off doesn't take a board's files away. Downloads too big for the
   hub's caps come from the node through the hub, as they're asked for,

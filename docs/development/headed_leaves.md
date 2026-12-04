@@ -33,7 +33,7 @@ resource node its owner links to it, within the rules the owner sets:
 files its members upload and download, models and files it publishes for
 everyone ([resource node spec](resource_node.md) §5.3). The node stays
 headless and separate; the head reaches it on loopback when they share a
-machine, or through the hub.
+machine (or straight through the filesystem, for a drive it shares as a directory), or through the hub.
 
 ## 2. Reaching its head
 
