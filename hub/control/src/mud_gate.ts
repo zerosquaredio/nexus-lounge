@@ -9,9 +9,9 @@
 //  (telnet's IAC sequences) is held and given to the MUD first, so GMCP and
 //  the rest still work. A wrong key, or none in time, closes it.
 
-import { connect as netConnect } from 'node:net';
-import type { Duplex } from 'node:stream';
-import { createServer as createTlsServer, type SecureContextOptions, type Server as TlsServer } from 'node:tls';
+import { connect as netConnect, createServer as createNetServer, type Server as NetServer, type Socket } from 'node:net';
+import { Duplex } from 'node:stream';
+import { createSecureContext, TLSSocket, type SecureContext, type SecureContextOptions } from 'node:tls';
 import type { HubConfig } from './config.ts';
 import { MudKeyRe, type MudKey, type MudKeys } from './mud_keys.ts';
 
@@ -49,6 +49,52 @@ export interface GateDeps {
     keyTimeoutMs?: number;
     upstreamTimeoutMs?: number;
     recheckMs?: number;
+    plainWaitMs?: number;
+    handshakeTimeoutMs?: number;
+}
+
+//  How long the gate waits for a client to start TLS before telling it
+//  in plain text that it must
+export const PlainWaitMs = 1500;
+//  A TLS record's first byte, for a handshake
+const TlsHandshake = 0x16;
+
+//  The gate's port: its server, and the certificate changed in place
+export interface GateListener {
+    server: NetServer;
+    setSecureContext(tls: SecureContextOptions): void;
+}
+
+//  |sock| as a stream that gives |first| (read already, to tell TLS from
+//  plain text) and then the rest. TLS over the socket itself would miss
+//  |first|: it reads the socket's handle, not what was put back (tried,
+//  Node 24).
+function replay(sock: Socket, first: Buffer): Duplex {
+    const stream = new Duplex({
+        read() {
+            sock.resume();
+        },
+        write(chunk, _encoding, done) {
+            sock.write(chunk, done);
+        },
+        final(done) {
+            sock.end();
+            done();
+        },
+        destroy(err, done) {
+            sock.destroy();
+            done(err);
+        },
+    });
+    stream.push(first);
+    sock.on('data', chunk => {
+        if (!stream.push(chunk)) {
+            sock.pause();
+        }
+    });
+    sock.on('end', () => stream.push(null));
+    sock.on('close', () => stream.destroy());
+    return stream;
 }
 
 interface Passed {
@@ -437,18 +483,84 @@ export class MudGate {
         }
     }
 
-    //  The gate on its port, ending TLS with |tls| (which may be changed
-    //  later with setSecureContext, as the certificate renews)
-    listen(tls: SecureContextOptions): TlsServer {
-        const server = createTlsServer({ ...tls, minVersion: 'TLSv1.2', handshakeTimeout: 15_000 }, socket =>
-            this.handle(socket, socket.remoteAddress ?? '')
-        );
-        server.on('tlsClientError', (e: Error & { code?: string }) => this.tally(`TLS failed (${handshakeWhy(e)})`));
-        server.listen(this.deps.config.mudClients.port, this.deps.config.mudClients.bindAddr);
+    //  The gate on its port (|port| in tests), ending TLS with |tls|
+    //  (changed with setSecureContext as the certificate renews).
+    //
+    //  A client that doesn't start TLS is told, in plain text, that the
+    //  gate needs it, rather than left waiting: a TLS client speaks first,
+    //  its first byte 0x16 (a handshake record), so one that sends anything
+    //  else, or nothing for PlainWaitMs, isn't one. Clients that guess
+    //  whether a server takes TLS (MUDBasher, 2026-12-04) connect in plain
+    //  text and wait for the server to speak.
+    listen(tls: SecureContextOptions, port = this.deps.config.mudClients.port): GateListener {
+        let context = createSecureContext({ ...tls, minVersion: 'TLSv1.2' });
+        const server = createNetServer(sock => {
+            const address = sock.remoteAddress ?? '';
+            sock.on('error', () => sock.destroy());
+            const plain = (why: string) => {
+                this.tally(`no TLS (${why}): told to use it`);
+                sock.end(
+                    `\r\nThis is the ${this.deps.config.domain} MUD gate. It takes secure connections only: ` +
+                        `turn on TLS (or SSL) in your MUD client for ${this.deps.config.domain}, port ${port}, and connect again.\r\n`
+                );
+            };
+            const timer = setTimeout(() => {
+                sock.removeListener('data', first);
+                plain('sent nothing');
+            }, this.deps.plainWaitMs ?? PlainWaitMs);
+            const first = (chunk: Buffer) => {
+                clearTimeout(timer);
+                if (TlsHandshake !== chunk[0]) {
+                    return plain('sent plain text');
+                }
+                sock.pause();
+                this.secure(replay(sock, chunk), context, address);
+            };
+            sock.once('data', first);
+            sock.once('close', () => clearTimeout(timer));
+        });
+        server.listen(port, this.deps.config.mudClients.bindAddr);
         this.timer = setInterval(() => this.recheck(), this.deps.recheckMs ?? 60_000);
         this.timer.unref();
         server.on('close', () => this.stop());
-        return server;
+        return {
+            server,
+            setSecureContext: next => {
+                context = createSecureContext({ ...next, minVersion: 'TLSv1.2' });
+            },
+        };
+    }
+
+    //  TLS over |stream|, then the gate
+    private secure(stream: Duplex, context: SecureContext, address: string): void {
+        const socket = new TLSSocket(stream, { isServer: true, secureContext: context });
+        let done = false;
+        const timer = setTimeout(() => {
+            if (!done) {
+                this.tally('TLS failed (handshake timed out)');
+                socket.destroy();
+            }
+        }, this.deps.handshakeTimeoutMs ?? 15_000);
+        socket.once('secure', () => {
+            done = true;
+            clearTimeout(timer);
+            this.handle(socket, address);
+        });
+        socket.on('error', (e: Error & { code?: string }) => {
+            if (!done) {
+                done = true;
+                clearTimeout(timer);
+                this.tally(`TLS failed (${handshakeWhy(e)})`);
+            }
+            socket.destroy();
+        });
+        socket.once('close', () => {
+            clearTimeout(timer);
+            if (!done) {
+                done = true;
+                this.tally('TLS failed (client left before TLS was set up)');
+            }
+        });
     }
 
     stop(): void {

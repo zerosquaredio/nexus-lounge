@@ -2,7 +2,12 @@
 //  players' keys, the gate, and the key page
 
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, connect, type Server, type Socket } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { connect as tlsConnect } from 'node:tls';
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import { BoardPlaces } from '../src/board_places.ts';
 import { makeConfig } from '../src/config.ts';
@@ -414,6 +419,81 @@ describe('the MUD gate', () => {
             await new Promise(r => s.close(r));
         }
         assert.equal(handshakeWhy(Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })), 'client left before TLS was set up');
+    });
+
+    //  a certificate made for the test, with openssl where there is one
+    const selfSigned = (): { cert: Buffer; key: Buffer } | null => {
+        const dir = mkdtempSync(join(tmpdir(), 'mudgate-'));
+        try {
+            execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=hub.test',
+                '-keyout', join(dir, 'k.pem'), '-out', join(dir, 'c.pem')], { stdio: 'ignore', env: { ...process.env, MSYS_NO_PATHCONV: '1' } });
+            return { cert: readFileSync(join(dir, 'c.pem')), key: readFileSync(join(dir, 'k.pem')) };
+        } catch {
+            return null;
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    };
+
+    it('on its port, takes TLS, and tells a client speaking plain text to use it', async t => {
+        const tls = selfSigned();
+        if (!tls) {
+            return t.skip('no openssl to make a certificate');
+        }
+        const logs: string[] = [];
+        const g = new MudGate({
+            config: hubConfig({ perKey: 2, maxConnections: 50 }),
+            keys,
+            shut: () => null,
+            connect: () => connect((frps.address() as { port: number }).port, '127.0.0.1'),
+            keyTimeoutMs: 2000,
+            plainWaitMs: 150,
+            log: line => logs.push(line),
+        });
+        const { server, setSecureContext } = g.listen(tls, 0);
+        await new Promise(r => server.once('listening', r));
+        const p = (server.address() as { port: number }).port;
+        try {
+            //  TLS, through to the MUD
+            const { key } = keys.make(Carl, 'coolbbs', 'awake mud');
+            const secure = tlsConnect({ port: p, host: '127.0.0.1', rejectUnauthorized: false });
+            let got = '';
+            secure.on('data', d => (got += d.toString('latin1')));
+            const until = async (test: () => boolean, what: string) => {
+                const start = Date.now();
+                while (!test()) {
+                    if (Date.now() - start > 3000) throw new Error(`waited for ${what}; got ${JSON.stringify(got)}`);
+                    await new Promise(r => setTimeout(r, 10));
+                }
+            };
+            await until(() => /Your MUD key: /.test(got), 'the prompt over TLS');
+            secure.write(`${key}\r\n`);
+            await until(() => /Welcome to the MUD/.test(got), 'the MUD');
+            secure.destroy();
+
+            //  plain text: told at once; silence: told after a moment
+            for (const send of [Buffer.from([IAC, WILL, GMCP]), null]) {
+                const c = new Client(p);
+                if (send) c.sock.write(send);
+                await c.saw(/takes secure connections only: turn on TLS \(or SSL\) in your MUD client for hub\.test, port \d+/);
+                await c.gone();
+            }
+            //  a new certificate is taken without a restart
+            setSecureContext(tls);
+            const again = tlsConnect({ port: p, host: '127.0.0.1', rejectUnauthorized: false });
+            got = '';
+            again.on('data', d => (got += d.toString('latin1')));
+            await until(() => /Your MUD key: /.test(got), 'the prompt after the change');
+            again.destroy();
+
+            await new Promise(r => setTimeout(r, 50));
+            g.logFailed();
+            assert.match(logs.join('\n'), /1 no TLS \(sent plain text\): told to use it/);
+            assert.match(logs.join('\n'), /1 no TLS \(sent nothing\): told to use it/);
+        } finally {
+            g.stop();
+            await new Promise(r => server.close(r));
+        }
     });
 
     it("says why when its owner may not go in, the key is in use too often, or the MUD isn't there", async () => {

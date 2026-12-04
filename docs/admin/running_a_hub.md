@@ -396,6 +396,11 @@ keeps its own login.
 - **Limits:** `maxConnections` (200) through the gate at once, `perKey`
   (3) on one key; 10 wrong keys from one address in 10 minutes make it
   wait; 20 new connections a minute from one address.
+- **TLS only:** a client that connects without TLS, sending plain text
+  or waiting 1.5 seconds for the server to speak first, is told in plain
+  text to turn TLS on, and closed. Clients that guess whether a server
+  takes TLS, with no setting to choose it, often pick plain text: they
+  can't use the gate.
 
 A board takes part with a `tcpmux` proxy in its agent, routed by its
 portal's name (`hubctl mud proxy BOARD PORTAL PORT` prints the lines), to

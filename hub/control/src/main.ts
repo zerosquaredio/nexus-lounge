@@ -434,10 +434,10 @@ if (config.mudClients.enabled) {
         const stamp = () => `${statSync(tlsCertFile).mtimeMs}/${statSync(tlsKeyFile).mtimeMs}`;
         let seen = stamp();
         mudGate = gate.listen(read());
-        mudGate.on('listening', () =>
+        mudGate.server.on('listening', () =>
             log(`mud gate on ${config.mudClients.bindAddr}:${config.mudClients.port}, to boards through 127.0.0.1:${config.mudClients.connectPort}`)
         );
-        mudGate.on('error', e => log(`mud gate: ${e.message}`));
+        mudGate.server.on('error', e => log(`mud gate: ${e.message}`));
         setInterval(() => {
             try {
                 if (stamp() !== seen) {
@@ -458,7 +458,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
         chat?.stop();
         clearInterval(checkTimer);
         site.close();
-        mudGate?.close();
+        mudGate?.server.close();
         server.close(() => {
             registry.close();
             process.exit(0);
