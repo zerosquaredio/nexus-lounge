@@ -71,6 +71,15 @@ export function mapPane(listHtml: string): string {
 .map .badge circle.pw { fill: #fff; stroke: #000; stroke-width: .6; } .map .badge circle.pb { fill: #111; }
 .map .badge text.grid { font-size: 13px; }
 .space-object { border: 1px solid var(--line); border-radius: 6px; padding: .4rem .8rem; margin: .5rem 0; }
+.map .nodemark rect { fill: var(--bg); stroke: var(--accent); stroke-width: 2; }
+.map .nodemark.off rect { stroke: var(--dim); stroke-dasharray: 2 2; }
+.map .nodemark { cursor: pointer; }
+.map .nodemark:hover rect, .map .nodemark:focus rect { stroke-width: 3; }
+.space-node .node-files { max-height: 26rem; overflow-y: auto; padding-left: 1.2rem; margin: .3rem 0; }
+.space-node .node-files li { margin: .25rem 0; }
+.space-node .node-files button { margin: 0 0 0 .3rem; padding: .05rem .5rem; font-size: .85rem; }
+.space-node .node-files img { max-width: 128px; max-height: 128px; border: 1px solid var(--line); margin-top: .2rem; }
+.space-node .node-files pre { max-height: 16rem; overflow: auto; white-space: pre; font: .8rem/1.2 ui-monospace, Consolas, monospace; }
 .space-object h3 { margin: .2rem 0; font-size: 1rem; }
 .space-object h3 button { margin-left: .5rem; padding: .1rem .6rem; font-size: .85rem; }
 .space-object form { margin: .3rem 0; }
@@ -95,6 +104,7 @@ export function mapPane(listHtml: string): string {
 <p class="space-places" id="space-places" hidden></p>
 <svg id="map" class="map" viewBox="0 0 800 520" role="img" aria-label="Map of the common space" hidden></svg>
 <section id="space-object" class="space-object" aria-label="A live object" hidden></section>
+<section id="space-node" class="space-object space-node" aria-label="Your node" hidden></section>
 <div id="space-list" class="space-list" aria-live="polite">${listHtml}</div>
 <p class="space-units dim" id="space-units" hidden><label>Temperatures in <select id="units"><option value="c">°C</option><option value="f">°F</option></select></label></p>`;
 }
@@ -775,6 +785,7 @@ export const MapScript = String.raw`(function () {
         if (zone) { drawNear(zone, at, here); }
         drawList(p);
         updateObject();
+        placeNodeMark();
     }
 
     //  A grid look's board, small, in its badge: |s| a square's side
@@ -785,6 +796,115 @@ export const MapScript = String.raw`(function () {
             var shade = (f + r) % 2 ? 'd' : 'l';
             g.appendChild(el('rect', { class: 'sq ' + shade + (last.indexOf(i) >= 0 ? ' last' : ''), x: x + f * s, y: y + r * s, width: s, height: s }));
             if (c) { g.appendChild(el('circle', { class: isWhite(c) ? 'pw' : 'pb', cx: x + f * s + s / 2, cy: y + r * s + s / 2, r: s * 0.36 })); }
+        });
+    }
+
+    //  Your own resource node (build_resource_nodes.md, decision 9): a mark
+    //  beside you, for you alone (its list comes from /node/files.json,
+    //  which answers only for one's own nodes, so nobody else's map has
+    //  it), and its files in a panel of their own
+    var nodePanel = byId('space-node'), myNodes = [];
+    function loadNodes() {
+        if (!nodePanel || !window.fetch) { return; }
+        fetch('/node/files.json', { credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : { nodes: [] }; })
+            .then(function (j) {
+                myNodes = (j && Array.isArray(j.nodes)) ? j.nodes : [];
+                placeNodeMark();
+                if (!nodePanel.hidden) { fillNodePanel(); }
+            })
+            .catch(function () { /* tried again in a minute */ });
+    }
+    function sizeText(n) {
+        return n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+    }
+    function placeNodeMark() {
+        if (!svg) { return; }
+        var old = svg.querySelector('.nodemark');
+        if (old) { old.parentNode.removeChild(old); }
+        var me = svg.querySelector('.ring.you, .dot.you');
+        if (!myNodes.length || !me) { return; }
+        var n = myNodes[0], count = n.files.length;
+        var x = Number(me.getAttribute('cx')) + 15, y = Number(me.getAttribute('cy')) - 15;
+        var says = 'Your node ' + n.name + ': ' + count + ' file' + (1 === count ? '' : 's') + (n.connected ? '' : ', not connected');
+        var g = el('g', { class: 'nodemark' + (n.connected ? '' : ' off'), tabindex: 0, role: 'button' });
+        g.setAttribute('aria-label', says);
+        g.appendChild(el('title', {}, says));
+        g.appendChild(el('rect', { x: x - 5, y: y - 5, width: 10, height: 10, rx: 2, transform: 'rotate(45 ' + x + ' ' + y + ')' }));
+        g.addEventListener('click', function (e) { e.stopPropagation(); openNode(); });
+        g.addEventListener('keydown', function (e) { if ('Enter' === e.key || ' ' === e.key) { e.preventDefault(); openNode(); } });
+        svg.appendChild(g);
+    }
+    function openNode() {
+        if (!nodePanel) { return; }
+        fillNodePanel();
+        nodePanel.hidden = false;
+        var h = nodePanel.querySelector('h3');
+        if (h) { h.setAttribute('tabindex', '-1'); h.focus(); }
+    }
+    function closeNode() {
+        nodePanel.hidden = true;
+        while (nodePanel.firstChild) { nodePanel.removeChild(nodePanel.firstChild); }
+    }
+    function fileItem(f) {
+        var li = html('li');
+        li.appendChild(html('span', f.path));
+        li.appendChild(html('span', ' ' + sizeText(f.size), 'dim'));
+        if (!f.url || !/^\/node\/files\/[0-9a-f]{64}$/.test(f.url)) {
+            li.appendChild(html('span', ': ' + (f.problem || 'can\u2019t be opened'), 'dim'));
+            return li;
+        }
+        if ('image' === f.form) {
+            var img = html('img');
+            img.src = f.url;
+            img.alt = f.path;
+            img.loading = 'lazy';
+            li.appendChild(html('br'));
+            li.appendChild(img);
+        } else if ('model' === f.form) {
+            var a = html('a', 'Open in 3D');
+            a.href = '/node/model/' + f.url.slice('/node/files/'.length);
+            a.target = '_blank';
+            a.rel = 'noopener';
+            li.appendChild(document.createTextNode(' '));
+            li.appendChild(a);
+        } else {
+            var b = html('button', 'Show'), pre = html('pre');
+            b.type = 'button';
+            pre.hidden = true;
+            b.addEventListener('click', function () {
+                if (!pre.hidden) { pre.hidden = true; b.textContent = 'Show'; return; }
+                fetch(f.url + ('ansi' === f.form ? '?as=text' : ''), { credentials: 'same-origin' })
+                    .then(function (r) { return r.ok ? r.text() : Promise.reject(new Error('not there')); })
+                    .then(function (t) { pre.textContent = t; })
+                    .catch(function () { pre.textContent = 'Not available just now: its node may be off.'; })
+                    .then(function () { pre.hidden = false; b.textContent = 'Hide'; });
+            });
+            li.appendChild(document.createTextNode(' '));
+            li.appendChild(b);
+            li.appendChild(pre);
+        }
+        return li;
+    }
+    function fillNodePanel() {
+        while (nodePanel.firstChild) { nodePanel.removeChild(nodePanel.firstChild); }
+        if (!myNodes.length) { closeNode(); return; }
+        myNodes.forEach(function (n, i) {
+            var h = html('h3', 'Your node: ' + n.name);
+            if (0 === i) {
+                var close = html('button', 'Close');
+                close.type = 'button';
+                close.addEventListener('click', closeNode);
+                h.appendChild(close);
+            }
+            nodePanel.appendChild(h);
+            nodePanel.appendChild(html('p', (n.connected ? 'Connected' : 'Not connected: what the hub kept still opens') +
+                (n.listedAt ? '. Its list was read ' + n.listedAt.slice(0, 16).replace('T', ' ') + ' UTC' : '') + '. Only you see this.', 'dim'));
+            if (n.problem) { nodePanel.appendChild(html('p', n.problem, 'warn')); }
+            var ul = html('ul', undefined, 'node-files');
+            n.files.forEach(function (f) { ul.appendChild(fileItem(f)); });
+            if (!n.files.length) { ul.appendChild(html('li', n.listedAt ? 'It lists no files.' : 'The hub hasn\u2019t read its list yet.', 'dim')); }
+            nodePanel.appendChild(ul);
         });
     }
 
@@ -1160,6 +1280,7 @@ export const MapScript = String.raw`(function () {
         });
         if (nearLayer && nearLayer.parentNode) { nearLayer.parentNode.removeChild(nearLayer); }
         svg.appendChild(g);
+        placeNodeMark();
         nearLayer = g;
         //  while something walks, drawn again each frame
         if (moving && !frame) {
@@ -1470,5 +1591,7 @@ export const MapScript = String.raw`(function () {
     window.hubPanes = window.hubPanes || {};
     window.hubPanes.map = { start: start, stop: stop };
     connect();
+    loadNodes();
+    setInterval(loadNodes, 60000);
 })();
 `;

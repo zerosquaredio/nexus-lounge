@@ -266,6 +266,23 @@ What gets in the way:
     owner's bytes and everyone else's 404, the public `/assets/` never
     serving them, a node's token refused a board's proxies, a node off
     (what was kept still opens), suspended, removed.
+- **Step 4, in the space** (2026-12-04):
+  - **The mark:** a small diamond beside your own dot on the map, saying
+    your node's name, how many files it lists, and whether it's
+    connected. *A departure from decision 9:* the map draws it from
+    `/node/files.json`, which answers only for one's own nodes, rather than
+    from a per-viewer entity in the live model. Nobody else's map has it
+    either way, and the live model stays as it was until shared drives
+    need entities others see (step 3 of the spec).
+  - **The panel**, opened from the mark (click or Enter), in a section of
+    its own beside the map: each file by folder and name, with its size;
+    pictures as thumbnails, text and ANSI art shown on asking (ANSI as
+    plain text, `?as=text`, its colours left out), models opened in the
+    hub's 3D viewer at `/node/model/<sha256>` (for their owner alone), and
+    why a file can't be opened. It's read again every minute.
+  - Tried in a browser against a stand-in hub with real files: the mark,
+    the panel, the thumbnails, a note and ANSI art shown, a model loaded
+    in the viewer.
 
 ## 4. Later
 

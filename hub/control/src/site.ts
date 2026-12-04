@@ -128,6 +128,7 @@ import {
 } from './art_page.ts';
 import type { BoardModels } from './board_models.ts';
 import { modelPagePolicy, viewerFile } from './model_files.ts';
+import { gridText, parseAnsi } from './ansi.ts';
 import { artHtml, ArtStyle } from './art_html.ts';
 import { type View, viewById, viewCss, ViewCookie, ViewPath, viewPicker, Views } from './views.ts';
 import type { AssetLibrary, PublicItem } from './assets.ts';
@@ -3687,7 +3688,7 @@ ${footer()}`,
         }
 
         //  the model page's scripts: the hub's own and its copy of three.js
-        if (boardModels && (path.startsWith('/web/') || path.startsWith('/vendor/three/'))) {
+        if ((boardModels || deps.nodeFiles) && (path.startsWith('/web/') || path.startsWith('/vendor/three/'))) {
             const script = viewerFile(path);
             if (!script) {
                 return send(res, 404, page('Not found', '<p>Nothing here.</p>'));
@@ -3798,6 +3799,12 @@ ${footer()}`,
             if (!opened) {
                 return send(res, 404, page('Not found', '<p>Nothing here.</p>', who ?? undefined));
             }
+            //  ANSI art as plain text, for the map's panel: its characters
+            //  read as CP437, its colours left out
+            if ('ansi' === opened.form && 'text' === new URL(req.url ?? '/', 'http://x').searchParams.get('as')) {
+                opened.body = Buffer.from(gridText(parseAnsi(opened.body)), 'utf8');
+                opened.type = 'text/plain; charset=utf-8';
+            }
             res.writeHead(200, {
                 'Content-Type': opened.type,
                 'Content-Length': String(opened.body.length),
@@ -3807,6 +3814,34 @@ ${footer()}`,
                 'Cross-Origin-Resource-Policy': 'same-origin',
             });
             return void res.end('HEAD' === req.method ? undefined : opened.body);
+        }
+
+        //  a model from a person's own node, in the hub's viewer, for them
+        //  alone (build_resource_nodes.md, decision 9)
+        const nodeModel = /^\/node\/model\/([0-9a-f]{64})$/.exec(path);
+        if (deps.nodeFiles && nodeModel) {
+            const row = who ? deps.nodeFiles.mayOpen(who.did, nodeModel[1]!) : null;
+            if (!row || 'model/gltf-binary' !== row.type) {
+                return send(res, 404, page('Not found', '<p>Nothing here.</p>', who ?? undefined));
+            }
+            const name = row.path.split('/').pop() ?? row.path;
+            return send(
+                res,
+                200,
+                page(
+                    name,
+                    `<p class="dim">From your node ${esc(row.node)}: ${esc(row.path)}. Only you see it.</p>
+<style>#model-viewer canvas { display: block; width: 100%; aspect-ratio: 4 / 3; border: 1px solid var(--line); touch-action: none; }
+.model-viewer-buttons { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; }</style>
+<p id="model-ask"><button type="button" id="model-load" hidden>Load 3D</button> <span class="dim">(${Math.ceil(row.size / 1024)} KB)</span></p>
+<div id="model-viewer" data-model="/node/files/${esc(nodeModel[1]!)}" data-label="${esc(name)}"></div>
+<p id="model-stats" class="dim"></p>
+<p><a href="/space">Back to the space</a></p>
+<script type="module" src="/web/model_page.js"></script>`,
+                    who ?? undefined
+                ),
+                { 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl), 'Cache-Control': 'private, no-store' }
+            );
         }
 
         //  people's Bluesky pictures, as the hub keeps them (pictures.ts); not

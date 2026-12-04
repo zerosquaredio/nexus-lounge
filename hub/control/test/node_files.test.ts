@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -207,6 +207,8 @@ describe("resource nodes' files on the hub", () => {
     it('are served on the site to their owner alone, the same 404 for anyone else', async () => {
         const cat = add('art/cat.png', png(1), 'image/png');
         add('art/thing.bin', Buffer.from('x'), 'application/octet-stream');
+        const glb = add('models/still.glb', readFileSync(join(import.meta.dirname, 'fixtures', 'models', 'still.glb')), 'model/gltf-binary');
+        const ans = add('art/hi.ans', Buffer.from('[1;31mHi[0m'), 'text/x-ansi');
         const files = hub();
         await files.refresh();
         const expires = Date.now() + 3_600_000;
@@ -256,8 +258,22 @@ describe("resource nodes' files on the hub", () => {
             };
             assert.deepEqual(
                 list.nodes.map(n => [n.name, n.files.map(f => [f.path, f.url])]),
-                [['anasnode', [['art/cat.png', `/node/files/${cat}`], ['art/thing.bin', null]]]]
+                [['anasnode', [['art/cat.png', `/node/files/${cat}`], ['art/hi.ans', `/node/files/${ans}`], ['art/thing.bin', null], ['models/still.glb', `/node/files/${glb}`]]]]
             );
+            //  a model in the hub's viewer, for its owner alone
+            const model = await get(`/node/model/${glb}`, 'ana');
+            assert.equal(model.status, 200);
+            assert.match(model.body.toString(), new RegExp(`data-model="/node/files/${glb}"`));
+            assert.match(model.body.toString(), /Only you see it/);
+            assert.equal((await get(`/node/model/${glb}`, 'ben')).status, 404);
+            assert.equal((await get(`/node/model/${cat}`, 'ana')).status, 404, 'a picture is no model');
+            //  ANSI art as plain text, for the panel
+            const art = await get(`/node/files/${ans}?as=text`, 'ana');
+            assert.equal(art.status, 200);
+            assert.equal(art.headers['content-type'], 'text/plain; charset=utf-8');
+            assert.match(art.body.toString(), /Hi/);
+            assert.doesNotMatch(art.body.toString(), //);
+
             const bens = JSON.parse((await get('/node/files.json', 'ben')).body.toString()) as { nodes: unknown[] };
             assert.deepEqual(bens.nodes, []);
             assert.equal((await get('/node/files.json')).status, 401);

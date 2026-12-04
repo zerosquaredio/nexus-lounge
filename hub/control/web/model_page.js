@@ -14,7 +14,9 @@ const stats = document.getElementById('model-stats');
 const preview = document.getElementById('model-preview');
 const ask = document.getElementById('model-ask');
 
-if (container && load && container.dataset.model && container.dataset.model.startsWith('/assets/')) {
+//  the hub's own models, or one from a person's own node (/node/files/)
+const model = container?.dataset.model ?? '';
+if (container && load && (model.startsWith('/assets/') || model.startsWith('/node/files/'))) {
     let viewer = null;
     //  the picture gives way to the model once it is there
     new MutationObserver(() => {

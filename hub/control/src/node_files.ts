@@ -253,19 +253,8 @@ export class NodeFiles {
 
     //  The file |sha256| for |did|, if it's for them: its bytes and how to
     //  serve it; null for anything they may not have, or can't now
-    async open(did: string, sha256: string): Promise<{ body: Buffer; type: string } | null> {
-        if (!Sha256Re.test(sha256)) {
-            return null;
-        }
-        const row = this.db
-            .prepare(
-                `SELECT f.node, f.type, f.size FROM node_file f JOIN bbs b ON b.name = f.node
-                 WHERE f.sha256 = ? AND b.kind = 'node' AND b.state = 'active'
-                   AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE value = ?)
-                 ORDER BY EXISTS (SELECT 1 FROM node_cache c WHERE c.node = f.node AND c.sha256 = f.sha256) DESC
-                 LIMIT 1`
-            )
-            .get(sha256, did) as { node: string; type: string; size: number } | undefined;
+    async open(did: string, sha256: string): Promise<{ body: Buffer; type: string; form: NodeForm } | null> {
+        const row = this.mayOpen(did, sha256);
         if (!row) {
             return null;
         }
@@ -274,7 +263,25 @@ export class NodeFiles {
             return null;
         }
         const form = Forms[row.type]!;
-        return { body, type: ServedAs[form.form] || row.type };
+        return { body, type: ServedAs[form.form] || row.type, form: form.form };
+    }
+
+    //  Whether |did| may open |sha256|: which node lists it for them, as
+    //  what, without fetching it
+    mayOpen(did: string, sha256: string): { node: string; type: string; size: number; path: string } | null {
+        if (!Sha256Re.test(sha256)) {
+            return null;
+        }
+        const row = this.db
+            .prepare(
+                `SELECT f.node, f.type, f.size, f.path FROM node_file f JOIN bbs b ON b.name = f.node
+                 WHERE f.sha256 = ? AND b.kind = 'node' AND b.state = 'active'
+                   AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE value = ?)
+                 ORDER BY EXISTS (SELECT 1 FROM node_cache c WHERE c.node = f.node AND c.sha256 = f.sha256) DESC
+                 LIMIT 1`
+            )
+            .get(sha256, did) as { node: string; type: string; size: number; path: string } | undefined;
+        return row && Forms[row.type] ? row : null;
     }
 
     //  |node|'s file |sha256|, from the cache or fetched, checked and kept
