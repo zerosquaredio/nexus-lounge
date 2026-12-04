@@ -180,8 +180,10 @@ Files go to the hub as a leaf's do ([assets spec](assets.md) §4.3, §5).
 They're named by their SHA-256 and served at `/assets/<sha256>`. Assets
 for others are published with the node's or the owner's records, or
 claimed privately for one person. The hub checks and caches them as any
-leaf's, so a home machine going offline doesn't take them out of the
-space.
+leaf's. It can't hold everything a node lists: it always keeps the list,
+and caches the files themselves up to its own limit, as they're used
+(the least recently used leaving first), so what people use stays in the
+space while a home machine is off.
 
 ### 5.3 For the owner's headed leaves
 

@@ -92,18 +92,27 @@ What gets in the way:
    - `GET /_node/files/<sha256>`: a file's bytes.
 
    The hub reads the list every few minutes while the node is connected,
-   fetches what's new, checks each file's hash and size, then its form,
-   and keeps it. A file that fails a check is skipped, and the list says
-   why on the owner's page.
+   and keeps it. It fetches a file when it's first opened (decision 7),
+   checks its hash and size, then its form, and caches it. A file that
+   fails a check is marked, and the owner's panel says why.
 6. **What forms, in this step:** images (PNG and JPEG, up to 2 MB and 4096
    pixels), plain text (UTF-8, 256 KB), ANSI art (64 KB) and models (GLB,
-   8 MB), with the checkers that already exist. At most 200 files and
-   100 MB per node (`nodes.maxFiles`, `nodes.maxBytes`).
-7. **Kept on the hub while the node lists them, and while it's offline.**
-   A home machine that's off doesn't empty the owner's view (spec §5.2).
-   A file the node stops listing is deleted from the hub within a day;
-   removing the node, or the person's profile, deletes all its files.
-8. **Served to the owner alone, at a path of its own.** `GET
+   8 MB), with the checkers that already exist. Files of other forms, or
+   bigger, are listed but can't be opened yet. A list holds up to 10,000
+   files (`nodes.maxListed`).
+7. **The list always; the files in a cache, as they're used.** The hub
+   always keeps each node's list, so the owner sees what's on their node
+   even while it's offline. Files go into a cache with a limit for the
+   whole hub (`nodes.cacheBytes`, 2 GB), no node taking more than its
+   share of it, the least recently used leaving first when it's full;
+   small files (under 256 KB) may be fetched ahead, the rest when first
+   opened. While the node is offline, what's cached still opens, and the
+   rest shows as on a node that's offline. A file the node stops listing
+   leaves the cache within a day; removing the node, or the person's
+   profile, deletes its list and its files.
+8. **Served to the owner alone, at a path of its own** (in this step:
+   sharing with others, public included, is step 3, with the inventory,
+   spec §5.4). `GET
    /node/files/<sha256>` on the hub's address, only with the owner's
    session; anyone else gets 404, the same as for a file that isn't
    there. `Cache-Control: private, no-store`, `nosniff`, a sandboxing CSP,
@@ -142,7 +151,8 @@ What gets in the way:
 ## 2. What's added
 
 - **Registry:** `bbs.kind`, schema 24; `list()` and friends take a kind;
-  `node_file` (node, sha256, path, size, form, fetched_at, problem);
+  `node_file` (node, sha256, path, size, form, cached, used_at,
+  problem): the list, and what's in the cache;
   the per-person cap and the approval queue for nodes.
 - **The frp hook:** a node's proxies checked against the node rules
   (decision 4).
@@ -154,8 +164,8 @@ What gets in the way:
   door APIs, the abuse form's board list, `/status`, the admin page's
   boards (nodes get their own list), and the sysop dashboard.
 - **The fetcher** (`node_files.ts`): the list, the fetch through the
-  tunnel by hash, the checks, the cache on disk under
-  `<data>/node-files/`, pruning.
+  tunnel by hash on first open, the checks, the cache on disk under
+  `<data>/node-files/` with its limit and least-recently-used eviction.
 - **The site:** the node form and the node's own section on `/me` (its
   state, token made once and rotated there, its files and problems);
   `/node/files/<sha256>`; the admin page's nodes (approve, suspend,
