@@ -1,0 +1,164 @@
+//  The files a node shows its owner: its folders, walked read-only
+//  (resource_node.md §5.1). Links aren't followed at all, so nothing outside
+//  a folder is reached; hidden and system files are left out. Each file is
+//  named by its SHA-256, hashed again only when its size or time changes.
+
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { lstat, readdir } from 'node:fs/promises';
+import { extname, join } from 'node:path';
+import type { Folder } from './config.ts';
+
+//  the most it lists, and how deep it goes
+export const MaxFiles = 10_000;
+export const MaxDepth = 16;
+
+//  Media types the hub can open, by extension; anything else is listed as
+//  application/octet-stream
+const Types: Record<string, string> = {
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.txt': 'text/plain',
+    '.md': 'text/plain',
+    '.ans': 'text/x-ansi',
+    '.glb': 'model/gltf-binary',
+};
+
+//  files no one means to share: Windows' and macOS's own
+const SystemFiles = new Set(['desktop.ini', 'thumbs.db', 'ehthumbs.db', 'icon\r']);
+
+export interface Listed {
+    //  the folder's name, then the path within it, with "/"
+    path: string;
+    sha256: string;
+    size: number;
+    type: string;
+}
+
+interface Known extends Listed {
+    file: string;
+    mtimeMs: number;
+}
+
+export function typeOf(name: string): string {
+    return Types[extname(name).toLowerCase()] ?? 'application/octet-stream';
+}
+
+export function hashFile(file: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const hash = createHash('sha256');
+        createReadStream(file)
+            .on('data', chunk => hash.update(chunk))
+            .on('end', () => resolve(hash.digest('hex')))
+            .on('error', reject);
+    });
+}
+
+export class Files {
+    private known = new Map<string, Known>();
+    private byHash = new Map<string, Known>();
+    //  what went wrong on the last look, for the log
+    problems: string[] = [];
+    truncated = false;
+    scannedAt: string | null = null;
+    folders: Folder[];
+
+    constructor(folders: Folder[]) {
+        this.folders = folders;
+    }
+
+    list(): Listed[] {
+        return [...this.known.values()]
+            .map(({ path, sha256, size, type }) => ({ path, sha256, size, type }))
+            .sort((a, b) => a.path.localeCompare(b.path));
+    }
+
+    //  The file named |sha256|, if it's still as it was listed
+    async find(sha256: string): Promise<{ file: string; size: number; type: string } | null> {
+        const k = this.byHash.get(sha256);
+        if (!k) {
+            return null;
+        }
+        try {
+            const s = await lstat(k.file);
+            if (!s.isFile() || s.size !== k.size || s.mtimeMs !== k.mtimeMs) {
+                return null;
+            }
+        } catch {
+            return null;
+        }
+        return { file: k.file, size: k.size, type: k.type };
+    }
+
+    //  Walk the folders again
+    async scan(): Promise<void> {
+        const next = new Map<string, Known>();
+        const problems: string[] = [];
+        let truncated = false;
+        const walk = async (folder: Folder, dir: string, rel: string, depth: number): Promise<void> => {
+            if (depth > MaxDepth) {
+                problems.push(`${folder.name}/${rel}: deeper than ${MaxDepth} folders; not looked into`);
+                return;
+            }
+            let entries;
+            try {
+                entries = await readdir(dir, { withFileTypes: true });
+            } catch (e) {
+                problems.push(`${folder.name}/${rel}: ${(e as Error).message}`);
+                return;
+            }
+            entries.sort((a, b) => a.name.localeCompare(b.name));
+            for (const entry of entries) {
+                if (next.size >= MaxFiles) {
+                    truncated = true;
+                    return;
+                }
+                const name = entry.name;
+                if (name.startsWith('.') || SystemFiles.has(name.toLowerCase())) {
+                    continue;
+                }
+                const file = join(dir, name);
+                const path = `${folder.name}/${rel ? `${rel}/` : ''}${name}`;
+                //  links, and anything but files and folders, are left alone
+                if (entry.isSymbolicLink()) {
+                    continue;
+                }
+                if (entry.isDirectory()) {
+                    await walk(folder, file, rel ? `${rel}/${name}` : name, depth + 1);
+                    continue;
+                }
+                if (!entry.isFile()) {
+                    continue;
+                }
+                try {
+                    const s = await lstat(file);
+                    const old = this.known.get(path);
+                    const sha256 =
+                        old && old.size === s.size && old.mtimeMs === s.mtimeMs ? old.sha256 : await hashFile(file);
+                    next.set(path, { path, sha256, size: s.size, type: typeOf(name), file, mtimeMs: s.mtimeMs });
+                } catch (e) {
+                    problems.push(`${path}: ${(e as Error).message}`);
+                }
+            }
+        };
+        for (const folder of this.folders) {
+            try {
+                const s = await lstat(folder.path);
+                if (!s.isDirectory()) {
+                    problems.push(`${folder.name}: ${folder.path} is not a folder`);
+                    continue;
+                }
+            } catch (e) {
+                problems.push(`${folder.name}: ${(e as Error).message}`);
+                continue;
+            }
+            await walk(folder, folder.path, '', 0);
+        }
+        this.known = next;
+        this.byHash = new Map([...next.values()].map(k => [k.sha256, k]));
+        this.problems = problems;
+        this.truncated = truncated;
+        this.scannedAt = new Date().toISOString();
+    }
+}

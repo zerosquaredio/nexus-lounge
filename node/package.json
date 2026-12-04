@@ -1,0 +1,20 @@
+{
+    "name": "nexus-lounge-resource-node",
+    "version": "0.1.0",
+    "description": "A resource node: serves files from its owner's folders to a Cyberspace Framework hub, through the hub's tunnel",
+    "private": true,
+    "license": "BSD-2-Clause",
+    "type": "module",
+    "engines": {
+        "node": ">=24"
+    },
+    "scripts": {
+        "start": "node src/main.ts",
+        "test": "node --test --test-reporter=spec \"test/*.test.ts\"",
+        "typecheck": "tsc"
+    },
+    "devDependencies": {
+        "@types/node": "24.19.2",
+        "typescript": "7.0.2"
+    }
+}

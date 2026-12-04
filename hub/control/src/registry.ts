@@ -91,6 +91,39 @@ CREATE TABLE IF NOT EXISTS tunnel_proxy (
     PRIMARY KEY (name, proxy)
 );
 
+--  resource nodes' files (schema 24; node_files.ts): what each node lists,
+--  whom each file is for (DIDs, JSON), and when the list was last read
+CREATE TABLE IF NOT EXISTS node_file (
+    node       TEXT NOT NULL REFERENCES bbs (name) ON DELETE CASCADE,
+    path       TEXT NOT NULL,
+    sha256     TEXT NOT NULL,
+    size       INTEGER NOT NULL,
+    type       TEXT NOT NULL,
+    for_dids   TEXT NOT NULL,
+    PRIMARY KEY (node, path)
+);
+CREATE INDEX IF NOT EXISTS node_file_by_hash ON node_file (sha256);
+CREATE TABLE IF NOT EXISTS node_list (
+    node       TEXT PRIMARY KEY REFERENCES bbs (name) ON DELETE CASCADE,
+    listed_at  TEXT,
+    problem    TEXT
+);
+--  the hub's copies of nodes' files, by hash (one file on disk for any
+--  number of nodes), and those that failed a check
+CREATE TABLE IF NOT EXISTS node_cache (
+    node       TEXT NOT NULL REFERENCES bbs (name) ON DELETE CASCADE,
+    sha256     TEXT NOT NULL,
+    size       INTEGER NOT NULL,
+    used_at    TEXT NOT NULL,
+    PRIMARY KEY (node, sha256)
+);
+CREATE TABLE IF NOT EXISTS node_refused (
+    node       TEXT NOT NULL REFERENCES bbs (name) ON DELETE CASCADE,
+    sha256     TEXT NOT NULL,
+    problem    TEXT NOT NULL,
+    PRIMARY KEY (node, sha256)
+);
+
 --  the hub's own web sign-in (schema 2): AT OAuth flows in progress, AT
 --  sessions (kept only while signing in), and browser sessions
 CREATE TABLE IF NOT EXISTS oauth_state (

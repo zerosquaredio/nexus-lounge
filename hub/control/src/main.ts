@@ -30,6 +30,7 @@ import { followStream } from './jetstream.ts';
 import { fetchPublicJson, type FetchReply } from './net.ts';
 import { readFileSync, statSync } from 'node:fs';
 import { MudGate } from './mud_gate.ts';
+import { NodeFiles } from './node_files.ts';
 import { MudKeys } from './mud_keys.ts';
 
 const config = loadConfig(process.argv[2] ?? process.env.HUB_CONFIG);
@@ -393,6 +394,28 @@ const pictures =
 if (pictures) {
     setInterval(() => pictures.prune(), 60 * 60_000).unref();
 }
+//  resource nodes' files (build_resource_nodes.md): lists read while their
+//  nodes are connected, files fetched when opened, in a cache of their own
+const nodeFiles = config.nodes.enabled
+    ? new NodeFiles({ config, registry, dir: join(dirname(config.database), 'node-files'), log })
+    : null;
+if (nodeFiles) {
+    let reading = false;
+    const read = () => {
+        if (reading) {
+            return;
+        }
+        reading = true;
+        nodeFiles
+            .refresh()
+            .catch(e => log(`node files: ${(e as Error).message}`))
+            .finally(() => (reading = false));
+    };
+    //  soon after starting, then every half minute (each node's list is
+    //  read again when it's due: node_files.ts, ListEveryMs)
+    setTimeout(read, 5_000).unref();
+    setInterval(read, 30_000).unref();
+}
 const site = createSite({
     config,
     registry,
@@ -411,6 +434,7 @@ const site = createSite({
     groups,
     access,
     mudKeys,
+    nodeFiles,
     pictures,
     tunnels: () => tunnels,
     log,

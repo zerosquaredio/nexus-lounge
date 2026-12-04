@@ -92,11 +92,10 @@ not counted), not a test inside it: `signon.test.ts`, `site.test.ts` and
 `board_models.test.ts` so far. The same file passes run alone, and the
 next full run passes, 892 of 892.
 
-**Likely cause, not confirmed.** The suite runs files in parallel.
-`site.test.ts` picks a free port once (listening on port 0, then closing
-it) and reuses it for every test's server, so another file's server, also
-on port 0, can be given that port in between. No error was captured yet:
-the next time, run `npm test 2>&1 | grep -B5 -A30 "^✖ test"` to keep it.
+**Cause unknown.** The suite runs one file at a time
+(`--test-concurrency=1`), so it isn't files clashing with each other. No
+error was captured yet: the next time, run
+`npm test 2>&1 | grep -B5 -A30 "^✖ test"` to keep it.
 
 **Workaround.** Run the failed file alone, then the suite again.
 

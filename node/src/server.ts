@@ -1,0 +1,72 @@
+//  What a node serves, on 127.0.0.1 only, for its tunnel agent to pass the
+//  hub (build_resource_nodes.md, decision 5). The hub's tunnel lets nothing
+//  else reach it, and the node checks anyway: GET only, these two paths
+//  only, and only for its own name under the hub's domain (or its own
+//  loopback address, for its owner to look).
+//
+//    GET /_node/files.json        the files, each with whom it's for
+//    GET /_node/files/<sha256>    a file's bytes
+
+import { createReadStream } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { NodeConfig } from './config.ts';
+import type { Files } from './files.ts';
+
+const FileRe = /^\/_node\/files\/([0-9a-f]{64})$/;
+
+export function createNodeServer(config: NodeConfig, files: Files, log: (line: string) => void = () => {}): Server {
+    const hosts = new Set([
+        `${config.name}.${config.domain}`,
+        `127.0.0.1:${config.port}`,
+        `localhost:${config.port}`,
+    ]);
+    return createServer((req, res) => {
+        const send = (status: number, text: string) => {
+            res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+            res.end(`${text}\n`);
+        };
+        const host = (req.headers.host ?? '').toLowerCase();
+        if (!hosts.has(host)) {
+            return send(421, 'Not this node.');
+        }
+        if ('GET' !== req.method && 'HEAD' !== req.method) {
+            return send(405, 'Only GET.');
+        }
+        const path = (req.url ?? '').split('?')[0] ?? '';
+        if ('/_node/files.json' === path) {
+            const body = JSON.stringify({
+                node: config.name,
+                scannedAt: files.scannedAt,
+                truncated: files.truncated,
+                files: files.list().map(f => ({ ...f, for: [config.owner] })),
+            });
+            res.writeHead(200, {
+                'Content-Type': 'application/json',
+                'Cache-Control': 'no-store',
+                'Content-Length': Buffer.byteLength(body),
+            });
+            return res.end('HEAD' === req.method ? undefined : body);
+        }
+        const m = FileRe.exec(path);
+        if (!m) {
+            return send(404, 'Nothing here.');
+        }
+        void files.find(m[1]!).then(found => {
+            if (!found) {
+                return send(404, 'No such file, or it changed since it was listed.');
+            }
+            res.writeHead(200, {
+                'Content-Type': 'application/octet-stream',
+                'Content-Length': found.size,
+                'Cache-Control': 'no-store',
+            });
+            if ('HEAD' === req.method) {
+                return res.end();
+            }
+            log(`served ${m[1]!.slice(0, 12)}… (${found.size} bytes)`);
+            createReadStream(found.file)
+                .on('error', () => res.destroy())
+                .pipe(res);
+        });
+    });
+}

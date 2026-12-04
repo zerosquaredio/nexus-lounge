@@ -1,0 +1,462 @@
+//  Resource nodes' files on the hub (build_resource_nodes.md, decisions 5
+//  to 8): each node's list, read through its tunnel while it's connected
+//  and always kept; the files themselves fetched by hash when first opened
+//  (small ones ahead of time), checked, and kept in a cache with a limit
+//  for the whole hub, the least recently used leaving first; served to
+//  those each file is for, who in this step are its node's owner alone.
+
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { join } from 'node:path';
+import { MaxAnsiBytes, parseAnsi } from './ansi.ts';
+import { MaxImageBytes, MaxImageSide, MaxTextBytes } from './assets.ts';
+import type { HubConfig } from './config.ts';
+import { checkGlb } from './gltf.ts';
+import { pictureSize } from './pictures.ts';
+import type { Bbs, Registry } from './registry.ts';
+import { NodePath } from './rules.ts';
+
+export type NodeForm = 'image' | 'text' | 'ansi' | 'model';
+
+//  What each listed media type opens as, and the most it may be
+export const Forms: Readonly<Record<string, { form: NodeForm; max: number }>> = {
+    'image/png': { form: 'image', max: MaxImageBytes },
+    'image/jpeg': { form: 'image', max: MaxImageBytes },
+    'text/plain': { form: 'text', max: MaxTextBytes },
+    'text/x-ansi': { form: 'ansi', max: MaxAnsiBytes },
+    'model/gltf-binary': { form: 'model', max: 8 * 1024 * 1024 },
+};
+
+//  How each form is served
+const ServedAs: Readonly<Record<NodeForm, string>> = {
+    image: '',
+    text: 'text/plain; charset=utf-8',
+    ansi: 'text/plain; charset=ibm437',
+    model: 'model/gltf-binary',
+};
+
+//  Files this small are fetched when the list is read, not when opened
+export const AheadBytes = 256 * 1024;
+//  How often a connected node's list is read again
+export const ListEveryMs = 3 * 60 * 1000;
+//  The most a node's list may be, in bytes
+export const MaxListBytes = 8 * 1024 * 1024;
+const FetchMs = 15_000;
+const Sha256Re = /^[0-9a-f]{64}$/;
+const DidRe = /^did:(plc:[a-z2-7]{24}|web:[a-z0-9.:-]+)$/;
+
+export interface NodeFile {
+    node: string;
+    path: string;
+    sha256: string;
+    size: number;
+    type: string;
+    //  what it opens as; null for a type the hub can't open
+    form: NodeForm | null;
+    cached: boolean;
+    //  why it can't be opened, if it can't
+    problem: string | null;
+}
+
+export interface NodeFilesDeps {
+    config: Pick<HubConfig, 'nodes' | 'domain' | 'tunnel'>;
+    registry: Registry;
+    dir: string;
+    log?: (line: string) => void;
+    now?: () => Date;
+    //  a node's path, through its tunnel (tests stand one in)
+    fetch?: (node: string, path: string, maxBytes: number) => Promise<Buffer>;
+}
+
+export class NodeFiles {
+    deps: NodeFilesDeps;
+    private fetching = new Map<string, Promise<Buffer | null>>();
+    private listing = new Set<string>();
+
+    constructor(deps: NodeFilesDeps) {
+        this.deps = deps;
+        mkdirSync(deps.dir, { recursive: true });
+    }
+
+    private get db() {
+        return this.deps.registry.db;
+    }
+
+    private stamp(): string {
+        return (this.deps.now ?? (() => new Date()))().toISOString();
+    }
+
+    private log(line: string): void {
+        this.deps.log?.(`node files: ${line}`);
+    }
+
+    private fetchVia(node: string, path: string, max: number): Promise<Buffer> {
+        return (this.deps.fetch ?? fetchThroughNode(this.deps.config))(node, path, max);
+    }
+
+    //  ---- lists ----
+
+    //  Read again the lists of connected, active nodes not read lately
+    async refresh(): Promise<void> {
+        const due = new Date(Date.parse(this.stamp()) - ListEveryMs).toISOString();
+        for (const node of this.deps.registry.leaves('node')) {
+            if ('active' !== node.state || !node.connected || this.listing.has(node.name)) {
+                continue;
+            }
+            const last = this.db.prepare('SELECT listed_at FROM node_list WHERE node = ?').get(node.name) as
+                { listed_at: string | null } | undefined;
+            if (last?.listed_at && last.listed_at > due) {
+                continue;
+            }
+            await this.readList(node);
+        }
+        this.prune();
+    }
+
+    //  Read |node|'s list now; returns why not, if it couldn't
+    async readList(node: Bbs): Promise<string | null> {
+        this.listing.add(node.name);
+        try {
+            let body: Buffer;
+            try {
+                body = await this.fetchVia(node.name, `${NodePath}files.json`, MaxListBytes);
+            } catch (e) {
+                return this.listProblem(node.name, `couldn't read its list: ${(e as Error).message}`);
+            }
+            let parsed: unknown;
+            try {
+                parsed = JSON.parse(body.toString('utf8'));
+            } catch {
+                return this.listProblem(node.name, "its list isn't JSON");
+            }
+            const files = (parsed as { files?: unknown })?.files;
+            if (!Array.isArray(files)) {
+                return this.listProblem(node.name, 'its list has no files');
+            }
+            const max = this.deps.config.nodes.maxListed;
+            const rows: { path: string; sha256: string; size: number; type: string; for: string[] }[] = [];
+            const seen = new Set<string>();
+            for (const raw of files.slice(0, max)) {
+                const f = (raw ?? {}) as Record<string, unknown>;
+                const path = 'string' === typeof f.path ? f.path : '';
+                const type = 'string' === typeof f.type ? f.type : '';
+                //  in this step a node's files are for its owner alone,
+                //  whatever its list says (build_resource_nodes.md, decision 8)
+                const forDids = Array.isArray(f.for)
+                    ? f.for.filter((d): d is string => 'string' === typeof d && DidRe.test(d) && d === node.sysopDid)
+                    : [];
+                if (
+                    !path ||
+                    path.length > 512 ||
+                    /[\u0000-\u001f\u007f]/.test(path) ||
+                    seen.has(path) ||
+                    'string' !== typeof f.sha256 ||
+                    !Sha256Re.test(f.sha256) ||
+                    !Number.isSafeInteger(f.size) ||
+                    (f.size as number) < 0 ||
+                    !type ||
+                    type.length > 100 ||
+                    !forDids.length
+                ) {
+                    continue;
+                }
+                seen.add(path);
+                rows.push({ path, sha256: f.sha256, size: f.size as number, type, for: forDids.slice(0, 1) });
+            }
+            this.db.exec('BEGIN');
+            try {
+                this.db.prepare('DELETE FROM node_file WHERE node = ?').run(node.name);
+                const add = this.db.prepare(
+                    'INSERT INTO node_file (node, path, sha256, size, type, for_dids) VALUES (?, ?, ?, ?, ?, ?)'
+                );
+                for (const r of rows) {
+                    add.run(node.name, r.path, r.sha256, r.size, r.type, JSON.stringify(r.for));
+                }
+                //  what it no longer lists leaves the cache
+                this.db
+                    .prepare(
+                        'DELETE FROM node_cache WHERE node = ? AND sha256 NOT IN (SELECT sha256 FROM node_file WHERE node = ?)'
+                    )
+                    .run(node.name, node.name);
+                this.db
+                    .prepare(
+                        'DELETE FROM node_refused WHERE node = ? AND sha256 NOT IN (SELECT sha256 FROM node_file WHERE node = ?)'
+                    )
+                    .run(node.name, node.name);
+                this.db
+                    .prepare(
+                        'INSERT INTO node_list (node, listed_at, problem) VALUES (?, ?, ?) ' +
+                            'ON CONFLICT (node) DO UPDATE SET listed_at = excluded.listed_at, problem = excluded.problem'
+                    )
+                    .run(node.name, this.stamp(), files.length > max ? `it lists more than the ${max} files this hub keeps` : null);
+                this.db.exec('COMMIT');
+            } catch (e) {
+                this.db.exec('ROLLBACK');
+                throw e;
+            }
+            //  small files ahead of time, so the panel has them
+            for (const f of this.files(node.name).filter(f => f.form && !f.cached && !f.problem && f.size <= AheadBytes)) {
+                if (!node.connected) {
+                    break;
+                }
+                await this.take(node.name, f.sha256, f.type, f.size);
+            }
+            return null;
+        } finally {
+            this.listing.delete(node.name);
+        }
+    }
+
+    private listProblem(node: string, problem: string): string {
+        this.db
+            .prepare(
+                'INSERT INTO node_list (node, listed_at, problem) VALUES (?, NULL, ?) ' +
+                    'ON CONFLICT (node) DO UPDATE SET problem = excluded.problem'
+            )
+            .run(node, problem);
+        this.log(`${node}: ${problem}`);
+        return problem;
+    }
+
+    //  A node's files as last listed
+    files(node: string): NodeFile[] {
+        return (
+            this.db
+                .prepare(
+                    `SELECT f.node, f.path, f.sha256, f.size, f.type,
+                            EXISTS (SELECT 1 FROM node_cache c WHERE c.node = f.node AND c.sha256 = f.sha256) AS cached,
+                            (SELECT problem FROM node_refused r WHERE r.node = f.node AND r.sha256 = f.sha256) AS problem
+                     FROM node_file f WHERE f.node = ? ORDER BY f.path`
+                )
+                .all(node) as unknown as (Omit<NodeFile, 'form' | 'cached'> & { cached: number })[]
+        ).map(f => {
+            const form = Forms[f.type] ?? null;
+            const tooBig = form && f.size > form.max ? `larger than the hub opens (${Math.floor(form.max / 1024)} KB)` : null;
+            return {
+                ...f,
+                form: form?.form ?? null,
+                cached: !!f.cached,
+                problem: f.problem ?? tooBig ?? (form ? null : "a kind of file the hub can't open yet"),
+            };
+        });
+    }
+
+    //  When |node|'s list was last read, and what went wrong if it did
+    listState(node: string): { listedAt: string | null; problem: string | null } {
+        const row = this.db.prepare('SELECT listed_at, problem FROM node_list WHERE node = ?').get(node) as
+            { listed_at: string | null; problem: string | null } | undefined;
+        return { listedAt: row?.listed_at ?? null, problem: row?.problem ?? null };
+    }
+
+    //  ---- opening ----
+
+    //  The file |sha256| for |did|, if it's for them: its bytes and how to
+    //  serve it; null for anything they may not have, or can't now
+    async open(did: string, sha256: string): Promise<{ body: Buffer; type: string } | null> {
+        if (!Sha256Re.test(sha256)) {
+            return null;
+        }
+        const row = this.db
+            .prepare(
+                `SELECT f.node, f.type, f.size FROM node_file f JOIN bbs b ON b.name = f.node
+                 WHERE f.sha256 = ? AND b.kind = 'node' AND b.state = 'active'
+                   AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE value = ?)
+                 ORDER BY EXISTS (SELECT 1 FROM node_cache c WHERE c.node = f.node AND c.sha256 = f.sha256) DESC
+                 LIMIT 1`
+            )
+            .get(sha256, did) as { node: string; type: string; size: number } | undefined;
+        if (!row) {
+            return null;
+        }
+        const body = await this.take(row.node, sha256, row.type, row.size);
+        if (!body) {
+            return null;
+        }
+        const form = Forms[row.type]!;
+        return { body, type: ServedAs[form.form] || row.type };
+    }
+
+    //  |node|'s file |sha256|, from the cache or fetched, checked and kept
+    private take(node: string, sha256: string, type: string, size: number): Promise<Buffer | null> {
+        const key = `${node}/${sha256}`;
+        const running = this.fetching.get(key);
+        if (running) {
+            return running;
+        }
+        const job = this.takeNow(node, sha256, type, size).finally(() => this.fetching.delete(key));
+        this.fetching.set(key, job);
+        return job;
+    }
+
+    private async takeNow(node: string, sha256: string, type: string, size: number): Promise<Buffer | null> {
+        const form = Forms[type];
+        if (!form || size > form.max) {
+            return null;
+        }
+        const file = join(this.deps.dir, sha256);
+        const kept = this.db.prepare('SELECT 1 FROM node_cache WHERE node = ? AND sha256 = ?').get(node, sha256);
+        if (kept && existsSync(file)) {
+            this.db.prepare('UPDATE node_cache SET used_at = ? WHERE node = ? AND sha256 = ?').run(this.stamp(), node, sha256);
+            return readFileSync(file);
+        }
+        if (this.db.prepare('SELECT 1 FROM node_refused WHERE node = ? AND sha256 = ?').get(node, sha256)) {
+            return null;
+        }
+        //  the same bytes kept for another node needn't be fetched again
+        let body: Buffer | null = existsSync(file) ? readFileSync(file) : null;
+        if (!body || sha256 !== createHash('sha256').update(body).digest('hex')) {
+            const leaf = this.deps.registry.getLeaf(node);
+            if (!leaf?.connected) {
+                return null;
+            }
+            try {
+                body = await this.fetchVia(node, `${NodePath}files/${sha256}`, form.max);
+            } catch (e) {
+                this.log(`${node}: couldn't fetch ${sha256.slice(0, 12)}…: ${(e as Error).message}`);
+                return null;
+            }
+        }
+        const problem = checkNodeFile(body, sha256, size, type);
+        if (problem) {
+            this.db
+                .prepare('INSERT OR REPLACE INTO node_refused (node, sha256, problem) VALUES (?, ?, ?)')
+                .run(node, sha256, problem);
+            this.log(`${node}: refused ${sha256.slice(0, 12)}…: ${problem}`);
+            return null;
+        }
+        writeFileSync(file, body);
+        this.db
+            .prepare('INSERT OR REPLACE INTO node_cache (node, sha256, size, used_at) VALUES (?, ?, ?, ?)')
+            .run(node, sha256, body.length, this.stamp());
+        this.evict(node);
+        return body;
+    }
+
+    //  ---- the cache's limit ----
+
+    //  Least recently used out first: for the whole hub, and for |node|
+    //  past its share (the limit over the nodes with files kept)
+    private evict(node: string): void {
+        const limit = this.deps.config.nodes.cacheBytes;
+        const { nodes } = this.db.prepare('SELECT COUNT(DISTINCT node) AS nodes FROM node_cache').get() as { nodes: number };
+        const share = Math.floor(limit / Math.max(1, nodes));
+        const total = (where: string, ...args: string[]) =>
+            (this.db.prepare(`SELECT COALESCE(SUM(size), 0) AS n FROM node_cache ${where}`).get(...args) as { n: number }).n;
+        const oldest = (where: string, ...args: string[]) =>
+            this.db.prepare(`SELECT node, sha256 FROM node_cache ${where} ORDER BY used_at, sha256 LIMIT 1`).get(...args) as
+                { node: string; sha256: string } | undefined;
+        const drop = (r: { node: string; sha256: string }) =>
+            this.db.prepare('DELETE FROM node_cache WHERE node = ? AND sha256 = ?').run(r.node, r.sha256);
+        while (total('WHERE node = ?', node) > share) {
+            const r = oldest('WHERE node = ?', node);
+            if (!r) break;
+            drop(r);
+        }
+        while (total('') > limit) {
+            const r = oldest('');
+            if (!r) break;
+            drop(r);
+        }
+        this.prune();
+    }
+
+    //  Delete files on disk nothing keeps any more (nodes removed, files
+    //  no longer listed, those evicted)
+    prune(): void {
+        const kept = new Set(
+            (this.db.prepare('SELECT DISTINCT sha256 FROM node_cache').all() as { sha256: string }[]).map(r => r.sha256)
+        );
+        for (const name of readdirSync(this.deps.dir)) {
+            if (Sha256Re.test(name) && !kept.has(name)) {
+                rmSync(join(this.deps.dir, name), { force: true });
+            }
+        }
+    }
+}
+
+//  Why a node's file can't be opened, or null: the bytes are what the list
+//  named, and of the form its type says
+export function checkNodeFile(body: Buffer, sha256: string, size: number, type: string): string | null {
+    const form = Forms[type];
+    if (!form) {
+        return "a kind of file the hub can't open";
+    }
+    if (body.length !== size || sha256 !== createHash('sha256').update(body).digest('hex')) {
+        return 'not the file its node listed';
+    }
+    if (body.length > form.max) {
+        return 'larger than the hub opens';
+    }
+    switch (form.form) {
+        case 'image': {
+            const pic = pictureSize(body);
+            if (!pic || `image/${pic.type}` !== type) {
+                return `not a ${type.slice(6).toUpperCase()} image`;
+            }
+            if (pic.width < 1 || pic.height < 1 || pic.width > MaxImageSide || pic.height > MaxImageSide) {
+                return `larger than ${MaxImageSide} pixels across`;
+            }
+            return null;
+        }
+        case 'text':
+            try {
+                new TextDecoder('utf-8', { fatal: true }).decode(body);
+            } catch {
+                return 'not UTF-8 text';
+            }
+            return body.includes(0) ? 'not text' : null;
+        case 'ansi':
+            try {
+                parseAnsi(body);
+            } catch {
+                return 'not ANSI art the hub can read';
+            }
+            return null;
+        case 'model':
+            try {
+                checkGlb(body);
+            } catch (e) {
+                return `not a model the hub takes: ${(e as Error).message}`.slice(0, 200);
+            }
+            return null;
+    }
+}
+
+//  A node's path, through its tunnel: frps routes by the node's host name;
+//  only the hub reaches frps's vhost port
+export function fetchThroughNode(config: Pick<HubConfig, 'domain' | 'tunnel'>) {
+    return (node: string, path: string, maxBytes: number): Promise<Buffer> =>
+        new Promise((resolve, reject) => {
+            const req = request(
+                {
+                    host: '127.0.0.1',
+                    port: config.tunnel.vhostHttpPort,
+                    path,
+                    headers: { Host: `${node}.${config.domain}`, 'X-Forwarded-Proto': 'https' },
+                    timeout: FetchMs,
+                },
+                res => {
+                    if (200 !== res.statusCode) {
+                        res.resume();
+                        return reject(new Error(`the node answered ${res.statusCode}`));
+                    }
+                    const chunks: Buffer[] = [];
+                    let size = 0;
+                    res.on('data', (chunk: Buffer) => {
+                        size += chunk.length;
+                        if (size > maxBytes) {
+                            req.destroy(new Error('larger than it may be'));
+                            return;
+                        }
+                        chunks.push(chunk);
+                    });
+                    res.on('end', () => resolve(Buffer.concat(chunks)));
+                    res.on('error', reject);
+                }
+            );
+            req.on('timeout', () => req.destroy(new Error('no answer in time')));
+            req.on('error', reject);
+            req.end();
+        });
+}

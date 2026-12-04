@@ -134,6 +134,7 @@ import type { AssetLibrary, PublicItem } from './assets.ts';
 import type { Pictures } from './pictures.ts';
 import type { ArtKind, BoardArt } from './board_art.ts';
 import { agentConfig, nodeAgentConfig, tunnelName } from './generate.ts';
+import type { NodeFiles } from './node_files.ts';
 import { esc, page } from './html.ts';
 import { MaxApplicationNote, type Application, type Bbs, type Registry } from './registry.ts';
 import type { AtClient } from './atproto.ts';
@@ -210,6 +211,8 @@ export interface SiteDeps {
     access?: Access | null;
     //  MUD clients' keys (mud_keys.ts); made from the database if not given
     mudKeys?: MudKeys | null;
+    //  resource nodes' files (node_files.ts), when nodes are on
+    nodeFiles?: NodeFiles | null;
     //  people's Bluesky pictures, for the map (pictures.ts)
     pictures?: Pictures | null;
     //  what the control plane last heard from the tunnel server, for
@@ -1977,8 +1980,21 @@ you, so keep it to yourself, and replace it if it gets out. The hub logs each co
                 `<form class="inline" method="post" action="${path}"><input type="hidden" name="name" value="${esc(
                     node.name
                 )}"><button>${label}</button></form>`;
+            const nodeFiles = deps.nodeFiles;
+            const listed = nodeFiles ? nodeFiles.files(node.name) : [];
+            const list = nodeFiles?.listState(node.name);
+            const held = nodeFiles
+                ? `<p>${
+                      list?.listedAt
+                          ? `${listed.length} file${1 === listed.length ? '' : 's'} listed, ${listed.filter(f => f.cached).length} kept on the hub; its list was read ${esc(
+                                list.listedAt.slice(0, 16).replace('T', ' ')
+                            )} UTC.`
+                          : 'The hub hasn’t read its list yet.'
+                  }${list?.problem ? ` <span class="warn">${esc(list.problem)}</span>` : ''}</p>`
+                : '';
             return `<h2>Your node</h2>${problem}
 <p><strong>${esc(node.name)}</strong>: ${state}.</p>
+${held}
 <p>${'active' === node.state ? `${act('/me/node/token', 'New token')} ` : ''}${act('/me/node/remove', 'Remove it')}</p>
 <p class="hint">A resource node serves files from your own machine to the hub, which shows them to you alone.
 A new token stops the old one at once. Removing the node deletes what the hub keeps of it.</p>`;
@@ -3747,6 +3763,50 @@ ${footer()}`,
                 'Cross-Origin-Resource-Policy': 'same-site',
             });
             return void res.end('HEAD' === req.method ? undefined : file.body);
+        }
+
+        //  a person's own resource node's files (build_resource_nodes.md): the
+        //  list, and each file, for those it's for alone (anyone else, signed
+        //  in or not, gets the same 404 as for a file that isn't there)
+        if (deps.nodeFiles && ('/node/files.json' === path || path.startsWith('/node/files/'))) {
+            const nodeFiles = deps.nodeFiles;
+            if ('/node/files.json' === path) {
+                if (!who) {
+                    return json(res, 401, { error: 'Sign in first.' });
+                }
+                const nodes = registry
+                    .leavesOf(who.did)
+                    .filter(l => 'node' === l.kind && l.sysopDid === who.did)
+                    .map(n => ({
+                        name: n.name,
+                        state: n.state,
+                        connected: n.connected,
+                        ...nodeFiles.listState(n.name),
+                        files: nodeFiles.files(n.name).map(f => ({
+                            path: f.path,
+                            size: f.size,
+                            form: f.form,
+                            cached: f.cached,
+                            problem: f.problem,
+                            url: f.form && !f.problem ? `/node/files/${f.sha256}` : null,
+                        })),
+                    }));
+                return json(res, 200, { nodes });
+            }
+            const file = /^\/node\/files\/([0-9a-f]{64})$/.exec(path);
+            const opened = who && file ? await nodeFiles.open(who.did, file[1]!) : null;
+            if (!opened) {
+                return send(res, 404, page('Not found', '<p>Nothing here.</p>', who ?? undefined));
+            }
+            res.writeHead(200, {
+                'Content-Type': opened.type,
+                'Content-Length': String(opened.body.length),
+                'Cache-Control': 'private, no-store',
+                'X-Content-Type-Options': 'nosniff',
+                'Content-Security-Policy': "default-src 'none'; sandbox",
+                'Cross-Origin-Resource-Policy': 'same-origin',
+            });
+            return void res.end('HEAD' === req.method ? undefined : opened.body);
         }
 
         //  people's Bluesky pictures, as the hub keeps them (pictures.ts); not

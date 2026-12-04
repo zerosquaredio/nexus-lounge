@@ -238,6 +238,34 @@ What gets in the way:
   `list`, `applications` and `agent-config`; `suspend`, `resume`,
   `rotate-token` and `remove` take nodes. The end-to-end run with real frps
   and frpc moves to step 3, where there's a node program to reach.
+- **Step 3, the node program and the hub's fetcher** (2026-12-04):
+  - **The node** (`node/`, no dependencies but Node.js 24): `node.json`
+    (name, the hub's domain, its owner's DID, port 8830, folders), walked
+    read-only every minute, hashing only what changed; hidden and system
+    files left out, links not followed at all, up to 16 deep and 10,000
+    files. It serves `/_node/files.json` (each file's path, SHA-256, size,
+    type and whom it's for) and `/_node/files/<sha256>` on 127.0.0.1, only
+    for its own name under the hub's domain, and only a file still as it
+    was listed. `node/README.md` is for its owner.
+  - **The hub** (`node_files.ts`): each connected node's list read every
+    three minutes (and five seconds after the hub starts), kept in
+    `node_file`, only entries for the node's owner taken; small files
+    (256 KB) fetched ahead, the rest when first opened; each checked
+    against its hash and size, then its form (PNG or JPEG, UTF-8 text,
+    ANSI, GLB), and refused for good if it fails (`node_refused`); kept
+    on disk by hash in `<data>/node-files/`, in `node_cache` with when last
+    used, the least recently used leaving past `nodes.cacheBytes` or a
+    node's share of it; what a node stops listing leaves at once.
+  - **The site:** `/node/files/<sha256>` for those a file is for (the same
+    404 for anyone else, signed in or not; `private, no-store`, sandboxed,
+    `same-origin`), `/node/files.json` for the owner's panel, and "Your
+    node" on `/me` saying how many files are listed and kept.
+  - **Tests:** `node/test/node.test.ts`, `test/node_files.test.ts`, and
+    `hub/test/e2e_node.sh` with real frps and frpc (25 checks, passed on
+    the dev VM): the list read and files fetched through the tunnel, the
+    owner's bytes and everyone else's 404, the public `/assets/` never
+    serving them, a node's token refused a board's proxies, a node off
+    (what was kept still opens), suspended, removed.
 
 ## 4. Later
 
