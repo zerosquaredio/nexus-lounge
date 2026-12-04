@@ -14,7 +14,7 @@ import { ObservedStatus } from './observed.ts';
 import { loadConfig, type HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import { ComputeGrants, type TypesMode, type VettedKind } from './compute_grants.ts';
-import { agentConfig, caddyfile, chatCommand, frpsConfig, heartbeatTimeout, mudProxyConfig } from './generate.ts';
+import { agentConfig, caddyfile, chatCommand, frpsConfig, heartbeatTimeout, mudProxyConfig, nodeAgentConfig } from './generate.ts';
 import { MudKeys } from './mud_keys.ts';
 import { PortalRe } from './signon.ts';
 import { isHeaded, Registry, type Bbs } from './registry.ts';
@@ -148,6 +148,18 @@ beside hub.json, and can be taken back
   requests invite ID     let a declined board ask again now
   grants [BOARD]         what boards were granted on request
   grants revoke ID       take a grant back: the board loses it
+
+Resource nodes (build_resource_nodes.md): headless leaves serving their
+owner's files to the hub; suspend, resume, rotate-token and remove take
+them as they take BBSes
+  node add NAME --owner DID [--out FILE] [--local-port N]
+                         register a node for its owner (no approval, no
+                         account age); prints its token once, and writes its
+                         agent config to FILE (or prints it)
+  node list              all nodes, with owner, state and whether connected
+  node applications [--all]
+                         those waiting (approve or reject them as a BBS's)
+  node agent-config NAME --token TOKEN [--local-port N]
 
 MUD clients (build_mud_clients.md): players' keys for the hub's MUD gate
   mud keys [BOARD]       the keys people made, each with who and when
@@ -345,6 +357,21 @@ function signOnState(bbs: Bbs, config: HubConfig): string {
     } (its last report)${allowed && takes ? ': on' : ''}`;
 }
 
+function giveNodeAgentConfig(config: HubConfig, name: string, token: string, options: Record<string, string>): void {
+    const localPort = options['local-port'] ? Number(options['local-port']) : undefined;
+    if (undefined !== localPort && (!Number.isInteger(localPort) || localPort < 1 || localPort > 65535)) {
+        throw new HubError('usage', '--local-port is a port, 1 to 65535');
+    }
+    const text = nodeAgentConfig(config, { name, token, localPort });
+    if (options.out) {
+        writeFileSync(options.out, text, { mode: 0o600 });
+        console.log(`Agent config written to ${options.out}`);
+    } else {
+        console.log(`
+${text}`);
+    }
+}
+
 function giveAgentConfig(
     config: HubConfig,
     bbs: { name: string; webPort?: number; wsPort?: number },
@@ -374,11 +401,12 @@ function need(positional: string[], index: number, what: string): string {
 export async function tellSysop(
     sysopDid: string,
     outcome: 'approved' | 'turned down',
-    lookup: (did: string) => Promise<string | null> = did => claimedHandle(fetchPublicJson, did)
+    lookup: (did: string) => Promise<string | null> = did => claimedHandle(fetchPublicJson, did),
+    where = 'Your BBSes'
 ): Promise<string> {
     const handle = await lookup(sysopDid);
     const who = handle ? `@${handle} (${sysopDid})` : sysopDid;
-    return `The hub doesn't tell them: let ${who} know it was ${outcome}. They'll also see it under "Your BBSes" on the hub's site.`;
+    return `The hub doesn't tell them: let ${who} know it was ${outcome}. They'll also see it under "${where}" on the hub's site.`;
 }
 
 //  The programs board_objects.ts keeps, as a check needs them
@@ -473,7 +501,7 @@ export async function run(argv: string[]): Promise<void> {
         }
     }
 
-    const registry = new Registry(config.database, config.registration);
+    const registry = new Registry(config.database, { ...config.registration, maxNodesPerPerson: config.nodes.maxPerPerson });
     try {
         switch (command) {
             case 'add': {
@@ -574,6 +602,12 @@ export async function run(argv: string[]): Promise<void> {
             case 'approve': {
                 const bbs = registry.approve(need(positional, 1, 'NAME'));
                 new Moderation(registry.db).log('approve', bbs.name, `for ${bbs.sysopDid}`);
+                if ('node' === bbs.kind) {
+                    console.log(`Node ${bbs.name}, for ${bbs.sysopDid}: approved.`);
+                    console.log("\nIts owner gets its agent config on the hub's site, under \"Your node\" on their profile.");
+                    console.log(await tellSysop(bbs.sysopDid, 'approved', undefined, 'Your node'));
+                    return;
+                }
                 console.log(describe(bbs, config));
                 console.log('\nApproved. Its sysop gets its agent config on the hub\'s site ("New token").');
                 console.log(await tellSysop(bbs.sysopDid, 'approved'));
@@ -1039,6 +1073,60 @@ ${Usage}`);
                     console.log(`#${g.id}  ${g.bbs}  ${AskNames[g.what]} (${g.what})  since ${g.grantedAt}${g.grantedBy ? ` by ${g.grantedBy}` : ''}${g.requestId ? `, request #${g.requestId}` : ''}`);
                 }
                 return;
+            }
+            case 'node': {
+                const what = positional[1];
+                if ('add' === what) {
+                    const name = need(positional, 2, 'NAME');
+                    if (!options.owner) {
+                        throw new HubError('usage', 'node add needs --owner DID');
+                    }
+                    const { bbs: node, token } = registry.add(name, options.owner, null, {}, 'node');
+                    console.log(`Node ${node.name}, for ${node.sysopDid}: ${node.state}`);
+                    console.log(`
+Token (shown once): ${token}`);
+                    giveNodeAgentConfig(config, node.name, token, options);
+                    return;
+                }
+                if ('list' === what) {
+                    const nodes = registry.leaves('node');
+                    if (!nodes.length) {
+                        console.log('No nodes registered.');
+                    }
+                    for (const n of nodes) {
+                        console.log(
+                            `${n.name.padEnd(24)} ${n.state.padEnd(10)} ${(n.connected ? 'connected' : '-').padEnd(10)} ${n.sysopDid}`
+                        );
+                    }
+                    return;
+                }
+                if ('applications' === what) {
+                    const apps = registry.applications(!!options.all, 'node');
+                    if (!apps.length) {
+                        console.log(options.all ? 'No node applications.' : 'No node applications are waiting.');
+                    }
+                    for (const a of apps) {
+                        console.log(
+                            `${a.name.padEnd(24)} ${a.createdAt.slice(0, 16).replace('T', ' ')}  ${
+                                'rejected' === a.status ? `rejected${a.reason ? `: ${plain(a.reason)}` : ''}` : 'waiting'
+                            }  ${a.sysopDid}${a.note ? `
+  note     ${plain(a.note)}` : ''}`
+                        );
+                    }
+                    return;
+                }
+                if ('agent-config' === what) {
+                    const name = need(positional, 2, 'NAME');
+                    if ('node' !== registry.mustGetLeaf(name).kind) {
+                        throw new HubError('usage', `${name} is not a node`);
+                    }
+                    if (!options.token) {
+                        throw new HubError('usage', 'node agent-config needs --token TOKEN');
+                    }
+                    giveNodeAgentConfig(config, name, options.token, options);
+                    return;
+                }
+                throw new HubError('usage', 'node add, list, applications or agent-config');
             }
             case 'mud': {
                 const keys = new MudKeys(registry.db);

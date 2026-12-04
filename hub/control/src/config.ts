@@ -154,6 +154,20 @@ export interface HubConfig {
         maxConnections: number;
         perKey: number;
     };
+    //  resource nodes (build_resource_nodes.md): headless leaves that serve
+    //  their owner's files to the hub. enabled: whether people may
+    //  register one (off by default); approval: each waits for an admin;
+    //  maxPerPerson: nodes one person may have, apart from their boards;
+    //  cacheBytes: the hub's cache of nodes' files, all nodes together;
+    //  maxListed: files one node may list. A sysop's minimum account age
+    //  (registration.minAccountAgeDays) applies to nodes too.
+    nodes: {
+        enabled: boolean;
+        approval: boolean;
+        maxPerPerson: number;
+        cacheBytes: number;
+        maxListed: number;
+    };
     //  the web terminal the hub serves for every BBS: a copy of enig-term's
     //  release (its dist/ directory); empty for none. digest pins the
     //  release: print it with "node src/cli.ts web-terminal-digest"
@@ -346,6 +360,7 @@ export const Defaults: HubConfig = {
         maxConnections: 200,
         perKey: 3,
     },
+    nodes: { enabled: false, approval: true, maxPerPerson: 1, cacheBytes: 2 * 1024 ** 3, maxListed: 10_000 },
     webTerminal: { root: '', digest: '' },
     directory: {
         enabled: true,
@@ -437,6 +452,7 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         site: { ...Defaults.site, ...(overrides.site as object) },
         signOn: { ...Defaults.signOn, ...(overrides.signOn as object) },
         mudClients: { ...Defaults.mudClients, ...(overrides.mudClients as object) },
+        nodes: { ...Defaults.nodes, ...(overrides.nodes as object) },
         webTerminal: { ...Defaults.webTerminal, ...(overrides.webTerminal as object) },
         directory: { ...Defaults.directory, ...(overrides.directory as object) },
         space: {
@@ -755,6 +771,21 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         }
         if (!Number.isInteger(m.perKey) || m.perKey < 1 || m.perKey > 20) {
             throw new HubError('config', 'mudClients.perKey is a whole number from 1 to 20');
+        }
+    }
+    {
+        const n = config.nodes;
+        if ('boolean' !== typeof n.enabled || 'boolean' !== typeof n.approval) {
+            throw new HubError('config', 'nodes.enabled and nodes.approval are true or false');
+        }
+        if (!Number.isInteger(n.maxPerPerson) || n.maxPerPerson < 0 || n.maxPerPerson > 10) {
+            throw new HubError('config', 'nodes.maxPerPerson is a whole number from 0 to 10');
+        }
+        if (!Number.isInteger(n.cacheBytes) || n.cacheBytes < 0) {
+            throw new HubError('config', 'nodes.cacheBytes is a whole number of bytes: 2147483648 for 2 GB');
+        }
+        if (!Number.isInteger(n.maxListed) || n.maxListed < 1 || n.maxListed > 100_000) {
+            throw new HubError('config', 'nodes.maxListed is a whole number from 1 to 100000');
         }
     }
     if (null !== config.admins.root && !isAccount(config.admins.root)) {

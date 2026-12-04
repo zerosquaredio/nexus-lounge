@@ -82,6 +82,24 @@ that release and this moves to **Fixed**. The issue text as first drafted:
 > Fix that works for us: call `resetCaret()` in the input's `focus()`, after
 > `textarea.focus()`.
 
+### A hub test file now and then fails as a whole in the full suite
+
+*Found 2026-12-03; seen three times by 2026-12-04, on Windows.* Where the
+fix belongs: **the hub's tests** (`hub/control/test/`).
+
+**What happens.** `npm test` reports one file failed as a whole (its tests
+not counted), not a test inside it: `signon.test.ts`, `site.test.ts` and
+`board_models.test.ts` so far. The same file passes run alone, and the
+next full run passes, 892 of 892.
+
+**Likely cause, not confirmed.** The suite runs files in parallel.
+`site.test.ts` picks a free port once (listening on port 0, then closing
+it) and reuses it for every test's server, so another file's server, also
+on port 0, can be given that port in between. No error was captured yet:
+the next time, run `npm test 2>&1 | grep -B5 -A30 "^✖ test"` to keep it.
+
+**Workaround.** Run the failed file alone, then the suite again.
+
 ### Some of the fork's prompt tests fail at random
 
 Found 2026-11-28, in the fork's suite on the VM.

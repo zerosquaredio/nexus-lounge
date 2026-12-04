@@ -4,7 +4,7 @@
 import { VgaFontPath } from './art_html.ts';
 import { chatDomain, ChatSecretEnv } from './chat.ts';
 import { FrpsAdminPasswordEnv, type HubConfig } from './config.ts';
-import { BbsExactPaths, BbsPrefixPaths, OddPathRe2 } from './rules.ts';
+import { BbsExactPaths, BbsPrefixPaths, NodePath, OddPathRe2 } from './rules.ts';
 import { HandOffPath } from './signon.ts';
 
 //  A cookie's Domain attribute, wherever it is among the others (RE2, for
@@ -76,6 +76,36 @@ ${agentTls(config)}#  the hub needs a heartbeat: without one, it closes the tunn
 transport.heartbeatInterval = ${config.tunnel.heartbeatSeconds}
 transport.heartbeatTimeout = ${heartbeatTimeout(config)}
 ${proxy('ws', options.wsPort ?? 8810, ['/ws'])}${proxy('web', options.webPort ?? 8080, EnigmaWebLocations)}`;
+}
+
+//  Where a resource node listens for its agent, unless it's told otherwise
+export const NodeLocalPort = 8830;
+
+//  A resource node's tunnel agent (build_resource_nodes.md): one proxy, to
+//  the node program on |localPort|, serving NodePath for the hub alone
+export function nodeAgentConfig(config: HubConfig, options: { name: string; token: string; localPort?: number }): string {
+    return `#  Tunnel agent (frpc) for the resource node ${options.name}, made by the hub.
+#  The token is a password for this node on the hub: keep this file private.
+#  Nothing reaches the node from outside: only the hub, at ${NodePath}.
+serverAddr = ${tomlString(config.tunnel.publicAddr)}
+serverPort = ${config.tunnel.bindPort}
+user = ${tomlString(options.name)}
+metadatas.token = ${tomlString(options.token)}
+#  keep trying if the hub is down or restarting
+loginFailExit = false
+transport.tls.enable = true
+${agentTls(config)}#  the hub needs a heartbeat: without one, it closes the tunnel
+transport.heartbeatInterval = ${config.tunnel.heartbeatSeconds}
+transport.heartbeatTimeout = ${heartbeatTimeout(config)}
+
+[[proxies]]
+name = "node"
+type = "http"
+localIP = "127.0.0.1"
+localPort = ${options.localPort ?? NodeLocalPort}
+subdomain = ${tomlString(options.name)}
+locations = ${tomlArray([NodePath])}
+`;
 }
 
 //  A board's MUD proxy (build_mud_clients.md), for its agent beside the

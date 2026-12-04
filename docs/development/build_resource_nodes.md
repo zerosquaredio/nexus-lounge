@@ -224,6 +224,20 @@ What gets in the way:
   for boards. Tests: `test/leaf_kinds.test.ts` (the registry, a schema 23
   registry migrated, the hook, no certificate, not on the map) and the
   presence API refusing a node's token.
+- **Step 2, registration** (2026-12-04): `nodes` in `hub.json`
+  (`enabled`, off by default; `approval`, on; `maxPerPerson`, 1;
+  `cacheBytes`; `maxListed`). Applications have a kind: a node's waits
+  apart from boards' (`applications(all, 'node')`), is approved or rejected
+  as a board's (`hubctl approve`, the admin page, which says "a resource
+  node"), and becomes a node. One node per person, counted apart from
+  boards, with the boards' account age. "Your node" on `/me`: ask for one
+  (or register at once without approval), withdraw, a new token with the
+  node's agent config (`nodeAgentConfig`: one proxy, `/_node/`, local port
+  8830), remove; removing a profile removes its node. The admin page's
+  boards page lists nodes, to suspend and resume. `hubctl node add`,
+  `list`, `applications` and `agent-config`; `suspend`, `resume`,
+  `rotate-token` and `remove` take nodes. The end-to-end run with real frps
+  and frpc moves to step 3, where there's a node program to reach.
 
 ## 4. Later
 

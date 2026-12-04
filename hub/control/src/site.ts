@@ -133,7 +133,7 @@ import { type View, viewById, viewCss, ViewCookie, ViewPath, viewPicker, Views }
 import type { AssetLibrary, PublicItem } from './assets.ts';
 import type { Pictures } from './pictures.ts';
 import type { ArtKind, BoardArt } from './board_art.ts';
-import { agentConfig, tunnelName } from './generate.ts';
+import { agentConfig, nodeAgentConfig, tunnelName } from './generate.ts';
 import { esc, page } from './html.ts';
 import { MaxApplicationNote, type Application, type Bbs, type Registry } from './registry.ts';
 import type { AtClient } from './atproto.ts';
@@ -696,7 +696,9 @@ export function createSite(deps: SiteDeps): Site {
         const places = boardPlaces;
         const directory = deps.directory ?? null;
         return {
-            applications: registry.applications(false).filter(a => 'pending' === a.status),
+            applications: [...registry.applications(false), ...registry.applications(false, 'node')].filter(
+                a => 'pending' === a.status
+            ),
             requests: access.open().map(request => {
                 const bbs = registry.get(request.bbs);
                 const listing = bbs ? (directory?.forBbs(bbs)?.listing ?? null) : null;
@@ -786,7 +788,7 @@ export function createSite(deps: SiteDeps): Site {
     ): void {
         const body =
             'boards' === view
-                ? boardsBody(adminBoards(), adminNameOf, notice)
+                ? boardsBody(adminBoards(), adminNameOf, notice, registry.leaves('node'))
                 : 'people' === view
                   ? peopleBody(adminPeople(), adminNameOf, notice)
                   : 'log' === view
@@ -1253,7 +1255,7 @@ and it keeps no access to it afterwards.</p>
     }
 
     //  Why a sysop's account is too new to register here, if it is (H9)
-    async function accountTooNew(did: string): Promise<string | null> {
+    async function accountTooNew(did: string, what = 'BBSes'): Promise<string | null> {
         const days = config.registration.minAccountAgeDays;
         if (!days) {
             return null;
@@ -1272,11 +1274,11 @@ and it keeps no access to it afterwards.</p>
             //  a did:web says nothing of its age: the admin judges, if there is one
             return config.registration.approval
                 ? null
-                : "This hub can't tell how old a did:web account is, so it can't register a BBS for it.";
+                : `This hub can't tell how old a did:web account is, so it can't register ${what} for it.`;
         }
         const ready = Date.parse(made) + days * 24 * 60 * 60 * 1000;
         if (ready > now()) {
-            return `This hub registers BBSes for accounts at least ${days} days old. Yours will be on ${new Date(
+            return `This hub registers ${what} for accounts at least ${days} days old. Yours will be on ${new Date(
                 ready
             )
                 .toISOString()
@@ -1527,6 +1529,7 @@ ${signOnSection}
 ${membershipsSection(who)}
 ${mutesSection(who)}
 ${mudKeysSection(who)}
+${nodeSection(who)}
 <p>${bbses} · <a href="/space">Who's around</a> · <a href="/">The directory</a>${
             config.admins.page && isAdmin(who.did) ? ` · <a href="${AdminPath}">Admin</a>` : ''
         }</p>
@@ -1953,6 +1956,81 @@ you, so keep it to yourself, and replace it if it gets out. The hub logs each co
     }
 
     //  Someone's MUD keys, on their profile
+    //  "Your node" (build_resource_nodes.md): a resource node of one's own,
+    //  asked for here, approved by an admin, and its token made here
+    function nodeSection(who: WebSession, error = ''): string {
+        if (!config.nodes.enabled) {
+            return '';
+        }
+        const problem = error ? `<p class="warn">${esc(error)}</p>` : '';
+        const node = registry.leavesOf(who.did).find(l => 'node' === l.kind && l.sysopDid === who.did);
+        if (node) {
+            const state =
+                'active' === node.state
+                    ? node.connected
+                        ? 'connected'
+                        : node.lastConnectedAt
+                          ? `not connected (last ${esc(node.lastConnectedAt.slice(0, 16).replace('T', ' '))} UTC)`
+                          : 'not connected yet: press New token for its agent config'
+                    : `suspended by the hub's admin${node.stateReason ? `: ${esc(node.stateReason)}` : ''}`;
+            const act = (path: string, label: string) =>
+                `<form class="inline" method="post" action="${path}"><input type="hidden" name="name" value="${esc(
+                    node.name
+                )}"><button>${label}</button></form>`;
+            return `<h2>Your node</h2>${problem}
+<p><strong>${esc(node.name)}</strong>: ${state}.</p>
+<p>${'active' === node.state ? `${act('/me/node/token', 'New token')} ` : ''}${act('/me/node/remove', 'Remove it')}</p>
+<p class="hint">A resource node serves files from your own machine to the hub, which shows them to you alone.
+A new token stops the old one at once. Removing the node deletes what the hub keeps of it.</p>`;
+        }
+        const app = registry.applicationsFor(who.did, 'node')[0];
+        if (app) {
+            return `<h2>Your node</h2>${problem}
+${
+    'pending' === app.status
+        ? `<p>You asked for <strong>${esc(app.name)}</strong> on ${esc(app.createdAt.slice(0, 10))}; it waits for the hub's admin.</p>
+<form method="post" action="/me/node/withdraw"><input type="hidden" name="name" value="${esc(app.name)}"><button>Withdraw it</button></form>`
+        : `<p>Your request for <strong>${esc(app.name)}</strong> was turned down${app.reason ? `: ${esc(app.reason)}` : ''}.</p>
+<form method="post" action="/me/node/withdraw"><input type="hidden" name="name" value="${esc(app.name)}"><button>Clear it</button></form>`
+}`;
+        }
+        if (config.nodes.maxPerPerson < 1) {
+            return '';
+        }
+        return `<h2>Your node</h2>${problem}
+<p>A resource node is a program you run on your own machine. It connects to the hub through a tunnel and
+serves files from folders you choose; the hub shows them to you alone, beside you on the map.</p>
+<form method="post" action="/me/node">
+<label for="nodeName">Its name</label>
+<input id="nodeName" name="name" required pattern="[a-z0-9][a-z0-9-]{0,30}[a-z0-9]" maxlength="32">
+<p class="hint">2 to 32 lower-case letters, digits and hyphens; boards and nodes share names.</p>
+${
+    config.nodes.approval
+        ? `<label for="nodeNote">A note for the admin (optional)</label>
+<textarea id="nodeNote" name="note" rows="2" maxlength="${MaxApplicationNote}"></textarea>`
+        : ''
+}
+<button>${config.nodes.approval ? 'Ask for a node' : 'Register a node'}</button>
+</form>`;
+    }
+
+    function nodeCredentials(who: WebSession, name: string, token: string, fresh: boolean): string {
+        const text = nodeAgentConfig(config, { name, token });
+        return page(
+            fresh ? 'Your node' : 'New token',
+            `<p><strong>${esc(name)}</strong> is ${fresh ? 'registered' : 'given a new token; the old one has stopped working'}.</p>
+<p class="warn">This is the only time the hub shows this token. Save the agent config below now:
+it is your node's password on this hub. If you lose it, come back for a new token.</p>
+<h2>Agent config</h2>
+<p>Save this as <code>${esc(name)}-agent.toml</code> beside your node, and run the tunnel agent
+(<a href="https://github.com/fatedier/frp/releases">frpc</a>) with it:
+<code>frpc -c ${esc(name)}-agent.toml</code></p>
+<textarea rows="${text.split('\n').length}" readonly>${esc(text)}</textarea>
+<p><a href="/me">Back to your profile</a></p>`,
+            who
+        );
+    }
+
     function mudKeysSection(who: WebSession): string {
         const keys = mudKeys.list({ did: who.did });
         if (!keys.length) {
@@ -3255,9 +3333,76 @@ ${footer()}`,
                 return redirect(res, '/me');
             }
 
+            //  a resource node of one's own (build_resource_nodes.md)
+            if (profiles && path.startsWith('/me/node')) {
+                const own = registry.leavesOf(who.did).find(l => 'node' === l.kind && l.sysopDid === who.did) ?? null;
+                const fail = (status: number, text: string) =>
+                    send(res, status, page('Your node', `${nodeSection(who, text)}<p><a href="/me">Back to your profile</a></p>`, who));
+                if (!config.nodes.enabled) {
+                    return fail(404, "This hub doesn't take resource nodes.");
+                }
+                if (!changeLimit.allow(who.did)) {
+                    return fail(429, 'Too many changes. Try again later.');
+                }
+                const name = (form.get('name') ?? '').trim().toLowerCase();
+                if ('/me/node' === path) {
+                    const young = await accountTooNew(who.did, 'resource nodes');
+                    if (young) {
+                        return fail(403, young);
+                    }
+                    try {
+                        if (config.nodes.approval) {
+                            const app = registry.apply(name, who.did, null, {}, form.get('note') ?? '', 'node');
+                            new Moderation(registry.db).log('apply', app.name, `node, from ${who.did}`);
+                            log(`site: ${who.did} asked for the node ${app.name}`);
+                            return redirect(res, '/me');
+                        }
+                        const { bbs: node, token } = registry.add(name, who.did, null, {}, 'node');
+                        log(`site: ${who.did} registered the node ${node.name}`);
+                        return send(res, 200, nodeCredentials(who, node.name, token, true));
+                    } catch (e) {
+                        if (e instanceof HubError) {
+                            return fail(400, e.message);
+                        }
+                        throw e;
+                    }
+                }
+                if ('/me/node/withdraw' === path) {
+                    registry.withdraw(name, who.did);
+                    return redirect(res, '/me');
+                }
+                //  the same answer for "not yours" and "no such node"
+                if (!own || own.name !== name) {
+                    return fail(404, `You have no node called "${name}".`);
+                }
+                if ('/me/node/token' === path) {
+                    if ('active' !== own.state) {
+                        return fail(403, `${name} is suspended; ask the hub's admin.`);
+                    }
+                    const token = registry.rotateToken(name);
+                    log(`site: ${who.did} made a new token for the node ${name}`);
+                    return send(res, 200, nodeCredentials(who, name, token, false));
+                }
+                if ('/me/node/remove' === path) {
+                    registry.remove(name);
+                    log(`site: ${who.did} removed the node ${name}`);
+                    return redirect(res, '/me');
+                }
+                return fail(404, 'Nothing here.');
+            }
+
             if (profiles && ('/me/presence' === path || '/me/forget' === path)) {
                 if ('/me/forget' === path) {
                     profiles.remove(who.did);
+                    //  their node goes with them (build_resource_nodes.md)
+                    for (const l of registry.leavesOf(who.did)) {
+                        if ('node' === l.kind && l.sysopDid === who.did) {
+                            registry.remove(l.name);
+                        }
+                    }
+                    for (const a of registry.applicationsFor(who.did, 'node')) {
+                        registry.withdraw(a.name, who.did);
+                    }
                     deps.pictures?.forget(who.did);
                     moderation?.forget(who.did);
                     for (const k of mudKeys.list({ did: who.did })) {

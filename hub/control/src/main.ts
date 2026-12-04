@@ -33,7 +33,7 @@ import { MudGate } from './mud_gate.ts';
 import { MudKeys } from './mud_keys.ts';
 
 const config = loadConfig(process.argv[2] ?? process.env.HUB_CONFIG);
-const registry = new Registry(config.database, config.registration);
+const registry = new Registry(config.database, { ...config.registration, maxNodesPerPerson: config.nodes.maxPerPerson });
 const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`);
 
 //  what boards were granted on request (access.ts), beside hub.json's:

@@ -285,7 +285,9 @@ CREATE TABLE IF NOT EXISTS bbs_application (
     created_at TEXT NOT NULL,
     status     TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'rejected')),
     reason     TEXT,
-    decided_at TEXT
+    decided_at TEXT,
+    --  a BBS or a resource node (schema 24)
+    kind       TEXT NOT NULL DEFAULT 'bbs' CHECK (kind IN ('bbs', 'node'))
 );
 --  files blocked on the hub (schema 13, asset_blocks.ts; assets spec §9):
 --  by hash, so a copy with the same bytes is blocked too
@@ -444,6 +446,7 @@ export const MaxApplicationNote = 1000;
 
 export interface Application {
     name: string;
+    kind: LeafKind;
     sysopDid: string;
     bbsDid: string | null;
     webPort: number;
@@ -457,6 +460,7 @@ export interface Application {
 
 interface ApplicationRow {
     name: string;
+    kind: LeafKind;
     sysop_did: string;
     bbs_did: string | null;
     web_port: number;
@@ -470,6 +474,7 @@ interface ApplicationRow {
 
 const toApplication = (r: ApplicationRow): Application => ({
     name: r.name,
+    kind: r.kind ?? 'bbs',
     sysopDid: r.sysop_did,
     bbsDid: r.bbs_did,
     webPort: r.web_port,
@@ -484,6 +489,8 @@ const toApplication = (r: ApplicationRow): Application => ({
 export interface RegistryOptions {
     reservedNames: readonly string[];
     maxBbsPerSysop: number;
+    //  nodes one person may have (config nodes.maxPerPerson); 1 if unsaid
+    maxNodesPerPerson?: number;
     now?: () => Date;
 }
 
@@ -531,6 +538,12 @@ export class Registry {
         //  a BBS or a resource node (schema 24)
         if (!columns.some(c => 'kind' === c.name)) {
             this.db.exec("ALTER TABLE bbs ADD COLUMN kind TEXT NOT NULL DEFAULT 'bbs' CHECK (kind IN ('bbs', 'node'))");
+        }
+        const applicationColumns = this.db.prepare('PRAGMA table_info(bbs_application)').all() as { name: string }[];
+        if (!applicationColumns.some(c => 'kind' === c.name)) {
+            this.db.exec(
+                "ALTER TABLE bbs_application ADD COLUMN kind TEXT NOT NULL DEFAULT 'bbs' CHECK (kind IN ('bbs', 'node'))"
+            );
         }
         //  whether the map shows a person's Bluesky picture (schema 15)
         const profileColumns = this.db.prepare('PRAGMA table_info(profile)').all() as { name: string }[];
@@ -701,14 +714,28 @@ export class Registry {
         if (bbsDid && this.getByDid(bbsDid)) {
             throw new HubError('taken', `${bbsDid} is already registered for another BBS`);
         }
-        //  the cap is on boards; a node's is its own (build_resource_nodes.md)
+        //  boards and nodes are counted apart (build_resource_nodes.md)
         if (!isHeaded(kind)) {
+            const most = this.options.maxNodesPerPerson ?? 1;
+            const { count: nodes } = this.db
+                .prepare(
+                    `SELECT (SELECT COUNT(*) FROM bbs WHERE sysop_did = ? AND kind = ?) +
+                            (SELECT COUNT(*) FROM bbs_application WHERE sysop_did = ? AND kind = ? AND status = 'pending' AND name <> ?)
+                     AS count`
+                )
+                .get(sysopDid, kind, sysopDid, kind, approving ?? '') as { count: number };
+            if (nodes >= most) {
+                throw new HubError(
+                    'limit',
+                    most ? `${sysopDid} already has a node, or has asked for one; this hub allows ${most}` : 'This hub takes no nodes'
+                );
+            }
             return;
         }
         const { count } = this.db
             .prepare(
                 `SELECT (SELECT COUNT(*) FROM bbs b WHERE sysop_did = ? AND ${HeadedSql}) +
-                        (SELECT COUNT(*) FROM bbs_application WHERE sysop_did = ? AND status = 'pending' AND name <> ?)
+                        (SELECT COUNT(*) FROM bbs_application WHERE sysop_did = ? AND kind = 'bbs' AND status = 'pending' AND name <> ?)
                  AS count`
             )
             .get(sysopDid, sysopDid, approving ?? '') as { count: number };
@@ -728,14 +755,15 @@ export class Registry {
         sysopDid: string,
         bbsDid: string | null = null,
         ports: { web?: number; ws?: number } = {},
-        note = ''
+        note = '',
+        kind: LeafKind = 'bbs'
     ): Application {
         const earlier = this.application(name);
         //  a sysop may apply again after a rejection
         if (earlier && 'rejected' === earlier.status && earlier.sysopDid === sysopDid) {
             this.db.prepare('DELETE FROM bbs_application WHERE name = ?').run(name);
         }
-        this.checkNew(name, sysopDid, bbsDid, ports);
+        this.checkNew(name, sysopDid, bbsDid, ports, null, kind);
         if (this.application(name)) {
             throw new HubError('taken', `Someone has already applied for "${name}"`);
         }
@@ -745,9 +773,9 @@ export class Registry {
         }
         this.db
             .prepare(
-                'INSERT INTO bbs_application (name, sysop_did, bbs_did, web_port, ws_port, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO bbs_application (name, sysop_did, bbs_did, web_port, ws_port, note, created_at, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
             )
-            .run(name, sysopDid, bbsDid, ports.web ?? 8080, ports.ws ?? 8810, text, this.stamp());
+            .run(name, sysopDid, bbsDid, ports.web ?? 8080, ports.ws ?? 8810, text, this.stamp(), kind);
         return this.application(name) as Application;
     }
 
@@ -758,24 +786,25 @@ export class Registry {
         return row ? toApplication(row) : null;
     }
 
-    //  The pending ones, oldest first, or all of them
-    applications(all = false): Application[] {
+    //  The pending ones, oldest first, or all of them: for boards, or of
+    //  |kind|
+    applications(all = false, kind: LeafKind = 'bbs'): Application[] {
         this.forgetOldRejections();
         return (
             this.db
                 .prepare(
-                    `SELECT * FROM bbs_application${all ? '' : " WHERE status = 'pending'"} ORDER BY created_at, name`
+                    `SELECT * FROM bbs_application WHERE kind = ?${all ? '' : " AND status = 'pending'"} ORDER BY created_at, name`
                 )
-                .all() as unknown as ApplicationRow[]
+                .all(kind) as unknown as ApplicationRow[]
         ).map(toApplication);
     }
 
-    applicationsFor(sysopDid: string): Application[] {
+    applicationsFor(sysopDid: string, kind: LeafKind = 'bbs'): Application[] {
         this.forgetOldRejections();
         return (
             this.db
-                .prepare('SELECT * FROM bbs_application WHERE sysop_did = ? ORDER BY created_at, name')
-                .all(sysopDid) as unknown as ApplicationRow[]
+                .prepare('SELECT * FROM bbs_application WHERE sysop_did = ? AND kind = ? ORDER BY created_at, name')
+                .all(sysopDid, kind) as unknown as ApplicationRow[]
         ).map(toApplication);
     }
 
@@ -786,9 +815,9 @@ export class Registry {
         if (!app || 'pending' !== app.status) {
             throw new HubError('not-found', `No application is waiting for "${name}"`);
         }
-        this.checkNew(name, app.sysopDid, app.bbsDid, { web: app.webPort, ws: app.wsPort }, name);
+        this.checkNew(name, app.sysopDid, app.bbsDid, { web: app.webPort, ws: app.wsPort }, name, app.kind);
         this.db.prepare('DELETE FROM bbs_application WHERE name = ?').run(name);
-        return this.add(name, app.sysopDid, app.bbsDid, { web: app.webPort, ws: app.wsPort }).bbs;
+        return this.add(name, app.sysopDid, app.bbsDid, { web: app.webPort, ws: app.wsPort }, app.kind).bbs;
     }
 
     reject(name: string, reason = ''): Application {

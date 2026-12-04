@@ -192,9 +192,11 @@ export function adminBody(
     notice?: { ok: boolean; text: string }
 ): string {
     const applications = items.applications.map(
-        a => `<div class="item"><p><strong>${esc(a.name)}</strong>, applied ${when(a.createdAt)} UTC</p>
-<p>Sysop: ${esc(nameOf(a.sysopDid))}${a.sysopDid.startsWith('did:web:') ? ' <span class="dim">(did:web: its age is unknown)</span>' : ''}<br>
-Its account: ${a.bbsDid ? esc(nameOf(a.bbsDid)) : '<span class="dim">(none given)</span>'}</p>
+        a => `<div class="item"><p><strong>${esc(a.name)}</strong>${'node' === a.kind ? ', a resource node' : ''}, applied ${when(a.createdAt)} UTC</p>
+<p>${'node' === a.kind ? 'Owner' : 'Sysop'}: ${esc(nameOf(a.sysopDid))}${a.sysopDid.startsWith('did:web:') ? ' <span class="dim">(did:web: its age is unknown)</span>' : ''}${
+            'node' === a.kind ? '' : `<br>
+Its account: ${a.bbsDid ? esc(nameOf(a.bbsDid)) : '<span class="dim">(none given)</span>'}`
+        }</p>
 ${a.note ? `<blockquote>${esc(a.note)}</blockquote>` : ''}
 <p>${button('application', a.name, 'approve', 'Approve')} ${button('application', a.name, 'reject', 'Reject…', {
             name: 'reason',
@@ -329,8 +331,31 @@ command line.</p>`;
 export function boardsBody(
     boards: AdminBoard[],
     nameOf: (did: string) => string,
-    notice?: { ok: boolean; text: string }
+    notice?: { ok: boolean; text: string },
+    nodes: Bbs[] = []
 ): string {
+    //  resource nodes (build_resource_nodes.md): suspended and resumed as
+    //  a board is
+    const nodeRows = nodes.map(n => {
+        const link = n.connected
+            ? 'connected'
+            : n.lastDisconnectedAt
+              ? `disconnected since ${when(n.lastDisconnectedAt)} UTC`
+              : 'never connected';
+        const act =
+            'suspended' === n.state
+                ? button('board', n.name, 'resume', 'Resume')
+                : button('board', n.name, 'suspend', 'Suspend…', {
+                      name: 'reason',
+                      label: 'Reason',
+                      placeholder: 'shown to its owner',
+                  });
+        return `<div class="item"><p><strong>${esc(n.name)}</strong> <span class="dim">${esc(n.state)}${
+            n.stateReason ? ` (${esc(n.stateReason)})` : ''
+        }, ${link}</span></p>
+<p>Owner ${esc(nameOf(n.sysopDid))}</p>
+<p>${act}</p></div>`;
+    });
     const rows = boards.map(b => {
         const { bbs } = b;
         const link = bbs.connected
@@ -387,7 +412,8 @@ ${flags.length ? `<p><strong>${flags.join(' ')}</strong></p>` : ''}
 sees the reason. What a board may do is set in hub.json and with <code>hubctl compute</code>, or granted on
 its request; only a grant can be taken back here, and the board loses it at once. On the
 command line only: <code>hubctl rotate-token NAME</code>, <code>hubctl remove NAME</code> and
-<code>hubctl ban DID</code>.</p>`
+<code>hubctl ban DID</code>.</p>
+${nodes.length ? section('Resource nodes', nodeRows, '') : ''}`
     );
 }
 

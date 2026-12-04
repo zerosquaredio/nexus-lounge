@@ -178,6 +178,24 @@ sudo hubctl requests approve 4
 sudo hubctl requests decline 5 --reason "publish a listing first"
 ```
 
+## Resource nodes
+
+Headless leaves that serve their owner's files to the hub, shown to the
+owner alone ([build_resource_nodes.md](../development/build_resource_nodes.md)).
+Off until `nodes.enabled` is true in `hub.json`. People ask for one on
+their profile (`/me`); with `nodes.approval` on (the default), it waits
+for an admin, who approves or rejects it with `hubctl approve` and
+`hubctl reject`, as a BBS's application, or on the admin page. `suspend`,
+`resume`, `rotate-token` and `remove` take a node's name as they take a
+BBS's; a ban removes a DID's nodes with its BBSes.
+
+| Command | What it does |
+|---|---|
+| `hubctl node add NAME --owner DID [--out FILE] [--local-port N]` | Register a node for its owner, without approval or the account-age check; prints its token once, and writes its agent config to FILE (or prints it). |
+| `hubctl node list` | Every node, with its state, whether it's connected, and its owner. |
+| `hubctl node applications [--all]` | Nodes asked for and waiting (`--all`: rejected ones too). |
+| `hubctl node agent-config NAME --token TOKEN [--local-port N]` | A node's agent config again, for a token you have. |
+
 ## MUD clients
 
 Players' keys for the hub's MUD gate, where MUD clients (Mudlet, TinTin++)

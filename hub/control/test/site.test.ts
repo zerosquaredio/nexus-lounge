@@ -124,7 +124,8 @@ async function start(
     space: boolean,
     registration: Record<string, unknown> = {},
     at: AtClient | null = null,
-    art: AssetLibrary | null = null
+    art: AssetLibrary | null = null,
+    more: Record<string, unknown> = {}
 ): Promise<void> {
     await stop();
     const config = makeConfig({
@@ -133,8 +134,9 @@ async function start(
         space: { enabled: space },
         //  registering at once; approval and account age have their own tests
         registration: { approval: false, minAccountAgeDays: 0, ...registration },
+        ...more,
     });
-    registry = new Registry(':memory:', config.registration);
+    registry = new Registry(':memory:', { ...config.registration, maxNodesPerPerson: config.nodes.maxPerPerson });
     signin = new FakeSignIn(registry.db, config);
     logs.length = 0;
     server = createSite({
@@ -1133,5 +1135,66 @@ describe('the status for monitors', () => {
             await new Promise(r => site.close(r));
             reg.close();
         }
+    });
+});
+
+describe("a resource node of one's own, on /me (build_resource_nodes.md)", () => {
+    const Ana = { did: 'did:plc:anaanaanaanaanaanaanaana', handle: 'ana.example' };
+    const Ben = { did: 'did:plc:benbenbenbenbenbenbenben', handle: 'ben.example' };
+
+    it("isn't offered while nodes are off", async () => {
+        await start(true);
+        const cookie = await signedIn(Ana, '/me');
+        assert.doesNotMatch((await call('GET', '/me', { cookie })).body, /Your node/);
+        assert.equal((await call('POST', '/me/node', { cookie, form: { name: 'anasnode' } })).status, 404);
+        assert.equal(registry.getLeaf('anasnode'), null);
+    });
+
+    it('is asked for, approved by an admin, then given its token and agent config', async () => {
+        await start(true, {}, null, null, { nodes: { enabled: true } });
+        const cookie = await signedIn(Ana, '/me');
+        assert.match((await call('GET', '/me', { cookie })).body, /Ask for a node/);
+
+        const asked = await call('POST', '/me/node', { cookie, form: { name: 'anasnode', note: 'my art folder' } });
+        assert.equal(asked.status, 303);
+        assert.match((await call('GET', '/me', { cookie })).body, /You asked for <strong>anasnode<\/strong>/);
+        assert.equal(registry.applications(false).length, 0, "not among boards' applications");
+        assert.deepEqual(registry.applications(false, 'node').map(a => a.name), ['anasnode']);
+        //  one each
+        const again = await call('POST', '/me/node', { cookie, form: { name: 'anasother' } });
+        assert.equal(again.status, 400);
+        assert.match(again.body, /already has a node/);
+
+        registry.approve('anasnode');
+        assert.equal(registry.getLeaf('anasnode')?.kind, 'node');
+        assert.match((await call('GET', '/me', { cookie })).body, /not connected yet/);
+        //  nowhere boards are
+        assert.doesNotMatch((await call('GET', '/bbs', { cookie })).body, /anasnode/);
+
+        const made = await call('POST', '/me/node/token', { cookie, form: { name: 'anasnode' } });
+        assert.equal(made.status, 200);
+        assert.match(made.body, /locations = \[ ?&quot;\/_node\/&quot; ?\]/);
+        const token = /metadatas\.token = &quot;(hub_[^&]+)&quot;/.exec(made.body)?.[1];
+        assert.ok(token && registry.authenticate('anasnode', token));
+
+        //  not Ben's to change
+        const bens = await signedIn(Ben, '/me');
+        assert.equal((await call('POST', '/me/node/token', { cookie: bens, form: { name: 'anasnode' } })).status, 404);
+        assert.equal((await call('POST', '/me/node/remove', { cookie: bens, form: { name: 'anasnode' } })).status, 404);
+
+        const gone = await call('POST', '/me/node/remove', { cookie, form: { name: 'anasnode' } });
+        assert.equal(gone.status, 303);
+        assert.equal(registry.getLeaf('anasnode'), null);
+    });
+
+    it('is registered at once when the hub asks no approval, and goes with the profile', async () => {
+        await start(true, {}, null, null, { nodes: { enabled: true, approval: false } });
+        const cookie = await signedIn(Ana, '/me');
+        const made = await call('POST', '/me/node', { cookie, form: { name: 'anasnode' } });
+        assert.equal(made.status, 200);
+        assert.match(made.body, /only time the hub shows this token/);
+        assert.equal(registry.getLeaf('anasnode')?.sysopDid, Ana.did);
+        await call('POST', '/me/forget', { cookie });
+        assert.equal(registry.getLeaf('anasnode'), null);
     });
 });

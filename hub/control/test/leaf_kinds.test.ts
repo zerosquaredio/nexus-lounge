@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { request, type Server } from 'node:http';
 import { decide, type Decision } from '../src/frp_plugin.ts';
+import { nodeAgentConfig } from '../src/generate.ts';
 import { buildState } from '../src/live.ts';
 import { makeConfig } from '../src/config.ts';
 import { Presence } from '../src/presence.ts';
@@ -104,6 +105,44 @@ describe('a resource node in the registry', () => {
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
+    });
+});
+
+describe('asking for a resource node', () => {
+    it("waits apart from boards' applications, one node each, and is approved as a node", () => {
+        const registry = testRegistry();
+        registry.apply('coolbbs', Ana);
+        registry.apply('anasnode', Ana, null, {}, 'a folder of art', 'node');
+        assert.deepEqual(registry.applications().map(a => a.name), ['coolbbs']);
+        assert.deepEqual(registry.applications(false, 'node').map(a => [a.name, a.kind, a.note]), [['anasnode', 'node', 'a folder of art']]);
+        assert.deepEqual(registry.applicationsFor(Ana).map(a => a.name), ['coolbbs']);
+        assert.deepEqual(registry.applicationsFor(Ana, 'node').map(a => a.name), ['anasnode']);
+        assert.throws(() => registry.apply('anasother', Ana, null, {}, '', 'node'), /already has a node/);
+        assert.throws(() => registry.add('anasother', Ana, null, {}, 'node'), /already has a node/);
+
+        assert.equal(registry.approve('anasnode').kind, 'node');
+        assert.equal(registry.get('anasnode'), null);
+        assert.throws(() => registry.add('anasother', Ana, null, {}, 'node'), /already has a node/);
+        //  a board's application isn't held up by the node
+        assert.equal(registry.approve('coolbbs').kind, 'bbs');
+    });
+
+    it("follows the hub's count, none at all included", () => {
+        const two = new Registry(':memory:', { ...testConfig().registration, maxNodesPerPerson: 2 });
+        two.add('one', Ana, null, {}, 'node');
+        two.add('two', Ana, null, {}, 'node');
+        assert.throws(() => two.add('three', Ana, null, {}, 'node'), /allows 2/);
+        const none = new Registry(':memory:', { ...testConfig().registration, maxNodesPerPerson: 0 });
+        assert.throws(() => none.add('one', Ana, null, {}, 'node'), /takes no nodes/);
+    });
+
+    it("gets an agent config with one proxy, to /_node/ on the node's own port", () => {
+        const text = nodeAgentConfig(testConfig(), { name: 'anasnode', token: 'hub_x' });
+        assert.match(text, /user = "anasnode"/);
+        assert.equal(text.match(/\[\[proxies\]\]/g)?.length, 1);
+        assert.match(text, /locations = \[ ?"\/_node\/" ?\]/);
+        assert.match(text, /localPort = 8830/);
+        assert.match(text, /subdomain = "anasnode"/);
     });
 });
 
