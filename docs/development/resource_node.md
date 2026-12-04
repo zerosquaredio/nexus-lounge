@@ -235,6 +235,19 @@ into the space then takes only a portal to it.
   or program, its config, a database's first contents), named by hash, so
   the owner consents to a specific one, as to a program (§6.1). Installed
   from storage, it's offered to a board or the hub to place.
+- **A world manifest,** for a world in the space rather than a MUD: what
+  the hub should instantiate (its places, with their layout and exits; its
+  objects and their types; its mobs) and the assets they use, by hash, in
+  the same forms boards already declare rooms, live objects, types and
+  mobs in. With it comes the node's promise: "instantiate these, and my
+  compute runs their backends." The hub reads the manifest when the
+  world is attached, shows its places where the portal leads, and relays
+  the objects' and mobs' updates to and from the node through the live
+  model. The hub's own limits still hold (sizes, counts, update rates);
+  the manifest asks, and the hub, or the board vouching for the world,
+  agrees. If the node goes offline, the places stay, with their objects
+  and mobs stilled and marked as such, until it's back or the world is
+  detached.
 - **What runs it.** Native programs in containers, as AwakeMUD runs beside
   test2, are a different trust question from WebAssembly: on the owner's
   own machine for their own world, theirs to decide; running someone
