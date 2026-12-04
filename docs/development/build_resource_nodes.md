@@ -1,6 +1,8 @@
 # Build: resource nodes, step 1 (storage for the owner)
 
-Status: planned 2026-12-04; decisions below for review. The first step of
+Status: planned 2026-12-04; decisions reviewed and accepted the same day
+(with changes: files cached as they're used, lists naming whom each file
+is for). The first step of
 the [resource node spec](resource_node.md) (§9, step 1). Hub plan H21.
 
 A resource node is a program someone runs on their own machine. It
@@ -87,8 +89,11 @@ What gets in the way:
    and shows in its own views: spec §5.4.)
 5. **The node lists its files; the hub fetches them by hash.** The node
    serves:
-   - `GET /_node/files.json`: the files it shows its owner, each with a
-     path (for its name and folder), SHA-256, size and media type;
+   - `GET /_node/files.json`: the files it shows, each with a path (for
+     its name and folder), SHA-256, size, media type, and whom it's for
+     (DIDs). In this step that's always the owner, but the hub shows each
+     file to the people it's for, not to "the node's owner", so a node
+     that keeps files for several people (spec §5.1) needs no new format;
    - `GET /_node/files/<sha256>`: a file's bytes.
 
    The hub reads the list every few minutes while the node is connected,
@@ -128,7 +133,8 @@ What gets in the way:
 
    *The other way*, a panel on `/me` only, is simpler but isn't "in the
    space". The mark is small, and it's where later steps put shared
-   drives and screens shown to a room (spec §9, step 3).
+   drives and screens shown to a room (spec §9, step 3). Later, the same
+   panel can open from an "inventory" key, as in a game.
 10. **The node program: a new package, `node/` in this repo,** TypeScript
     on Node.js 24 as the control plane is, with frpc beside it as a
     board's agent is. In this step it's run from a checkout
@@ -142,11 +148,13 @@ What gets in the way:
     It listens on loopback only, for frpc, and checks every request's
     `Host`. The settings page (spec §3) and ENiGMA's screen (fork F22) are
     a later stage; the file is enough to prove the path.
-11. **Terms and privacy.** The terms say a node's owner answers for it as
-    a sysop does for a board (spec §1). The privacy notice adds: the hub
-    keeps copies of the files a person's node lists, shown to them alone,
-    deleted when the node stops listing them or is removed; the node's
-    address is known to the hub, as a board's is.
+11. **Terms and privacy.** The terms say a node's owner is responsible
+    for what it holds and offers, as a sysop is for their board, and the
+    hub may suspend it (spec §1). The privacy notice adds what the hub
+    itself keeps: each node's list of files, copies of files that were
+    opened (shown only to those they're for, deleted when the node stops
+    listing them or is removed), and the node's address, as for a board.
+    Both drafted for the admin to read before they go up.
 
 ## 2. What's added
 
