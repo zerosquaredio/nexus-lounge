@@ -58,7 +58,8 @@ type. Leaves come in two sorts:
   under the rules its owner sets (§4). It gets no directory slot and no
   place on the map; what it serves appears inside the hub's own views.
 - **Headed: a BBS, a MUD, a game server, a world in 3D.** It runs on its
-  owner's hardware (their own server, or a node's, §6.3), has its own
+  owner's own hardware, as a program of its own, never on a node or as
+  part of one (§6.3; [headed_leaves.md](headed_leaves.md)), has its own
   interface and, where it needs them, its own logins, reached through the
   hub as text (the web terminal, MUD clients), 2D (web pages) or 3D
   (places in the space). The hub treats every headed leaf as it treats a
@@ -235,65 +236,12 @@ relay or a way into the owner's home network. So:
   sharing it is allowed is between them and the service; the node marks
   what it shows with its source.
 
-### 6.3 Headed leaves on a node (later)
+### 6.3 Headed leaves are separate
 
-A node is a **headless** leaf (§1.1). A MUD, a game server or a world in
-3D has a head: its own interface and, where it needs them, its own
-logins. It isn't a feature of a node but a **headed leaf of its own**,
-registered with the hub as a board is, which a node can give the
-hardware to run on. Its owner sets it up from the node's storage and runs
-it on the node's compute, on their own machine; the hub never runs it on
-its own.
-
-- **It registers as a leaf of its type** (§1.1): its own name, token and
-  tunnel, its owner answering for it under the hub's terms, its own
-  directory slot, ratings, reports and suspension, as a board has. It
-  doesn't need a board to vouch for it.
-- **Its head is reached through the hub, by the paths boards already
-  have:**
-  - **text:** the web terminal, and MUD clients through the hub's MUD
-    gate ([build_mud_clients.md](build_mud_clients.md)), its tunnel
-    carrying a `tcpmux` route as a board's MUD's does. A board's portal
-    opens its terminal, which runs a door to the MUD; a MUD leaf has no
-    such terminal, so the hub's web terminal connects to its route
-    itself, as the MUD gate does.
-  - **2D:** its own web pages through its tunnel, as a board's are.
-  - **3D:** places in the space, from a world manifest (below).
-  - **UDP** (game servers such as Doom-style ones): frp can carry it, but
-    the hub would need a UDP gate of its own; later.
-- **Portals** to it can stand in its own place on the map, from its
-  directory slot, or in a board's room, by that board's choice, as a
-  board links to another.
-- **A package:** the leaf's files and a recipe for running it (an image
-  or program, its config, a database's first contents), named by hash, so
-  the owner consents to a specific one, as to a program (§6.1).
-- **A world manifest,** for a world in 3D: what the hub should
-  instantiate (its places, with their layout and exits; its objects and
-  their types; its mobs) and the assets they use, by hash, in the same
-  forms boards already declare rooms, live objects, types and mobs in.
-  With it comes the leaf's promise: "instantiate these, and my compute
-  runs their backends." The hub reads the manifest when the leaf
-  connects, shows its places, and relays the objects' and mobs' updates
-  to and from it through the live model. The hub's own limits still hold
-  (sizes, counts, update rates); the manifest asks, and the hub agrees.
-  If the leaf goes offline, the places stay, with their objects and mobs
-  stilled and marked as such, until it's back or it's removed.
-- **The leaf's promise is a floor, not a claim.** The hub may run some or
-  all of a world's backends itself, when it has the compute to spare and
-  wants a place faster or more lifelike, and leave the rest to the leaf,
-  by the [compute spec](compute.md)'s placement (the hub first, then the
-  owner's own compute and so on). It never has to. Only backends that are
-  WebAssembly, named by hash, can move so; a native program in a
-  container stays where its owner runs it.
-- **What runs it.** Native programs in containers, as AwakeMUD runs beside
-  test2, are a different trust question from WebAssembly: on the owner's
-  own machine for their own leaf, theirs to decide; running someone
-  else's on a node needs the compute spec's consent and limits, and
-  containers locked down (no way out but the routes, a read-only image,
-  memory and CPU caps).
-- **Worlds in 3D** are places with models and a backend: assets served as
-  a leaf's (§5.2), the backend relayed through the live model (§6.1), and
-  members' assets and looks (hub plan H22) for what people bring.
+A MUD, a game server or a world in 3D has a head, its own interface and
+logins, and runs on bare hardware. It is a **headed leaf** of its own,
+run beside a node if its owner likes, as a BBS can be, but never on one or
+as part of one: [headed_leaves.md](headed_leaves.md).
 
 ## 7. Agents
 
@@ -378,10 +326,10 @@ as it suspends a board.
    §9).
 5. **Agents:** working privately in their workspaces first, then in the
    space under §7.3.
-6. **Headed leaves on a node** (§6.3): a MUD leaf first, as test2's MUD
-   runs today but registered in its own right, then worlds in 3D, then
-   game servers over UDP. Step 1 already gives leaves a type, and asks
-   "is it headed?" wherever leaves are shown to people.
+
+Headed leaves have an order of their own
+([headed_leaves.md](headed_leaves.md) §4); step 1 here gives leaves the
+type they build on.
 
 ## 10. Open questions
 
@@ -398,7 +346,3 @@ as it suspends a board.
 - Agents' voices and looks: their own assets, marked as an agent's.
 - Which model providers to support first, and how spending limits work
   with each.
-- Headed leaves (§1.1, §6.3): the package's format; whether a node may
-  run containers for someone else's leaf or only its owner's own; the
-  rules for registering each headed type (a sysop's are made for boards);
-  the UDP gate.

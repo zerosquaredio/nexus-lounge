@@ -868,6 +868,15 @@ serves a library baked by the admin):
 | Done when | test2's sysop asks for sign-on from `/bbs`, an admin approves it on the admin page and it works without editing `hub.json`; a decline makes them wait a week unless invited |
 | Status | Planned (2026-12-03). **Stage 1 built** (2026-12-03): requests and grants (`access.ts`, schema 22), the flood rules and lapsing; each setting's check takes grants too (rooms, art and models, live objects and types, sign-on); asking on `/bbs`; "Boards asking" on the admin page, grants and invitations on its Boards page; `hubctl requests` and `grants`; the DMs; the log. **Stage 1 done** (2026-12-03): deployed and walked through on the public hub; test2's sign-on now comes from an approved request. Stage 2 (an object asks a place) once stage 1 is in use |
 
+### H31. Headed leaves (later)
+
+| | |
+|---|---|
+| Implements | [headed_leaves.md](headed_leaves.md): leaves with a head of their own (interface and logins) besides BBSes, run on their owners' hardware as programs of their own, never on a resource node: a MUD leaf first (the MUD gate and the web terminal to its route), then worlds in 3D from a world manifest, then game servers over UDP. Listed, registered and moderated as boards are |
+| Depends on | H21 step 1 (leaves have a type), H30 (the MUD gate); H23 and H24 for worlds in 3D |
+| Done when | A MUD registered as a leaf of its own has its directory slot and place on the map, and players reach it from the web terminal and from MUD clients |
+| Status | Ideas (2026-12-04) |
+
 ### H24. Compute (later)
 
 | | |

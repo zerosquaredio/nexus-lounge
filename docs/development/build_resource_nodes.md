@@ -7,9 +7,10 @@ A resource node is a program someone runs on their own machine. It
 connects to the hub through a tunnel, as a board does, but has no front
 end. This step gives it one job: **its owner sees files from their own
 machine in the space, served through the hub, and nobody else does.**
-Sharing, the owner's accounts, compute, agents and headed leaves on a
-node come later (spec §9, steps 2 to 6); this step is shaped so they can follow
-without redesign.
+Sharing, the owner's accounts, compute and agents come later (spec §9,
+steps 2 to 5), and headed leaves (MUDs, games, worlds) separately
+([headed_leaves.md](headed_leaves.md)); this step is shaped so they can
+follow without redesign.
 
 ## What there is to build on
 
@@ -79,8 +80,8 @@ What gets in the way:
    nothing at a node's address: `/_node/` isn't in its public paths, and
    a node's name gets no on-demand certificate. Only the hub reaches the
    node, straight through frps's vhost port, as it fetches board art.
-   (A MUD or other headed leaf that runs on a node, later, registers as
-   a leaf of its own, with its own tunnel and routes: spec §6.3.)
+   (A MUD or other headed leaf is never part of a node: it registers as
+   a leaf of its own, with its own tunnel and routes, headed_leaves.md.)
 5. **The node lists its files; the hub fetches them by hash.** The node
    serves:
    - `GET /_node/files.json`: the files it shows its owner, each with a
@@ -189,6 +190,6 @@ What gets in the way:
 
 - The node's own settings page and ENiGMA's screen (fork F22).
 - A single executable for Windows, Linux and Mac.
-- Spec §9 steps 2 to 6: the owner's accounts and sites; sharing (drives
-  for others, groups, showing to the room); compute; agents; hosted
-  worlds, which add `tcpmux` routes for nodes and portals that name one.
+- Spec §9 steps 2 to 5: the owner's accounts and sites; sharing (drives
+  for others, groups, showing to the room); compute; agents.
+- Headed leaves, separately: [headed_leaves.md](headed_leaves.md).
