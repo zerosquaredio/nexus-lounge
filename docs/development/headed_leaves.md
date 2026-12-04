@@ -95,6 +95,11 @@ and the hub asks "is it headed?" wherever it shows leaves to people.
 
 ## 5. Open questions
 
+- **What to call a headed leaf** in what people read (pages, terms, the
+  privacy notice): a word meaning "a BBS or another kind of headed leaf",
+  or every headed leaf counted as a BBS of some sort ("bulletin board
+  server" stretches to a MUD or a world). Today the pages and policies say
+  BBS and sysop; the code already asks "is it headed?".
 - The rules for registering each headed type.
 - The manifest's format, and how much of it the hub may refuse in part.
 - The UDP gate: one port for all, keyed as the MUD gate is, or a port per
