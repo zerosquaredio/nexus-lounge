@@ -150,6 +150,24 @@ export class KeyReader {
     }
 }
 
+//  Why a TLS handshake failed, in a few words. A client sending a line of
+//  plain text shows as too long a packet (tried, Node 24), or a wrong
+//  version number or an HTTP request; one sending a few bytes or none,
+//  only as hanging up
+export function handshakeWhy(e: Error & { code?: string }): string {
+    const text = `${e.code ?? ''} ${e.message}`;
+    if (/PACKET_LENGTH_TOO_LONG|WRONG_VERSION_NUMBER|HTTP_REQUEST|UNKNOWN_PROTOCOL/i.test(text)) {
+        return 'plain text, not TLS';
+    }
+    if (/disconnected before secure|ECONNRESET|hang up/i.test(text)) {
+        return 'client left before TLS was set up';
+    }
+    if (/timed? ?out/i.test(text)) {
+        return 'handshake timed out';
+    }
+    return (e.code ?? e.message).slice(0, 60);
+}
+
 export class MudGate {
     deps: GateDeps;
     now: () => number;
@@ -159,6 +177,10 @@ export class MudGate {
     private wrong = new Map<string, number[]>();
     private recent = new Map<string, number[]>();
     private timer: NodeJS.Timeout | null = null;
+    //  what went wrong before a key, counted between rechecks and logged
+    //  as one line: how a client that can't get through fails, without
+    //  its address
+    private failed = new Map<string, number>();
 
     constructor(deps: GateDeps) {
         this.deps = deps;
@@ -177,6 +199,21 @@ export class MudGate {
 
     private log(line: string): void {
         this.deps.log?.(`mud gate: ${line}`);
+    }
+
+    //  Count a failure before a key, by |why|
+    tally(why: string): void {
+        this.failed.set(why, (this.failed.get(why) ?? 0) + 1);
+    }
+
+    //  Log the failures counted since the last time, and start again
+    logFailed(): void {
+        if (!this.failed.size) {
+            return;
+        }
+        const parts = [...this.failed].sort((a, b) => b[1] - a[1]).map(([why, n]) => `${n} ${why}`);
+        this.failed.clear();
+        this.log(`before a key, since the last report: ${parts.join('; ')}`);
     }
 
     //  Times in |map| for |address| within |windowMs|, pruned
@@ -198,15 +235,18 @@ export class MudGate {
         };
         client.on('error', () => client.destroy());
         if (this.open >= this.deps.config.mudClients.maxConnections) {
+            this.tally('turned away: the gate was full');
             return say('The gate is full just now. Try again later.');
         }
         const recent = this.within(this.recent, address, 60_000);
         if (recent.length >= MaxPerMinute) {
+            this.tally('turned away: too many connections from one address');
             return say('Too many connections from your address. Try again in a minute.');
         }
         recent.push(this.now());
         this.recent.set(address, recent);
         if (this.within(this.wrong, address, WrongWindowMs).length >= MaxWrong) {
+            this.tally('turned away: too many wrong keys from one address');
             return say('Too many wrong keys from your address. Try again later.');
         }
         this.waiting.add(client);
@@ -216,11 +256,20 @@ export class MudGate {
         const reader = new KeyReader();
         const timer = setTimeout(() => {
             client.removeListener('data', onData);
+            checked = true;
+            this.tally('gave no key in time');
             say('\r\nNo key given in time.');
         }, this.deps.keyTimeoutMs ?? 30_000);
-        client.once('close', () => clearTimeout(timer));
         let checked = false;
+        let sent = 0;
+        client.once('close', () => {
+            clearTimeout(timer);
+            if (!checked) {
+                this.tally(sent ? 'left while giving a key' : 'left before sending anything');
+            }
+        });
         const onData = (chunk: Buffer) => {
+            sent += chunk.length;
             if (!reader.push(chunk) || checked) {
                 return;
             }
@@ -228,6 +277,7 @@ export class MudGate {
             clearTimeout(timer);
             if (reader.tooLong) {
                 client.removeListener('data', onData);
+                this.tally('sent something too long for a key');
                 return say('\r\nThat isn\'t a MUD key.');
             }
             this.check(client, address, reader, () => client.removeListener('data', onData));
@@ -245,6 +295,7 @@ export class MudGate {
             const wrong = this.within(this.wrong, address, WrongWindowMs);
             wrong.push(this.now());
             this.wrong.set(address, wrong);
+            this.tally('gave a wrong key');
             return say('That isn\'t a MUD key here. Make one on the hub, beside the MUD\'s portal.');
         }
         if (this.onKey(key.id) >= this.deps.config.mudClients.perKey) {
@@ -352,6 +403,7 @@ export class MudGate {
     //  Every minute: those through still have their key and may still go
     //  in (a key removed by hubctl, someone taken off the room's list)
     recheck(): void {
+        this.logFailed();
         //  and the counts kept by address, of those not seen lately
         for (const address of [...this.wrong.keys()]) {
             this.within(this.wrong, address, WrongWindowMs);
@@ -378,7 +430,7 @@ export class MudGate {
         const server = createTlsServer({ ...tls, minVersion: 'TLSv1.2', handshakeTimeout: 15_000 }, socket =>
             this.handle(socket, socket.remoteAddress ?? '')
         );
-        server.on('tlsClientError', () => {});
+        server.on('tlsClientError', (e: Error & { code?: string }) => this.tally(`TLS failed (${handshakeWhy(e)})`));
         server.listen(this.deps.config.mudClients.port, this.deps.config.mudClients.bindAddr);
         this.timer = setInterval(() => this.recheck(), this.deps.recheckMs ?? 60_000);
         this.timer.unref();

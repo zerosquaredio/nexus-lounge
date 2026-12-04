@@ -1111,7 +1111,7 @@ The hub's programs log what happened, never what anyone said:
 
 | Program | Logs |
 |---|---|
-| Control plane | Starts and stops; each BBS's agent logging in and opening routes, and refusals; certificates asked for; sign-ins, registrations and changes on the site, by DID; people's chat connections closed and why; reports filed (by number, not what they say); connections through the MUD gate (the DID, the board's MUD, and the address), and those it kept out |
+| Control plane | Starts and stops; each BBS's agent logging in and opening routes, and refusals; certificates asked for; sign-ins, registrations and changes on the site, by DID; people's chat connections closed and why; reports filed (by number, not what they say); connections through the MUD gate (the DID, the board's MUD, and the address), and those it kept out; once a minute, counts of how connections failed before a key (TLS failing, plain text, no key, a wrong key, turned away), without addresses |
 | frps (tunnel server) | Warnings only: refused agents, and requests for paths a BBS doesn't serve (the path, never the request's content) |
 | Caddy (edge) | Its own certificates and errors; no access log |
 | freeq (chat) | Connections and sign-ins, by DID; never messages |

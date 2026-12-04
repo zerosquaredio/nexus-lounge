@@ -8,7 +8,7 @@ import { BoardPlaces } from '../src/board_places.ts';
 import { makeConfig } from '../src/config.ts';
 import { decide, type Decision } from '../src/frp_plugin.ts';
 import { frpsConfig, mudProxyConfig } from '../src/generate.ts';
-import { KeyReader, MaxWrong, MudGate } from '../src/mud_gate.ts';
+import { handshakeWhy, KeyReader, MaxWrong, MudGate } from '../src/mud_gate.ts';
 import { MudKeyRe, MudKeys } from '../src/mud_keys.ts';
 import { Access, takesMudClients } from '../src/access.ts';
 import { Profiles } from '../src/profiles.ts';
@@ -359,6 +359,50 @@ describe('the MUD gate', () => {
         other.sock.write(`${key}\n`);
         await other.saw(/Welcome to the MUD/);
         other.sock.destroy();
+    });
+
+    it('counts how clients fail before a key, and logs the counts without addresses', async () => {
+        const logs: string[] = [];
+        const g = new MudGate({
+            config: hubConfig({ perKey: 2, maxConnections: 50 }),
+            keys,
+            shut: () => null,
+            connect: () => connect(1, '127.0.0.1'),
+            keyTimeoutMs: 300,
+            log: line => logs.push(line),
+        });
+        const s = createServer(sock => g.handle(sock, address));
+        await new Promise<void>(r => s.listen(0, '127.0.0.1', () => r()));
+        const p = (s.address() as { port: number }).port;
+        try {
+            const quiet = new Client(p);
+            await quiet.saw(/Your MUD key: /);
+            quiet.sock.destroy();
+            const wrong = new Client(p);
+            await wrong.saw(/Your MUD key: /);
+            wrong.sock.write('wrong\n');
+            await wrong.gone();
+            const slow = new Client(p);
+            await slow.saw(/No key given in time/);
+            await slow.gone();
+            await new Promise(r => setTimeout(r, 50));
+            //  as Node gives it, for a client sending a line of plain text
+            g.tally(`TLS failed (${handshakeWhy(Object.assign(new Error('packet length too long'), { code: 'ERR_SSL_PACKET_LENGTH_TOO_LONG' }))})`);
+            g.logFailed();
+            assert.equal(logs.length, 1);
+            const line = logs[0]!;
+            assert.match(line, /^mud gate: before a key, since the last report: /);
+            for (const what of [/1 left before sending anything/, /1 gave a wrong key/, /1 gave no key in time/, /1 TLS failed \(plain text, not TLS\)/]) {
+                assert.match(line, what);
+            }
+            assert.doesNotMatch(line, /192\.0\.2/);
+            g.logFailed();
+            assert.equal(logs.length, 1, 'nothing new, nothing logged');
+        } finally {
+            g.stop();
+            await new Promise(r => s.close(r));
+        }
+        assert.equal(handshakeWhy(Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })), 'client left before TLS was set up');
     });
 
     it("says why when its owner may not go in, the key is in use too often, or the MUD isn't there", async () => {
