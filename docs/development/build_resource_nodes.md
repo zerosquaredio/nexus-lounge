@@ -7,8 +7,8 @@ A resource node is a program someone runs on their own machine. It
 connects to the hub through a tunnel, as a board does, but has no front
 end. This step gives it one job: **its owner sees files from their own
 machine in the space, served through the hub, and nobody else does.**
-Sharing, the owner's accounts, compute, agents and hosted worlds come
-later (spec §9, steps 2 to 6); this step is shaped so they can follow
+Sharing, the owner's accounts, compute, agents and headed leaves on a
+node come later (spec §9, steps 2 to 6); this step is shaped so they can follow
 without redesign.
 
 ## What there is to build on
@@ -46,13 +46,15 @@ What gets in the way:
 
 ## 1. Decisions
 
-1. **A node is a row of kind `node` in the same table as boards.** A new
-   column, `kind` (`bbs` or `node`, default `bbs`), schema 24. Nodes share
-   boards' names, tokens, tunnels, suspension, bans, removal and the 90-day
-   hold on a removed name, so the frp hook, `hubctl suspend` and bans work
-   for them unchanged. Every place that shows boards to people asks for
-   `kind = 'bbs'` (§2 lists them); every API that takes a board's token
-   refuses a node's.
+1. **A node is a leaf of type `node`, in the same table as boards.** A
+   new column, `kind` (the leaf's type: `bbs` or `node` now, other headed
+   types later, spec §1.1), default `bbs`, schema 24. Nodes share boards'
+   names, tokens, tunnels, suspension, bans, removal and the 90-day hold
+   on a removed name, so the frp hook, `hubctl suspend` and bans work for
+   them unchanged. Every place that shows leaves to people asks whether
+   the leaf is **headed** (`bbs` today; §2 lists the places), so a MUD
+   or world leaf later shows up there with little more work; every API
+   that takes a board's token refuses a node's.
 
    *The other way*, a table of their own, keeps boards' code untouched
    but duplicates tokens, names, states and bans, and the frp hook would
@@ -77,7 +79,8 @@ What gets in the way:
    nothing at a node's address: `/_node/` isn't in its public paths, and
    a node's name gets no on-demand certificate. Only the hub reaches the
    node, straight through frps's vhost port, as it fetches board art.
-   (Hosted worlds, later, add `tcpmux` routes for nodes, as boards have.)
+   (A MUD or other headed leaf that runs on a node, later, registers as
+   a leaf of its own, with its own tunnel and routes: spec §6.3.)
 5. **The node lists its files; the hub fetches them by hash.** The node
    serves:
    - `GET /_node/files.json`: the files it shows its owner, each with a
