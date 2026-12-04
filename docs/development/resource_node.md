@@ -241,8 +241,12 @@ A node that wants pages of its own, a store's website or a showroom in
 ([headed_leaves.md](headed_leaves.md)), and can draw on the node's items,
 through the hub or the filesystem (§5.3).
 
-Selling (prices, payment, who receives it, refunds, taxes) is its own
-question, for later.
+**Selling** fits the rules (§4): a sale is a rule giving a person `read`
+on an item. The owner can grant it by hand, or set it to be granted on
+its own when a payment is confirmed, the payment held until the buyer's
+access works, as in escrow, so neither side has to trust the other
+first. Prices, how payment is made and held, who receives it, refunds
+and taxes are their own question, for later.
 
 ## 6. Compute and the internet
 
