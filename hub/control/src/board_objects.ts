@@ -539,6 +539,7 @@ export class BoardObjects {
     hubBbs(): Bbs {
         return {
             name: HubKeeper,
+            kind: 'bbs',
             sysopDid: '',
             bbsDid: this.deps.hubDid ?? `did:web:${this.deps.config.domain}`,
             state: 'active',

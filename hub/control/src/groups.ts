@@ -369,19 +369,19 @@ export class Groups {
     }
 
     private boardActive(name: string): boolean {
-        const row = this.db.prepare('SELECT state FROM bbs WHERE name = ?').get(name) as { state: string } | undefined;
+        const row = this.db.prepare("SELECT state FROM bbs WHERE name = ? AND kind = 'bbs'").get(name) as { state: string } | undefined;
         return 'active' === row?.state;
     }
 
     private sysopOf(name: string): string | null {
-        const row = this.db.prepare('SELECT sysop_did FROM bbs WHERE name = ?').get(name) as
+        const row = this.db.prepare("SELECT sysop_did FROM bbs WHERE name = ? AND kind = 'bbs'").get(name) as
             | { sysop_did: string }
             | undefined;
         return row?.sysop_did ?? null;
     }
 
     private sysopOfActive(did: string): boolean {
-        return !!this.db.prepare("SELECT 1 FROM bbs WHERE sysop_did = ? AND state = 'active'").get(did);
+        return !!this.db.prepare("SELECT 1 FROM bbs WHERE sysop_did = ? AND state = 'active' AND kind = 'bbs'").get(did);
     }
 
     //  The hub's moderators, its admins: the root admin (admins.root; else,

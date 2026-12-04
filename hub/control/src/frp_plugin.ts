@@ -9,7 +9,7 @@
 //  proxy as the hub allows it, with the hub's bandwidth limit
 
 import type { Registry } from './registry.ts';
-import { AllowedLocations, bandwidthBytes } from './rules.ts';
+import { AllowedLocations, bandwidthBytes, NodePath } from './rules.ts';
 import { PortalRe } from './signon.ts';
 
 export type Decision =
@@ -121,10 +121,15 @@ export function decide(op: unknown, rawContent: unknown, deps: HookDeps): Decisi
             bbs = 'string' === typeof user.user ? user.user : null;
             proxy = 'string' === typeof content.proxy_name ? content.proxy_name : undefined;
             const registered = deps.registry.authenticate(user.user, obj(user.metas).token);
-            const mud = 'tcpmux' === content.proxy_type;
+            const node = 'node' === registered?.kind;
+            const mud = !node && 'tcpmux' === content.proxy_type;
             decision = registered
                 ? limited(
-                      mud ? checkMudProxy(content, registered.name, deps.mudClients) : checkProxy(content, registered.name),
+                      node
+                          ? checkNodeProxy(content, registered.name)
+                          : mud
+                            ? checkMudProxy(content, registered.name, deps.mudClients)
+                            : checkProxy(content, registered.name),
                       content,
                       deps.bandwidthLimit
                   )
@@ -144,7 +149,7 @@ export function decide(op: unknown, rawContent: unknown, deps: HookDeps): Decisi
             const user = obj(content.user);
             bbs = 'string' === typeof user.user ? user.user : null;
             proxy = 'string' === typeof content.proxy_name ? content.proxy_name : undefined;
-            if (bbs && proxy && deps.registry.get(bbs)) {
+            if (bbs && proxy && deps.registry.getLeaf(bbs)) {
                 deps.registry.proxyClosed(bbs, proxy);
             }
             decision = Allow;
@@ -207,6 +212,27 @@ function checkMudProxy(content: Content, name: string, mudClients: HookDeps['mud
     const portal = content.route_by_http_user;
     if ('string' !== typeof portal || !PortalRe.test(portal)) {
         return refuse('A MUD proxy names its portal in routeByHTTPUser');
+    }
+    return Allow;
+}
+
+//  A resource node's (build_resource_nodes.md, decision 4): one http proxy
+//  at its own subdomain serving NodePath only, which the hub alone reaches
+function checkNodeProxy(content: Content, name: string): Decision {
+    for (const [field, value] of Object.entries(content)) {
+        if (!AllowedProxyFields.has(field) && !isEmpty(value)) {
+            return refuse(`Proxy option ${field} is not allowed`);
+        }
+    }
+    if ('http' !== content.proxy_type) {
+        return refuse(`Proxy type ${String(content.proxy_type)} is not allowed for a node; only http`);
+    }
+    if (content.subdomain !== name) {
+        return refuse(`Subdomain ${String(content.subdomain)} is not this node's (${name})`);
+    }
+    const locations = content.locations;
+    if (!Array.isArray(locations) || 1 !== locations.length || NodePath !== locations[0]) {
+        return refuse(`A node's proxy serves ${NodePath} and nothing else`);
     }
     return Allow;
 }

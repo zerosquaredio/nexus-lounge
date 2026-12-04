@@ -1730,7 +1730,7 @@ the name the BBS gives, never as your own account.</p>
             return json(res, e instanceof HubError ? 413 : 400, { error: 'A report is a JSON object.' });
         }
         const name = (body as { bbs?: unknown } | null)?.bbs;
-        const bbs = registry.authenticate(name, token);
+        const bbs = registry.authenticateBoard(name, token);
         if (!bbs) {
             //  the same answer for no such BBS, a wrong token and a suspended one
             return json(res, 401, { error: 'Not a BBS on this hub, or the wrong token.' });
@@ -1772,7 +1772,7 @@ the name the BBS gives, never as your own account.</p>
         } catch {
             return json(res, 400, { error: 'A JSON object: {"bbs", "ticket"}.' });
         }
-        const bbs = registry.authenticate(body?.bbs, token);
+        const bbs = registry.authenticateBoard(body?.bbs, token);
         if (!bbs) {
             return json(res, 401, { error: 'Not a BBS on this hub, or the wrong token.' });
         }
@@ -2033,7 +2033,7 @@ you, so keep it to yourself, and replace it if it gets out. The hub logs each co
         const auth = String(req.headers.authorization ?? '');
         const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
         const name = url.searchParams.get('bbs');
-        const bbs = registry.authenticate(name, token);
+        const bbs = registry.authenticateBoard(name, token);
         if (!bbs) {
             return refused(401);
         }
@@ -2049,7 +2049,7 @@ you, so keep it to yourself, and replace it if it gets out. The hub logs each co
             return blocked ? { status: 403, error: blockText(blocked, config.domain) } : refused(403);
         }
         const allowed = () => {
-            const now = registry.authenticate(name, token);
+            const now = registry.authenticateBoard(name, token);
             const still = now ? presence.doorAccess(now, did, user) : null;
             return !!still && still.kind === door.kind && still.did === door.did;
         };

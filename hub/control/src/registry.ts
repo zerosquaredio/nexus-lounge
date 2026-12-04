@@ -11,8 +11,21 @@ import { isDid, nameProblem } from './rules.ts';
 
 export type BbsState = 'active' | 'suspended';
 
+//  What a leaf is (resource_node.md §1.1): a BBS, or a resource node.
+//  Headed leaves have their own interface and are shown to people as
+//  boards are; a node is headless, and shown to no one but its owner, in
+//  the hub's own views. Other headed kinds (a MUD, a world) come later
+//  (headed_leaves.md).
+export type LeafKind = 'bbs' | 'node';
+export const HeadedKinds: readonly LeafKind[] = ['bbs'];
+export const isHeaded = (kind: LeafKind): boolean => HeadedKinds.includes(kind);
+//  SQL for "headed", over the bbs table as |b|
+const HeadedSql = `b.kind IN (${HeadedKinds.map(k => `'${k}'`).join(', ')})`;
+
 export interface Bbs {
     name: string;
+    //  a BBS, or a node (schema 24)
+    kind: LeafKind;
     sysopDid: string;
     bbsDid: string | null;
     state: BbsState;
@@ -29,6 +42,7 @@ export interface Bbs {
 
 interface BbsRow {
     name: string;
+    kind: LeafKind;
     sysop_did: string;
     bbs_did: string | null;
     state: BbsState;
@@ -42,7 +56,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 23;
+const SchemaVersion = 24;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -59,7 +73,9 @@ CREATE TABLE IF NOT EXISTS bbs (
     web_port             INTEGER NOT NULL DEFAULT 8080,
     ws_port              INTEGER NOT NULL DEFAULT 8810,
     last_connected_at    TEXT,
-    last_disconnected_at TEXT
+    last_disconnected_at TEXT,
+    --  a BBS or a resource node (schema 24; resource_node.md §1.1)
+    kind                 TEXT NOT NULL DEFAULT 'bbs' CHECK (kind IN ('bbs', 'node'))
 );
 CREATE INDEX IF NOT EXISTS bbs_by_sysop ON bbs (sysop_did);
 CREATE UNIQUE INDEX IF NOT EXISTS bbs_by_did ON bbs (bbs_did) WHERE bbs_did IS NOT NULL;
@@ -400,6 +416,7 @@ FROM bbs b`;
 function toBbs(row: BbsRow): Bbs {
     return {
         name: row.name,
+        kind: row.kind ?? 'bbs',
         sysopDid: row.sysop_did,
         bbsDid: row.bbs_did,
         state: row.state,
@@ -511,6 +528,10 @@ export class Registry {
         if (!columns.some(c => 'state_reason' === c.name)) {
             this.db.exec('ALTER TABLE bbs ADD COLUMN state_reason TEXT');
         }
+        //  a BBS or a resource node (schema 24)
+        if (!columns.some(c => 'kind' === c.name)) {
+            this.db.exec("ALTER TABLE bbs ADD COLUMN kind TEXT NOT NULL DEFAULT 'bbs' CHECK (kind IN ('bbs', 'node'))");
+        }
         //  whether the map shows a person's Bluesky picture (schema 15)
         const profileColumns = this.db.prepare('PRAGMA table_info(profile)').all() as { name: string }[];
         if (!profileColumns.some(c => 'picture' === c.name)) {
@@ -555,26 +576,46 @@ export class Registry {
         return this.now().toISOString();
     }
 
+    //  get, getByDid, listForSysop, list and mustGet know headed leaves
+    //  only (BBSes), as everything that shows boards to people wants: a
+    //  node is nowhere a board is unless asked for (getLeaf, leaves). So a
+    //  place that forgets nodes keeps them out, rather than showing one as
+    //  a board.
     get(name: string): Bbs | null {
+        const row = this.db.prepare(`${SelectBbs} WHERE b.name = ? AND ${HeadedSql}`).get(name) as BbsRow | undefined;
+        return row ? toBbs(row) : null;
+    }
+
+    //  A leaf of any kind
+    getLeaf(name: string): Bbs | null {
         const row = this.db.prepare(`${SelectBbs} WHERE b.name = ?`).get(name) as BbsRow | undefined;
         return row ? toBbs(row) : null;
     }
 
     getByDid(did: string): Bbs | null {
-        const row = this.db.prepare(`${SelectBbs} WHERE b.bbs_did = ?`).get(did) as BbsRow | undefined;
+        const row = this.db.prepare(`${SelectBbs} WHERE b.bbs_did = ? AND ${HeadedSql}`).get(did) as BbsRow | undefined;
         return row ? toBbs(row) : null;
     }
 
     listForSysop(did: string): Bbs[] {
         return (
             this.db
-                .prepare(`${SelectBbs} WHERE b.sysop_did = ? ORDER BY b.name`)
+                .prepare(`${SelectBbs} WHERE b.sysop_did = ? AND ${HeadedSql} ORDER BY b.name`)
                 .all(did) as unknown as BbsRow[]
         ).map(toBbs);
     }
 
     list(): Bbs[] {
-        return (this.db.prepare(`${SelectBbs} ORDER BY b.name`).all() as unknown as BbsRow[]).map(toBbs);
+        return (this.db.prepare(`${SelectBbs} WHERE ${HeadedSql} ORDER BY b.name`).all() as unknown as BbsRow[]).map(toBbs);
+    }
+
+    //  Leaves of every kind, or of |kind|
+    leaves(kind?: LeafKind): Bbs[] {
+        return (
+            this.db
+                .prepare(`${SelectBbs} WHERE ? IS NULL OR b.kind = ? ORDER BY b.name`)
+                .all(kind ?? null, kind ?? null) as unknown as BbsRow[]
+        ).map(toBbs);
     }
 
     mustGet(name: string): Bbs {
@@ -585,22 +626,31 @@ export class Registry {
         return bbs;
     }
 
+    mustGetLeaf(name: string): Bbs {
+        const leaf = this.getLeaf(name);
+        if (!leaf) {
+            throw new HubError('not-found', `Nothing is registered as "${name}"`);
+        }
+        return leaf;
+    }
+
     //  Register a BBS. Returns its token, which is not stored and can't be
     //  shown again (rotate it to get a new one).
     add(
         name: string,
         sysopDid: string,
         bbsDid: string | null = null,
-        ports: { web?: number; ws?: number } = {}
+        ports: { web?: number; ws?: number } = {},
+        kind: LeafKind = 'bbs'
     ): { bbs: Bbs; token: string } {
-        this.checkNew(name, sysopDid, bbsDid, ports);
+        this.checkNew(name, sysopDid, bbsDid, ports, null, kind);
         const token = newToken();
         this.db
             .prepare(
-                'INSERT INTO bbs (name, sysop_did, bbs_did, token_hash, created_at, web_port, ws_port) VALUES (?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO bbs (name, sysop_did, bbs_did, token_hash, created_at, web_port, ws_port, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
             )
-            .run(name, sysopDid, bbsDid, hashToken(token), this.stamp(), ports.web ?? 8080, ports.ws ?? 8810);
-        return { bbs: this.mustGet(name), token };
+            .run(name, sysopDid, bbsDid, hashToken(token), this.stamp(), ports.web ?? 8080, ports.ws ?? 8810, kind);
+        return { bbs: this.mustGetLeaf(name), token };
     }
 
     //  Everything a new BBS (or an application for one) must pass. `approving`
@@ -611,7 +661,8 @@ export class Registry {
         sysopDid: string,
         bbsDid: string | null,
         ports: { web?: number; ws?: number },
-        approving: string | null = null
+        approving: string | null = null,
+        kind: LeafKind = 'bbs'
     ): void {
         for (const p of [ports.web, ports.ws]) {
             if (undefined !== p && (!Number.isInteger(p) || p < 1 || p > 65535)) {
@@ -633,7 +684,7 @@ export class Registry {
                 throw new HubError('banned', `${did} is banned from this hub`);
             }
         }
-        if (this.get(name)) {
+        if (this.getLeaf(name)) {
             throw new HubError('taken', `"${name}" is already registered`);
         }
         const held = this.heldUntil(name);
@@ -650,9 +701,13 @@ export class Registry {
         if (bbsDid && this.getByDid(bbsDid)) {
             throw new HubError('taken', `${bbsDid} is already registered for another BBS`);
         }
+        //  the cap is on boards; a node's is its own (build_resource_nodes.md)
+        if (!isHeaded(kind)) {
+            return;
+        }
         const { count } = this.db
             .prepare(
-                `SELECT (SELECT COUNT(*) FROM bbs WHERE sysop_did = ?) +
+                `SELECT (SELECT COUNT(*) FROM bbs b WHERE sysop_did = ? AND ${HeadedSql}) +
                         (SELECT COUNT(*) FROM bbs_application WHERE sysop_did = ? AND status = 'pending' AND name <> ?)
                  AS count`
             )
@@ -769,7 +824,9 @@ export class Registry {
             .run(before);
     }
 
-    //  The BBS a token belongs to, if it is registered and active
+    //  The leaf a token belongs to, of any kind, if it is registered and
+    //  active: for its tunnel. What only a board may do asks
+    //  authenticateBoard.
     authenticate(name: unknown, token: unknown): Bbs | null {
         if ('string' !== typeof name) {
             return null;
@@ -779,11 +836,18 @@ export class Registry {
         if (!row || 'active' !== row.state || !tokenMatches(token, row.token_hash)) {
             return null;
         }
-        return this.get(name);
+        return this.getLeaf(name);
+    }
+
+    //  The BBS a token belongs to (a headed leaf), if it is registered and
+    //  active; never a node
+    authenticateBoard(name: unknown, token: unknown): Bbs | null {
+        const leaf = this.authenticate(name, token);
+        return leaf && isHeaded(leaf.kind) ? leaf : null;
     }
 
     rotateToken(name: string): string {
-        this.mustGet(name);
+        this.mustGetLeaf(name);
         const token = newToken();
         this.db.prepare('UPDATE bbs SET token_hash = ? WHERE name = ?').run(hashToken(token), name);
         return token;
@@ -791,7 +855,7 @@ export class Registry {
 
     //  Suspend a BBS (with why, for its sysop) or make it active again
     setState(name: string, state: BbsState, reason = ''): Bbs {
-        const bbs = this.mustGet(name);
+        const bbs = this.mustGetLeaf(name);
         const banned = 'active' === state ? this.banOf(bbs) : null;
         if (banned) {
             throw new HubError('banned', `${banned.did} is banned from this hub; unban it first`);
@@ -806,7 +870,7 @@ export class Registry {
         this.db
             .prepare('UPDATE bbs SET state = ?, state_reason = ? WHERE name = ?')
             .run(state, why || null, name);
-        return this.mustGet(name);
+        return this.mustGetLeaf(name);
     }
 
     setBbsDid(name: string, did: string | null): Bbs {
@@ -841,7 +905,7 @@ export class Registry {
                     'ON CONFLICT (did) DO UPDATE SET reason = excluded.reason'
             )
             .run(did, reason.slice(0, 300), this.stamp());
-        const removed = this.bbsesOf(did).map(b => b.name);
+        const removed = this.leavesOf(did).map(b => b.name);
         for (const name of removed) {
             this.remove(name);
         }
@@ -881,6 +945,11 @@ export class Registry {
 
     //  BBSes a DID runs, or that are its own account
     bbsesOf(did: string): Bbs[] {
+        return this.leavesOf(did).filter(b => isHeaded(b.kind));
+    }
+
+    //  Leaves of every kind a DID runs, or that are its own account
+    leavesOf(did: string): Bbs[] {
         return (
             this.db
                 .prepare(`${SelectBbs} WHERE b.sysop_did = ? OR b.bbs_did = ? ORDER BY b.name`)
@@ -891,7 +960,7 @@ export class Registry {
     //  Remove a BBS: everything of it goes at once, and its name is held
     //  for NameHoldDays so nobody else takes it straight away
     remove(name: string): void {
-        this.mustGet(name);
+        this.mustGetLeaf(name);
         this.db.prepare('DELETE FROM bbs WHERE name = ?').run(name);
         this.db
             .prepare('INSERT OR REPLACE INTO released_name (name, removed_at) VALUES (?, ?)')

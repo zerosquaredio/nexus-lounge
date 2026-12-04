@@ -690,6 +690,10 @@ describe('presence on the site', () => {
         assert.equal((await postReport({ bbs: 'coolbbs', members: [{ did: 'nope' }] }, token)).status, 400);
         registry.setState('coolbbs', 'suspended');
         assert.equal((await postReport(aliceOn(), token)).status, 401);
+
+        //  a resource node's token is for its tunnel, not a board's reports
+        const node = registry.add('anasnode', SysopDid, null, {}, 'node');
+        assert.equal((await postReport(aliceOn('anasnode'), node.token)).status, 401);
     });
 
     it('limits how often a BBS reports', async () => {

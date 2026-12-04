@@ -207,6 +207,24 @@ What gets in the way:
    account sees no mark and gets 404 for a file's address; suspending the
    node cuts it off within a minute; removing it deletes its files.
 
+### As built
+
+- **Step 1, kinds** (2026-12-04): `bbs.kind` (`bbs` or `node`), registry
+  schema 24, added to an older table by `ALTER`. The registry's `get`,
+  `getByDid`, `list`, `listForSysop`, `bbsesOf` and `mustGet` know BBSes
+  only, so every place that shows boards keeps nodes out without being
+  told; `getLeaf`, `leaves`, `leavesOf` and `mustGetLeaf` know every
+  kind, for the tunnel, suspension, tokens, removal and bans.
+  `authenticate` takes any leaf's token (the tunnel); `authenticateBoard`
+  only a board's, for the presence, sign-on and door APIs. A node's name
+  is taken as a board's is, and held after removal; nodes don't count
+  against a sysop's three boards. The frp hook gives a node one `http`
+  proxy at its own subdomain serving `/_node/` and nothing else
+  (`NodePath`), which no board may serve. `groups.ts`'s direct queries ask
+  for boards. Tests: `test/leaf_kinds.test.ts` (the registry, a schema 23
+  registry migrated, the hook, no certificate, not on the map) and the
+  presence API refusing a node's token.
+
 ## 4. Later
 
 - The node's own settings page and ENiGMA's screen (fork F22).

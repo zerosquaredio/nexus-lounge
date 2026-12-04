@@ -17,7 +17,7 @@ import { ComputeGrants, type TypesMode, type VettedKind } from './compute_grants
 import { agentConfig, caddyfile, chatCommand, frpsConfig, heartbeatTimeout, mudProxyConfig } from './generate.ts';
 import { MudKeys } from './mud_keys.ts';
 import { PortalRe } from './signon.ts';
-import { Registry, type Bbs } from './registry.ts';
+import { isHeaded, Registry, type Bbs } from './registry.ts';
 import { loadWebTerm } from './webterm.ts';
 import { atClient, claimedHandle } from './atproto.ts';
 import { Directory } from './directory.ts';
@@ -526,7 +526,11 @@ export async function run(argv: string[]): Promise<void> {
                 const name = need(positional, 1, 'NAME');
                 const token = registry.rotateToken(name);
                 console.log(`New token for ${name} (shown once): ${token}`);
-                giveAgentConfig(config, registry.mustGet(name), token, options);
+                //  a node's agent lines differ from a board's (build_resource_nodes.md)
+                const leaf = registry.mustGetLeaf(name);
+                if (isHeaded(leaf.kind)) {
+                    giveAgentConfig(config, leaf, token, options);
+                }
                 return;
             }
             case 'set-did': {

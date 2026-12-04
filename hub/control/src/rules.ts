@@ -7,6 +7,12 @@ export const BbsExactPaths = ['/ws', '/peer', '/_enig/signin', '/_enig/signout']
 export const BbsPrefixPaths = ['/_enig/atproto/', '/_enig/handoff/', '/_enig/verify/', '/assets/'] as const;
 export const AllowedLocations: readonly string[] = [...BbsExactPaths, ...BbsPrefixPaths];
 
+//  The one path a resource node serves through its tunnel
+//  (build_resource_nodes.md, decision 4), for the hub alone: it's in none
+//  of the edge's public paths, so nothing at a node's address reaches it
+//  from outside; the hub reaches it straight through frps.
+export const NodePath = '/_node/';
+
 //  Paths the edge refuses before anything else, since the tunnel passes
 //  paths on unchanged (spike H0.2): dot segments, doubled or encoded
 //  slashes, backslashes, encoded nulls. Only the path is checked, not the
