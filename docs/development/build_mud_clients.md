@@ -217,9 +217,10 @@ Notes:
   which the gate refuses (TLS 1.2 and up).
 - **A pasted key that misses `mud_`** (32 characters, not 36) is an easy
   slip on a phone; the gate says it isn't a key.
-- **Not yet checked live:** Mudlet and TinTin++, GMCP, and an old key
-  refused after replacing (the tests cover it). The privacy notice with
-  the MUD gate's paragraph isn't on the server yet.
+- **The old key** was refused after replacing it.
+- **The privacy notice** with the MUD gate's paragraphs went up on
+  2026-12-04.
+- **Not yet checked live:** Mudlet and TinTin++, and GMCP.
 
 ## 4. Later
 
