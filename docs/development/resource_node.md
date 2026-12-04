@@ -243,10 +243,13 @@ through the hub or the filesystem (§5.3).
 
 **Selling** fits the rules (§4): a sale is a rule giving a person `read`
 on an item. The owner can grant it by hand, or set it to be granted on
-its own when a payment is confirmed, the payment held until the buyer's
-access works, as in escrow, so neither side has to trust the other
-first. Prices, how payment is made and held, who receives it, refunds
-and taxes are their own question, for later.
+its own when a payment is confirmed. **Neither the hub nor the node ever
+handles money:** a third-party payment service takes the payment, and
+holds it as escrow if it offers that. The owner signs in to the service
+on their node, as to any account (§6.2), and the node asks the service
+which payments have been made (it opens no port, so it asks rather than
+being called), then grants access to those who paid. Which services, and
+how a buyer is matched to their DID, are for later.
 
 ## 6. Compute and the internet
 
@@ -413,5 +416,5 @@ type they build on.
 - Agents' voices and looks: their own assets, marked as an agent's.
 - Which model providers to support first, and how spending limits work
   with each.
-- Selling from an inventory (§5.4): prices, payment, who receives it,
-  refunds, taxes, and the hub's part in it.
+- Selling from an inventory (§5.4): which payment services, matching a
+  buyer to their DID, and what the hub shows of prices.
