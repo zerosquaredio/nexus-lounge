@@ -1990,7 +1990,7 @@ you, so keep it to yourself, and replace it if it gets out. The hub logs each co
                           ? `${listed.length} file${1 === listed.length ? '' : 's'} listed, ${listed.filter(f => f.cached).length} kept on the hub; its list was read ${esc(
                                 list.listedAt.slice(0, 16).replace('T', ' ')
                             )} UTC.`
-                          : 'The hub hasn’t read its list yet.'
+                          : 'No files yet: the hub reads your node’s list once it’s connected, then every few minutes.'
                   }${list?.problem ? ` <span class="warn">${esc(list.problem)}</span>` : ''}</p>`
                 : '';
             return `<h2>Your node</h2>${problem}

@@ -903,7 +903,7 @@ export const MapScript = String.raw`(function () {
             if (n.problem) { nodePanel.appendChild(html('p', n.problem, 'warn')); }
             var ul = html('ul', undefined, 'node-files');
             n.files.forEach(function (f) { ul.appendChild(fileItem(f)); });
-            if (!n.files.length) { ul.appendChild(html('li', n.listedAt ? 'It lists no files.' : 'The hub hasn\u2019t read its list yet.', 'dim')); }
+            if (!n.files.length) { ul.appendChild(html('li', n.listedAt ? 'It lists no files.' : 'No files yet: the hub reads your node\u2019s list once it\u2019s connected.', 'dim')); }
             nodePanel.appendChild(ul);
         });
     }
