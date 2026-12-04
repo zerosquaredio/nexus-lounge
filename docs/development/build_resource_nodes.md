@@ -1,0 +1,191 @@
+# Build: resource nodes, step 1 (storage for the owner)
+
+Status: planned 2026-12-04; decisions below for review. The first step of
+the [resource node spec](resource_node.md) (§9, step 1). Hub plan H21.
+
+A resource node is a program someone runs on their own machine. It
+connects to the hub through a tunnel, as a board does, but has no front
+end. This step gives it one job: **its owner sees files from their own
+machine in the space, served through the hub, and nobody else does.**
+Sharing, the owner's accounts, compute, agents and hosted worlds come
+later (spec §9, steps 2 to 6); this step is shaped so they can follow
+without redesign.
+
+## What there is to build on
+
+- **A board's whole identity is one `bbs` row** (`registry.ts`): its name
+  is the frp user and subdomain, its token logs the tunnel in, and its
+  state (active, suspended) and bans apply at once through the frp hook.
+  There is no notion of kind: some thirty places list every row as a board
+  people should see (the map, the directory, observed status, usage, the
+  presence, sign-on and door APIs, the board page and web terminal at
+  `<name>.<domain>`, on-demand TLS, the handle at `.well-known`).
+- **The frp hook** (`frp_plugin.ts`) already decides, per proxy, what a
+  leaf may open: `http` proxies at the board's own subdomain with listed
+  paths only, and `tcpmux` routes for boards allowed MUD clients.
+- **The hub already fetches files from a leaf through its tunnel** for
+  board art (`board_art.ts`): the leaf names a file by its SHA-256, the
+  hub fetches `/assets/<sha256>` straight from frps's vhost port (not
+  through the edge), checks size and hash, checks the form, keeps it on
+  disk, and serves its own copy.
+- **Checkers exist** for PNG images and text (`assets.ts`), JPEG and PNG
+  pictures (`pictures.ts`), ANSI art (`ansi.ts`), and glTF models
+  (`gltf.ts`).
+- **The live model filters per viewer** (`hideMuted`): muted people, and
+  board rooms a viewer may not see. Nothing yet is shown to one person
+  alone.
+
+What gets in the way:
+
+- **The edge forwards `/assets/` publicly** to every leaf's address, so a
+  node serving its files there would let anyone fetch them by hash.
+- **The hub's own `/assets/<sha256>` is public by hash**, with no access
+  control.
+- **The members' assets path (assets spec step 2, claims in the presence
+  report) isn't built**, so there's no claim path to reuse.
+
+## 1. Decisions
+
+1. **A node is a row of kind `node` in the same table as boards.** A new
+   column, `kind` (`bbs` or `node`, default `bbs`), schema 24. Nodes share
+   boards' names, tokens, tunnels, suspension, bans, removal and the 90-day
+   hold on a removed name, so the frp hook, `hubctl suspend` and bans work
+   for them unchanged. Every place that shows boards to people asks for
+   `kind = 'bbs'` (§2 lists them); every API that takes a board's token
+   refuses a node's.
+
+   *The other way*, a table of their own, keeps boards' code untouched
+   but duplicates tokens, names, states and bans, and the frp hook would
+   look in two places.
+2. **Who may run one: people let into the space, one node each, approved
+   by the admin.** Registering a node is a form on `/me` (signed in), with
+   the same minimum account age as boards (30 days) and an approval queue,
+   on by default (`nodes.approval`). One node per person
+   (`nodes.maxPerPerson`, 1), counted apart from the three boards a sysop
+   may have. The admin can also add one with `hubctl node add`.
+   `nodes.enabled` (off by default) turns it all on.
+
+   *Open*: whether nodes that serve only their owner could skip approval
+   once the hub has run a few (spec §10).
+3. **No public record yet.** A node that serves only its owner needs none
+   (spec §2): the hub keeps the link between the person and the node
+   privately. A node has no AT account in this step, no listing, no
+   handle, no directory entry, no observed-status record.
+4. **A node opens one kind of proxy: `http`, at its own subdomain, at
+   paths under `/_node/` only.** The hook refuses anything else from a
+   node (`ws`, `/assets/`, sign-in paths, `tcpmux`). The edge forwards
+   nothing at a node's address: `/_node/` isn't in its public paths, and
+   a node's name gets no on-demand certificate. Only the hub reaches the
+   node, straight through frps's vhost port, as it fetches board art.
+   (Hosted worlds, later, add `tcpmux` routes for nodes, as boards have.)
+5. **The node lists its files; the hub fetches them by hash.** The node
+   serves:
+   - `GET /_node/files.json`: the files it shows its owner, each with a
+     path (for its name and folder), SHA-256, size and media type;
+   - `GET /_node/files/<sha256>`: a file's bytes.
+
+   The hub reads the list every few minutes while the node is connected,
+   fetches what's new, checks each file's hash and size, then its form,
+   and keeps it. A file that fails a check is skipped, and the list says
+   why on the owner's page.
+6. **What forms, in this step:** images (PNG and JPEG, up to 2 MB and 4096
+   pixels), plain text (UTF-8, 256 KB), ANSI art (64 KB) and models (GLB,
+   8 MB), with the checkers that already exist. At most 200 files and
+   100 MB per node (`nodes.maxFiles`, `nodes.maxBytes`).
+7. **Kept on the hub while the node lists them, and while it's offline.**
+   A home machine that's off doesn't empty the owner's view (spec §5.2).
+   A file the node stops listing is deleted from the hub within a day;
+   removing the node, or the person's profile, deletes all its files.
+8. **Served to the owner alone, at a path of its own.** `GET
+   /node/files/<sha256>` on the hub's address, only with the owner's
+   session; anyone else gets 404, the same as for a file that isn't
+   there. `Cache-Control: private, no-store`, `nosniff`, a sandboxing CSP,
+   as `/assets/` has. The public `/assets/` never serves a node's files.
+9. **In the space: the node stands beside its owner, for its owner
+   alone.** The map shows the owner a small "your node" mark beside
+   themselves (an entity no one else's view contains: the live model's
+   per-viewer filter learns "only for this DID"). Opening it shows the
+   node's files in a panel: pictures as thumbnails, text and ANSI as
+   text, models in the existing 3D viewer, each by name and folder, with
+   whether the node is connected and when the list last changed. Nobody
+   else's map has it, and the hub's logs name the node, not the files.
+
+   *The other way*, a panel on `/me` only, is simpler but isn't "in the
+   space". The mark is small, and it's where later steps put shared
+   drives and screens shown to a room (spec §9, step 3).
+10. **The node program: a new package, `node/` in this repo,** TypeScript
+    on Node.js 24 as the control plane is, with frpc beside it as a
+    board's agent is. In this step it's run from a checkout
+    (`npm ci`, then `node src/main.ts`); a single executable comes later.
+    It's configured by a file (`node.json`):
+    - the hub, its name and its token file;
+    - its folders, each a path on the machine, read-only, with what to
+      include (by type), not following links out of the folder, and
+      skipping hidden and system files (spec §5.1).
+
+    It listens on loopback only, for frpc, and checks every request's
+    `Host`. The settings page (spec §3) and ENiGMA's screen (fork F22) are
+    a later stage; the file is enough to prove the path.
+11. **Terms and privacy.** The terms say a node's owner answers for it as
+    a sysop does for a board (spec §1). The privacy notice adds: the hub
+    keeps copies of the files a person's node lists, shown to them alone,
+    deleted when the node stops listing them or is removed; the node's
+    address is known to the hub, as a board's is.
+
+## 2. What's added
+
+- **Registry:** `bbs.kind`, schema 24; `list()` and friends take a kind;
+  `node_file` (node, sha256, path, size, form, fetched_at, problem);
+  the per-person cap and the approval queue for nodes.
+- **The frp hook:** a node's proxies checked against the node rules
+  (decision 4).
+- **Kept out for nodes** (from the survey): the map's leaves and board
+  rooms, the directory and its sweep, observed status, the Jetstream
+  follow, usage's board counts, board art, models, objects and places,
+  sign-on, the web terminal and board page at `<name>.<domain>`,
+  on-demand TLS, `.well-known/atproto-did`, the presence, sign-on and
+  door APIs, the abuse form's board list, `/status`, the admin page's
+  boards (nodes get their own list), and the sysop dashboard.
+- **The fetcher** (`node_files.ts`): the list, the fetch through the
+  tunnel by hash, the checks, the cache on disk under
+  `<data>/node-files/`, pruning.
+- **The site:** the node form and the node's own section on `/me` (its
+  state, token made once and rotated there, its files and problems);
+  `/node/files/<sha256>`; the admin page's nodes (approve, suspend,
+  remove).
+- **The live model and map:** "only for" on an entity; the node's mark
+  and its panel.
+- **hubctl:** `node add NAME --owner DID`, `node list`, `node files NAME`;
+  `suspend`, `rotate-token` and `remove` take nodes as they take boards.
+- **The node program** (`node/`): config, folders, the list, the file
+  server, a `nodectl agent-config` that writes frpc's config from the
+  hub's lines.
+- **Docs:** running a node (for its owner), the hub admin's part, the
+  terms and privacy lines.
+
+## 3. Steps
+
+1. **Kinds:** `bbs.kind`, every board-only place filtered, every
+   board-token API refusing nodes; tests that a node appears nowhere a
+   board does.
+2. **The hook and registration:** a node's proxies, the form on `/me`,
+   approval, the caps, `hubctl node`; tests, and an end-to-end run with
+   real frps and frpc (`e2e_node.sh`): the node's paths reach the hub,
+   nothing at its address reaches the public, a node can't open a board's
+   proxies.
+3. **The node program** and the hub's fetcher, cache and
+   `/node/files/<sha256>`; tests with a stand-in node.
+4. **In the space:** the per-viewer entity, the mark, the panel.
+5. **Deploy** (schema 24, `nodes` in `hub.json`, the privacy notice), and
+   **walk through:** you run a node on your own machine, with a folder of
+   pictures and a model; you see them on the map, beside you; another
+   account sees no mark and gets 404 for a file's address; suspending the
+   node cuts it off within a minute; removing it deletes its files.
+
+## 4. Later
+
+- The node's own settings page and ENiGMA's screen (fork F22).
+- A single executable for Windows, Linux and Mac.
+- Spec §9 steps 2 to 6: the owner's accounts and sites; sharing (drives
+  for others, groups, showing to the room); compute; agents; hosted
+  worlds, which add `tcpmux` routes for nodes and portals that name one.

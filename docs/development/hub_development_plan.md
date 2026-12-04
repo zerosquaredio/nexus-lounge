@@ -794,7 +794,7 @@ serves a library baked by the admin):
 | Implements | The hub's side of the [resource node spec](resource_node.md): leaves with no front end, run by sysops or anyone, offering storage, compute and agents to their owner and whoever they allow. Registration of kind `node`, with its token and tunnel and no session routing; its assets taken like any leaf's; object backends relayed through the live model; the admin's rules for what nodes may offer; reports, suspension and bans as for boards |
 | Depends on | H3, H8; H20 and H22 for storage; objects and their WebAssembly rules (after H23) for compute |
 | Done when | A node's owner sees files from their own machine in the space, served through the hub (spec §9, step 1) |
-| Status | Ideas (2026-11-25) |
+| Status | Ideas (2026-11-25). Step 1 **planned** (2026-12-04): [build_resource_nodes.md](build_resource_nodes.md), decisions for review |
 
 ### H22. Members' assets, looks and remixing (later)
 
