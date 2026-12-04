@@ -308,7 +308,8 @@ describe('the MUD gate', () => {
     it("passes the right key through to the board's MUD, with the stream untouched", async () => {
         const { key } = keys.make(Carl, 'coolbbs', 'awake mud');
         const c = new Client(port);
-        await c.saw(/hub\.test MUD gate\r\nYour MUD key: $/);
+        //  the prompt, and telnet's go ahead: it's whole without a newline
+        await c.saw(/hub\.test MUD gate\r\nYour MUD key: \xff\xf9$/);
         //  the client's negotiation before the key, then its key, then more
         c.sock.write(Buffer.from([IAC, WILL, GMCP]));
         c.sock.write(`${key}\r\nMux\r\n`);
@@ -382,6 +383,10 @@ describe('the MUD gate', () => {
             await wrong.saw(/Your MUD key: /);
             wrong.sock.write('wrong\n');
             await wrong.gone();
+            const empty = new Client(p);
+            await empty.saw(/Your MUD key: /);
+            empty.sock.write('\r\n');
+            await empty.gone();
             const slow = new Client(p);
             await slow.saw(/No key given in time/);
             await slow.gone();
@@ -392,7 +397,13 @@ describe('the MUD gate', () => {
             assert.equal(logs.length, 1);
             const line = logs[0]!;
             assert.match(line, /^mud gate: before a key, since the last report: /);
-            for (const what of [/1 left before sending anything/, /1 gave a wrong key/, /1 gave no key in time/, /1 TLS failed \(plain text, not TLS\)/]) {
+            for (const what of [
+                /1 left before sending anything/,
+                /1 gave a line that isn't a key \(5 characters\)/,
+                /1 gave an empty line/,
+                /1 gave no key in time/,
+                /1 TLS failed \(plain text, not TLS\)/,
+            ]) {
                 assert.match(line, what);
             }
             assert.doesNotMatch(line, /192\.0\.2/);

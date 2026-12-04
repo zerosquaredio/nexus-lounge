@@ -13,7 +13,7 @@ import { connect as netConnect } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { createServer as createTlsServer, type SecureContextOptions, type Server as TlsServer } from 'node:tls';
 import type { HubConfig } from './config.ts';
-import type { MudKey, MudKeys } from './mud_keys.ts';
+import { MudKeyRe, type MudKey, type MudKeys } from './mud_keys.ts';
 
 //  a key line longer than this isn't one
 const MaxLine = 200;
@@ -32,6 +32,10 @@ const SB = 250;
 const SE = 240;
 const WILL = 251;
 const DONT = 254;
+//  telnet's go ahead: the prompt is whole, though it ends with no newline
+//  (clients that wait for a line's end to show it, or to count the
+//  connection made, take this instead; others ignore it)
+const GA = 249;
 
 export interface GateDeps {
     config: Pick<HubConfig, 'domain' | 'mudClients'>;
@@ -251,7 +255,9 @@ export class MudGate {
         }
         this.waiting.add(client);
         client.on('close', () => this.waiting.delete(client));
-        client.write(`${this.deps.config.domain} MUD gate\r\nYour MUD key: `);
+        client.write(
+            Buffer.concat([Buffer.from(`${this.deps.config.domain} MUD gate\r\nYour MUD key: `), Buffer.from([IAC, GA])])
+        );
 
         const reader = new KeyReader();
         const timer = setTimeout(() => {
@@ -295,7 +301,14 @@ export class MudGate {
             const wrong = this.within(this.wrong, address, WrongWindowMs);
             wrong.push(this.now());
             this.wrong.set(address, wrong);
-            this.tally('gave a wrong key');
+            const given = reader.key ?? '';
+            this.tally(
+                !given
+                    ? 'gave an empty line'
+                    : MudKeyRe.test(given)
+                      ? 'gave a key not known here'
+                      : `gave a line that isn't a key (${given.length} characters)`
+            );
             return say('That isn\'t a MUD key here. Make one on the hub, beside the MUD\'s portal.');
         }
         if (this.onKey(key.id) >= this.deps.config.mudClients.perKey) {
