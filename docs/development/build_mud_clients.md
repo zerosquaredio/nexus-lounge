@@ -2,7 +2,10 @@
 
 Status: planned 2026-12-03; decisions accepted the same day (the gate on
 the hub, port 4443, and a line in the privacy notice). **Steps 1 to 3
-built** the same day (§3, "As built"); not deployed yet. The second step of
+built** the same day (§3, "As built"). **Deployed** 2026-12-03 and
+**walked through** on the public hub 2026-12-04 from an iPhone client
+(§3, "Walked through"); Mudlet, TinTin++ and GMCP not tried yet. The
+second step of
 [mud_research.md](mud_research.md)'s direction, after the browser path
 ([build_mud_trial.md](build_mud_trial.md), done). Hub plan H30.
 
@@ -169,6 +172,54 @@ people the room lets in reach the MUD's login.
   (portal names may have spaces). The gate also limits new connections to
   20 a minute from one address. The privacy notice's draft is in
   `hub/policy/privacy.html`, to be read before it goes up.
+
+### Walked through (2026-12-03 and 4)
+
+On the public hub (`f361a0b`, then the fixes below), as cnx-tester1 from
+MUDBasher on an iPhone:
+
+- test2 asked for "MUD clients" on `/bbs`; zerosquaredio approved it. The
+  hub took test2's MUD proxy (`mud-awakemud`, route `awakemud`) and the
+  map showed "MUD client" in the Shadowrun room.
+- cnx-tester1 made a key on the key page, connected to
+  `hub.cyberspace.nexus:4443` over TLS, gave the key, and reached
+  AwakeMUD's login.
+- Making a new key cut the open connection at once ("Your MUD key was
+  replaced or removed").
+- zerosquaredio, not a test2 member, was refused a key, and has none on
+  `/me`.
+
+Found and fixed on the way:
+
+- **The hub forgot MUD proxies** (`93c8c85`): its tunnel check every 15
+  seconds asked frps only for `http` proxies, so it closed the `tcpmux`
+  one moments after approving it. It now asks for both kinds when the
+  gate is on.
+- **The map's link was cut off** (`c8aef52`) below a portal by the map's
+  bottom edge; it goes above the portal there.
+- **What fails before a key is logged** (`7e7e3c5`, `97d29fc`): once a
+  minute, counts by kind, without addresses (TLS failing and why, no key,
+  an empty line, a line that isn't a key, a key not known here, turned
+  away).
+- **The prompt ends with telnet's go ahead** (`97d29fc`), since it has no
+  newline.
+- **A client that doesn't start TLS is told to** (`09ce1d9`): the port
+  looks at the first byte; plain text, or nothing for 1.5 seconds, gets a
+  plain line saying the gate takes secure connections only. TLS then runs
+  over a stream that gives back the byte read (TLS over the socket itself
+  misses it).
+
+Notes:
+
+- **MUDBasher** guesses whether a server takes TLS. With autoconnect on it
+  kept picking plain text and hung at "Connecting..."; with autoconnect
+  off it connected over TLS. Its probes also try SSL and TLS 1.0 and 1.1,
+  which the gate refuses (TLS 1.2 and up).
+- **A pasted key that misses `mud_`** (32 characters, not 36) is an easy
+  slip on a phone; the gate says it isn't a key.
+- **Not yet checked live:** Mudlet and TinTin++, GMCP, and an old key
+  refused after replacing (the tests cover it). The privacy notice with
+  the MUD gate's paragraph isn't on the server yet.
 
 ## 4. Later
 
