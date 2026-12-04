@@ -224,6 +224,24 @@ files kept on the node, and the board can publish models from it.
   node only enforces what the head may do with each drive, and its
   quotas.
 
+### 5.4 Offering things: an inventory
+
+A node can offer files and objects to others, to everyone registered with
+the hub or to people its rules name, without serving anything itself: it
+keeps an **inventory**, a list of items, each with its files (by hash), a
+title, a description and, later, terms such as a price. The hub pulls the
+inventory and the items' files, checks and keeps them as any leaf's, and
+shows them in its own views (a page, or objects in the space) to those
+allowed. The node still serves nothing to the public.
+
+A node that wants pages of its own, a store's website or a showroom in
+3D, has a **head**: that part registers as a headed leaf, under head rules
+([headed_leaves.md](headed_leaves.md)), and can draw on the node's items,
+through the hub or the filesystem (§5.3).
+
+Selling (prices, payment, who receives it, refunds, taxes) is its own
+question, for later.
+
 ## 6. Compute and the internet
 
 ### 6.1 Programs
@@ -361,8 +379,9 @@ as it suspends a board.
    ENiGMA½'s settings screen (F22).
 2. **The owner's own accounts and sites,** shown to the owner alone.
 3. **Sharing:** drives and per-person storage for others, groups, and
-   showing to the room; and the owner's headed leaves using its drives
-   (§5.3): a BBS's file areas and the models it publishes.
+   showing to the room; the owner's headed leaves using its drives
+   (§5.3): a BBS's file areas and the models it publishes; and an
+   inventory of items offered to others (§5.4).
 4. **Compute,** once objects and their WebAssembly rules exist
    ([world.md](https://github.com/zerosquaredio/cyberspace-framework/blob/main/docs/world.md)
    §9).
@@ -388,3 +407,5 @@ type they build on.
 - Agents' voices and looks: their own assets, marked as an agent's.
 - Which model providers to support first, and how spending limits work
   with each.
+- Selling from an inventory (§5.4): prices, payment, who receives it,
+  refunds, taxes, and the hub's part in it.

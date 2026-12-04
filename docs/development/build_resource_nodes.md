@@ -81,7 +81,10 @@ What gets in the way:
    a node's name gets no on-demand certificate. Only the hub reaches the
    node, straight through frps's vhost port, as it fetches board art.
    (A MUD or other headed leaf is never part of a node: it registers as
-   a leaf of its own, with its own tunnel and routes, headed_leaves.md.)
+   a leaf of its own, with its own tunnel and routes, headed_leaves.md.
+   So does anything that serves pages of its own, a store's website or
+   showroom among them. What a node offers others, later, the hub pulls
+   and shows in its own views: spec §5.4.)
 5. **The node lists its files; the hub fetches them by hash.** The node
    serves:
    - `GET /_node/files.json`: the files it shows its owner, each with a
