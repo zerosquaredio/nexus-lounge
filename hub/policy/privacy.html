@@ -1,4 +1,4 @@
-<p class="dim">For hub.cyberspace.nexus. Last updated 3 December 2026.</p>
+<p class="dim">For hub.cyberspace.nexus. Last updated 4 December 2026.</p>
 
 <p>This hub is run by <strong>zerosquared.io</strong> (Charles Lucas, Oregon, USA). It keeps as little about
 you as it can, sells nothing, and shows no ads. This notice says what it keeps, why, and for how long.</p>
@@ -55,6 +55,15 @@ copy of its token, when its tunnel was last up, and how much traffic it carried 
 last readings, and what its program keeps between updates, until the object is taken off your BBS's list or
 the hub stops running it.</p>
 
+<h3>If you run a resource node here</h3>
+<p>A resource node is a program you run on your own machine that serves files from folders you choose. The
+hub keeps your node's name, your DID as its owner, a scrambled copy of its token, and when its tunnel was
+last up. It keeps the list of files your node offers (each one's folder and name, size, kind and a hash of
+its contents), and copies of the files you've opened and of small ones, in a cache with a limit, so they still
+open while your machine is off. They're shown to you alone. A copy leaves the cache when your node stops
+listing the file, or when newer ones need the room; removing your node deletes the list and every copy. The
+hub knows your node's network address while its tunnel is up, as it knows a BBS's.</p>
+
 <h2>4. Abuse reports</h2>
 <p>A report sent with the report form keeps what it's about, the kind of problem, what you wrote, how to reach
 you if you said, and your DID if you were signed in. When the report is closed, what you wrote, how to reach
@@ -101,6 +110,8 @@ that backup is deleted; backups are used only to restore the hub.</p>
 BBSes you open from the hub, and see what the hub holds about you, on your <a href="/me">profile</a>.</li>
 <li>Remove your profile there: it deletes your profile, your answers about BBSes, your picture, your MUD
 keys, and your sign-ins.</li>
+<li>Remove your resource node, on your profile: its list of files and the hub's copies of them are deleted
+at once, and so is the node, if you remove your profile.</li>
 <li>Remove your BBS: what the hub holds about it is deleted, its art among it, except its name, held for 90
 days, its daily usage totals (§7), and abuse reports and moderation records about it (§4).</li>
 <li>Ask about anything else, or ask for a copy or deletion of what the hub holds, by writing to
