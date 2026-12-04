@@ -248,6 +248,13 @@ into the space then takes only a portal to it.
   agrees. If the node goes offline, the places stay, with their objects
   and mobs stilled and marked as such, until it's back or the world is
   detached.
+- **The node's promise is a floor, not a claim.** The hub may run some or
+  all of a world's backends itself, when it has the compute to spare and
+  wants a place faster or more lifelike, and leave the rest to the node,
+  by the [compute spec](compute.md)'s placement (the hub first, then the
+  owner's own compute and so on). It never has to. Only backends that are
+  WebAssembly, named by hash, can move so; a native program in a
+  container stays on its node.
 - **What runs it.** Native programs in containers, as AwakeMUD runs beside
   test2, are a different trust question from WebAssembly: on the owner's
   own machine for their own world, theirs to decide; running someone
