@@ -1,7 +1,7 @@
 # Resource Node Spec
 
 Status: Draft (ideas, not yet built)
-Last updated: 2026-11-26
+Last updated: 2026-12-04
 
 A **resource node** is a leaf with no front end: a program that BBS
 sysops, or anyone, can run on their own machine or server. It connects to
@@ -213,6 +213,41 @@ relay or a way into the owner's home network. So:
   sharing it is allowed is between them and the service; the node marks
   what it shows with its source.
 
+### 6.3 Hosted worlds (later)
+
+A node can run a whole world: a MUD, or a place in the space with its
+own backend, set up in its storage and run on its compute. Bringing it
+into the space then takes only a portal to it.
+
+- **The path is the one a board's MUD already takes**
+  ([build_mud_clients.md](build_mud_clients.md)): the node's agent opens
+  a route for the world through its tunnel (`tcpmux`, named by the
+  portal), a portal on the map leads to it, and MUD clients come in
+  through the hub's MUD gate. So a node's tunnel can carry the same kinds
+  of route a board's can, and a portal can name a node as well as a board.
+- **Someone answers for the world.** A board that puts a portal to a
+  node's world in one of its rooms vouches for it, as it does for its own
+  doors; the room's `enter` list and the gate's checks apply as for its
+  own MUD. A portal in the hub's own places is the admin's to vouch for.
+  Either way the hub agrees, as it agrees to a board's MUD clients (an
+  ask, or `hub.json`).
+- **A package:** the world's files and a recipe for running it (an image
+  or program, its config, a database's first contents), named by hash, so
+  the owner consents to a specific one, as to a program (§6.1). Installed
+  from storage, it's offered to a board or the hub to place.
+- **What runs it.** Native programs in containers, as AwakeMUD runs beside
+  test2, are a different trust question from WebAssembly: on the owner's
+  own machine for their own world, theirs to decide; running someone
+  else's world needs the compute spec's consent and limits, and
+  containers locked down (no way out but the route, a read-only image,
+  memory and CPU caps).
+- **From the browser:** a board's portal opens its terminal, which runs a
+  door to the MUD. A node has no terminal, so the hub's web terminal would
+  connect to the world's route itself, as the MUD gate does.
+- **Worlds in 3D** are places with models and a backend: assets served as
+  a leaf's (§5.2), the backend relayed through the live model (§6.1), and
+  members' assets and looks (hub plan H22) for what people bring.
+
 ## 7. Agents
 
 ### 7.1 Who an agent is
@@ -296,6 +331,9 @@ as it suspends a board.
    §9).
 5. **Agents:** working privately in their workspaces first, then in the
    space under §7.3.
+6. **Hosted worlds** (§6.3): a MUD first, as test2's runs today, then
+   worlds in 3D. Step 1 already lets a node's tunnel carry routes as a
+   board's does, and leaves room for a portal to name a node.
 
 ## 10. Open questions
 
@@ -312,3 +350,6 @@ as it suspends a board.
 - Agents' voices and looks: their own assets, marked as an agent's.
 - Which model providers to support first, and how spending limits work
   with each.
+- Hosted worlds (§6.3): the package's format; whether containers are
+  allowed for anyone's world or only the owner's own; who may place a
+  portal to a node's world besides a board and the admin.
