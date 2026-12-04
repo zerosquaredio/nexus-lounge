@@ -124,7 +124,7 @@ set these, as sentences with presets, is [settings_ui.md](settings_ui.md).
 
 | Part | Is one of |
 |---|---|
-| Who | `owner`; a person by DID; a group the owner keeps (later, a leaf's members, vision §6.4); an agent; `room` (whoever is present where the thing is shown); `anyone` |
+| Who | `owner`; a person by DID; a group the owner keeps (later, a leaf's members, vision §6.4); an agent; a headed leaf the owner linked to the node (`leaf:<name>`, §5.3); `room` (whoever is present where the thing is shown); `anyone` |
 | Resource | a site; an account (a sign-in held on the node, §5.2); a folder; a workspace; a drive; compute; an agent |
 | Action | `read`, `write`, `fetch` (from a site), `send` (mail or messages), `run`, `show` (display in the space, for now), `publish` (into the space as an asset others can use) |
 
@@ -182,6 +182,34 @@ for others are published with the node's or the owner's records, or
 claimed privately for one person. The hub checks and caches them as any
 leaf's, so a home machine going offline doesn't take them out of the
 space.
+
+### 5.3 For the owner's headed leaves
+
+A head has no storage of its own to spare, but its owner's node may. The
+owner can link a node to their headed leaves, a BBS above all, and give
+each, by rules (§4, who `leaf:<name>`), what it may do with which drive:
+`read` and `write` for a board's file areas, `publish` for files and
+models it offers everyone. So a board's members can upload and download
+files kept on the node, and the board can publish models from it.
+
+- **The link** is the owner's to make and break, and both must be
+  theirs: the hub links only a node and a leaf with the same owner (or,
+  publicly, with records naming each other, §2).
+- **The way in:** beside the node, on the same machine, the head uses the
+  node's loopback API (§3), with a token of its own, limited to its rules.
+  On another machine it goes through the hub, which takes the head's
+  request on its tunnel and passes it to the node's, checking the link
+  and the rules; the node still opens nothing to the internet.
+- **For everyone:** what a head publishes goes into the space as any
+  leaf's assets do (§5.2): the hub checks it, keeps its own copy and
+  serves that, so the public never reaches the node, and a home machine
+  that's off doesn't take a board's files away. Downloads too big for the
+  hub's caps come from the node through the hub, as they're asked for,
+  within the hub's bandwidth limits.
+- **What the head still owns:** who may upload, and what its members see,
+  are the board's own rules and logins, as for its file areas today; the
+  node only enforces what the head may do with each drive, and its
+  quotas.
 
 ## 6. Compute and the internet
 
@@ -320,7 +348,8 @@ as it suspends a board.
    ENiGMA½'s settings screen (F22).
 2. **The owner's own accounts and sites,** shown to the owner alone.
 3. **Sharing:** drives and per-person storage for others, groups, and
-   showing to the room.
+   showing to the room; and the owner's headed leaves using its drives
+   (§5.3): a BBS's file areas and the models it publishes.
 4. **Compute,** once objects and their WebAssembly rules exist
    ([world.md](https://github.com/zerosquaredio/cyberspace-framework/blob/main/docs/world.md)
    §9).

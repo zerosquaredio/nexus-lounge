@@ -28,6 +28,13 @@ The hub treats every headed leaf as it treats a board:
 The rules for registering each type are open: a sysop's (approval, account
 age, three boards each) were made for boards.
 
+**Storage from its owner's node.** A head can use the drives of a
+resource node its owner links to it, within the rules the owner sets:
+files its members upload and download, models and files it publishes for
+everyone ([resource node spec](resource_node.md) §5.3). The node stays
+headless and separate; the head reaches it on loopback when they share a
+machine, or through the hub.
+
 ## 2. Reaching its head
 
 By the paths boards already have:
