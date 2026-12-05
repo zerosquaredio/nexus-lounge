@@ -1,0 +1,133 @@
+# Build: resource nodes, step 2 (the owner's sites and accounts)
+
+Status: planned 2026-12-05; decisions 1 to 5 and 8 accepted the same day
+(6 and 7, for 2b, wait for its planning). The second step of the
+[resource node spec](resource_node.md) (§9, step 2). Hub plan H21. Step 1
+([build_resource_nodes.md](build_resource_nodes.md)) is done.
+
+Step 1 gave a node one job: its owner sees files from their own machine in
+the space, and nobody else does. This step adds **what the node reaches on
+the internet for its owner**: sites it may fetch from, and the owner's own
+sign-ins to services (spec §6.2), shown to the owner alone, beside their
+files. Sharing with others is step 3.
+
+## What there is to build on
+
+- **The node program** (`node/`): `node.json` (name, hub, owner, port,
+  folders), a server on 127.0.0.1 answering only for its own name under
+  the hub's domain, `/_node/files.json` and `/_node/files/<sha256>`.
+- **The hub's fetcher** (`node_files.ts`): reads a node's list every three
+  minutes through frps's vhost port, fetches and checks files by form,
+  caches them by hash (least recently used out first), and serves them at
+  `/node/files/<sha256>` to their owner alone.
+- **The panel** on the map (`map_page.ts`): the node's mark beside the
+  owner's dot, and a panel listing its files, refreshed every 20 seconds
+  while open.
+- **The hub's own checks for fetching from addresses others choose**
+  (`net.ts`): https only, private addresses refused, checked at the moment
+  of connecting so DNS can't be switched underneath, with limits on size
+  and time. The node needs the same on its side, and can start from these.
+
+What's missing:
+
+- The node fetches nothing from the internet, and has no secrets.
+- The node has no settings page: everything is in `node.json`.
+- Nothing on the hub shows anything but files from a node.
+
+## 1. Decisions
+
+1. **Sites first, then accounts, as two halves of this step.** 2a: sites
+   the owner lists, fetched by the node, shown in the panel. 2b: one kind
+   of account, signed in on the node. Each half is deployed and walked
+   through before the next. *Recommended:* sites need no third party's
+   permission and settle the fetching, checking and showing that accounts
+   then reuse.
+2. **What a site shows.** A **feed** (RSS or Atom: each item's title,
+   date and link) and a **picture** (a JPEG or PNG at an address, fetched
+   again on a schedule, such as a webcam or a chart). Not web pages:
+   showing another site's HTML safely means rewriting it, and a link that
+   opens the site itself does the job. *Recommended.*
+3. **The node fetches, never the hub.** Requests leave from the owner's
+   machine, with its address, under the node's checks (spec §6.2: https
+   only, names on the owner's list, private and local addresses refused
+   wherever a name resolves to, the address pinned, each redirect checked
+   again, a size and time limit). The node sends the hub what it got: a
+   feed as plain fields it parsed, a picture as a file named by its hash,
+   as step 1's files are. The hub checks both again and keeps the last of
+   each, so the panel shows them while the node is off. *Recommended:* the
+   hub never becomes a proxy for anyone's list of sites.
+4. **Shown to the owner alone, in the node's panel,** under "Sites", beside
+   "Files": a feed as its latest items, each linking out (opening the site
+   itself, in a new tab); a picture as itself, with when it was fetched.
+   Feeds are read every 15 minutes, pictures every 5, at most; at most 20
+   sites. *Recommended.*
+5. **Sites are listed in `node.json`** for 2a, as folders are: each a
+   name, an address and a kind (`feed` or `picture`). The settings page on
+   loopback (spec §3) comes with 2b, where signing in to a service needs a
+   browser on the owner's machine anyway. *Recommended.*
+6. **The first account (2b): to decide.** Options: **Dropbox** (its files
+   shown as another folder; sign-in with PKCE, so the node needs no
+   secret, only an app key the project registers once); **Twitch** (who
+   you follow and who is live; watching a stream would embed Twitch's
+   player, from Twitch, in the hub's page, which the hub's pages don't
+   allow today); **Mastodon** (your home timeline as a feed; each server
+   registers apps itself, so nothing to register ahead). *Recommended:*
+   Dropbox, as storage is what a node is for.
+7. **Where 2b keeps a sign-in's tokens: to decide.** The spec says the
+   system's own key store (DPAPI on Windows, the keyring on Linux and
+   Mac). Node has no built-in way to reach it, so the node would call the
+   system's own tools (PowerShell's DPAPI, `secret-tool`, `security`).
+   The alternative is a key in a file beside `node.json` that only the
+   node's user can read. *Recommended:* the key store where its tool is
+   there, the key file where not, saying so in the node's log.
+8. **Nothing new on the hub's side of the tunnel.** Sites and accounts
+   travel as files and lists over the `/_node/` paths step 1 opened; the
+   frp hook, registration and the agent config stay as they are.
+
+## 2. What's added
+
+- **The node:** `sites` in `node.json`; a fetcher with the checks of
+  decision 3; feed parsing (RSS 2.0 and Atom, plain text fields only, up to
+  20 items, each field cut to a limit); `/_node/sites.json` (each site's
+  name, kind, when fetched, its items or its picture's hash and size) and
+  pictures among `/_node/files/<sha256>`.
+- **The hub:** `node_sites.ts` beside `node_files.ts`: reads
+  `/_node/sites.json` with the file list, checks each feed's fields again,
+  fetches and checks pictures as files, keeps the last of each per node;
+  `/node/sites.json` to the owner alone.
+- **The panel:** a "Sites" section.
+- **2b** adds the settings page, the account's sign-in and tokens, and the
+  account's content in the panel; planned in detail once 2a is in.
+
+## 3. Steps
+
+2a:
+1. The node's fetcher and checks, feed parsing, `/_node/sites.json`;
+   tests against stand-in sites (a private address, a redirect to one, a
+   name that changes address, too large, too slow, not a feed).
+2. The hub's reading and keeping of sites, `/node/sites.json`; tests.
+3. The panel's "Sites"; tried in a browser.
+4. Deploy, and walk through with a feed and a webcam on your node.
+
+2b: planned once 2a is in.
+
+**From the review** (2026-12-05): the owner asked whether the node, knowing
+when to fetch, passes what it got to the hub, which makes it available as
+a defined object or an event. It does: the node fetches on its own
+schedule and holds the latest; the hub reads it on its own (every three
+minutes, as files), never connecting to anything but the tunnel, and
+keeps each site as a defined record (a feed's items, a picture's file).
+In 2a only the owner's panel shows it. Step 3 makes it the object and the
+event: a live object whose values come from the node's site, in a room
+for others, with a change through the live model when it updates.
+
+## 4. Later
+
+- Sharing a site's feed or picture with others, or the room (step 3): a
+  live object fed by the node's site, changes sent through the live model.
+- **Screencasting** (from the review): the owner shows their browser or
+  desktop in the world, streamed from their machine straight to each
+  viewer (spec §6.2), permissions and bandwidth permitting; for whole web
+  pages, rather than the hub rewriting them.
+- Web pages, rewritten safely, if feeds and pictures aren't enough.
+- More accounts.
