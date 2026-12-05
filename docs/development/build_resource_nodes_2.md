@@ -180,7 +180,8 @@ Steps:
 
 9. **The admin sets the limits.** The most of each kind of file the hub
    opens from a node (pictures, text, ANSI art, models) is set on the
-   admin page's systems page, in KB, within a ceiling the hub can hold in
+   admin page's systems page or with `hubctl node limits` (the same code;
+   build_admin_page.md decision 6, amended), in KB, within a ceiling the hub can hold in
    memory (16 MB, 4 MB, 1 MB, 64 MB); the defaults are as before. Kept in
    the registry's new settings table (`hub_setting`, schema 28), logged as
    the admin's. The hub tells each node its limits when it reads the
