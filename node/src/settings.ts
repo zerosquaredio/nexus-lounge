@@ -145,7 +145,10 @@ export function settingsHandler(deps: SettingsDeps): {
                 '(<code>"dropbox": { "appFolderKey": "…", "fullKey": "…" }</code>) and start the node again.</p>'
             );
         }
-        const problem = dropbox.problem ? `<p class="warn">Lately: ${esc(dropbox.problem)}</p>` : '';
+        const problem =
+            (dropbox.failingSince
+                ? `<p class="warn">Dropbox hasn’t answered since ${esc(dropbox.failingSince.slice(0, 16).replace('T', ' '))} UTC. What’s cached is still shown; the node keeps trying every 5 minutes.</p>`
+                : '') + (dropbox.problem ? `<p class="warn">Lately: ${esc(dropbox.problem)}</p>` : '');
         if (!dropbox.kind) {
             return (
                 problem +

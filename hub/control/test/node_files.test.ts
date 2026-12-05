@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeConfig } from '../src/config.ts';
 import { checkNodeFile, NodeFiles } from '../src/node_files.ts';
+import { DefaultLimits, limitsQuery, nodeLimits, setNodeLimits } from '../src/node_limits.ts';
 import { webpSize } from '../src/pictures.ts';
 import type { Registry } from '../src/registry.ts';
 import type { WebSession } from '../src/signin.ts';
@@ -37,6 +38,8 @@ interface Fake {
     down: boolean;
     //  what it says of its sites, if it says anything
     sites?: unknown;
+    //  and of its owner's accounts
+    accounts?: unknown;
 }
 
 describe("resource nodes' files on the hub", () => {
@@ -64,8 +67,14 @@ describe("resource nodes' files on the hub", () => {
                 if (fake.down) {
                     throw new Error('connect ECONNREFUSED');
                 }
-                if ('/_node/files.json' === path) {
+                if (path.startsWith('/_node/files.json')) {
                     return Buffer.from(JSON.stringify({ node, files: fake.listed }));
+                }
+                if ('/_node/accounts.json' === path) {
+                    if (undefined === fake.accounts) {
+                        throw new Error('the node answered 404');
+                    }
+                    return Buffer.from(JSON.stringify(fake.accounts));
                 }
                 if ('/_node/sites.json' === path) {
                     if (undefined === fake.sites) {
@@ -135,6 +144,52 @@ describe("resource nodes' files on the hub", () => {
         clock = new Date(clock.getTime() + 10 * 60_000);
         await files.refresh();
         assert.deepEqual(files.sites('anasnode').map(x => x.name), ['news', 'cam']);
+    });
+
+    it("tells the node the admin's limits, and holds to them", async () => {
+        const files = hub();
+        const text = add('notes/long.txt', Buffer.from('x'.repeat(3000)), 'text/plain');
+        await files.refresh();
+        assert.ok(fake.asked.includes(`anasnode/_node/files.json?max=${limitsQuery(DefaultLimits)}`));
+        assert.equal(files.files('anasnode').find(f => f.sha256 === text)?.problem, null);
+
+        assert.throws(() => setNodeLimits(registry, { text: '0' }, 'web:x'), /from 1 to 4096 KB/);
+        assert.throws(() => setNodeLimits(registry, { model: '1000000' }, 'web:x'), /from 1 to 65536 KB/);
+        assert.throws(() => setNodeLimits(registry, { image: '2.5' }, 'web:x'), /whole number of KB/);
+        setNodeLimits(registry, { text: '2', image: '' }, 'web:x');
+        assert.deepEqual(nodeLimits(registry), { ...DefaultLimits, text: 2048 }, 'only what was given changes');
+        assert.equal(files.files('anasnode').find(f => f.sha256 === text)?.problem, 'larger than the hub opens (2 KB)');
+        assert.equal(await files.open(Ana, text), null);
+        clock = new Date(clock.getTime() + 10 * 60_000);
+        await files.refresh();
+        assert.ok(fake.asked.some(a => a.endsWith('text:2048,ansi:65536,model:8388608')), 'the node is told');
+        assert.equal(checkNodeFile(Buffer.from('xyz'), sha(Buffer.from('xyz')), 3, 'text/plain', { ...DefaultLimits, text: 2 }), 'larger than the hub opens');
+    });
+
+    it("keeps how its owner's accounts are, each field checked again", async () => {
+        add('a.txt', Buffer.from('a'), 'text/plain');
+        fake.accounts = {
+            accounts: [
+                { service: 'dropbox', access: 'folder', state: 'failing', since: '2026-12-04T11:00:00Z', problem: 'Dropbox answered 503\u202e', syncedAt: 'later', files: 4 },
+                { service: 'dropbox', access: 'full', state: 'ok' },
+                { service: 'twitch', state: 'ok' },
+                { service: 'dropbox', state: 'on fire' },
+            ],
+        };
+        const files = hub();
+        await files.refresh();
+        assert.deepEqual(files.accounts('anasnode'), [
+            { service: 'dropbox', access: 'folder', state: 'failing', since: '2026-12-04T11:00:00.000Z', problem: 'Dropbox answered 503', syncedAt: null, files: 4 },
+        ]);
+        //  a node that can't say keeps what it said last
+        fake.accounts = undefined;
+        clock = new Date(clock.getTime() + 10 * 60_000);
+        await files.refresh();
+        assert.equal(files.accounts('anasnode')[0]?.state, 'failing');
+        fake.accounts = { accounts: [] };
+        clock = new Date(clock.getTime() + 10 * 60_000);
+        await files.refresh();
+        assert.deepEqual(files.accounts('anasnode'), []);
     });
 
     it('reads a connected node\'s list, for its owner alone, and fetches small files ahead', async () => {

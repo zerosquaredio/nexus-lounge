@@ -1,5 +1,6 @@
 //  The admin page (build_admin_page.md), stages 1 and 2
 
+import { nodeLimits } from '../src/node_limits.ts';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { request, type Server } from 'node:http';
@@ -352,6 +353,26 @@ describe('the admin page, stage 2', () => {
             ['resume', 'coolbbs', `web:${Root}`],
         ]);
         assert.equal((await act(alice, { what: 'board', id: 'nosuch', act: 'resume' })).status, 400);
+    });
+
+    it("sets the most of each kind of file the hub opens from nodes, logged as the admin's", async () => {
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        const page = (await call('GET', '/admin/boards', alice)).body;
+        assert.match(page, /What the hub opens from nodes/);
+        assert.match(page, /name="image"[^>]*value="2048"/);
+        assert.match(page, /name="model"[^>]*value="8192"/);
+        const done = await act(alice, { what: 'nodes', id: 'limits', act: 'set', image: '4096', text: '256', ansi: '64', model: '16384' });
+        assert.equal(done.location, `/admin/boards?done=set&x=${encodeURIComponent('node file limits')}`);
+        assert.deepEqual(nodeLimits(registry), { image: 4 * 1024 * 1024, text: 256 * 1024, ansi: 64 * 1024, model: 16 * 1024 * 1024 });
+        assert.match((await call('GET', done.location!, alice)).body, /Saved: node file limits\.[\s\S]*name="image"[^>]*value="4096"/);
+        const log = new Moderation(registry.db).history(10).filter(e => 'node-limits' === e.action);
+        assert.deepEqual(log.map(e => e.actor), [`web:${Root}`]);
+        const tooBig = await act(alice, { what: 'nodes', id: 'limits', act: 'set', image: '999999' });
+        assert.equal(tooBig.status, 400);
+        assert.equal(nodeLimits(registry).image, 4 * 1024 * 1024, 'unchanged');
+        const bob = await as({ did: SysopDid, handle: 'bob.example' });
+        assert.equal((await act(bob, { what: 'nodes', id: 'limits', act: 'set', image: '1' })).status, 404, 'admins only');
+        assert.equal(nodeLimits(registry).image, 4 * 1024 * 1024);
     });
 
     it('blocks people, for good only once confirmed, and lifts blocks', async () => {

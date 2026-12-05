@@ -176,6 +176,50 @@ Steps:
 8. Tried with your Dropbox, then the privacy notice (a node's accounts
    stay on its machine), deploy if the hub changes, and a walkthrough.
 
+**From the review of 2b** (2026-12-05), two more:
+
+9. **The admin sets the limits.** The most of each kind of file the hub
+   opens from a node (pictures, text, ANSI art, models) is set on the
+   admin page's systems page, in KB, within a ceiling the hub can hold in
+   memory (16 MB, 4 MB, 1 MB, 64 MB); the defaults are as before. Kept in
+   the registry's new settings table (`hub_setting`, schema 28), logged as
+   the admin's. The hub tells each node its limits when it reads the
+   node's list (`files.json?max=image:N,text:N,ansi:N,model:N`), and the
+   node fetches nothing larger from its owner's accounts. A file over its
+   limit stays listed but doesn't open.
+10. **The owner is told when an account isn't well.** The node says how
+    each account is (`/_node/accounts.json`: working; not answering, and
+    since when; or withdrawn at Dropbox, needing to be connected again),
+    the hub keeps it with the list (`node_list.accounts`), and the owner
+    sees it in the node's panel under "Accounts", with a mark on their
+    node's diamond on the map. What's cached keeps being served while
+    Dropbox doesn't answer, and the node keeps trying every 5 minutes.
+    Later, perhaps: a message to the owner (as admin notices are sent),
+    if they ask for one.
+
+### As built (2b, steps 5 to 7; 9 and 10)
+
+- **The node:** `secrets.ts` (DPAPI through PowerShell, tried for real on
+  Windows; `secret-tool`; the macOS keychain through `security -i`; a key
+  file with AES-256-GCM otherwise; a secret always on stdin);
+  `settings.ts` (the page on 8831 and `::1`, its token, Host, Origin and
+  `Sec-Fetch-Site` checks, `SameSite=Lax` so Dropbox's return carries the
+  cookie, a CSP with no scripts); `dropbox.ts` (PKCE, the refresh token
+  sealed, renewed on a 401, forgotten on `invalid_grant`; the whole
+  listing read every 5 minutes rather than followed with a cursor, which
+  is simpler and costs little at these sizes; the files the hub opens
+  downloaded and hashed, fetched again only when Dropbox's `content_hash`
+  changes; saves queued one after another); `node.json` gains
+  `settingsPort`, `dataDir`, `dropbox` and `dropboxCacheMB`.
+- **The hub:** `node_limits.ts` and the admin page's form (9);
+  `node_accounts.ts`, the panel's "Accounts" and the map's mark (10); a
+  site's description now reaches the panel (it was left out of
+  `/node/files.json`).
+- Tests: the node's `test/accounts.test.ts` (the stores, the page's
+  guards, a stand-in Dropbox: sign-in, renewal, withdrawal, full access's
+  folders, the cache's limit, not answering and answering again, the
+  hub's limits); the hub's `node_files.test.ts` and `admin_page.test.ts`.
+
 **From the review** (2026-12-05): the owner asked whether the node, knowing
 when to fetch, passes what it got to the hub, which makes it available as
 a defined object or an event. It does: the node fetches on its own

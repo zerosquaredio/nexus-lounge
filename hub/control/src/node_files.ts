@@ -9,25 +9,28 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
-import { MaxAnsiBytes, parseAnsi } from './ansi.ts';
-import { MaxImageBytes, MaxImageSide, MaxTextBytes } from './assets.ts';
+import { parseAnsi } from './ansi.ts';
+import { MaxImageSide } from './assets.ts';
 import type { HubConfig } from './config.ts';
 import { checkGlb } from './gltf.ts';
 import { pictureSize, webpSize } from './pictures.ts';
 import type { Bbs, Registry } from './registry.ts';
 import { NodePath } from './rules.ts';
 import { MaxSitesBytes, sitesOf, type NodeSite } from './node_sites.ts';
+import { accountsOf, MaxAccountsBytes, type NodeAccount } from './node_accounts.ts';
+import { DefaultLimits, limitsQuery, nodeLimits, sizeName, type NodeLimits } from './node_limits.ts';
 
 export type NodeForm = 'image' | 'text' | 'ansi' | 'model';
 
-//  What each listed media type opens as, and the most it may be
-export const Forms: Readonly<Record<string, { form: NodeForm; max: number }>> = {
-    'image/png': { form: 'image', max: MaxImageBytes },
-    'image/jpeg': { form: 'image', max: MaxImageBytes },
-    'image/webp': { form: 'image', max: MaxImageBytes },
-    'text/plain': { form: 'text', max: MaxTextBytes },
-    'text/x-ansi': { form: 'ansi', max: MaxAnsiBytes },
-    'model/gltf-binary': { form: 'model', max: 8 * 1024 * 1024 },
+//  What each listed media type opens as; the most each form may be is the
+//  admin's to set (node_limits.ts)
+export const Forms: Readonly<Record<string, { form: NodeForm }>> = {
+    'image/png': { form: 'image' },
+    'image/jpeg': { form: 'image' },
+    'image/webp': { form: 'image' },
+    'text/plain': { form: 'text' },
+    'text/x-ansi': { form: 'ansi' },
+    'model/gltf-binary': { form: 'model' },
 };
 
 //  How each form is served
@@ -93,6 +96,11 @@ export class NodeFiles {
         this.deps.log?.(`node files: ${line}`);
     }
 
+    //  The most of each form the hub opens, as the admin set them
+    limits(): NodeLimits {
+        return nodeLimits(this.deps.registry);
+    }
+
     private fetchVia(node: string, path: string, max: number): Promise<Buffer> {
         return (this.deps.fetch ?? fetchThroughNode(this.deps.config))(node, path, max);
     }
@@ -122,7 +130,9 @@ export class NodeFiles {
         try {
             let body: Buffer;
             try {
-                body = await this.fetchVia(node.name, `${NodePath}files.json`, MaxListBytes);
+                //  telling it the limits, so it fetches nothing larger from
+                //  its owner's accounts
+                body = await this.fetchVia(node.name, `${NodePath}files.json?max=${limitsQuery(this.limits())}`, MaxListBytes);
             } catch (e) {
                 return this.listProblem(node.name, `couldn't read its list: ${(e as Error).message}`);
             }
@@ -216,6 +226,8 @@ export class NodeFiles {
             //  its sites (step 2a), with its files; a node without any, or
             //  one from before sites, answers nothing to keep
             await this.readSites(node);
+            //  and its owner's accounts (step 2b), likewise
+            await this.readAccounts(node);
             //  small files ahead of time, so the panel has them
             for (const f of this.files(node.name).filter(f => f.form && !f.cached && !f.problem && f.size <= AheadBytes)) {
                 if (!node.connected) {
@@ -252,6 +264,29 @@ export class NodeFiles {
         this.db.prepare('UPDATE node_list SET sites = ? WHERE node = ?').run(JSON.stringify(sites), node.name);
     }
 
+    //  Read |node|'s accounts, keeping the last read if it can't be now
+    private async readAccounts(node: Bbs): Promise<void> {
+        let accounts: NodeAccount[];
+        try {
+            const body = await this.fetchVia(node.name, `${NodePath}accounts.json`, MaxAccountsBytes);
+            accounts = accountsOf(JSON.parse(body.toString('utf8')));
+        } catch {
+            return;
+        }
+        this.db.prepare('UPDATE node_list SET accounts = ? WHERE node = ?').run(JSON.stringify(accounts), node.name);
+    }
+
+    //  A node's owner's accounts as last read
+    accounts(node: string): NodeAccount[] {
+        const row = this.db.prepare('SELECT accounts FROM node_list WHERE node = ?').get(node) as
+            { accounts: string | null } | undefined;
+        try {
+            return row?.accounts ? accountsOf({ accounts: JSON.parse(row.accounts) }) : [];
+        } catch {
+            return [];
+        }
+    }
+
     //  A node's sites as last read, each picture with where its owner opens
     //  it (if it's one of the node's files the hub can show)
     sites(node: string): (NodeSite & { pictureUrl?: string | null })[] {
@@ -274,6 +309,7 @@ export class NodeFiles {
 
     //  A node's files as last listed
     files(node: string): NodeFile[] {
+        const limits = this.limits();
         return (
             this.db
                 .prepare(
@@ -285,7 +321,8 @@ export class NodeFiles {
                 .all(node) as unknown as (Omit<NodeFile, 'form' | 'cached'> & { cached: number })[]
         ).map(f => {
             const form = Forms[f.type] ?? null;
-            const tooBig = form && f.size > form.max ? `larger than the hub opens (${form.max >= 1024 * 1024 ? `${form.max / (1024 * 1024)} MB` : `${Math.floor(form.max / 1024)} KB`})` : null;
+            const max = form ? limits[form.form] : 0;
+            const tooBig = form && f.size > max ? `larger than the hub opens (${sizeName(max)})` : null;
             return {
                 ...f,
                 form: form?.form ?? null,
@@ -351,7 +388,8 @@ export class NodeFiles {
 
     private async takeNow(node: string, sha256: string, type: string, size: number): Promise<Buffer | null> {
         const form = Forms[type];
-        if (!form || size > form.max) {
+        const limits = this.limits();
+        if (!form || size > limits[form.form]) {
             return null;
         }
         const file = join(this.deps.dir, sha256);
@@ -371,13 +409,13 @@ export class NodeFiles {
                 return null;
             }
             try {
-                body = await this.fetchVia(node, `${NodePath}files/${sha256}`, form.max);
+                body = await this.fetchVia(node, `${NodePath}files/${sha256}`, limits[form.form]);
             } catch (e) {
                 this.log(`${node}: couldn't fetch ${sha256.slice(0, 12)}…: ${(e as Error).message}`);
                 return null;
             }
         }
-        const problem = checkNodeFile(body, sha256, size, type);
+        const problem = checkNodeFile(body, sha256, size, type, limits);
         if (problem) {
             this.db
                 .prepare('INSERT OR REPLACE INTO node_refused (node, sha256, problem) VALUES (?, ?, ?)')
@@ -437,7 +475,7 @@ export class NodeFiles {
 
 //  Why a node's file can't be opened, or null: the bytes are what the list
 //  named, and of the form its type says
-export function checkNodeFile(body: Buffer, sha256: string, size: number, type: string): string | null {
+export function checkNodeFile(body: Buffer, sha256: string, size: number, type: string, limits: NodeLimits = DefaultLimits): string | null {
     const form = Forms[type];
     if (!form) {
         return "a kind of file the hub can't open";
@@ -445,7 +483,7 @@ export function checkNodeFile(body: Buffer, sha256: string, size: number, type: 
     if (body.length !== size || sha256 !== createHash('sha256').update(body).digest('hex')) {
         return 'not the file its node listed';
     }
-    if (body.length > form.max) {
+    if (body.length > limits[form.form]) {
         return 'larger than the hub opens';
     }
     switch (form.form) {

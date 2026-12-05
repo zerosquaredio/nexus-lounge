@@ -43,6 +43,7 @@
 //  POST /bbs/remove
 //  POST /signout
 
+import { limitsQuery, nodeLimits, setNodeLimits } from './node_limits.ts';
 import { SourceChecks } from './source_check.ts';
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -849,6 +850,7 @@ export function createSite(deps: SiteDeps): Site {
         declined: 'Declined',
         invited: 'It may ask again',
         revoked: 'Taken back',
+        set: 'Saved',
     };
     function adminPage(
         res: ServerResponse,
@@ -860,7 +862,7 @@ export function createSite(deps: SiteDeps): Site {
     ): void {
         const body =
             'boards' === view
-                ? boardsBody(adminBoards(), adminNameOf, notice, registry.leaves('node'))
+                ? boardsBody(adminBoards(), adminNameOf, notice, registry.leaves('node'), nodeLimits(registry))
                 : 'people' === view
                   ? peopleBody(adminPeople(), adminNameOf, notice)
                   : 'log' === view
@@ -906,6 +908,15 @@ export function createSite(deps: SiteDeps): Site {
                     const grant = access.revoke(n);
                     return ['revoked', `${grant.bbs}: ${askName(grant)}`];
                 }
+            }
+            if ('nodes' === what && 'set' === act && 'limits' === id) {
+                const set = setNodeLimits(
+                    registry,
+                    { image: form.get('image'), text: form.get('text'), ansi: form.get('ansi'), model: form.get('model') },
+                    `web:${who.did}`
+                );
+                adminLog().log('node-limits', 'nodes', limitsQuery(set));
+                return ['set', 'node file limits'];
             }
             if ('application' === what && 'reject' === act) {
                 const app = registry.reject(id, text('reason'));
@@ -4172,11 +4183,14 @@ ${footer()}`,
                             name: s.name,
                             kind: s.kind,
                             url: s.url,
+                            ...(s.description ? { description: s.description } : {}),
                             fetchedAt: s.fetchedAt,
                             problem: s.problem,
                             ...(s.items ? { title: s.title ?? '', items: s.items } : {}),
                             ...(s.picture ? { picture: s.pictureUrl ?? null } : {}),
                         })),
+                        //  its owner's accounts, and how they are (step 2b)
+                        accounts: nodeFiles.accounts(n.name),
                     }));
                 return json(res, 200, { nodes });
             }

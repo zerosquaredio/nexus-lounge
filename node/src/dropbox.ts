@@ -21,16 +21,44 @@ export const TokenUrl = 'https://api.dropboxapi.com/oauth2/token';
 export const ApiUrl = 'https://api.dropboxapi.com/2';
 export const ContentUrl = 'https://content.dropboxapi.com/2';
 
-//  the most of each kind the hub opens (hub/control/src/node_files.ts,
-//  Forms); files of other kinds, or larger, aren't listed
-export const Limits: Readonly<Record<string, number>> = {
-    'image/png': 2 * 1024 * 1024,
-    'image/jpeg': 2 * 1024 * 1024,
-    'image/webp': 2 * 1024 * 1024,
-    'text/plain': 256 * 1024,
-    'text/x-ansi': 64 * 1024,
-    'model/gltf-binary': 8 * 1024 * 1024,
+//  The forms the hub opens, by media type, and the most of each: the hub's
+//  defaults until it says its own (its admin sets them, and it tells the
+//  node with each reading of its list); files of other kinds, or larger,
+//  aren't listed
+export type LimitForm = 'image' | 'text' | 'ansi' | 'model';
+export const FormOf: Readonly<Record<string, LimitForm>> = {
+    'image/png': 'image',
+    'image/jpeg': 'image',
+    'image/webp': 'image',
+    'text/plain': 'text',
+    'text/x-ansi': 'ansi',
+    'model/gltf-binary': 'model',
 };
+export const DefaultLimits: Readonly<Record<LimitForm, number>> = {
+    image: 2 * 1024 * 1024,
+    text: 256 * 1024,
+    ansi: 64 * 1024,
+    model: 8 * 1024 * 1024,
+};
+//  whatever the hub says, the node fetches nothing larger than this
+const MostLimit = 64 * 1024 * 1024;
+
+//  The limits in the hub's words, "image:2097152,text:262144,...": each
+//  form it names, within reason; null if it names none
+export function parseLimits(q: string | null): Partial<Record<LimitForm, number>> | null {
+    if (!q || q.length > 200) {
+        return null;
+    }
+    const out: Partial<Record<LimitForm, number>> = {};
+    for (const part of q.split(',')) {
+        const [form, n] = part.split(':');
+        const bytes = Number(n);
+        if (form && form in DefaultLimits && /^[0-9]{1,9}$/.test(n ?? '') && bytes >= 1024 && bytes <= MostLimit) {
+            out[form as LimitForm] = bytes;
+        }
+    }
+    return Object.keys(out).length ? out : null;
+}
 export const MaxEntries = 10_000;
 export const SyncEveryMs = 5 * 60_000;
 const PendingMs = 15 * 60_000;
@@ -78,6 +106,11 @@ export class Dropbox {
     folders: string[] = [];
     syncedAt: string | null = null;
     problem: string | null = null;
+    //  when Dropbox stopped answering, and when it withdrew the node's
+    //  sign-in, if it has
+    failingSince: string | null = null;
+    withdrawnAt: string | null = null;
+    private limits: Record<LimitForm, number> = { ...DefaultLimits };
     private keys: { folder: string | null; full: string | null };
     private store: TokenStore;
     private dir: string;
@@ -90,6 +123,7 @@ export class Dropbox {
     private access: { token: string; until: number } | null = null;
     private pending = new Map<string, Pending>();
     private syncing: Promise<void> | null = null;
+    private saving: Promise<void> = Promise.resolve();
 
     constructor(keys: { folder: string | null; full: string | null }, store: TokenStore, dir: string, opts: DropboxOptions = {}) {
         this.keys = keys;
@@ -118,10 +152,20 @@ export class Dropbox {
         } catch {
             return;
         }
+        const limits = (saved.limits ?? {}) as Record<string, unknown>;
+        for (const form of Object.keys(DefaultLimits) as LimitForm[]) {
+            const v = limits[form];
+            if (Number.isSafeInteger(v) && (v as number) >= 1024 && (v as number) <= MostLimit) {
+                this.limits[form] = v as number;
+            }
+        }
+        this.withdrawnAt = 'string' === typeof saved.withdrawnAt ? saved.withdrawnAt : null;
+        this.problem = this.withdrawnAt && 'string' === typeof saved.problem ? saved.problem : null;
         const kind = 'folder' === saved.kind || 'full' === saved.kind ? saved.kind : null;
         if (!kind || !this.keys[kind] || !(await this.store.get(TokenName).catch(() => null))) {
             return;
         }
+        this.failingSince = 'string' === typeof saved.failingSince ? saved.failingSince : null;
         this.kind = kind;
         this.folders = Array.isArray(saved.folders) ? saved.folders.filter((f): f is string => 'string' === typeof f).slice(0, 100) : [];
         this.syncedAt = 'string' === typeof saved.syncedAt ? saved.syncedAt : null;
@@ -140,10 +184,26 @@ export class Dropbox {
         );
     }
 
-    private async save(): Promise<void> {
+    //  Saves, one after another, each writing what's true when its turn comes
+    private save(): Promise<void> {
+        const next = this.saving.catch(() => {}).then(() => this.saveNow());
+        this.saving = next;
+        return next;
+    }
+
+    private async saveNow(): Promise<void> {
         await mkdir(this.dir, { recursive: true, mode: 0o700 });
         const file = join(this.dir, 'dropbox.json');
-        const body = JSON.stringify({ kind: this.kind, folders: this.folders, syncedAt: this.syncedAt, entries: this.entries });
+        const body = JSON.stringify({
+            kind: this.kind,
+            folders: this.folders,
+            syncedAt: this.syncedAt,
+            failingSince: this.failingSince,
+            withdrawnAt: this.withdrawnAt,
+            problem: this.problem,
+            limits: this.limits,
+            entries: this.entries,
+        });
         await writeFile(`${file}.new`, body, { mode: 0o600 });
         await rename(`${file}.new`, file);
     }
@@ -219,6 +279,8 @@ export class Dropbox {
         this.folders = [];
         this.problem = null;
         this.syncedAt = null;
+        this.failingSince = null;
+        this.withdrawnAt = null;
         this.access = { token: access, until: this.now() + this.expiry(r) };
         this.setEntries([]);
         await this.save();
@@ -244,6 +306,8 @@ export class Dropbox {
             //  deleted here all the same
         }
         await this.forget(null);
+        this.withdrawnAt = null;
+        await this.save();
         this.log('dropbox: disconnected');
     }
 
@@ -253,6 +317,8 @@ export class Dropbox {
         this.folders = [];
         this.access = null;
         this.syncedAt = null;
+        this.failingSince = null;
+        this.withdrawnAt = problem ? new Date(this.now()).toISOString() : null;
         this.problem = problem;
         this.setEntries([]);
         await rm(this.cache, { recursive: true, force: true });
@@ -403,7 +469,8 @@ export class Dropbox {
                     }
                     const size = e.size;
                     const type = typeOf(e.path_display);
-                    const limit = Limits[type];
+                    const form = FormOf[type];
+                    const limit = form ? this.limits[form] : 0;
                     if (!limit || !Number.isSafeInteger(size) || (size as number) < 1 || (size as number) > limit) {
                         continue;
                     }
@@ -448,6 +515,10 @@ export class Dropbox {
                 notes.push(`stopped at ${MaxEntries} entries`);
             }
             this.problem = notes.length ? notes.slice(0, 3).join('; ') : null;
+            if (this.failingSince) {
+                this.log('dropbox: answering again');
+            }
+            this.failingSince = null;
             await this.save();
         } catch (e) {
             if (!(e instanceof DropboxError)) {
@@ -455,6 +526,12 @@ export class Dropbox {
             }
             this.problem = e.message;
             this.log(`dropbox: ${e.message}`);
+            //  still connected: Dropbox isn't answering, or not as it
+            //  should; what's cached is still served
+            if (this.kind) {
+                this.failingSince ??= new Date(this.now()).toISOString();
+            }
+            await this.save().catch(() => {});
         }
     }
 
@@ -496,5 +573,43 @@ export class Dropbox {
     //  How many files it lists, for the settings page
     get count(): number {
         return this.entries.length;
+    }
+
+    //  The hub's limits, as it said them with its last reading; a change is
+    //  kept, and taken at the next look at Dropbox
+    setLimits(given: Partial<Record<LimitForm, number>>): void {
+        let changed = false;
+        for (const [form, bytes] of Object.entries(given) as [LimitForm, number][]) {
+            if (this.limits[form] !== bytes) {
+                this.limits[form] = bytes;
+                changed = true;
+            }
+        }
+        if (changed) {
+            this.log(`dropbox: the hub's limits are now ${Object.entries(this.limits).map(([f, b]) => `${f} ${Math.floor(b / 1024)} KB`).join(', ')}`);
+            void this.save().catch(() => {});
+        }
+    }
+
+    //  How the account is, for the hub to show its owner: nothing if it was
+    //  never connected or the owner disconnected it
+    accounts(): object[] {
+        if (this.kind) {
+            return [
+                {
+                    service: 'dropbox',
+                    access: this.kind,
+                    state: this.failingSince ? 'failing' : 'ok',
+                    since: this.failingSince,
+                    problem: this.problem,
+                    syncedAt: this.syncedAt,
+                    files: this.entries.length,
+                },
+            ];
+        }
+        if (this.withdrawnAt) {
+            return [{ service: 'dropbox', access: null, state: 'withdrawn', since: this.withdrawnAt, problem: this.problem, syncedAt: null, files: 0 }];
+        }
+        return [];
     }
 }

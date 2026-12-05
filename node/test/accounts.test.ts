@@ -10,7 +10,9 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeConfig } from '../src/config.ts';
-import { ApiUrl, AuthorizeUrl, ContentUrl, Dropbox, TokenUrl } from '../src/dropbox.ts';
+import { ApiUrl, AuthorizeUrl, ContentUrl, Dropbox, parseLimits, TokenUrl } from '../src/dropbox.ts';
+import { Files } from '../src/files.ts';
+import { createNodeServer } from '../src/server.ts';
 import { DpapiStore, KeychainStore, KeyFileStore, KeyringStore, openTokenStore, type Run } from '../src/secrets.ts';
 import { settingsHandler } from '../src/settings.ts';
 
@@ -117,12 +119,17 @@ function standIn() {
         folders: ['/Art', '/Notes'],
         downloads: 0,
         lastToken: null as URLSearchParams | null,
+        //  Dropbox not answering as it should
+        down: false,
     };
     const json = (status: number, v: unknown) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json' } });
     const put = (id: string, path: string, body: Buffer | string) =>
         box.files.set(id, { path, body: Buffer.from(body), hash: sha(Buffer.from(body)).slice(0, 20) });
     const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
         const url = String(input);
+        if (box.down) {
+            return json(503, { error_summary: 'service_unavailable/' });
+        }
         const auth = new Headers(init?.headers).get('authorization')?.replace('Bearer ', '') ?? '';
         if (TokenUrl === url) {
             const form = new URLSearchParams(String(init?.body));
@@ -285,6 +292,92 @@ describe('Dropbox', () => {
         assert.equal(await store.get('dropbox'), null);
         assert.equal(existsSync(join(dir, 'dropbox-cache')), false);
         assert.equal(dropbox.kind, null);
+    });
+
+    it("says when Dropbox stops answering, still serving what's cached, and when it answers again", async () => {
+        const { box, put, dropbox, state } = await connected('folder');
+        put('id:a', '/a.txt', 'a');
+        await dropbox.finish(state, box.code);
+        await dropbox.sync();
+        assert.equal((dropbox.accounts()[0] as Record<string, unknown>).state, 'ok');
+        box.down = true;
+        await dropbox.sync();
+        const a = dropbox.accounts()[0] as Record<string, unknown>;
+        assert.equal(a.state, 'failing');
+        assert.ok(a.since);
+        assert.match(String(a.problem), /503/);
+        assert.equal(dropbox.list().length, 1, "what's cached is still listed");
+        assert.ok(await dropbox.find(sha('a')));
+        //  still failing: it keeps the time it began
+        await dropbox.sync();
+        assert.equal((dropbox.accounts()[0] as Record<string, unknown>).since, a.since);
+        box.down = false;
+        await dropbox.sync();
+        assert.deepEqual(
+            [(dropbox.accounts()[0] as Record<string, unknown>).state, (dropbox.accounts()[0] as Record<string, unknown>).since],
+            ['ok', null]
+        );
+    });
+
+    it("says when Dropbox withdrew it, and nothing once the owner disconnects", async () => {
+        const { box, put, dropbox, state } = await connected('folder');
+        put('id:a', '/a.txt', 'a');
+        await dropbox.finish(state, box.code);
+        box.valid.clear();
+        box.revoked = true;
+        await dropbox.sync();
+        const a = dropbox.accounts()[0] as Record<string, unknown>;
+        assert.deepEqual([a.state, a.access], ['withdrawn', null]);
+        //  across a restart too
+        const again = new Dropbox({ folder: 'folderkey123', full: null }, new KeyFileStore(join(dir, 'secrets')), dir);
+        await again.load();
+        assert.equal((again.accounts()[0] as Record<string, unknown>).state, 'withdrawn');
+        await again.disconnect();
+        assert.deepEqual(again.accounts(), []);
+    });
+
+    it("fetches within the hub's limits, as the hub says them", async () => {
+        assert.deepEqual(parseLimits('image:1024,text:99999999999,ansi:x,bogus:5000,model:512'), { image: 1024 });
+        assert.equal(parseLimits('nothing:1'), null);
+        const { box, put, dropbox, state } = await connected('folder');
+        put('id:t', '/t.txt', 'x'.repeat(3000));
+        await dropbox.finish(state, box.code);
+        dropbox.setLimits({ text: 2048 });
+        await dropbox.sync();
+        assert.equal(dropbox.list().length, 0, 'larger than the hub opens');
+        dropbox.setLimits({ text: 4096 });
+        await dropbox.sync();
+        assert.equal(dropbox.list().length, 1);
+    });
+
+    it('is told the limits with the list, and answers how its accounts are', async () => {
+        const { box, put, dropbox, state } = await connected('folder');
+        put('id:t', '/t.txt', 'x'.repeat(3000));
+        await dropbox.finish(state, box.code);
+        const config = makeConfig({ name: 'anasnode', domain: 'hub.test', owner: Owner, sites: [{ name: 'n', url: 'https://n.example/', kind: 'feed' }] });
+        const server = createNodeServer(config, new Files([]), () => {}, null, dropbox);
+        await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
+        const port = (server.address() as AddressInfo).port;
+        const get = (path: string) =>
+            new Promise<string>((resolve, reject) => {
+                request({ host: '127.0.0.1', port, path, headers: { host: 'anasnode.hub.test' } }, res => {
+                    let b = '';
+                    res.on('data', c => (b += c));
+                    res.on('end', () => resolve(b));
+                })
+                    .on('error', reject)
+                    .end();
+            });
+        try {
+            await get('/_node/files.json?max=image:2097152,text:2048,ansi:65536,model:8388608');
+            await dropbox.sync();
+            assert.equal(dropbox.list().length, 0, 'the hub said text is at most 2 KB');
+            const said = JSON.parse(await get('/_node/accounts.json')) as { accounts: Record<string, unknown>[]; for: string[] };
+            assert.deepEqual([said.accounts[0]!.service, said.accounts[0]!.state, said.accounts[0]!.access], ['dropbox', 'ok', 'folder']);
+            assert.deepEqual(said.for, [Owner]);
+        } finally {
+            server.close();
+        }
     });
 
     it('keeps within its cache', async () => {

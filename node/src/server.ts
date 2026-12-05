@@ -9,12 +9,16 @@
 //                                 among them)
 //    GET /_node/files/<sha256>    a file's bytes
 //    GET /_node/sites.json        the sites, each with its last answer
+//    GET /_node/accounts.json     its owner's accounts, and how they are
+//
+//  The hub reads files.json with "?max=image:N,text:N,..." for the most of
+//  each kind it opens, which the node keeps for what it fetches from Dropbox.
 
 import { createReadStream } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { NodeConfig } from './config.ts';
 import type { Files } from './files.ts';
-import type { Dropbox } from './dropbox.ts';
+import { parseLimits, type Dropbox } from './dropbox.ts';
 import type { Sites } from './sites.ts';
 
 const FileRe = /^\/_node\/files\/([0-9a-f]{64})$/;
@@ -43,7 +47,7 @@ export function createNodeServer(
         if ('GET' !== req.method && 'HEAD' !== req.method) {
             return send(405, 'Only GET.');
         }
-        const path = (req.url ?? '').split('?')[0] ?? '';
+        const [path = '', query = ''] = (req.url ?? '').split('?');
         const json = (value: unknown) => {
             const body = JSON.stringify(value);
             res.writeHead(200, {
@@ -53,10 +57,17 @@ export function createNodeServer(
             });
             return res.end('HEAD' === req.method ? undefined : body);
         };
+        if ('/_node/accounts.json' === path) {
+            return json({ node: config.name, accounts: dropbox?.accounts() ?? [], for: [config.owner] });
+        }
         if ('/_node/sites.json' === path) {
             return json({ node: config.name, sites: sites?.list() ?? [], for: [config.owner] });
         }
         if ('/_node/files.json' === path) {
+            const limits = parseLimits(new URLSearchParams(query).get('max'));
+            if (limits) {
+                dropbox?.setLimits(limits);
+            }
             const body = JSON.stringify({
                 node: config.name,
                 scannedAt: files.scannedAt,

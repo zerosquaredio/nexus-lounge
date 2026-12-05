@@ -75,6 +75,8 @@ export function mapPane(listHtml: string): string {
 .map .nodemark.off rect { stroke: var(--dim); stroke-dasharray: 2 2; }
 .map .nodemark { cursor: pointer; }
 .map .nodemark:hover rect, .map .nodemark:focus rect { stroke-width: 3; }
+.map .nodemark.alert rect { stroke: var(--caution); }
+.map .nodemark .alertdot { fill: var(--caution); }
 .space-node .node-files { max-height: 26rem; overflow-y: auto; padding-left: 1.2rem; margin: .3rem 0; }
 .space-node .node-files li { margin: .25rem 0; }
 .space-node .node-files button { margin: 0 0 0 .3rem; padding: .05rem .5rem; font-size: .85rem; }
@@ -830,15 +832,51 @@ export const MapScript = String.raw`(function () {
         if (!myNodes.length || !me) { return; }
         var n = myNodes[0], count = n.files.length;
         var x = Number(me.getAttribute('cx')) + 15, y = Number(me.getAttribute('cy')) - 15;
+        var unwell = accountsUnwell(n);
         var says = 'Your node ' + n.name + ': ' + count + ' file' + (1 === count ? '' : 's') +
-            ('active' !== n.state ? ', suspended by the hub’s admin' : n.connected ? '' : ', not connected');
-        var g = el('g', { class: 'nodemark' + (n.connected && 'active' === n.state ? '' : ' off'), tabindex: 0, role: 'button' });
+            ('active' !== n.state ? ', suspended by the hub’s admin' : n.connected ? '' : ', not connected') +
+            (unwell.length ? '; ' + unwell.join('; ') : '');
+        var g = el('g', { class: 'nodemark' + (n.connected && 'active' === n.state ? '' : ' off') + (unwell.length ? ' alert' : ''), tabindex: 0, role: 'button' });
         g.setAttribute('aria-label', says);
         g.appendChild(el('title', {}, says));
         g.appendChild(el('rect', { x: x - 5, y: y - 5, width: 10, height: 10, rx: 2, transform: 'rotate(45 ' + x + ' ' + y + ')' }));
+        if (unwell.length) { g.appendChild(el('circle', { class: 'alertdot', cx: x + 6, cy: y - 6, r: 3 })); }
         g.addEventListener('click', function (e) { e.stopPropagation(); openNode(); });
         g.addEventListener('keydown', function (e) { if ('Enter' === e.key || ' ' === e.key) { e.preventDefault(); openNode(); } });
         svg.appendChild(g);
+    }
+    //  What isn't well with a node's accounts, in a few words each
+    var ServiceNames = { dropbox: 'Dropbox' };
+    function accountsUnwell(n) {
+        return (Array.isArray(n.accounts) ? n.accounts : []).filter(function (a) {
+            return 'failing' === a.state || 'withdrawn' === a.state;
+        }).map(function (a) {
+            var name = ServiceNames[a.service] || 'An account';
+            return 'withdrawn' === a.state ? name + ' needs connecting again' : name + ' isn\u2019t answering';
+        });
+    }
+    function sinceText(iso) {
+        return 'string' === typeof iso ? iso.slice(0, 16).replace('T', ' ') + ' UTC' : '';
+    }
+    //  An account in the node's panel: how it is, and what to do
+    function accountItem(a) {
+        var li = html('li');
+        var name = ServiceNames[a.service] || a.service;
+        li.appendChild(html('strong', name));
+        li.appendChild(html('span', ' ' + ('full' === a.access ? 'all of it, read-only' : 'folder' === a.access ? 'its own folder' : ''), 'dim'));
+        if ('ok' === a.state) {
+            li.appendChild(html('div', a.files + ' file' + (1 === a.files ? '' : 's') + ' shown' +
+                (a.syncedAt ? ', looked at ' + sinceText(a.syncedAt) : ''), 'dim'));
+        } else if ('failing' === a.state) {
+            li.appendChild(html('div', name + ' hasn\u2019t answered your node' + (a.since ? ' since ' + sinceText(a.since) : '') +
+                '. Its files cached on your node and the hub still open; your node keeps trying every 5 minutes.', 'warn'));
+        } else {
+            li.appendChild(html('div', name + ' no longer lets your node in' + (a.since ? ' (since ' + sinceText(a.since) + ')' : '') +
+                ': it was disconnected there, or its permission was taken back. Connect it again on your node\u2019s settings page.', 'warn'));
+        }
+        if (a.problem && 'ok' !== a.state) { li.appendChild(html('div', 'It said: ' + a.problem, 'dim')); }
+        else if (a.problem) { li.appendChild(html('div', 'Lately: ' + a.problem, 'warn')); }
+        return li;
     }
     function openNode() {
         if (!nodePanel) { return; }
@@ -919,6 +957,13 @@ export const MapScript = String.raw`(function () {
             n.files.forEach(function (f) { ul.appendChild(fileItem(f)); });
             if (!n.files.length) { ul.appendChild(html('li', n.listedAt ? 'It lists no files.' : 'No files yet: the hub reads your node\u2019s list once it\u2019s connected.', 'dim')); }
             nodePanel.appendChild(ul);
+            //  your accounts on it (build_resource_nodes_2.md, 2b)
+            if (Array.isArray(n.accounts) && n.accounts.length) {
+                nodePanel.appendChild(html('h4', 'Accounts'));
+                var au = html('ul', undefined, 'node-accounts');
+                n.accounts.forEach(function (a) { au.appendChild(accountItem(a)); });
+                nodePanel.appendChild(au);
+            }
             //  the sites it fetches for you (build_resource_nodes_2.md, 2a)
             if (n.sites && n.sites.length) {
                 nodePanel.appendChild(html('h4', 'Sites'));

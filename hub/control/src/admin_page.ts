@@ -6,6 +6,7 @@
 //  site.ts checks who may see it and does what the buttons say, with the
 //  same code as hubctl.
 
+import { CeilingLimits, DefaultLimits, sizeName, type NodeLimitForm, type NodeLimits } from './node_limits.ts';
 import type { AbuseReport } from './abuse.ts';
 import { AbuseKinds } from './abuse.ts';
 import type { AssetBlock, RefusedPublisher } from './asset_blocks.ts';
@@ -103,7 +104,8 @@ export type AdminWhat =
     | 'publisher'
     | 'request'
     | 'grant'
-    | 'declined';
+    | 'declined'
+    | 'nodes';
 export type AdminAct =
     | 'approve'
     | 'reject'
@@ -119,11 +121,12 @@ export type AdminAct =
     | 'accept'
     | 'decline'
     | 'invite'
-    | 'revoke';
+    | 'revoke'
+    | 'set';
 
 //  Which page an act is on, to go back to
 export function viewOf(what: AdminWhat): AdminView {
-    return ['board', 'grant', 'declined'].includes(what)
+    return ['board', 'grant', 'declined', 'nodes'].includes(what)
         ? 'boards'
         : ['block', 'listing', 'art', 'publisher'].includes(what) ? 'people' : 'waiting';
 }
@@ -334,11 +337,27 @@ command line.</p>`;
 }
 
 //  Stage 2: the boards, each with its state and what it may do
+//  The form for what the hub opens from nodes: each limit in KB
+function limitsForm(limits: NodeLimits): string {
+    const field = (form: NodeLimitForm, label: string) =>
+        `<label>${esc(label)} <input type="number" name="${form}" min="1" max="${CeilingLimits[form] / 1024}" step="1" value="${Math.floor(
+            limits[form] / 1024
+        )}" required> KB <span class="dim">(default ${esc(sizeName(DefaultLimits[form]))}, at most ${esc(sizeName(CeilingLimits[form]))})</span></label>`;
+    return `<form method="post" action="${AdminActPath}" class="add">
+<input type="hidden" name="what" value="nodes"><input type="hidden" name="id" value="limits"><input type="hidden" name="act" value="set">
+${field('image', 'Pictures (PNG, JPEG, WebP)')}
+${field('text', 'Text')}
+${field('ansi', 'ANSI art')}
+${field('model', 'Models (GLB)')}
+<button>Save limits</button></form>`;
+}
+
 export function boardsBody(
     boards: AdminBoard[],
     nameOf: (did: string) => string,
     notice?: { ok: boolean; text: string },
-    nodes: Bbs[] = []
+    nodes: Bbs[] = [],
+    limits: NodeLimits = DefaultLimits
 ): string {
     //  resource nodes (build_resource_nodes.md): suspended and resumed as
     //  a board is
@@ -419,7 +438,12 @@ sees the reason. What a system may do is set in hub.json and with <code>hubctl c
 its request; only a grant can be taken back here, and the system loses it at once. On the
 command line only: <code>hubctl rotate-token NAME</code>, <code>hubctl remove NAME</code> and
 <code>hubctl ban DID</code>.</p>
-${nodes.length ? section('Resource nodes', nodeRows, '') : ''}`
+${nodes.length ? section('Resource nodes', nodeRows, '') : ''}
+<h2>What the hub opens from nodes</h2>
+<p class="dim">The most of each kind of file the hub opens from a resource node, its owner's accounts (such as
+Dropbox) included. Nodes are told at their next reading, within a few minutes, and fetch nothing larger from those
+accounts; a file over its limit stays listed but doesn't open. Larger limits use more of the hub's cache and memory.</p>
+${limitsForm(limits)}`
     );
 }
 

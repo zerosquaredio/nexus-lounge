@@ -56,7 +56,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 27;
+const SchemaVersion = 28;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -108,7 +108,18 @@ CREATE TABLE IF NOT EXISTS node_list (
     listed_at  TEXT,
     problem    TEXT,
     --  its sites as last read, checked (node_sites.ts; schema 27)
-    sites      TEXT
+    sites      TEXT,
+    --  its owner's accounts as last read, checked (node_accounts.ts;
+    --  schema 28)
+    accounts   TEXT
+);
+--  settings the admin changes on the admin page, over hub.json's (schema
+--  28): each a key and its value as JSON
+CREATE TABLE IF NOT EXISTS hub_setting (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    set_by     TEXT,
+    set_at     TEXT NOT NULL
 );
 --  the hub's copies of nodes' files, by hash (one file on disk for any
 --  number of nodes), and those that failed a check
@@ -631,6 +642,10 @@ export class Registry {
         if (!nodeListCols.some(c => 'sites' === c.name)) {
             this.db.exec('ALTER TABLE node_list ADD COLUMN sites TEXT');
         }
+        //  and its owner's accounts (schema 28)
+        if (!nodeListCols.some(c => 'accounts' === c.name)) {
+            this.db.exec('ALTER TABLE node_list ADD COLUMN accounts TEXT');
+        }
         //  a mob's requests and grants, by its record key (schema 26)
         for (const table of ['access_request', 'access_grant']) {
             const cols = this.db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
@@ -639,6 +654,21 @@ export class Registry {
             }
         }
         this.db.exec(`PRAGMA user_version = ${SchemaVersion}`);
+    }
+
+    //  A setting the admin changed, as JSON, or null for hub.json's
+    setting(key: string): string | null {
+        const row = this.db.prepare('SELECT value FROM hub_setting WHERE key = ?').get(key) as { value: string } | undefined;
+        return row?.value ?? null;
+    }
+
+    setSetting(key: string, value: string, by: string): void {
+        this.db
+            .prepare(
+                'INSERT INTO hub_setting (key, value, set_by, set_at) VALUES (?, ?, ?, ?) ' +
+                    'ON CONFLICT (key) DO UPDATE SET value = excluded.value, set_by = excluded.set_by, set_at = excluded.set_at'
+            )
+            .run(key, value, by, new Date().toISOString());
     }
 
     close(): void {
