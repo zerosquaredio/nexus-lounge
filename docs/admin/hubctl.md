@@ -72,8 +72,8 @@ When `registration.approval` is on, sysops apply on the hub's site.
 | `hubctl applications [--all]` | Applications waiting, oldest first. `--all`: rejected ones too. |
 | `hubctl approve NAME` | Register it; its sysop gets the agent config on the site. |
 | `hubctl reject NAME [--reason TEXT]` | Turn it down; the sysop sees the reason for 30 days. |
-| `hubctl ban DID [--reason TEXT]` | For good: remove every BBS the DID runs (or is), and refuse it registering another, as sysop or as BBS account. |
-| `hubctl unban DID` | Take it off the ban list (its BBSes stay removed). |
+| `hubctl ban DID [--reason TEXT]` | For good: remove every BBS the DID runs (or is), and refuse it registering another, as sysop or as BBS account. Also on the admin page's people page, which asks first and names what it removes. |
+| `hubctl unban DID` | Take it off the ban list (its BBSes stay removed). Also on the admin page. |
 | `hubctl bans` | The DIDs banned. |
 
 ## Generated configs

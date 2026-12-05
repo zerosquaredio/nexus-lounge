@@ -101,9 +101,11 @@ access requests (hub plan, open questions) will land later.
    who runs a hub can work over SSH); **anything involving keys, or the
    system's structure and configuration, stays SSH-only.** So:
    - *on the page too:* approving and refusing (applications, rooms,
-     programs, requests), suspending, blocks, and **bans** (to come: they
-     move off the SSH-only list above, with the same confirmation as a
-     block for good);
+     programs, requests), suspending, blocks, and **bans** (off the
+     SSH-only list above since 2026-12-05: on the people page, always
+     confirmed, the confirmation naming the systems the ban removes;
+     lifting one is a button; both through `bans.ts`, as `hubctl ban`
+     and `unban` are);
    - *SSH-only:* adding and removing boards and nodes, tokens and agent
      configs, the hub's own account, generated configs, hub.json and who
      is an admin.

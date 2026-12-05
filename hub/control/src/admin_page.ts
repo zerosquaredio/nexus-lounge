@@ -6,6 +6,7 @@
 //  site.ts checks who may see it and does what the buttons say, with the
 //  same code as hubctl.
 
+import type { Ban } from './registry.ts';
 import { CeilingLimits, DefaultLimits, sizeName, type NodeLimitForm, type NodeLimits } from './node_limits.ts';
 import type { AbuseReport } from './abuse.ts';
 import { AbuseKinds } from './abuse.ts';
@@ -87,6 +88,9 @@ export interface AdminPeople {
     hidden: { did: string; reason: string; hiddenAt: string }[];
     art: AssetBlock[];
     refused: RefusedPublisher[];
+    //  DIDs banned from the hub, each with the systems it still has (none,
+    //  unless one was added after)
+    bans: Ban[];
 }
 
 //  What a button asks for: its kind of item, which one, and what to do
@@ -105,7 +109,8 @@ export type AdminWhat =
     | 'request'
     | 'grant'
     | 'declined'
-    | 'nodes';
+    | 'nodes'
+    | 'ban';
 export type AdminAct =
     | 'approve'
     | 'reject'
@@ -122,13 +127,15 @@ export type AdminAct =
     | 'decline'
     | 'invite'
     | 'revoke'
-    | 'set';
+    | 'set'
+    | 'ban'
+    | 'unban';
 
 //  Which page an act is on, to go back to
 export function viewOf(what: AdminWhat): AdminView {
     return ['board', 'grant', 'declined', 'nodes'].includes(what)
         ? 'boards'
-        : ['block', 'listing', 'art', 'publisher'].includes(what) ? 'people' : 'waiting';
+        : ['block', 'listing', 'art', 'publisher', 'ban'].includes(what) ? 'people' : 'waiting';
 }
 export function pathOf(view: AdminView): string {
     return 'boards' === view
@@ -148,6 +155,7 @@ export function needsConfirm(what: AdminWhat, act: AdminAct, form: URLSearchPara
         ('room' === what && 'refuse' === act) ||
         ('board' === what && 'suspend' === act) ||
         ('grant' === what && 'revoke' === act) ||
+        ('ban' === what && 'ban' === act) ||
         ('block' === what && 'block' === act && 'forever' === form.get('for'))
     );
 }
@@ -489,6 +497,11 @@ ${a.reason ? `<blockquote>${esc(a.reason)}</blockquote>` : ''}
 ${r.reason ? `<blockquote>${esc(r.reason)}</blockquote>` : ''}
 <p>${button('publisher', r.did, 'accept', 'Take its art again')}</p></div>`
     );
+    const bans = people.bans.map(
+        b => `<div class="item"><p><strong>${esc(nameOf(b.did))}</strong>, banned since ${when(b.bannedAt)} UTC</p>
+${b.reason ? `<blockquote>${esc(b.reason)}</blockquote>` : ''}
+<p>${button('ban', b.did, 'unban', 'Lift the ban')}</p></div>`
+    );
     return frame(
         'people',
         notice,
@@ -502,7 +515,13 @@ ${section('Art blocked', art, 'No art is blocked.')}
 <p class="dim">A blocked file, and the piece it belongs to, stops being shown and served within half a minute.</p>
 ${addForm('art', 'block', 'Block it', 'File', 'its SHA-256, or the first 12 or more digits')}
 ${section('Accounts whose art is refused', refused, "No account's art is refused.")}
-${addForm('publisher', 'refuse', 'Refuse its art', 'Account', 'a DID')}`
+${addForm('publisher', 'refuse', 'Refuse its art', 'Account', 'a DID')}
+${section('Banned from the hub', bans, 'Nobody is banned.')}
+<p class="dim">A ban is for good: every system the account runs, or is, is removed (their tunnels drop within a
+minute, and their names are held), and it can't register another, as sysop or as a system's account. Lifting
+it lets it register again; what was removed stays removed. It asks you first, naming what it removes. The same as
+<code>hubctl ban</code>.</p>
+${addForm('ban', 'ban', 'Ban…', 'Account', 'a DID')}`
     );
 }
 

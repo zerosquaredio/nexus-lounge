@@ -375,6 +375,36 @@ describe('the admin page, stage 2', () => {
         assert.equal(nodeLimits(registry).image, 4 * 1024 * 1024);
     });
 
+    it('bans a DID only once confirmed, naming the systems it removes, and lifts it', async () => {
+        registry.apply('coolbbs', SysopDid);
+        registry.approve('coolbbs');
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        assert.match((await call('GET', '/admin/people', alice)).body, /Banned from the hub \(0\)/);
+        const ask = await act(alice, { what: 'ban', id: SysopDid, act: 'ban', reason: 'Scams' });
+        assert.equal(ask.status, 200);
+        assert.match(ask.body, /Ban did:plc:\S+ from the hub for good\? It removes coolbbs at once[\s\S]*Scams/);
+        assert.equal(registry.ban(SysopDid), null, 'not yet');
+        assert.ok(registry.get('coolbbs'));
+        const done = await act(alice, { what: 'ban', id: SysopDid, act: 'ban', reason: 'Scams', confirm: 'yes' });
+        assert.equal(done.location, `/admin/people?done=banned&x=${encodeURIComponent(SysopDid)}`);
+        assert.equal(registry.ban(SysopDid)?.reason, 'Scams');
+        assert.equal(registry.get('coolbbs'), null, 'removed');
+        assert.match((await call('GET', done.location!, alice)).body, /Banned: did:plc:[\s\S]*Banned from the hub \(1\)[\s\S]*Lift the ban/);
+        assert.equal((await act(alice, { what: 'ban', id: 'not-a-did', act: 'ban', confirm: 'yes' })).status, 400);
+
+        const lifted = await act(alice, { what: 'ban', id: SysopDid, act: 'unban' });
+        assert.equal(lifted.location, `/admin/people?done=unbanned&x=${encodeURIComponent(SysopDid)}`);
+        assert.equal(registry.ban(SysopDid), null);
+        const log = new Moderation(registry.db).history(10).filter(e => ['ban', 'unban'].includes(e.action));
+        assert.deepEqual(log.map(e => [e.action, e.subject, e.actor]), [
+            ['ban', SysopDid, `web:${Root}`],
+            ['unban', SysopDid, `web:${Root}`],
+        ]);
+        const bob = await as({ did: OtherSysopDid, handle: 'bob.example' });
+        assert.equal((await act(bob, { what: 'ban', id: SysopDid, act: 'ban', confirm: 'yes' })).status, 404, 'admins only');
+        assert.equal(registry.ban(SysopDid), null);
+    });
+
     it('blocks people, for good only once confirmed, and lifts blocks', async () => {
         const alice = await as({ did: Root, handle: 'alice.example' });
         const day = await act(alice, { what: 'block', id: SysopDid, act: 'block', for: '1d', scope: 'space', reason: 'Shouting' });

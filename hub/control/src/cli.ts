@@ -3,6 +3,7 @@
 //
 //  node src/cli.ts [--config FILE] COMMAND ...
 
+import { banLogged, unbanLogged } from './bans.ts';
 import { CeilingLimits, DefaultLimits, LimitForms, nodeLimits, setNodeLimits, sizeName, type NodeLimitForm } from './node_limits.ts';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -67,7 +68,8 @@ Applications (when registration.approval is on, sysops apply on the site)
   ban DID [--reason TEXT]
                          for good: remove every BBS the DID runs (or is), and
                          refuse it registering another, as sysop or BBS
-                         account; the DID stays on the ban list
+                         account; the DID stays on the ban list (also on
+                         the admin page)
   unban DID              take it off the list (its BBSes stay removed)
   bans                   the DIDs banned
 
@@ -640,14 +642,7 @@ export async function run(argv: string[]): Promise<void> {
             }
             case 'ban': {
                 const did = need(positional, 1, 'DID');
-                const { ban, removed } = registry.banDid(did, options.reason ?? '');
-                new Moderation(registry.db).log(
-                    'ban',
-                    did,
-                    [ban.reason, removed.length ? `removed ${removed.join(', ')}` : '']
-                        .filter(Boolean)
-                        .join('; ')
-                );
+                const { ban, removed } = banLogged(registry, did, options.reason ?? '');
                 console.log(`Banned ${did}${ban.reason ? ` (${ban.reason})` : ''}.`);
                 console.log(
                     removed.length
@@ -658,8 +653,7 @@ export async function run(argv: string[]): Promise<void> {
             }
             case 'unban': {
                 const did = need(positional, 1, 'DID');
-                registry.unbanDid(did);
-                new Moderation(registry.db).log('unban', did);
+                unbanLogged(registry, did);
                 console.log(`Unbanned ${did}. It may register BBSes again.`);
                 return;
             }

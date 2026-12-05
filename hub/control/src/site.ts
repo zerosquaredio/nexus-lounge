@@ -43,6 +43,7 @@
 //  POST /bbs/remove
 //  POST /signout
 
+import { banLogged, unbanLogged } from './bans.ts';
 import { limitsQuery, nodeLimits, setNodeLimits } from './node_limits.ts';
 import { SourceChecks } from './source_check.ts';
 import { createReadStream, readFileSync, statSync } from 'node:fs';
@@ -829,6 +830,7 @@ export function createSite(deps: SiteDeps): Site {
             hidden: adminDirectory().hidden(),
             art: art.list(),
             refused: art.refusedPublishers(),
+            bans: registry.bans(),
         };
     }
     //  What a done act says, by a fixed key, so a link can't put words on
@@ -851,6 +853,8 @@ export function createSite(deps: SiteDeps): Site {
         invited: 'It may ask again',
         revoked: 'Taken back',
         set: 'Saved',
+        banned: 'Banned',
+        unbanned: 'Ban lifted',
     };
     function adminPage(
         res: ServerResponse,
@@ -908,6 +912,15 @@ export function createSite(deps: SiteDeps): Site {
                     const grant = access.revoke(n);
                     return ['revoked', `${grant.bbs}: ${askName(grant)}`];
                 }
+            }
+            if ('ban' === what && 'ban' === act) {
+                const { removed } = banLogged(registry, id, text('reason'));
+                log(`admin page: banned ${id}${removed.length ? `, removing ${removed.join(', ')}` : ''}`);
+                return ['banned', id];
+            }
+            if ('ban' === what && 'unban' === act) {
+                unbanLogged(registry, id);
+                return ['unbanned', id];
             }
             if ('nodes' === what && 'set' === act && 'limits' === id) {
                 const set = setNodeLimits(
@@ -3315,6 +3328,13 @@ ${footer()}`,
                             : `Take back grant #${id}?`;
                     } else if ('room' === what) {
                         says = `Refuse the room ${id}? Nobody but admins sees it until its system changes it.`;
+                    } else if ('ban' === what) {
+                        const systems = isDid(id) ? registry.leavesOf(id).map(b => b.name) : [];
+                        says = `Ban ${id} from the hub for good? ${
+                            systems.length
+                                ? `It removes ${systems.join(', ')} at once: their tunnels drop within a minute, and they can't be brought back. `
+                                : 'It runs no system here now. '
+                        }It can't register another${reason ? `. Your reason: “${reason}”` : ''}.`;
                     } else if ('board' === what) {
                         says = `Suspend ${id}? Its tunnel is cut within a minute and new ones are refused until you resume it. Its sysop sees that it's suspended${
                             reason ? `, with your reason: “${reason}”` : ''
