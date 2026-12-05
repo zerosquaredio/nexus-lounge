@@ -1,6 +1,7 @@
 # Build: resource nodes, step 1 (storage for the owner)
 
-Status: planned 2026-12-04; decisions reviewed and accepted the same day
+Status: **done** (2026-12-04): built, deployed to the public hub and
+walked through. Planned the same day; decisions reviewed and accepted
 (with changes: files cached as they're used, lists naming whom each file
 is for). The first step of
 the [resource node spec](resource_node.md) (§9, step 1). Hub plan H21.
@@ -284,8 +285,48 @@ What gets in the way:
     the panel, the thumbnails, a note and ANSI art shown, a model loaded
     in the viewer.
 
+- **Step 5, deploy and walk through** (2026-12-04):
+  - **Deployed** to the public hub with registry schema 24 (25 since,
+    for where people stood in the world), `nodes` turned on in
+    `hub.json`, and the privacy notice and terms saying what a node's
+    files are and who sees them.
+  - **Walked through** with a real node on the owner's Windows PC (frpc
+    and the node program), its folders holding pictures, ANSI art, a note
+    and a GLB model:
+    - the owner asked for a node and an admin approved it; the new token
+      page gave the agent config and `node.json`;
+    - the list was read and the files shown in the panel beside the
+      owner's dot: pictures as thumbnails, ANSI and text on asking, and
+      the files over the hub's limits (a 73 KB ANSI animation, a 46 MB
+      model) each saying why;
+    - with the node program stopped, what the hub had cached still opened
+      and the files the hub hadn't cached said they need the node;
+    - suspended, the mark turned dotted and wouldn't open the panel; resumed, it
+      worked again;
+    - another account saw no mark, and the address of one of the owner's
+      files, pasted in, gave "Not found".
+    Removing the node, and its files leaving the cache, was tested end to
+    end on the dev VM (`e2e_node.sh`) but not on the public hub.
+  - **Changed on the way:**
+    - `node/README.md` gained frpc's setup for Windows (PowerShell) and
+      Linux or Mac, and how to let Windows Defender allow frpc, which it
+      flags as `PUA:Win32/FRProxy`, without turning anything else off;
+    - the new token page gives a ready-made `node.json` with the owner's
+      DID, and both files have a Save link;
+    - a list naming someone other than the node's owner now says so (the
+      first try listed nothing, because `node.json` named another
+      account);
+    - "Your node" says plainly why there are no files yet;
+    - the panel says how many files are cached on the hub, and marks each
+      file "cached on the hub" or "on your node only";
+    - the map checks the node every 20 seconds while it's showing, so the
+      mark follows a suspension without a reload;
+    - "Your node" moved from `/me` to a page of its own, `/node`, with
+      the request form on the new `/register` page.
+
 ## 4. Later
 
+- Removing a node on the public hub, when the owner is done with it.
 - The node's own settings page and ENiGMA's screen (fork F22).
 - A single executable for Windows, Linux and Mac.
 - Spec §9 steps 2 to 5: the owner's accounts and sites; sharing (drives
