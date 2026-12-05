@@ -42,7 +42,10 @@ const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`)
 const access = new Access(registry.db);
 //  players' keys for the MUD gate (mud_keys.ts)
 const mudKeys = new MudKeys(registry.db);
-const mudClients = (bbs: string) => takesMudClients(config, bbs, what => access.has(bbs, what));
+//  a MUD of its own takes them by being one (build_headed_leaves.md)
+const mudClients = (bbs: string) =>
+    (config.mudClients.enabled && 'mud' === registry.getLeaf(bbs)?.kind) ||
+    takesMudClients(config, bbs, what => access.has(bbs, what));
 const server = createControlServer({ config, registry, log, mudClients });
 server.listen(config.control.port, config.control.host, () => {
     log(`hub control for ${config.domain} on ${config.control.host}:${config.control.port}`);

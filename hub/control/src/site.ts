@@ -152,7 +152,8 @@ import type { Listing } from './listing.ts';
 import { Profiles, type Profile } from './profiles.ts';
 import { parseReport, Presence, type DoorAccess, type ReportedMember } from './presence.ts';
 import { isDid, labelForHost } from './rules.ts';
-import { RememberMs, World, type Standing } from './world.ts';
+import { RememberMs, World, type Place, type Standing } from './world.ts';
+import { entrancePlace } from './mud_leaf.ts';
 import { placeIdOf, placesOf as boardPlacesOf, type BoardPlaces, type RoomStatus } from './board_places.ts';
 import { mobId, Mobs } from './mobs.ts';
 import { Groups, parseSet, type GroupSet } from './groups.ts';
@@ -525,12 +526,21 @@ export function createSite(deps: SiteDeps): Site {
         presence.isAdmin = isAdmin;
     }
     let boardTimer: ReturnType<typeof setInterval> | null = null;
+    //  makes MUDs' entrances again from the registry, once the world is up
+    let mudEntrances = (): void => {};
     if (world && boardPlaces) {
         const held = (room: string) => !chat || chat.holds(room);
         const roomOpen = (placeId: string): boolean => {
             const p = world.place(placeId);
             if (!p?.owner) {
                 return true;
+            }
+            //  a MUD's entrance (build_headed_leaves.md): open while the MUD
+            //  is active, offline or not (its portal says so), rated as any
+            //  system is
+            const system = registry.system(p.owner);
+            if ('mud' === system?.kind) {
+                return 'active' === system.state && (!presence || presence.ratingAllowed(system)) && held(p.room);
             }
             const setting = boardPlaces.setting(p.owner);
             const bbs = registry.get(p.owner);
@@ -589,7 +599,38 @@ export function createSite(deps: SiteDeps): Site {
             sync(b);
         }
         boardPlaces.onChange(sync);
-        boardTimer = setInterval(enforce, 30_000);
+        //  MUDs' entrances (build_headed_leaves.md, decision 3): made by the
+        //  hub from the registry, and made again when one changes there
+        //  (hubctl changes it from another process, so it's looked at again
+        //  with the rooms' enforcing)
+        const entrances = new Map<string, string>();
+        const syncMuds = () => {
+            const now = new Map<string, { place: Place; host: string }>();
+            for (const m of registry.systems().filter(b => 'mud' === b.kind && 'active' === b.state)) {
+                const e = registry.entrance(m.name);
+                if (e) {
+                    const host = boardPlaces.doorOf(m.name) ?? world.entry.id;
+                    now.set(m.name, { place: entrancePlace(e, host), host });
+                }
+            }
+            for (const name of [...entrances.keys()].filter(n => !now.has(n))) {
+                entrances.delete(name);
+                world.setBoard(name, [], null, null);
+            }
+            for (const [name, { place, host }] of now) {
+                const said = JSON.stringify(place);
+                if (entrances.get(name) !== said) {
+                    entrances.set(name, said);
+                    world.setBoard(name, [place], host, name);
+                }
+            }
+        };
+        syncMuds();
+        mudEntrances = syncMuds;
+        boardTimer = setInterval(() => {
+            syncMuds();
+            enforce();
+        }, 30_000);
         boardTimer.unref();
     }
     //  An admin's say on a board's room, from hubctl world: approve,
@@ -2124,12 +2165,14 @@ the name the system gives, never as your own account.</p>
     //  takes MUD clients, the portal is on the map, they aren't blocked from
     //  the common space, and the portal's room lets them in. The gate asks
     //  at every connection, and every minute for those through it
+    //  A MUD of its own (build_headed_leaves.md) takes MUD clients by being
+    //  one, while the hub has the gate on; its portal is its entrance's.
     function mudShut(did: string, name: string, portal: string): string | null {
-        const bbs = registry.get(name);
+        const bbs = registry.system(name);
         if (!bbs || 'active' !== bbs.state) {
             return `${name} isn't open on this hub.`;
         }
-        if (!takesMudClients(config, bbs.name, w => access.has(bbs.name, w))) {
+        if (!(('mud' === bbs.kind && config.mudClients.enabled) || takesMudClients(config, bbs.name, w => access.has(bbs.name, w)))) {
             return `${bbs.name} doesn't take MUD clients through this hub.`;
         }
         if (!portalOf(world?.places, bbs.name, portal)) {

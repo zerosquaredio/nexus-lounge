@@ -12,15 +12,36 @@ import { isDid, nameProblem } from './rules.ts';
 export type BbsState = 'active' | 'suspended';
 
 //  What a leaf is (resource_node.md §1.1): a BBS, or a resource node.
-//  Headed leaves have their own interface and are shown to people as
-//  boards are; a node is headless, and shown to no one but its owner, in
-//  the hub's own views. Other headed kinds (a MUD, a world) come later
-//  (headed_leaves.md).
-export type LeafKind = 'bbs' | 'node';
-export const HeadedKinds: readonly LeafKind[] = ['bbs'];
+//  Headed leaves ("systems") have their own interface and are listed,
+//  registered and moderated as boards are; a node is headless, and shown
+//  to no one but its owner, in the hub's own views. A BBS is the one
+//  headed kind with ENiGMA's parts (its web pages, terminal, sign-on, art,
+//  presence and doors); a MUD (build_headed_leaves.md) has none of them,
+//  only its MUD route. Worlds come later (headed_leaves.md).
+export type LeafKind = 'bbs' | 'node' | 'mud';
+export const LeafKinds: readonly LeafKind[] = ['bbs', 'node', 'mud'];
+export const HeadedKinds: readonly LeafKind[] = ['bbs', 'mud'];
 export const isHeaded = (kind: LeafKind): boolean => HeadedKinds.includes(kind);
-//  SQL for "headed", over the bbs table as |b|
+export const isBoard = (kind: LeafKind): boolean => 'bbs' === kind;
+//  What people read a kind as, where it helps: "test2 (BBS)"
+export const KindLabels: Readonly<Record<LeafKind, string>> = { bbs: 'BBS', node: 'node', mud: 'MUD' };
+//  SQL for "headed", and for "a board", over the bbs table as |b|
 const HeadedSql = `b.kind IN (${HeadedKinds.map(k => `'${k}'`).join(', ')})`;
+const BoardSql = "b.kind = 'bbs'";
+
+//  A MUD's entrance: the one place the hub makes for it, with its one
+//  portal, the route its tunnel opens (build_headed_leaves.md, decision 3)
+export interface MudEntrance {
+    name: string;
+    portal: string;
+    title: string;
+    description: string;
+}
+export const MaxEntranceTitle = 60;
+//  a portal's name, as boards' portals are named (signon.ts's PortalRe)
+export const PortalNameRe = /^[a-z0-9][a-z0-9 -]{0,23}$/;
+export const DefaultMudPortal = 'main';
+export const MaxEntranceDescription = 300;
 
 export interface Bbs {
     name: string;
@@ -56,7 +77,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 28;
+const SchemaVersion = 29;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -74,8 +95,9 @@ CREATE TABLE IF NOT EXISTS bbs (
     ws_port              INTEGER NOT NULL DEFAULT 8810,
     last_connected_at    TEXT,
     last_disconnected_at TEXT,
-    --  a BBS or a resource node (schema 24; resource_node.md §1.1)
-    kind                 TEXT NOT NULL DEFAULT 'bbs' CHECK (kind IN ('bbs', 'node'))
+    --  a BBS, a resource node (schema 24; resource_node.md §1.1) or a MUD
+    --  (schema 29): checked by the code, so a new kind needs no rebuild
+    kind                 TEXT NOT NULL DEFAULT 'bbs'
 );
 CREATE INDEX IF NOT EXISTS bbs_by_sysop ON bbs (sysop_did);
 CREATE UNIQUE INDEX IF NOT EXISTS bbs_by_did ON bbs (bbs_did) WHERE bbs_did IS NOT NULL;
@@ -340,8 +362,17 @@ CREATE TABLE IF NOT EXISTS bbs_application (
     status     TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'rejected')),
     reason     TEXT,
     decided_at TEXT,
-    --  a BBS or a resource node (schema 24)
-    kind       TEXT NOT NULL DEFAULT 'bbs' CHECK (kind IN ('bbs', 'node'))
+    --  a BBS, a resource node (schema 24) or a MUD (schema 29)
+    kind       TEXT NOT NULL DEFAULT 'bbs',
+    --  a MUD's portal (schema 29)
+    portal     TEXT
+);
+--  a MUD's entrance (schema 29, build_headed_leaves.md)
+CREATE TABLE IF NOT EXISTS mud_entrance (
+    name        TEXT PRIMARY KEY REFERENCES bbs (name) ON DELETE CASCADE,
+    portal      TEXT NOT NULL,
+    title       TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT ''
 );
 --  files blocked on the hub (schema 13, asset_blocks.ts; assets spec §9):
 --  by hash, so a copy with the same bytes is blocked too
@@ -515,6 +546,8 @@ export interface Application {
     status: 'pending' | 'rejected';
     reason: string | null;
     decidedAt: string | null;
+    //  a MUD's portal (schema 29)
+    portal: string | null;
 }
 
 interface ApplicationRow {
@@ -529,6 +562,7 @@ interface ApplicationRow {
     status: 'pending' | 'rejected';
     reason: string | null;
     decided_at: string | null;
+    portal: string | null;
 }
 
 const toApplication = (r: ApplicationRow): Application => ({
@@ -543,6 +577,7 @@ const toApplication = (r: ApplicationRow): Application => ({
     status: r.status,
     reason: r.reason,
     decidedAt: r.decided_at,
+    portal: r.portal ?? null,
 });
 
 export interface RegistryOptions {
@@ -596,13 +631,14 @@ export class Registry {
         }
         //  a BBS or a resource node (schema 24)
         if (!columns.some(c => 'kind' === c.name)) {
-            this.db.exec("ALTER TABLE bbs ADD COLUMN kind TEXT NOT NULL DEFAULT 'bbs' CHECK (kind IN ('bbs', 'node'))");
+            this.db.exec("ALTER TABLE bbs ADD COLUMN kind TEXT NOT NULL DEFAULT 'bbs'");
         }
         const applicationColumns = this.db.prepare('PRAGMA table_info(bbs_application)').all() as { name: string }[];
         if (!applicationColumns.some(c => 'kind' === c.name)) {
-            this.db.exec(
-                "ALTER TABLE bbs_application ADD COLUMN kind TEXT NOT NULL DEFAULT 'bbs' CHECK (kind IN ('bbs', 'node'))"
-            );
+            this.db.exec("ALTER TABLE bbs_application ADD COLUMN kind TEXT NOT NULL DEFAULT 'bbs'");
+        }
+        if (!applicationColumns.some(c => 'portal' === c.name)) {
+            this.db.exec('ALTER TABLE bbs_application ADD COLUMN portal TEXT');
         }
         //  whether the map shows a person's Bluesky picture (schema 15)
         const profileColumns = this.db.prepare('PRAGMA table_info(profile)').all() as { name: string }[];
@@ -653,7 +689,60 @@ export class Registry {
                 this.db.exec(`ALTER TABLE ${table} ADD COLUMN subject TEXT`);
             }
         }
+        this.dropKindChecks();
         this.db.exec(`PRAGMA user_version = ${SchemaVersion}`);
+    }
+
+    //  Schema 29: the kind's CHECK (schema 24) left bbs and bbs_application
+    //  taking 'bbs' and 'node' alone, and SQLite can't change a CHECK in
+    //  place. Each table is made again without it, the way SQLite's docs
+    //  describe: foreign keys off for the swap (tunnel_proxy, node_file,
+    //  node_list and mud_entrance cascade from bbs, and a plain DROP would
+    //  empty them), the rows copied, then the keys checked before commit.
+    private dropKindChecks(): void {
+        const sqlOf = (table: string) =>
+            (this.db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as
+                { sql: string } | undefined)?.sql ?? '';
+        const stale = ['bbs', 'bbs_application'].filter(t => /CHECK \(kind IN/.test(sqlOf(t)));
+        if (!stale.length) {
+            return;
+        }
+        this.db.exec('PRAGMA foreign_keys = OFF');
+        try {
+            this.db.exec('BEGIN');
+            try {
+                for (const table of stale) {
+                    const fresh = sqlOf(table)
+                        .replace(/\s*CHECK \(kind IN \([^)]*\)\)/, '')
+                        .replace(/^CREATE TABLE "?\w+"?/, `CREATE TABLE ${table}_new`);
+                    if (/CHECK \(kind IN/.test(fresh) || !fresh.startsWith(`CREATE TABLE ${table}_new`)) {
+                        throw new HubError('schema', `Couldn't remake ${table} without its kind check`);
+                    }
+                    const columns = (this.db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[])
+                        .map(c => c.name)
+                        .join(', ');
+                    this.db.exec(fresh);
+                    this.db.exec(`INSERT INTO ${table}_new (${columns}) SELECT ${columns} FROM ${table}`);
+                    this.db.exec(`DROP TABLE ${table}`);
+                    this.db.exec(`ALTER TABLE ${table}_new RENAME TO ${table}`);
+                }
+                //  the indexes went with the old table
+                this.db.exec(
+                    'CREATE INDEX IF NOT EXISTS bbs_by_sysop ON bbs (sysop_did); ' +
+                        'CREATE UNIQUE INDEX IF NOT EXISTS bbs_by_did ON bbs (bbs_did) WHERE bbs_did IS NOT NULL;'
+                );
+                const broken = this.db.prepare('PRAGMA foreign_key_check').all();
+                if (broken.length) {
+                    throw new HubError('schema', `Remaking the leaf tables broke ${broken.length} reference(s)`);
+                }
+                this.db.exec('COMMIT');
+            } catch (e) {
+                this.db.exec('ROLLBACK');
+                throw e;
+            }
+        } finally {
+            this.db.exec('PRAGMA foreign_keys = ON');
+        }
     }
 
     //  A setting the admin changed, as JSON, or null for hub.json's
@@ -679,14 +768,30 @@ export class Registry {
         return this.now().toISOString();
     }
 
-    //  get, getByDid, listForSysop, list and mustGet know headed leaves
-    //  only (BBSes), as everything that shows boards to people wants: a
-    //  node is nowhere a board is unless asked for (getLeaf, leaves). So a
-    //  place that forgets nodes keeps them out, rather than showing one as
-    //  a board.
+    //  get, getByDid, listForSysop, list and mustGet know BBSes only, as
+    //  everything made for boards wants (their pages, terminal, sign-on,
+    //  art, presence): a node or a MUD is nowhere a board is unless asked
+    //  for (system, systems, getLeaf, leaves). So a place that forgets the
+    //  other kinds keeps them out, rather than showing one as a board.
     get(name: string): Bbs | null {
+        const row = this.db.prepare(`${SelectBbs} WHERE b.name = ? AND ${BoardSql}`).get(name) as BbsRow | undefined;
+        return row ? toBbs(row) : null;
+    }
+
+    //  A system: a headed leaf of any kind, a BBS or a MUD
+    system(name: string): Bbs | null {
         const row = this.db.prepare(`${SelectBbs} WHERE b.name = ? AND ${HeadedSql}`).get(name) as BbsRow | undefined;
         return row ? toBbs(row) : null;
+    }
+
+    //  Every system, or |did|'s, where systems are listed: the directory,
+    //  the map, the admin's pages, usage
+    systems(did?: string): Bbs[] {
+        return (
+            this.db
+                .prepare(`${SelectBbs} WHERE ${HeadedSql} AND (? IS NULL OR b.sysop_did = ?) ORDER BY b.name`)
+                .all(did ?? null, did ?? null) as unknown as BbsRow[]
+        ).map(toBbs);
     }
 
     //  A leaf of any kind
@@ -696,20 +801,20 @@ export class Registry {
     }
 
     getByDid(did: string): Bbs | null {
-        const row = this.db.prepare(`${SelectBbs} WHERE b.bbs_did = ? AND ${HeadedSql}`).get(did) as BbsRow | undefined;
+        const row = this.db.prepare(`${SelectBbs} WHERE b.bbs_did = ? AND ${BoardSql}`).get(did) as BbsRow | undefined;
         return row ? toBbs(row) : null;
     }
 
     listForSysop(did: string): Bbs[] {
         return (
             this.db
-                .prepare(`${SelectBbs} WHERE b.sysop_did = ? AND ${HeadedSql} ORDER BY b.name`)
+                .prepare(`${SelectBbs} WHERE b.sysop_did = ? AND ${BoardSql} ORDER BY b.name`)
                 .all(did) as unknown as BbsRow[]
         ).map(toBbs);
     }
 
     list(): Bbs[] {
-        return (this.db.prepare(`${SelectBbs} WHERE ${HeadedSql} ORDER BY b.name`).all() as unknown as BbsRow[]).map(toBbs);
+        return (this.db.prepare(`${SelectBbs} WHERE ${BoardSql} ORDER BY b.name`).all() as unknown as BbsRow[]).map(toBbs);
     }
 
     //  Leaves of every kind, or of |kind|
@@ -744,16 +849,60 @@ export class Registry {
         sysopDid: string,
         bbsDid: string | null = null,
         ports: { web?: number; ws?: number } = {},
-        kind: LeafKind = 'bbs'
+        kind: LeafKind = 'bbs',
+        portal: string | null = null
     ): { bbs: Bbs; token: string } {
-        this.checkNew(name, sysopDid, bbsDid, ports, null, kind);
+        this.checkNew(name, sysopDid, bbsDid, ports, null, kind, portal);
         const token = newToken();
-        this.db
-            .prepare(
-                'INSERT INTO bbs (name, sysop_did, bbs_did, token_hash, created_at, web_port, ws_port, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-            )
-            .run(name, sysopDid, bbsDid, hashToken(token), this.stamp(), ports.web ?? 8080, ports.ws ?? 8810, kind);
+        this.db.exec('BEGIN');
+        try {
+            this.db
+                .prepare(
+                    'INSERT INTO bbs (name, sysop_did, bbs_did, token_hash, created_at, web_port, ws_port, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+                )
+                .run(name, sysopDid, bbsDid, hashToken(token), this.stamp(), ports.web ?? 8080, ports.ws ?? 8810, kind);
+            if ('mud' === kind) {
+                this.db
+                    .prepare('INSERT INTO mud_entrance (name, portal, title) VALUES (?, ?, ?)')
+                    .run(name, portal ?? DefaultMudPortal, name);
+            }
+            this.db.exec('COMMIT');
+        } catch (e) {
+            this.db.exec('ROLLBACK');
+            throw e;
+        }
         return { bbs: this.mustGetLeaf(name), token };
+    }
+
+    //  A MUD's entrance, or null for any other leaf
+    entrance(name: string): MudEntrance | null {
+        const row = this.db
+            .prepare("SELECT e.name, e.portal, e.title, e.description FROM mud_entrance e JOIN bbs b ON b.name = e.name WHERE e.name = ? AND b.kind = 'mud'")
+            .get(name) as MudEntrance | undefined;
+        return row ? { ...row } : null;
+    }
+
+    //  Its sysop sets the entrance's title and description; the portal is
+    //  fixed, being the route its agent opens
+    setEntrance(name: string, title: string, description: string): MudEntrance {
+        if (!this.entrance(name)) {
+            throw new HubError('not-found', `No MUD is registered as "${name}"`);
+        }
+        const clean = (v: string, most: number, what: string) => {
+            const t = v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+            if (t.length > most) {
+                throw new HubError('bad-entrance', `${what} can be up to ${most} characters`);
+            }
+            return t;
+        };
+        const t = clean(title, MaxEntranceTitle, 'A title');
+        if (!t) {
+            throw new HubError('bad-entrance', 'The entrance needs a title');
+        }
+        this.db
+            .prepare('UPDATE mud_entrance SET title = ?, description = ? WHERE name = ?')
+            .run(t, clean(description, MaxEntranceDescription, 'A description'), name);
+        return this.entrance(name) as MudEntrance;
     }
 
     //  Everything a new BBS (or an application for one) must pass. `approving`
@@ -765,8 +914,19 @@ export class Registry {
         bbsDid: string | null,
         ports: { web?: number; ws?: number },
         approving: string | null = null,
-        kind: LeafKind = 'bbs'
+        kind: LeafKind = 'bbs',
+        portal: string | null = null
     ): void {
+        if (!LeafKinds.includes(kind)) {
+            throw new HubError('bad-kind', `"${String(kind)}" isn't a kind of leaf this hub knows`);
+        }
+        if ('mud' === kind) {
+            if (null !== portal && !PortalNameRe.test(portal)) {
+                throw new HubError('bad-portal', 'A portal is 1 to 24 lowercase letters, digits, spaces or dashes');
+            }
+        } else if (null !== portal) {
+            throw new HubError('bad-portal', 'Only a MUD names its portal when it registers');
+        }
         for (const p of [ports.web, ports.ws]) {
             if (undefined !== p && (!Number.isInteger(p) || p < 1 || p > 65535)) {
                 throw new HubError('bad-port', 'Ports are whole numbers from 1 to 65535');
@@ -801,7 +961,7 @@ export class Registry {
         if (pending && 'pending' === pending.status && name !== approving) {
             throw new HubError('taken', `Someone has already applied for "${name}"`);
         }
-        if (bbsDid && this.getByDid(bbsDid)) {
+        if (bbsDid && this.db.prepare('SELECT 1 FROM bbs WHERE bbs_did = ?').get(bbsDid)) {
             throw new HubError('taken', `${bbsDid} is already registered for another system`);
         }
         //  boards and nodes are counted apart (build_resource_nodes.md)
@@ -825,14 +985,14 @@ export class Registry {
         const { count } = this.db
             .prepare(
                 `SELECT (SELECT COUNT(*) FROM bbs b WHERE sysop_did = ? AND ${HeadedSql}) +
-                        (SELECT COUNT(*) FROM bbs_application WHERE sysop_did = ? AND kind = 'bbs' AND status = 'pending' AND name <> ?)
+                        (SELECT COUNT(*) FROM bbs_application b WHERE sysop_did = ? AND ${HeadedSql} AND status = 'pending' AND name <> ?)
                  AS count`
             )
             .get(sysopDid, sysopDid, approving ?? '') as { count: number };
         if (count >= this.options.maxBbsPerSysop) {
             throw new HubError(
                 'limit',
-                `${sysopDid} already has ${count} BBS(es) or applications; this hub allows ${this.options.maxBbsPerSysop}`
+                `${sysopDid} already has ${count} system(s) or applications; this hub allows ${this.options.maxBbsPerSysop}`
             );
         }
     }
@@ -846,14 +1006,15 @@ export class Registry {
         bbsDid: string | null = null,
         ports: { web?: number; ws?: number } = {},
         note = '',
-        kind: LeafKind = 'bbs'
+        kind: LeafKind = 'bbs',
+        portal: string | null = null
     ): Application {
         const earlier = this.application(name);
         //  a sysop may apply again after a rejection
         if (earlier && 'rejected' === earlier.status && earlier.sysopDid === sysopDid) {
             this.db.prepare('DELETE FROM bbs_application WHERE name = ?').run(name);
         }
-        this.checkNew(name, sysopDid, bbsDid, ports, null, kind);
+        this.checkNew(name, sysopDid, bbsDid, ports, null, kind, portal);
         if (this.application(name)) {
             throw new HubError('taken', `Someone has already applied for "${name}"`);
         }
@@ -863,9 +1024,9 @@ export class Registry {
         }
         this.db
             .prepare(
-                'INSERT INTO bbs_application (name, sysop_did, bbs_did, web_port, ws_port, note, created_at, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO bbs_application (name, sysop_did, bbs_did, web_port, ws_port, note, created_at, kind, portal) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
             )
-            .run(name, sysopDid, bbsDid, ports.web ?? 8080, ports.ws ?? 8810, text, this.stamp(), kind);
+            .run(name, sysopDid, bbsDid, ports.web ?? 8080, ports.ws ?? 8810, text, this.stamp(), kind, 'mud' === kind ? portal ?? DefaultMudPortal : null);
         return this.application(name) as Application;
     }
 
@@ -905,9 +1066,9 @@ export class Registry {
         if (!app || 'pending' !== app.status) {
             throw new HubError('not-found', `No application is waiting for "${name}"`);
         }
-        this.checkNew(name, app.sysopDid, app.bbsDid, { web: app.webPort, ws: app.wsPort }, name, app.kind);
+        this.checkNew(name, app.sysopDid, app.bbsDid, { web: app.webPort, ws: app.wsPort }, name, app.kind, app.portal);
         this.db.prepare('DELETE FROM bbs_application WHERE name = ?').run(name);
-        return this.add(name, app.sysopDid, app.bbsDid, { web: app.webPort, ws: app.wsPort }, app.kind).bbs;
+        return this.add(name, app.sysopDid, app.bbsDid, { web: app.webPort, ws: app.wsPort }, app.kind, app.portal).bbs;
     }
 
     reject(name: string, reason = ''): Application {
@@ -958,11 +1119,11 @@ export class Registry {
         return this.getLeaf(name);
     }
 
-    //  The BBS a token belongs to (a headed leaf), if it is registered and
-    //  active; never a node
+    //  The BBS a token belongs to, if it is registered and active; never a
+    //  node or a MUD, which have no board's APIs
     authenticateBoard(name: unknown, token: unknown): Bbs | null {
         const leaf = this.authenticate(name, token);
-        return leaf && isHeaded(leaf.kind) ? leaf : null;
+        return leaf && isBoard(leaf.kind) ? leaf : null;
     }
 
     rotateToken(name: string): string {
@@ -1064,7 +1225,7 @@ export class Registry {
 
     //  BBSes a DID runs, or that are its own account
     bbsesOf(did: string): Bbs[] {
-        return this.leavesOf(did).filter(b => isHeaded(b.kind));
+        return this.leavesOf(did).filter(b => isBoard(b.kind));
     }
 
     //  Leaves of every kind a DID runs, or that are its own account

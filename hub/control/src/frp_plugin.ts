@@ -123,13 +123,20 @@ export function decide(op: unknown, rawContent: unknown, deps: HookDeps): Decisi
             const registered = deps.registry.authenticate(user.user, obj(user.metas).token);
             const node = 'node' === registered?.kind;
             const mud = !node && 'tcpmux' === content.proxy_type;
+            //  a MUD of its own (build_headed_leaves.md): its one MUD route,
+            //  for its entrance's portal, and nothing else
+            const mudSystem = 'mud' === registered?.kind;
             decision = registered
                 ? limited(
                       node
                           ? checkNodeProxy(content, registered.name)
-                          : mud
-                            ? checkMudProxy(content, registered.name, deps.mudClients)
-                            : checkProxy(content, registered.name),
+                          : mudSystem && !mud
+                            ? refuse(`Proxy type ${String(content.proxy_type)} is not allowed for a MUD; only tcpmux`)
+                            : mudSystem && content.route_by_http_user !== deps.registry.entrance(registered.name)?.portal
+                              ? refuse(`A MUD's proxy is for its portal, "${deps.registry.entrance(registered.name)?.portal}"`)
+                              : mud
+                                ? checkMudProxy(content, registered.name, deps.mudClients)
+                                : checkProxy(content, registered.name),
                       content,
                       deps.bandwidthLimit
                   )

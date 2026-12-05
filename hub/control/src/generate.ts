@@ -108,6 +108,32 @@ locations = ${tomlArray([NodePath])}
 `;
 }
 
+//  Where a MUD listens for players, unless it's told otherwise (telnet's)
+export const MudLocalPort = 4000;
+
+//  A MUD's own tunnel agent (build_headed_leaves.md): its one MUD route, to
+//  the MUD (or a relay to it) on |localIp|:|localPort|, for its portal
+export function mudAgentConfig(
+    config: HubConfig,
+    options: { name: string; token: string; portal: string; localPort?: number; localIp?: string }
+): string {
+    return `#  Tunnel agent (frpc) for the MUD ${options.name}, made by the hub.
+#  The token is a password for this MUD on the hub: keep this file private.
+#  Players reach the MUD through the hub (MUD clients and its web terminal);
+#  nothing reaches this machine from outside.
+serverAddr = ${tomlString(config.tunnel.publicAddr)}
+serverPort = ${config.tunnel.bindPort}
+user = ${tomlString(options.name)}
+metadatas.token = ${tomlString(options.token)}
+#  keep trying if the hub is down or restarting
+loginFailExit = false
+transport.tls.enable = true
+${agentTls(config)}#  the hub needs a heartbeat: without one, it closes the tunnel
+transport.heartbeatInterval = ${config.tunnel.heartbeatSeconds}
+transport.heartbeatTimeout = ${heartbeatTimeout(config)}
+${mudProxyConfig(options.name, options.portal, options.localPort ?? MudLocalPort, options.localIp)}`;
+}
+
 //  A board's MUD proxy (build_mud_clients.md), for its agent beside the
 //  others: the hub's MUD gate reaches |localIp|:|localPort| (a relay to the
 //  MUD, or the MUD itself) through it, for players with a key for |portal|
