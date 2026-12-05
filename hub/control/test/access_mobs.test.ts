@@ -285,7 +285,7 @@ describe("mobs' requests on the site", () => {
         access.askMob(cool, 'dog', SysopDid, Room, '', true);
         const alice = await as({ did: Root, handle: 'alice.example' });
         const waits = text((await call('GET', '/admin', alice)).body);
-        assert.match(waits, /Boards and their mobs asking \(1\)/);
+        assert.match(waits, /Systems and their mobs asking \(1\)/);
         assert.match(waits, /dog, coolbbs's mob, asks to visit garden/);
         assert.match(waits, /it only sniffs/);
         assert.doesNotMatch(waits, /otherbbs\.reading/, "a board's room is its sysop's to decide");

@@ -564,7 +564,7 @@ describe('the directory on the hub site', () => {
             });
         try {
             const page = await get('hub.test', '/');
-            const ours = page.indexOf('BBSes on this hub');
+            const ours = page.indexOf('Systems on this hub');
             const elsewhere = page.indexOf('Elsewhere on the network');
             assert.ok(ours > 0 && elsewhere > ours);
             assert.ok(page.indexOf('Cool BBS') > ours && page.indexOf('Cool BBS') < elsewhere);

@@ -341,10 +341,10 @@ describe('the hub site', () => {
     it('asks a sysop to confirm the rating, and holds a removed name', async () => {
         const cookie = await signedIn();
         const page = await call('GET', '/register', { cookie });
-        assert.match(page.body, /name="rating" value="yes" required> My BBS is suitable for everyone/);
+        assert.match(page.body, /name="rating" value="yes" required> My system is suitable for everyone/);
         const unrated = await call('POST', '/bbs', { cookie, form: { name: 'coolbbs' } });
         assert.equal(unrated.status, 400);
-        assert.match(unrated.body, /Confirm your BBS/);
+        assert.match(unrated.body, /Confirm your system/);
         assert.equal(registry.get('coolbbs'), null);
 
         await call('POST', '/bbs', { cookie, form: { rating: 'yes', name: 'coolbbs' } });
@@ -376,8 +376,8 @@ describe('the hub site', () => {
         }
         const page = await call('GET', '/register', { cookie });
         assert.match(page.body, /the most this hub allows/);
-        assert.doesNotMatch(page.body, /Register a BBS/);
-        assert.doesNotMatch((await call('GET', '/bbs', { cookie })).body, /Register another BBS/);
+        assert.doesNotMatch(page.body, /Register a system/);
+        assert.doesNotMatch((await call('GET', '/bbs', { cookie })).body, /Register another system/);
     });
 
     it('escapes what it shows', async () => {
@@ -566,7 +566,7 @@ describe('profiles, with the common space on', () => {
         assert.match(me.body, /<strong>Off:<\/strong>/);
         //  the hub's pages, in the header: Register, not Your BBSes, until they have one
         assert.match(me.body, /<nav class="hub-nav"[^>]*>.*<a href="\/register">Register<\/a>/);
-        assert.doesNotMatch(me.body, /Your BBSes<\/a>/);
+        assert.doesNotMatch(me.body, /Your systems<\/a>/);
         assert.match(me.body, /<a href="\/me" aria-current="page">Your profile<\/a>/);
         assert.equal((await call('GET', '/signin', { cookie })).location, '/me');
     });
@@ -715,8 +715,8 @@ describe('presence on the site', () => {
         registry.proxyOpened('coolbbs', 'coolbbs.web', null);
         const cookie = await signedIn({ did: Alice, handle: 'alice.example' }, '/me');
 
-        assert.match((await call('GET', '/space', { cookie })).body, /for members of its BBSes/);
-        assert.match((await call('GET', '/me', { cookie })).body, /No BBS on this hub has said/);
+        assert.match((await call('GET', '/space', { cookie })).body, /for members of its systems/);
+        assert.match((await call('GET', '/me', { cookie })).body, /No system on this hub has said/);
 
         await postReport(aliceOn(), token);
         const me = await call('GET', '/me', { cookie });
@@ -732,7 +732,7 @@ describe('presence on the site', () => {
         assert.match((await call('GET', '/space', { cookie })).body, /@alice\.example/);
 
         await call('POST', '/me/bbs', { cookie, form: { bbs: 'coolbbs', answer: 'denied' } });
-        assert.match((await call('GET', '/space', { cookie })).body, /for members of its BBSes/);
+        assert.match((await call('GET', '/space', { cookie })).body, /for members of its systems/);
 
         //  only about a BBS that has said something about her
         registry.add('otherbbs', OtherSysopDid, null, {});
@@ -770,7 +770,7 @@ describe('registering with approval and an account age (H9)', () => {
         await start(false, { approval: true, minAccountAgeDays: 30 }, at);
         const cookie = await signedIn();
         const form = await call('GET', '/register', { cookie });
-        assert.match(form.body, /Apply to register a BBS/);
+        assert.match(form.body, /Apply to register a system/);
         assert.match(form.body, /at least 30 days old/);
         const sent = await call('POST', '/bbs', {
             cookie,
@@ -781,7 +781,7 @@ describe('registering with approval and an account age (H9)', () => {
         assert.equal(registry.application('coolbbs')?.note, 'Retro games');
         const waiting = await call('GET', '/bbs', { cookie });
         assert.match(waiting.body, /coolbbs<\/strong>[^<]*<\/td><td>waiting for the hub's admin/);
-        assert.match(waiting.body, /<a href="\/bbs" aria-current="page">Your BBSes<\/a>/, 'in the header once there is one');
+        assert.match(waiting.body, /<a href="\/bbs" aria-current="page">Your systems<\/a>/, 'in the header once there is one');
         assert.match(waiting.body, /The answer appears here: the hub sends no email/);
 
         registry.approve('coolbbs');

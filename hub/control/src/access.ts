@@ -470,7 +470,7 @@ export class Access implements Granted {
             throw new HubError('usage', `${bbs.name} is suspended; ask the hub's admin.`);
         }
         if (!isBoardAsk(what) || !offered.includes(what)) {
-            throw new HubError('usage', "This hub doesn't offer that to boards.");
+            throw new HubError('usage', "This hub doesn't offer that to systems.");
         }
         if (has(what)) {
             throw new HubError('usage', `${bbs.name} has ${AskNames[what]} already.`);
@@ -618,7 +618,7 @@ export class Access implements Granted {
             throw new HubError('not-found', `There's no request #${id}.`);
         }
         if ('declined' !== r.status || r.invitedAt) {
-            throw new HubError('usage', `Request #${id} isn't declined, or its board was invited already.`);
+            throw new HubError('usage', `Request #${id} isn't declined, or its system was invited already.`);
         }
         this.db.prepare('UPDATE access_request SET invited_at = ? WHERE id = ?').run(this.stamp(), id);
         this.moderation.log('access-invite', targetOf(r), `#${id} ${whatOf(r)}`);

@@ -557,7 +557,7 @@ describe('chat through the hub', () => {
         assert.equal((await get('/space/chat')).status, 303);
         const stranger = await get('/space/chat', 'stranger-session');
         assert.doesNotMatch(stranger.text, /chat-log/);
-        assert.match(stranger.text, /for members of its BBSes/);
+        assert.match(stranger.text, /for members of its systems/);
     });
 
     it('links to the chat from who is around', async () => {

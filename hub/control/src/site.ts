@@ -1082,7 +1082,7 @@ export function createSite(deps: SiteDeps): Site {
             ...(profiles && config.space.enabled ? ([['Cyberspace', '/space']] as [string, string][]) : []),
             ['Directory', '/'],
             ...(config.registration.open || config.nodes.enabled ? ([['Register', '/register']] as [string, string][]) : []),
-            ...(hasBbs ? ([['Your BBSes', '/bbs']] as [string, string][]) : []),
+            ...(hasBbs ? ([['Your systems', '/bbs']] as [string, string][]) : []),
             ...(hasNode ? ([['Your node', '/node']] as [string, string][]) : []),
             ...(who && profiles ? ([['Your profile', '/me']] as [string, string][]) : []),
             ...(who && config.admins.page && isAdmin(who.did) ? ([['Admin', AdminPath]] as [string, string][]) : []),
@@ -1295,12 +1295,12 @@ export function createSite(deps: SiteDeps): Site {
 
     function landing(error?: string): string {
         const intro = profiles
-            ? `<p>Sign in to take part in this hub's common space, or to register your BBS: a registered BBS
+            ? `<p>Sign in to take part in this hub's common space, or to register your system: a registered system
 gets an address under <code>${esc(config.domain)}</code>, reachable from anywhere without opening any ports.</p>`
-            : `<p>Run a BBS? Register it here, and it gets an address under
+            : `<p>Run a system of your own? Register it here, and it gets an address under
 <code>${esc(config.domain)}</code>, reachable from anywhere without opening any ports.</p>`;
         return page(
-            profiles ? 'Sign in' : 'Register your BBS',
+            profiles ? 'Sign in' : 'Register your system',
             `${intro}
 ${error ? `<p class="error">${esc(error)}</p>` : ''}
 <form method="post" action="/signin">
@@ -1353,7 +1353,7 @@ and it keeps no access to it afterwards.</p>
     }
 
     //  Why a sysop's account is too new to register here, if it is (H9)
-    async function accountTooNew(did: string, what = 'BBSes'): Promise<string | null> {
+    async function accountTooNew(did: string, what = 'systems'): Promise<string | null> {
         const days = config.registration.minAccountAgeDays;
         if (!days) {
             return null;
@@ -1402,11 +1402,11 @@ and it keeps no access to it afterwards.</p>
                       a.reason ? `: ${esc(a.reason)}` : ''
                   }</td><td></td></tr>`;
         const waiting = apps.some(a => 'pending' === a.status)
-            ? `<p class="hint">The answer appears here: the hub sends no email. Once a BBS is approved it moves to the
+            ? `<p class="hint">The answer appears here: the hub sends no email. Once a system is approved it moves to the
 list above, with a <strong>New token</strong> button for its agent config.</p>`
             : '';
         return `<h2>Your applications</h2>
-<table><tr><th>BBS</th><th>Status</th><th></th></tr>${apps.map(row).join('')}</table>${waiting}`;
+<table><tr><th>System</th><th>Status</th><th></th></tr>${apps.map(row).join('')}</table>${waiting}`;
     }
 
     //  What each of a sysop's active BBSes may do on this hub, where that
@@ -1476,7 +1476,7 @@ list above, with a <strong>New token</strong> button for its agent config.</p>`
 <ul>${items.join('')}</ul>
 ${form}`;
         });
-        return `<h2 id="access">What your BBSes may do here</h2>
+        return `<h2 id="access">What your systems may do here</h2>
 ${notice ? `<p class="${notice.ok ? 'hint' : 'error'}">${esc(notice.text)}</p>` : ''}
 <p class="hint">The hub's admins decide each request, and their answer shows on this page. After a decline,
 you may ask for that again after ${DeclineWaitDays} days. A request nobody answers lapses after ${LapseDays} days.</p>
@@ -1543,8 +1543,8 @@ ${boards.join('')}`;
         });
         return `<h2 id="mobs">Where your mobs may go</h2>
 ${notice ? `<p class="${notice.ok ? 'hint' : 'error'}">${esc(notice.text)}</p>` : ''}
-<p class="hint">A place may keep other boards' mobs out. You can ask one to let your mob visit: the hub's
-admins decide for the hub's places, a board's sysop for its rooms. After a decline, you may ask that place
+<p class="hint">A place may keep other systems' mobs out. You can ask one to let your mob visit: the hub's
+admins decide for the hub's places, a system's sysop for its rooms. After a decline, you may ask that place
 again after ${DeclineWaitDays} days; a request nobody answers lapses after ${LapseDays} days.</p>
 ${items.join('')}`;
     }
@@ -1579,7 +1579,7 @@ ${r.note ? `<blockquote>${esc(r.note)}</blockquote>` : ''}
         return page(
             `Mobs asking into ${bbs}'s rooms`,
             `${notice ? `<p class="${notice.ok ? 'hint' : 'error'}">${esc(notice.text)}</p>` : ''}
-<p>Other boards' mobs your rooms keep out may ask to visit. You decide for ${esc(bbs)}'s rooms; a mob you let
+<p>Other systems' mobs your rooms keep out may ask to visit. You decide for ${esc(bbs)}'s rooms; a mob you let
 in may visit until you take it back. A decline's reason is shown to its keeper, who may ask again after ${DeclineWaitDays} days.</p>
 <h2>Asking</h2>
 ${asking.join('\n') || '<p class="dim">None.</p>'}
@@ -1601,8 +1601,8 @@ ${declined.length ? `<h2>Declined lately</h2><ul>${declined.join('')}</ul>` : ''
               ? 'mature'
               : 'general';
         return 'general' === highest
-            ? 'My BBS is suitable for everyone: nothing adult, explicit or mature (a "general" rating).'
-            : `Nothing on my BBS goes beyond a "${highest}" rating, and its listing says so.`;
+            ? 'My system is suitable for everyone: nothing adult, explicit or mature (a "general" rating).'
+            : `Nothing on my system goes beyond a "${highest}" rating, and its listing says so.`;
     }
 
     function dashboard(
@@ -1616,15 +1616,15 @@ ${declined.length ? `<h2>Declined lately</h2><ul>${declined.join('')}</ul>` : ''
         const max = config.registration.maxBbsPerSysop;
         const canAdd = config.registration.open && mine.length < max;
         const firstToken = mine.some(b => 'active' === b.state && !b.lastConnectedAt && !b.connected)
-            ? '<p class="hint">To connect a BBS for the first time, press <strong>New token</strong> to get its agent config.</p>'
+            ? '<p class="hint">To connect a system for the first time, press <strong>New token</strong> to get its agent config.</p>'
             : '';
         const list = mine.length
-            ? `<table><tr><th>BBS</th><th>Status</th><th></th></tr>${mine.map(bbsRow).join('')}</table>${firstToken}`
-            : '<p class="dim">You have no BBSes registered here yet.</p>';
+            ? `<table><tr><th>System</th><th>Status</th><th></th></tr>${mine.map(bbsRow).join('')}</table>${firstToken}`
+            : '<p class="dim">You have no systems registered here yet.</p>';
         const remove = mine.length
-            ? `<h2>Remove a BBS</h2>
+            ? `<h2>Remove a system</h2>
 <form method="post" action="/bbs/remove">
-<label for="rname">Type the name of the BBS to remove</label>
+<label for="rname">Type the name of the system to remove</label>
 <input type="text" id="rname" name="name" autocomplete="off">
 <button>Remove it</button>
 </form>
@@ -1633,9 +1633,9 @@ hub holds about it is deleted, its art among it, except: its name, held for 90 d
 straight away; its daily usage totals; and any abuse reports or moderation records about it. See the
 <a href="/privacy">privacy notice</a>.</p>`
             : '';
-        const add = canAdd ? '<p><a href="/register">Register another BBS</a></p>' : '';
+        const add = canAdd ? '<p><a href="/register">Register another system</a></p>' : '';
         return page(
-            'Your BBSes',
+            'Your systems',
             `${error ? `<p class="error">${esc(error)}</p>` : ''}${list}${accessSection(who, accessNotice)}${mobsSection(who, mobsNotice)}${applicationList(who)}${add}${account(mine)}${remove}`,
             who
         );
@@ -1649,12 +1649,12 @@ straight away; its daily usage totals; and any abuse reports or moderation recor
         const approval = config.registration.approval;
         const age = config.registration.minAccountAgeDays;
         return canAdd
-            ? `<h2>${approval ? 'Apply to register a BBS' : 'Register a BBS'}</h2>
+            ? `<h2>${approval ? 'Apply to register a system' : 'Register a system'}</h2>
 ${error ? `<p class="error">${esc(error)}</p>` : ''}
 ${
     approval
-        ? `<p class="hint">This hub's admin approves each new BBS. Once yours is approved, it appears above and you can
-get its agent config under <a href="/bbs">Your BBSes</a>.${age ? ` Your account must be at least ${age} days old.` : ''}</p>`
+        ? `<p class="hint">This hub's admin approves each new system. Once yours is approved, it appears above and you can
+get its agent config under <a href="/bbs">Your systems</a>.${age ? ` Your account must be at least ${age} days old.` : ''}</p>`
         : age
           ? `<p class="hint">Your account must be at least ${age} days old.</p>`
           : ''
@@ -1662,8 +1662,8 @@ get its agent config under <a href="/bbs">Your BBSes</a>.${age ? ` Your account 
 <form method="post" action="/bbs">
 <label for="name">Name</label>
 <input type="text" id="name" name="name" value="${esc(values.name)}" placeholder="coolbbs" autocomplete="off" required>
-<p class="hint">2 to 32 lower-case letters, digits and hyphens. Your BBS will be at <code>name.${esc(config.domain)}</code>.</p>
-<label for="webPort">Your BBS's web server port</label>
+<p class="hint">2 to 32 lower-case letters, digits and hyphens. Your system will be at <code>name.${esc(config.domain)}</code>.</p>
+<label for="webPort">Your system's web server port</label>
 <input type="text" id="webPort" name="webPort" value="${esc(values.webPort ?? '8080')}" inputmode="numeric">
 <label for="wsPort">Its WebSocket (web terminal) port</label>
 <input type="text" id="wsPort" name="wsPort" value="${esc(values.wsPort ?? '8810')}" inputmode="numeric">
@@ -1673,7 +1673,7 @@ get its agent config under <a href="/bbs">Your BBSes</a>.${age ? ` Your account 
 names your BBS's address on this hub (<code>https://name.${esc(config.domain)}</code>).</p>
 ${
     approval
-        ? `<label for="note">Tell the admin about your BBS: what it is, and who it's for</label>
+        ? `<label for="note">Tell the admin about your system: what it is, and who it's for</label>
 <textarea id="note" name="note" rows="4" maxlength="${MaxApplicationNote}">${esc(values.note)}</textarea>`
         : ''
 }
@@ -1681,8 +1681,8 @@ ${
 <button>${approval ? 'Apply' : 'Register'}</button>
 </form>`
             : config.registration.open
-              ? `<h2>A BBS</h2><p class="dim">You have ${mine.length} BBSes, the most this hub allows per sysop.</p>`
-              : '<h2>A BBS</h2><p class="dim">This hub registers new BBSes by arrangement with its admin.</p>';
+              ? `<h2>A system</h2><p class="dim">You have ${mine.length} systems, the most this hub allows per sysop.</p>`
+              : '<h2>A system</h2><p class="dim">This hub registers new systems by arrangement with its admin.</p>';
     }
 
     //  Register: a BBS, and a resource node, each asked for here
@@ -1694,7 +1694,7 @@ ${
     ): string {
         return page(
             'Register',
-            `<p>Run something of your own on this hub: a BBS, which people visit, or a resource node, which
+            `<p>Run something of your own on this hub: a system, which people visit, or a resource node, which
 serves files from your own machine to you here.</p>
 ${bbsRegisterForm(who, error, values)}
 ${nodeAskForm(nodeError)}`,
@@ -1719,9 +1719,9 @@ ${nodeAskForm(nodeError)}`,
     function profilePage(who: WebSession, profile: Profile, view: View = viewOf(undefined)): string {
         const shown = profile.presence
             ? `<p><strong>On:</strong> others in the common space can see that you are around, and which
-BBS you are on.</p>
+system you are on.</p>
 <form method="post" action="/me/presence"><input type="hidden" name="presence" value="off"><button>Stop showing me</button></form>`
-            : `<p><strong>Off:</strong> nobody in the common space sees you, whatever BBS you are on.</p>
+            : `<p><strong>Off:</strong> nobody in the common space sees you, whatever system you are on.</p>
 <form method="post" action="/me/presence"><input type="hidden" name="presence" value="on"><button>Show me</button></form>`;
         const picture = deps.pictures
             ? `<h2>Your picture on the map</h2>
@@ -1755,7 +1755,7 @@ The board learns who you are (your account and handle), as it would if you signe
 ${blockNotice(who.did)}
 <h2>Being shown in the common space</h2>
 ${shown}
-<p class="hint">Off unless you turn it on. A BBS that reports who is on it has its own setting for you
+<p class="hint">Off unless you turn it on. A system that reports who is on it has its own setting for you
 too, and the stricter one wins.</p>
 ${picture}
 ${signOnSection}
@@ -1764,7 +1764,7 @@ ${mutesSection(who)}
 ${mudKeysSection(who)}
 <h2>View settings</h2>
 <p>How the hub's pages look to you: colours, fonts, and how art is drawn. Kept in your browser, so it
-follows you to BBSes' own pages here too.</p>
+follows you to systems' own pages here too.</p>
 <p>${viewPicker(view, '/me')}</p>
 <h2>Remove your profile</h2>
 <form method="post" action="/me/forget"><button>Remove it and sign out</button></form>
@@ -1806,8 +1806,8 @@ again starts a new profile, with presence off.</p>`,
     function membershipsSection(who: WebSession): string {
         const list = presence?.memberships(who.did) ?? [];
         if (!list.length) {
-            return `<h2>Your BBSes</h2>
-<p class="dim">No BBS on this hub has said you are a member yet. A BBS tells the hub once you turn on
+            return `<h2>Systems you belong to</h2>
+<p class="dim">No system on this hub has said you are a member yet. A system tells the hub once you turn on
 being shown in its own settings.</p>`;
         }
         const row = (m: (typeof list)[number]) => {
@@ -1829,9 +1829,9 @@ being shown in its own settings.</p>`;
                 m.memberSince.slice(0, 10)
             )}</span></td><td>${state}</td><td>${actions}</td></tr>`;
         };
-        return `<h2>Your BBSes</h2>
-<p class="hint">These BBSes say you are a member. Until you confirm one, the hub shows you there only by
-the name the BBS gives, never as your own account.</p>
+        return `<h2>Systems you belong to</h2>
+<p class="hint">These systems say you are a member. Until you confirm one, the hub shows you there only by
+the name the system gives, never as your own account.</p>
 <table>${list.map(row).join('')}</table>`;
     }
 
@@ -1852,7 +1852,7 @@ the name the BBS gives, never as your own account.</p>
                 'Cyberspace',
                 hint
                     ? `<p class="warn">${esc(hint)}</p>`
-                    : `<p>This hub's common space is for members of its BBSes. Once a BBS here says you are a member
+                    : `<p>This hub's common space is for members of its systems. Once a system here says you are a member
 (turn on being shown in its own settings), you can join.</p>
 <p><a href="/me">Your profile</a> · <a href="/">The directory</a></p>`,
                 who
@@ -1913,7 +1913,7 @@ the name the BBS gives, never as your own account.</p>
         const body = { ok, at: new Date(now()).toISOString(), tunnels, chat: chatState, bbses };
         if (null !== only) {
             if (!(only in bbses)) {
-                return json(res, 404, { error: `No active BBS is registered as "${only}".` });
+                return json(res, 404, { error: `No active system is registered as "${only}".` });
             }
             return json(res, ok && 'connected' === bbses[only] ? 200 : 503, { ...body, bbs: only });
         }
@@ -2029,7 +2029,7 @@ the name the BBS gives, never as your own account.</p>
     function signOnStart(res: ServerResponse, who: WebSession | null, name: string, portal: string | null): void {
         const bbs = registry.get(name.toLowerCase());
         if (!bbs || 'active' !== bbs.state) {
-            return send(res, 404, page('Not found', `<p>No BBS is registered as ${esc(name)}.</p>`, who ?? undefined));
+            return send(res, 404, page('Not found', `<p>No system is registered as ${esc(name)}.</p>`, who ?? undefined));
         }
         const address = hubUrl(`${bbs.name}.${config.domain}`);
         const terminal = `${address}${WebTermPath}?connect=1`;
@@ -2072,7 +2072,7 @@ the name the BBS gives, never as your own account.</p>
         if (!enter.length || (did && (did === sysop || inSetsNamed(did, enter)))) {
             return null;
         }
-        const who = 1 === enter.length && `board:${bbs}` === enter[0] ? `members of BBS ${bbs}` : `those ${bbs} names`;
+        const who = 1 === enter.length && `board:${bbs}` === enter[0] ? `members of ${bbs}` : `those ${bbs} names`;
         return { title: place.title, text: `${place.title} is open only to ${who}.`, join: 'join' === x.outsiders };
     }
 
@@ -2257,7 +2257,7 @@ serves files from folders you choose; the hub shows them to you alone, beside yo
 <form method="post" action="/me/node">
 <label for="nodeName">Its name</label>
 <input id="nodeName" name="name" required pattern="[a-z0-9][a-z0-9-]{0,30}[a-z0-9]" maxlength="32">
-<p class="hint">2 to 32 lower-case letters, digits and hyphens; boards and nodes share names.</p>
+<p class="hint">2 to 32 lower-case letters, digits and hyphens; systems and nodes share names.</p>
 ${
     config.nodes.approval
         ? `<label for="nodeNote">A note for the admin (optional)</label>
@@ -2316,7 +2316,7 @@ it is your node's password on this hub. If you lose it, come back for a new toke
             )
             .join('');
         return `<h2>Your MUD keys</h2>
-<p class="hint">For playing boards' MUDs from a MUD client, through the hub's gate.</p>
+<p class="hint">For playing MUDs on this hub from a MUD client, through the hub's gate.</p>
 <table>${rows}</table>`;
     }
 
@@ -2861,14 +2861,14 @@ ${list || '<p class="dim">None.</p>'}
             fresh ? 'Registered' : 'New token',
             `<p><strong>${esc(bbs.name)}.${esc(config.domain)}</strong> is ${fresh ? 'registered' : 'given a new token; the old one has stopped working'}.</p>
 <p class="warn">This is the only time the hub shows this token. Save the agent config below now:
-it is your BBS's password on this hub. If you lose it, come back for a new token.</p>
+it is your system's password on this hub. If you lose it, come back for a new token.</p>
 <h2>Agent config</h2>
-<p>Save this as <code>${esc(bbs.name)}-agent.toml</code> on your BBS's machine, and run the tunnel agent
+<p>Save this as <code>${esc(bbs.name)}-agent.toml</code> on your system's machine, and run the tunnel agent
 (<a href="https://github.com/fatedier/frp/releases">frpc</a>) with it:
 <code>frpc -c ${esc(bbs.name)}-agent.toml</code></p>
 <textarea rows="${text.split('\n').length}" readonly>${esc(text)}</textarea>
 <p>${saveLink(`${bbs.name}-agent.toml`, text)}</p>
-<p><a href="/bbs">Back to your BBSes</a></p>`,
+<p><a href="/bbs">Back to your systems</a></p>`,
             who
         );
     }
@@ -2905,13 +2905,13 @@ it is your BBS's password on this hub. If you lose it, come back for a new token
         }
         const bbs = registry.get(label);
         if (!bbs) {
-            return send(res, 404, page('Not found', `<p>No BBS is registered as ${esc(label)}.</p>`));
+            return send(res, 404, page('Not found', `<p>No system is registered as ${esc(label)}.</p>`));
         }
         if ('suspended' === bbs.state) {
             return send(
                 res,
                 410,
-                page(`${bbs.name}.${config.domain}`, "<p>This BBS isn't available on this hub.</p>")
+                page(`${bbs.name}.${config.domain}`, "<p>This system isn't available on this hub.</p>")
             );
         }
         if ('/' === path) {
@@ -2975,7 +2975,7 @@ it is your BBS's password on this hub. If you lose it, come back for a new token
         return when
             ? `<p><strong>Offline.</strong> Last seen <time datetime="${esc(when)}">${esc(
                   when.replace('T', ' ').replace(/\.\d+Z$/, ' UTC')
-              )}</time>. Many BBSes are only up part of the time.</p>`
+              )}</time>. Many systems are only up part of the time.</p>`
             : "<p><strong>Offline.</strong> It hasn't connected to the hub yet.</p>";
     }
 
@@ -3001,7 +3001,7 @@ ${artHtml(splash.library, splash.item, view.art, 'full', config.site.publicUrl)}
 ${lastSeen(bbs)}
 ${connect}
 ${entry ? listingDetails(entry, false) : ''}
-<p class="dim">A BBS on the <a href="${esc(hubUrl(config.domain))}/">${esc(config.domain)}</a> hub.
+<p class="dim">A system on the <a href="${esc(hubUrl(config.domain))}/">${esc(config.domain)}</a> hub.
 <a href="${esc(hubUrl(config.domain))}/report?bbs=${encodeURIComponent(bbs.name)}">Report a problem with it</a>.</p>`
         );
     }
@@ -3098,7 +3098,7 @@ ${entry ? listingDetails(entry, false) : ''}
         return page(
             'Report a problem',
             `${error ? `<p class="warn">${esc(error)}</p>` : ''}
-<p>Tell this hub's admin about a BBS on it, or about the hub itself: illegal content, harassment, spam or
+<p>Tell this hub's admin about a system on it, or about the hub itself: illegal content, harassment, spam or
 scams, someone's private information, a copyright claim, art that shouldn't be here or was copied without
 permission, or a security problem.${
                 email ? ` You can also write to <a href="mailto:${esc(email)}">${esc(email)}</a>.` : ''
@@ -3182,12 +3182,12 @@ ${e.listing.endpoints
         const join = who
             ? ''
             : profiles
-              ? '<p><a href="/signin">Sign in</a> to take part in the common space, or to register your BBS.</p>'
-              : '<p>Run a BBS? <a href="/signin">Register it on this hub</a>.</p>';
+              ? '<p><a href="/signin">Sign in</a> to take part in the common space, or to register your system.</p>'
+              : '<p>Run a system of your own? <a href="/signin">Register it on this hub</a>.</p>';
         return page(
             `${config.domain}`,
             `${anySplash ? `<style>${ArtStyle}\na.splash { text-decoration: none; }</style>\n` : ''}${join}
-<h2>BBSes on this hub</h2>
+<h2>Systems on this hub</h2>
 ${ours.length ? ours.map(card).join('\n') : '<p class="dim">None yet.</p>'}
 ${
     others.length
@@ -3298,7 +3298,7 @@ ${footer()}`,
                             ? `Take back ${askName(g)} from ${g.bbs}? It loses it at once, and may ask for it again.`
                             : `Take back grant #${id}?`;
                     } else if ('room' === what) {
-                        says = `Refuse the room ${id}? Nobody but admins sees it until its board changes it.`;
+                        says = `Refuse the room ${id}? Nobody but admins sees it until its system changes it.`;
                     } else if ('board' === what) {
                         says = `Suspend ${id}? Its tunnel is cut within a minute and new ones are refused until you resume it. Its sysop sees that it's suspended${
                             reason ? `, with your reason: “${reason}”` : ''
@@ -3529,7 +3529,7 @@ ${footer()}`,
                 };
                 const board = values.bbs ? registry.get(values.bbs) : null;
                 if (values.bbs && (!board || 'active' !== board.state)) {
-                    return send(res, 400, reportPage(who, values, 'Choose a BBS from the list.'));
+                    return send(res, 400, reportPage(who, values, 'Choose a system from the list.'));
                 }
                 if (!abuseLimit.allow(clientAddress(req)) || !abuseDayLimit.allow('hub')) {
                     return send(
@@ -3785,7 +3785,7 @@ ${footer()}`,
                     return send(
                         res,
                         400,
-                        registerPage(who, "Confirm your BBS's rating to register it.", values)
+                        registerPage(who, "Confirm your system's rating to register it.", values)
                     );
                 }
                 if (!changeLimit.allow(who.did)) {
@@ -3837,7 +3837,7 @@ ${footer()}`,
                     const bbs = registry.get(name);
                     //  the same answer for "not yours" and "no such BBS"
                     if (!bbs || bbs.sysopDid !== who.did) {
-                        return fail(404, `You have no BBS called "${name}".`);
+                        return fail(404, `You have no system called "${name}".`);
                     }
                     const what = form.get('what');
                     if (!isBoardAsk(what)) {
@@ -3921,7 +3921,7 @@ ${footer()}`,
                 const bbs = registry.get(name);
                 //  the same answer for "not yours" and "no such BBS"
                 if (!bbs || bbs.sysopDid !== who.did) {
-                    return send(res, 404, dashboard(who, `You have no BBS called "${name}".`));
+                    return send(res, 404, dashboard(who, `You have no system called "${name}".`));
                 }
                 if ('active' !== bbs.state) {
                     return send(res, 403, dashboard(who, `${name} is suspended; ask the hub's admin.`));

@@ -47,7 +47,7 @@ command, and the moderation log records it as `web:` and your DID
 (`hubctl space log`).
 
 Three more pages, linked at the top of each:
-- **Boards** (`/admin/boards`): each board's state and connection, its
+- **Systems** (`/admin/boards`): each board's state and connection, its
   sysop and account, and what this hub lets it do (rooms, live objects,
   sign-on, art). Suspend and resume; take back what a board was granted on
   request, and let a declined board ask again.
@@ -240,7 +240,7 @@ sudo hubctl grants revoke 2
 - **Against floods:** only a board's sysop asks; one request per board and
   thing at a time (asking again changes nothing); after a decline, 7 days
   before asking for it again, unless you invite them (**Let it ask again**
-  on the Boards page, or `hubctl requests invite`); a request nobody
+  on the Systems page, or `hubctl requests invite`); a request nobody
   answers lapses after 30 days; at most 10 waiting per sysop.
 - **Logged:** each request, decision, invitation and grant taken back is
   in the moderation log, with who did it.
@@ -249,7 +249,7 @@ sudo hubctl grants revoke 2
 
 **Mobs asking a place** (stage 2): a place's `mobs.visitors` rule may
 keep other boards' mobs out. A mob's keeper (its board's sysop) may ask a
-place to let it visit, from Your BBSes. You decide for the hub's places:
+place to let it visit, from Your systems. You decide for the hub's places:
 the request shows under What waits ("…, coolbbs's mob, asks to visit the
 Garden"), is counted in the DMs, and `hubctl requests` lists it. A
 board's sysop decides for its own rooms on `/space/requests`, and those
@@ -396,7 +396,7 @@ keeps its own login.
 ```
 
 - **`boards`**: those that may take MUD clients, `"all"` or names; others
-  may ask for it on **Your BBSes** (Boards' requests).
+  may ask for it on **Your systems** (Boards' requests).
 - **The certificate** is the tunnel's (`tunnel.tlsCertFile`, for the
   hub's own name), which players connect to. Without one the gate stays
   off. The gate reads it again within ten minutes of its renewal.

@@ -439,7 +439,7 @@ describe('the hub taking board types', () => {
         });
         assert.match(
             page,
-            /of its board's own type <strong>Fishing pond<\/strong>, version 1 \(category: game\)/
+            /of its system's own type <strong>Fishing pond<\/strong>, version 1 \(category: game\)/
         );
         //  in the type's order, by label, with units
         assert.match(

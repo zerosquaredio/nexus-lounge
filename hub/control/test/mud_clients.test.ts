@@ -498,11 +498,11 @@ describe('the MUD gate', () => {
 
     it("says why when its owner may not go in, the key is in use too often, or the MUD isn't there", async () => {
         const { key } = keys.make(Carl, 'coolbbs', 'awake mud');
-        shut = 'The Old MUD is open only to members of BBS coolbbs.';
+        shut = 'The Old MUD is open only to members of coolbbs.';
         const c = new Client(port);
         await c.saw(/Your MUD key: /);
         c.sock.write(`${key}\n`);
-        await c.saw(/open only to members of BBS coolbbs/);
+        await c.saw(/open only to members of coolbbs/);
         await c.gone();
         shut = null;
 
@@ -554,7 +554,7 @@ describe('the MUD gate', () => {
         await e.saw(/Your MUD key: /);
         e.sock.write(`${again.key}\n`);
         await e.saw(/Welcome/);
-        shut = 'The Old MUD is open only to members of BBS coolbbs.';
+        shut = 'The Old MUD is open only to members of coolbbs.';
         gate.recheck();
         await e.saw(/open only to members/);
         await e.gone();
@@ -617,9 +617,9 @@ describe('the MUD key page, and what the gate asks the site', () => {
             await boardPlaces.refresh();
 
             //  Carl, kept out by the room: told why, and given no key
-            assert.equal(site.mudShut(Carl, 'coolbbs', 'awake mud'), 'The Shadowrun Terminal is open only to members of BBS coolbbs.');
+            assert.equal(site.mudShut(Carl, 'coolbbs', 'awake mud'), 'The Shadowrun Terminal is open only to members of coolbbs.');
             const carl = await get('carl');
-            assert.match(carl.body, /open only to members of BBS coolbbs/);
+            assert.match(carl.body, /open only to members of coolbbs/);
             assert.doesNotMatch(carl.body, /Make a key/);
             assert.equal((await post('carl', make)).status, 403);
             assert.equal(mudKeys.list().length, 0);

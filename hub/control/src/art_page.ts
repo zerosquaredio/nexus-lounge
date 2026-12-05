@@ -145,7 +145,7 @@ ${
     (art && art.items.length) || boards.length
         ? `<p>${esc(art?.description || 'ANSI art this hub offers.')} Share a piece in the chat with its <strong>Art</strong> button,
 or by typing <code>/art</code> and its name.</p>`
-        : '<p>Art the BBSes on this hub publish.</p>'
+        : '<p>Art the systems on this hub publish.</p>'
 }
 ${art && art.items.length ? art.items.map(itemHtml).join('\n') : boards.length || withModels.length ? '' : '<p class="dim">Nothing here yet.</p>'}
 ${boards

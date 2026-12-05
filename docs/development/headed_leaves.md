@@ -109,9 +109,11 @@ The alternatives were every headed leaf counted as a BBS (no change, but
 "bulletin board" for a 3D world reads oddly), "venue", and "leaf" itself
 (jargon to newcomers).
 
-Until a second headed type is built (H31), every system is a BBS, so the
-pages and policies keep saying BBS; they move to "system" with the first
-MUD, game or world registered as a leaf of its own.
+The pages, the terms and the privacy notice moved to "system" the same
+day, ahead of a second headed type, so the word is familiar before one
+arrives; what only a BBS does (its terminal, door, splash screen and art,
+its board account) still says BBS. Type labels ("test2 (BBS)") wait for a
+second type, when they first tell systems apart.
 
 ## 6. Open questions
 

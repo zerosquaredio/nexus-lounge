@@ -682,7 +682,7 @@ export const ChatScript = String.raw`(function () {
         mobsIn(z.id).forEach(function (e) { system(e.mob.short); });
         var boards = [];
         live.entities.forEach(function (e) { if ('leaf' === e.type && e.zone === z.id) { boards.push((e.title || e.name) + (e.online ? '' : ' (offline)')); } });
-        if (boards.length) { system('Boards: ' + boards.join(', ') + '. /enter BOARD to go in.'); }
+        if (boards.length) { system('Systems: ' + boards.join(', ') + '. /enter SYSTEM to go in.'); }
         var portals = (z.portals || []).map(function (x) { return x.title + (x.terminal ? '' : ' (closed)'); });
         if (portals.length) { system('Into other worlds: ' + portals.join(', ') + '. /enter NAME to go in.'); }
     }
@@ -834,7 +834,7 @@ export const ChatScript = String.raw`(function () {
         if ('near' === action.who && mine && mine.near !== found.id && found.zone === mine.place) { liveSend('approach', { near: found.id }); }
         liveSend('use', { object: found.id, action: action.name, args: args });
     }
-    var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /enter BOARD, /who, ' +
+    var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /enter SYSTEM, /who, ' +
         '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME.';
     //  The world's commands; true if it was one
     function command(text) {

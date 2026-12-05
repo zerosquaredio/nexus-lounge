@@ -283,7 +283,7 @@ ${t.tags.length ? `<tr><th scope="row">Tags</th><td>${t.tags.map(esc).join(', ')
 <tr><th scope="row">Licence</th><td>${licence}</td></tr>
 ${t.basedOn ? `<tr><th scope="row">Based on</th><td><code>${esc(t.basedOn)}</code></td></tr>` : ''}
 </table>
-<p class="dim">A type of the board's own: this hub checks every value against it (a number in its range, text within its length, a choice from its words) before anyone sees it.</p>`;
+<p class="dim">A type of the system's own: this hub checks every value against it (a number in its range, text within its length, a choice from its words) before anyone sees it.</p>`;
 }
 
 export function objectPageBody(d: ObjectPageData): string {
@@ -354,7 +354,7 @@ export function objectPageBody(d: ObjectPageData): string {
     const showsAs = [...new Set(boards.map(t => t.showsAs?.type).filter((k): k is string => !!k))];
     const typeWords =
         (boards.length
-            ? `of its board's own type${boards.length > 1 ? 's' : ''} ${boards.map(own).join(' and ')}${sharedWords(', and the ')}`
+            ? `of its system's own type${boards.length > 1 ? 's' : ''} ${boards.map(own).join(' and ')}${sharedWords(', and the ')}`
             : sharedWords('of the ')) +
         (showsAs.length ? `, also shown as ${showsAs.map(k => `<code>${esc(k)}</code>`).join(', ')}` : '');
     const when = e.updatedAt

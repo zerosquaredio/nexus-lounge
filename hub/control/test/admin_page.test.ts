@@ -199,7 +199,7 @@ describe('the admin page', () => {
         registry.apply('coolbbs', SysopDid, null, {}, 'Door games <b>and</b> art');
         registry.apply('otherbbs', OtherSysopDid);
         const page = await call('GET', '/admin', alice);
-        assert.match(page.body, /Boards applying \(2\)/);
+        assert.match(page.body, /Systems applying \(2\)/);
         assert.match(page.body, /Door games &lt;b&gt;and&lt;\/b&gt; art/);
 
         const ok = await act(alice, { what: 'application', id: 'coolbbs', act: 'approve' }, { 'Sec-Fetch-Site': 'same-origin' });
@@ -278,7 +278,7 @@ describe('the admin page', () => {
         places.status['coolbbs.hall'] = 'open';
         const alice = await as({ did: Root, handle: 'alice.example' });
         const page = (await call('GET', '/admin', alice)).body;
-        assert.match(page, /Boards&#39; rooms waiting \(1\)/);
+        assert.match(page, /Systems&#39; rooms waiting \(1\)/);
         assert.match(page, /The Reading Room/);
         assert.match(page, /Portals: The Old Terminal/);
         assert.match(page, /Shelves of &lt;i&gt;old/);
@@ -327,7 +327,7 @@ describe('the admin page, stage 2', () => {
         registry.approve('coolbbs');
         const alice = await as({ did: Root, handle: 'alice.example' });
         const page = (await call('GET', '/admin/boards', alice)).body;
-        assert.match(page, /Boards \(1\)/);
+        assert.match(page, /Systems \(1\)/);
         assert.match(page, /coolbbs/);
         assert.match(page, /never connected/);
         assert.match(page, /Rooms: no/);

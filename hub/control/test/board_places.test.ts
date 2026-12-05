@@ -523,7 +523,7 @@ describe("a portal whose room names who may go in", () => {
 
             const carl = await go('carl');
             assert.equal(carl.status, 403);
-            assert.match(carl.body, /The Reading Room is open only to members of BBS coolbbs\./);
+            assert.match(carl.body, /The Reading Room is open only to members of coolbbs\./);
             assert.match(carl.body, /<a href="\/signon\/coolbbs">Go to coolbbs's front door<\/a>/);
             assert.equal((await go()).status, 403, 'nobody signed in');
             assert.equal((await go('ben')).status, 303, 'its sysop goes through');

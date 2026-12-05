@@ -109,7 +109,7 @@ export function mapPane(listHtml: string): string {
 <p class="space-units dim" id="space-units" hidden><label>Temperatures in <select id="units"><option value="c">°C</option><option value="f">°F</option></select></label></p>`;
 }
 
-export const MapHint = `<p class="hint">Only people who chose to be shown appear here. Open a board from this page and, with being
+export const MapHint = `<p class="hint">Only people who chose to be shown appear here. Open a system from this page and, with being
 shown on, others see you there while its window and this page stay open.</p>`;
 
 //  The map on its own page. panel: muting and reporting someone
@@ -1473,7 +1473,7 @@ export const MapScript = String.raw`(function () {
             }
         }
         var all = p.rooms.concat(p.leaves.filter(function (l) { return l.online; }), p.leaves.filter(function (l) { return !l.online; }));
-        if (!all.length) { list.appendChild(html('p', 'No boards on this hub yet.', 'dim')); }
+        if (!all.length) { list.appendChild(html('p', 'No systems on this hub yet.', 'dim')); }
         all.forEach(function (place) {
             var people = peopleAt(place.id);
             var h = html('h3', nameOf(place) + ' ');

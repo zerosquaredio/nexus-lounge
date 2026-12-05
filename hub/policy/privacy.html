@@ -1,7 +1,9 @@
 <p class="dim">For hub.cyberspace.nexus. Last updated 5 December 2026.</p>
 
 <p>This hub is run by <strong>zerosquared.io</strong> (Charles Lucas, Oregon, USA). It keeps as little about
-you as it can, sells nothing, and shows no ads. This notice says what it keeps, why, and for how long.</p>
+you as it can, sells nothing, and shows no ads. This notice says what it keeps, why, and for how long.
+A <strong>system</strong> here is a BBS (bulletin board system) or, later, a MUD, a game server or a world,
+run by its <strong>sysop</strong>.</p>
 
 <h2>1. When you sign in</h2>
 <p>You sign in with your AT Protocol account (such as a Bluesky account). Your account's server tells the hub
@@ -10,18 +12,18 @@ your password, can't post or read anything in your account, and keeps no access 
 cookie, <code>hub_session</code>, to keep you signed in for up to 7 days; only a scrambled copy of it is
 stored.</p>
 <p>Signed in or not, if you choose a <strong>view</strong> (how the hub's pages look), a second cookie,
-<code>hub_view</code>, remembers it for a year, on the hub's pages and on its BBSes' pages at their addresses
-here; it holds only the view's name, and isn't passed on to the BBSes themselves. How you choose to see art in
+<code>hub_view</code>, remembers it for a year, on the hub's pages and on its systems' pages at their addresses
+here; it holds only the view's name, and isn't passed on to the systems themselves. How you choose to see art in
 the chat is remembered in your browser alone.</p>
-<p>When you open a BBS from the hub (the map, a portal, or its page) and that BBS takes sign-ins from the
-hub, the hub signs you in there too: it gives the BBS your <strong>DID</strong> and <strong>handle</strong>,
-the same as the BBS would learn if you signed in there yourself. It does this through a one-minute,
-single-use ticket, held in a cookie, <code>hub_signon</code>, for that BBS's address alone. The hub logs
-each sign-in (your DID and the BBS). You can turn this off on your <a href="/me">profile</a>.</p>
-<p>If a BBS here lets you play its MUD from a MUD client (such as Mudlet), you can make a <strong>MUD
+<p>When you open a system from the hub (the map, a portal, or its page) and that system takes sign-ins from the
+hub, the hub signs you in there too: it gives the system your <strong>DID</strong> and <strong>handle</strong>,
+the same as the system would learn if you signed in there yourself. It does this through a one-minute,
+single-use ticket, held in a cookie, <code>hub_signon</code>, for that system's address alone. The hub logs
+each sign-in (your DID and the system). You can turn this off on your <a href="/me">profile</a>.</p>
+<p>If a system here lets you play its MUD from a MUD client (such as Mudlet), you can make a <strong>MUD
 key</strong> for it on the hub, beside the MUD's portal. The hub keeps a scrambled copy of the key, never the
 key itself, with which MUD it's for, and when you made it and last used it. The hub's MUD gate decrypts
-your connection and passes it down the BBS's tunnel, as the edge does for web pages (§5), without recording
+your connection and passes it down the system's tunnel, as the edge does for web pages (§5), without recording
 what's in it. It logs each connection: your DID, the MUD, and the internet address you connected from. You
 can remove your key on your profile at any time.</p>
 
@@ -29,12 +31,12 @@ can remove your key on your profile at any time.</p>
 <ul>
 <li><strong>Your profile:</strong> your DID, handle, when you first came and last signed in, and whether
 you're shown in the space (off until you turn it on).</li>
-<li><strong>Your BBSes:</strong> BBSes you belong to report your membership and whether you're on, for members
+<li><strong>Your systems:</strong> systems you belong to report your membership and whether you're on, for members
 who chose it there (by your DID and your name there, or by your name alone if you have no AT account); the hub
-keeps the latest report from each BBS, and your answer when you confirm or deny one.</li>
-<li><strong>Through a BBS:</strong> a BBS you're a member of can show you the common space from inside it. It
-then receives what you would see there (who is shown, and the chat), and, once you have confirmed that BBS on
-your profile, what you type there is said in the chat as you. A BBS you haven't confirmed can't speak as
+keeps the latest report from each system, and your answer when you confirm or deny one.</li>
+<li><strong>Through a system:</strong> a system you're a member of can show you the common space from inside it. It
+then receives what you would see there (who is shown, and the chat), and, once you have confirmed that system on
+your profile, what you type there is said in the chat as you. A system you haven't confirmed can't speak as
 you.</li>
 <li><strong>Where you stand:</strong> the place in the world you're in, and the spot you stand on, while you're in it, and for <strong>30 minutes</strong> after you leave, so a refresh or a restart of the hub puts you back where you were. It's kept by your DID, and deleted 30 minutes after you leave.</li>
 <li><strong>Your picture:</strong> while you're shown as your own account, the map draws you with the
@@ -48,16 +50,16 @@ server restarts.</li>
 in the chat in the minutes before it. When the admin closes it, what was said is deleted.</li>
 </ul>
 
-<h2>3. If you run a BBS here</h2>
-<p>Your DID, your BBS's name and its own AT account if you give one, the ports your agent uses, a scrambled
+<h2>3. If you run a system here</h2>
+<p>Your DID, your system's name and its own AT account if you give one, the ports your agent uses, a scrambled
 copy of its token, when its tunnel was last up, and how much traffic it carried each day.</p>
-<p>If your BBS publishes live objects (such as the weather in a town), the hub keeps each one's record, its
-last readings, and what its program keeps between updates, until the object is taken off your BBS's list or
+<p>If your system publishes live objects (such as the weather in a town), the hub keeps each one's record, its
+last readings, and what its program keeps between updates, until the object is taken off your system's list or
 the hub stops running it.</p>
-<p>What you ask the hub for, for your BBS or for its mobs, with any note you add, and how each request was
-decided, by whom and when, is kept until your BBS is removed, and logged. Who decides sees your request with
-your DID or handle and your note: the hub's admins, or, when one of your mobs asks into another BBS's room,
-that BBS's sysop.</p>
+<p>What you ask the hub for, for your system or for its mobs, with any note you add, and how each request was
+decided, by whom and when, is kept until your system is removed, and logged. Who decides sees your request with
+your DID or handle and your note: the hub's admins, or, when one of your mobs asks into another system's room,
+that system's sysop.</p>
 
 <h3>If you run a resource node here</h3>
 <p>A resource node is a program you run on your own machine that serves files from folders you choose. The
@@ -66,37 +68,37 @@ last up. It keeps the list of files your node offers (each one's folder and name
 its contents), and copies of the files you've opened and of small ones, in a cache with a limit, so they still
 open while your machine is off. They're shown to you alone. A copy leaves the cache when your node stops
 listing the file, or when newer ones need the room; removing your node deletes the list and every copy. The
-hub knows your node's network address while its tunnel is up, as it knows a BBS's.</p>
+hub knows your node's network address while its tunnel is up, as it knows a system's.</p>
 
 <h2>4. Abuse reports</h2>
 <p>A report sent with the report form keeps what it's about, the kind of problem, what you wrote, how to reach
 you if you said, and your DID if you were signed in. When the report is closed, what you wrote, how to reach
 you, and who you are are deleted; what it was about and the outcome stay.</p>
-<p>The hub also keeps a record of what its admin does to keep it in order (approving or turning down a BBS,
-suspending, banning or blocking), naming the BBS or account and the reason, for the long term.</p>
+<p>The hub also keeps a record of what its admin does to keep it in order (approving or turning down a system,
+suspending, banning or blocking), naming the system or account and the reason, for the long term.</p>
 
 <h2>5. Traffic and logs</h2>
-<p>To carry visitors to a BBS, the hub's edge (and, for MUD clients, its MUD gate) decrypts the connection and passes it down the BBS's tunnel; it
+<p>To carry visitors to a system, the hub's edge (and, for MUD clients, its MUD gate) decrypts the connection and passes it down the system's tunnel; it
 doesn't record what's in it, and keeps no log of pages visited. The hub's own programs log what they do (for
-example, which BBS connected, or who signed in, by DID) and some internet addresses, such as those of
+example, which system connected, or who signed in, by DID) and some internet addresses, such as those of
 refused connections and of connections through the MUD gate. Logs never contain messages or what reports say, and are kept for <strong>3
 months</strong>. Internet addresses are also held in memory for a short time to limit how often someone can
 try to sign in or send reports.</p>
 
 <h2>6. What's public</h2>
-<p>Some things are public by design, on the AT network: the hub's own account publishes whether each BBS's
-tunnel is up, and BBSes publish their own directory listings and live objects, with what each object is
+<p>Some things are public by design, on the AT network: the hub's own account publishes whether each system's
+tunnel is up, and systems publish their own directory listings and live objects, with what each object is
 given, such as a place name or coordinates for the weather; the hub shows those objects, and what they read,
 to everyone. People allowed into the common space, and the
-BBSes on this hub (which show it to their members), can see who's shown there and what's said in its chat.</p>
+systems on this hub (which show it to their members), can see who's shown there and what's said in its chat.</p>
 
 <h2>7. Usage totals</h2>
-<p>The hub keeps daily totals, such as how many people signed in and how much traffic each BBS carried. They
+<p>The hub keeps daily totals, such as how many people signed in and how much traffic each system carried. They
 hold no DIDs and nothing anyone said, and are kept for the long term.</p>
 
 <h2>8. Who else sees it</h2>
 <p>Nobody, except: the company that hosts the hub's server (OVHcloud, in Oregon, USA); your own AT account's
-server, when you sign in; the BBSes on this hub, which are run by their own sysops, for what section 2 says
+server, when you sign in; the systems on this hub, which are run by their own sysops, for what section 2 says
 passes through them and for whatever you do on them; the services that live objects read, such as
 <strong>Open-Meteo</strong> for the weather, which the hub asks, from its own address, about the place each
 object names (Open-Meteo keeps the coordinates it is asked about in its logs for 90 days); and authorities
@@ -111,12 +113,12 @@ that backup is deleted; backups are used only to restore the hub.</p>
 <h2>10. Your choices</h2>
 <ul>
 <li>Turn being shown in the common space on or off, your picture on the map, and being signed in to
-BBSes you open from the hub, and see what the hub holds about you, on your <a href="/me">profile</a>.</li>
-<li>Remove your profile there: it deletes your profile, your answers about BBSes, your picture, your MUD
+systems you open from the hub, and see what the hub holds about you, on your <a href="/me">profile</a>.</li>
+<li>Remove your profile there: it deletes your profile, your answers about systems, your picture, your MUD
 keys, your sign-ins, and where you stood in the world.</li>
 <li>Remove your resource node, on your profile: its list of files and the hub's copies of them are deleted
 at once, and so is the node, if you remove your profile.</li>
-<li>Remove your BBS: what the hub holds about it is deleted, its art among it, except its name, held for 90
+<li>Remove your system: what the hub holds about it is deleted, its art among it, except its name, held for 90
 days, its daily usage totals (§7), and abuse reports and moderation records about it (§4).</li>
 <li>Ask about anything else, or ask for a copy or deletion of what the hub holds, by writing to
 <a href="mailto:abuse@cyberspace.nexus">abuse@cyberspace.nexus</a>.</li>

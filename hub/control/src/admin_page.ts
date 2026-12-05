@@ -295,10 +295,10 @@ ${said}
         'waiting',
         notice,
         `<p>${total ? `${total} waiting for an admin.` : 'Nothing waits for an admin.'}</p>
-${section('Boards applying', applications, 'No applications are waiting.')}
-${section('Boards and their mobs asking', requests, 'No board or mob is asking for anything.')}
-${section("Boards' rooms waiting", rooms, 'No rooms are waiting.')}
-${section('Programs and types waiting', waiting, 'Every program and type boards name is approved.')}
+${section('Systems applying', applications, 'No applications are waiting.')}
+${section('Systems and their mobs asking', requests, 'No system or mob is asking for anything.')}
+${section("Systems' rooms waiting", rooms, 'No rooms are waiting.')}
+${section('Programs and types waiting', waiting, 'Every program and type systems name is approved.')}
 ${section('Abuse reports', abuse, 'No open abuse reports.')}
 ${section('Reports in the common space', space, 'No open reports.')}`
     );
@@ -325,11 +325,11 @@ form.add label { margin-right: 0.5rem; }
 .wide th, .wide td { padding: 0.2rem 0.5rem; text-align: right; white-space: nowrap; }
 .wide th:first-child, .wide td:first-child { text-align: left; }
 </style>
-<p>${link('waiting', 'What waits')} · ${link('boards', 'Boards')} · ${link('people', 'Blocks')} · ${link('log', 'Log')}</p>
+<p>${link('waiting', 'What waits')} · ${link('boards', 'Systems')} · ${link('people', 'Blocks')} · ${link('log', 'Log')}</p>
 ${notice ? `<p class="notice ${notice.ok ? 'ok' : 'error'}">${esc(notice.text)}</p>` : ''}
 ${body}
 <p class="dim">Everything here can also be done with <code>hubctl</code>; the moderation log records changes made
-here as <code>web:</code> and your DID. Adding or removing boards, tokens, bans and the hub's settings stay on the
+here as <code>web:</code> and your DID. Adding or removing systems, tokens, bans and the hub's settings stay on the
 command line.</p>`;
 }
 
@@ -413,10 +413,10 @@ ${flags.length ? `<p><strong>${flags.join(' ')}</strong></p>` : ''}
     return frame(
         'boards',
         notice,
-        `${section('Boards', rows, 'No boards are registered.')}
-<p class="dim">Suspending cuts a board's tunnel within a minute and refuses new ones until it's resumed; its sysop
-sees the reason. What a board may do is set in hub.json and with <code>hubctl compute</code>, or granted on
-its request; only a grant can be taken back here, and the board loses it at once. On the
+        `${section('Systems', rows, 'No systems are registered.')}
+<p class="dim">Suspending cuts a system's tunnel within a minute and refuses new ones until it's resumed; its sysop
+sees the reason. What a system may do is set in hub.json and with <code>hubctl compute</code>, or granted on
+its request; only a grant can be taken back here, and the system loses it at once. On the
 command line only: <code>hubctl rotate-token NAME</code>, <code>hubctl remove NAME</code> and
 <code>hubctl ban DID</code>.</p>
 ${nodes.length ? section('Resource nodes', nodeRows, '') : ''}`
@@ -529,7 +529,7 @@ export function logBody(
     const more = null === older ? '' : `<p><a href="${AdminLogPath}?before=${older}">Older</a></p>`;
     const days = [...usage.hub].reverse();
     const hub = days.length
-        ? `<div class="wide"><table><tr><th>Day</th><th>BBSes</th><th>active</th><th>most connected</th><th>people</th>
+        ? `<div class="wide"><table><tr><th>Day</th><th>Systems</th><th>active</th><th>most connected</th><th>people</th>
 <th>shown</th><th>signed in</th><th>map</th><th>chat</th><th>reports</th><th>blocks</th></tr>${days
               .map(
                   d => `<tr><td>${esc(d.day)}</td><td>${d.bbsRegistered}</td><td>${d.bbsActive}</td><td>${d.bbsConnectedPeak}</td>
@@ -540,7 +540,7 @@ export function logBody(
         : '<p>Nothing counted yet: usage is counted while the hub runs.</p>';
     const rows = [...usage.bbses].reverse();
     const bbses = rows.length
-        ? `<div class="wide"><table><tr><th>Day</th><th>BBS</th><th>connected</th><th>in</th><th>out</th>
+        ? `<div class="wide"><table><tr><th>Day</th><th>System</th><th>connected</th><th>in</th><th>out</th>
 <th>most connections</th></tr>${rows
               .map(
                   b => `<tr><td>${esc(b.day)}</td><td>${esc(b.bbs)}</td><td>${(b.connectedSeconds / 3600).toFixed(1)} h</td>
@@ -558,6 +558,6 @@ ${log}${more}
 <h2>Usage, the last two weeks</h2>
 <p class="dim">Counted while the hub runs: totals only, with no one named. The map and chat columns are the most
 at once.</p>
-${hub}${bbses ? `<h3>Each BBS</h3>${bbses}` : ''}`
+${hub}${bbses ? `<h3>Each system</h3>${bbses}` : ''}`
     );
 }

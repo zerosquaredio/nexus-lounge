@@ -115,7 +115,7 @@ with the fork's repository in place of upstream's.
    [privacy notice](https://hub.cyberspace.nexus/privacy). The hub asks
    Bluesky only who you are: it can't post or read anything in your
    account.
-2. On **Your BBSes** (`/bbs`), fill in the form:
+2. On **Your systems** (`/bbs`), fill in the form:
    - **Name:** the board's name on the hub (§2).
    - **Ports:** where the agent will find your board on its own machine.
      Leave them at **8080** (web) and **8810** (WebSocket) unless you
@@ -144,8 +144,8 @@ waiting.
 ### 4.1 Asking for more
 
 A new board can be listed, reached and shown on the hub's map. What else
-it may do there, the hub's admins allow board by board. **Your BBSes**
-shows, under "What your BBSes may do here", each thing this hub offers
+it may do there, the hub's admins allow board by board. **Your systems**
+shows, under "What your systems may do here", each thing this hub offers
 and whether your board has it:
 - **rooms** of its own in the hub's world: each waiting for an admin, or
   opening at once, and staying open while the board is offline;
@@ -172,7 +172,7 @@ need another first: staying open while offline needs rooms, and object
 types need live objects.
 
 **Your mobs.** A place in the hub's world may keep other boards' mobs out
-(its `visitors` rule). Under **Where your mobs may go**, Your BBSes lists
+(its `visitors` rule). Under **Where your mobs may go**, Your systems lists
 each of your mobs with the places that keep it out: those its record lets
 it roam, and, for a mob that may roam anywhere, those that turned it away
 in the last week. **Ask to visit** asks that place, with a note if you
@@ -285,7 +285,7 @@ it belongs to the agent's own user, and only that user and root can read
 it.)
 
 If the hub is down or restarting, the agent keeps trying; it reconnects by
-itself. Your board's row on **Your BBSes** shows **connected** once the
+itself. Your board's row on **Your systems** shows **connected** once the
 agent is running: with the Compose file, that is after §6.4.
 
 ## 6. Set the board up for the hub
@@ -511,7 +511,7 @@ Your board's listing, status and announcements are published from its own
 Bluesky account (§2): this is how the hub's directory learns about it. Two
 steps tie it in:
 
-1. **Tell the hub which account it is,** on **Your BBSes** ("Your BBS's
+1. **Tell the hub which account it is,** on **Your systems** ("Your BBS's
    Bluesky account"), if you didn't when registering.
 2. **Connect it to the board.** Logged in as the sysop, open **BA** from
    the main menu, enter the board account's handle and press ENTER, then
@@ -527,7 +527,7 @@ files. Bluesky's approval screen shows the first as one permission,
 as the framework grows, and the board may use them without asking you
 again; each one added is named in the board software's release notes. Once connected it
 publishes its listing straight away, and again whenever the config
-changes. Your board's row on **Your BBSes** then shows **listed**; if it
+changes. Your board's row on **Your systems** then shows **listed**; if it
 says "not listed yet", the listing doesn't name the board's hub address
 yet (check `overrideUrlPrefix`), or the hub hasn't seen it yet (it can take
 a few minutes).
@@ -566,7 +566,7 @@ framework's own free theme, and the board asking again whenever your art
 changes, are planned.) See [Where your art lives](../user/where_your_art_lives.md).
 
 The hub shows boards' own art only once its admins have allowed it for
-them: ask for **its art on the hub** on **Your BBSes** (§4.1). On the
+them: ask for **its art on the hub** on **Your systems** (§4.1). On the
 public hub this waits for its terms to cover art. Until then it shows a
 splash of its own choosing.
 
@@ -600,7 +600,7 @@ splash of its own choosing.
 - **Back up** `/srv/coolbbs/config` and `/srv/coolbbs/db`. They hold the
   board's signing key (`config/security/atproto_oauth_key.json`), the hub
   token, and the members' sessions: keep them private.
-- **A new token:** press **New token** on **Your BBSes**, put the new
+- **A new token:** press **New token** on **Your systems**, put the new
   agent config in place of the old one, run `config hub` again with it
   (§6), and restart the agent and the board.
 - **Status for monitors:** `https://hub.example/status.json?bbs=coolbbs`
@@ -614,7 +614,7 @@ splash of its own choosing.
 | Symptom | Likely cause |
 |---|---|
 | The agent logs a certificate error | The machine's clock is wrong, or its certificate authorities are out of date (`ca-certificates`) |
-| The agent logs "token" or login failures | The token in the agent config is old (a new one was made), or the board was suspended (**Your BBSes** says why) |
+| The agent logs "token" or login failures | The token in the agent config is old (a new one was made), or the board was suspended (**Your systems** says why) |
 | The agent is connected, but the board's page says offline | The board isn't running, or not on the ports in the agent config |
 | **bluesky login** says to use a secure connection | `loginServers.webSocket.proxied` isn't `true` |
 | Approving in the browser ends on an error page | `overrideUrlPrefix` isn't the board's hub address, or `clientMode` isn't `public` |
@@ -624,7 +624,7 @@ splash of its own choosing.
 
 ## 11. Leaving the hub
 
-On **Your BBSes**, type the board's name and press **Remove**. The tunnel
+On **Your systems**, type the board's name and press **Remove**. The tunnel
 stops, the hub stops answering for its handle, and its listing leaves the
 directory. The name is held for 90 days, so nobody else takes it straight
 away; the hub's admin can free it sooner. Stop and remove the agent

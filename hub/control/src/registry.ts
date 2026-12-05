@@ -765,7 +765,7 @@ export class Registry {
             throw new HubError('taken', `Someone has already applied for "${name}"`);
         }
         if (bbsDid && this.getByDid(bbsDid)) {
-            throw new HubError('taken', `${bbsDid} is already registered for another BBS`);
+            throw new HubError('taken', `${bbsDid} is already registered for another system`);
         }
         //  boards and nodes are counted apart (build_resource_nodes.md)
         if (!isHeaded(kind)) {

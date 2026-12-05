@@ -157,7 +157,7 @@ sudo hubctl compute approve program 41340577f7a7 --note "weather, source checked
 
 ## Boards' requests
 
-A sysop asks on the hub's site (**Your BBSes**) for what `hub.json` grants
+A sysop asks on the hub's site (**Your systems**) for what `hub.json` grants
 boards: rooms (each approved, open at once, or open while offline), live
 objects, object types of their own, sign-on, art, and MUD clients. What you approve is a
 grant, kept beside `hub.json` (which stays the default and is changed only
