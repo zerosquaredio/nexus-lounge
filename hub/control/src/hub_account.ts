@@ -123,6 +123,8 @@ export interface RecordWriter {
     did(): string | null;
     putRecord(collection: string, rkey: string, record: Record<string, unknown>): Promise<void>;
     deleteRecord(collection: string, rkey: string): Promise<void>;
+    //  the keys of the account's records in |collection|, up to 10,000
+    listKeys(collection: string): Promise<string[]>;
 }
 
 export class HubAccount implements RecordWriter {
@@ -292,5 +294,24 @@ export class HubAccount implements RecordWriter {
     async deleteRecord(collection: string, rkey: string): Promise<void> {
         const repo = this.did() as string;
         await this.request('com.atproto.repo.deleteRecord', { repo, collection, rkey });
+    }
+
+    async listKeys(collection: string): Promise<string[]> {
+        const repo = this.did() as string;
+        const keys: string[] = [];
+        let cursor: string | undefined;
+        do {
+            const page = await this.request('com.atproto.repo.listRecords', {}, {
+                query: { repo, collection, limit: '100', ...(cursor ? { cursor } : {}) },
+            });
+            for (const r of Array.isArray(page.records) ? page.records : []) {
+                const uri = (r as { uri?: unknown }).uri;
+                if ('string' === typeof uri) {
+                    keys.push(uri.split('/').pop() as string);
+                }
+            }
+            cursor = 'string' === typeof page.cursor ? page.cursor : undefined;
+        } while (cursor && keys.length < 10_000);
+        return keys;
     }
 }

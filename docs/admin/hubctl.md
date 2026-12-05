@@ -109,6 +109,7 @@ The hub publishes the status it observes from its own account.
 | `hubctl hub-account show` | The account connected: its handle, its DID, and when. |
 | `hubctl hub-account disconnect` | Give the session back and forget the account. |
 | `hubctl observed` | Each BBS: what the hub sees, and what it published. |
+| `hubctl observed drop-drafts [--dry-run]` | At the switch to the final record names: delete the hub account's records under the draft names, so each BBS is published again under the final ones. Only once `directory.nsidPrefix` is `nexus.cyberspace`, before the hub account is connected again. `--dry-run` counts them. |
 
 ## DMs to the admins
 

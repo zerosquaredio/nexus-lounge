@@ -31,6 +31,10 @@ class FakeWriter implements RecordWriter {
         }
         this.deletes.push({ collection, rkey });
     }
+    async listKeys(collection: string) {
+        const gone = new Set(this.deletes.filter(d => d.collection === collection).map(d => d.rkey));
+        return [...new Set(this.puts.filter(p => p.collection === collection).map(p => p.rkey))].filter(k => !gone.has(k));
+    }
 }
 
 describe('the hub account', () => {
@@ -316,5 +320,27 @@ describe('publishing observed status', () => {
         assert.equal((await capped.publish()).written.length, 1);
         assert.equal((await capped.publish()).written.length, 1);
         assert.equal(writer.deletes.length, 0);
+    });
+
+    it('deletes what it published under the draft names at the switch, and publishes again under the final ones', async () => {
+        registry.add('coolbbs', SysopDid, BbsDid);
+        registry.proxyOpened('coolbbs', 'coolbbs.web', null);
+        later(30);
+        await observed.publish();
+        await assert.rejects(observed.dropDrafts(), /set directory.nsidPrefix to nexus.cyberspace first/);
+
+        const final = new ObservedStatus(
+            registry,
+            writer,
+            { nsidPrefix: 'nexus.cyberspace', settleMs: 0, now: () => clock },
+            () => undefined
+        );
+        assert.deepEqual(await final.dropDrafts(true), [BbsDid]);
+        assert.equal(writer.deletes.length, 0, 'a dry run deletes nothing');
+        assert.deepEqual(await final.dropDrafts(), [BbsDid]);
+        assert.deepEqual(writer.deletes, [{ collection: Collection, rkey: BbsDid }]);
+        assert.deepEqual((await final.publish()).written, ['coolbbs']);
+        assert.equal(writer.puts.at(-1)!.collection, 'nexus.cyberspace.hub.observedStatus');
+        assert.deepEqual(await final.dropDrafts(), [], 'only the drafts, once');
     });
 });

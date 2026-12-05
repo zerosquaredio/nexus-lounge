@@ -279,6 +279,39 @@ development step only (no new dependency in the fork or the hub).
    hub's own `dev` records with them. In the code, the switch is setting
    `directory.nsidPrefix` (hub) and `atProto.publishing.nsidPrefix` (each
    board) to `nexus.cyberspace`, then the defaults.
+
+   Checked 2026-12-04: test2's rooms and objects keep to the new limits
+   and shapes; test has none. The steps, in order:
+   1. **DNS** (yours): five TXT records, each
+      `did=did:plc:pt2ljmqqyqktirjw5d74vikk`: `_lexicon.cyberspace.nexus`,
+      `_lexicon.leaf.cyberspace.nexus`, `_lexicon.hub.cyberspace.nexus`,
+      `_lexicon.asset.cyberspace.nexus`, `_lexicon.world.cyberspace.nexus`.
+      `node publish.js --check ...` (vision repo, `lexicons/tools`) says
+      which are missing.
+   2. **The schemas** (yours): an app password on the project account,
+      then in `lexicons/tools`,
+      `node publish.js ../nexus/cyberspace/*.json ../nexus/cyberspace/*/*.json`;
+      delete the app password after.
+   3. **The hub and both boards together**, as the hub on the final names
+      no longer sees boards' draft records: the hub deployed, and the new
+      board image built, first, on the draft names, which changes nothing.
+      Then:
+      - the hub: `hub.json` backed up, `directory.nsidPrefix` set to
+        `nexus.cyberspace`, `hubctl observed drop-drafts` (the draft
+        records deleted while its permission still covers them), the hub
+        restarted, and its account connected again (`hubctl hub-account
+        connect`, yours to approve: the `authHub` set);
+      - each board: stopped, its config backed up, `nsidPrefix` set to
+        `nexus.cyberspace` and test2's trial `permissionSet` taken out,
+        `oputil.js atproto drop-drafts`, started, and its account
+        connected again from the board account menu (yours: the
+        `authBoard` set). It then publishes its listing, art, objects and
+        rooms under the final names.
+   4. **Checked:** each board's listing, art, objects and rooms back on
+      the hub; the observed status records under the final name; nothing
+      left under `nexus.cyberspace.dev` (`--dry-run` on both commands).
+   5. **The defaults** made the final names in the fork and the hub, so
+      new boards and hubs start there.
 4. **The docs:** the publishing spec, the assets spec and the compute spec
    name the final names; the joining guide shows the sysop's approval
    screen.

@@ -96,6 +96,12 @@ The hub's own AT account (it publishes observed status)
   hub-account disconnect
                          gives the session back and forgets the account
   observed               each BBS: what the hub sees, and what it published
+  observed drop-drafts [--dry-run]
+                         at the switch to the final record names: delete
+                         the records published under the draft names, so
+                         each is published again under the final ones.
+                         Only once directory.nsidPrefix is nexus.cyberspace,
+                         before the hub account is connected again
 
 A DM to the admin when something waits (hub.json's notices.dmTo)
   notices                whether DMs are on, to whom, the chat permission
@@ -242,7 +248,7 @@ The full reference: docs/admin/hubctl.md
 `;
 
 //  options that take no value
-const Flags = new Set(['room', 'all', 'json', 'reset']);
+const Flags = new Set(['room', 'all', 'json', 'reset', 'dry-run']);
 
 //  What others wrote, safe to print to a terminal
 function plain(text: string): string {
@@ -1334,6 +1340,18 @@ ${Usage}`);
                     { nsidPrefix: config.directory.nsidPrefix, settleMs: 0 },
                     () => undefined
                 );
+                if ('drop-drafts' === positional[1]) {
+                    const dryRun = 'true' === options['dry-run'];
+                    const subjects = await observed.dropDrafts(dryRun);
+                    console.log(
+                        0 === subjects.length
+                            ? 'Nothing published under the draft names.'
+                            : dryRun
+                              ? `${subjects.length} records under the draft names (without --dry-run, they are deleted).`
+                              : `Deleted ${subjects.length} records under the draft names. Restart the hub, then connect its account again (hub-account connect).`
+                    );
+                    return;
+                }
                 const rows = observed.report();
                 if (!rows.length) {
                     console.log('No BBS has a DID set, so there is nothing to publish.');

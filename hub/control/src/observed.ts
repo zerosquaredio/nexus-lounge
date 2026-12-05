@@ -16,7 +16,9 @@
 
 import { FrpsAdminPasswordEnv } from './config.ts';
 import type { Registry, Bbs } from './registry.ts';
+import { HubError } from './errors.ts';
 import { observedStatusType, XrpcError, type RecordWriter } from './hub_account.ts';
+import { DraftPrefix, FinalPrefix, isFinal, recordNames } from './nsids.ts';
 
 type Log = (line: string) => void;
 
@@ -200,6 +202,44 @@ export class ObservedStatus {
             .map(observe)
             .filter((o): o is Observation => null !== o)
             .map(observation => ({ observation, published: published.get(observation.subject) ?? null }));
+    }
+
+    //  The switch to the final record names (record_names.md, stage 3):
+    //  delete what the hub published under the draft names, and forget it,
+    //  so each BBS is published again under the final ones. Refused unless
+    //  the hub is set to the final names; run before the hub's account is
+    //  connected again, while its permission still covers the drafts. With
+    //  |dryRun|, only says what it would delete. Gives the subjects.
+    async dropDrafts(dryRun = false): Promise<string[]> {
+        if (!isFinal(this.options.nsidPrefix)) {
+            throw new HubError(
+                'usage',
+                `The hub publishes under ${this.options.nsidPrefix}: set directory.nsidPrefix to ${FinalPrefix} first`
+            );
+        }
+        const account = this.writer.did();
+        if (!account) {
+            throw new HubError('hub-account', 'The hub has no AT account connected ("hub-account connect")');
+        }
+        const draft = recordNames(DraftPrefix).observedStatus;
+        const subjects = await this.writer.listKeys(draft);
+        if (dryRun || !subjects.length) {
+            return subjects;
+        }
+        for (const subject of subjects) {
+            try {
+                await this.writer.deleteRecord(draft, subject);
+            } catch (e) {
+                //  gone already is as good as deleted
+                if (!(e instanceof XrpcError && 'RecordNotFound' === e.error)) {
+                    throw e;
+                }
+            }
+        }
+        //  what the hub notes as published was under the draft names:
+        //  forgotten, so each BBS is published under the final ones
+        this.registry.db.prepare('DELETE FROM observed_published').run();
+        return subjects;
     }
 
     async publish(): Promise<PublishResult> {
