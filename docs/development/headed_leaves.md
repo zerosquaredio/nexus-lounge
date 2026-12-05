@@ -1,7 +1,7 @@
 # Headed Leaves Spec
 
 Status: Draft (ideas, not yet built)
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 Every endpoint a hub reaches through a tunnel is a **leaf**, with a type
 ([resource node spec](resource_node.md) §1.1). A **headed** leaf has its
@@ -93,13 +93,28 @@ The code is ready for this from resource nodes' step 1
 ([build_resource_nodes.md](build_resource_nodes.md)): leaves have a type,
 and the hub asks "is it headed?" wherever it shows leaves to people.
 
-## 5. Open questions
+## 5. What people read: a system
 
-- **What to call a headed leaf** in what people read (pages, terms, the
-  privacy notice): a word meaning "a BBS or another kind of headed leaf",
-  or every headed leaf counted as a BBS of some sort ("bulletin board
-  server" stretches to a MUD or a world). Today the pages and policies say
-  BBS and sysop; the code already asks "is it headed?".
+*Decided 2026-12-05.* In what people read (pages, the terms, the privacy
+notice, the guides), a headed leaf is a **system**: "Your systems",
+"Register a system", "What your systems may do here". Its owner stays the
+**sysop**, the system operator, whatever its type, and each is labelled
+with its type where it helps: "test2 (BBS)", "shadow (MUD)". "System" is
+old BBS usage ("call my system") and stretches to a MUD, a game server or
+a world, where "BBS" doesn't. "Leaf" stays the technical word, in the code,
+the specs and the record names (`nexus.cyberspace.leaf.*`); "board" and
+"BBS" stay for BBSes themselves.
+
+The alternatives were every headed leaf counted as a BBS (no change, but
+"bulletin board" for a 3D world reads oddly), "venue", and "leaf" itself
+(jargon to newcomers).
+
+Until a second headed type is built (H31), every system is a BBS, so the
+pages and policies keep saying BBS; they move to "system" with the first
+MUD, game or world registered as a leaf of its own.
+
+## 6. Open questions
+
 - The rules for registering each headed type.
 - The manifest's format, and how much of it the hub may refuse in part.
 - The UDP gate: one port for all, keyed as the MUD gate is, or a port per
