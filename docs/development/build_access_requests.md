@@ -2,7 +2,8 @@
 
 Status: planned 2026-12-03; decisions accepted, and **stage 1 built** the
 same day, deployed (`1cc185f`) and walked through on the public hub
-(step 6 below). **Stage 2 built** 2026-12-05 (below), not yet deployed. From the hub plan's open question "Access
+(step 6 below). **Stage 2 built** 2026-12-05, deployed (`e0eb9ad`, schema
+26) and walked through the same day (below). From the hub plan's open question "Access
 requests, approved where they land", with its rules against floods (agreed
 2026-12-02). Builds on the admin page (H27) and sets of people
 (build_groups.md).
@@ -214,6 +215,28 @@ test2's sign-on now comes from the grant, not from `hub.json`.
     a program's suggestion: they're offered to its keeper on `/bbs`, which
     needs nothing new of programs or the map.
 - Tests: `test/access_mobs.test.ts`.
+
+### Walkthrough (stage 2, 2026-12-05, public hub)
+
+For it, test2 was taken out of `space.ownMobsFrom` and the garden set to
+take any mob, so test2's robot dog lived in the garden and the entryway
+(its `roams`, the hub's default `own`) kept it out. Each of these did what
+it should:
+- test2's sysop saw the dog under "Where your mobs may go" on `/bbs`, with
+  the entryway, and asked, with a note; it showed as asked, with Withdraw.
+- An admin saw "The robot dog, test2's mob, asks to visit The Entryway"
+  under "Boards and their mobs asking", with the note, and declined it
+  with a reason. The sysop saw the reason and the date they could ask
+  again; "Let it ask again" on the Boards view lifted the wait.
+- Asked again and approved: the sysop's page said the dog may visit, and
+  `hubctl grants` listed it.
+- Called from the entryway, the dog came in, where before the grant the
+  place turned it away. It moves on its own only when following its
+  keeper, called, or wandering with nobody about, so it waited in the
+  garden until called.
+
+Not tried live: a mob asking into another board's room, decided by its
+sysop on `/space/requests`, as only test2 has a mob.
 
 ## 5. Later
 
