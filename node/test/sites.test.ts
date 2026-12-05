@@ -1,0 +1,201 @@
+//  The sites a node's owner lists (build_resource_nodes_2.md, 2a): reading
+//  feeds, the checks on every fetch, the schedule, and what the node serves
+
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
+import { request } from 'node:http';
+import { makeConfig } from '../src/config.ts';
+import { parseFeed } from '../src/feeds.ts';
+import { Files } from '../src/files.ts';
+import { checkTarget, fetchListed, isPublicAddress, type Getter, type Reply } from '../src/net.ts';
+import { createNodeServer } from '../src/server.ts';
+import { FeedEveryMs, PictureEveryMs, Sites } from '../src/sites.ts';
+
+const Owner = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+const Png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 1)]);
+
+const Rss = `<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>
+<title>News &amp; notes</title>
+<atom:link href="https://news.example/feed.xml" rel="self" type="application/rss+xml"/>
+<item><title><![CDATA[First <b>thing</b>]]></title><link>https://news.example/1</link><pubDate>Sat, 05 Dec 2026 10:00:00 GMT</pubDate></item>
+<item><title>Second &#8212; &lt;script&gt;x&lt;/script&gt;</title><link>javascript:alert(1)</link></item>
+</channel></rss>`;
+
+const Atom = `<?xml version="1.0"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title type="text">A blog</title>
+<entry><title>Post</title><link rel="alternate" href="/posts/1"/><link rel="edit" href="/edit/1"/><updated>2026-12-04T08:00:00Z</updated></entry>
+</feed>`;
+
+const reply = (status: number, body: string | Buffer = '', location: string | null = null): Reply => ({
+    status,
+    location,
+    type: '',
+    body: Buffer.isBuffer(body) ? body : Buffer.from(body),
+});
+
+describe('a feed', () => {
+    it('reads RSS: its title, and each item as plain text, a safe link and a date', () => {
+        const feed = parseFeed(Rss, 'https://news.example/feed.xml');
+        assert.equal(feed.title, 'News & notes');
+        assert.deepEqual(feed.items[0], {
+            title: 'First thing',
+            link: 'https://news.example/1',
+            date: '2026-12-05T10:00:00.000Z',
+        });
+        assert.equal(feed.items[1]!.title, 'Second — x');
+        assert.equal(feed.items[1]!.link, null, 'no javascript: links');
+        assert.equal(feed.items[1]!.date, null);
+    });
+
+    it('reads Atom, its links made whole from the feed address', () => {
+        const feed = parseFeed(Atom, 'https://blog.example/atom.xml');
+        assert.equal(feed.title, 'A blog');
+        assert.deepEqual(feed.items, [{ title: 'Post', link: 'https://blog.example/posts/1', date: '2026-12-04T08:00:00.000Z' }]);
+    });
+
+    it("refuses what isn't a feed, or declares entities of its own", () => {
+        assert.throws(() => parseFeed('<html><body>hi</body></html>', 'https://x.example/'), /not an RSS or Atom feed/);
+        assert.throws(() => parseFeed('<!DOCTYPE rss [<!ENTITY x "y">]><rss></rss>', 'https://x.example/'), /DOCTYPE/);
+    });
+
+    it('keeps at most 20 items, each title cut to 200', () => {
+        const items = Array.from({ length: 30 }, (_, i) => `<item><title>${'x'.repeat(300)}${i}</title></item>`).join('');
+        const feed = parseFeed(`<rss><channel><title>t</title>${items}</channel></rss>`, 'https://x.example/');
+        assert.equal(feed.items.length, 20);
+        assert.equal(feed.items[0]!.title.length, 200);
+    });
+});
+
+describe('fetching a listed site', () => {
+    const hosts = new Set(['news.example', 'cdn.example']);
+
+    it('takes plain https to a listed name only, and no private address', () => {
+        assert.equal(checkTarget('https://news.example/feed', hosts).hostname, 'news.example');
+        assert.throws(() => checkTarget('http://news.example/', hosts), /only plain https/);
+        assert.throws(() => checkTarget('https://user:pw@news.example/', hosts), /only plain https/);
+        assert.throws(() => checkTarget('https://evil.example/', hosts), /isn't one of the sites listed/);
+        assert.throws(() => checkTarget('https://10.0.0.1/', new Set(['10.0.0.1'])), /not a public address/);
+        for (const ip of ['127.0.0.1', '192.168.1.1', '169.254.169.254', '::1', 'fd00::1', '::ffff:10.0.0.1']) {
+            assert.equal(isPublicAddress(ip), false, ip);
+        }
+        assert.equal(isPublicAddress('93.184.216.34'), true);
+    });
+
+    it('follows a redirect to a listed name, checked again, and no other', async () => {
+        const asked: string[] = [];
+        const get: Getter = async target => {
+            asked.push(target.href);
+            if ('news.example' === target.hostname) return reply(302, '', 'https://cdn.example/feed');
+            if ('/feed' === target.pathname) return reply(200, 'ok');
+            return reply(404);
+        };
+        assert.equal((await fetchListed('https://news.example/', hosts, { maxBytes: 10, timeoutMs: 10 }, get)).body.toString(), 'ok');
+        assert.deepEqual(asked, ['https://news.example/', 'https://cdn.example/feed']);
+        const away: Getter = async () => reply(301, '', 'https://169.254.169.254/latest/meta-data');
+        await assert.rejects(fetchListed('https://news.example/', hosts, { maxBytes: 10, timeoutMs: 10 }, away), /isn't one of the sites listed/);
+        const loop: Getter = async t => reply(302, '', t.href);
+        await assert.rejects(fetchListed('https://news.example/', hosts, { maxBytes: 10, timeoutMs: 10 }, loop), /more than 3 redirects/);
+        await assert.rejects(fetchListed('https://news.example/', hosts, { maxBytes: 10, timeoutMs: 10 }, async () => reply(500)), /HTTP 500/);
+    });
+});
+
+describe("a node's sites", () => {
+    it('fetches each on its schedule, keeps the last good answer, and says what went wrong', async () => {
+        let clock = Date.parse('2026-12-05T12:00:00Z');
+        let feedBody: string = Rss;
+        let picture: Buffer = Png;
+        let gets = 0;
+        const get: Getter = async target => {
+            gets++;
+            return 'news.example' === target.hostname ? reply(200, feedBody) : reply(200, picture);
+        };
+        const sites = new Sites(
+            [
+                { name: 'news', url: 'https://news.example/feed.xml', kind: 'feed' },
+                { name: 'cam', url: 'https://cam.example/now.png', kind: 'picture' },
+            ],
+            { get, now: () => clock }
+        );
+        await sites.fetchDue();
+        assert.equal(gets, 2);
+        const [news, cam] = sites.list() as Record<string, unknown>[];
+        assert.equal(news!.title, 'News & notes');
+        assert.equal((news!.items as unknown[]).length, 2);
+        assert.equal((cam!.picture as { type: string }).type, 'image/png');
+        assert.deepEqual(sites.files().map(f => f.path), ['@sites/cam.png']);
+        assert.equal(sites.picture(sites.files()[0]!.sha256)?.body.length, Png.length);
+
+        clock += PictureEveryMs;
+        await sites.fetchDue();
+        assert.equal(gets, 3, 'only the picture is due');
+        clock += FeedEveryMs;
+        feedBody = '<html>gone</html>';
+        picture = Buffer.from('not a picture');
+        await sites.fetchDue();
+        const [news2, cam2] = sites.list() as Record<string, unknown>[];
+        assert.match(String(news2!.problem), /not an RSS or Atom feed/);
+        assert.equal(news2!.title, 'News & notes', 'the last good answer stays');
+        assert.match(String(cam2!.problem), /not a PNG or JPEG/);
+        assert.ok(cam2!.picture);
+    });
+
+    it('are read in node.json: https only, a kind, a name of their own; a node may have sites and no folders', () => {
+        const base = { name: 'anasnode', domain: 'hub.test', owner: Owner };
+        const c = makeConfig({ ...base, sites: [{ name: 'news', url: 'https://news.example/feed.xml', kind: 'feed' }] });
+        assert.deepEqual(c.folders, []);
+        assert.equal(c.sites[0]!.kind, 'feed');
+        assert.throws(() => makeConfig(base), /needs a folder or a site/);
+        assert.throws(() => makeConfig({ ...base, sites: [{ name: 'n', url: 'http://x.example/', kind: 'feed' }] }), /plain https/);
+        assert.throws(() => makeConfig({ ...base, sites: [{ name: 'n', url: 'https://x.example/', kind: 'page' }] }), /"feed" or "picture"/);
+        assert.throws(
+            () =>
+                makeConfig({
+                    ...base,
+                    sites: [
+                        { name: 'n', url: 'https://x.example/', kind: 'feed' },
+                        { name: 'n', url: 'https://y.example/', kind: 'feed' },
+                    ],
+                }),
+            /a name of its own/
+        );
+    });
+
+    it('are served to the hub: the list, and pictures among the files', async () => {
+        const config = makeConfig({
+            name: 'anasnode',
+            domain: 'hub.test',
+            owner: Owner,
+            sites: [{ name: 'cam', url: 'https://cam.example/now.png', kind: 'picture' }],
+        });
+        const sites = new Sites(config.sites, { get: async () => reply(200, Png) });
+        await sites.fetchDue();
+        const server = createNodeServer(config, new Files([]), () => {}, sites);
+        await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
+        const port = (server.address() as AddressInfo).port;
+        const get = (path: string) =>
+            new Promise<{ status: number; body: Buffer }>((resolve, reject) => {
+                request({ host: '127.0.0.1', port, path, headers: { Host: 'anasnode.hub.test' }, agent: false }, res => {
+                    const chunks: Buffer[] = [];
+                    res.on('data', c => chunks.push(c));
+                    res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) }));
+                })
+                    .on('error', reject)
+                    .end();
+            });
+        try {
+            const list = JSON.parse((await get('/_node/sites.json')).body.toString());
+            assert.equal(list.sites[0].name, 'cam');
+            assert.deepEqual(list.for, [Owner]);
+            const files = JSON.parse((await get('/_node/files.json')).body.toString());
+            assert.equal(files.files[0].path, '@sites/cam.png');
+            assert.deepEqual(files.files[0].for, [Owner]);
+            const pic = await get(`/_node/files/${files.files[0].sha256}`);
+            assert.equal(pic.status, 200);
+            assert.ok(pic.body.equals(Png));
+        } finally {
+            server.close();
+        }
+    });
+});

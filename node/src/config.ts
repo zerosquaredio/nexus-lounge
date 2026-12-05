@@ -6,13 +6,17 @@
 //      "domain": "hub.cyberspace.nexus",    the hub's domain
 //      "owner": "did:plc:...",              its owner, whom its files are for
 //      "port": 8830,                        where it listens, on 127.0.0.1
-//      "folders": [ { "name": "art", "path": "D:/Art" } ]
+//      "folders": [ { "name": "art", "path": "D:/Art" } ],
+//      "sites": [ { "name": "news", "url": "https://example.org/feed.xml", "kind": "feed" } ]
 //    }
 //
-//  Folders are read-only: the node only reads them.
+//  Folders are read-only: the node only reads them. Sites (step 2a) are
+//  fetched by the node, https only, each a feed or a picture; a node needs
+//  at least one folder or site.
 
 import { readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
+import { MaxSites, type SiteConfig } from './sites.ts';
 
 export const DefaultPort = 8830;
 
@@ -28,6 +32,7 @@ export interface NodeConfig {
     owner: string;
     port: number;
     folders: Folder[];
+    sites: SiteConfig[];
     //  seconds between looks at the folders
     rescanSeconds: number;
 }
@@ -69,11 +74,12 @@ export function makeConfig(raw: unknown, base = process.cwd()): NodeConfig {
     if (!Number.isInteger(rescan) || (rescan as number) < 5 || (rescan as number) > 86_400) {
         throw new ConfigError('rescanSeconds is from 5 to 86400');
     }
-    if (!Array.isArray(c.folders) || 0 === c.folders.length || c.folders.length > 20) {
-        throw new ConfigError('folders lists 1 to 20 folders: [ { "name": "art", "path": "D:/Art" } ]');
+    const rawFolders = undefined === c.folders ? [] : c.folders;
+    if (!Array.isArray(rawFolders) || rawFolders.length > 20) {
+        throw new ConfigError('folders lists up to 20 folders: [ { "name": "art", "path": "D:/Art" } ]');
     }
     const folders: Folder[] = [];
-    for (const f of c.folders as unknown[]) {
+    for (const f of rawFolders as unknown[]) {
         const { name, path } = (f ?? {}) as Record<string, unknown>;
         if ('string' !== typeof name || !FolderNameRe.test(name) || folders.some(x => x.name === name)) {
             throw new ConfigError('each folder has a name of its own: letters, digits, spaces, _ . -, up to 40');
@@ -83,12 +89,49 @@ export function makeConfig(raw: unknown, base = process.cwd()): NodeConfig {
         }
         folders.push({ name, path: isAbsolute(path) ? path : resolve(base, path) });
     }
+    const sites = sitesOf(c.sites);
+    if (!folders.length && !sites.length) {
+        throw new ConfigError('a node needs a folder or a site: "folders": [ { "name": "art", "path": "D:/Art" } ]');
+    }
     return {
         name: c.name,
         domain: c.domain.toLowerCase(),
         owner: c.owner,
         port: port as number,
         folders,
+        sites,
         rescanSeconds: rescan as number,
     };
+}
+
+//  The sites listed: each a name of its own, a plain https:// address, and
+//  "feed" or "picture"
+function sitesOf(raw: unknown): SiteConfig[] {
+    if (undefined === raw) {
+        return [];
+    }
+    if (!Array.isArray(raw) || raw.length > MaxSites) {
+        throw new ConfigError(`sites lists up to ${MaxSites} sites: [ { "name": "news", "url": "https://...", "kind": "feed" } ]`);
+    }
+    const sites: SiteConfig[] = [];
+    for (const s of raw as unknown[]) {
+        const { name, url, kind } = (s ?? {}) as Record<string, unknown>;
+        if ('string' !== typeof name || !FolderNameRe.test(name) || sites.some(x => x.name === name)) {
+            throw new ConfigError('each site has a name of its own: letters, digits, spaces, _ . -, up to 40');
+        }
+        if ('feed' !== kind && 'picture' !== kind) {
+            throw new ConfigError(`site ${name}'s kind is "feed" or "picture"`);
+        }
+        let target: URL | null = null;
+        try {
+            target = 'string' === typeof url ? new URL(url) : null;
+        } catch {
+            target = null;
+        }
+        if (!target || 'https:' !== target.protocol || target.username || target.password || target.href.length > 600) {
+            throw new ConfigError(`site ${name}'s url is a plain https:// address`);
+        }
+        sites.push({ name, url: target.href, kind });
+    }
+    return sites;
 }

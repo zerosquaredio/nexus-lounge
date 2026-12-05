@@ -6,6 +6,7 @@
 import { ConfigError, readConfig } from './config.ts';
 import { Files } from './files.ts';
 import { createNodeServer } from './server.ts';
+import { Sites } from './sites.ts';
 
 const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`);
 
@@ -38,7 +39,17 @@ setInterval(() => {
         .finally(() => (looking = false));
 }, config.rescanSeconds * 1000);
 
-const server = createNodeServer(config, files, log);
+//  the sites its owner listed, fetched on their own schedule (a feed every
+//  15 minutes, a picture every 5), looked at each minute
+const sites = new Sites(config.sites, { log });
+if (config.sites.length) {
+    log(`${config.sites.length} site(s): ${config.sites.map(s => `${s.name} (${s.kind})`).join(', ')}`);
+    const fetchSites = () => void sites.fetchDue().catch(e => log(`couldn't fetch the sites: ${(e as Error).message}`));
+    fetchSites();
+    setInterval(fetchSites, 60_000);
+}
+
+const server = createNodeServer(config, files, log, sites);
 server.listen(config.port, '127.0.0.1', () => log(`node ${config.name} on 127.0.0.1:${config.port}, for ${config.owner}`));
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.on(signal, () => server.close(() => process.exit(0)));

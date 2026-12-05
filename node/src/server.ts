@@ -4,17 +4,25 @@
 //  only, and only for its own name under the hub's domain (or its own
 //  loopback address, for its owner to look).
 //
-//    GET /_node/files.json        the files, each with whom it's for
+//    GET /_node/files.json        the files, each with whom it's for (a
+//                                 site's latest picture among them)
 //    GET /_node/files/<sha256>    a file's bytes
+//    GET /_node/sites.json        the sites, each with its last answer
 
 import { createReadStream } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { NodeConfig } from './config.ts';
 import type { Files } from './files.ts';
+import type { Sites } from './sites.ts';
 
 const FileRe = /^\/_node\/files\/([0-9a-f]{64})$/;
 
-export function createNodeServer(config: NodeConfig, files: Files, log: (line: string) => void = () => {}): Server {
+export function createNodeServer(
+    config: NodeConfig,
+    files: Files,
+    log: (line: string) => void = () => {},
+    sites: Sites | null = null
+): Server {
     const hosts = new Set([
         `${config.name}.${config.domain}`,
         `127.0.0.1:${config.port}`,
@@ -33,12 +41,24 @@ export function createNodeServer(config: NodeConfig, files: Files, log: (line: s
             return send(405, 'Only GET.');
         }
         const path = (req.url ?? '').split('?')[0] ?? '';
+        const json = (value: unknown) => {
+            const body = JSON.stringify(value);
+            res.writeHead(200, {
+                'Content-Type': 'application/json',
+                'Cache-Control': 'no-store',
+                'Content-Length': Buffer.byteLength(body),
+            });
+            return res.end('HEAD' === req.method ? undefined : body);
+        };
+        if ('/_node/sites.json' === path) {
+            return json({ node: config.name, sites: sites?.list() ?? [], for: [config.owner] });
+        }
         if ('/_node/files.json' === path) {
             const body = JSON.stringify({
                 node: config.name,
                 scannedAt: files.scannedAt,
                 truncated: files.truncated,
-                files: files.list().map(f => ({ ...f, for: [config.owner] })),
+                files: [...files.list(), ...(sites?.files() ?? [])].map(f => ({ ...f, for: [config.owner] })),
             });
             res.writeHead(200, {
                 'Content-Type': 'application/json',
@@ -50,6 +70,15 @@ export function createNodeServer(config: NodeConfig, files: Files, log: (line: s
         const m = FileRe.exec(path);
         if (!m) {
             return send(404, 'Nothing here.');
+        }
+        const picture = sites?.picture(m[1]!);
+        if (picture) {
+            res.writeHead(200, {
+                'Content-Type': 'application/octet-stream',
+                'Content-Length': picture.body.length,
+                'Cache-Control': 'no-store',
+            });
+            return res.end('HEAD' === req.method ? undefined : picture.body);
         }
         void files.find(m[1]!).then(found => {
             if (!found) {
