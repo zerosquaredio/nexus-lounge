@@ -69,7 +69,12 @@ What's missing:
    name, an address and a kind (`feed` or `picture`). The settings page on
    loopback (spec §3) comes with 2b, where signing in to a service needs a
    browser on the owner's machine anyway. *Recommended.*
-6. **The first account (2b): to decide.** Options: **Dropbox** (its files
+6. **The first account (2b): Dropbox, decided** (2026-12-05). Twitch
+   later, within its rules: the official API for who you follow and who's
+   live, and only Twitch's own player (its developer agreement allows no
+   other), so a stream opens on Twitch or in its player's frame, and in
+   the world only as the viewer's own tab, captured. Video a whole room
+   watches suits open platforms (Owncast, PeerTube). The options were: **Dropbox** (its files
    shown as another folder; sign-in with PKCE, so the node needs no
    secret, only an app key the project registers once); **Twitch** (who
    you follow and who is live; watching a stream would embed Twitch's
@@ -77,7 +82,8 @@ What's missing:
    allow today); **Mastodon** (your home timeline as a feed; each server
    registers apps itself, so nothing to register ahead). *Recommended:*
    Dropbox, as storage is what a node is for.
-7. **Where 2b keeps a sign-in's tokens: to decide.** The spec says the
+7. **Where 2b keeps a sign-in's tokens: decided** (2026-12-05), as
+   recommended below. The spec says the
    system's own key store (DPAPI on Windows, the keyring on Linux and
    Mac). Node has no built-in way to reach it, so the node would call the
    system's own tools (PowerShell's DPAPI, `secret-tool`, `security`).
@@ -113,7 +119,57 @@ What's missing:
 3. The panel's "Sites"; tried in a browser.
 4. Deploy, and walk through with a feed and a webcam on your node.
 
-2b: planned once 2a is in.
+2b, Dropbox (planned 2026-12-05):
+
+- **The settings page** (spec §3): the node serves it on its own loopback
+  port, apart from the port its tunnel reaches (so nothing of it is
+  reachable through the hub), and prints a link carrying a token when it
+  starts. Every request needs that token (kept in a cookie for the
+  page), a `Host` of `127.0.0.1` or `localhost` with that port, and, for
+  changes, a `POST` whose `Origin` is the page's own. It shows the node's
+  folders and sites (read from `node.json`, as now) and its accounts,
+  with a button to connect or disconnect Dropbox.
+- **Signing in:** the OAuth code flow with PKCE, so the node holds no
+  secret, only the app key, which is public; `token_access_type=offline`
+  for a refresh token. Dropbox sends the browser back to the settings
+  page's address, which must be registered with the app exactly, port and
+  all, so the page's port is fixed by default; a node set to another port
+  shows the code for the owner to paste instead (Dropbox's flow without a
+  redirect).
+- **Keeping the tokens** (decision 7): the refresh token only, encrypted
+  with the system's key store (Windows' DPAPI through PowerShell, the
+  Linux keyring through `secret-tool`, the macOS keychain through
+  `security`), or a key file only the node's user can read where the tool
+  isn't there, saying so in the log. Access tokens live in memory and are
+  refreshed when they expire. Disconnecting deletes the token and revokes
+  it at Dropbox.
+- **Its reach: the app folder alone** (decided 2026-12-05): the app is
+  registered with "App folder" access and the scopes
+  `files.metadata.read` and `files.content.read`, so the node reads only
+  `Apps/<the app's name>/` and nothing else of the owner's Dropbox, even
+  with a stolen token. The owner puts there what they want to show.
+- **What it shows:** Dropbox's files as another folder in the node's list,
+  `@dropbox/<path>`, so the hub, the panel and the map need no change.
+  The hub names files by their SHA-256, which Dropbox doesn't give, so the
+  node downloads the files of the kinds the hub opens (within each kind's
+  limit) to a cache of its own, hashes them, and keeps them until they
+  change (Dropbox's `content_hash` says when); other files are listed
+  without being fetched. Changes are followed with Dropbox's list cursor,
+  read when the hub reads the list. The cache has a limit (1 GB by
+  default, in `node.json`).
+- **Your task first:** register the app in Dropbox's App Console (an app
+  key and its redirect address; it stays in development, for up to its
+  first users, until there's reason to apply for production).
+
+Steps:
+5. The settings page and its guards; tests (a wrong token, a wrong `Host`,
+   a foreign `Origin`, a changing `GET`).
+6. Token keeping: the key store on each system, the key file otherwise;
+   tests with stand-ins.
+7. Dropbox's sign-in, refresh and revoke; the listing, the cache and the
+   files; tests against a stand-in Dropbox.
+8. Tried with your Dropbox, then the privacy notice (a node's accounts
+   stay on its machine), deploy if the hub changes, and a walkthrough.
 
 **From the review** (2026-12-05): the owner asked whether the node, knowing
 when to fetch, passes what it got to the hub, which makes it available as
