@@ -22,7 +22,8 @@ import { DefaultPlaceMobs, PlaceIdRe, type Exit, type Place } from './world.ts';
 import { DefaultSize, MaxSize, MinSize, pairOf, point, type Point } from './space.ts';
 import { recordSets } from './groups.ts';
 import { roomSettingOf, type Granted } from './access.ts';
-import { recordNames } from './nsids.ts';
+import { isFinal, recordNames } from './nsids.ts';
+import { placeFromFinal } from './final_shapes.ts';
 
 export type RoomStatus = 'open' | 'waiting' | 'suspended' | 'refused';
 
@@ -104,9 +105,14 @@ export function roomRecordOf(
     rkey: string,
     value: unknown,
     limits: HubConfig['space']['boardPlaceLimits'],
-    did = ''
+    did = '',
+    nsidPrefix = ''
 ): BoardRoom | null {
-    const v = obj(value);
+    const final = isFinal(nsidPrefix) ? placeFromFinal(value) : value;
+    if (null === final) {
+        return null;
+    }
+    const v = obj(final);
     const enter = undefined === v.enter ? undefined : recordSets(v.enter, did);
     if (null === enter) {
         return null;
@@ -429,7 +435,7 @@ export class BoardPlaces {
             return;
         }
         const read = records
-            .map(r => roomRecordOf(bbs.name, r.rkey, r.value, limits, bbs.bbsDid ?? ''))
+            .map(r => roomRecordOf(bbs.name, r.rkey, r.value, limits, bbs.bbsDid ?? '', this.config.directory.nsidPrefix))
             .filter((r): r is BoardRoom => !!r);
         this.keep(bbs.name, roomsOf(read, max));
     }

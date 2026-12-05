@@ -50,7 +50,8 @@ import { configGrants, type Grants } from './compute_grants.ts';
 import { actionsOf, type ActionSpec } from './object_actions.ts';
 import { MaxMoreTypes, TypeNames } from './object_types.ts';
 import { checkProgram, type CheckedProgram } from './wasm_meter.ts';
-import { recordNames } from './nsids.ts';
+import { isFinal, recordNames } from './nsids.ts';
+import { objectFromFinal, typeFromFinal } from './final_shapes.ts';
 
 export const MaxModuleBytes = 1024 * 1024;
 //  a program's source, all its files together
@@ -164,7 +165,11 @@ export function objectRecordOf(
     minInterval: number,
     did = ''
 ): ObjectRecord | null {
-    const v = obj(value);
+    const final = isFinal(nsidPrefix) ? objectFromFinal(value) : value;
+    if (null === final) {
+        return null;
+    }
+    const v = obj(final);
     //  a mob the hub can't take isn't taken at all
     const mob = mobRecordOf(v.mob, did);
     if (null === mob) {
@@ -200,7 +205,7 @@ export function objectRecordOf(
         }
         who = {};
         for (const [name, sets] of Object.entries(given)) {
-            const checked = /^[a-z][a-z0-9-]{0,31}$/.test(name) ? recordSets(sets, did) : null;
+            const checked = /^[a-z][a-z0-9-]{0,23}$/.test(name) ? recordSets(sets, did) : null;
             if (!checked) {
                 return null;
             }
@@ -381,8 +386,8 @@ export interface TypeRecord {
     credit: KeptType['credit'];
     basedOn?: string;
 }
-export function typeRecordOf(rkey: string, value: unknown): TypeRecord | null {
-    const v = obj(value);
+export function typeRecordOf(rkey: string, value: unknown, nsidPrefix = ''): TypeRecord | null {
+    const v = obj(isFinal(nsidPrefix) ? typeFromFinal(value) : value);
     const versions = Array.isArray(v.versions) ? v.versions.map(obj) : [];
     const first = versions[0] ?? {};
     if ('type' !== v.kind || 'type' !== first.form || versions.length > 8) {
@@ -941,7 +946,7 @@ export class BoardObjects {
             }
             return;
         }
-        const record = typeRecordOf(t.sha256, entry.value);
+        const record = typeRecordOf(t.sha256, entry.value, this.deps.config.directory.nsidPrefix);
         const now = this.types.get(t.sha256)!;
         if (record && (entry.cid !== now.cid || now.withdrawn)) {
             this.types.set(t.sha256, {
@@ -995,7 +1000,7 @@ export class BoardObjects {
     ): Promise<{ record: TypeRecord; file: TypeFile; body: Buffer; cid: string }> {
         const at = this.deps.at!;
         const entry = undefined === value ? await at.getRecord(did, collection, sha256) : { cid: '', value };
-        const record = entry ? typeRecordOf(sha256, entry.value) : null;
+        const record = entry ? typeRecordOf(sha256, entry.value, this.deps.config.directory.nsidPrefix) : null;
         if (!entry || !record) {
             throw new Error('its type has no record the hub can read');
         }
@@ -1041,7 +1046,7 @@ export class BoardObjects {
             throw new Error('the account publishing its type is refused on this hub');
         }
         const entry = await this.deps.at!.getRecord(ref.did, ref.collection, ref.sha256);
-        const read = entry ? typeRecordOf(ref.sha256, entry.value) : null;
+        const read = entry ? typeRecordOf(ref.sha256, entry.value, this.deps.config.directory.nsidPrefix) : null;
         if (read && !this.deps.config.directory.ratings.includes(read.rating)) {
             throw new Error(`its type is rated ${read.rating}, which this hub doesn't show`);
         }
