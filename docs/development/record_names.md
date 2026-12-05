@@ -1,8 +1,8 @@
 # Final Record Names
 
-Status: Decided (2026-11-28): all five recommendations; stage 0 waits on
-the project account
-Last updated: 2026-11-28 (stage 1 done)
+Status: Decided (2026-11-28): all five recommendations. Stages 0 to 2
+done (2026-12-04); stage 3, the switch, next
+Last updated: 2026-12-04 (the shapes brought up to date, §7; stage 2 done)
 
 Everything the framework publishes today is named `nexus.cyberspace.dev.*`,
 from one setting on each side (`atProto.publishing.nsidPrefix` in the fork,
@@ -27,6 +27,7 @@ type adds to that cost later: live objects just added one.
 | Catalogue | `nexus.cyberspace.dev.asset.catalogue` | a board, the hub | F21 |
 | View | `nexus.cyberspace.dev.asset.view` | (asked for; none yet) | F21 |
 | Live object | `nexus.cyberspace.dev.object` | a board | the live object slice |
+| Room | `nexus.cyberspace.dev.world.place` | a board | board places (added after this spec) |
 
 The live model's messages also use the prefix as their `$type`
 (`nexus.cyberspace.dev.space.*`). They are not records in anyone's repo,
@@ -88,6 +89,7 @@ and give live objects a group of their own:
 | Catalogue | `nexus.cyberspace.asset.catalogue` |
 | View | `nexus.cyberspace.asset.view` |
 | Live object | `nexus.cyberspace.world.object` |
+| Room | `nexus.cyberspace.world.place` |
 | Permission sets | `nexus.cyberspace.authBoard`, `nexus.cyberspace.authHub` |
 
 - **Objects get a `world` group** in place of today's bare `.object`, with
@@ -261,10 +263,22 @@ development step only (no new dependency in the fork or the hub).
 2. **The code:** the table of names in the fork and the hub; boards ask
    for the set (or the names one by one, if stage 0 failed); the hub reads
    and writes the final names. Tests on both sides.
+   *Done 2026-12-04* (fork `03782fdb`, `2cf96bea`, `f248bec0`; hub
+   `9301bf1`, `55531f2`, `ebe8658`). The prefix setting chooses: on
+   `nexus.cyberspace` every type has its final name and its final shape
+   (§7), on any other prefix the draft names and shapes as before, so
+   nothing changes until the switch. The fork's `core/atproto/const.js`
+   and the hub's `nsids.ts` hold the names, `shapes.js` and
+   `final_shapes.ts` the shapes. On the final names a board asks for
+   `include:nexus.cyberspace.authBoard` unless another set is named, and
+   the hub's account for `include:nexus.cyberspace.authHub`. A board no
+   longer takes a grant of the draft names for the final set's.
 3. **The switch:** the schemas published to the project account, the five
    TXT records added (yours), the hub deployed, test and test2 on the new
    image, each connected again once; their `dev` records deleted, and the
-   hub's own `dev` records with them.
+   hub's own `dev` records with them. In the code, the switch is setting
+   `directory.nsidPrefix` (hub) and `atProto.publishing.nsidPrefix` (each
+   board) to `nexus.cyberspace`, then the defaults.
 4. **The docs:** the publishing spec, the assets spec and the compute spec
    name the final names; the joining guide shows the sysop's approval
    screen.
@@ -329,3 +343,36 @@ All done 2026-11-28 (fork `794cb207`, and the hub), not yet deployed:
 - Whether calendar events use the community's schema
   (`community.lexicon.calendar.event`) as publishing.md §3.2 plans. Not
   needed for this switch: no board publishes events yet.
+
+## 7. The shapes brought up to date (2026-12-04)
+
+Boards' rooms, mobs, who may use an action, and boards' own value types
+were built after §5. Checked against the fork and the hub, field by
+field, before anything is published for good; decided the same day:
+
+- **No decimals.** Lexicon has none, so lengths and speeds are whole
+  centimetres in the final shapes: a room's `size` (400 to 50000 each
+  way, 4 to 500 metres) and its spots' positions, and a mob's `speed`
+  (140 is 1.4 metres a second).
+- **No free keys.** Maps become lists of entries: a live object's `who`
+  is `[{ action, sets }]`, a room's `spots` `[{ spot, at }]`. A mob that
+  roams anywhere roams `["*"]`, so `roams` is always a list.
+- **`basedOn`**, not `source`, names what a board's value type follows
+  (`{ uri, cid? }`), apart from the version form `source`.
+- **Dropped,** as nothing writes them: an asset version's `size` and
+  `tool`, the words form `text` and made `derived`, and a live object's
+  `program.cid`. Each can come back later as an optional field.
+- **Added:** asset kind and version form `type`; a type's address
+  (`at://DID/nexus.cyberspace.asset.item/SHA256`) in a program's
+  `values` and `moreValues`, up to 640 bytes; `world.place`, new; mob and
+  who in `world.object`; rooms in `authBoard`. Build options are counted
+  in graphemes (200), as the fork and hub count them.
+- **Rooms keep to the hub's limits** in the fork, whatever the names:
+  exit and door names lower case and at most 24, exits each their own
+  and none called `out`, sides of 4 metres or more, spots only by an
+  exit, the way out or a portal. Before, the hub dropped a room the
+  fork published outside them. An action named in `who` is at most 24,
+  as an action's name.
+
+The schemas: vision repo `9090f84`, checked with AT's library against
+samples of each record, and refused in the old shapes.
