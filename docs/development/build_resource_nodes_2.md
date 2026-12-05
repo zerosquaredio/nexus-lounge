@@ -164,6 +164,17 @@ for others, with a change through the live model when it updates.
   The first such object: **a picture frame** hung on a wall, showing a
   site's picture (a webcam, refreshed as the node fetches it), its
   description as its label; later, a video feed in the same frame.
+  A feed's object: **a display scrolling its headlines**, raising an event
+  in the place when the feed has something new (for other objects to
+  react to). Choosing a headline asks first, naming where it goes, then
+  opens the article in a new tab of the viewer's own browser; in an
+  immersive view, it also shows on a display attached to their avatar,
+  for them alone. How that display shows a page is open: most sites
+  refuse to be framed, and a headset can't show a web page in the scene,
+  so it's either a reader view (the article's text, fetched by the
+  viewer's node and cleaned, as "web pages rewritten safely" below) or
+  the viewer's own tab, captured with their permission and shown as a
+  picture (as screencasting, below, but to themselves).
 - **Screencasting** (from the review): the owner shows their browser or
   desktop in the world, streamed from their machine straight to each
   viewer (spec §6.2), permissions and bandwidth permitting; for whole web
