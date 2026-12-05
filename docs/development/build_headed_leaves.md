@@ -62,6 +62,13 @@ terminal and from MUD clients.
    system"; the hub checks them as it checks a board's rooms. Several
    portals, or rooms of the MUD's own drawn on the map, come later with
    the world manifest (§3 of the spec).
+
+   *Accepted by the owner* (2026-12-05). **Going in and coming back:** a
+   player goes in through the portal and, when they quit or lose the
+   connection, is back at the entrance. While they play they stay there in
+   the space, shown as in the MUD ("jacked in"), as someone in a board's
+   door is shown now; in an immersive view, their avatar sits at the
+   entrance while they play.
 4. **The web terminal: a bridge in the hub.** The hub's web terminal
    today talks to a BBS's own WebSocket through its tunnel; a MUD has
    none. So the hub gets a **WebSocket-to-MUD bridge**: a signed-in
@@ -127,6 +134,11 @@ terminal and from MUD clients.
 
 - Several portals into one MUD, and its rooms drawn on the map, from the
   world manifest (spec §3).
+- **Exits from inside the MUD back to the hub:** a room in the MUD whose
+  exit leads to a place in the space, not just quitting to the entrance.
+  It needs the MUD's own code to say so, most likely an out-of-band
+  message over telnet (GMCP, which many MUDs speak) that the gate and the
+  bridge read, "leave to <place>", checked by the hub as any move is.
 - A deeper status check, reaching the MUD itself.
 - Worlds in 3D and game servers over UDP (spec §4, steps 2 and 3).
 - A player's MUD character linked to their hub account (as sign-on does
