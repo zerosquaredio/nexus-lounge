@@ -4,8 +4,9 @@ Status: planned 2026-12-05; decisions 1 to 5 and 8 accepted the same day
 (6 and 7, for 2b, wait for its planning). **2a built** the same day (steps
 1 to 3, below), deployed and **walked through** with the owner's node: a
 news feed and an airport webcam shown under "Sites" in its panel. WebP
-pictures and a site's description followed (not yet deployed). 2b
-(accounts) remains. The second step of the
+pictures and a site's description followed, deployed. **2b built**
+(Dropbox, with the hub's limits for nodes and the accounts' state on the
+map), deployed, and **walked through** on 2026-12-05 (below). The second step of the
 [resource node spec](resource_node.md) (§9, step 2). Hub plan H21. Step 1
 ([build_resource_nodes.md](build_resource_nodes.md)) is done.
 
@@ -220,6 +221,34 @@ Steps:
   guards, a stand-in Dropbox: sign-in, renewal, withdrawal, full access's
   folders, the cache's limit, not answering and answering again, the
   hub's limits); the hub's `node_files.test.ts` and `admin_page.test.ts`.
+
+**Walked through** (2026-12-05), with the owner's node and both of its
+Dropbox apps:
+- *Its own folder:* connected from the settings page, the sign-in sealed
+  with DPAPI; 18 files (ANSI, text and JPEGs) shown as `@dropbox/…` in the
+  panel, matching the copies in the local folder, and "Dropbox, its own
+  folder, 18 files shown" under "Accounts".
+- *All of Dropbox, read-only:* connected after disconnecting the first;
+  `/ANSI`, `/cyberpunk` and `/glb_models` ticked, `/Apps` left out, and
+  only their files shown. A 48 MB model was left out until the hub's
+  model limit was raised to 64 MB (`hubctl node limits model=65536`),
+  then fetched and shown.
+
+Found on the way, and fixed:
+- The page's forms were refused ("Only this page may change its
+  settings"): under `Referrer-Policy: no-referrer` a browser posts a
+  page's own forms with `Origin: null`. Now `same-origin`, which still
+  tells Dropbox and other sites nothing. The tests had set `Origin`
+  themselves; a real browser was tried on spare ports.
+- A raised limit waited for the node's next look (up to five minutes)
+  before the files it had left out were fetched; the node now looks
+  again as soon as the hub raises one.
+
+Learned about Dropbox, for the README: an app's access (its own folder or
+all of Dropbox) is fixed when it's made, so the two kinds are two apps,
+each with the two read permissions and the redirect address; a
+permission added after connecting needs connecting again; and its own
+folder, `Apps/<name>/`, is made when the app is first connected.
 
 **From the review** (2026-12-05): the owner asked whether the node, knowing
 when to fetch, passes what it got to the hub, which makes it available as

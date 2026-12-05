@@ -577,18 +577,24 @@ export class Dropbox {
 
     //  The hub's limits, as it said them with its last reading; a change is
     //  kept, and taken at the next look at Dropbox
-    setLimits(given: Partial<Record<LimitForm, number>>): void {
+    //  When one goes up, it looks again at once for the files it left out,
+    //  rather than at its next look; the promise is that look's
+    setLimits(given: Partial<Record<LimitForm, number>>): Promise<void> {
         let changed = false;
+        let raised = false;
         for (const [form, bytes] of Object.entries(given) as [LimitForm, number][]) {
             if (this.limits[form] !== bytes) {
+                raised ||= bytes > this.limits[form];
                 this.limits[form] = bytes;
                 changed = true;
             }
         }
-        if (changed) {
-            this.log(`dropbox: the hub's limits are now ${Object.entries(this.limits).map(([f, b]) => `${f} ${Math.floor(b / 1024)} KB`).join(', ')}`);
-            void this.save().catch(() => {});
+        if (!changed) {
+            return Promise.resolve();
         }
+        this.log(`dropbox: the hub's limits are now ${Object.entries(this.limits).map(([f, b]) => `${f} ${Math.floor(b / 1024)} KB`).join(', ')}`);
+        void this.save().catch(() => {});
+        return raised && this.kind ? this.sync().catch(() => {}) : Promise.resolve();
     }
 
     //  How the account is, for the hub to show its owner: nothing if it was

@@ -345,8 +345,8 @@ describe('Dropbox', () => {
         dropbox.setLimits({ text: 2048 });
         await dropbox.sync();
         assert.equal(dropbox.list().length, 0, 'larger than the hub opens');
-        dropbox.setLimits({ text: 4096 });
-        await dropbox.sync();
+        //  raising one looks again at once, without waiting for the next look
+        await dropbox.setLimits({ text: 4096 });
         assert.equal(dropbox.list().length, 1);
     });
 

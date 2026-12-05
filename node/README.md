@@ -183,14 +183,19 @@ and nothing of it is reachable through the hub.
 - **Its own folder:** only `Apps/<the app's name>/` in your Dropbox. Put
   there what you want to show. Even a stolen sign-in reads nothing else.
 - **All of Dropbox, read-only:** everything, but the node shows only the
-  folders you then tick on the settings page.
+  folders you then tick on the settings page (and press **Save**). Only
+  the folders at the top of your Dropbox are listed; ticking one shows
+  everything inside it. Nothing is shown until you tick one.
 
 Dropbox asks you to sign in and allow it, and sends you back to the page.
-Within a few minutes its files show in your node's panel as
+(Dropbox makes `Apps/<the app's name>/` when you first connect; your own
+sharing settings, "only me" and the like, don't change what the node can
+read.) Within a few minutes its files show in your node's panel as
 `@dropbox/...`: the pictures, text, ANSI art and models the hub can open,
-each within the hub's limit. The node downloads them to its cache, looks
-at Dropbox again every 5 minutes (or when you press **Look again now**),
-and fetches only what changed.
+each within the hub's limit (a file over it is left out without a word;
+the hub's admin sets the limits). The node downloads them to its cache,
+looks at Dropbox again every 5 minutes (or when you press **Look again
+now**), and fetches only what changed.
 
 **The sign-in** is kept sealed with your system's own key store: DPAPI on
 Windows, the keyring on Linux (`secret-tool`), the keychain on a Mac.

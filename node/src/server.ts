@@ -66,7 +66,7 @@ export function createNodeServer(
         if ('/_node/files.json' === path) {
             const limits = parseLimits(new URLSearchParams(query).get('max'));
             if (limits) {
-                dropbox?.setLimits(limits);
+                void dropbox?.setLimits(limits);
             }
             const body = JSON.stringify({
                 node: config.name,
