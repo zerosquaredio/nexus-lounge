@@ -5,7 +5,8 @@
 //  loopback address, for its owner to look).
 //
 //    GET /_node/files.json        the files, each with whom it's for (a
-//                                 site's latest picture among them)
+//                                 site's latest picture and Dropbox's files
+//                                 among them)
 //    GET /_node/files/<sha256>    a file's bytes
 //    GET /_node/sites.json        the sites, each with its last answer
 
@@ -13,6 +14,7 @@ import { createReadStream } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { NodeConfig } from './config.ts';
 import type { Files } from './files.ts';
+import type { Dropbox } from './dropbox.ts';
 import type { Sites } from './sites.ts';
 
 const FileRe = /^\/_node\/files\/([0-9a-f]{64})$/;
@@ -21,7 +23,8 @@ export function createNodeServer(
     config: NodeConfig,
     files: Files,
     log: (line: string) => void = () => {},
-    sites: Sites | null = null
+    sites: Sites | null = null,
+    dropbox: Dropbox | null = null
 ): Server {
     const hosts = new Set([
         `${config.name}.${config.domain}`,
@@ -58,7 +61,7 @@ export function createNodeServer(
                 node: config.name,
                 scannedAt: files.scannedAt,
                 truncated: files.truncated,
-                files: [...files.list(), ...(sites?.files() ?? [])].map(f => ({ ...f, for: [config.owner] })),
+                files: [...files.list(), ...(sites?.files() ?? []), ...(dropbox?.list() ?? [])].map(f => ({ ...f, for: [config.owner] })),
             });
             res.writeHead(200, {
                 'Content-Type': 'application/json',
@@ -80,7 +83,10 @@ export function createNodeServer(
             });
             return res.end('HEAD' === req.method ? undefined : picture.body);
         }
-        void files.find(m[1]!).then(found => {
+        void files
+            .find(m[1]!)
+            .then(async found => found ?? (await dropbox?.find(m[1]!)) ?? null)
+            .then(found => {
             if (!found) {
                 return send(404, 'No such file, or it changed since it was listed.');
             }

@@ -1,0 +1,332 @@
+//  The node's settings page (build_resource_nodes_2.md, 2b; spec §3), on a
+//  loopback port of its own, apart from the one its tunnel reaches, so
+//  nothing of it can be reached through the hub. Any web page the owner
+//  visits, and any other user of the machine, can reach a loopback port, so
+//  it's guarded like a site:
+//
+//  - a token for every request: the node prints a link carrying it when it
+//    starts, which sets it as a cookie and is then dropped from the address;
+//  - the Host must be localhost or 127.0.0.1 with this port (no other name,
+//    which stops DNS rebinding);
+//  - changes are POSTs whose Origin is the page's own;
+//  - nothing changes on a GET, but for Dropbox's return from its sign-in,
+//    which must be a GET and is taken only with the state the node gave it.
+
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { DefaultSettingsPort, type NodeConfig } from './config.ts';
+import { DropboxError, type Dropbox, type DropboxKind } from './dropbox.ts';
+import type { SiteConfig } from './sites.ts';
+
+const MaxBody = 64 * 1024;
+
+export interface SettingsDeps {
+    config: NodeConfig;
+    dropbox: Dropbox | null;
+    //  where it keeps tokens, for the page
+    store: string;
+    log?: (line: string) => void;
+    //  given in tests; otherwise made fresh each start
+    token?: string;
+}
+
+const esc = (s: string) =>
+    s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+const Style = `
+body { font: 15px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; color: #1d2330; background: #f6f7fa; }
+h1 { font-size: 1.4rem; } h2 { font-size: 1.1rem; margin-top: 2rem; }
+.dim { color: #5b6475; } .warn { color: #9a3b00; } .ok { color: #1d6b3a; }
+section { background: #fff; border: 1px solid #dfe3ea; border-radius: 8px; padding: 0.5rem 1rem 1rem; margin: 1rem 0; }
+button { font: inherit; padding: 0.35rem 0.9rem; border-radius: 6px; border: 1px solid #8892a6; background: #fff; cursor: pointer; }
+button.go { background: #1f5fbf; color: #fff; border-color: #1f5fbf; }
+code { background: #eef0f4; padding: 0 0.25rem; border-radius: 4px; }
+label { display: block; margin: 0.2rem 0; }
+@media (prefers-color-scheme: dark) {
+  body { background: #14171d; color: #e3e6ec; } section { background: #1c2028; border-color: #2c3240; }
+  .dim { color: #9aa3b5; } .warn { color: #f0a35e; } .ok { color: #6fd08f; }
+  code { background: #262b36; } button { background: #262b36; color: #e3e6ec; border-color: #4a5368; }
+}`;
+
+export function settingsHandler(deps: SettingsDeps): {
+    handle: (req: IncomingMessage, res: ServerResponse) => void;
+    link: string;
+} {
+    const { config, dropbox } = deps;
+    const log = deps.log ?? (() => {});
+    const port = config.settingsPort;
+    const token = deps.token ?? randomBytes(24).toString('hex');
+    const cookieName = `cnx_node_${port}`;
+    const hosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`]);
+    //  Dropbox's apps are registered with this address; on another port the
+    //  owner pastes the code Dropbox shows instead
+    const redirect = DefaultSettingsPort === port ? `http://localhost:${port}/accounts/dropbox` : null;
+
+    const sameToken = (given: string | null | undefined): boolean => {
+        if ('string' !== typeof given || given.length !== token.length) {
+            return false;
+        }
+        return timingSafeEqual(Buffer.from(given), Buffer.from(token));
+    };
+
+    const cookieOf = (req: IncomingMessage): string | null => {
+        for (const part of (req.headers.cookie ?? '').split(';')) {
+            const [k, ...v] = part.trim().split('=');
+            if (k === cookieName) {
+                return v.join('=');
+            }
+        }
+        return null;
+    };
+
+    const headers = (extra: Record<string, string> = {}) => ({
+        'Content-Security-Policy':
+            "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; form-action 'self' https://www.dropbox.com; frame-ancestors 'none'; base-uri 'none'",
+        'X-Frame-Options': 'DENY',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+        'Cache-Control': 'no-store',
+        ...extra,
+    });
+
+    const text = (res: ServerResponse, status: number, body: string) => {
+        res.writeHead(status, headers({ 'Content-Type': 'text/plain; charset=utf-8' }));
+        res.end(`${body}\n`);
+    };
+
+    const page = (res: ServerResponse, title: string, body: string, status = 200) => {
+        res.writeHead(status, headers({ 'Content-Type': 'text/html; charset=utf-8' }));
+        res.end(
+            `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
+                `<title>${esc(title)}</title><style>${Style}</style></head><body>${body}</body></html>`
+        );
+    };
+
+    const back = (res: ServerResponse, to = '/') => {
+        res.writeHead(303, headers({ Location: to }));
+        res.end();
+    };
+
+    const readForm = (req: IncomingMessage): Promise<URLSearchParams | null> =>
+        new Promise(resolve => {
+            const chunks: Buffer[] = [];
+            let size = 0;
+            req.on('data', (c: Buffer) => {
+                size += c.length;
+                if (size > MaxBody) {
+                    resolve(null);
+                    req.destroy();
+                    return;
+                }
+                chunks.push(c);
+            });
+            req.on('end', () => resolve(new URLSearchParams(Buffer.concat(chunks).toString('utf8'))));
+            req.on('error', () => resolve(null));
+        });
+
+    const siteLine = (s: SiteConfig) =>
+        `<li>${esc(s.name)} <span class="dim">(${s.kind}) ${esc(s.url)}</span>${s.description ? `<br><span class="dim">${esc(s.description)}</span>` : ''}</li>`;
+
+    const Choices: Record<DropboxKind, { title: string; says: string }> = {
+        folder: {
+            title: 'Its own folder',
+            says: 'The node reads only <code>Apps/&lt;the app&#39;s name&gt;/</code> in your Dropbox; put there what you want to show. Even if its sign-in were stolen, nothing else could be read.',
+        },
+        full: {
+            title: 'All of Dropbox, read-only',
+            says: 'The node can read everything in your Dropbox, and shows only the folders you then choose here. If its sign-in were stolen, all of it could be read.',
+        },
+    };
+
+    const dropboxSection = async (): Promise<string> => {
+        if (!dropbox) {
+            return (
+                '<p class="dim">Not set up. To connect Dropbox, add its app keys to <code>node.json</code> ' +
+                '(<code>"dropbox": { "appFolderKey": "…", "fullKey": "…" }</code>) and start the node again.</p>'
+            );
+        }
+        const problem = dropbox.problem ? `<p class="warn">Lately: ${esc(dropbox.problem)}</p>` : '';
+        if (!dropbox.kind) {
+            return (
+                problem +
+                '<p>Connect your Dropbox, and its files show beside your folders, to you alone. Choose how much the node may read:</p>' +
+                dropbox
+                    .available()
+                    .map(
+                        k =>
+                            `<form method="post" action="/accounts/dropbox/connect"><input type="hidden" name="kind" value="${k}">` +
+                            `<p><button class="go">Connect: ${Choices[k].title}</button><br><span class="dim">${Choices[k].says}</span></p></form>`
+                    )
+                    .join('')
+            );
+        }
+        let folders = '';
+        if ('full' === dropbox.kind) {
+            let top: string[] = [];
+            let failed = '';
+            try {
+                top = await dropbox.topFolders();
+            } catch (e) {
+                failed = `<p class="warn">Couldn't list your folders: ${esc((e as Error).message)}</p>`;
+            }
+            folders =
+                `<h3>Folders shown</h3>${failed}` +
+                (top.length
+                    ? `<form method="post" action="/accounts/dropbox/folders">${top
+                          .map(
+                              f =>
+                                  `<label><input type="checkbox" name="folder" value="${esc(f)}"${dropbox.folders.includes(f) ? ' checked' : ''}> ${esc(f)}</label>`
+                          )
+                          .join('')}<p><button>Save</button></p></form>`
+                    : failed
+                      ? ''
+                      : '<p class="dim">Your Dropbox has no folders at its top.</p>');
+        }
+        return (
+            `<p class="ok">Connected: ${Choices[dropbox.kind].title.toLowerCase()}.</p>` +
+            `<p class="dim">${dropbox.count} file(s) shown, as <code>@dropbox/…</code>; ` +
+            `${dropbox.syncedAt ? `looked at ${esc(dropbox.syncedAt.slice(0, 16).replace('T', ' '))} UTC` : 'not looked at yet'}. ` +
+            'Only pictures, text, ANSI art and models the hub can open are shown.</p>' +
+            problem +
+            folders +
+            '<form method="post" action="/accounts/dropbox/sync"><p><button>Look again now</button></p></form>' +
+            '<form method="post" action="/accounts/dropbox/disconnect"><p><button>Disconnect</button> ' +
+            '<span class="dim">Cancels the node’s sign-in at Dropbox and forgets its files.</span></p></form>'
+        );
+    };
+
+    const home = async (res: ServerResponse, note = '') => {
+        const folders = config.folders.length
+            ? `<ul>${config.folders.map(f => `<li>${esc(f.name)} <span class="dim">${esc(f.path)}</span></li>`).join('')}</ul>`
+            : '<p class="dim">None.</p>';
+        const sites = config.sites.length ? `<ul>${config.sites.map(siteLine).join('')}</ul>` : '<p class="dim">None.</p>';
+        page(
+            res,
+            `${config.name}: settings`,
+            `<h1>Node ${esc(config.name)}</h1>` +
+                `<p class="dim">For ${esc(config.owner)}, on ${esc(config.domain)}. Its sign-ins are kept with ${esc(deps.store)}.</p>` +
+                note +
+                `<section><h2>Dropbox</h2>${await dropboxSection()}</section>` +
+                `<section><h2>Folders</h2>${folders}<p class="dim">Listed in <code>node.json</code>.</p></section>` +
+                `<section><h2>Sites</h2>${sites}<p class="dim">Listed in <code>node.json</code>.</p></section>`
+        );
+    };
+
+    const pasteCode = (res: ServerResponse, url: string, state: string) =>
+        page(
+            res,
+            'Connect Dropbox',
+            '<h1>Connect Dropbox</h1>' +
+                `<p>1. <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open Dropbox</a>, sign in and allow it.</p>` +
+                '<p>2. Dropbox shows a code. Paste it here:</p>' +
+                `<form method="post" action="/accounts/dropbox/code"><input type="hidden" name="state" value="${esc(state)}">` +
+                '<p><input name="code" size="50" autocomplete="off" required> <button class="go">Connect</button></p></form>' +
+                '<p><a href="/">Back</a></p>'
+        );
+
+    const failed = (res: ServerResponse, e: unknown) => {
+        if (!(e instanceof DropboxError)) {
+            log(`settings: ${(e as Error).message}`);
+        }
+        return home(res, `<p class="warn">${esc(e instanceof DropboxError ? e.message : 'Something went wrong; the node’s log says what.')}</p>`);
+    };
+
+    const handle = (req: IncomingMessage, res: ServerResponse): void => {
+        const host = (req.headers.host ?? '').toLowerCase();
+        if (!hosts.has(host)) {
+            return text(res, 421, 'Not this page.');
+        }
+        const url = new URL(req.url ?? '/', `http://${host}`);
+        //  the link the node printed: its token becomes a cookie
+        if ('GET' === req.method && '/' === url.pathname && url.searchParams.has('t')) {
+            if (!sameToken(url.searchParams.get('t'))) {
+                return text(res, 403, 'That link is old: open the one the node printed when it started.');
+            }
+            res.writeHead(303, headers({ Location: '/', 'Set-Cookie': `${cookieName}=${token}; HttpOnly; SameSite=Lax; Path=/` }));
+            return void res.end();
+        }
+        if (!sameToken(cookieOf(req))) {
+            return text(res, 403, 'Open the link the node printed when it started.');
+        }
+        const run = (work: () => Promise<void>) =>
+            void work().catch(e => {
+                log(`settings: ${(e as Error).message}`);
+                if (!res.headersSent) {
+                    text(res, 500, 'Something went wrong; the node’s log says what.');
+                }
+            });
+
+        if ('GET' === req.method || 'HEAD' === req.method) {
+            if ('/' === url.pathname) {
+                return run(() => home(res));
+            }
+            //  Dropbox's return from its sign-in
+            if ('/accounts/dropbox' === url.pathname && 'GET' === req.method && dropbox) {
+                const error = url.searchParams.get('error');
+                if (error) {
+                    return run(() =>
+                        home(res, `<p class="warn">Dropbox wasn't connected: ${esc(error.replace(/[^\w .-]/g, '').slice(0, 80))}.</p>`)
+                    );
+                }
+                return run(async () => {
+                    try {
+                        await dropbox.finish(url.searchParams.get('state') ?? '', url.searchParams.get('code') ?? '');
+                        void dropbox.sync();
+                        back(res);
+                    } catch (e) {
+                        await failed(res, e);
+                    }
+                });
+            }
+            return text(res, 404, 'Nothing here.');
+        }
+        if ('POST' !== req.method) {
+            return text(res, 405, 'Only GET and POST.');
+        }
+        const site = req.headers['sec-fetch-site'];
+        if (req.headers.origin !== `http://${host}` || (undefined !== site && 'same-origin' !== site)) {
+            return text(res, 403, 'Only this page may change its settings.');
+        }
+        if (!dropbox) {
+            return text(res, 404, 'Nothing here.');
+        }
+        return run(async () => {
+            const form = await readForm(req);
+            if (!form) {
+                return text(res, 413, 'Too much.');
+            }
+            try {
+                switch (url.pathname) {
+                    case '/accounts/dropbox/connect': {
+                        const kind = form.get('kind');
+                        if ('folder' !== kind && 'full' !== kind) {
+                            return text(res, 400, 'Which Dropbox app?');
+                        }
+                        const { url: to, state } = dropbox.begin(kind, redirect);
+                        return redirect ? back(res, to) : pasteCode(res, to, state);
+                    }
+                    case '/accounts/dropbox/code':
+                        await dropbox.finish(form.get('state') ?? '', (form.get('code') ?? '').trim());
+                        void dropbox.sync();
+                        return back(res);
+                    case '/accounts/dropbox/folders':
+                        await dropbox.chooseFolders(form.getAll('folder'));
+                        void dropbox.sync();
+                        return back(res);
+                    case '/accounts/dropbox/sync':
+                        await dropbox.sync();
+                        return back(res);
+                    case '/accounts/dropbox/disconnect':
+                        await dropbox.disconnect();
+                        return back(res);
+                    default:
+                        return text(res, 404, 'Nothing here.');
+                }
+            } catch (e) {
+                await failed(res, e);
+            }
+        });
+    };
+
+    return { handle, link: `http://localhost:${port}/?t=${token}` };
+}

@@ -7,18 +7,26 @@
 //      "owner": "did:plc:...",              its owner, whom its files are for
 //      "port": 8830,                        where it listens, on 127.0.0.1
 //      "folders": [ { "name": "art", "path": "D:/Art" } ],
-//      "sites": [ { "name": "news", "url": "https://example.org/feed.xml", "kind": "feed" } ]
+//      "sites": [ { "name": "news", "url": "https://example.org/feed.xml", "kind": "feed" } ],
+//      "settingsPort": 8831,                its settings page, on loopback
+//      "dataDir": "node-data",              what it keeps of its own
+//      "dropbox": { "appFolderKey": "...", "fullKey": "..." },
+//      "dropboxCacheMB": 1024
 //    }
 //
 //  Folders are read-only: the node only reads them. Sites (step 2a) are
-//  fetched by the node, https only, each a feed or a picture; a node needs
-//  at least one folder or site.
+//  fetched by the node, https only, each a feed or a picture. Dropbox (2b)
+//  is connected on the settings page, with the app keys given here (they
+//  are public; the node needs no app secret). A node needs at least one
+//  folder, site or Dropbox key.
 
 import { readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { MaxDescription, MaxSites, type SiteConfig } from './sites.ts';
 
 export const DefaultPort = 8830;
+//  the settings page's, registered with the Dropbox apps' redirect address
+export const DefaultSettingsPort = 8831;
 
 export interface Folder {
     //  how it's shown: the first part of each file's path
@@ -35,7 +43,15 @@ export interface NodeConfig {
     sites: SiteConfig[];
     //  seconds between looks at the folders
     rescanSeconds: number;
+    settingsPort: number;
+    //  where it keeps its sealed tokens, its Dropbox listing and cache
+    dataDir: string;
+    //  the Dropbox apps' keys: the app folder's and full access's
+    dropbox: { folder: string | null; full: string | null };
+    dropboxCacheBytes: number;
 }
+
+const AppKeyRe = /^[a-z0-9]{8,40}$/;
 
 const NameRe = /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/;
 const DomainRe = /^[a-z0-9.-]{1,253}$/;
@@ -90,8 +106,31 @@ export function makeConfig(raw: unknown, base = process.cwd()): NodeConfig {
         folders.push({ name, path: isAbsolute(path) ? path : resolve(base, path) });
     }
     const sites = sitesOf(c.sites);
-    if (!folders.length && !sites.length) {
-        throw new ConfigError('a node needs a folder or a site: "folders": [ { "name": "art", "path": "D:/Art" } ]');
+    const settingsPort = undefined === c.settingsPort ? DefaultSettingsPort : c.settingsPort;
+    if (!Number.isInteger(settingsPort) || (settingsPort as number) < 1 || (settingsPort as number) > 65535 || settingsPort === port) {
+        throw new ConfigError('settingsPort is where its settings page listens on loopback, 1 to 65535, not the same as port');
+    }
+    if (undefined !== c.dataDir && ('string' !== typeof c.dataDir || !c.dataDir)) {
+        throw new ConfigError('dataDir is a folder for what the node keeps of its own');
+    }
+    const dataDir = 'string' === typeof c.dataDir ? c.dataDir : 'node-data';
+    const box = (c.dropbox ?? {}) as Record<string, unknown>;
+    const key = (v: unknown, which: string): string | null => {
+        if (undefined === v || '' === v) {
+            return null;
+        }
+        if ('string' !== typeof v || !AppKeyRe.test(v.trim())) {
+            throw new ConfigError(`dropbox.${which} is a Dropbox app's key, as its App Console shows it (never its secret)`);
+        }
+        return v.trim();
+    };
+    const dropbox = { folder: key(box.appFolderKey, 'appFolderKey'), full: key(box.fullKey, 'fullKey') };
+    const cacheMb = undefined === c.dropboxCacheMB ? 1024 : c.dropboxCacheMB;
+    if (!Number.isInteger(cacheMb) || (cacheMb as number) < 10 || (cacheMb as number) > 1_000_000) {
+        throw new ConfigError('dropboxCacheMB is from 10 to 1000000');
+    }
+    if (!folders.length && !sites.length && !dropbox.folder && !dropbox.full) {
+        throw new ConfigError('a node needs a folder, a site or Dropbox: "folders": [ { "name": "art", "path": "D:/Art" } ]');
     }
     return {
         name: c.name,
@@ -101,6 +140,10 @@ export function makeConfig(raw: unknown, base = process.cwd()): NodeConfig {
         folders,
         sites,
         rescanSeconds: rescan as number,
+        settingsPort: settingsPort as number,
+        dataDir: isAbsolute(dataDir) ? dataDir : resolve(base, dataDir),
+        dropbox,
+        dropboxCacheBytes: (cacheMb as number) * 1024 * 1024,
     };
 }
 

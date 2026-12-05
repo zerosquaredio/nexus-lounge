@@ -150,7 +150,7 @@ describe("a node's sites", () => {
         const c = makeConfig({ ...base, sites: [{ name: 'news', url: 'https://news.example/feed.xml', kind: 'feed' }] });
         assert.deepEqual(c.folders, []);
         assert.equal(c.sites[0]!.kind, 'feed');
-        assert.throws(() => makeConfig(base), /needs a folder or a site/);
+        assert.throws(() => makeConfig(base), /needs a folder, a site or Dropbox/);
         const described = makeConfig({ ...base, sites: [{ name: 'cam', url: 'https://cam.example/', kind: 'picture', description: '  The harbour,\n looking west ' }] });
         assert.equal(described.sites[0]!.description, 'The harbour, looking west');
         assert.equal(new Sites(described.sites, { get: async () => reply(500) }).list().map(x => (x as { description?: string }).description)[0], 'The harbour, looking west');

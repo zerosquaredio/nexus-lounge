@@ -131,7 +131,22 @@ Get-MpThreat | Where-Object { $_.ThreatName -match 'FRProxy' } | Select-Object T
      `https://` only, and the node reaches only the names you list here:
      never your router or anything else on your own network, even if a
      name points there, and a redirect elsewhere is refused. Up to 20
-     sites; a node needs at least one folder or site.
+     sites.
+   - `dropbox` (optional) holds the keys of the project's two Dropbox
+     apps, to connect your Dropbox on the settings page (below):
+
+     ```json
+     "dropbox": { "appFolderKey": "...", "fullKey": "..." }
+     ```
+
+     App keys are public; never put an app's *secret* here (the node
+     doesn't need one). `dropboxCacheMB` (default 1024) is the most the
+     node keeps of Dropbox's files on your machine.
+
+   A node needs at least one folder, site or Dropbox key. Two more
+   settings, rarely needed: `settingsPort` (default 8831) and `dataDir`
+   (default `node-data`, beside `node.json`), where the node keeps its
+   sealed sign-ins, its Dropbox listing and its cache.
 3. Start the node, then the tunnel agent, each in its own window, both in
    this folder:
 
@@ -150,6 +165,44 @@ Get-MpThreat | Where-Object { $_.ThreatName -match 'FRProxy' } | Select-Object T
 Within a few minutes, your profile on the hub says how many files it
 listed, and the map shows a small diamond beside you that opens them.
 
+## The settings page and Dropbox
+
+When it starts, the node prints a line like
+
+```
+settings: http://localhost:8831/?t=…
+```
+
+Open that link in your browser on the same machine. The page shows your
+folders and sites, and lets you connect Dropbox. Only that link opens it
+(its token changes each time the node starts), only from this machine,
+and nothing of it is reachable through the hub.
+
+**Connecting Dropbox:** choose how much the node may read.
+
+- **Its own folder:** only `Apps/<the app's name>/` in your Dropbox. Put
+  there what you want to show. Even a stolen sign-in reads nothing else.
+- **All of Dropbox, read-only:** everything, but the node shows only the
+  folders you then tick on the settings page.
+
+Dropbox asks you to sign in and allow it, and sends you back to the page.
+Within a few minutes its files show in your node's panel as
+`@dropbox/...`: the pictures, text, ANSI art and models the hub can open,
+each within the hub's limit. The node downloads them to its cache, looks
+at Dropbox again every 5 minutes (or when you press **Look again now**),
+and fetches only what changed.
+
+**The sign-in** is kept sealed with your system's own key store: DPAPI on
+Windows, the keyring on Linux (`secret-tool`), the keychain on a Mac.
+Where there's none, it's sealed with a key file in `node-data/secrets/`
+that only your user should be able to read; the node's log says which.
+**Disconnect** cancels the sign-in at Dropbox, deletes it here and empties
+the cache.
+
+If you change `settingsPort`, Dropbox can't send you back to the page (it
+only knows the address on 8831): it shows a code instead, which you paste
+into the page.
+
 ## What it serves, and what it leaves out
 
 - Every file in your folders and the folders inside them (up to 16 deep,
@@ -157,7 +210,7 @@ listed, and the map shows a small diamond beside you that opens them.
 - **Left out:** hidden files (names starting with `.`), system files
   (`desktop.ini`, `Thumbs.db`), and anything reached through a link or
   shortcut, so nothing outside your folders is served.
-- The hub opens PNG and JPEG pictures (up to 2 MB), text (256 KB), ANSI
+- The hub opens PNG, JPEG and WebP pictures (up to 2 MB), text (256 KB), ANSI
   art (`.ans`, 64 KB) and GLB models (8 MB). Other files are listed but
   can't be opened yet.
 - The hub keeps copies of files you've opened, and of small ones, in a

@@ -3,9 +3,14 @@
 //
 //    node src/main.ts node.json
 
+import { createServer } from 'node:http';
+import { join } from 'node:path';
 import { ConfigError, readConfig } from './config.ts';
+import { Dropbox, SyncEveryMs } from './dropbox.ts';
 import { Files } from './files.ts';
+import { openTokenStore } from './secrets.ts';
 import { createNodeServer } from './server.ts';
+import { settingsHandler } from './settings.ts';
 import { Sites } from './sites.ts';
 
 const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`);
@@ -49,8 +54,44 @@ if (config.sites.length) {
     setInterval(fetchSites, 60_000);
 }
 
-const server = createNodeServer(config, files, log, sites);
+//  the owner's accounts (step 2b): their tokens sealed in the system's key
+//  store, or a key file where there's none
+const store = await openTokenStore(join(config.dataDir, 'secrets'));
+log(`sign-ins are kept with ${store.kind}${'a key file' === store.kind ? ` (${join(config.dataDir, 'secrets')}; the system's key store wasn't there)` : ''}`);
+let dropbox: Dropbox | null = null;
+if (config.dropbox.folder || config.dropbox.full) {
+    dropbox = new Dropbox(config.dropbox, store, config.dataDir, { log, cacheBytes: config.dropboxCacheBytes });
+    await dropbox.load();
+    const syncDropbox = () => {
+        if (dropbox!.kind) {
+            void dropbox!.sync().catch(e => log(`dropbox: ${(e as Error).message}`));
+        }
+    };
+    syncDropbox();
+    setInterval(syncDropbox, SyncEveryMs);
+}
+
+const server = createNodeServer(config, files, log, sites, dropbox);
 server.listen(config.port, '127.0.0.1', () => log(`node ${config.name} on 127.0.0.1:${config.port}, for ${config.owner}`));
+
+//  the settings page, on loopback only (both of its addresses, as a
+//  browser may try either for "localhost"), never through the tunnel
+const settings = settingsHandler({ config, dropbox, store: store.kind, log });
+const pages = ['127.0.0.1', '::1'].map(address => {
+    const s = createServer(settings.handle);
+    s.on('error', e => {
+        if ('::1' !== address) {
+            log(`the settings page couldn't open on ${address}:${config.settingsPort}: ${e.message}`);
+        }
+    });
+    s.listen(config.settingsPort, address);
+    return s;
+});
+log(`settings: ${settings.link}`);
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-    process.on(signal, () => server.close(() => process.exit(0)));
+    process.on(signal, () => {
+        pages.forEach(p => p.close());
+        server.close(() => process.exit(0));
+    });
 }
