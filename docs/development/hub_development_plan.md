@@ -875,7 +875,7 @@ serves a library baked by the admin):
 | Implements | [headed_leaves.md](headed_leaves.md): leaves with a head of their own (interface and logins) besides BBSes, run on their owners' hardware as programs of their own, never on a resource node: a MUD leaf first (the MUD gate and the web terminal to its route), then worlds in 3D from a world manifest, then game servers over UDP. Listed, registered and moderated as boards are |
 | Depends on | H21 step 1 (leaves have a type), H30 (the MUD gate); H23 and H24 for worlds in 3D |
 | Done when | A MUD registered as a leaf of its own has its directory slot and place on the map, and players reach it from the web terminal and from MUD clients |
-| Status | Ideas (2026-12-04) |
+| Status | Ideas (2026-12-04). Step 1, a MUD as a system of its own, **planned** (2026-12-05): [build_headed_leaves.md](build_headed_leaves.md), decisions waiting for review |
 
 ### H24. Compute (later)
 
