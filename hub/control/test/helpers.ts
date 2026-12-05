@@ -11,6 +11,14 @@ export function testConfig() {
     return makeConfig({ domain: 'hub.test', database: ':memory:' });
 }
 
+//  A config on the draft record names and shapes (record_names.md), for
+//  tests whose records are written in them; the default is the final names
+export function draftConfig(given: Parameters<typeof makeConfig>[0] = {}) {
+    const g = (given ?? {}) as Record<string, unknown>;
+    const directory = (g.directory ?? {}) as Record<string, unknown>;
+    return makeConfig({ ...g, directory: { nsidPrefix: 'nexus.cyberspace.dev', ...directory } } as Parameters<typeof makeConfig>[0]);
+}
+
 export function testRegistry(now?: () => Date): Registry {
     const config = testConfig();
     return new Registry(':memory:', { ...config.registration, now });

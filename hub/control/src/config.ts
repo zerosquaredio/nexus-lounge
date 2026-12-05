@@ -178,7 +178,8 @@ export interface HubConfig {
         //  "network": every BBS with a listing (this hub's own first);
         //  "hub": only this hub's own BBSes, fetching nothing else
         scope: 'network' | 'hub';
-        //  record type names: the development names until they're final
+        //  record type names: the final ones (record_names.md); nexus.cyberspace.dev
+        //  for the draft names and shapes, in development
         nsidPrefix: string;
         //  asked which accounts hold listings, for the first sweep
         relay: string;
@@ -365,7 +366,7 @@ export const Defaults: HubConfig = {
     directory: {
         enabled: true,
         scope: 'network',
-        nsidPrefix: 'nexus.cyberspace.dev',
+        nsidPrefix: 'nexus.cyberspace',
         relay: 'https://relay1.us-west.bsky.network',
         jetstream: 'wss://jetstream.us-west.bsky.network/xrpc/network.bsky.jetstream.subscribeEvents',
         concurrency: 4,

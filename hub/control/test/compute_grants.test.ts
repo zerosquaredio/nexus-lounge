@@ -11,9 +11,9 @@ import { join } from 'node:path';
 import { BoardObjects } from '../src/board_objects.ts';
 import { run } from '../src/cli.ts';
 import { ComputeGrants, configGrants } from '../src/compute_grants.ts';
-import { makeConfig } from '../src/config.ts';
 import { Registry } from '../src/registry.ts';
 import type { Bbs } from '../src/registry.ts';
+import { draftConfig } from './helpers.ts';
 
 const A = 'a'.repeat(64);
 const B = 'b'.repeat(64);
@@ -23,7 +23,7 @@ describe("the admin's settings for live objects", () => {
     let registry: Registry;
     let clock: number;
     const compute = (more: Record<string, unknown> = {}) =>
-        makeConfig({
+        draftConfig({
             compute: {
                 enabled: true,
                 owners: ['test2'],
@@ -36,7 +36,7 @@ describe("the admin's settings for live objects", () => {
         new ComputeGrants(registry.db, compute(more), () => clock);
 
     beforeEach(() => {
-        registry = new Registry(':memory:', makeConfig().registration);
+        registry = new Registry(':memory:', draftConfig().registration);
         clock = Date.parse('2026-11-30T12:00:00Z');
     });
     afterEach(() => registry.close());
@@ -131,7 +131,7 @@ describe("the admin's settings for live objects", () => {
 describe('the hub, with the admin approving a program', () => {
     it('notes a program waiting, and takes it once approved', async () => {
         const dir = mkdtempSync(join(tmpdir(), 'grants-'));
-        const registry = new Registry(':memory:', makeConfig().registration);
+        const registry = new Registry(':memory:', draftConfig().registration);
         try {
             const Weather = join(import.meta.dirname, '..', '..', '..', 'programs', 'weather');
             const wasm = readFileSync(join(Weather, 'weather.wasm'));
@@ -203,7 +203,7 @@ describe('the hub, with the admin approving a program', () => {
                     return blobs.get(cid)!;
                 },
             };
-            const config = makeConfig({
+            const config = draftConfig({
                 site: { publicUrl: 'https://hub.example', signingKey: 'k' },
                 compute: { enabled: true, owners: ['coolbbs'], programs: [] },
             });
@@ -281,8 +281,8 @@ describe('hubctl compute', () => {
     });
 
     it('lists what waits, and approves by the start of a hash', async () => {
-        const registry = new Registry(join(dir, 'hub.db'), makeConfig().registration);
-        new ComputeGrants(registry.db, makeConfig().compute).note({
+        const registry = new Registry(join(dir, 'hub.db'), draftConfig().registration);
+        new ComputeGrants(registry.db, draftConfig().compute).note({
             kind: 'type',
             sha256: B,
             bbs: 'coolbbs',
@@ -296,7 +296,7 @@ describe('hubctl compute', () => {
         await cli('compute', 'approve', 'type', B.slice(0, 12), '--note', 'looks fine');
         assert.match(out.at(-1)!, new RegExp(`Approved the type ${B}`));
         //  the moderation log says which admin did it
-        const check = new Registry(join(dir, 'hub.db'), makeConfig().registration);
+        const check = new Registry(join(dir, 'hub.db'), draftConfig().registration);
         const last = check.db.prepare('SELECT action, actor FROM moderation_log ORDER BY id DESC LIMIT 1').get() as {
             action: string;
             actor: string;

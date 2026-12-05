@@ -4,14 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { BoardPlaces, placesOf, roomRecordOf, roomsOf, type BoardRoom } from '../src/board_places.ts';
-import { makeConfig } from '../src/config.ts';
 import { hideMuted, type LiveState } from '../src/live.ts';
 import { Moderation } from '../src/moderation.ts';
 import { Registry } from '../src/registry.ts';
 import { createSite } from '../src/site.ts';
 import { World } from '../src/world.ts';
 import { Profiles } from '../src/profiles.ts';
-import { OtherSysopDid, SysopDid } from './helpers.ts';
+import { OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
 
 const Ana = SysopDid;
 const Ben = OtherSysopDid;
@@ -90,7 +89,7 @@ function fakeAt(records: Record<string, unknown>) {
 }
 
 function setting(rooms: 'free' | 'approve', whileOffline = true) {
-    return makeConfig({
+    return draftConfig({
         domain: 'hub.test',
         database: ':memory:',
         site: { publicUrl: 'https://hub.test' },

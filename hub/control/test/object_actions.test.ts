@@ -13,7 +13,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BoardObjects, programRecordOf } from '../src/board_objects.ts';
 import type { Chat } from '../src/chat.ts';
-import { makeConfig } from '../src/config.ts';
 import { Live } from '../src/live.ts';
 import { LiveObjects, type ObjectEntity } from '../src/live_objects.ts';
 import { actionsOf, checkArgs, sayLine, type ActionSpec } from '../src/object_actions.ts';
@@ -28,7 +27,7 @@ import { createSite } from '../src/site.ts';
 import { checkProgram } from '../src/wasm_meter.ts';
 import type { AddressInfo } from 'node:net';
 import { World } from '../src/world.ts';
-import { OtherSysopDid, SysopDid } from './helpers.ts';
+import { OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
 
 const Prefix = 'nexus.cyberspace.dev';
 const Dir = join(import.meta.dirname, '..', '..', '..', 'programs', 'counter');
@@ -255,7 +254,7 @@ describe('running an object on actions', () => {
     let interval: number | undefined;
 
     const make = async () => {
-        const config = makeConfig({
+        const config = draftConfig({
             site: { publicUrl: 'https://hub.test', signingKey: 'k' },
             database: ':memory:',
             compute: { enabled: true, owners: ['coolbbs'], programs: [Program], fetch: [] },
@@ -349,7 +348,7 @@ describe('running an object on actions', () => {
     it('is used from its page: a form for each action, asking first where it says, as its owner', async () => {
         await make();
         await running.tick();
-        const config = makeConfig({
+        const config = draftConfig({
             domain: 'hub.test',
             database: ':memory:',
             site: { publicUrl: 'https://hub.test', signingKey: 'k' },
@@ -445,7 +444,7 @@ describe('running an object on actions', () => {
 
 describe('who may act on an object', () => {
     function setup(compute: Record<string, unknown> = {}) {
-        const config = makeConfig({
+        const config = draftConfig({
             compute,
             domain: 'hub.test',
             database: ':memory:',

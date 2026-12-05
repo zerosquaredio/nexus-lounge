@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Chat } from '../src/chat.ts';
-import { makeConfig } from '../src/config.ts';
 import { buildState, Live, type LiveState } from '../src/live.ts';
 import { Presence } from '../src/presence.ts';
 import { Profiles } from '../src/profiles.ts';
@@ -11,14 +10,14 @@ import { Mobs } from '../src/mobs.ts';
 import { MobActions } from '../src/object_actions.ts';
 import { Moderation } from '../src/moderation.ts';
 import { createSite } from '../src/site.ts';
-import { OtherSysopDid, SysopDid } from './helpers.ts';
+import { OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
 
 const Ana = SysopDid;
 const Ben = OtherSysopDid;
 const Since = '2026-01-01T00:00:00.000Z';
 
 function setup() {
-    const config = makeConfig({
+    const config = draftConfig({
         domain: 'hub.test',
         database: ':memory:',
         site: { publicUrl: 'https://hub.test' },

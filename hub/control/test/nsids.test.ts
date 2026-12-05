@@ -34,10 +34,11 @@ describe('record names', () => {
         assert.equal(collections(config).object, 'nexus.cyberspace.world.object');
     });
 
-    it("has the hub's account ask for its permission set once final, the one type before", () => {
-        const draft = makeConfig({ domain: 'hub.test', database: ':memory:' });
+    it("has the hub's account ask for its permission set on the final names, the default; the one type on the drafts", () => {
+        const draft = makeConfig({ domain: 'hub.test', database: ':memory:', directory: { nsidPrefix: 'nexus.cyberspace.dev' } });
         assert.equal(hubAccountScope(draft), 'atproto repo:nexus.cyberspace.dev.hub.observedStatus');
-        const final = makeConfig({ domain: 'hub.test', database: ':memory:', directory: { nsidPrefix: 'nexus.cyberspace' } });
+        const final = makeConfig({ domain: 'hub.test', database: ':memory:' });
+        assert.equal(final.directory.nsidPrefix, 'nexus.cyberspace');
         assert.equal(hubAccountScope(final), 'atproto include:nexus.cyberspace.authHub');
     });
 });

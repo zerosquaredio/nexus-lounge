@@ -40,7 +40,7 @@ class FakeWriter implements RecordWriter {
 describe('the hub account', () => {
     it('asks for identity and writing its observed status records, nothing more', () => {
         const config = makeConfig({ hubAccount: { callbackPort: 7299 } });
-        assert.equal(hubAccountScope(config), `atproto repo:${Collection}`);
+        assert.equal(hubAccountScope(config), 'atproto include:nexus.cyberspace.authHub');
         const meta = hubAccountMetadata(config);
         assert.deepEqual(meta.redirect_uris, ['http://127.0.0.1:7299/callback']);
         const id = new URL(meta.client_id);
@@ -53,7 +53,7 @@ describe('the hub account', () => {
         const meta = hubAccountMetadata(config) as Record<string, unknown>;
         assert.equal(meta.client_id, 'https://hub.example/oauth/hub-account/client-metadata.json');
         assert.deepEqual(meta.redirect_uris, ['https://hub.example/oauth/hub-account/callback']);
-        assert.equal(meta.scope, `atproto repo:${Collection}`);
+        assert.equal(meta.scope, 'atproto include:nexus.cyberspace.authHub');
         assert.equal(meta.application_type, 'web');
         assert.equal(meta.token_endpoint_auth_method, 'private_key_jwt');
         assert.equal(meta.jwks_uri, 'https://hub.example/oauth/jwks.json');

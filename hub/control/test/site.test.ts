@@ -519,7 +519,7 @@ describe('sign-in sessions', () => {
             const meta = (await reply.json()) as Record<string, unknown>;
             assert.equal(meta.client_id, 'https://hub.example' + HubAccountMetadataPath);
             assert.deepEqual(meta.redirect_uris, ['https://hub.example' + HubAccountWebCallbackPath]);
-            assert.equal(meta.scope, 'atproto repo:nexus.cyberspace.dev.hub.observedStatus');
+            assert.equal(meta.scope, 'atproto include:nexus.cyberspace.authHub');
             assert.equal(meta.token_endpoint_auth_method, 'private_key_jwt');
             assert.equal(meta.jwks_uri, 'https://hub.example' + JwksPath);
 

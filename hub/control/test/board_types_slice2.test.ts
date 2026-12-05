@@ -12,11 +12,11 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { BoardObjects, programRecordOf } from '../src/board_objects.ts';
 import { compareTypes, shownAs, typeFileOf, type TypeFile } from '../src/board_types.ts';
-import { makeConfig } from '../src/config.ts';
 import { LiveObjects } from '../src/live_objects.ts';
 import { MapScript } from '../src/map_page.ts';
 import { objectPageBody } from '../src/object_page.ts';
 import type { Bbs } from '../src/registry.ts';
+import { draftConfig } from './helpers.ts';
 
 const Prefix = 'nexus.cyberspace.dev';
 const Item = `${Prefix}.asset.item`;
@@ -229,7 +229,7 @@ describe('the hub, with slice 2', () => {
     const make = () =>
         new BoardObjects(
             {
-                config: makeConfig({
+                config: draftConfig({
                     site: { publicUrl: 'https://hub.example', signingKey: 'k' },
                     compute: {
                         enabled: true,
@@ -430,7 +430,7 @@ describe('the hub, with slice 2', () => {
         const none = new BoardObjects(
             {
                 ...o.deps,
-                config: makeConfig({
+                config: draftConfig({
                     compute: { enabled: true, owners: 'registered', programs: [Program], boardTypes: {} },
                 }),
             },

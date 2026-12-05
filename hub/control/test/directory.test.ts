@@ -1,14 +1,14 @@
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { atClient, type AtClient } from '../src/atproto.ts';
-import { makeConfig, type HubConfig } from '../src/config.ts';
+import { type HubConfig } from '../src/config.ts';
 import { Directory } from '../src/directory.ts';
 import { accountEvent, AccountStatuses, checkAccounts } from '../src/account_status.ts';
 import { accountsUrl, AccountsInAddress, applyEvent, assetChange, readFrame, refusal, streamUrl } from '../src/jetstream.ts';
 import { pointsAtHub, sanitizeListing, sanitizeStatus } from '../src/listing.ts';
 import { fetchPublicJson, isPublicAddress } from '../src/net.ts';
 import { Registry } from '../src/registry.ts';
-import { BbsDid, OtherSysopDid, SysopDid } from './helpers.ts';
+import { BbsDid, OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
 
 const Other = 'did:plc:eeeeeeeeeeeeeeeeeeeeeeee';
 const Third = 'did:plc:ffffffffffffffffffffffff';
@@ -159,7 +159,7 @@ let registry: Registry;
 let directory: Directory;
 
 function setup(overrides: Partial<HubConfig['directory']> = {}) {
-    config = makeConfig({ domain: 'hub.test', directory: overrides });
+    config = draftConfig({ domain: 'hub.test', directory: overrides });
     registry = new Registry(':memory:', config.registration);
     directory = new Directory(registry, config);
 }
@@ -244,7 +244,7 @@ describe('the directory', () => {
         const bbs = registry.mustGet('coolbbs');
         assert.equal(directory.forBbs(bbs)?.listing.rating, 'adult', 'linked');
         assert.equal(directory.shown(bbs), null, 'but not shown on a general hub');
-        config = makeConfig({
+        config = draftConfig({
             domain: 'hub.test',
             directory: { ratings: ['general', 'mature', 'adult'] },
             policy: { minimumAge: 18 },
@@ -419,9 +419,9 @@ describe('following the network', () => {
     });
 
     it("takes only a Jetstream v2 address", () => {
-        assert.doesNotThrow(() => makeConfig({ directory: { jetstream: 'wss://js.example/xrpc/network.bsky.jetstream.subscribeEvents' } }));
+        assert.doesNotThrow(() => draftConfig({ directory: { jetstream: 'wss://js.example/xrpc/network.bsky.jetstream.subscribeEvents' } }));
         for (const bad of ['wss://jetstream2.us-west.bsky.network/subscribe', 'https://js.example/']) {
-            assert.throws(() => makeConfig({ directory: { jetstream: bad } }), /Jetstream v2/, bad);
+            assert.throws(() => draftConfig({ directory: { jetstream: bad } }), /Jetstream v2/, bad);
         }
     });
 

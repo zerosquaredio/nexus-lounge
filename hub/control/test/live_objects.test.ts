@@ -11,13 +11,13 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BoardObjects } from '../src/board_objects.ts';
-import { makeConfig } from '../src/config.ts';
 import { LiveObjects } from '../src/live_objects.ts';
 import { checkValues } from '../src/object_types.ts';
 import { Registry } from '../src/registry.ts';
 import type { Bbs } from '../src/registry.ts';
 import { SignIn } from '../src/signin.ts';
 import { createSite } from '../src/site.ts';
+import { draftConfig } from './helpers.ts';
 
 const Prefix = 'nexus.cyberspace.dev';
 const Weather = join(import.meta.dirname, '..', '..', '..', 'programs', 'weather');
@@ -109,7 +109,7 @@ describe('running live objects', () => {
     let hubSites: string[];
 
     const config = () =>
-        makeConfig({
+        draftConfig({
             site: { publicUrl: 'https://hub.test', signingKey: 'k' },
             database: ':memory:',
             compute: { enabled: true, owners: ['coolbbs'], programs: [Program], fetch: hubSites },

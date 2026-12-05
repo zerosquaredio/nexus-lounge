@@ -10,9 +10,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { artOnHub, resolveHash } from '../src/asset_blocks.ts';
 import { BoardObjects, fetchProgramSource, findProgram, MaxInputBytes, objectRecordOf, programRecordOf } from '../src/board_objects.ts';
-import { makeConfig } from '../src/config.ts';
 import type { Bbs } from '../src/registry.ts';
 import { runStep } from '../src/program.ts';
+import { draftConfig } from './helpers.ts';
 
 const Prefix = 'nexus.cyberspace.dev';
 const Weather = join(import.meta.dirname, '..', '..', '..', 'programs', 'weather');
@@ -251,7 +251,7 @@ describe('the objects BBSes publish', () => {
     const make = (compute: Record<string, unknown> = {}) =>
         new BoardObjects(
             {
-                config: makeConfig({
+                config: draftConfig({
                     site: { publicUrl: 'https://hub.example', signingKey: 'k' },
                     compute: {
                         enabled: true,
@@ -327,7 +327,7 @@ describe('the objects BBSes publish', () => {
         };
         let mobs = [mascot];
         const config = () =>
-            makeConfig({
+            draftConfig({
                 domain: 'hub.example',
                 site: { publicUrl: 'https://hub.example', signingKey: 'k' },
                 compute: { enabled: true, owners: ['coolbbs'], programs: [Program], fetch: ['api.open-meteo.com'] },
@@ -347,7 +347,7 @@ describe('the objects BBSes publish', () => {
         await without.refresh();
         assert.deepEqual(without.objects(), []);
         //  one hub.json gives that the hub can't take: left out, and said
-        assert.throws(() => makeConfig({ space: { enabled: true, mobs: [{ name: 'x' }] } }), /space.mobs/);
+        assert.throws(() => draftConfig({ space: { enabled: true, mobs: [{ name: 'x' }] } }), /space.mobs/);
     });
 
     it('lists programs among what the admin can block, by a short hash too', async () => {

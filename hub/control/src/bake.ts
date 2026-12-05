@@ -23,6 +23,9 @@ import { blankMci, gridText, parseAnsi, readSauce, writeAnsi, type Sauce } from 
 import { readPsf, renderPng, renderThumb } from './ansi_image.ts';
 
 export const ToolName = 'nexus-lounge-baker 0.1';
+//  The hub's own art library, on disk only and never published: it keeps
+//  the draft names and its fields (a version's size and tool, form text,
+//  made derived) that the final schemas left out (record_names.md §7)
 export const Prefix = 'nexus.cyberspace.dev';
 
 export interface FileRef {

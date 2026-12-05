@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { request, type Server } from 'node:http';
 import { connect, type AddressInfo, type Socket } from 'node:net';
 import type { Chat } from '../src/chat.ts';
-import { makeConfig, type HubConfig } from '../src/config.ts';
+import { type HubConfig } from '../src/config.ts';
 import { AccessEnded, buildState, diffState, hideMuted, personId, type LiveState } from '../src/live.ts';
 import { Moderation } from '../src/moderation.ts';
 import { Presence, type ReportedMember } from '../src/presence.ts';
@@ -15,7 +15,7 @@ import { createSite, type SignInLike } from '../src/site.ts';
 import { SpaceScript, SpaceScriptPath } from '../src/space_page.ts';
 import { MaxClientFrame } from '../src/websocket.ts';
 import { World } from '../src/world.ts';
-import { OtherSysopDid, SysopDid } from './helpers.ts';
+import { OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
 
 const Alice = SysopDid;
 const Bob = OtherSysopDid;
@@ -30,7 +30,7 @@ function member(did: string | null, name: string, user?: string): ReportedMember
 }
 
 function setup(space: Record<string, unknown> = {}) {
-    const config = makeConfig({
+    const config = draftConfig({
         domain: Domain,
         database: ':memory:',
         site: { publicUrl: Origin },
@@ -581,9 +581,9 @@ describe('the live model on the site', () => {
     });
 
     it('is off unless turned on', () => {
-        assert.equal(makeConfig().space.live.enabled, false);
-        assert.throws(() => makeConfig({ space: { live: { enabled: true } } }), /needs space\.enabled/);
-        assert.throws(() => makeConfig({ space: { enabled: true, live: { maxConnections: 0 } } }), /space\.live/);
+        assert.equal(draftConfig().space.live.enabled, false);
+        assert.throws(() => draftConfig({ space: { live: { enabled: true } } }), /needs space\.enabled/);
+        assert.throws(() => draftConfig({ space: { enabled: true, live: { maxConnections: 0 } } }), /space\.live/);
     });
 
     it('sends the whole state on connecting, and who you are', async () => {

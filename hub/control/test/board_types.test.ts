@@ -14,12 +14,12 @@ import { runInNewContext } from 'node:vm';
 import { artOnHub } from '../src/asset_blocks.ts';
 import { BoardObjects, programRecordOf, typeRecordOf } from '../src/board_objects.ts';
 import { boardTypeOf, specsOf, typeFileOf, type TypeFile } from '../src/board_types.ts';
-import { makeConfig } from '../src/config.ts';
 import { LiveObjects, type ObjectEntity } from '../src/live_objects.ts';
 import { MapScript } from '../src/map_page.ts';
 import { objectPageBody } from '../src/object_page.ts';
 import { checkObjectValues, ValueTypes } from '../src/object_types.ts';
 import type { Bbs } from '../src/registry.ts';
+import { draftConfig } from './helpers.ts';
 
 const Prefix = 'nexus.cyberspace.dev';
 const Weather = join(import.meta.dirname, '..', '..', '..', 'programs', 'weather');
@@ -216,7 +216,7 @@ describe('the hub taking board types', () => {
     const make = (compute: Record<string, unknown> = {}, directory: Record<string, unknown> = {}) =>
         new BoardObjects(
             {
-                config: makeConfig({
+                config: draftConfig({
                     site: { publicUrl: 'https://hub.example', signingKey: 'k' },
                     compute: {
                         enabled: true,
