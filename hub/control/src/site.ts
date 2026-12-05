@@ -2031,6 +2031,12 @@ ${
 </form>`;
     }
 
+    //  A link that saves |text| as the file |name|, with no script: the
+    //  page's own copy, in a data: address with a download name
+    function saveLink(name: string, text: string): string {
+        return `<a download="${esc(name)}" href="data:text/plain;charset=utf-8,${encodeURIComponent(text)}">Save as ${esc(name)}</a>`;
+    }
+
     function nodeCredentials(who: WebSession, name: string, token: string, fresh: boolean): string {
         const text = nodeAgentConfig(config, { name, token });
         const nodeJson = JSON.stringify(
@@ -2048,10 +2054,12 @@ it is your node's password on this hub. If you lose it, come back for a new toke
 (<a href="https://github.com/fatedier/frp/releases">frpc</a>) with it:
 <code>frpc -c ${esc(name)}-agent.toml</code></p>
 <textarea rows="${text.split('\n').length}" readonly>${esc(text)}</textarea>
+<p>${saveLink(`${name}-agent.toml`, text)}</p>
 <h2>node.json</h2>
 <p>The node's own settings, beside it: put the folders it should serve in place of the example.
 <code>owner</code> is you, the account this node belongs to: it shows its files to you alone.</p>
 <textarea rows="8" readonly>${esc(nodeJson)}</textarea>
+<p>${saveLink('node.json', nodeJson)}</p>
 <p>How to run both, and frpc for Windows: the node's README (<code>node/README.md</code> in the repository).</p>
 <p><a href="/me">Back to your profile</a></p>`,
             who
@@ -2615,6 +2623,7 @@ it is your BBS's password on this hub. If you lose it, come back for a new token
 (<a href="https://github.com/fatedier/frp/releases">frpc</a>) with it:
 <code>frpc -c ${esc(bbs.name)}-agent.toml</code></p>
 <textarea rows="${text.split('\n').length}" readonly>${esc(text)}</textarea>
+<p>${saveLink(`${bbs.name}-agent.toml`, text)}</p>
 <p><a href="/bbs">Back to your BBSes</a></p>`,
             who
         );

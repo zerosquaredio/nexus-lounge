@@ -1177,6 +1177,8 @@ describe("a resource node of one's own, on /me (build_resource_nodes.md)", () =>
         const token = /metadatas\.token = &quot;(hub_[^&]+)&quot;/.exec(made.body)?.[1];
         assert.ok(token && registry.authenticate('anasnode', token));
         assert.match(made.body, /&quot;owner&quot;: &quot;did:plc:anaanaanaanaanaanaanaana&quot;/);
+        assert.match(made.body, /<a download="anasnode-agent.toml" href="data:text\/plain;charset=utf-8,[^"]*metadatas.token%20%3D%20%22hub_/);
+        assert.match(made.body, /<a download="node.json" href="data:/);
 
         //  not Ben's to change
         const bens = await signedIn(Ben, '/me');
