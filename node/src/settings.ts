@@ -84,7 +84,10 @@ export function settingsHandler(deps: SettingsDeps): {
             "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; form-action 'self' https://www.dropbox.com; frame-ancestors 'none'; base-uri 'none'",
         'X-Frame-Options': 'DENY',
         'X-Content-Type-Options': 'nosniff',
-        'Referrer-Policy': 'no-referrer',
+        //  not no-referrer: under it a browser posts the page's own forms with
+        //  "Origin: null", which the check below refuses. same-origin tells
+        //  other sites nothing, Dropbox among them.
+        'Referrer-Policy': 'same-origin',
         'Cache-Control': 'no-store',
         ...extra,
     });
