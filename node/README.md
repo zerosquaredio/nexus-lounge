@@ -13,18 +13,79 @@ its owner. Sharing with others, compute and agents come later.
 ## What you need
 
 - [Node.js](https://nodejs.org/) 24 or newer.
-- The tunnel agent, frpc, from [frp's releases](https://github.com/fatedier/frp/releases),
-  the same version the hub runs.
-- A node on the hub: on your profile on the hub's site (`/me`), under
-  **Your node**, ask for one. Once the hub's admin approves it, press **New
-  token** there and save the agent config it shows. That file holds your
-  node's password on the hub: keep it private.
+- The tunnel agent, **frpc**, the same version the hub runs (0.72.0 for
+  hub.cyberspace.nexus). How to get it is below.
+- A node on the hub: sign in to the hub's site with the account that will
+  own the node, open your profile (`/me`), and under **Your node** ask for
+  one. Once the hub's admin approves it, press **New token** there and save
+  the agent config it shows as `NAME-agent.toml` (your node's name) in this
+  folder. That file holds your node's password on the hub: keep it private.
+  The same page shows the `node.json` to start from.
+
+## Getting frpc
+
+frpc comes from [frp's releases](https://github.com/fatedier/frp/releases),
+as one file in a zip or tar for each system. Put it in this folder.
+
+**Windows** (PowerShell, in this folder):
+
+```powershell
+$zip = "$env:TEMP\frp_0.72.0_windows_amd64.zip"
+Invoke-WebRequest -Uri "https://github.com/fatedier/frp/releases/download/v0.72.0/frp_0.72.0_windows_amd64.zip" -OutFile $zip
+Expand-Archive -Path $zip -DestinationPath "$env:TEMP\frp" -Force
+Copy-Item "$env:TEMP\frp\frp_0.72.0_windows_amd64\frpc.exe" -Destination .
+Remove-Item $zip, "$env:TEMP\frp" -Recurse -Force
+.\frpc.exe -v
+```
+
+The last line prints `0.72.0`. If it says **Access is denied**, Microsoft
+Defender has blocked it (see below).
+
+**Linux** (on a Mac, use `darwin_arm64`, or `darwin_amd64` on an Intel Mac):
+
+```sh
+curl -LO https://github.com/fatedier/frp/releases/download/v0.72.0/frp_0.72.0_linux_amd64.tar.gz
+tar -xzf frp_0.72.0_linux_amd64.tar.gz
+cp frp_0.72.0_linux_amd64/frpc . && rm -r frp_0.72.0_linux_amd64*
+./frpc -v
+```
+
+### If Microsoft Defender blocks frpc
+
+Defender classes frp as **PUA:Win32/FRProxy**, a "potentially unwanted
+application" (low severity): tunnel tools are legitimate, but malware uses
+them too, so Defender stops them unless you say otherwise. Running it gives
+"Access is denied", and Defender may remove the file.
+
+Allow **this one detection** only; leave Defender on for everything else.
+Either:
+
+- **Windows Security → Virus & threat protection → Protection history**:
+  open the entry for **PUA:Win32/FRProxy**, then **Actions → Allow on
+  device**; or
+- **PowerShell, run as administrator:**
+
+  ```powershell
+  $t = Get-MpThreat | Where-Object ThreatName -eq 'PUA:Win32/FRProxy'
+  Add-MpPreference -ThreatIDDefaultAction_Ids $t.ThreatID -ThreatIDDefaultAction_Actions Allow
+  ```
+
+Then check with `.\frpc.exe -v`; if the file is gone or still blocked,
+copy it out of the zip again. Get frpc only from frp's own releases page,
+as above.
+
+To see whether this is what happened:
+
+```powershell
+Get-MpThreat | Where-Object { $_.ThreatName -match 'FRProxy' } | Select-Object ThreatName, ThreatID
+```
 
 ## Setting it up
 
 1. Get this folder (`node/` in the repository). It needs nothing installed
    besides Node.js.
-2. Write `node.json` beside it:
+2. Write `node.json` beside it (the **New token** page shows yours, filled
+   in):
 
    ```json
    {
@@ -39,22 +100,33 @@ its owner. Sharing with others, compute and agents come later.
    ```
 
    - `name` is your node's name on the hub, and `domain` the hub's.
-   - `owner` is your DID, as your profile on the hub shows it.
+   - `owner` is the DID of the account that owns the node on the hub, the
+     one you were signed in with when you asked for it. Files are shown to
+     that account alone: the hub leaves out anything listed for anyone else.
    - Each folder has a short name, shown before its files' paths, and its
-     path on your machine. The node only reads them.
+     path on your machine (on Windows, `/` or `\` between folders). The
+     node only reads them.
    - `port` (8830 unless you say) is where it listens, on 127.0.0.1 only.
      If you change it, give the same port to the agent config
      (`localPort`). `rescanSeconds` (60) is how often it looks at the
      folders again.
-3. Start the node, then the tunnel agent:
+3. Start the node, then the tunnel agent, each in its own window, both in
+   this folder:
 
    ```sh
    node src/main.ts node.json
-   frpc -c anasnode-agent.toml
    ```
 
+   ```powershell
+   .\frpc.exe -c NAME-agent.toml
+   ```
+
+   (`./frpc -c NAME-agent.toml` on Linux or a Mac.) The node says how many
+   files it found and that it's listening; frpc says it logged in and
+   started the proxy `node`.
+
 Within a few minutes, your profile on the hub says how many files it
-listed.
+listed, and the map shows a small diamond beside you that opens them.
 
 ## What it serves, and what it leaves out
 

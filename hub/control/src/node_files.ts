@@ -137,6 +137,7 @@ export class NodeFiles {
             const max = this.deps.config.nodes.maxListed;
             const rows: { path: string; sha256: string; size: number; type: string; for: string[] }[] = [];
             const seen = new Set<string>();
+            let elsewhere = 0;
             for (const raw of files.slice(0, max)) {
                 const f = (raw ?? {}) as Record<string, unknown>;
                 const path = 'string' === typeof f.path ? f.path : '';
@@ -156,9 +157,13 @@ export class NodeFiles {
                     !Number.isSafeInteger(f.size) ||
                     (f.size as number) < 0 ||
                     !type ||
-                    type.length > 100 ||
-                    !forDids.length
+                    type.length > 100
                 ) {
+                    continue;
+                }
+                if (!forDids.length) {
+                    //  most often its node.json names another account
+                    elsewhere++;
                     continue;
                 }
                 seen.add(path);
@@ -189,7 +194,18 @@ export class NodeFiles {
                         'INSERT INTO node_list (node, listed_at, problem) VALUES (?, ?, ?) ' +
                             'ON CONFLICT (node) DO UPDATE SET listed_at = excluded.listed_at, problem = excluded.problem'
                     )
-                    .run(node.name, this.stamp(), files.length > max ? `it lists more than the ${max} files this hub keeps` : null);
+                    .run(
+                        node.name,
+                        this.stamp(),
+                        [
+                            ...(elsewhere
+                                ? [
+                                      `${elsewhere} file${1 === elsewhere ? ' was' : 's were'} listed for someone other than its owner, and left out: "owner" in its node.json should be ${node.sysopDid}`,
+                                  ]
+                                : []),
+                            ...(files.length > max ? [`it lists more than the ${max} files this hub keeps`] : []),
+                        ].join('; ') || null
+                    );
                 this.db.exec('COMMIT');
             } catch (e) {
                 this.db.exec('ROLLBACK');

@@ -1176,6 +1176,7 @@ describe("a resource node of one's own, on /me (build_resource_nodes.md)", () =>
         assert.match(made.body, /locations = \[ ?&quot;\/_node\/&quot; ?\]/);
         const token = /metadatas\.token = &quot;(hub_[^&]+)&quot;/.exec(made.body)?.[1];
         assert.ok(token && registry.authenticate('anasnode', token));
+        assert.match(made.body, /&quot;owner&quot;: &quot;did:plc:anaanaanaanaanaanaanaana&quot;/);
 
         //  not Ben's to change
         const bens = await signedIn(Ben, '/me');

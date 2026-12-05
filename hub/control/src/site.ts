@@ -2033,6 +2033,11 @@ ${
 
     function nodeCredentials(who: WebSession, name: string, token: string, fresh: boolean): string {
         const text = nodeAgentConfig(config, { name, token });
+        const nodeJson = JSON.stringify(
+            { name, domain: config.domain, owner: who.did, folders: [{ name: 'art', path: 'D:/Art' }] },
+            null,
+            4
+        );
         return page(
             fresh ? 'Your node' : 'New token',
             `<p><strong>${esc(name)}</strong> is ${fresh ? 'registered' : 'given a new token; the old one has stopped working'}.</p>
@@ -2043,6 +2048,11 @@ it is your node's password on this hub. If you lose it, come back for a new toke
 (<a href="https://github.com/fatedier/frp/releases">frpc</a>) with it:
 <code>frpc -c ${esc(name)}-agent.toml</code></p>
 <textarea rows="${text.split('\n').length}" readonly>${esc(text)}</textarea>
+<h2>node.json</h2>
+<p>The node's own settings, beside it: put the folders it should serve in place of the example.
+<code>owner</code> is you, the account this node belongs to: it shows its files to you alone.</p>
+<textarea rows="8" readonly>${esc(nodeJson)}</textarea>
+<p>How to run both, and frpc for Windows: the node's README (<code>node/README.md</code> in the repository).</p>
 <p><a href="/me">Back to your profile</a></p>`,
             who
         );

@@ -102,6 +102,7 @@ describe("resource nodes' files on the hub", () => {
             ]
         );
         assert.equal(files.listState('anasnode').listedAt, clock.toISOString());
+        assert.match(files.listState('anasnode').problem ?? '', /1 file was listed for someone other than its owner, and left out: .owner. in its node.json should be did:plc:/)
         assert.ok(existsSync(join(dir, cat)));
 
         //  its owner opens it; nobody else does
