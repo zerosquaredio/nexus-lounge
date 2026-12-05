@@ -282,6 +282,41 @@ describe('the hub site', () => {
         assert.doesNotMatch(list.body, new RegExp(token as string));
     });
 
+    it('registers a MUD, with its one MUD route, and lets its sysop set its entrance', async () => {
+        const cookie = await signedIn();
+        const reply = await call('POST', '/bbs', {
+            cookie,
+            form: { name: 'shadow', kind: 'mud', mudPort: '4001', portal: 'Awake', rating: 'yes' },
+        });
+        assert.equal(reply.status, 200);
+        assert.equal(registry.get('shadow'), null, 'no board');
+        const mud = registry.system('shadow');
+        assert.equal(mud?.kind, 'mud');
+        assert.equal(registry.entrance('shadow')?.portal, 'awake');
+        assert.match(reply.body, /type = &quot;tcpmux&quot;/);
+        assert.match(reply.body, /routeByHTTPUser = &quot;awake&quot;/);
+        assert.match(reply.body, /localPort = 4001/);
+        assert.doesNotMatch(reply.body, /type = &quot;http&quot;/);
+
+        const list = await call('GET', '/bbs', { cookie });
+        assert.match(list.body, /shadow<\/strong>\.[^<]*<span class="dim">\(MUD\)/);
+        assert.match(list.body, /shadow's entrance/);
+        assert.equal(
+            (await call('POST', '/bbs/entrance', { cookie, form: { name: 'shadow', title: 'Seattle, 2064', description: 'Rain.' } })).status,
+            303
+        );
+        assert.deepEqual(
+            [registry.entrance('shadow')?.title, registry.entrance('shadow')?.description],
+            ['Seattle, 2064', 'Rain.']
+        );
+        //  New token gives the MUD's agent again
+        const rotated = await call('POST', '/bbs/rotate', { cookie, form: { name: 'shadow' } });
+        assert.match(rotated.body, /routeByHTTPUser = &quot;awake&quot;/);
+        //  someone else's MUD isn't theirs to change
+        const other = await signedIn({ did: OtherSysopDid, handle: 'other.example' });
+        assert.equal((await call('POST', '/bbs/entrance', { cookie: other, form: { name: 'shadow', title: 'Mine' } })).status, 404);
+    });
+
     it('explains a refused registration', async () => {
         const cookie = await signedIn();
         assert.match(

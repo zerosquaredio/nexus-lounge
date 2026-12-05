@@ -49,11 +49,12 @@ two in step: a command added to `hubctl help` and not here fails it.
 | Command | What it does |
 |---|---|
 | `hubctl add NAME --sysop DID [--did BBS_DID] [--out FILE]` | Register a BBS. Prints its token once (keep it: it isn't shown again) and writes its agent config to `FILE`, or prints it. `--did` is the BBS's own AT account, if it has one. |
-| `hubctl list` | All BBSes, with their state and whether each is connected. |
-| `hubctl show NAME` | One BBS in full. With `signOn.enabled`, also whether this hub allows it sign-on from the hub and whether it takes it ([running_a_hub.md](running_a_hub.md) §3). |
+| `hubctl add NAME --sysop DID --kind mud [--portal NAME] [--mud-port PORT] [--local-ip IP] [--out FILE]` | Register a MUD as a system of its own ([build_headed_leaves.md](../development/build_headed_leaves.md)): its entrance on the map, with one portal (`main` unless named), and its agent config with that one MUD route, to its MUD (or a relay to it) at IP:PORT, 127.0.0.1:4000 unless given. The port is kept for its later configs. It needs `mudClients.enabled`: players reach it through the MUD gate and the web terminal. |
+| `hubctl list` | All systems (BBSes and MUDs), with their kind, state and whether each is connected. |
+| `hubctl show NAME` | One system in full; for a MUD, its entrance and portal. With `signOn.enabled`, also whether this hub allows it sign-on from the hub and whether it takes it ([running_a_hub.md](running_a_hub.md) §3). |
 | `hubctl suspend NAME [--reason TEXT]` | Probation: its tunnel is cut within a minute and new ones refused, until resumed. Its sysop sees the reason. |
 | `hubctl resume NAME` | Lift a suspension. |
-| `hubctl rotate-token NAME [--out FILE]` | A new token (the old one stops working at once) and a new agent config. |
+| `hubctl rotate-token NAME [--out FILE] [--mud-port PORT] [--local-ip IP]` | A new token (the old one stops working at once) and a new agent config; for a MUD, its one MUD route. |
 | `hubctl set-did NAME DID\|clear` | Set or clear the BBS's own AT account, for its handle. |
 | `hubctl remove NAME` | Delete everything of it. Its name is held for 90 days so nobody else takes it at once. |
 | `hubctl release NAME` | Free a removed BBS's name early. |
@@ -210,6 +211,7 @@ gate checks at every connection that they may still go through it.
 | `hubctl mud keys [BOARD]` | The keys people made, by number, with who, for which MUD, and when made and last used. |
 | `hubctl mud revoke ID` | Take a key back (logged): the gate closes anything connected with it within a minute. |
 | `hubctl mud proxy BOARD PORTAL PORT [--local-ip IP]` | The lines a board adds to its agent's config to take MUD clients through PORTAL, its MUD (or a relay to it) listening at IP:PORT, 127.0.0.1 by default. |
+| `hubctl mud entrance NAME [--title TEXT] [--description TEXT]` | A MUD's entrance on the map: set its title and description (logged), or with neither, show them. Its sysop sets them on "Your systems" too. The map shows a change within a minute. |
 
 ```sh
 sudo hubctl mud keys test2

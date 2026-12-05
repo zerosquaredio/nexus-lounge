@@ -41,6 +41,9 @@ export const MaxEntranceTitle = 60;
 //  a portal's name, as boards' portals are named (signon.ts's PortalRe)
 export const PortalNameRe = /^[a-z0-9][a-z0-9 -]{0,23}$/;
 export const DefaultMudPortal = 'main';
+//  where a MUD listens for players, unless its sysop says otherwise
+//  (telnet's usual), kept as its web port
+export const MudPort = 4000;
 export const MaxEntranceDescription = 300;
 
 export interface Bbs {
@@ -854,13 +857,16 @@ export class Registry {
     ): { bbs: Bbs; token: string } {
         this.checkNew(name, sysopDid, bbsDid, ports, null, kind, portal);
         const token = newToken();
+        //  a MUD keeps the port its MUD listens on, for its agent config, as
+        //  its web port: it has no web server of its own
+        const web = ports.web ?? ('mud' === kind ? MudPort : 8080);
         this.db.exec('BEGIN');
         try {
             this.db
                 .prepare(
                     'INSERT INTO bbs (name, sysop_did, bbs_did, token_hash, created_at, web_port, ws_port, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
                 )
-                .run(name, sysopDid, bbsDid, hashToken(token), this.stamp(), ports.web ?? 8080, ports.ws ?? 8810, kind);
+                .run(name, sysopDid, bbsDid, hashToken(token), this.stamp(), web, ports.ws ?? 8810, kind);
             if ('mud' === kind) {
                 this.db
                     .prepare('INSERT INTO mud_entrance (name, portal, title) VALUES (?, ?, ?)')
@@ -1026,7 +1032,17 @@ export class Registry {
             .prepare(
                 'INSERT INTO bbs_application (name, sysop_did, bbs_did, web_port, ws_port, note, created_at, kind, portal) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
             )
-            .run(name, sysopDid, bbsDid, ports.web ?? 8080, ports.ws ?? 8810, text, this.stamp(), kind, 'mud' === kind ? portal ?? DefaultMudPortal : null);
+            .run(
+                name,
+                sysopDid,
+                bbsDid,
+                ports.web ?? ('mud' === kind ? MudPort : 8080),
+                ports.ws ?? 8810,
+                text,
+                this.stamp(),
+                kind,
+                'mud' === kind ? portal ?? DefaultMudPortal : null
+            );
         return this.application(name) as Application;
     }
 

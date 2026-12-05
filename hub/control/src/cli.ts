@@ -16,10 +16,10 @@ import { ObservedStatus } from './observed.ts';
 import { loadConfig, type HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import { ComputeGrants, type TypesMode, type VettedKind } from './compute_grants.ts';
-import { agentConfig, caddyfile, chatCommand, frpsConfig, heartbeatTimeout, mudProxyConfig, nodeAgentConfig } from './generate.ts';
+import { agentConfig, caddyfile, chatCommand, frpsConfig, heartbeatTimeout, mudAgentConfig, mudProxyConfig, nodeAgentConfig } from './generate.ts';
 import { MudKeys } from './mud_keys.ts';
 import { PortalRe } from './signon.ts';
-import { isHeaded, Registry, type Bbs } from './registry.ts';
+import { isHeaded, KindLabels, Registry, type Bbs, type MudEntrance } from './registry.ts';
 import { loadWebTerm } from './webterm.ts';
 import { atClient, claimedHandle } from './atproto.ts';
 import { Directory } from './directory.ts';
@@ -45,14 +45,21 @@ BBSes
   add NAME --sysop DID [--did BBS_DID] [--out FILE]
                          register a BBS; prints its token once, and writes
                          its agent config to FILE (or prints it)
-  list                   all BBSes, with state and whether connected
+  add NAME --sysop DID --kind mud [--portal NAME] [--mud-port PORT]
+      [--local-ip IP] [--out FILE]
+                         register a MUD as a system of its own: its entrance
+                         and portal (main by default) on the map, its agent
+                         config with the one MUD route, to IP:PORT
+                         (127.0.0.1:4000 by default; the port is kept)
+  list                   all systems (BBSes and MUDs), with state and
+                         whether connected
   show NAME
   suspend NAME [--reason TEXT]
                          on probation: its tunnel is cut within a minute and
                          new ones refused, until resumed; the reason is shown
                          to its sysop
   resume NAME
-  rotate-token NAME [--out FILE]
+  rotate-token NAME [--out FILE] [--mud-port PORT] [--local-ip IP]
                          a new token (the old one stops working), and a new
                          agent config
   set-did NAME DID|clear the BBS's own AT account, for its handle
@@ -182,6 +189,9 @@ MUD clients (build_mud_clients.md): players' keys for the hub's MUD gate
                          the lines a board adds to its agent to take MUD
                          clients through PORTAL, its MUD (or a relay to it)
                          at IP:PORT (127.0.0.1 by default)
+  mud entrance NAME [--title TEXT] [--description TEXT]
+                         a MUD's entrance on the map (build_headed_leaves.md):
+                         its title and description; with neither, shows it
 
 Live objects' programs (the hub runs those approved)
   programs               the programs BBSes' objects name: each by its
@@ -322,12 +332,25 @@ function parse(argv: string[]): { positional: string[]; options: Record<string, 
     return { positional, options };
 }
 
-function describe(bbs: Bbs, config: HubConfig): string {
+function describe(bbs: Bbs, config: HubConfig, entrance: MudEntrance | null = null): string {
     const link = bbs.connected
         ? 'connected'
         : bbs.lastDisconnectedAt
           ? `disconnected since ${bbs.lastDisconnectedAt}`
           : 'never connected';
+    if ('mud' === bbs.kind) {
+        return [
+            `${bbs.name}.${config.domain}  MUD, ${bbs.state}, ${link}`,
+            `  sysop     ${bbs.sysopDid}`,
+            ...(entrance
+                ? [
+                      `  entrance  ${plain(entrance.title)}${entrance.description ? `: ${plain(entrance.description)}` : ''}`,
+                      `  portal    ${entrance.portal}`,
+                  ]
+                : []),
+            `  created   ${bbs.createdAt}`,
+        ].join('\n');
+    }
     return [
         `${bbs.name}.${config.domain}  ${bbs.state}, ${link}`,
         `  sysop     ${bbs.sysopDid}`,
@@ -389,9 +412,18 @@ function giveAgentConfig(
     config: HubConfig,
     bbs: { name: string; webPort?: number; wsPort?: number },
     token: string,
-    options: Record<string, string>
+    options: Record<string, string>,
+    //  a MUD's portal: its own agent, with the one MUD route
+    portal: string | null = null
 ): void {
-    const text = agentConfig(config, { name: bbs.name, token, webPort: bbs.webPort, wsPort: bbs.wsPort });
+    //  a MUD's own port is kept as its web port (registry.ts, MudPort)
+    const mudPort = options['mud-port'] ? Number(options['mud-port']) : bbs.webPort;
+    if (undefined !== mudPort && (!Number.isInteger(mudPort) || mudPort < 1 || mudPort > 65535)) {
+        throw new HubError('usage', '--mud-port is a port, 1 to 65535');
+    }
+    const text = portal
+        ? mudAgentConfig(config, { name: bbs.name, token, portal, localPort: mudPort, localIp: options['local-ip'] })
+        : agentConfig(config, { name: bbs.name, token, webPort: bbs.webPort, wsPort: bbs.wsPort });
     if (options.out) {
         writeFileSync(options.out, text, { mode: 0o600 });
         console.log(`Agent config written to ${options.out}`);
@@ -522,30 +554,51 @@ export async function run(argv: string[]): Promise<void> {
                 if (!options.sysop) {
                     throw new HubError('usage', 'add needs --sysop DID');
                 }
-                const { bbs, token } = registry.add(name, options.sysop, options.did ?? null, {
-                    web: options['web-port'] ? Number(options['web-port']) : undefined,
-                    ws: options['ws-port'] ? Number(options['ws-port']) : undefined,
-                });
-                console.log(describe(bbs, config));
+                const kind = options.kind ?? 'bbs';
+                if ('bbs' !== kind && 'mud' !== kind) {
+                    throw new HubError('usage', '--kind is bbs or mud (a node registers on the site, or with hubctl node)');
+                }
+                const { bbs, token } = registry.add(
+                    name,
+                    options.sysop,
+                    options.did ?? null,
+                    {
+                        web:
+                            'mud' === kind
+                                ? options['mud-port'] ? Number(options['mud-port']) : undefined
+                                : options['web-port'] ? Number(options['web-port']) : undefined,
+                        ws: options['ws-port'] ? Number(options['ws-port']) : undefined,
+                    },
+                    kind,
+                    'mud' === kind ? options.portal ?? null : null
+                );
+                const entrance = registry.entrance(bbs.name);
+                console.log(describe(bbs, config, entrance));
                 console.log(`\nToken (shown once): ${token}`);
-                giveAgentConfig(config, bbs, token, options);
+                giveAgentConfig(config, bbs, token, options, entrance?.portal ?? null);
                 return;
             }
             case 'list': {
-                const all = registry.list();
+                const all = registry.systems();
                 if (!all.length) {
-                    console.log('No BBSes registered.');
+                    console.log('No systems registered.');
                 }
                 for (const bbs of all) {
                     console.log(
-                        `${bbs.name.padEnd(24)} ${bbs.state.padEnd(10)} ${bbs.connected ? 'connected' : '-'}`
+                        `${bbs.name.padEnd(24)} ${KindLabels[bbs.kind].padEnd(5)} ${bbs.state.padEnd(10)} ${bbs.connected ? 'connected' : '-'}`
                     );
                 }
                 return;
             }
-            case 'show':
-                console.log(describe(registry.mustGet(need(positional, 1, 'NAME')), config));
+            case 'show': {
+                const name = need(positional, 1, 'NAME');
+                const system = registry.system(name);
+                if (!system) {
+                    throw new HubError('not-found', `No system is registered as "${name}"`);
+                }
+                console.log(describe(system, config, registry.entrance(name)));
                 return;
+            }
             case 'suspend': {
                 const bbs = registry.setState(need(positional, 1, 'NAME'), 'suspended', options.reason ?? '');
                 new Moderation(registry.db).log('suspend', bbs.name, bbs.stateReason ?? '');
@@ -567,10 +620,11 @@ export async function run(argv: string[]): Promise<void> {
                 const name = need(positional, 1, 'NAME');
                 const token = registry.rotateToken(name);
                 console.log(`New token for ${name} (shown once): ${token}`);
-                //  a node's agent lines differ from a board's (build_resource_nodes.md)
+                //  a node's agent lines differ from a board's (build_resource_nodes.md),
+                //  and a MUD's (build_headed_leaves.md)
                 const leaf = registry.mustGetLeaf(name);
                 if (isHeaded(leaf.kind)) {
-                    giveAgentConfig(config, leaf, token, options);
+                    giveAgentConfig(config, leaf, token, options, registry.entrance(name)?.portal ?? null);
                 }
                 return;
             }
@@ -589,7 +643,9 @@ export async function run(argv: string[]): Promise<void> {
                 return;
             }
             case 'applications': {
-                const apps = registry.applications(!!options.all);
+                const apps = [...registry.applications(!!options.all), ...registry.applications(!!options.all, 'mud')].sort(
+                    (a, b) => a.createdAt.localeCompare(b.createdAt) || a.name.localeCompare(b.name)
+                );
                 if (!apps.length) {
                     console.log(options.all ? 'No applications.' : 'No applications are waiting.');
                 }
@@ -597,7 +653,7 @@ export async function run(argv: string[]): Promise<void> {
                     const kind = a.sysopDid.startsWith('did:web:') ? '  (did:web: its age is unknown)' : '';
                     console.log(
                         [
-                            `${a.name.padEnd(24)} ${a.createdAt.slice(0, 16).replace('T', ' ')}  ${
+                            `${a.name.padEnd(24)} ${KindLabels[a.kind]}${a.portal ? `, portal ${a.portal}` : ''}  ${a.createdAt.slice(0, 16).replace('T', ' ')}  ${
                                 'rejected' === a.status
                                     ? `rejected${a.reason ? `: ${plain(a.reason)}` : ''}`
                                     : 'waiting'
@@ -621,7 +677,7 @@ export async function run(argv: string[]): Promise<void> {
                     console.log(await tellSysop(bbs.sysopDid, 'approved', undefined, 'Your node'));
                     return;
                 }
-                console.log(describe(bbs, config));
+                console.log(describe(bbs, config, registry.entrance(bbs.name)));
                 console.log('\nApproved. Its sysop gets its agent config on the hub\'s site ("New token").');
                 console.log(await tellSysop(bbs.sysopDid, 'approved'));
                 return;
@@ -1190,6 +1246,23 @@ Token (shown once): ${token}`);
                         throw new HubError('usage', 'PORT is a port, 1 to 65535');
                     }
                     console.log(mudProxyConfig(board, portal, port, options['local-ip'] ?? '127.0.0.1').trimStart());
+                    return;
+                }
+                if ('entrance' === what) {
+                    const name = need(positional, 2, 'NAME');
+                    const was = registry.entrance(name);
+                    if (!was) {
+                        throw new HubError('not-found', `No MUD is registered as "${name}"`);
+                    }
+                    const e =
+                        undefined === options.title && undefined === options.description
+                            ? was
+                            : registry.setEntrance(name, options.title ?? was.title, options.description ?? was.description);
+                    if (e !== was) {
+                        new Moderation(registry.db).log('mud-entrance', name, e.title);
+                    }
+                    console.log(`${e.name}'s entrance: ${plain(e.title)}${e.description ? `: ${plain(e.description)}` : ''}`);
+                    console.log(`  portal ${e.portal}${e !== was ? '\n\nThe map shows it within a minute.' : ''}`);
                     return;
                 }
                 throw new HubError('usage', `Unknown mud command "${what ?? ''}"

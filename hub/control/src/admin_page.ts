@@ -206,7 +206,7 @@ export function adminBody(
     notice?: { ok: boolean; text: string }
 ): string {
     const applications = items.applications.map(
-        a => `<div class="item"><p><strong>${esc(a.name)}</strong>${'node' === a.kind ? ', a resource node' : ''}, applied ${when(a.createdAt)} UTC</p>
+        a => `<div class="item"><p><strong>${esc(a.name)}</strong>${'node' === a.kind ? ', a resource node' : 'mud' === a.kind ? `, a MUD (its portal: ${esc(a.portal ?? '')})` : ''}, applied ${when(a.createdAt)} UTC</p>
 <p>${'node' === a.kind ? 'Owner' : 'Sysop'}: ${esc(nameOf(a.sysopDid))}${a.sysopDid.startsWith('did:web:') ? ' <span class="dim">(did:web: its age is unknown)</span>' : ''}${
             'node' === a.kind ? '' : `<br>
 Its account: ${a.bbsDid ? esc(nameOf(a.bbsDid)) : '<span class="dim">(none given)</span>'}`

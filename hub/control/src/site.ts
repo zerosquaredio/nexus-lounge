@@ -142,10 +142,18 @@ import { type View, viewById, viewCss, ViewCookie, ViewPath, viewPicker, Views }
 import type { AssetLibrary, PublicItem } from './assets.ts';
 import type { Pictures } from './pictures.ts';
 import type { ArtKind, BoardArt } from './board_art.ts';
-import { agentConfig, nodeAgentConfig, tunnelName } from './generate.ts';
+import { agentConfig, mudAgentConfig, nodeAgentConfig, tunnelName } from './generate.ts';
 import type { NodeFiles } from './node_files.ts';
 import { esc, page } from './html.ts';
-import { MaxApplicationNote, type Application, type Bbs, type Registry } from './registry.ts';
+import {
+    MaxApplicationNote,
+    MaxEntranceDescription,
+    MaxEntranceTitle,
+    MudPort,
+    type Application,
+    type Bbs,
+    type Registry,
+} from './registry.ts';
 import type { AtClient } from './atproto.ts';
 import { Directory, type DirectoryEntry } from './directory.ts';
 import type { Listing } from './listing.ts';
@@ -794,7 +802,11 @@ export function createSite(deps: SiteDeps): Site {
         const places = boardPlaces;
         const directory = deps.directory ?? null;
         return {
-            applications: [...registry.applications(false), ...registry.applications(false, 'node')].filter(
+            applications: [
+                ...registry.applications(false),
+                ...registry.applications(false, 'mud'),
+                ...registry.applications(false, 'node'),
+            ].filter(
                 a => 'pending' === a.status
             ),
             requests: access
@@ -1137,7 +1149,11 @@ export function createSite(deps: SiteDeps): Site {
     //  |base| is the hub's address, for pages at a BBS's own address
     function hubNav(req: IncomingMessage | undefined, here: string | null, base: string): string {
         const who = req ? signin.session(cookies(req)[Cookie]) : null;
-        const hasBbs = !!who && (registry.listForSysop(who.did).length > 0 || registry.applicationsFor(who.did).length > 0);
+        const hasBbs =
+            !!who &&
+            (registry.systems(who.did).length > 0 ||
+                registry.applicationsFor(who.did).length > 0 ||
+                registry.applicationsFor(who.did, 'mud').length > 0);
         const hasNode =
             !!who &&
             config.nodes.enabled &&
@@ -1414,7 +1430,8 @@ and it keeps no access to it afterwards.</p>
                       config.domain
                   )}</span>`
                 : '<br><span class="dim">not listed: no Bluesky account given for it</span>';
-        return `<tr><td><strong>${esc(bbs.name)}</strong>.${esc(config.domain)}${listed}</td><td>${status}</td><td>${actions}</td></tr>`;
+        const kind = 'mud' === bbs.kind ? ' <span class="dim">(MUD)</span>' : '';
+        return `<tr><td><strong>${esc(bbs.name)}</strong>.${esc(config.domain)}${kind}${listed}</td><td>${status}</td><td>${actions}</td></tr>`;
     }
 
     //  Why a sysop's account is too new to register here, if it is (H9)
@@ -1452,7 +1469,7 @@ and it keeps no access to it afterwards.</p>
 
     //  A sysop's applications, waiting or turned down (H9)
     function applicationList(who: WebSession): string {
-        const apps = registry.applicationsFor(who.did);
+        const apps = [...registry.applicationsFor(who.did), ...registry.applicationsFor(who.did, 'mud')];
         if (!apps.length) {
             return '';
         }
@@ -1682,7 +1699,7 @@ ${declined.length ? `<h2>Declined lately</h2><ul>${declined.join('')}</ul>` : ''
         accessNotice?: { ok: boolean; text: string },
         mobsNotice?: { ok: boolean; text: string }
     ): string {
-        const mine = registry.listForSysop(who.did);
+        const mine = registry.systems(who.did);
         const max = config.registration.maxBbsPerSysop;
         const canAdd = config.registration.open && mine.length < max;
         const firstToken = mine.some(b => 'active' === b.state && !b.lastConnectedAt && !b.connected)
@@ -1706,14 +1723,36 @@ straight away; its daily usage totals; and any abuse reports or moderation recor
         const add = canAdd ? '<p><a href="/register">Register another system</a></p>' : '';
         return page(
             'Your systems',
-            `${error ? `<p class="error">${esc(error)}</p>` : ''}${list}${accessSection(who, accessNotice)}${mobsSection(who, mobsNotice)}${applicationList(who)}${add}${account(mine)}${remove}`,
+            `${error ? `<p class="error">${esc(error)}</p>` : ''}${list}${entranceSection(mine)}${accessSection(who, accessNotice)}${mobsSection(who, mobsNotice)}${applicationList(who)}${add}${account(mine)}${remove}`,
             who
         );
     }
 
-    //  The form to register a BBS, or to apply for one (on /register)
+    //  Each of a sysop's active MUDs' entrances (build_headed_leaves.md): its
+    //  title and description on the map
+    function entranceSection(mine: Bbs[]): string {
+        return mine
+            .filter(b => 'mud' === b.kind && 'active' === b.state)
+            .map(b => {
+                const e = registry.entrance(b.name);
+                return e
+                    ? `<h2>${esc(b.name)}'s entrance</h2>
+<p class="hint">The place on the map where players go in, through the portal <code>${esc(e.portal)}</code>.</p>
+<form method="post" action="/bbs/entrance"><input type="hidden" name="name" value="${esc(b.name)}">
+<label for="etitle-${esc(b.name)}">Title</label>
+<input type="text" id="etitle-${esc(b.name)}" name="title" value="${esc(e.title)}" maxlength="${MaxEntranceTitle}" required>
+<label for="edesc-${esc(b.name)}">Description</label>
+<textarea id="edesc-${esc(b.name)}" name="description" rows="2" maxlength="${MaxEntranceDescription}">${esc(e.description)}</textarea>
+<button>Save</button>
+</form>`
+                    : '';
+            })
+            .join('');
+    }
+
+    //  The form to register a system, or to apply for one (on /register)
     function bbsRegisterForm(who: WebSession, error?: string, values: Record<string, string> = {}): string {
-        const mine = registry.listForSysop(who.did);
+        const mine = registry.systems(who.did);
         const max = config.registration.maxBbsPerSysop;
         const canAdd = config.registration.open && mine.length < max;
         const approval = config.registration.approval;
@@ -1733,6 +1772,18 @@ get its agent config under <a href="/bbs">Your systems</a>.${age ? ` Your accoun
 <label for="name">Name</label>
 <input type="text" id="name" name="name" value="${esc(values.name)}" placeholder="coolbbs" autocomplete="off" required>
 <p class="hint">2 to 32 lower-case letters, digits and hyphens. Your system will be at <code>name.${esc(config.domain)}</code>.</p>
+<fieldset><legend>What it is</legend>
+<label><input type="radio" name="kind" value="bbs"${'mud' === values.kind ? '' : ' checked'}> A BBS (ENiGMA½)</label>
+<label><input type="radio" name="kind" value="mud"${'mud' === values.kind ? ' checked' : ''}> A MUD, on its own</label>
+</fieldset>
+<h3>For a MUD</h3>
+<label for="mudPort">The port your MUD listens on, on its own machine</label>
+<input type="text" id="mudPort" name="mudPort" value="${esc(values.mudPort ?? '4000')}" inputmode="numeric">
+<label for="portal">Its portal's name</label>
+<input type="text" id="portal" name="portal" value="${esc(values.portal ?? 'main')}" autocomplete="off" maxlength="24">
+<p class="hint">Players go in through a portal in your MUD's entrance on the map: 1 to 24 lower-case letters, digits,
+spaces or dashes. A MUD needs no web server: players reach it from MUD clients and the hub's web terminal.</p>
+<h3>For a BBS</h3>
 <label for="webPort">Your system's web server port</label>
 <input type="text" id="webPort" name="webPort" value="${esc(values.webPort ?? '8080')}" inputmode="numeric">
 <label for="wsPort">Its WebSocket (web terminal) port</label>
@@ -2928,7 +2979,11 @@ ${list || '<p class="dim">None.</p>'}
     }
 
     function credentials(who: WebSession, bbs: Bbs, token: string, fresh: boolean): string {
-        const text = agentConfig(config, { name: bbs.name, token, webPort: bbs.webPort, wsPort: bbs.wsPort });
+        //  a MUD's agent has its one MUD route (build_headed_leaves.md)
+        const entrance = 'mud' === bbs.kind ? registry.entrance(bbs.name) : null;
+        const text = entrance
+            ? mudAgentConfig(config, { name: bbs.name, token, portal: entrance.portal, localPort: bbs.webPort })
+            : agentConfig(config, { name: bbs.name, token, webPort: bbs.webPort, wsPort: bbs.wsPort });
         return page(
             fresh ? 'Registered' : 'New token',
             `<p><strong>${esc(bbs.name)}.${esc(config.domain)}</strong> is ${fresh ? 'registered' : 'given a new token; the old one has stopped working'}.</p>
@@ -3856,6 +3911,9 @@ ${footer()}`,
                     wsPort: form.get('wsPort') ?? '',
                     bbsAccount: (form.get('bbsAccount') ?? '').trim(),
                     note: form.get('note') ?? '',
+                    kind: 'mud' === form.get('kind') ? 'mud' : 'bbs',
+                    mudPort: form.get('mudPort') ?? '',
+                    portal: (form.get('portal') ?? '').trim().toLowerCase(),
                 };
                 if (!config.registration.open) {
                     return send(res, 403, registerPage(who));
@@ -3875,15 +3933,20 @@ ${footer()}`,
                     return send(res, 403, registerPage(who, tooNew, values));
                 }
                 try {
-                    const ports = { web: port(values.webPort, 8080), ws: port(values.wsPort, 8810) };
+                    const mud = 'mud' === values.kind;
+                    const ports = mud
+                        ? { web: port(values.mudPort, MudPort) }
+                        : { web: port(values.webPort, 8080), ws: port(values.wsPort, 8810) };
+                    const kind = mud ? ('mud' as const) : ('bbs' as const);
+                    const portal = mud ? values.portal || null : null;
                     const bbsDid = await accountDid(values.bbsAccount);
                     if (config.registration.approval) {
-                        const app = registry.apply(values.name, who.did, bbsDid, ports, form.get('note') ?? '');
-                        new Moderation(registry.db).log('apply', app.name, `from ${who.did}`);
+                        const app = registry.apply(values.name, who.did, bbsDid, ports, form.get('note') ?? '', kind, portal);
+                        new Moderation(registry.db).log('apply', app.name, `from ${who.did}${mud ? ', a MUD' : ''}`);
                         log(`site: ${who.did} applied for ${app.name}`);
                         return redirect(res, '/bbs');
                     }
-                    const { bbs, token: bbsToken } = registry.add(values.name, who.did, bbsDid, ports);
+                    const { bbs, token: bbsToken } = registry.add(values.name, who.did, bbsDid, ports, kind, portal);
                     log(`site: ${who.did} registered ${bbs.name}`);
                     return send(res, 200, credentials(who, bbs, bbsToken, true));
                 } catch (e) {
@@ -3999,9 +4062,9 @@ ${footer()}`,
                 return redirect(res, '/bbs');
             }
 
-            if ('/bbs/rotate' === path || '/bbs/remove' === path || '/bbs/account' === path) {
+            if ('/bbs/rotate' === path || '/bbs/remove' === path || '/bbs/account' === path || '/bbs/entrance' === path) {
                 const name = (form.get('name') ?? '').trim().toLowerCase();
-                const bbs = registry.get(name);
+                const bbs = registry.system(name);
                 //  the same answer for "not yours" and "no such BBS"
                 if (!bbs || bbs.sysopDid !== who.did) {
                     return send(res, 404, dashboard(who, `You have no system called "${name}".`));
@@ -4017,6 +4080,20 @@ ${footer()}`,
                         const did = await accountDid((form.get('bbsAccount') ?? '').trim());
                         registry.setBbsDid(name, did);
                         log(`site: ${who.did} set the account of ${name} to ${did ?? '(none)'}`);
+                        return redirect(res, '/bbs');
+                    } catch (e) {
+                        if (e instanceof HubError) {
+                            return send(res, 400, dashboard(who, e.message));
+                        }
+                        throw e;
+                    }
+                }
+                if ('/bbs/entrance' === path) {
+                    try {
+                        const e = registry.setEntrance(name, form.get('title') ?? '', form.get('description') ?? '');
+                        withActor(`web:${who.did}`, () => new Moderation(registry.db).log('mud-entrance', name, e.title));
+                        log(`site: ${who.did} set the entrance of ${name}`);
+                        mudEntrances();
                         return redirect(res, '/bbs');
                     } catch (e) {
                         if (e instanceof HubError) {
