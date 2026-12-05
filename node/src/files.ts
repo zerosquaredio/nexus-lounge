@@ -19,6 +19,7 @@ const Types: Record<string, string> = {
     '.png': 'image/png',
     '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
     '.txt': 'text/plain',
     '.md': 'text/plain',
     '.ans': 'text/x-ansi',

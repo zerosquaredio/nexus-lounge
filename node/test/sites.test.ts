@@ -14,6 +14,7 @@ import { FeedEveryMs, PictureEveryMs, Sites } from '../src/sites.ts';
 
 const Owner = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const Png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 1)]);
+const Webp = Buffer.concat([Buffer.from('RIFF\x22\0\0\0WEBPVP8L', 'latin1'), Buffer.alloc(30, 1)]);
 
 const Rss = `<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>
@@ -127,9 +128,12 @@ describe("a node's sites", () => {
         assert.deepEqual(sites.files().map(f => f.path), ['@sites/cam.png']);
         assert.equal(sites.picture(sites.files()[0]!.sha256)?.body.length, Png.length);
 
+        //  a WebP is a picture too
+        picture = Webp;
         clock += PictureEveryMs;
         await sites.fetchDue();
         assert.equal(gets, 3, 'only the picture is due');
+        assert.deepEqual(sites.files().map(f => [f.path, f.type]), [['@sites/cam.webp', 'image/webp']]);
         clock += FeedEveryMs;
         feedBody = '<html>gone</html>';
         picture = Buffer.from('not a picture');
@@ -137,7 +141,7 @@ describe("a node's sites", () => {
         const [news2, cam2] = sites.list() as Record<string, unknown>[];
         assert.match(String(news2!.problem), /not an RSS or Atom feed/);
         assert.equal(news2!.title, 'News & notes', 'the last good answer stays');
-        assert.match(String(cam2!.problem), /not a PNG or JPEG/);
+        assert.match(String(cam2!.problem), /not a PNG, JPEG or WebP/);
         assert.ok(cam2!.picture);
     });
 

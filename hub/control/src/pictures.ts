@@ -77,6 +77,33 @@ interface Kept {
     wantedAt: number;
 }
 
+//  The size of a WebP (lossy, lossless or extended), or null if it isn't
+//  one; kept apart from pictureSize, so profile pictures stay PNG or JPEG
+export function webpSize(body: Buffer): { width: number; height: number } | null {
+    if (body.length < 30 || 'RIFF' !== body.toString('latin1', 0, 4) || 'WEBP' !== body.toString('latin1', 8, 12)) {
+        return null;
+    }
+    switch (body.toString('latin1', 12, 16)) {
+        case 'VP8 ':
+            //  a key frame's start code, then 14 bits each across and down
+            if (0x9d !== body[23] || 0x01 !== body[24] || 0x2a !== body[25]) {
+                return null;
+            }
+            return { width: body.readUInt16LE(26) & 0x3fff, height: body.readUInt16LE(28) & 0x3fff };
+        case 'VP8L': {
+            if (0x2f !== body[20]) {
+                return null;
+            }
+            const bits = body.readUInt32LE(21);
+            return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+        }
+        case 'VP8X':
+            return { width: body.readUIntLE(24, 3) + 1, height: body.readUIntLE(27, 3) + 1 };
+        default:
+            return null;
+    }
+}
+
 //  The size of a PNG or JPEG, and which it is; null for anything else
 export function pictureSize(body: Buffer): { type: keyof typeof PictureTypes; width: number; height: number } | null {
     if (

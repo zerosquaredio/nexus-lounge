@@ -13,7 +13,7 @@ import { MaxAnsiBytes, parseAnsi } from './ansi.ts';
 import { MaxImageBytes, MaxImageSide, MaxTextBytes } from './assets.ts';
 import type { HubConfig } from './config.ts';
 import { checkGlb } from './gltf.ts';
-import { pictureSize } from './pictures.ts';
+import { pictureSize, webpSize } from './pictures.ts';
 import type { Bbs, Registry } from './registry.ts';
 import { NodePath } from './rules.ts';
 import { MaxSitesBytes, sitesOf, type NodeSite } from './node_sites.ts';
@@ -24,6 +24,7 @@ export type NodeForm = 'image' | 'text' | 'ansi' | 'model';
 export const Forms: Readonly<Record<string, { form: NodeForm; max: number }>> = {
     'image/png': { form: 'image', max: MaxImageBytes },
     'image/jpeg': { form: 'image', max: MaxImageBytes },
+    'image/webp': { form: 'image', max: MaxImageBytes },
     'text/plain': { form: 'text', max: MaxTextBytes },
     'text/x-ansi': { form: 'ansi', max: MaxAnsiBytes },
     'model/gltf-binary': { form: 'model', max: 8 * 1024 * 1024 },
@@ -449,8 +450,9 @@ export function checkNodeFile(body: Buffer, sha256: string, size: number, type: 
     }
     switch (form.form) {
         case 'image': {
-            const pic = pictureSize(body);
-            if (!pic || `image/${pic.type}` !== type) {
+            const known = pictureSize(body);
+            const pic = 'image/webp' === type ? webpSize(body) : known && `image/${known.type}` === type ? known : null;
+            if (!pic) {
                 return `not a ${type.slice(6).toUpperCase()} image`;
             }
             if (pic.width < 1 || pic.height < 1 || pic.width > MaxImageSide || pic.height > MaxImageSide) {

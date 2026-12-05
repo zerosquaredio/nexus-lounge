@@ -121,7 +121,7 @@ Get-MpThreat | Where-Object { $_.ThreatName -match 'FRProxy' } | Select-Object T
      ```
 
      A `feed` is RSS or Atom: its latest 20 items, each linking to the site
-     itself. A `picture` is a PNG or JPEG at an address (a webcam, a chart),
+     itself. A `picture` is a PNG, JPEG or WebP at an address (a webcam, a chart),
      up to 2 MB. The node fetches feeds every 15 minutes and pictures every
      5, from your own machine; the hub never fetches them. Addresses are
      `https://` only, and the node reaches only the names you list here:

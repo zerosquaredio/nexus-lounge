@@ -25,7 +25,7 @@ export interface NodeSite {
     title?: string;
     items?: SiteItem[];
     //  a picture's, by the hash it's listed under among the node's files
-    picture?: { sha256: string; size: number; type: 'image/png' | 'image/jpeg' };
+    picture?: { sha256: string; size: number; type: 'image/png' | 'image/jpeg' | 'image/webp' };
 }
 
 const NameRe = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$/;
@@ -95,7 +95,7 @@ export function sitesOf(raw: unknown): NodeSite[] {
             Sha256Re.test(p.sha256) &&
             Number.isSafeInteger(p.size) &&
             (p.size as number) > 0 &&
-            ('image/png' === p.type || 'image/jpeg' === p.type)
+            ('image/png' === p.type || 'image/jpeg' === p.type || 'image/webp' === p.type)
         ) {
             site.picture = { sha256: p.sha256, size: p.size as number, type: p.type };
         }

@@ -134,10 +134,10 @@ for others, with a change through the live model when it updates.
   seconds. A feed is read by a small reader of its own (RSS 2.0 and Atom;
   a DOCTYPE refused, so no entities of its own): its title, and up to 20
   items' titles, links (http and https only) and dates, plain text cut to
-  limits. A picture is taken only as a PNG or JPEG by its first bytes. The
+  limits. A picture is taken only as a PNG, JPEG or WebP by its first bytes. The
   last good answer stays, with what went wrong lately. `/_node/sites.json`
   lists them; a site's picture is listed among the files as
-  `@sites/<name>.png` or `.jpg` (no folder's name starts with `@`) and
+  `@sites/<name>.png`, `.jpg` or `.webp` (no folder's name starts with `@`) and
   served from memory.
 - **The hub** (`node_sites.ts`): reads `/_node/sites.json` after the file
   list, checks every field again (`sitesOf`), and keeps the result in

@@ -29,9 +29,12 @@ export const TimeoutMs = 15_000;
 interface Picture {
     sha256: string;
     size: number;
-    type: 'image/png' | 'image/jpeg';
+    type: 'image/png' | 'image/jpeg' | 'image/webp';
     body: Buffer;
 }
+
+//  each picture's ending, as it's listed among the files
+const Endings: Readonly<Record<Picture['type'], string>> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 
 interface SiteState {
     config: SiteConfig;
@@ -44,13 +47,16 @@ interface SiteState {
     picture: Picture | null;
 }
 
-//  What a picture is, from its first bytes: PNG or JPEG, or not one
+//  What a picture is, from its first bytes: PNG, JPEG or WebP, or not one
 function pictureType(body: Buffer): Picture['type'] | null {
     if (body.length > 8 && 0x89 === body[0] && 0x50 === body[1] && 0x4e === body[2] && 0x47 === body[3]) {
         return 'image/png';
     }
     if (body.length > 3 && 0xff === body[0] && 0xd8 === body[1] && 0xff === body[2]) {
         return 'image/jpeg';
+    }
+    if (body.length > 16 && 'RIFF' === body.toString('latin1', 0, 4) && 'WEBP' === body.toString('latin1', 8, 12)) {
+        return 'image/webp';
     }
     return null;
 }
@@ -119,7 +125,7 @@ export class Sites {
             } else {
                 const type = pictureType(reply.body);
                 if (!type) {
-                    throw new FetchError('not a PNG or JPEG picture');
+                    throw new FetchError('not a PNG, JPEG or WebP picture');
                 }
                 s.picture = {
                     sha256: createHash('sha256').update(reply.body).digest('hex'),
@@ -159,7 +165,7 @@ export class Sites {
             s.picture
                 ? [
                       {
-                          path: `@sites/${s.config.name}.${'image/png' === s.picture.type ? 'png' : 'jpg'}`,
+                          path: `@sites/${s.config.name}.${Endings[s.picture.type]}`,
                           sha256: s.picture.sha256,
                           size: s.picture.size,
                           type: s.picture.type,

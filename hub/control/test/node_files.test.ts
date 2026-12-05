@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeConfig } from '../src/config.ts';
 import { checkNodeFile, NodeFiles } from '../src/node_files.ts';
+import { webpSize } from '../src/pictures.ts';
 import type { Registry } from '../src/registry.ts';
 import type { WebSession } from '../src/signin.ts';
 import { createSite, type SignInLike } from '../src/site.ts';
@@ -337,6 +338,18 @@ describe("resource nodes' files on the hub", () => {
         const check = (b: Buffer, type: string) => checkNodeFile(b, sha(b), b.length, type);
         assert.equal(check(png(1), 'image/png'), null);
         assert.equal(check(png(1), 'image/jpeg'), 'not a JPEG image');
+        assert.equal(check(png(1), 'image/webp'), 'not a WEBP image');
+        //  a WebP of each kind: lossy, lossless, extended
+        const riff = (chunk: string, data: Buffer) => Buffer.concat([Buffer.from('RIFF\0\0\0\0WEBP' + chunk + '\0\0\0\0', 'latin1'), data]);
+        const lossy = riff('VP8 ', Buffer.from('0000009d012a40000300' + '00'.repeat(4), 'hex'));
+        const lossless = riff('VP8L', Buffer.from('2f' + '3fc00000' + '00'.repeat(5), 'hex'));
+        const extended = riff('VP8X', Buffer.from('00000000' + 'ff0f00' + '0f0000' + '00'.repeat(4), 'hex'));
+        assert.deepEqual(webpSize(lossy), { width: 64, height: 3 });
+        assert.deepEqual(webpSize(lossless), { width: 64, height: 4 });
+        assert.deepEqual(webpSize(extended), { width: 4096, height: 16 });
+        assert.equal(check(lossy, 'image/webp'), null);
+        assert.equal(check(lossless, 'image/png'), 'not a PNG image');
+        assert.equal(check(riff('VP8X', Buffer.from('00000000' + 'ff1f00' + '0f0000' + '00'.repeat(4), 'hex')), 'image/webp'), 'larger than 4096 pixels across');
         assert.equal(check(Buffer.from('café'), 'text/plain'), null);
         assert.equal(check(Buffer.from([0xff, 0xfe]), 'text/plain'), 'not UTF-8 text');
         assert.equal(check(Buffer.from('a\u0000b'), 'text/plain'), 'not text');
