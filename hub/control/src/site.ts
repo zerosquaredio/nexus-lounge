@@ -4156,13 +4156,26 @@ ${footer()}`,
                         state: n.state,
                         connected: n.connected,
                         ...nodeFiles.listState(n.name),
-                        files: nodeFiles.files(n.name).map(f => ({
-                            path: f.path,
-                            size: f.size,
-                            form: f.form,
-                            cached: f.cached,
-                            problem: f.problem,
-                            url: f.form && !f.problem ? `/node/files/${f.sha256}` : null,
+                        //  a site's picture is shown with its site, not as a file
+                        files: nodeFiles
+                            .files(n.name)
+                            .filter(f => !f.path.startsWith('@sites/'))
+                            .map(f => ({
+                                path: f.path,
+                                size: f.size,
+                                form: f.form,
+                                cached: f.cached,
+                                problem: f.problem,
+                                url: f.form && !f.problem ? `/node/files/${f.sha256}` : null,
+                            })),
+                        sites: nodeFiles.sites(n.name).map(s => ({
+                            name: s.name,
+                            kind: s.kind,
+                            url: s.url,
+                            fetchedAt: s.fetchedAt,
+                            problem: s.problem,
+                            ...(s.items ? { title: s.title ?? '', items: s.items } : {}),
+                            ...(s.picture ? { picture: s.pictureUrl ?? null } : {}),
                         })),
                     }));
                 return json(res, 200, { nodes });

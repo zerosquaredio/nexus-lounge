@@ -56,7 +56,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 26;
+const SchemaVersion = 27;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -106,7 +106,9 @@ CREATE INDEX IF NOT EXISTS node_file_by_hash ON node_file (sha256);
 CREATE TABLE IF NOT EXISTS node_list (
     node       TEXT PRIMARY KEY REFERENCES bbs (name) ON DELETE CASCADE,
     listed_at  TEXT,
-    problem    TEXT
+    problem    TEXT,
+    --  its sites as last read, checked (node_sites.ts; schema 27)
+    sites      TEXT
 );
 --  the hub's copies of nodes' files, by hash (one file on disk for any
 --  number of nodes), and those that failed a check
@@ -623,6 +625,11 @@ export class Registry {
         const reportPlace = this.db.prepare('PRAGMA table_info(space_report)').all() as { name: string }[];
         if (!reportPlace.some(c => 'place' === c.name)) {
             this.db.exec('ALTER TABLE space_report ADD COLUMN place TEXT; ALTER TABLE space_report ADD COLUMN board TEXT;');
+        }
+        //  a node's sites as last read (schema 27)
+        const nodeListCols = this.db.prepare('PRAGMA table_info(node_list)').all() as { name: string }[];
+        if (!nodeListCols.some(c => 'sites' === c.name)) {
+            this.db.exec('ALTER TABLE node_list ADD COLUMN sites TEXT');
         }
         //  a mob's requests and grants, by its record key (schema 26)
         for (const table of ['access_request', 'access_grant']) {

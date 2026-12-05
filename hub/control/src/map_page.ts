@@ -80,6 +80,10 @@ export function mapPane(listHtml: string): string {
 .space-node .node-files button { margin: 0 0 0 .3rem; padding: .05rem .5rem; font-size: .85rem; }
 .space-node .node-files img { max-width: 128px; max-height: 128px; border: 1px solid var(--line); margin-top: .2rem; }
 .space-node .node-files pre { max-height: 16rem; overflow: auto; white-space: pre; font: .8rem/1.2 ui-monospace, Consolas, monospace; }
+.space-node .node-sites { padding-left: 1.2rem; margin: .3rem 0; }
+.space-node .node-sites > li { margin: .5rem 0; }
+.space-node .node-sites ul { padding-left: 1.1rem; margin: .2rem 0; }
+.space-node .node-sites img { max-width: 100%; max-height: 240px; border: 1px solid var(--line); margin-top: .2rem; }
 .space-object h3 { margin: .2rem 0; font-size: 1rem; }
 .space-object h3 button { margin-left: .5rem; padding: .1rem .6rem; font-size: .85rem; }
 .space-object form { margin: .3rem 0; }
@@ -915,7 +919,54 @@ export const MapScript = String.raw`(function () {
             n.files.forEach(function (f) { ul.appendChild(fileItem(f)); });
             if (!n.files.length) { ul.appendChild(html('li', n.listedAt ? 'It lists no files.' : 'No files yet: the hub reads your node\u2019s list once it\u2019s connected.', 'dim')); }
             nodePanel.appendChild(ul);
+            //  the sites it fetches for you (build_resource_nodes_2.md, 2a)
+            if (n.sites && n.sites.length) {
+                nodePanel.appendChild(html('h4', 'Sites'));
+                var su = html('ul', undefined, 'node-sites');
+                n.sites.forEach(function (site) { su.appendChild(siteItem(site)); });
+                nodePanel.appendChild(su);
+            }
         });
+    }
+
+    //  A link out, to the site itself, in a new tab; only http(s)
+    function linkOut(href, text) {
+        if ('string' !== typeof href || !/^https?:\/\//.test(href)) { return html('span', text); }
+        var a = html('a', text);
+        a.href = href;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        return a;
+    }
+
+    //  A site in the node's panel: a feed's latest items, each opening the
+    //  site itself; a picture as itself; when it was fetched, and what went
+    //  wrong lately
+    function siteItem(site) {
+        var li = html('li');
+        li.appendChild(linkOut(site.url, site.name));
+        li.appendChild(html('span', ' ' + ('feed' === site.kind ? 'feed' : 'picture') +
+            (site.fetchedAt ? ', fetched ' + site.fetchedAt.slice(0, 16).replace('T', ' ') + ' UTC' : ', not fetched yet'), 'dim'));
+        if (site.problem) { li.appendChild(html('div', 'Lately: ' + site.problem, 'warn')); }
+        if ('feed' === site.kind && site.items) {
+            if (site.title) { li.appendChild(html('div', site.title, 'dim')); }
+            var items = html('ul');
+            site.items.forEach(function (item) {
+                var it = html('li');
+                it.appendChild(linkOut(item.link, item.title));
+                if (item.date) { it.appendChild(html('span', ' ' + item.date.slice(0, 10), 'dim')); }
+                items.appendChild(it);
+            });
+            if (!site.items.length) { items.appendChild(html('li', 'Nothing in it.', 'dim')); }
+            li.appendChild(items);
+        } else if ('picture' === site.kind && 'string' === typeof site.picture && /^\/node\/files\/[0-9a-f]{64}$/.test(site.picture)) {
+            var img = html('img');
+            img.src = site.picture;
+            img.alt = site.name;
+            li.appendChild(html('br'));
+            li.appendChild(img);
+        }
+        return li;
     }
 
     //  The object opened beside the map (build_object_actions.md §4): its

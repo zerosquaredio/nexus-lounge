@@ -16,6 +16,7 @@ import { checkGlb } from './gltf.ts';
 import { pictureSize } from './pictures.ts';
 import type { Bbs, Registry } from './registry.ts';
 import { NodePath } from './rules.ts';
+import { MaxSitesBytes, sitesOf, type NodeSite } from './node_sites.ts';
 
 export type NodeForm = 'image' | 'text' | 'ansi' | 'model';
 
@@ -211,6 +212,9 @@ export class NodeFiles {
                 this.db.exec('ROLLBACK');
                 throw e;
             }
+            //  its sites (step 2a), with its files; a node without any, or
+            //  one from before sites, answers nothing to keep
+            await this.readSites(node);
             //  small files ahead of time, so the panel has them
             for (const f of this.files(node.name).filter(f => f.form && !f.cached && !f.problem && f.size <= AheadBytes)) {
                 if (!node.connected) {
@@ -233,6 +237,38 @@ export class NodeFiles {
             .run(node, problem);
         this.log(`${node}: ${problem}`);
         return problem;
+    }
+
+    //  Read |node|'s sites, keeping the last read if it can't be now
+    private async readSites(node: Bbs): Promise<void> {
+        let sites: NodeSite[];
+        try {
+            const body = await this.fetchVia(node.name, `${NodePath}sites.json`, MaxSitesBytes);
+            sites = sitesOf(JSON.parse(body.toString('utf8')));
+        } catch {
+            return;
+        }
+        this.db.prepare('UPDATE node_list SET sites = ? WHERE node = ?').run(JSON.stringify(sites), node.name);
+    }
+
+    //  A node's sites as last read, each picture with where its owner opens
+    //  it (if it's one of the node's files the hub can show)
+    sites(node: string): (NodeSite & { pictureUrl?: string | null })[] {
+        const row = this.db.prepare('SELECT sites FROM node_list WHERE node = ?').get(node) as { sites: string | null } | undefined;
+        let sites: NodeSite[] = [];
+        try {
+            sites = row?.sites ? sitesOf({ sites: JSON.parse(row.sites) }) : [];
+        } catch {
+            sites = [];
+        }
+        const files = new Map(this.files(node).map(f => [f.sha256, f]));
+        return sites.map(s => {
+            if (!s.picture) {
+                return s;
+            }
+            const f = files.get(s.picture.sha256);
+            return { ...s, pictureUrl: f && f.form && !f.problem ? `/node/files/${f.sha256}` : null };
+        });
     }
 
     //  A node's files as last listed

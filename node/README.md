@@ -110,6 +110,24 @@ Get-MpThreat | Where-Object { $_.ThreatName -match 'FRProxy' } | Select-Object T
      If you change it, give the same port to the agent config
      (`localPort`). `rescanSeconds` (60) is how often it looks at the
      folders again.
+   - `sites` (optional) lists sites the node fetches for you, shown in
+     your node's panel on the map beside your files, to you alone:
+
+     ```json
+     "sites": [
+         { "name": "news", "url": "https://example.org/feed.xml", "kind": "feed" },
+         { "name": "harbour", "url": "https://example.org/webcam.jpg", "kind": "picture" }
+     ]
+     ```
+
+     A `feed` is RSS or Atom: its latest 20 items, each linking to the site
+     itself. A `picture` is a PNG or JPEG at an address (a webcam, a chart),
+     up to 2 MB. The node fetches feeds every 15 minutes and pictures every
+     5, from your own machine; the hub never fetches them. Addresses are
+     `https://` only, and the node reaches only the names you list here:
+     never your router or anything else on your own network, even if a
+     name points there, and a redirect elsewhere is refused. Up to 20
+     sites; a node needs at least one folder or site.
 3. Start the node, then the tunnel agent, each in its own window, both in
    this folder:
 

@@ -34,6 +34,8 @@ interface Fake {
     listed: { path: string; sha256: string; size: number; type: string; for: string[] }[];
     asked: string[];
     down: boolean;
+    //  what it says of its sites, if it says anything
+    sites?: unknown;
 }
 
 describe("resource nodes' files on the hub", () => {
@@ -64,6 +66,12 @@ describe("resource nodes' files on the hub", () => {
                 if ('/_node/files.json' === path) {
                     return Buffer.from(JSON.stringify({ node, files: fake.listed }));
                 }
+                if ('/_node/sites.json' === path) {
+                    if (undefined === fake.sites) {
+                        throw new Error('the node answered 404');
+                    }
+                    return Buffer.from(JSON.stringify(fake.sites));
+                }
                 const body = fake.files.get(path.slice('/_node/files/'.length));
                 if (!body) {
                     throw new Error('the node answered 404');
@@ -83,6 +91,47 @@ describe("resource nodes' files on the hub", () => {
     });
 
     afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+    it("keeps a node's sites, each field checked again, its picture as one of its files", async () => {
+        const cam = add('@sites/cam.png', png(7), 'image/png');
+        fake.sites = {
+            sites: [
+                {
+                    name: 'news',
+                    kind: 'feed',
+                    url: 'https://news.example/feed.xml',
+                    fetchedAt: '2026-12-05T10:00:00Z',
+                    problem: null,
+                    title: 'News\u202e & notes',
+                    items: [
+                        { title: 'One', link: 'https://news.example/1', date: '2026-12-05T09:00:00Z' },
+                        { title: 'Two', link: 'javascript:alert(1)', date: 'soon' },
+                        ...Array.from({ length: 30 }, (_, i) => ({ title: `x${i}`, link: null, date: null })),
+                    ],
+                },
+                { name: 'cam', kind: 'picture', url: 'https://cam.example/now.png', fetchedAt: null, problem: 'HTTP 503', picture: { sha256: cam, size: 30, type: 'image/png' } },
+                { name: 'bad', kind: 'page', url: 'https://x.example/' },
+                { name: 'plain', kind: 'feed', url: 'http://x.example/' },
+                { name: 'news', kind: 'feed', url: 'https://dupe.example/' },
+            ],
+        };
+        const files = hub();
+        await files.refresh();
+        const sites = files.sites('anasnode');
+        assert.deepEqual(sites.map(x => x.name), ['news', 'cam'], 'only what it can read, each name once');
+        const news = sites[0]!;
+        assert.equal(news.title, 'News & notes');
+        assert.equal(news.items!.length, 20);
+        assert.deepEqual(news.items![1], { title: 'Two', link: null, date: null });
+        assert.equal(sites[1]!.problem, 'HTTP 503');
+        assert.equal(sites[1]!.pictureUrl, `/node/files/${cam}`);
+
+        //  a node that can't say keeps what it said last
+        fake.sites = undefined;
+        clock = new Date(clock.getTime() + 10 * 60_000);
+        await files.refresh();
+        assert.deepEqual(files.sites('anasnode').map(x => x.name), ['news', 'cam']);
+    });
 
     it('reads a connected node\'s list, for its owner alone, and fetches small files ahead', async () => {
         const cat = add('art/cat.png', png(1), 'image/png');
