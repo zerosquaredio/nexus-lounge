@@ -1,7 +1,7 @@
 # Resource Node Spec
 
 Status: Draft (ideas, not yet built)
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 A **resource node** is a leaf with no front end: a program that BBS
 sysops, or anyone, can run on their own machine or server. It connects to
@@ -70,6 +70,32 @@ A BBS is the first headed type and a node the first headless one; the
 others come later. The hub's code tells them apart by the leaf's type,
 and asks "is it headed?" wherever it shows leaves to people.
 
+### 1.2 The deck and the terminal
+
+(The owner's direction, 2026-12-05.) In the space, a person's node is
+their **cyberdeck**, as in cyberpunk fiction: their own way in to
+information outside the shared world (their files, accounts, feeds and
+cameras), and the device they use to read from and send to the world's
+places and objects. It is carried, not placed: it goes with its owner's
+avatar, as the map's mark beside them does now, and what it shows them
+(an article they opened, say) is on its own screen, seen by them alone
+unless they share it.
+
+A **headed leaf's node** (a board's, above all) is its **terminal**, or
+port, or jack: fixed in the leaf's places, used there by its members and
+whoever else its rules let in. It is registered to the leaf (§2) and its
+rules start from the leaf's membership (§4).
+
+Both are the same program with the same rules; only their owner and
+their look differ. What they look like is the space's theme
+([assets spec](assets.md); vision §7.3): a deck and a terminal by
+default, in the cyberpunk style the space starts with, and whatever a
+space of another style makes them, a scrying mirror or a library's desk.
+The code keeps calling both a node.
+
+A deck meets another deck, or a terminal, the same way: by browsing what
+it is open to and sending what its owner chooses (§5.5).
+
 ## 2. Identity and linking
 
 - **The node has its own AT account,** so anything it does is traceable
@@ -82,6 +108,11 @@ and asks "is it headed?" wherever it shows leaves to people.
   of kind `node`, naming its owner. The owner publishes a record naming the
   node. The link counts only when both records exist, as with a board
   linking to a hub. The owner cuts the node off by deleting their record.
+- **A leaf's own node** (its terminal, §1.2) is registered to the leaf,
+  not to a person: its owner is the leaf's DID (vision §6.1), and the
+  leaf's owner, its sysop for a board, registers it and answers for it.
+  It is a separate thing from a person's node linked to their board
+  (§5.3), which stays that person's.
 - **Leaving out the owner's real location.** The records link two
   accounts, never an address; the hub knows the node's IP address, as it
   knows a board's, and keeps it to itself.
@@ -124,7 +155,7 @@ set these, as sentences with presets, is [settings_ui.md](settings_ui.md).
 
 | Part | Is one of |
 |---|---|
-| Who | `owner`; a person by DID; a group the owner keeps (later, a leaf's members, vision §6.4); an agent; a headed leaf the owner linked to the node (`leaf:<name>`, §5.3); `room` (whoever is present where the thing is shown); `anyone` |
+| Who | `owner`; a person by DID; a group the owner keeps; `members`, a leaf's members, for a leaf's own node (vision §6.4); an agent; a headed leaf the owner linked to the node (`leaf:<name>`, §5.3); `room` (whoever is present where the thing is shown); `anyone` |
 | Resource | a site; an account (a sign-in held on the node, §5.2); a folder; a workspace; a drive; compute; an agent |
 | Action | `read`, `write`, `fetch` (from a site), `send` (mail or messages), `run`, `show` (display in the space, for now), `publish` (into the space as an asset others can use) |
 
@@ -149,6 +180,22 @@ kept for 3 months by default, as the hub's logs are.
   ]
 }
 ```
+
+**The order rules are weighed in,** whoever owns the node:
+1. The hub's bans and blocks, and the leaf's blocks, for a leaf's node:
+   nobody they shut out gets in, whatever a rule says.
+2. The node's own **deny list** (its block list): it always wins over an
+   allow.
+3. The rules that allow, each for its resource. A person's node starts
+   with `owner` alone; a leaf's node starts with `members` (the leaf's
+   members) where its owner wants them, and adds allow lists (named
+   people, groups, other leaves' members) and deny lists to that.
+
+So an allow list can never let in someone the leaf or the hub has shut
+out. Rules are per resource, a folder or drive at the finest, not per
+node: one terminal can have a public folder, a members' folder and a
+staff folder, and a deck a friends' folder and a private one. (A node's
+file list already says, of each file, whom it is for.)
 
 `show` and `publish` are different on purpose. Showing puts something on
 a screen in the space for as long as it's shown, to the owner alone
@@ -250,6 +297,25 @@ on their node, as to any account (§6.2), and the node asks the service
 which payments have been made (it opens no port, so it asks rather than
 being called), then grants access to those who paid. Which services, and
 how a buyer is matched to their DID, are for later.
+
+### 5.5 Between decks: browse and send
+
+Sharing between people is their decks, and terminals, meeting. Two ways:
+
+- **Browse (pull):** someone looks at another's deck or a terminal and
+  sees what its rules open to them, as a shared folder: a list, and the
+  files to take. Nothing is listed to anyone no rule allows.
+- **Send (push):** an owner queues a file for a person, and it reaches
+  them when they're next connected. It is an **offer, not a delivery**:
+  the person sees who sent what, its kind and size, and takes it or
+  refuses it; nothing lands on a deck unasked. Someone who has blocked the
+  sender never sees the offer. An offer not taken expires.
+
+Both go through the hub's tunnels, so the hub carries the bytes and its
+limits apply: the kinds and sizes it opens (at first, what it opens
+already, pictures, text, ANSI art and models; other kinds later, as their
+risks are dealt with), its blocks and bans, and reports, as for anything
+else in the space. Nothing goes from one deck to another directly.
 
 ## 6. Compute and the internet
 
@@ -387,8 +453,10 @@ as it suspends a board.
    folders and drives, assets served to the hub (with assets spec step 2).
    ENiGMA½'s settings screen (F22).
 2. **The owner's own accounts and sites,** shown to the owner alone.
-3. **Sharing:** drives and per-person storage for others, groups, and
-   showing to the room; the owner's headed leaves using its drives
+3. **Sharing:** decks meeting decks and terminals, browsing and
+   sending (§5.5); a leaf's own node, its terminal, with its members and
+   allow and deny lists (§1.2, §2, §4); drives and per-person storage for
+   others, groups, and showing to the room; the owner's headed leaves using its drives
    (§5.3): a BBS's file areas and the models it publishes; and an
    inventory of items offered to others (§5.4).
 4. **Compute,** once objects and their WebAssembly rules exist
@@ -411,7 +479,11 @@ type they build on.
   made for anyone at all running one. Nodes that serve only their owner
   could be let in by membership, as people are let into the space.
 - How "shown to the owner alone" looks to others in the space: nothing,
-  or a screen marked private.
+  or a screen marked private (a deck's screen, seen from outside).
+- Whether a deck can be browsed only when its owner is in the space, or
+  whenever their node is on.
+- Where an offered file waits until it's taken: on the sender's node
+  (so nothing waits if it's off) or in the hub's cache, up to a limit.
 - How groups map onto a leaf's vouched membership (vision §6.4).
 - Agents' voices and looks: their own assets, marked as an agent's.
 - Which model providers to support first, and how spending limits work
