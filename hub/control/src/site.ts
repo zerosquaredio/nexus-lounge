@@ -985,20 +985,46 @@ export function createSite(deps: SiteDeps): Site {
     //  site and comes back. A view is only colours, fonts and how art is
     //  drawn (views.ts), so it can't hide or fake anything on a page
     function withView(res: ServerResponse, html: string): string {
-        if (!html.includes('<!--hub:view-pick-->')) {
+        if (!html.includes('<!--hub:nav-->')) {
             return html;
         }
         const req = res.req;
         const path = new URL(req?.url ?? '/', 'http://hub').pathname;
         const view = viewOf(req);
         const label = labelForHost(req?.headers.host, config.domain);
-        const picker = label
-            ? viewPicker(view, `${hubUrl(`${label}.${config.domain}`)}/`, `${config.site.publicUrl}${ViewPath}`)
-            : viewPicker(view, 'GET' === req?.method ? path : '/');
         return html
             .replace('<html lang="en">', `<html lang="en" data-view="${view.id}" data-art="${view.art}">`)
             .replace('</head>', `<style>${viewCss(view)}</style>\n</head>`)
-            .replace('<!--hub:view-pick-->', picker);
+            .replace('<!--hub:nav-->', hubNav(req, label ? null : path, label ? config.site.publicUrl : ''));
+    }
+
+    //  The hub's pages, in every page's header, the same everywhere: those
+    //  that apply to the viewer (Your BBSes and Your node only when they
+    //  have one, or have asked for one). |here| marks the page they're on;
+    //  |base| is the hub's address, for pages at a BBS's own address
+    function hubNav(req: IncomingMessage | undefined, here: string | null, base: string): string {
+        const who = req ? signin.session(cookies(req)[Cookie]) : null;
+        const hasBbs = !!who && (registry.listForSysop(who.did).length > 0 || registry.applicationsFor(who.did).length > 0);
+        const hasNode =
+            !!who &&
+            config.nodes.enabled &&
+            (registry.leavesOf(who.did).some(l => 'node' === l.kind && l.sysopDid === who.did) ||
+                registry.applicationsFor(who.did, 'node').length > 0);
+        const items: [string, string][] = [
+            ...(profiles && config.space.enabled ? ([['Cyberspace', '/space']] as [string, string][]) : []),
+            ['Directory', '/'],
+            ...(config.registration.open || config.nodes.enabled ? ([['Register', '/register']] as [string, string][]) : []),
+            ...(hasBbs ? ([['Your BBSes', '/bbs']] as [string, string][]) : []),
+            ...(hasNode ? ([['Your node', '/node']] as [string, string][]) : []),
+            ...(who && profiles ? ([['Your profile', '/me']] as [string, string][]) : []),
+            ...(who && config.admins.page && isAdmin(who.did) ? ([['Admin', AdminPath]] as [string, string][]) : []),
+            ...(who ? [] : ([['Sign in', '/signin']] as [string, string][])),
+        ];
+        const current = (href: string) =>
+            null !== here && (here === href || ('/' !== href && here.startsWith(`${href}/`)));
+        return `<nav class="hub-nav" aria-label="The hub's pages">${items
+            .map(([text, href]) => `<a href="${esc(base + href)}"${current(href) ? ' aria-current="page"' : ''}>${esc(text)}</a>`)
+            .join(' · ')}</nav>`;
     }
 
     function viewOf(req: IncomingMessage | undefined): View {
@@ -1430,15 +1456,28 @@ hub holds about it is deleted, its art among it, except: its name, held for 90 d
 straight away; its daily usage totals; and any abuse reports or moderation records about it. See the
 <a href="/privacy">privacy notice</a>.</p>`
             : '';
+        const add = canAdd ? '<p><a href="/register">Register another BBS</a></p>' : '';
+        return page(
+            'Your BBSes',
+            `${error ? `<p class="error">${esc(error)}</p>` : ''}${list}${accessSection(who, accessNotice)}${applicationList(who)}${add}${account(mine)}${remove}`,
+            who
+        );
+    }
+
+    //  The form to register a BBS, or to apply for one (on /register)
+    function bbsRegisterForm(who: WebSession, error?: string, values: Record<string, string> = {}): string {
+        const mine = registry.listForSysop(who.did);
+        const max = config.registration.maxBbsPerSysop;
+        const canAdd = config.registration.open && mine.length < max;
         const approval = config.registration.approval;
         const age = config.registration.minAccountAgeDays;
-        const add = canAdd
+        return canAdd
             ? `<h2>${approval ? 'Apply to register a BBS' : 'Register a BBS'}</h2>
 ${error ? `<p class="error">${esc(error)}</p>` : ''}
 ${
     approval
         ? `<p class="hint">This hub's admin approves each new BBS. Once yours is approved, it appears above and you can
-get its agent config.${age ? ` Your account must be at least ${age} days old.` : ''}</p>`
+get its agent config under <a href="/bbs">Your BBSes</a>.${age ? ` Your account must be at least ${age} days old.` : ''}</p>`
         : age
           ? `<p class="hint">Your account must be at least ${age} days old.</p>`
           : ''
@@ -1465,9 +1504,30 @@ ${
 <button>${approval ? 'Apply' : 'Register'}</button>
 </form>`
             : config.registration.open
-              ? `<p class="dim">You have ${mine.length} BBSes, the most this hub allows per sysop.</p>`
-              : '<p class="dim">This hub registers new BBSes by arrangement with its admin.</p>';
-        const account = mine.some(b => 'active' === b.state)
+              ? `<h2>A BBS</h2><p class="dim">You have ${mine.length} BBSes, the most this hub allows per sysop.</p>`
+              : '<h2>A BBS</h2><p class="dim">This hub registers new BBSes by arrangement with its admin.</p>';
+    }
+
+    //  Register: a BBS, and a resource node, each asked for here
+    function registerPage(
+        who: WebSession,
+        error?: string,
+        values: Record<string, string> = {},
+        nodeError = ''
+    ): string {
+        return page(
+            'Register',
+            `<p>Run something of your own on this hub: a BBS, which people visit, or a resource node, which
+serves files from your own machine to you here.</p>
+${bbsRegisterForm(who, error, values)}
+${nodeAskForm(nodeError)}`,
+            who
+        );
+    }
+
+    //  Its own Bluesky account, for a sysop's active BBSes
+    function account(mine: Bbs[]): string {
+        return mine.some(b => 'active' === b.state)
             ? `<h2>Your BBS's Bluesky account</h2>
 <form method="post" action="/bbs/account">
 <label for="aname">BBS</label>
@@ -1477,14 +1537,9 @@ ${
 <button>Save</button>
 </form>`
             : '';
-        return page(
-            'Your BBSes',
-            `${list}${accessSection(who, accessNotice)}${applicationList(who)}${add}${account}${remove}<p>${profiles ? '<a href="/me">Your profile</a> · ' : ''}<a href="/">The directory</a></p>`,
-            who
-        );
     }
 
-    function profilePage(who: WebSession, profile: Profile): string {
+    function profilePage(who: WebSession, profile: Profile, view: View = viewOf(undefined)): string {
         const shown = profile.presence
             ? `<p><strong>On:</strong> others in the common space can see that you are around, and which
 BBS you are on.</p>
@@ -1513,9 +1568,6 @@ The board learns who you are (your account and handle), as it would if you signe
 <form method="post" action="/me/signon"><input type="hidden" name="signon" value="on"><button>Sign me in to boards</button></form>`
 }`
             : '';
-        const bbses = registry.listForSysop(who.did).length
-            ? '<a href="/bbs">Your BBSes</a>'
-            : 'Run a BBS? <a href="/bbs">Register it here</a>';
         return page(
             'Your profile',
             `<table>
@@ -1533,10 +1585,10 @@ ${signOnSection}
 ${membershipsSection(who)}
 ${mutesSection(who)}
 ${mudKeysSection(who)}
-${nodeSection(who)}
-<p>${bbses} · <a href="/space">Who's around</a> · <a href="/">The directory</a>${
-            config.admins.page && isAdmin(who.did) ? ` · <a href="${AdminPath}">Admin</a>` : ''
-        }</p>
+<h2>View settings</h2>
+<p>How the hub's pages look to you: colours, fonts, and how art is drawn. Kept in your browser, so it
+follows you to BBSes' own pages here too.</p>
+<p>${viewPicker(view, '/me')}</p>
 <h2>Remove your profile</h2>
 <form method="post" action="/me/forget"><button>Remove it and sign out</button></form>
 <p class="hint">The hub keeps only what is shown above. Removing it signs you out everywhere; signing in
@@ -1611,7 +1663,7 @@ the name the BBS gives, never as your own account.</p>
         const blocked = blockedFrom(who.did, 'space');
         if (blocked) {
             return page(
-                "Who's around",
+                'Cyberspace',
                 `<p class="warn">${esc(blocked)}</p>
 <p><a href="/me">Your profile</a> · <a href="/">The directory</a></p>`,
                 who
@@ -1620,7 +1672,7 @@ the name the BBS gives, never as your own account.</p>
         if (!presence?.mayJoin(who.did)) {
             const hint = presence?.joinHint(who.did);
             return page(
-                "Who's around",
+                'Cyberspace',
                 hint
                     ? `<p class="warn">${esc(hint)}</p>`
                     : `<p>This hub's common space is for members of its BBSes. Once a BBS here says you are a member
@@ -1653,10 +1705,10 @@ the name the BBS gives, never as your own account.</p>
                     who
                 );
             }
-            return page("Who's around", mapPageBody(groups, !!chat, panel), who);
+            return page('Cyberspace', mapPageBody(groups, !!chat, panel), who);
         }
         return page(
-            "Who's around",
+            'Cyberspace',
             `${groups}
 <p class="hint">Only people who chose to be shown appear here.</p>
 <p>${chat ? '<a href="/space/chat">Chat</a> · ' : ''}<a href="/me">Your profile</a> · <a href="/">The directory</a></p>`,
@@ -1993,7 +2045,7 @@ you, so keep it to yourself, and replace it if it gets out. The hub logs each co
                           : 'No files yet: the hub reads your node’s list once it’s connected, then every few minutes.'
                   }${list?.problem ? ` <span class="warn">${esc(list.problem)}</span>` : ''}</p>`
                 : '';
-            return `<h2>Your node</h2>${problem}
+            return `${problem}
 <p><strong>${esc(node.name)}</strong>: ${state}.</p>
 ${held}
 <p>${'active' === node.state ? `${act('/me/node/token', 'New token')} ` : ''}${act('/me/node/remove', 'Remove it')}</p>
@@ -2002,7 +2054,7 @@ A new token stops the old one at once. Removing the node deletes what the hub ke
         }
         const app = registry.applicationsFor(who.did, 'node')[0];
         if (app) {
-            return `<h2>Your node</h2>${problem}
+            return `${problem}
 ${
     'pending' === app.status
         ? `<p>You asked for <strong>${esc(app.name)}</strong> on ${esc(app.createdAt.slice(0, 10))}; it waits for the hub's admin.</p>
@@ -2011,10 +2063,20 @@ ${
 <form method="post" action="/me/node/withdraw"><input type="hidden" name="name" value="${esc(app.name)}"><button>Clear it</button></form>`
 }`;
         }
-        if (config.nodes.maxPerPerson < 1) {
+        return `${problem}<p class="dim">You have no node here.${
+            config.nodes.maxPerPerson > 0 ? ' <a href="/register">Ask for one</a> on the Register page.' : ''
+        }</p>`;
+    }
+
+    //  The form to ask for a resource node (on /register)
+    function nodeAskForm(error = ''): string {
+        if (!config.nodes.enabled) {
             return '';
         }
-        return `<h2>Your node</h2>${problem}
+        if (config.nodes.maxPerPerson < 1) {
+            return '<h2>A resource node</h2><p class="dim">This hub takes no resource nodes just now.</p>';
+        }
+        return `<h2>A resource node</h2>${error ? `<p class="error">${esc(error)}</p>` : ''}
 <p>A resource node is a program you run on your own machine. It connects to the hub through a tunnel and
 serves files from folders you choose; the hub shows them to you alone, beside you on the map.</p>
 <form method="post" action="/me/node">
@@ -2061,7 +2123,7 @@ it is your node's password on this hub. If you lose it, come back for a new toke
 <textarea rows="8" readonly>${esc(nodeJson)}</textarea>
 <p>${saveLink('node.json', nodeJson)}</p>
 <p>How to run both, and frpc for Windows: the node's README (<code>node/README.md</code> in the repository).</p>
-<p><a href="/me">Back to your profile</a></p>`,
+<p><a href="/node">Back to your node</a></p>`,
             who
         );
     }
@@ -2575,7 +2637,7 @@ ${list || '<p class="dim">None.</p>'}
             return send(
                 res,
                 200,
-                page('Chat', `<p class="warn">${esc(blocked)}</p><p><a href="/space">Who's around</a> · <a href="/me">Your profile</a></p>`, who)
+                page('Chat', `<p class="warn">${esc(blocked)}</p>`, who)
             );
         }
         const socket = config.site.publicUrl.replace(/^http/, 'ws');
@@ -2936,7 +2998,7 @@ ${e.listing.endpoints
 </article>`;
         };
         const join = who
-            ? `<p>${profiles ? '<a href="/space">Who&#39;s around</a> · <a href="/me">Your profile</a> · ' : ''}<a href="/bbs">Your BBSes</a></p>`
+            ? ''
             : profiles
               ? '<p><a href="/signin">Sign in</a> to take part in the common space, or to register your BBS.</p>'
               : '<p>Run a BBS? <a href="/signin">Register it on this hub</a>.</p>';
@@ -3373,7 +3435,11 @@ ${footer()}`,
             if (profiles && path.startsWith('/me/node')) {
                 const own = registry.leavesOf(who.did).find(l => 'node' === l.kind && l.sysopDid === who.did) ?? null;
                 const fail = (status: number, text: string) =>
-                    send(res, status, page('Your node', `${nodeSection(who, text)}<p><a href="/me">Back to your profile</a></p>`, who));
+                    send(
+                        res,
+                        status,
+                        '/me/node' === path ? registerPage(who, undefined, {}, text) : page('Your node', nodeSection(who, text), who)
+                    );
                 if (!config.nodes.enabled) {
                     return fail(404, "This hub doesn't take resource nodes.");
                 }
@@ -3391,7 +3457,7 @@ ${footer()}`,
                             const app = registry.apply(name, who.did, null, {}, form.get('note') ?? '', 'node');
                             new Moderation(registry.db).log('apply', app.name, `node, from ${who.did}`);
                             log(`site: ${who.did} asked for the node ${app.name}`);
-                            return redirect(res, '/me');
+                            return redirect(res, '/node');
                         }
                         const { bbs: node, token } = registry.add(name, who.did, null, {}, 'node');
                         log(`site: ${who.did} registered the node ${node.name}`);
@@ -3405,7 +3471,7 @@ ${footer()}`,
                 }
                 if ('/me/node/withdraw' === path) {
                     registry.withdraw(name, who.did);
-                    return redirect(res, '/me');
+                    return redirect(res, '/node');
                 }
                 //  the same answer for "not yours" and "no such node"
                 if (!own || own.name !== name) {
@@ -3422,7 +3488,7 @@ ${footer()}`,
                 if ('/me/node/remove' === path) {
                     registry.remove(name);
                     log(`site: ${who.did} removed the node ${name}`);
-                    return redirect(res, '/me');
+                    return redirect(res, '/node');
                 }
                 return fail(404, 'Nothing here.');
             }
@@ -3475,21 +3541,21 @@ ${footer()}`,
                     note: form.get('note') ?? '',
                 };
                 if (!config.registration.open) {
-                    return send(res, 403, dashboard(who));
+                    return send(res, 403, registerPage(who));
                 }
                 if ('yes' !== form.get('rating')) {
                     return send(
                         res,
                         400,
-                        dashboard(who, "Confirm your BBS's rating to register it.", values)
+                        registerPage(who, "Confirm your BBS's rating to register it.", values)
                     );
                 }
                 if (!changeLimit.allow(who.did)) {
-                    return send(res, 429, dashboard(who, 'Too many changes. Try again later.', values));
+                    return send(res, 429, registerPage(who, 'Too many changes. Try again later.', values));
                 }
                 const tooNew = await accountTooNew(who.did);
                 if (tooNew) {
-                    return send(res, 403, dashboard(who, tooNew, values));
+                    return send(res, 403, registerPage(who, tooNew, values));
                 }
                 try {
                     const ports = { web: port(values.webPort, 8080), ws: port(values.wsPort, 8810) };
@@ -3505,7 +3571,7 @@ ${footer()}`,
                     return send(res, 200, credentials(who, bbs, bbsToken, true));
                 } catch (e) {
                     if (e instanceof HubError) {
-                        return send(res, 400, dashboard(who, e.message, values));
+                        return send(res, 400, registerPage(who, e.message, values));
                     }
                     throw e;
                 }
@@ -3975,6 +4041,12 @@ ${footer()}`,
         if ('/bbs' === path) {
             return who ? send(res, 200, dashboard(who)) : redirect(res, '/signin');
         }
+        if ('/register' === path) {
+            return who ? send(res, 200, registerPage(who)) : redirect(res, '/signin');
+        }
+        if ('/node' === path && config.nodes.enabled) {
+            return who ? send(res, 200, page('Your node', nodeSection(who), who)) : redirect(res, '/signin');
+        }
 
         if (chat && ChatScriptPath === path) {
             res.writeHead(200, {
@@ -4074,7 +4146,7 @@ ${footer()}`,
             if (!who) {
                 return redirect(res, '/signin');
             }
-            return send(res, 200, profilePage(who, profiles.get(who.did) ?? profiles.signedIn(who)));
+            return send(res, 200, profilePage(who, profiles.get(who.did) ?? profiles.signedIn(who), viewOf(req)));
         }
 
         return send(res, 404, page('Not found', '<p>Nothing here.</p>'));

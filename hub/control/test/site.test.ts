@@ -340,7 +340,7 @@ describe('the hub site', () => {
 
     it('asks a sysop to confirm the rating, and holds a removed name', async () => {
         const cookie = await signedIn();
-        const page = await call('GET', '/bbs', { cookie });
+        const page = await call('GET', '/register', { cookie });
         assert.match(page.body, /name="rating" value="yes" required> My BBS is suitable for everyone/);
         const unrated = await call('POST', '/bbs', { cookie, form: { name: 'coolbbs' } });
         assert.equal(unrated.status, 400);
@@ -374,9 +374,10 @@ describe('the hub site', () => {
         for (const name of ['one', 'two', 'three']) {
             await call('POST', '/bbs', { cookie, form: { rating: 'yes', name } });
         }
-        const page = await call('GET', '/bbs', { cookie });
+        const page = await call('GET', '/register', { cookie });
         assert.match(page.body, /the most this hub allows/);
         assert.doesNotMatch(page.body, /Register a BBS/);
+        assert.doesNotMatch((await call('GET', '/bbs', { cookie })).body, /Register another BBS/);
     });
 
     it('escapes what it shows', async () => {
@@ -563,7 +564,10 @@ describe('profiles, with the common space on', () => {
         assert.equal(me.status, 200);
         assert.match(me.body, /@someone\.example/);
         assert.match(me.body, /<strong>Off:<\/strong>/);
-        assert.match(me.body, /Register it here/);
+        //  the hub's pages, in the header: Register, not Your BBSes, until they have one
+        assert.match(me.body, /<nav class="hub-nav"[^>]*>.*<a href="\/register">Register<\/a>/);
+        assert.doesNotMatch(me.body, /Your BBSes<\/a>/);
+        assert.match(me.body, /<a href="\/me" aria-current="page">Your profile<\/a>/);
         assert.equal((await call('GET', '/signin', { cookie })).location, '/me');
     });
 
@@ -765,7 +769,7 @@ describe('registering with approval and an account age (H9)', () => {
     it('sends an application to the admin, which the sysop sees, and approving it lets them in', async () => {
         await start(false, { approval: true, minAccountAgeDays: 30 }, at);
         const cookie = await signedIn();
-        const form = await call('GET', '/bbs', { cookie });
+        const form = await call('GET', '/register', { cookie });
         assert.match(form.body, /Apply to register a BBS/);
         assert.match(form.body, /at least 30 days old/);
         const sent = await call('POST', '/bbs', {
@@ -777,6 +781,7 @@ describe('registering with approval and an account age (H9)', () => {
         assert.equal(registry.application('coolbbs')?.note, 'Retro games');
         const waiting = await call('GET', '/bbs', { cookie });
         assert.match(waiting.body, /coolbbs<\/strong>[^<]*<\/td><td>waiting for the hub's admin/);
+        assert.match(waiting.body, /<a href="\/bbs" aria-current="page">Your BBSes<\/a>/, 'in the header once there is one');
         assert.match(waiting.body, /The answer appears here: the hub sends no email/);
 
         registry.approve('coolbbs');
@@ -908,7 +913,7 @@ describe('views (how a person sees the hub)', () => {
     it('sets a view for every page, from a menu that works without scripts', async () => {
         await start(false);
         const home = await call('GET', '/');
-        assert.match(home.body, /<form class="inline view-pick" method="post" action="\/view">/);
+        assert.doesNotMatch(home.body, /<form class="inline view-pick"/, 'chosen on the profile, not in every header');
         assert.match(home.body, /<html lang="en" data-view="hub" data-art="pictures">/);
         const chose = await call('POST', '/view', { form: { view: 'pink', back: '/terms' } });
         assert.equal(chose.status, 303);
@@ -917,7 +922,10 @@ describe('views (how a person sees the hub)', () => {
         const pink = await call('GET', '/', { cookie: 'hub_view=pink' });
         assert.match(pink.body, /data-view="pink" data-art="ansi"/);
         assert.match(pink.body, /--bg: #fff5f9;/);
-        assert.match(pink.body, /<option value="pink" selected>/);
+        await start(true);
+        const me = await call('GET', '/me', { cookie: `${await signedIn(undefined, '/me')}; hub_view=pink` });
+        assert.match(me.body, /<h2>View settings<\/h2>[\s\S]*<form class="inline view-pick" method="post" action="\/view">/);
+        assert.match(me.body, /<option value="pink" selected>/);
         assert.match(pink.headers['content-security-policy'] as string, /font-src 'self'/);
         const font = await call('GET', '/fonts/vga-8x16.woff');
         assert.equal(font.status, 200, 'the font views use is there without art');
@@ -926,10 +934,10 @@ describe('views (how a person sees the hub)', () => {
     it('follows the view where people sign in or see tokens too, and goes back only to this hub', async () => {
         await start(false);
         const signin = await call('GET', '/signin', { cookie: 'hub_view=bbs' });
-        assert.match(signin.body, /data-view="bbs"[\s\S]*--bg: #000000[\s\S]*<form class="inline view-pick"/);
+        assert.match(signin.body, /data-view="bbs"[\s\S]*--bg: #000000/);
         const cookie = await signedIn();
         const bbs = await call('GET', '/bbs', { cookie: `${cookie}; hub_view=bbs` });
-        assert.match(bbs.body, /data-view="bbs"[\s\S]*<form class="inline view-pick"/);
+        assert.match(bbs.body, /data-view="bbs"[\s\S]*--bg: #000000/);
         //  the site here isn't at the hub's domain, so the cookie stays its own
         const chose = await call('POST', '/view', { form: { view: 'bbs', back: '/' } });
         assert.doesNotMatch(String(chose.headers['set-cookie']), /Domain=/);
@@ -1153,11 +1161,15 @@ describe("a resource node of one's own, on /me (build_resource_nodes.md)", () =>
     it('is asked for, approved by an admin, then given its token and agent config', async () => {
         await start(true, {}, null, null, { nodes: { enabled: true } });
         const cookie = await signedIn(Ana, '/me');
-        assert.match((await call('GET', '/me', { cookie })).body, /Ask for a node/);
+        assert.match((await call('GET', '/register', { cookie })).body, /Ask for a node/);
+        assert.doesNotMatch((await call('GET', '/me', { cookie })).body, /Your node<\/a>/, 'not in the header yet');
 
         const asked = await call('POST', '/me/node', { cookie, form: { name: 'anasnode', note: 'my art folder' } });
         assert.equal(asked.status, 303);
-        assert.match((await call('GET', '/me', { cookie })).body, /You asked for <strong>anasnode<\/strong>/);
+        assert.equal(asked.location, '/node');
+        const mine = (await call('GET', '/node', { cookie })).body;
+        assert.match(mine, /You asked for <strong>anasnode<\/strong>/);
+        assert.match(mine, /<a href="\/node" aria-current="page">Your node<\/a>/);
         assert.equal(registry.applications(false).length, 0, "not among boards' applications");
         assert.deepEqual(registry.applications(false, 'node').map(a => a.name), ['anasnode']);
         //  one each
@@ -1167,7 +1179,7 @@ describe("a resource node of one's own, on /me (build_resource_nodes.md)", () =>
 
         registry.approve('anasnode');
         assert.equal(registry.getLeaf('anasnode')?.kind, 'node');
-        assert.match((await call('GET', '/me', { cookie })).body, /not connected yet/);
+        assert.match((await call('GET', '/node', { cookie })).body, /not connected yet/);
         //  nowhere boards are
         assert.doesNotMatch((await call('GET', '/bbs', { cookie })).body, /anasnode/);
 

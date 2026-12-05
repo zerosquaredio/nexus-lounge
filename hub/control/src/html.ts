@@ -40,6 +40,10 @@ form.view-pick label { display: inline; margin: 0; }
 form.view-pick select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
 form.view-pick button { margin: 0; padding: .1rem .5rem; font-size: .9rem; }
 header .who { display: flex; gap: .8rem; align-items: baseline; flex-wrap: wrap; }
+header .top { display: flex; flex-direction: column; align-items: flex-end; gap: .3rem; margin-top: .9rem; }
+nav.hub-nav { font-size: .95rem; text-align: right; }
+nav.hub-nav a[aria-current] { color: var(--fg); font-weight: 600; text-decoration: none; }
+@media (max-width: 34rem) { header .top { align-items: flex-start; margin-top: 0; } nav.hub-nav { text-align: left; } }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 table.chessboard { width: auto; margin: .5rem 0; }
 .chessboard td, .chessboard th { border: 0; padding: 0; text-align: center; vertical-align: middle; }
@@ -65,7 +69,7 @@ export function page(title: string, body: string, signedIn?: { handle: string | 
 <style>${Style}</style>
 </head>
 <body><main>
-<header><h1>${esc(title)}</h1><div class="who"><!--hub:view-pick-->${who}</div></header>
+<header><h1>${esc(title)}</h1><div class="top"><div class="who">${who}</div><!--hub:nav--></div></header>
 ${body}
 </main></body>
 </html>

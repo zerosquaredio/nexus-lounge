@@ -148,11 +148,9 @@ describe("a BBS's splash screen, and views on every page", () => {
         assert.match(page.body, /WELCOME, by Ana of ACiD\./);
         //  pink and white recolours ANSI, its black the page's own
         assert.match(page.body, /html\[data-view\] pre\.ansi \{ background: #fff5f9; \}/);
-        //  its view menu posts to the hub's site and comes back here
-        assert.match(
-            page.body,
-            /<form class="inline view-pick" method="post" action="https:\/\/hub\.test\/view"><input type="hidden" name="back" value="https:\/\/coolbbs\.hub\.test\/">/
-        );
+        //  the hub's pages, in its header, at the hub's own address
+        assert.match(page.body, /<nav class="hub-nav"[^>]*><a href="https:\/\/hub\.test\/">Directory<\/a>/);
+        assert.doesNotMatch(page.body, /aria-current="page"/, "not one of the hub's pages");
         //  otherbbs's own splash, though the admin named none the hub has
         const own = await call('GET', 'otherbbs.hub.test', '/', { Cookie: 'hub_view=pink' });
         assert.match(own.body, /<pre class="ansi" role="img"/);
@@ -175,7 +173,7 @@ describe("a BBS's splash screen, and views on every page", () => {
         for (const path of ['/signin', '/report']) {
             const page = await call('GET', 'hub.test', path, { Cookie: 'hub_view=bbs' });
             assert.match(page.body, /data-view="bbs"/, path);
-            assert.match(page.body, /<form class="inline view-pick"/, path);
+            assert.match(page.body, /<nav class="hub-nav"/, path);
         }
     });
 

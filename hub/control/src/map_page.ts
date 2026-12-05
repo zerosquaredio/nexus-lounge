@@ -118,7 +118,7 @@ export function mapPageBody(listHtml: string, chat: boolean, panel = ''): string
     return `${mapPane(listHtml)}
 ${panel}
 ${MapHint}
-<p>${chat ? '<a href="/space">The whole space</a> · <a href="/space/chat">Chat</a> · ' : ''}<a href="/me">Your profile</a> · <a href="/">The directory</a></p>
+${chat ? '<p><a href="/space">The whole space</a> · <a href="/space/chat">Chat</a></p>' : ''}
 <script src="${MapScriptPath}" defer></script>`;
 }
 

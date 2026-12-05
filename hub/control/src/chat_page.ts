@@ -94,7 +94,7 @@ export function chatPageBody(room: string, panel = ''): string {
     return `${chatPane(room)}
 ${panel}
 ${ChatHint}
-<p><a href="/space">Who's around</a> · <a href="/me">Your profile</a> · <a href="/">The directory</a></p>
+<p><a href="/space">The whole space</a></p>
 <script src="${ChatScriptPath}" defer></script>`;
 }
 
