@@ -367,6 +367,17 @@ export function createSite(deps: SiteDeps): Site {
             }
         }
         registry.db.prepare('DELETE FROM world_standing WHERE COALESCE(left_at, ?) < ?').run(started, started - RememberMs);
+        //  and those who left more than half an hour ago go, every few
+        //  minutes (the privacy notice says so)
+        const forget = registry.db.prepare('DELETE FROM world_standing WHERE left_at IS NOT NULL AND left_at < ?');
+        const sweep = setInterval(() => {
+            try {
+                forget.run(now() - RememberMs);
+            } catch {
+                //  the registry closed as the hub stopped
+            }
+        }, 5 * 60_000);
+        sweep.unref();
         const keep = registry.db.prepare(
             'INSERT INTO world_standing (did, standing, left_at) VALUES (?, ?, ?) ' +
                 'ON CONFLICT (did) DO UPDATE SET standing = excluded.standing, left_at = excluded.left_at'
@@ -3527,6 +3538,9 @@ ${footer()}`,
             if (profiles && ('/me/presence' === path || '/me/forget' === path)) {
                 if ('/me/forget' === path) {
                     profiles.remove(who.did);
+                    //  and where they stood in the world
+                    registry.db.prepare('DELETE FROM world_standing WHERE did = ?').run(who.did);
+                    world?.left.delete(who.did);
                     //  their node goes with them (build_resource_nodes.md)
                     for (const l of registry.leavesOf(who.did)) {
                         if ('node' === l.kind && l.sysopDid === who.did) {
