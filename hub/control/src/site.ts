@@ -1987,7 +1987,7 @@ you, so keep it to yourself, and replace it if it gets out. The hub logs each co
             const held = nodeFiles
                 ? `<p>${
                       list?.listedAt
-                          ? `${listed.length} file${1 === listed.length ? '' : 's'} listed, ${listed.filter(f => f.cached).length} kept on the hub; its list was read ${esc(
+                          ? `${listed.length} file${1 === listed.length ? '' : 's'} listed, ${listed.filter(f => f.cached).length} cached on the hub; its list was read ${esc(
                                 list.listedAt.slice(0, 16).replace('T', ' ')
                             )} UTC.`
                           : 'No files yet: the hub reads your node’s list once it’s connected, then every few minutes.'

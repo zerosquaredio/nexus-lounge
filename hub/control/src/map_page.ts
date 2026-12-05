@@ -854,6 +854,8 @@ export const MapScript = String.raw`(function () {
             li.appendChild(html('span', ': ' + (f.problem || 'can\u2019t be opened'), 'dim'));
             return li;
         }
+        //  where it opens from: the hub's copy, or the node, which must be on
+        li.appendChild(html('span', f.cached ? ', cached on the hub' : ', on your node only', f.cached ? 'dim' : 'dim node-only'));
         if ('image' === f.form) {
             var img = html('img');
             img.src = f.url;
@@ -898,8 +900,13 @@ export const MapScript = String.raw`(function () {
                 h.appendChild(close);
             }
             nodePanel.appendChild(h);
-            nodePanel.appendChild(html('p', (n.connected ? 'Connected' : 'Not connected: what the hub kept still opens') +
+            nodePanel.appendChild(html('p', (n.connected ? 'Connected' : 'Not connected: what’s cached on the hub still opens') +
                 (n.listedAt ? '. Its list was read ' + n.listedAt.slice(0, 16).replace('T', ' ') + ' UTC' : '') + '. Only you see this.', 'dim'));
+            if (n.files.length) {
+                var cached = n.files.filter(function (f) { return f.cached; });
+                var bytes = cached.reduce(function (sum, f) { return sum + f.size; }, 0);
+                nodePanel.appendChild(html('p', cached.length + ' of ' + n.files.length + ' cached on the hub (' + sizeText(bytes) + ').'));
+            }
             if (n.problem) { nodePanel.appendChild(html('p', n.problem, 'warn')); }
             var ul = html('ul', undefined, 'node-files');
             n.files.forEach(function (f) { ul.appendChild(fileItem(f)); });
