@@ -52,6 +52,9 @@ describe('records in their final shapes', () => {
         };
         assert.deepEqual(objectFromFinal(value)!.who, { pet: [Author] });
         assert.deepEqual((objectFromFinal(value)!.mob as { speed: unknown }).speed, { walk: 1.4, run: 4 });
+        assert.equal((objectFromFinal({ mob: { roams: ['*'] } })!.mob as { roams: unknown }).roams, 'any');
+        assert.deepEqual((objectFromFinal({ mob: { roams: ['hall'] } })!.mob as { roams: unknown }).roams, ['hall']);
+        assert.equal(objectFromFinal({ mob: { roams: 'any' } }), null, 'anywhere as a word');
         const o = objectRecordOf(value, Final, 600, Author);
         assert.ok(o, 'taken');
         assert.equal(objectRecordOf({ ...value, who: { pet: [Author] } }, Final, 600, Author), null, 'who as a map');

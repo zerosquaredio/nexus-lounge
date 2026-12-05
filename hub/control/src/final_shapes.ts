@@ -68,7 +68,8 @@ export function placeFromFinal(value: unknown): Record<string, unknown> | null {
     return v;
 }
 
-//  A live object (world.object): who a list, a mob's speed in cm/s
+//  A live object (world.object): who a list, a mob's speed in cm/s, and
+//  a mob that roams anywhere roaming ["*"]
 export function objectFromFinal(value: unknown): Record<string, unknown> | null {
     const v = { ...obj(value) };
     if (undefined !== v.who) {
@@ -80,6 +81,15 @@ export function objectFromFinal(value: unknown): Record<string, unknown> | null 
     }
     if (undefined !== v.mob) {
         const mob = { ...obj(v.mob) };
+        //  anywhere is ["*"], so roams is always a list
+        if (undefined !== mob.roams) {
+            if (!Array.isArray(mob.roams)) {
+                return null;
+            }
+            if (1 === mob.roams.length && '*' === mob.roams[0]) {
+                mob.roams = 'any';
+            }
+        }
         if (undefined !== mob.speed) {
             const s = obj(mob.speed);
             const speed: Record<string, number> = {};
