@@ -826,8 +826,9 @@ export const MapScript = String.raw`(function () {
         if (!myNodes.length || !me) { return; }
         var n = myNodes[0], count = n.files.length;
         var x = Number(me.getAttribute('cx')) + 15, y = Number(me.getAttribute('cy')) - 15;
-        var says = 'Your node ' + n.name + ': ' + count + ' file' + (1 === count ? '' : 's') + (n.connected ? '' : ', not connected');
-        var g = el('g', { class: 'nodemark' + (n.connected ? '' : ' off'), tabindex: 0, role: 'button' });
+        var says = 'Your node ' + n.name + ': ' + count + ' file' + (1 === count ? '' : 's') +
+            ('active' !== n.state ? ', suspended by the hub’s admin' : n.connected ? '' : ', not connected');
+        var g = el('g', { class: 'nodemark' + (n.connected && 'active' === n.state ? '' : ' off'), tabindex: 0, role: 'button' });
         g.setAttribute('aria-label', says);
         g.appendChild(el('title', {}, says));
         g.appendChild(el('rect', { x: x - 5, y: y - 5, width: 10, height: 10, rx: 2, transform: 'rotate(45 ' + x + ' ' + y + ')' }));
@@ -837,6 +838,7 @@ export const MapScript = String.raw`(function () {
     }
     function openNode() {
         if (!nodePanel) { return; }
+        loadNodes();
         fillNodePanel();
         nodePanel.hidden = false;
         var h = nodePanel.querySelector('h3');
@@ -900,7 +902,8 @@ export const MapScript = String.raw`(function () {
                 h.appendChild(close);
             }
             nodePanel.appendChild(h);
-            nodePanel.appendChild(html('p', (n.connected ? 'Connected' : 'Not connected: what’s cached on the hub still opens') +
+            nodePanel.appendChild(html('p', ('active' !== n.state ? 'Suspended by the hub’s admin: its files don’t open until it’s resumed' :
+                n.connected ? 'Connected' : 'Not connected: what’s cached on the hub still opens') +
                 (n.listedAt ? '. Its list was read ' + n.listedAt.slice(0, 16).replace('T', ' ') + ' UTC' : '') + '. Only you see this.', 'dim'));
             if (n.files.length) {
                 var cached = n.files.filter(function (f) { return f.cached; });
@@ -1599,6 +1602,8 @@ export const MapScript = String.raw`(function () {
     window.hubPanes.map = { start: start, stop: stop };
     connect();
     loadNodes();
-    setInterval(loadNodes, 60000);
+    //  every 20 seconds while the page is in view, and on coming back to it
+    setInterval(function () { if (!document.hidden) { loadNodes(); } }, 20000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { loadNodes(); } });
 })();
 `;
