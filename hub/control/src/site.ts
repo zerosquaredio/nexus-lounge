@@ -1467,7 +1467,12 @@ list above, with a <strong>New token</strong> button for its agent config.</p>`
 <select id="ask-${esc(bbs.name)}" name="what">${askable
                       .map(a => `<option value="${a}">${esc(AskNames[a])}</option>`)
                       .join('')}</select>
-<label for="note-${esc(bbs.name)}">A note for the admins (optional): what you'll do with it</label>
+${
+                      askable.includes('art')
+                          ? `<p><label><input type="checkbox" name="rights" value="yes"> If asking for its art: it has the right to publish the art and models it publishes, as their licences and credits say, and lets this hub show them (<a href="/terms">terms</a>, section 5a)</label></p>
+`
+                          : ''
+                  }<label for="note-${esc(bbs.name)}">A note for the admins (optional): what you'll do with it</label>
 <textarea id="note-${esc(bbs.name)}" name="note" rows="3" maxlength="${MaxAskNote}"></textarea>
 <button>Ask</button>
 </form>`
@@ -3842,6 +3847,10 @@ ${footer()}`,
                     const what = form.get('what');
                     if (!isBoardAsk(what)) {
                         return fail(400, 'Ask for one of those listed.');
+                    }
+                    //  art is shown on the hub's terms (section 5a): its sysop says so
+                    if ('art' === what && 'yes' !== form.get('rights')) {
+                        return fail(400, 'To ask for its art, confirm it has the right to publish what it publishes, and lets the hub show it.');
                     }
                     const { request, already } = withActor(`web:${who.did}`, () =>
                         access.ask(bbs, who.did, what, form.get('note') ?? '', w => boardHas(bbs.name, w), offeredAsks(config))

@@ -953,8 +953,11 @@ are things far cheaper to settle while every board is ours.
    tampered browser cut off for joining another room, a private message,
    or a tagged reaction. More rooms, or private messages, come later as
    features the hub's moderation covers.
-9. **Boards' art stays off** until the terms have their section on assets
-   (H20).
+9. ~~**Boards' art stays off** until the terms have their section on assets
+   (H20).~~ **Done** (2026-12-05): the terms' section 5a, on what a system
+   publishes for the hub (the right to publish it, what the hub may do with
+   it, withdrawal, refusal, no uploads), and a sysop asking for art on the
+   site confirms it. Outside boards may ask for art as for anything else.
 
 ## 6. Testing
 

@@ -153,7 +153,10 @@ and whether your board has it:
 - **sign-on from the hub**, so members who open your board from the hub
   are signed in already;
 - **its art on the hub**: its splash screen, emblem, art pieces and, where
-  the hub takes them, 3D models;
+  the hub takes them, 3D models. Asking for it, you confirm the board has
+  the right to publish what it publishes, as its licences and credits say,
+  and lets the hub show it: the hub's terms, section 5a, say what that
+  allows and how to take something back;
 - **MUD clients, through the hub's gate**, for a MUD behind one of your
   portals (§4.2).
 

@@ -411,14 +411,17 @@ describe('access requests on the site', () => {
 
     it('shows a decline and its reason to the sysop, and an invitation lets them ask again', async () => {
         const bob = await as({ did: SysopDid, handle: 'bob.example' });
-        await call('POST', '/bbs/ask', bob, { name: 'coolbbs', what: 'art' });
+        const unconfirmed = await call('POST', '/bbs/ask', bob, { name: 'coolbbs', what: 'art' });
+        assert.equal(unconfirmed.status, 400);
+        assert.match(text(unconfirmed.body), /confirm it has the right to publish/);
+        await call('POST', '/bbs/ask', bob, { name: 'coolbbs', what: 'art', rights: 'yes' });
         const alice = await as({ did: Root, handle: 'alice.example' });
         const waits = await call('GET', '/admin', alice);
         const id = /name="what" value="request"><input type="hidden" name="id" value="(\d+)">/.exec(waits.body)![1]!;
         await call('POST', '/admin/act', alice, { what: 'request', id, act: 'decline', reason: 'Publish a listing first' });
         const mine = text((await call('GET', '/bbs', bob)).body);
         assert.match(mine, /Declined: its art on the hub \(\d{4}-\d\d-\d\d: Publish a listing first; you may ask again from/);
-        const again = await call('POST', '/bbs/ask', bob, { name: 'coolbbs', what: 'art' });
+        const again = await call('POST', '/bbs/ask', bob, { name: 'coolbbs', what: 'art', rights: 'yes' });
         assert.equal(again.status, 400);
         assert.match(text(again.body), /That was declined; coolbbs may ask for it again from/);
 
@@ -426,7 +429,7 @@ describe('access requests on the site', () => {
         assert.match(text(boards.body), /Declined: its art on the hub/);
         await call('POST', '/admin/act', alice, { what: 'declined', id, act: 'invite' });
         assert.match(text((await call('GET', '/bbs', bob)).body), /the admins invite you to ask again/);
-        assert.equal((await call('POST', '/bbs/ask', bob, { name: 'coolbbs', what: 'art' })).status, 200);
+        assert.equal((await call('POST', '/bbs/ask', bob, { name: 'coolbbs', what: 'art', rights: 'yes' })).status, 200);
         const withdraw = /action="\/bbs\/ask\/withdraw"><input type="hidden" name="id" value="(\d+)">/.exec(
             (await call('GET', '/bbs', bob)).body
         )![1]!;

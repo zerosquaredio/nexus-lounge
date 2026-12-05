@@ -632,6 +632,13 @@ on the hub" or "Art copied without permission"; `hubctl abuse report ID`
 then shows its hash. Art a BBS withdraws (stops publishing or offering, or
 replaces) is let go of on its own, files and all.
 
+**What sysops agree to.** The terms' section 5a says what a system's art,
+models and programs on the hub allow: that its sysop has the right to
+publish them, that the hub may fetch, keep, convert and show them (and run
+programs), how they're withdrawn, and that the hub may refuse or remove
+any. A sysop confirms this when asking for art on the site; for a board
+you add to `assets.boardArt` yourself, make sure its sysop has read it.
+
 **3D models** BBSes publish are off until you turn them on, and then come
 only from the BBSes in `assets.boardArt`:
 
