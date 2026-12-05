@@ -1,7 +1,8 @@
 # Build: resource nodes, step 2 (the owner's sites and accounts)
 
 Status: planned 2026-12-05; decisions 1 to 5 and 8 accepted the same day
-(6 and 7, for 2b, wait for its planning). The second step of the
+(6 and 7, for 2b, wait for its planning). **2a built** the same day (steps
+1 to 3, below), not yet deployed. The second step of the
 [resource node spec](resource_node.md) (§9, step 2). Hub plan H21. Step 1
 ([build_resource_nodes.md](build_resource_nodes.md)) is done.
 
@@ -120,6 +121,41 @@ keeps each site as a defined record (a feed's items, a picture's file).
 In 2a only the owner's panel shows it. Step 3 makes it the object and the
 event: a live object whose values come from the node's site, in a room
 for others, with a change through the live model when it updates.
+
+### As built (2a)
+
+- **The node** (`node/src/net.ts`, `feeds.ts`, `sites.ts`): `sites` in
+  `node.json`, up to 20, each a name, a plain `https://` address and
+  `feed` or `picture`; a node may now have sites and no folders. Fetched
+  when due (a feed every 15 minutes, a picture every 5), one at a time:
+  only the names listed, a DNS lookup that refuses any private answer (the
+  address connected to is the one checked), up to three redirects each
+  checked as a new request, 1 MB for a feed, 2 MB for a picture, 15
+  seconds. A feed is read by a small reader of its own (RSS 2.0 and Atom;
+  a DOCTYPE refused, so no entities of its own): its title, and up to 20
+  items' titles, links (http and https only) and dates, plain text cut to
+  limits. A picture is taken only as a PNG or JPEG by its first bytes. The
+  last good answer stays, with what went wrong lately. `/_node/sites.json`
+  lists them; a site's picture is listed among the files as
+  `@sites/<name>.png` or `.jpg` (no folder's name starts with `@`) and
+  served from memory.
+- **The hub** (`node_sites.ts`): reads `/_node/sites.json` after the file
+  list, checks every field again (`sitesOf`), and keeps the result in
+  `node_list.sites` (registry schema 27); a node that can't answer keeps
+  what it said last, and one from before sites keeps none. The pictures
+  are fetched, checked, cached and served as any file. *A departure from
+  §2:* no `/node/sites.json` of its own; each node's sites ride in
+  `/node/files.json` beside its files, the one request the panel makes,
+  and its `@sites/` files are left out of the files there.
+- **The panel:** "Sites" under the files: each site's name linking to its
+  address, its kind, when it was fetched and what went wrong lately; a
+  feed's title and items, each opening the site itself in a new tab
+  (`noopener noreferrer`, http and https only); a picture as itself.
+- Tests: `node/test/sites.test.ts` (feeds; the checks against stand-in
+  sites: an unlisted name, a private address, a redirect to the cloud
+  metadata address, a redirect loop, an error; the schedule and the last
+  good answer; `node.json`; what the node serves) and the hub's
+  `test/node_files.test.ts` (each field checked again, the last read kept).
 
 ## 4. Later
 
