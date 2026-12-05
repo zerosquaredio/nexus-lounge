@@ -16,9 +16,12 @@ export interface SiteConfig {
     name: string;
     url: string;
     kind: SiteKind;
+    //  what it is, in the owner's words, if they gave any
+    description?: string;
 }
 
 export const MaxSites = 20;
+export const MaxDescription = 300;
 export const FeedEveryMs = 15 * 60_000;
 export const PictureEveryMs = 5 * 60_000;
 export const MaxFeedBytes = 1024 * 1024;
@@ -152,6 +155,7 @@ export class Sites {
             name: s.config.name,
             kind: s.config.kind,
             url: s.config.url,
+            ...(s.config.description ? { description: s.config.description } : {}),
             fetchedAt: s.fetchedAt,
             problem: s.problem,
             ...(s.feed ? { title: s.feed.title, items: s.feed.items } : {}),

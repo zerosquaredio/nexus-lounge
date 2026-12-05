@@ -116,9 +116,13 @@ Get-MpThreat | Where-Object { $_.ThreatName -match 'FRProxy' } | Select-Object T
      ```json
      "sites": [
          { "name": "news", "url": "https://example.org/feed.xml", "kind": "feed" },
-         { "name": "harbour", "url": "https://example.org/webcam.jpg", "kind": "picture" }
+         { "name": "harbour", "url": "https://example.org/webcam.jpg", "kind": "picture",
+           "description": "The harbour, looking west" }
      ]
      ```
+
+     A `description` (optional, up to 300 characters) is shown under the
+     site's name.
 
      A `feed` is RSS or Atom: its latest 20 items, each linking to the site
      itself. A `picture` is a PNG, JPEG or WebP at an address (a webcam, a chart),

@@ -101,6 +101,7 @@ describe("resource nodes' files on the hub", () => {
                     name: 'news',
                     kind: 'feed',
                     url: 'https://news.example/feed.xml',
+                    description: 'What\u202e the\n news says ' + 'x'.repeat(400),
                     fetchedAt: '2026-12-05T10:00:00Z',
                     problem: null,
                     title: 'News\u202e & notes',
@@ -122,6 +123,8 @@ describe("resource nodes' files on the hub", () => {
         assert.deepEqual(sites.map(x => x.name), ['news', 'cam'], 'only what it can read, each name once');
         const news = sites[0]!;
         assert.equal(news.title, 'News & notes');
+        assert.equal(news.description, ('What the news says ' + 'x'.repeat(400)).slice(0, 300));
+        assert.equal(sites[1]!.description, undefined);
         assert.equal(news.items!.length, 20);
         assert.deepEqual(news.items![1], { title: 'Two', link: null, date: null });
         assert.equal(sites[1]!.problem, 'HTTP 503');

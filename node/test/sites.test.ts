@@ -151,6 +151,10 @@ describe("a node's sites", () => {
         assert.deepEqual(c.folders, []);
         assert.equal(c.sites[0]!.kind, 'feed');
         assert.throws(() => makeConfig(base), /needs a folder or a site/);
+        const described = makeConfig({ ...base, sites: [{ name: 'cam', url: 'https://cam.example/', kind: 'picture', description: '  The harbour,\n looking west ' }] });
+        assert.equal(described.sites[0]!.description, 'The harbour, looking west');
+        assert.equal(new Sites(described.sites, { get: async () => reply(500) }).list().map(x => (x as { description?: string }).description)[0], 'The harbour, looking west');
+        assert.throws(() => makeConfig({ ...base, sites: [{ name: 'n', url: 'https://x.example/', kind: 'feed', description: 'x'.repeat(301) }] }), /up to 300/);
         assert.throws(() => makeConfig({ ...base, sites: [{ name: 'n', url: 'http://x.example/', kind: 'feed' }] }), /plain https/);
         assert.throws(() => makeConfig({ ...base, sites: [{ name: 'n', url: 'https://x.example/', kind: 'page' }] }), /"feed" or "picture"/);
         assert.throws(

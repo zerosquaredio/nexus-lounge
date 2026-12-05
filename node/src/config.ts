@@ -16,7 +16,7 @@
 
 import { readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
-import { MaxSites, type SiteConfig } from './sites.ts';
+import { MaxDescription, MaxSites, type SiteConfig } from './sites.ts';
 
 export const DefaultPort = 8830;
 
@@ -105,7 +105,7 @@ export function makeConfig(raw: unknown, base = process.cwd()): NodeConfig {
 }
 
 //  The sites listed: each a name of its own, a plain https:// address, and
-//  "feed" or "picture"
+//  "feed" or "picture", and perhaps a description
 function sitesOf(raw: unknown): SiteConfig[] {
     if (undefined === raw) {
         return [];
@@ -115,7 +115,7 @@ function sitesOf(raw: unknown): SiteConfig[] {
     }
     const sites: SiteConfig[] = [];
     for (const s of raw as unknown[]) {
-        const { name, url, kind } = (s ?? {}) as Record<string, unknown>;
+        const { name, url, kind, description } = (s ?? {}) as Record<string, unknown>;
         if ('string' !== typeof name || !FolderNameRe.test(name) || sites.some(x => x.name === name)) {
             throw new ConfigError('each site has a name of its own: letters, digits, spaces, _ . -, up to 40');
         }
@@ -131,7 +131,11 @@ function sitesOf(raw: unknown): SiteConfig[] {
         if (!target || 'https:' !== target.protocol || target.username || target.password || target.href.length > 600) {
             throw new ConfigError(`site ${name}'s url is a plain https:// address`);
         }
-        sites.push({ name, url: target.href, kind });
+        if (undefined !== description && ('string' !== typeof description || Array.from(description).length > MaxDescription)) {
+            throw new ConfigError(`site ${name}'s description is text, up to ${MaxDescription} characters`);
+        }
+        const said = 'string' === typeof description ? description.replace(/\s+/g, ' ').trim() : '';
+        sites.push({ name, url: target.href, kind, ...(said ? { description: said } : {}) });
     }
     return sites;
 }

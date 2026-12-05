@@ -19,6 +19,8 @@ export interface NodeSite {
     name: string;
     kind: 'feed' | 'picture';
     url: string;
+    //  what it is, in its owner's words
+    description?: string;
     fetchedAt: string | null;
     problem: string | null;
     //  a feed's
@@ -80,6 +82,10 @@ export function sitesOf(raw: unknown): NodeSite[] {
             continue;
         }
         const site: NodeSite = { name, kind, url, fetchedAt: iso(r.fetchedAt), problem: plain(r.problem, 200) || null };
+        const description = plain(r.description, 300);
+        if (description) {
+            site.description = description;
+        }
         if ('feed' === kind && Array.isArray(r.items)) {
             site.title = plain(r.title, 200) ?? '';
             site.items = r.items.slice(0, MaxItems).map(i => {

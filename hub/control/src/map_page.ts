@@ -947,6 +947,7 @@ export const MapScript = String.raw`(function () {
         li.appendChild(linkOut(site.url, site.name));
         li.appendChild(html('span', ' ' + ('feed' === site.kind ? 'feed' : 'picture') +
             (site.fetchedAt ? ', fetched ' + site.fetchedAt.slice(0, 16).replace('T', ' ') + ' UTC' : ', not fetched yet'), 'dim'));
+        if ('string' === typeof site.description && site.description) { li.appendChild(html('div', site.description)); }
         if (site.problem) { li.appendChild(html('div', 'Lately: ' + site.problem, 'warn')); }
         if ('feed' === site.kind && site.items) {
             if (site.title) { li.appendChild(html('div', site.title, 'dim')); }

@@ -161,6 +161,9 @@ for others, with a change through the live model when it updates.
 
 - Sharing a site's feed or picture with others, or the room (step 3): a
   live object fed by the node's site, changes sent through the live model.
+  The first such object: **a picture frame** hung on a wall, showing a
+  site's picture (a webcam, refreshed as the node fetches it), its
+  description as its label; later, a video feed in the same frame.
 - **Screencasting** (from the review): the owner shows their browser or
   desktop in the world, streamed from their machine straight to each
   viewer (spec §6.2), permissions and bandwidth permitting; for whole web
