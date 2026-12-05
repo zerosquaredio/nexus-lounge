@@ -248,7 +248,7 @@ export class NodeFiles {
                 .all(node) as unknown as (Omit<NodeFile, 'form' | 'cached'> & { cached: number })[]
         ).map(f => {
             const form = Forms[f.type] ?? null;
-            const tooBig = form && f.size > form.max ? `larger than the hub opens (${Math.floor(form.max / 1024)} KB)` : null;
+            const tooBig = form && f.size > form.max ? `larger than the hub opens (${form.max >= 1024 * 1024 ? `${form.max / (1024 * 1024)} MB` : `${Math.floor(form.max / 1024)} KB`})` : null;
             return {
                 ...f,
                 form: form?.form ?? null,
