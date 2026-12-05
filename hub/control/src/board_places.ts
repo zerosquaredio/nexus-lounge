@@ -22,6 +22,7 @@ import { DefaultPlaceMobs, PlaceIdRe, type Exit, type Place } from './world.ts';
 import { DefaultSize, MaxSize, MinSize, pairOf, point, type Point } from './space.ts';
 import { recordSets } from './groups.ts';
 import { roomSettingOf, type Granted } from './access.ts';
+import { recordNames } from './nsids.ts';
 
 export type RoomStatus = 'open' | 'waiting' | 'suspended' | 'refused';
 
@@ -422,7 +423,7 @@ export class BoardPlaces {
         const max = this.setting(bbs.name)!.max ?? limits.rooms;
         let records: { rkey: string; value: unknown }[];
         try {
-            records = await at.listRecords(bbs.bbsDid, `${this.config.directory.nsidPrefix}.world.place`, max + 50);
+            records = await at.listRecords(bbs.bbsDid, recordNames(this.config.directory.nsidPrefix).place, max + 50);
         } catch (e) {
             this.log(`board places: can't read ${bbs.name}'s records: ${(e as Error).message}`);
             return;

@@ -10,6 +10,7 @@ import type { HubConfig } from './config.ts';
 import { sanitizeListing, sanitizeStatus, pointsAtHub, type Listing, type Status } from './listing.ts';
 import { Moderation } from './moderation.ts';
 import type { Bbs, Registry } from './registry.ts';
+import { recordNames } from './nsids.ts';
 
 export interface DirectoryEntry {
     did: string;
@@ -21,16 +22,16 @@ export interface DirectoryEntry {
 }
 
 export function collections(config: HubConfig) {
-    const prefix = config.directory.nsidPrefix;
+    const names = recordNames(config.directory.nsidPrefix);
     return {
-        listing: `${prefix}.leaf.listing`,
-        status: `${prefix}.leaf.status`,
+        listing: names.listing,
+        status: names.status,
         //  the art BBSes publish (board_art.ts), followed by the stream too
-        asset: `${prefix}.asset.item`,
+        asset: names.asset,
         //  live objects (board_objects.ts), followed when compute is on
-        object: `${prefix}.object`,
+        object: names.object,
         //  boards' rooms (board_places.ts), followed when a board may add some
-        place: `${prefix}.world.place`,
+        place: names.place,
     };
 }
 

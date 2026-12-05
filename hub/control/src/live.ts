@@ -46,6 +46,7 @@ import { acceptWebSocket, isUpgrade, type WsPeer } from './websocket.ts';
 import type { Layout, Point } from './space.ts';
 import type { Move, World } from './world.ts';
 import type { MobMove, Mobs } from './mobs.ts';
+import { recordNames } from './nsids.ts';
 export type { ObjectEntity };
 
 export const LivePath = '/space/live';
@@ -548,7 +549,7 @@ export class Live {
     }
 
     get nsid(): string {
-        return `${this.sources.config.directory.nsidPrefix}.space`;
+        return recordNames(this.sources.config.directory.nsidPrefix).space;
     }
 
     start(): void {

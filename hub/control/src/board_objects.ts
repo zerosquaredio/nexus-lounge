@@ -50,6 +50,7 @@ import { configGrants, type Grants } from './compute_grants.ts';
 import { actionsOf, type ActionSpec } from './object_actions.ts';
 import { MaxMoreTypes, TypeNames } from './object_types.ts';
 import { checkProgram, type CheckedProgram } from './wasm_meter.ts';
+import { recordNames } from './nsids.ts';
 
 export const MaxModuleBytes = 1024 * 1024;
 //  a program's source, all its files together
@@ -179,7 +180,7 @@ export function objectRecordOf(
         'string' !== typeof sha256 ||
         !/^[0-9a-f]{64}$/.test(sha256) ||
         !m ||
-        m[2] !== `${nsidPrefix}.asset.item` ||
+        m[2] !== recordNames(nsidPrefix).asset ||
         m[3] !== sha256
     ) {
         return null;
@@ -752,7 +753,7 @@ export class BoardObjects {
         try {
             records = await at.listRecords(
                 bbs.bbsDid,
-                `${this.deps.config.directory.nsidPrefix}.object`,
+                recordNames(this.deps.config.directory.nsidPrefix).object,
                 listMax
             );
         } catch (e) {
@@ -803,7 +804,7 @@ export class BoardObjects {
             for (const m of this.deps.config.space.mobs) {
                 const value = {
                     title: m.title,
-                    program: { sha256: m.program.sha256, uri: `at://${m.program.did}/${prefix}.asset.item/${m.program.sha256}` },
+                    program: { sha256: m.program.sha256, uri: `at://${m.program.did}/${recordNames(prefix).asset}/${m.program.sha256}` },
                     input: m.input ?? {},
                     ...(undefined === m.interval ? { interval: 300 } : { interval: m.interval }),
                     mob: m.mob,
@@ -904,7 +905,7 @@ export class BoardObjects {
         this.programRead.set(sha256, this.now());
         const entry = await this.deps.at!.getRecord(
             kept.did,
-            `${this.deps.config.directory.nsidPrefix}.asset.item`,
+            recordNames(this.deps.config.directory.nsidPrefix).asset,
             sha256
         );
         if (entry && entry.cid !== kept.cid) {
@@ -1017,8 +1018,8 @@ export class BoardObjects {
     private async takeType(bbs: Bbs, address: string): Promise<void> {
         const ref = boardTypeOf(address)!;
         const prefix = this.deps.config.directory.nsidPrefix;
-        if (ref.collection !== `${prefix}.asset.item`) {
-            throw new Error(`its type is not an asset of this hub's kind (${prefix}.asset.item)`);
+        if (ref.collection !== recordNames(prefix).asset) {
+            throw new Error(`its type is not an asset of this hub's kind (${recordNames(prefix).asset})`);
         }
         if (this.types.has(ref.sha256)) {
             return;
@@ -1085,7 +1086,7 @@ export class BoardObjects {
         if (this.deps.refused?.(did)) {
             throw new Error('the account publishing its program is refused on this hub');
         }
-        const entry = await at.getRecord(did, `${this.deps.config.directory.nsidPrefix}.asset.item`, sha256);
+        const entry = await at.getRecord(did, recordNames(this.deps.config.directory.nsidPrefix).asset, sha256);
         const record = entry ? programRecordOf(sha256, entry.value) : null;
         if (!entry || !record) {
             throw new Error('its program has no record the hub can read');
@@ -1225,7 +1226,7 @@ export async function findProgram(
     bbsDid: string,
     start: string
 ): Promise<{ did: string; sha256: string } | null> {
-    for (const entry of await at.listRecords(bbsDid, `${prefix}.object`, 50)) {
+    for (const entry of await at.listRecords(bbsDid, recordNames(prefix).object, 50)) {
         const o = objectRecordOf(entry.value, prefix, 600, bbsDid);
         if (o && o.program.sha256.startsWith(start)) {
             return { did: o.program.did, sha256: o.program.sha256 };
@@ -1244,7 +1245,7 @@ export async function fetchProgramSource(
     did: string,
     sha256: string
 ): Promise<{ record: ProgramRecord; files: { name: string; text: string }[] }> {
-    const entry = await at.getRecord(did, `${prefix}.asset.item`, sha256);
+    const entry = await at.getRecord(did, recordNames(prefix).asset, sha256);
     const record = entry ? programRecordOf(sha256, entry.value) : null;
     if (!record) {
         throw new Error('the program has no record the hub can read');

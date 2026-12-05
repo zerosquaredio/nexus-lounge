@@ -22,6 +22,7 @@ import type { HubConfig } from './config.ts';
 import { checkGlb, checkPreviewPng, LightBudget, type ModelFigures } from './gltf.ts';
 import type { Bbs } from './registry.ts';
 import type { Granted } from './access.ts';
+import { recordNames } from './nsids.ts';
 
 //  a model's preview picture: no more than this, either way
 export const MaxPreviewBytes = 2 * 1024 * 1024;
@@ -362,7 +363,7 @@ export class BoardModels {
         const listMax = this.deps.config.assets.boardPieces + this.settings.perBoard + 100;
         let records: { rkey: string; cid: string; value: unknown }[];
         try {
-            records = await at.listRecords(bbs.bbsDid, `${this.deps.config.directory.nsidPrefix}.asset.item`, listMax);
+            records = await at.listRecords(bbs.bbsDid, recordNames(this.deps.config.directory.nsidPrefix).asset, listMax);
         } catch (e) {
             this.log(`board models: can't read ${bbs.name}'s records: ${(e as Error).message}`);
             return;

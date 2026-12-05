@@ -31,6 +31,7 @@ import { allowedHosts, runStep, type Reply, type StepLimits, type StepResult } f
 import { mobAskOf, type Mobs } from './mobs.ts';
 import { MobActionNames, MobActions } from './object_actions.ts';
 import type { Point } from './space.ts';
+import { recordNames } from './nsids.ts';
 
 //  how often the scheduler looks for objects due, at most and at least
 const TickMs = 15_000;
@@ -637,7 +638,7 @@ export class LiveObjects {
                 stale: this.stale(o),
                 page: pageOf(o),
                 //  the hub's own have no record: hub.json gives them
-                record: 'hub' === o.bbs ? `hub.json: space.mobs ${o.rkey}` : `at://${o.did}/${prefix}.object/${o.rkey}`,
+                record: 'hub' === o.bbs ? `hub.json: space.mobs ${o.rkey}` : `at://${o.did}/${recordNames(prefix).object}/${o.rkey}`,
             };
             return [entity];
         });

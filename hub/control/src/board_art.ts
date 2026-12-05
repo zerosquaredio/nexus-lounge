@@ -22,6 +22,7 @@ import type { AtClient } from './atproto.ts';
 import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
 import type { Granted } from './access.ts';
+import { recordNames } from './nsids.ts';
 
 //  the font the web terminal draws with, in its release
 export const FontInRelease = 'fonts/pc/cp437-8x16.psf';
@@ -195,7 +196,7 @@ export class BoardArt {
         if (!at) {
             return;
         }
-        const collection = `${this.deps.config.directory.nsidPrefix}.asset.item`;
+        const collection = recordNames(this.deps.config.directory.nsidPrefix).asset;
         const ratings = this.deps.config.directory.ratings;
         const cap = this.deps.config.assets.boardPieces;
         const listMax = cap + this.deps.config.assets.models.perBoard + 100;

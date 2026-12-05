@@ -19,6 +19,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import { isPublicClient, JwksPath, loadSigningKey, oauthStore, SigningAlg } from './signin.ts';
+import { HubPermissionSet, isFinal, recordNames } from './nsids.ts';
 
 //  the loopback client's, on the command's own port
 export const HubAccountCallbackPath = '/callback';
@@ -36,7 +37,7 @@ export interface HubAccountInfo {
 }
 
 export function observedStatusType(nsidPrefix: string): string {
-    return `${nsidPrefix}.hub.observedStatus`;
+    return recordNames(nsidPrefix).observedStatus;
 }
 
 //  Bluesky's chat service, and the methods DMs to the admin use
@@ -55,8 +56,12 @@ export function chatScopes(config: HubConfig): string[] {
     return ChatMethods.map(m => `rpc:${m}?aud=${ChatService.replace('#', '%23')}`);
 }
 
+//  On the final names, the framework's permission set for hubs
+//  (record_names.md, decision 2); before, the one type by name
 export function hubAccountScope(config: HubConfig): string {
-    return ['atproto', `repo:${observedStatusType(config.directory.nsidPrefix)}`, ...chatScopes(config)].join(' ');
+    const prefix = config.directory.nsidPrefix;
+    const records = isFinal(prefix) ? `include:${HubPermissionSet}` : `repo:${observedStatusType(prefix)}`;
+    return ['atproto', records, ...chatScopes(config)].join(' ');
 }
 
 export function hubAccountRedirectUri(config: HubConfig): string {
