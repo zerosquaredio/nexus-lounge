@@ -133,7 +133,8 @@ What's missing:
   secret, only the app key, which is public; `token_access_type=offline`
   for a refresh token. Dropbox sends the browser back to the settings
   page's address, which must be registered with the app exactly, port and
-  all, so the page's port is fixed by default; a node set to another port
+  all, so the page's port is fixed by default (8831, registered as
+  `http://localhost:8831/accounts/dropbox`); a node set to another port
   shows the code for the owner to paste instead (Dropbox's flow without a
   redirect).
 - **Keeping the tokens** (decision 7): the refresh token only, encrypted
