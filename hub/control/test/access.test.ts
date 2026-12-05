@@ -384,7 +384,7 @@ describe('access requests on the site', () => {
 
         const alice = await as({ did: Root, handle: 'alice.example' });
         const waits = await call('GET', '/admin', alice);
-        assert.match(text(waits.body), /Boards asking \(1\)/);
+        assert.match(text(waits.body), /Boards and their mobs asking \(1\)/);
         assert.match(text(waits.body), /coolbbs asks for sign-on from the hub/);
         assert.match(waits.body, /Our &lt;b&gt;members&lt;\/b&gt; want it/);
         assert.ok(text(waits.body).includes(`Sysop: ${SysopDid}`));
@@ -431,6 +431,6 @@ describe('access requests on the site', () => {
             (await call('GET', '/bbs', bob)).body
         )![1]!;
         assert.equal((await call('POST', '/bbs/ask/withdraw', bob, { id: withdraw })).location, '/bbs#access');
-        assert.match(text((await call('GET', '/admin', alice)).body), /Boards asking \(0\)/);
+        assert.match(text((await call('GET', '/admin', alice)).body), /Boards and their mobs asking \(0\)/);
     });
 });

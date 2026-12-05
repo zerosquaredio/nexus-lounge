@@ -247,6 +247,18 @@ sudo hubctl grants revoke 2
 - **Removing a board** removes its requests and grants: a new board under
   the same name starts with nothing.
 
+**Mobs asking a place** (stage 2): a place's `mobs.visitors` rule may
+keep other boards' mobs out. A mob's keeper (its board's sysop) may ask a
+place to let it visit, from Your BBSes. You decide for the hub's places:
+the request shows under What waits ("…, coolbbs's mob, asks to visit the
+Garden"), is counted in the DMs, and `hubctl requests` lists it. A
+board's sysop decides for its own rooms on `/space/requests`, and those
+don't come to you, though `hubctl requests` shows them and can decide
+them. A grant lets that one mob (by its board and record key) into that
+place until it's taken back; the place's count of visitors still holds,
+and a shut room still takes none. The same rules against floods apply,
+per mob and place.
+
 A BBS's own AT account, for its handle under the hub, is set with
 `hubctl set-did coolbbs did:plc:...` or by the sysop on the site. The steps
 are in [bbs_account.md](bbs_account.md).

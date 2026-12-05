@@ -10,6 +10,13 @@
 //  again unless an admin invites it; an unanswered request lapses after 30
 //  days; at most 10 open requests per sysop across their boards.
 //
+//  Stage 2: a mob asks a place to let it visit, where the place's
+//  mobs.visitors keeps it out. Its keeper (its board's sysop) asks; the
+//  place's admins decide: the hub's admins for the hub's places, the
+//  board's sysop for a board's room. The same rules against floods hold,
+//  per mob and place; a grant lets that mob (by its board and record key)
+//  into that place until it's taken back.
+//
 //  Kept in the registry's database and read again every half minute (and
 //  at once after a change made in this process), so a decision made with
 //  hubctl reaches the running hub without a restart.
@@ -53,6 +60,11 @@ export const AskNames: Record<BoardAsk, string> = {
     'mud-clients': "MUD clients, through the hub's gate",
 };
 
+//  What a mob may ask of a place (stage 2)
+export type MobAsk = 'visit';
+export type Ask = BoardAsk | MobAsk;
+export const MobAskNames: Record<MobAsk, string> = { visit: 'to visit' };
+
 export type RequestStatus = 'open' | 'approved' | 'declined' | 'lapsed' | 'withdrawn';
 
 export const MaxAskNote = 500;
@@ -64,13 +76,14 @@ const DayMs = 24 * 60 * 60 * 1000;
 
 export interface AccessRequest {
     id: number;
-    //  stage 1: a board asks the hub
-    kind: 'board';
-    area: 'hub';
+    //  stage 1: a board asks the hub (area "hub"); stage 2: a mob asks a
+    //  place (area its id), bbs being the mob's board
+    kind: 'board' | 'mob';
+    area: string;
     bbs: string;
-    //  who asked: the board's sysop then
+    //  who asked: the board's sysop
     owner: string;
-    what: BoardAsk;
+    what: Ask;
     note: string;
     askedAt: string;
     status: RequestStatus;
@@ -83,27 +96,30 @@ export interface AccessRequest {
     invitedAt: string | null;
     //  when the admins were sent a DM about it
     noticedAt: string | null;
+    //  the mob, by its record key (stage 2)
+    subject: string | null;
 }
 
 export interface AccessGrant {
     id: number;
-    area: 'hub';
+    area: string;
     bbs: string;
-    what: BoardAsk;
+    what: Ask;
     requestId: number | null;
     grantedBy: string;
     grantedAt: string;
     revokedBy: string | null;
     revokedAt: string | null;
+    subject: string | null;
 }
 
 interface RequestRow {
     id: number;
-    kind: 'board';
-    area: 'hub';
+    kind: 'board' | 'mob';
+    area: string;
     bbs: string;
     owner: string;
-    what: BoardAsk;
+    what: Ask;
     note: string;
     asked_at: string;
     status: RequestStatus;
@@ -112,18 +128,20 @@ interface RequestRow {
     reason: string | null;
     invited_at: string | null;
     noticed_at: string | null;
+    subject: string | null;
 }
 
 interface GrantRow {
     id: number;
-    area: 'hub';
+    area: string;
     bbs: string;
-    what: BoardAsk;
+    what: Ask;
     request_id: number | null;
     granted_by: string;
     granted_at: string;
     revoked_by: string | null;
     revoked_at: string | null;
+    subject: string | null;
 }
 
 const toRequest = (r: RequestRow): AccessRequest => ({
@@ -141,6 +159,7 @@ const toRequest = (r: RequestRow): AccessRequest => ({
     reason: r.reason,
     invitedAt: r.invited_at,
     noticedAt: r.noticed_at,
+    subject: r.subject ?? null,
 });
 
 const toGrant = (r: GrantRow): AccessGrant => ({
@@ -153,9 +172,31 @@ const toGrant = (r: GrantRow): AccessGrant => ({
     grantedAt: r.granted_at,
     revokedBy: r.revoked_by,
     revokedAt: r.revoked_at,
+    subject: r.subject ?? null,
 });
 
 export const isBoardAsk = (v: unknown): v is BoardAsk => 'string' === typeof v && (BoardAsks as string[]).includes(v);
+
+//  Whether a mob's request or grant is for a board's room (its sysop
+//  decides) rather than one of the hub's places (its admins do)
+export const inBoardRoom = (r: { area: string }): boolean => r.area.includes('.');
+//  The board whose room it is
+export const roomBoardOf = (r: { area: string }): string | null => (inBoardRoom(r) ? r.area.split('.')[0]! : null);
+//  Whether the hub's admins decide it: a board's ask, or a mob's into one
+//  of the hub's own places
+export const forAdmins = (r: AccessRequest): boolean => 'board' === r.kind || !inBoardRoom(r);
+
+//  What was asked, in words: "coolbbs asks for live objects", "coolbbs's
+//  mob dog asks to visit garden" (a page names them better, by title)
+export function askText(r: AccessRequest | AccessGrant): string {
+    return null === r.subject
+        ? `${r.bbs} asks for ${AskNames[r.what as BoardAsk]}`
+        : `${r.bbs}'s mob ${r.subject} asks ${MobAskNames[r.what as MobAsk]} ${r.area}`;
+}
+//  What a grant or request gives, in words, for a list of a board's
+export function askName(r: AccessRequest | AccessGrant): string {
+    return null === r.subject ? AskNames[r.what as BoardAsk] : `${r.subject} ${MobAskNames[r.what as MobAsk]} ${r.area}`;
+}
 
 //  Words someone typed, as one paragraph at most |max| long
 function cleanText(text: string, max: number, what: string): string {
@@ -243,6 +284,8 @@ export class Access implements Granted {
     now: () => number;
     moderation: Moderation;
     private active = new Map<string, Set<BoardAsk>>();
+    //  mobs let in: "place\nbbs\nrkey"
+    private mobsIn = new Set<string>();
     private seen = '';
     private listeners: ((boards: string[]) => void)[] = [];
 
@@ -266,17 +309,24 @@ export class Access implements Granted {
         return this.active.get(bbs)?.has(what) ?? false;
     }
 
+    //  Whether |place| let |bbs|'s mob |rkey| visit on request
+    mobMay(place: string, bbs: string, rkey: string): boolean {
+        return this.mobsIn.has(`${place}\n${bbs}\n${rkey}`);
+    }
+
     //  Read the grants again, and let lapse what waited too long. Returns
     //  the boards whose grants changed, and tells the listeners
     refresh(): string[] {
         this.lapse();
-        const rows = this.db
-            .prepare('SELECT bbs, what FROM access_grant WHERE revoked_at IS NULL ORDER BY bbs, what')
-            .all() as { bbs: string; what: BoardAsk }[];
-        const seen = JSON.stringify(rows);
+        const all = this.db
+            .prepare('SELECT bbs, what, area, subject FROM access_grant WHERE revoked_at IS NULL ORDER BY bbs, what, area, subject')
+            .all() as { bbs: string; what: Ask; area: string; subject: string | null }[];
+        const seen = JSON.stringify(all);
         if (seen === this.seen) {
             return [];
         }
+        this.mobsIn = new Set(all.filter(r => null !== r.subject).map(r => `${r.area}\n${r.bbs}\n${r.subject}`));
+        const rows = all.filter(r => null === r.subject) as { bbs: string; what: BoardAsk }[];
         const first = '' === this.seen;
         const before = this.active;
         const active = new Map<string, Set<BoardAsk>>();
@@ -311,7 +361,7 @@ export class Access implements Granted {
         withActor('', () => {
             for (const r of old) {
                 if (mark.run(at, r.id).changes) {
-                    this.moderation.log('access-lapse', r.bbs, `#${r.id} ${r.what}`);
+                    this.moderation.log('access-lapse', targetOf(r), `#${r.id} ${whatOf(r)}`);
                 }
             }
         });
@@ -323,13 +373,18 @@ export class Access implements Granted {
     }
 
     //  Requests, oldest first: all, or by status, board or owner
-    requests(filter: { status?: RequestStatus; bbs?: string; owner?: string } = {}): AccessRequest[] {
+    requests(
+        filter: { status?: RequestStatus; bbs?: string; owner?: string; kind?: 'board' | 'mob'; area?: string; subject?: string } = {}
+    ): AccessRequest[] {
         const where: string[] = [];
         const args: string[] = [];
         for (const [column, value] of [
             ['status', filter.status],
             ['bbs', filter.bbs],
             ['owner', filter.owner],
+            ['kind', filter.kind],
+            ['area', filter.area],
+            ['subject', filter.subject],
         ] as const) {
             if (undefined !== value) {
                 where.push(`${column} = ?`);
@@ -352,8 +407,13 @@ export class Access implements Granted {
     //  Each thing's latest request from |bbs|, for its sysop's page
     latestFor(bbs: string): Map<BoardAsk, AccessRequest> {
         const latest = new Map<BoardAsk, AccessRequest>();
-        for (const r of this.requests({ bbs })) latest.set(r.what, r);
+        for (const r of this.requests({ bbs, kind: 'board' })) latest.set(r.what as BoardAsk, r);
         return latest;
+    }
+
+    //  The latest request of |bbs|'s mob |rkey| into |place|, if any
+    latestMob(bbs: string, rkey: string, place: string): AccessRequest | null {
+        return this.requests({ bbs, kind: 'mob', subject: rkey, area: place }).pop() ?? null;
     }
 
     //  When a declined request's board may ask for that again; null: now
@@ -370,15 +430,25 @@ export class Access implements Granted {
         return row ? toGrant(row) : null;
     }
 
-    //  Grants in force, of one board or all
+    //  Boards' grants in force, of one board or all
     grants(bbs?: string): AccessGrant[] {
         return (
             (undefined === bbs
-                ? this.db.prepare('SELECT * FROM access_grant WHERE revoked_at IS NULL ORDER BY bbs, id').all()
+                ? this.db.prepare('SELECT * FROM access_grant WHERE revoked_at IS NULL AND subject IS NULL ORDER BY bbs, id').all()
                 : this.db
-                      .prepare('SELECT * FROM access_grant WHERE revoked_at IS NULL AND bbs = ? ORDER BY id')
+                      .prepare('SELECT * FROM access_grant WHERE revoked_at IS NULL AND subject IS NULL AND bbs = ? ORDER BY id')
                       .all(bbs)) as unknown as GrantRow[]
         ).map(toGrant);
+    }
+
+    //  Mobs' grants in force: all, or into these places
+    mobGrants(places?: string[]): AccessGrant[] {
+        const all = (
+            this.db
+                .prepare('SELECT * FROM access_grant WHERE revoked_at IS NULL AND subject IS NOT NULL ORDER BY area, id')
+                .all() as unknown as GrantRow[]
+        ).map(toGrant);
+        return places ? all.filter(g => places.includes(g.area)) : all;
     }
 
     //  |by| (its sysop) asks for |what| for |bbs|. |has| says what the board
@@ -411,36 +481,76 @@ export class Access implements Granted {
         if ('types' === what && !has('objects')) {
             throw new HubError('usage', `${bbs.name} needs live objects first.`);
         }
+        return this.open1({ kind: 'board', area: 'hub', bbs: bbs.name, subject: null, what }, by, note, w => `${bbs.name} may ask for it again from ${w} UTC`);
+    }
+
+    //  |by| (its keeper, its board's sysop) asks for |bbs|'s mob |rkey| to
+    //  visit |place|. |keptOut|: the place's rule keeps it out now (else
+    //  there's nothing to ask). Asking again while one is open changes
+    //  nothing, as for boards
+    askMob(
+        bbs: Bbs,
+        rkey: string,
+        by: string,
+        place: { id: string; title: string },
+        note: string,
+        keptOut: boolean
+    ): { request: AccessRequest; already: boolean } {
+        if (bbs.sysopDid !== by) {
+            throw new HubError('forbidden', `Only ${bbs.name}'s sysop, its mobs' keeper, may ask for them.`);
+        }
+        if ('active' !== bbs.state) {
+            throw new HubError('usage', `${bbs.name} is suspended; ask the hub's admin.`);
+        }
+        if (!/^[A-Za-z0-9._:~-]{1,512}$/.test(rkey)) {
+            throw new HubError('usage', 'Not a mob.');
+        }
+        if (!keptOut) {
+            throw new HubError('usage', `${place.title} doesn't keep it out.`);
+        }
+        return this.open1({ kind: 'mob', area: place.id, bbs: bbs.name, subject: rkey, what: 'visit' }, by, note, w => `it may ask ${place.title} again from ${w} UTC`);
+    }
+
+    //  A new open request, under the rules against floods: an open one is
+    //  given back as it is; after a decline, the wait; at most
+    //  MaxOpenPerOwner open per asker
+    private open1(
+        r: { kind: 'board' | 'mob'; area: string; bbs: string; subject: string | null; what: Ask },
+        by: string,
+        note: string,
+        again: (when: string) => string
+    ): { request: AccessRequest; already: boolean } {
         const text = cleanText(note, MaxAskNote, 'A note');
         this.lapse();
-        const open = this.requests({ bbs: bbs.name, status: 'open' }).find(r => r.what === what);
+        const same = this.requests({ bbs: r.bbs, kind: r.kind, area: r.area }).filter(
+            x => x.what === r.what && x.subject === r.subject
+        );
+        const open = same.find(x => 'open' === x.status);
         if (open) {
             return { request: open, already: true };
         }
-        const last = this.requests({ bbs: bbs.name }).filter(r => r.what === what).pop();
+        const last = same.pop();
         const wait = last ? this.askAgainAt(last) : null;
         if (wait) {
-            throw new HubError(
-                'usage',
-                `That was declined; ${bbs.name} may ask for it again from ${wait.slice(0, 16).replace('T', ' ')} UTC.`
-            );
+            throw new HubError('usage', `That was declined; ${again(wait.slice(0, 16).replace('T', ' '))}.`);
         }
         if (this.requests({ owner: by, status: 'open' }).length >= MaxOpenPerOwner) {
             throw new HubError(
                 'usage',
-                `You have ${MaxOpenPerOwner} requests waiting already; ask again once the admins have answered some.`
+                `You have ${MaxOpenPerOwner} requests waiting already; ask again once some are answered.`
             );
         }
         const id = Number(
             this.db
                 .prepare(
-                    `INSERT INTO access_request (kind, area, bbs, owner, what, note, asked_at, status)
-                     VALUES ('board', 'hub', ?, ?, ?, ?, ?, 'open')`
+                    `INSERT INTO access_request (kind, area, bbs, owner, what, note, asked_at, status, subject)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)`
                 )
-                .run(bbs.name, by, what, text, this.stamp()).lastInsertRowid
+                .run(r.kind, r.area, r.bbs, by, r.what, text, this.stamp(), r.subject).lastInsertRowid
         );
-        this.moderation.log('access-ask', bbs.name, `#${id} ${what}`);
-        return { request: this.request(id)!, already: false };
+        const request = this.request(id)!;
+        this.moderation.log('access-ask', targetOf(request), `#${id} ${whatOf(request)}`);
+        return { request, already: false };
     }
 
     //  An open request, or an error saying why it can't be acted on
@@ -463,7 +573,7 @@ export class Access implements Granted {
         }
         this.openOne(id);
         this.decide(id, 'withdrawn', null);
-        this.moderation.log('access-withdraw', r.bbs, `#${id} ${r.what}`);
+        this.moderation.log('access-withdraw', targetOf(r), `#${id} ${whatOf(r)}`);
         return this.request(id)!;
     }
 
@@ -481,12 +591,12 @@ export class Access implements Granted {
         const grantId = Number(
             this.db
                 .prepare(
-                    `INSERT INTO access_grant (area, bbs, what, request_id, granted_by, granted_at)
-                     VALUES ('hub', ?, ?, ?, ?, ?)`
+                    `INSERT INTO access_grant (area, bbs, what, request_id, granted_by, granted_at, subject)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)`
                 )
-                .run(r.bbs, r.what, id, currentActor(), at).lastInsertRowid
+                .run(r.area, r.bbs, r.what, id, currentActor(), at, r.subject).lastInsertRowid
         );
-        this.moderation.log('access-approve', r.bbs, `#${id} ${r.what}`);
+        this.moderation.log('access-approve', targetOf(r), `#${id} ${whatOf(r)}`);
         this.refresh();
         return { request: this.request(id)!, grant: this.grant(grantId)! };
     }
@@ -497,7 +607,7 @@ export class Access implements Granted {
         const r = this.openOne(id);
         const why = cleanText(reason, MaxReason, 'A reason');
         this.decide(id, 'declined', why || null);
-        this.moderation.log('access-decline', r.bbs, `#${id} ${r.what}${why ? `: ${why}` : ''}`);
+        this.moderation.log('access-decline', targetOf(r), `#${id} ${whatOf(r)}${why ? `: ${why}` : ''}`);
         return this.request(id)!;
     }
 
@@ -511,7 +621,7 @@ export class Access implements Granted {
             throw new HubError('usage', `Request #${id} isn't declined, or its board was invited already.`);
         }
         this.db.prepare('UPDATE access_request SET invited_at = ? WHERE id = ?').run(this.stamp(), id);
-        this.moderation.log('access-invite', r.bbs, `#${id} ${r.what}`);
+        this.moderation.log('access-invite', targetOf(r), `#${id} ${whatOf(r)}`);
         return this.request(id)!;
     }
 
@@ -524,14 +634,15 @@ export class Access implements Granted {
         this.db
             .prepare('UPDATE access_grant SET revoked_by = ?, revoked_at = ? WHERE id = ?')
             .run(currentActor(), this.stamp(), id);
-        this.moderation.log('access-revoke', g.bbs, `grant #${id} ${g.what}`);
+        this.moderation.log('access-revoke', targetOf(g), `grant #${id} ${whatOf(g)}`);
         this.refresh();
         return this.grant(id)!;
     }
 
-    //  Open requests the admins haven't been sent a DM about
+    //  Open requests the hub's admins decide and haven't been sent a DM
+    //  about (a board's sysop gets none for mobs asking into its rooms)
     unnoticed(): AccessRequest[] {
-        return this.open().filter(r => null === r.noticedAt);
+        return this.open().filter(r => null === r.noticedAt && forAdmins(r));
     }
 
     markNoticed(items: AccessRequest[]): void {
@@ -540,3 +651,9 @@ export class Access implements Granted {
         for (const r of items) mark.run(at, r.id);
     }
 }
+
+//  What the log names: the board, or its mob
+const targetOf = (r: { bbs: string; subject: string | null }): string => (null === r.subject ? r.bbs : `${r.bbs}/${r.subject}`);
+//  ...and what was asked: a board's ask, or a mob's and where
+const whatOf = (r: { what: Ask; subject: string | null; area: string }): string =>
+    null === r.subject ? r.what : `${r.what} ${r.area}`;

@@ -99,7 +99,13 @@ import { Usage as UsageTrends } from './usage.ts';
 import { ComputeGrants } from './compute_grants.ts';
 import {
     Access,
+    askName,
     AskNames,
+    forAdmins,
+    inBoardRoom,
+    roomBoardOf,
+    type AccessGrant,
+    type AccessRequest,
     DeclineWaitDays,
     fileHas,
     LapseDays,
@@ -447,6 +453,7 @@ export function createSite(deps: SiteDeps): Site {
                   },
                   keeperOf: bbs => registry.get(bbs)?.sysopDid ?? null,
                   inSets: (did, sets) => inSetsNamed(did, sets),
+                  granted: (place, o) => access.mobMay(place, o.bbs, o.rkey),
                   file: joinPath(liveObjects.dir, 'mobs.json'),
                   now,
                   log,
@@ -747,11 +754,28 @@ export function createSite(deps: SiteDeps): Site {
             applications: [...registry.applications(false), ...registry.applications(false, 'node')].filter(
                 a => 'pending' === a.status
             ),
-            requests: access.open().map(request => {
-                const bbs = registry.get(request.bbs);
-                const listing = bbs ? (directory?.forBbs(bbs)?.listing ?? null) : null;
-                return { request, bbs, listing: listing ? { name: listing.name, rating: listing.rating } : null };
-            }),
+            requests: access
+                .open()
+                .filter(forAdmins)
+                .map(request => {
+                    const bbs = registry.get(request.bbs);
+                    const listing = bbs ? (directory?.forBbs(bbs)?.listing ?? null) : null;
+                    return {
+                        request,
+                        bbs,
+                        listing: listing ? { name: listing.name, rating: listing.rating } : null,
+                        mob:
+                            'mob' === request.kind
+                                ? {
+                                      title:
+                                          mobs?.mobs().find(o => o.bbs === request.bbs && o.rkey === request.subject)?.title ??
+                                          request.subject ??
+                                          '',
+                                      place: world?.place(request.area)?.title ?? request.area,
+                                  }
+                                : null,
+                    };
+                }),
             rooms: places
                 ? places
                       .boards()
@@ -790,7 +814,7 @@ export function createSite(deps: SiteDeps): Site {
             artRefused: !!bbs.bbsDid && art.refuses(bbs.bbsDid),
             hidden: !!bbs.bbsDid && directory.isHidden(bbs.bbsDid),
             art: boardHas(bbs.name, 'art'),
-            grants: access.grants(bbs.name),
+            grants: [...access.grants(bbs.name), ...access.mobGrants().filter(g => g.bbs === bbs.name && !inBoardRoom(g))],
             declined: access
                 .requests({ bbs: bbs.name, status: 'declined' })
                 .filter(r => !r.invitedAt && null !== access.askAgainAt(r)),
@@ -868,19 +892,19 @@ export function createSite(deps: SiteDeps): Site {
                 }
                 if ('request' === what && 'approve' === act) {
                     const { request } = access.approve(n);
-                    return ['approved', `${request.bbs}: ${AskNames[request.what]}`];
+                    return ['approved', `${request.bbs}: ${askName(request)}`];
                 }
                 if ('request' === what && 'decline' === act) {
                     const request = access.decline(n, text('reason'));
-                    return ['declined', `${request.bbs}: ${AskNames[request.what]}`];
+                    return ['declined', `${request.bbs}: ${askName(request)}`];
                 }
                 if ('declined' === what && 'invite' === act) {
                     const request = access.invite(n);
-                    return ['invited', `${request.bbs}: ${AskNames[request.what]}`];
+                    return ['invited', `${request.bbs}: ${askName(request)}`];
                 }
                 if ('grant' === what && 'revoke' === act) {
                     const grant = access.revoke(n);
-                    return ['revoked', `${grant.bbs}: ${AskNames[grant.what]}`];
+                    return ['revoked', `${grant.bbs}: ${askName(grant)}`];
                 }
             }
             if ('application' === what && 'reject' === act) {
@@ -1459,6 +1483,114 @@ you may ask for that again after ${DeclineWaitDays} days. A request nobody answe
 ${boards.join('')}`;
     }
 
+    //  A sysop's mobs, and the places whose rule keeps each out: where it
+    //  was kept out lately, and its record's other places; asking each to
+    //  let it visit, and what came of asking (build_access_requests.md §3)
+    function mobsSection(who: WebSession, notice?: { ok: boolean; text: string }): string {
+        if (!mobs) {
+            return '';
+        }
+        const mine = new Set(registry.listForSysop(who.did).filter(b => 'active' === b.state).map(b => b.name));
+        const own = mobs.mobs().filter(o => mine.has(o.bbs));
+        if (!own.length) {
+            return '';
+        }
+        const day = (iso: string) => esc(iso.slice(0, 10));
+        const whose = (placeId: string) => {
+            const board = roomBoardOf({ area: placeId });
+            return board ? `${esc(board)}'s room` : "the hub's place";
+        };
+        const titleOf = (placeId: string) => world?.place(placeId)?.title ?? placeId;
+        const items = own.map(o => {
+            const places = mobs.askable(o);
+            const granted = access.mobGrants().filter(g => g.bbs === o.bbs && g.subject === o.rkey);
+            const rows = places.map(({ place, tried }) => {
+                const r = access.latestMob(o.bbs, o.rkey, place.id);
+                const name = `${esc(place.title)} <span class="dim">(${whose(place.id)}${
+                    tried ? `; kept it out ${day(new Date(tried).toISOString())}` : ''
+                })</span>`;
+                if (r && 'open' === r.status) {
+                    return `<li><strong>Asked:</strong> ${name} <span class="dim">(${day(r.askedAt)}, waiting)</span>
+<form class="inline" method="post" action="/bbs/ask/withdraw"><input type="hidden" name="id" value="${r.id}"><button>Withdraw</button></form></li>`;
+                }
+                const wait = r ? access.askAgainAt(r) : null;
+                const declined =
+                    r && 'declined' === r.status
+                        ? ` <span class="dim">(declined ${day(r.decidedAt ?? r.askedAt)}${r.reason ? `: ${esc(r.reason)}` : ''}${
+                              wait ? `; you may ask again from ${day(wait)}` : ''
+                          })</span>`
+                        : r && 'lapsed' === r.status
+                          ? ' <span class="dim">(your last request lapsed unanswered)</span>'
+                          : '';
+                const ask = wait
+                    ? ''
+                    : `<form method="post" action="/bbs/ask-mob">
+<input type="hidden" name="bbs" value="${esc(o.bbs)}"><input type="hidden" name="mob" value="${esc(o.rkey)}"><input type="hidden" name="place" value="${esc(place.id)}">
+<label for="mobnote-${esc(o.rkey)}-${esc(place.id)}">A note (optional)</label>
+<input id="mobnote-${esc(o.rkey)}-${esc(place.id)}" name="note" maxlength="${MaxAskNote}">
+<button>Ask to visit</button></form>`;
+                return `<li>${name}${declined}${ask}</li>`;
+            });
+            const yes = granted.map(
+                g => `<li><strong>May visit:</strong> ${esc(titleOf(g.area))} <span class="dim">(${whose(g.area)}, approved ${day(g.grantedAt)})</span></li>`
+            );
+            const none =
+                rows.length || yes.length
+                    ? ''
+                    : `<li class="dim">No place keeps it out${'any' === o.mob!.roams ? ' lately' : ''}.</li>`;
+            return `<h3>${esc(o.title)} <span class="dim">${esc(o.bbs)}</span></h3>
+<ul>${yes.join('')}${rows.join('')}${none}</ul>`;
+        });
+        return `<h2 id="mobs">Where your mobs may go</h2>
+${notice ? `<p class="${notice.ok ? 'hint' : 'error'}">${esc(notice.text)}</p>` : ''}
+<p class="hint">A place may keep other boards' mobs out. You can ask one to let your mob visit: the hub's
+admins decide for the hub's places, a board's sysop for its rooms. After a decline, you may ask that place
+again after ${DeclineWaitDays} days; a request nobody answers lapses after ${LapseDays} days.</p>
+${items.join('')}`;
+    }
+
+    //  The mobs asking into |bbs|'s rooms, for its sysop, and those let in
+    function roomRequestsPage(who: WebSession, bbs: string, notice?: { ok: boolean; text: string }): string {
+        const rooms = world?.places.filter(p => p.owner === bbs).map(p => p.id) ?? [];
+        const titleOf = (placeId: string) => world?.place(placeId)?.title ?? 'a room since gone';
+        const mobTitle = (r: { bbs: string; subject: string | null }) =>
+            mobs?.mobs().find(o => o.bbs === r.bbs && o.rkey === r.subject)?.title ?? r.subject ?? '';
+        const when = (iso: string) => esc(iso.slice(0, 16).replace('T', ' '));
+        const button = (action: string, id: number, label: string, reason = false) =>
+            `<form class="inline" method="post" action="/space/requests"><input type="hidden" name="id" value="${id}"><input type="hidden" name="act" value="${action}">${
+                reason ? '<input name="reason" maxlength="300" placeholder="a reason, shown to its keeper"> ' : ''
+            }<button>${label}</button></form>`;
+        const open = access.open().filter(r => 'mob' === r.kind && rooms.includes(r.area));
+        const asking = open.map(
+            r => `<article><h3>${esc(mobTitle(r))} <span class="dim">${esc(r.bbs)}'s mob</span> asks to visit ${esc(titleOf(r.area))}</h3>
+<p class="dim">#${r.id}, asked ${when(r.askedAt)} UTC by ${esc(adminNameOf(r.owner))}</p>
+${r.note ? `<blockquote>${esc(r.note)}</blockquote>` : ''}
+<p>${button('approve', r.id, 'Let it visit')} ${button('decline', r.id, 'Decline', true)}</p></article>`
+        );
+        const granted = access.mobGrants(rooms).map(
+            g => `<li>${esc(mobTitle(g))} <span class="dim">(${esc(g.bbs)}'s)</span> may visit ${esc(titleOf(g.area))} <span class="dim">(since ${when(g.grantedAt)} UTC)</span> ${button('revoke', g.id, 'Take back')}</li>`
+        );
+        const declined = access
+            .requests({ kind: 'mob', status: 'declined' })
+            .filter(r => rooms.includes(r.area) && !r.invitedAt && null !== access.askAgainAt(r))
+            .map(
+                r => `<li>Declined: ${esc(mobTitle(r))} <span class="dim">(${esc(r.bbs)}'s)</span> into ${esc(titleOf(r.area))} <span class="dim">(${when(r.decidedAt ?? r.askedAt)} UTC)</span> ${button('invite', r.id, 'Let it ask again')}</li>`
+            );
+        return page(
+            `Mobs asking into ${bbs}'s rooms`,
+            `${notice ? `<p class="${notice.ok ? 'hint' : 'error'}">${esc(notice.text)}</p>` : ''}
+<p>Other boards' mobs your rooms keep out may ask to visit. You decide for ${esc(bbs)}'s rooms; a mob you let
+in may visit until you take it back. A decline's reason is shown to its keeper, who may ask again after ${DeclineWaitDays} days.</p>
+<h2>Asking</h2>
+${asking.join('\n') || '<p class="dim">None.</p>'}
+<h2>Let in</h2>
+${granted.length ? `<ul>${granted.join('')}</ul>` : '<p class="dim">None.</p>'}
+${declined.length ? `<h2>Declined lately</h2><ul>${declined.join('')}</ul>` : ''}
+<p><a href="/space">Cyberspace</a> · <a href="/space/reports">Reports in your rooms</a></p>`,
+            who
+        );
+    }
+
     //  What a sysop confirms of their BBS's content, from the ratings this
     //  hub lists
     function ratingText(): string {
@@ -1477,7 +1609,8 @@ ${boards.join('')}`;
         who: WebSession,
         error?: string,
         values: Record<string, string> = {},
-        accessNotice?: { ok: boolean; text: string }
+        accessNotice?: { ok: boolean; text: string },
+        mobsNotice?: { ok: boolean; text: string }
     ): string {
         const mine = registry.listForSysop(who.did);
         const max = config.registration.maxBbsPerSysop;
@@ -1503,7 +1636,7 @@ straight away; its daily usage totals; and any abuse reports or moderation recor
         const add = canAdd ? '<p><a href="/register">Register another BBS</a></p>' : '';
         return page(
             'Your BBSes',
-            `${error ? `<p class="error">${esc(error)}</p>` : ''}${list}${accessSection(who, accessNotice)}${applicationList(who)}${add}${account(mine)}${remove}`,
+            `${error ? `<p class="error">${esc(error)}</p>` : ''}${list}${accessSection(who, accessNotice)}${mobsSection(who, mobsNotice)}${applicationList(who)}${add}${account(mine)}${remove}`,
             who
         );
     }
@@ -2471,8 +2604,15 @@ ${list || '<p class="dim">None.</p>'}
     //  the hub's admin, and, for a sysop, a link to the reports in its rooms
     function panelFor(who: WebSession | null): string {
         const owned = who ? roomsOwned(who.did) : null;
-        const link = owned ? `<p class="hint"><a href="/space/reports">Reports in ${esc(owned)}'s rooms</a></p>
-` : '';
+        const asking = owned
+            ? access.open().filter(r => 'mob' === r.kind && roomBoardOf(r) === owned).length
+            : 0;
+        const link = owned
+            ? `<p class="hint"><a href="/space/reports">Reports in ${esc(owned)}'s rooms</a>${
+                  asking ? ` · <a href="/space/requests">${asking} mob${1 === asking ? '' : 's'} asking in</a>` : ''
+              }</p>
+`
+            : '';
         return link + whoPanel(config.space.chat.reportMinutes, owned, !!who && isAdmin(who.did));
     }
 
@@ -3155,7 +3295,7 @@ ${footer()}`,
                         const n = Number(id);
                         const g = Number.isInteger(n) ? access.grant(n) : null;
                         says = g
-                            ? `Take back ${AskNames[g.what]} from ${g.bbs}? It loses it at once, and may ask for it again.`
+                            ? `Take back ${askName(g)} from ${g.bbs}? It loses it at once, and may ask for it again.`
                             : `Take back grant #${id}?`;
                     } else if ('room' === what) {
                         says = `Refuse the room ${id}? Nobody but admins sees it until its board changes it.`;
@@ -3192,6 +3332,59 @@ ${footer()}`,
 
             if ('/space/chat/token' === path) {
                 return chatToken(res, who);
+            }
+
+            //  a board's sysop decides the mobs asking into its rooms
+            //  (build_access_requests.md §3)
+            if ('/space/requests' === path) {
+                if (!who) {
+                    return redirect(res, '/signin');
+                }
+                const bbs = roomsOwned(who.did);
+                if (!bbs) {
+                    return send(res, 404, page('Not found', "<p>You don't have rooms here.</p>", who));
+                }
+                const done = (status: number, ok: boolean, text: string) => send(res, status, roomRequestsPage(who, bbs, { ok, text }));
+                if (!changeLimit.allow(who.did)) {
+                    return done(429, false, 'Too many changes. Try again later.');
+                }
+                const n = Number(form.get('id'));
+                const act = form.get('act');
+                const mine = (r: { area: string } | null) => !!r && roomBoardOf(r) === bbs;
+                try {
+                    return withActor(`web:${who.did}`, () => {
+                        if ('revoke' === act) {
+                            const g = Number.isInteger(n) ? access.grant(n) : null;
+                            if (!g || null === g.subject || !mine(g)) {
+                                return done(404, false, 'Not one of your rooms\' grants.');
+                            }
+                            access.revoke(n);
+                            return done(200, true, `Taken back: ${g.subject} may no longer visit.`);
+                        }
+                        const r = Number.isInteger(n) ? access.request(n) : null;
+                        if (!r || 'mob' !== r.kind || !mine(r)) {
+                            return done(404, false, 'Not a request into your rooms.');
+                        }
+                        if ('approve' === act) {
+                            access.approve(n);
+                            return done(200, true, `Let in: ${r.subject} may visit.`);
+                        }
+                        if ('decline' === act) {
+                            access.decline(n, form.get('reason') ?? '');
+                            return done(200, true, `Declined; its keeper sees it.`);
+                        }
+                        if ('invite' === act) {
+                            access.invite(n);
+                            return done(200, true, 'Its keeper may ask again now.');
+                        }
+                        return done(400, false, 'Let it visit, decline, take back or invite.');
+                    });
+                } catch (e) {
+                    if (e instanceof HubError) {
+                        return done(400, false, e.message);
+                    }
+                    throw e;
+                }
             }
 
             //  using a live object from its page (build_object_actions.md
@@ -3669,6 +3862,47 @@ ${footer()}`,
                 } catch (e) {
                     if (e instanceof HubError) {
                         return fail(400, e.message);
+                    }
+                    throw e;
+                }
+            }
+
+            //  a sysop asks a place to let one of their mobs visit
+            //  (build_access_requests.md §3)
+            if ('/bbs/ask-mob' === path) {
+                const answer = (status: number, ok: boolean, text: string) =>
+                    send(res, status, dashboard(who, undefined, {}, undefined, { ok, text }));
+                if (!changeLimit.allow(who.did)) {
+                    return answer(429, false, 'Too many changes. Try again later.');
+                }
+                const bbs = registry.get((form.get('bbs') ?? '').trim().toLowerCase());
+                const o = bbs && bbs.sysopDid === who.did ? mobs?.mobs().find(m => m.bbs === bbs.name && m.rkey === form.get('mob')) : null;
+                const place = world?.place(form.get('place') ?? '');
+                //  the same answer for "not yours" and "no such mob"
+                if (!bbs || !o || !mobs) {
+                    return answer(404, false, 'You have no such mob.');
+                }
+                if (!place) {
+                    return answer(404, false, 'There is no such place.');
+                }
+                try {
+                    const { request, already } = withActor(`web:${who.did}`, () =>
+                        access.askMob(bbs, o.rkey, who.did, place, form.get('note') ?? '', mobs.keptOut(place, o))
+                    );
+                    if (!already) {
+                        log(`site: ${who.did} asked for ${bbs.name}'s mob ${o.rkey} to visit ${place.id} (#${request.id})`);
+                    }
+                    const decides = place.owner ? `${place.owner}'s sysop` : "the hub's admins";
+                    return answer(
+                        200,
+                        true,
+                        already
+                            ? `You asked that already, on ${request.askedAt.slice(0, 10)}; it waits for ${decides}.`
+                            : `Asked. ${o.title}'s request waits for ${decides}.`
+                    );
+                } catch (e) {
+                    if (e instanceof HubError) {
+                        return answer(400, false, e.message);
                     }
                     throw e;
                 }
@@ -4159,6 +4393,16 @@ ${footer()}`,
                 AdminViews[path],
                 /^[1-9][0-9]{0,15}$/.test(url.searchParams.get('before') ?? '') ? Number(url.searchParams.get('before')) : null
             );
+        }
+
+        if ('/space/requests' === path) {
+            if (!who) {
+                return redirect(res, '/signin');
+            }
+            const bbs = roomsOwned(who.did);
+            return bbs
+                ? send(res, 200, roomRequestsPage(who, bbs))
+                : send(res, 404, page('Not found', "<p>You don't have rooms here.</p>", who));
         }
 
         if ('/space/reports' === path && moderation) {

@@ -9,7 +9,7 @@
 
 import type { HubConfig } from './config.ts';
 import type { Waiting } from './compute_grants.ts';
-import { AskNames, type AccessRequest } from './access.ts';
+import { askText, type AccessRequest } from './access.ts';
 import type { HubAccount } from './hub_account.ts';
 import { ChatService } from './hub_account.ts';
 import { plainText } from './object_actions.ts';
@@ -52,7 +52,7 @@ export function hubChat(account: HubAccount): ChatSender {
 export function noticeText(domain: string, items: Waiting[], adminPage = false, asks: AccessRequest[] = []): string {
     const lines = [`${domain}: ${items.length + asks.length} waiting for you.`];
     const listed = [
-        ...asks.map(r => `${r.bbs} asks for ${AskNames[r.what]}`),
+        ...asks.map(r => askText(r)),
         ...items.map(w => {
             const name = plainText(w.name, MaxName);
             return `${w.kind} ${w.sha256.slice(0, 12)} named by ${w.bbs}${name ? ` ("${name}")` : ''}`;

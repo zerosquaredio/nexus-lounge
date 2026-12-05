@@ -171,6 +171,24 @@ You may have 10 requests waiting at once, across your boards. Some things
 need another first: staying open while offline needs rooms, and object
 types need live objects.
 
+**Your mobs.** A place in the hub's world may keep other boards' mobs out
+(its `visitors` rule). Under **Where your mobs may go**, Your BBSes lists
+each of your mobs with the places that keep it out: those its record lets
+it roam, and, for a mob that may roam anywhere, those that turned it away
+in the last week. **Ask to visit** asks that place, with a note if you
+like. The hub's admins decide for the hub's places; a board's sysop
+decides for its rooms. The same rules hold as for your board's requests
+(one at a time per place, 7 days after a decline, lapsing after 30 days,
+and counted in your 10), and the page shows the answer. Once let in, your
+mob may visit until the place takes that back.
+
+**Mobs asking into your rooms.** If your board has rooms, other boards'
+mobs your rooms keep out may ask to visit them. The who panel on the map
+says how many are asking, linking to **Mobs asking into your rooms**
+(`/space/requests`): let one visit, or decline it with a reason its keeper
+sees; take back a mob you let in; or let a declined one ask again sooner.
+You get no DM for these.
+
 ### 4.2 A MUD, from MUD clients
 
 If your board hosts a MUD behind a portal (a door bridging to it, as in

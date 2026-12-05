@@ -35,7 +35,7 @@ import { sizeText, Usage as UsageTrends } from './usage.ts';
 import { artDirs, artOnHub, AssetBlocks, resolveHash } from './asset_blocks.ts';
 import { SourceChecks, type CheckedFiles, type SourceCheck } from './source_check.ts';
 import { fetchProgramSource, findProgram } from './board_objects.ts';
-import { Access, AskNames, fileHas, roomSettingOf } from './access.ts';
+import { Access, askName, askText, fileHas, roomSettingOf } from './access.ts';
 
 export const Usage = `Usage: node src/cli.ts [--config FILE] COMMAND
 
@@ -1028,7 +1028,7 @@ export async function run(argv: string[]): Promise<void> {
                     for (const r of list) {
                         const bbs = registry.get(r.bbs);
                         console.log(
-                            `#${r.id}  ${r.bbs} asks for ${AskNames[r.what]} (${r.what})  ${r.status}` +
+                            `#${r.id}  ${askText(r)} (${r.what})  ${r.status}` +
                                 `
     asked ${r.askedAt} by ${r.owner}${bbs ? `; on this hub since ${bbs.createdAt.slice(0, 10)}` : ''}` +
                                 (r.note ? `
@@ -1043,7 +1043,7 @@ export async function run(argv: string[]): Promise<void> {
                 }
                 if ('approve' === what) {
                     const { request, grant } = access.approve(id());
-                    console.log(`Approved: ${request.bbs} has ${AskNames[request.what]} (grant #${grant.id}); the running hub takes it within half a minute.`);
+                    console.log(`Approved: ${request.subject ? `${request.bbs}'s mob` : request.bbs} has ${askName(request)} (grant #${grant.id}); the running hub takes it within half a minute.`);
                     return;
                 }
                 if ('decline' === what) {
@@ -1053,7 +1053,7 @@ export async function run(argv: string[]): Promise<void> {
                 }
                 if ('invite' === what) {
                     const request = access.invite(id());
-                    console.log(`${request.bbs} may ask for ${AskNames[request.what]} again now.`);
+                    console.log(`${request.bbs} may ask for ${askName(request)} again now.`);
                     return;
                 }
                 throw new HubError('usage', `Unknown requests command "${what}"
@@ -1068,15 +1068,15 @@ ${Usage}`);
                         throw new HubError('usage', 'A grant is named by its number, as hubctl grants lists them');
                     }
                     const grant = access.revoke(n);
-                    console.log(`Taken back: ${grant.bbs} no longer has ${AskNames[grant.what]}; the running hub lets it go within half a minute.`);
+                    console.log(`Taken back: ${grant.bbs} no longer has ${askName(grant)}; the running hub lets it go within half a minute.`);
                     return;
                 }
-                const grants = access.grants(positional[1]);
+                const grants = [...access.grants(positional[1]), ...access.mobGrants().filter(g => !positional[1] || g.bbs === positional[1])];
                 if (!grants.length) {
                     console.log(positional[1] ? `${positional[1]} was granted nothing on request.` : 'No board was granted anything on request.');
                 }
                 for (const g of grants) {
-                    console.log(`#${g.id}  ${g.bbs}  ${AskNames[g.what]} (${g.what})  since ${g.grantedAt}${g.grantedBy ? ` by ${g.grantedBy}` : ''}${g.requestId ? `, request #${g.requestId}` : ''}`);
+                    console.log(`#${g.id}  ${g.bbs}  ${askName(g)} (${g.what})  since ${g.grantedAt}${g.grantedBy ? ` by ${g.grantedBy}` : ''}${g.requestId ? `, request #${g.requestId}` : ''}`);
                 }
                 return;
             }

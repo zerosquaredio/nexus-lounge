@@ -2,7 +2,7 @@
 
 Status: planned 2026-12-03; decisions accepted, and **stage 1 built** the
 same day, deployed (`1cc185f`) and walked through on the public hub
-(step 6 below). From the hub plan's open question "Access
+(step 6 below). **Stage 2 built** 2026-12-05 (below), not yet deployed. From the hub plan's open question "Access
 requests, approved where they land", with its rules against floods (agreed
 2026-12-02). Builds on the admin page (H27) and sets of people
 (build_groups.md).
@@ -181,6 +181,39 @@ needed a request. Each of these did what it should:
   `-invite`, each with the account that did it.
 
 test2's sign-on now comes from the grant, not from `hub.json`.
+
+### As built (stage 2)
+
+- **Kept as stage 1's are,** in `access_request` and `access_grant`, with a
+  `subject` column (registry schema 26): the mob's record key. A mob's
+  request has kind `mob`, its board as `bbs`, the place as `area` and
+  `visit` as what. `Access.askMob` takes it under the same rules against
+  floods (one open per mob and place, the week after a decline, lapsing,
+  ten open per sysop); `mobMay(place, bbs, rkey)` answers for the place's
+  check; `grants()` stays boards' own and `mobGrants()` the mobs'.
+- **The check:** `Mobs.takes` lets a mob in where the place's rule keeps it
+  out if it has a grant there (`MobsDeps.granted`); the place's count and a
+  shut room still hold. Taken back, the mob goes home at the next look.
+- **Asking, on `/bbs`:** "Where your mobs may go", for each of the sysop's
+  mobs, the places whose rule keeps it out (`Mobs.askable`): those its
+  record names among its `roams`, and, for one that roams anywhere, those
+  that turned it away in the last week (kept in memory). Each with **Ask
+  to visit** and a note, then its state, as for boards' asks.
+- **Deciding:** the hub's admins for the hub's places, on the admin page
+  ("Boards and their mobs asking"), counted in the DMs; the board's sysop
+  for its rooms, on `/space/requests` (let it visit, decline with a reason,
+  take back, let it ask again), linked from the who panel with a count.
+  `hubctl requests` and `grants` show and decide both.
+- **Two departures from §3,** both simpler:
+  - *Only "visit", no "roam".* Whether a mob may go to a place at all is
+    its own record's `roams`, which its board writes; the place's side is
+    one yes, whether its rule takes the mob, and a grant is that yes. A
+    second kind would ask the same thing.
+  - *Asked from the keeper's board page, not the map, and no `ask` for
+    programs.* The places a mob was turned away from lately stand in for
+    a program's suggestion: they're offered to its keeper on `/bbs`, which
+    needs nothing new of programs or the map.
+- Tests: `test/access_mobs.test.ts`.
 
 ## 5. Later
 

@@ -56,7 +56,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 25;
+const SchemaVersion = 26;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -415,7 +415,10 @@ CREATE TABLE IF NOT EXISTS access_request (
     decided_at TEXT,
     reason     TEXT,
     invited_at TEXT,
-    noticed_at TEXT
+    noticed_at TEXT,
+    --  stage 2 (schema 26): the mob asking, by its record key; area is then
+    --  the place it asks into, and bbs the mob's board
+    subject    TEXT
 );
 CREATE INDEX IF NOT EXISTS access_request_bbs ON access_request (bbs);
 CREATE INDEX IF NOT EXISTS access_request_owner ON access_request (owner, status);
@@ -428,7 +431,9 @@ CREATE TABLE IF NOT EXISTS access_grant (
     granted_by TEXT NOT NULL,
     granted_at TEXT NOT NULL,
     revoked_by TEXT,
-    revoked_at TEXT
+    revoked_at TEXT,
+    --  stage 2 (schema 26): the mob let in, by its record key
+    subject    TEXT
 );
 CREATE INDEX IF NOT EXISTS access_grant_bbs ON access_grant (bbs);
 --  MUD clients' keys (schema 23, mud_keys.ts): one per person per board's
@@ -618,6 +623,13 @@ export class Registry {
         const reportPlace = this.db.prepare('PRAGMA table_info(space_report)').all() as { name: string }[];
         if (!reportPlace.some(c => 'place' === c.name)) {
             this.db.exec('ALTER TABLE space_report ADD COLUMN place TEXT; ALTER TABLE space_report ADD COLUMN board TEXT;');
+        }
+        //  a mob's requests and grants, by its record key (schema 26)
+        for (const table of ['access_request', 'access_grant']) {
+            const cols = this.db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+            if (!cols.some(c => 'subject' === c.name)) {
+                this.db.exec(`ALTER TABLE ${table} ADD COLUMN subject TEXT`);
+            }
         }
         this.db.exec(`PRAGMA user_version = ${SchemaVersion}`);
     }

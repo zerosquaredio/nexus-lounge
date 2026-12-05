@@ -166,11 +166,11 @@ The admin page does the same ([build_access_requests.md](../development/build_ac
 
 | Command | What it does |
 |---|---|
-| `hubctl requests [--all]` | Requests waiting, oldest first, with the sysop, the board's age on the hub and its note (`--all`: every one, with how each was decided). |
+| `hubctl requests [--all]` | Requests waiting, oldest first, with the sysop, the board's age on the hub and its note (`--all`: every one, with how each was decided). Mobs' requests to visit a place are among them ("coolbbs's mob dog asks to visit garden"), those into boards' rooms too, which their sysops decide on the site. |
 | `hubctl requests approve ID` | Grant it: the board has it within half a minute. |
 | `hubctl requests decline ID [--reason TEXT]` | Its sysop sees the reason on the site, and may ask for that again after 7 days. |
 | `hubctl requests invite ID` | Let a declined board ask again now. |
-| `hubctl grants [BOARD]` | What boards were granted on request, by grant number. |
+| `hubctl grants [BOARD]` | What boards, and their mobs, were granted on request, by grant number. |
 | `hubctl grants revoke ID` | Take a grant back: the board loses it within half a minute. |
 
 ```sh

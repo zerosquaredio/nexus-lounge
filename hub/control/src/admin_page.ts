@@ -15,7 +15,7 @@ import { esc } from './html.ts';
 import { describeSubject, type Block, type LogEntry, type Report } from './moderation.ts';
 import { sizeText, type UsageBbsDay, type UsageDay } from './usage.ts';
 import type { Application, Bbs } from './registry.ts';
-import { AskNames, type AccessGrant, type AccessRequest } from './access.ts';
+import { askName, type AccessGrant, type AccessRequest } from './access.ts';
 
 export const AdminPath = '/admin';
 export const AdminActPath = '/admin/act';
@@ -47,6 +47,9 @@ export interface AdminRequest {
     bbs: Bbs | null;
     //  its listing in the directory, if linked
     listing: { name: string; rating: string } | null;
+    //  a mob asking into one of the hub's places (stage 2): its title, and
+    //  the place's
+    mob?: { title: string; place: string } | null;
 }
 
 export interface AdminItems {
@@ -205,9 +208,12 @@ ${a.note ? `<blockquote>${esc(a.note)}</blockquote>` : ''}
         })}</p></div>`
     );
 
-    const requests = items.requests.map(({ request: r, bbs, listing }) => {
+    const requests = items.requests.map(({ request: r, bbs, listing, mob }) => {
         const age = bbs ? Math.floor((Date.parse(r.askedAt) - Date.parse(bbs.createdAt)) / 86_400_000) : null;
-        return `<div class="item"><p><strong>${esc(r.bbs)}</strong> asks for <strong>${esc(AskNames[r.what])}</strong>
+        const asks = mob
+            ? `<strong>${esc(mob.title)}</strong>, ${esc(r.bbs)}'s mob, asks to visit <strong>${esc(mob.place)}</strong>`
+            : `<strong>${esc(r.bbs)}</strong> asks for <strong>${esc(askName(r))}</strong>`;
+        return `<div class="item"><p>${asks}
 <span class="dim">#${r.id}, ${when(r.askedAt)} UTC</span></p>
 <p>Sysop: ${esc(nameOf(r.owner))}<br>
 ${
@@ -290,7 +296,7 @@ ${said}
         notice,
         `<p>${total ? `${total} waiting for an admin.` : 'Nothing waits for an admin.'}</p>
 ${section('Boards applying', applications, 'No applications are waiting.')}
-${section('Boards asking', requests, 'No board is asking for anything.')}
+${section('Boards and their mobs asking', requests, 'No board or mob is asking for anything.')}
 ${section("Boards' rooms waiting", rooms, 'No rooms are waiting.')}
 ${section('Programs and types waiting', waiting, 'Every program and type boards name is approved.')}
 ${section('Abuse reports', abuse, 'No open abuse reports.')}
@@ -370,7 +376,7 @@ export function boardsBody(
             `art: ${b.art ? 'yes' : 'no'}`,
         ].join(' · ');
         const granted = b.grants.map(
-            g => `<li>${esc(AskNames[g.what])} <span class="dim">(approved ${when(g.grantedAt)} UTC)</span> ${button(
+            g => `<li>${esc(askName(g))} <span class="dim">(approved ${when(g.grantedAt)} UTC)</span> ${button(
                 'grant',
                 String(g.id),
                 'revoke',
@@ -378,7 +384,7 @@ export function boardsBody(
             )}</li>`
         );
         const declined = b.declined.map(
-            r => `<li>Declined: ${esc(AskNames[r.what])} <span class="dim">(${when(r.decidedAt ?? r.askedAt)} UTC${
+            r => `<li>Declined: ${esc(askName(r))} <span class="dim">(${when(r.decidedAt ?? r.askedAt)} UTC${
                 r.reason ? `: ${esc(r.reason)}` : ''
             })</span> ${button('declined', String(r.id), 'invite', 'Let it ask again')}</li>`
         );

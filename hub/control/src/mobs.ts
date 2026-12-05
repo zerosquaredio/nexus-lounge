@@ -27,6 +27,8 @@ export const MaxLong = 1000;
 export const MaxEmote = 140;
 export const MaxRoams = 50;
 export const MaxHandlers = 10;
+//  how long a place that kept a mob out is offered to its keeper to ask
+const KeptOutMs = 7 * 24 * 60 * 60 * 1000;
 //  changing rooms at most once a minute; emotes at most one a minute a
 //  mob, and six a minute in a room from all mobs (decision 6)
 const MoveGapMs = 60_000;
@@ -201,6 +203,8 @@ export interface MobsDeps {
     //  whether someone is in any of these sets (groups.ts), for places that
     //  take the mobs of those they name
     inSets?: (did: string, sets: string[]) => boolean;
+    //  whether |place| let |o| visit on request (access.ts, stage 2)
+    granted?: (place: string, o: KeptObject) => boolean;
     //  the file it keeps its mobs' places in
     file?: string | null;
     now?: () => number;
@@ -223,6 +227,9 @@ export class Mobs {
     private emoted = new Map<string, number>();
     private roomEmotes = new Map<string, number[]>();
     private movers: ((m: MobMove) => void)[] = [];
+    //  where each mob was kept out by a place's rule lately: id, then place
+    //  and when, for its keeper to ask (access requests, stage 2)
+    private keptOutAt = new Map<string, Map<string, number>>();
     private emoters: ((id: string, place: string, text: string) => void)[] = [];
 
     constructor(deps: MobsDeps) {
@@ -328,17 +335,11 @@ export class Mobs {
     //  it takes its own), within its count. Returns why not, if not
     takes(place: Place, o: KeptObject): string | null {
         const home = o.mob!.home === place.id;
-        const rule = place.mobs.visitors;
-        //  a board's room: shut, or its own board's mobs count as its own
+        //  a board's room that is shut takes none
         if (place.owner && !this.deps.world.isOpen(place.id)) {
             return `${place.title} is shut.`;
         }
-        const own = this.own(o) || place.owner === o.bbs;
-        //  sets of people: a mob whose keeper is in one is welcome
-        const keeper = this.deps.keeperOf(o.bbs);
-        const named = Array.isArray(rule) && !!keeper && !!this.deps.inSets?.(keeper, rule);
-        const allowed = 'any' === rule || named || (own && (home || 'own' === rule));
-        if (!allowed) {
+        if (!this.welcome(place, o)) {
             return `${place.title} doesn't take ${o.title}.`;
         }
         if (!home) {
@@ -350,6 +351,47 @@ export class Mobs {
             }
         }
         return null;
+    }
+
+    //  Whether |place|'s rule takes |o| (whatever its count or whether it's
+    //  shut): any mob, its own, those of the sets it names, or one it let in
+    //  on request
+    private welcome(place: Place, o: KeptObject): boolean {
+        const home = o.mob!.home === place.id;
+        const rule = place.mobs.visitors;
+        const own = this.own(o) || place.owner === o.bbs;
+        //  sets of people: a mob whose keeper is in one is welcome
+        const keeper = this.deps.keeperOf(o.bbs);
+        const named = Array.isArray(rule) && !!keeper && !!this.deps.inSets?.(keeper, rule);
+        return 'any' === rule || named || (own && (home || 'own' === rule)) || !!this.deps.granted?.(place.id, o);
+    }
+
+    //  Whether |place|'s rule keeps |o| out, so its keeper may ask it in
+    keptOut(place: Place, o: KeptObject): boolean {
+        return !!o.mob && !this.own(o) && !this.welcome(place, o);
+    }
+
+    //  The places its keeper may ask into for |o|: where its record lets it
+    //  go and the place's rule keeps it out; for a mob that may roam
+    //  anywhere, the places that kept it out in the last week. Each with
+    //  when it was last kept out there, if lately
+    askable(o: KeptObject): { place: Place; tried: number | null }[] {
+        if (!o.mob || this.own(o)) {
+            return [];
+        }
+        const tried = this.keptOutAt.get(mobId(o)) ?? new Map<string, number>();
+        const since = this.now() - KeptOutMs;
+        for (const [place, at] of tried) {
+            if (at < since) {
+                tried.delete(place);
+            }
+        }
+        const roams = o.mob.roams;
+        const ids = 'any' === roams ? [...tried.keys()] : roams.filter(id => id !== o.mob!.home);
+        return ids.flatMap(id => {
+            const place = this.deps.world.place(id);
+            return place && this.keptOut(place, o) ? [{ place, tried: tried.get(id) ?? null }] : [];
+        });
     }
 
     //  Where a mob is: where it was, if it still may be; else at home, if
@@ -573,6 +615,11 @@ export class Mobs {
         }
         const refused = this.takes(there, o);
         if (refused) {
+            if (this.keptOut(there, o)) {
+                const id = mobId(o);
+                if (!this.keptOutAt.has(id)) this.keptOutAt.set(id, new Map());
+                this.keptOutAt.get(id)!.set(there.id, this.now());
+            }
             return refused;
         }
         //  its host may run it there: on the hub, its board's grant holds
