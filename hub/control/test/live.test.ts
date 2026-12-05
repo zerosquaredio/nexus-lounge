@@ -14,6 +14,7 @@ import type { WebSession } from '../src/signin.ts';
 import { createSite, type SignInLike } from '../src/site.ts';
 import { SpaceScript, SpaceScriptPath } from '../src/space_page.ts';
 import { MaxClientFrame } from '../src/websocket.ts';
+import { World } from '../src/world.ts';
 import { OtherSysopDid, SysopDid } from './helpers.ts';
 
 const Alice = SysopDid;
@@ -775,7 +776,7 @@ describe('the live model on the site', () => {
         try {
             const space = await get('/space', 'alice-session');
             assert.equal(space.status, 200);
-            assert.match(space.body, /<title>The common space<\/title>/);
+            assert.match(space.body, /<title>Cyberspace<\/title>/);
             assert.match(space.body, /id="map"/);
             assert.match(space.body, /id="chat-log"/);
             //  the chat waits to be joined
@@ -808,6 +809,41 @@ describe('the live model on the site', () => {
         } finally {
             port = before;
             await new Promise<void>(r => both.close(() => r()));
+            s.registry.close();
+        }
+    });
+
+    it('rejoins someone in the world lately at once, where they stood, even after a restart', async () => {
+        const s = setup({ live: { enabled: true }, chat: { enabled: true } });
+        s.profiles.signedIn({ did: Alice, handle: 'alice.example' });
+        s.presence.answer(Alice, 'coolbbs', 'confirmed');
+        s.presence.report(s.registry.mustGet('coolbbs'), [member(Alice, 'Alice')]);
+        const chat = { bind() {}, present: () => [], connected: () => [], sweep() {}, recent: () => [] } as unknown as Chat;
+        let clock = Date.now();
+        const first = new World(s.config, () => clock);
+        const one = createSite({ config: s.config, registry: s.registry, signin: new Sessions(), chat, world: first });
+        await new Promise<void>(r => one.listen(0, '127.0.0.1', () => r()));
+        const before = port;
+        port = (one.address() as AddressInfo).port;
+        try {
+            first.enter(Alice);
+            assert.doesNotMatch((await get('/space', 'alice-session')).body, /data-wait/, 'in the world: no asking');
+            first.leave(Alice);
+            assert.doesNotMatch((await get('/space', 'alice-session')).body, /data-wait/, 'left a moment ago');
+            await new Promise<void>(r => one.close(() => r()));
+            //  the hub restarts: a new world, from what the registry kept
+            clock += 10 * 60_000;
+            const second = new World(s.config, () => clock);
+            const two = createSite({ config: s.config, registry: s.registry, signin: new Sessions(), chat, world: second });
+            await new Promise<void>(r => two.listen(0, '127.0.0.1', () => r()));
+            port = (two.address() as AddressInfo).port;
+            assert.equal(second.recentlyIn(Alice), true);
+            assert.doesNotMatch((await get('/space', 'alice-session')).body, /data-wait/, 'still remembered');
+            clock += 31 * 60_000;
+            assert.match((await get('/space', 'alice-session')).body, /data-wait="1"/, 'after half an hour, asked again');
+            await new Promise<void>(r => two.close(() => r()));
+        } finally {
+            port = before;
             s.registry.close();
         }
     });

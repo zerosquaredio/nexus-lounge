@@ -133,19 +133,46 @@ describe('who stands where', () => {
         assert.ok(moves.some(m => m.did === Ana && null === m.to?.near));
     });
 
-    it('puts someone back where they were if they come back soon, at the entryway if not', () => {
+    it('puts someone back on the spot they stood on if they come back within half an hour, at the entryway if not', () => {
         const { w, later } = world();
         w.enter(Ana);
         w.go(Ana, 'north');
+        later(60_000);
+        const stood = w.whereNow(w.where.get(Ana)!);
         w.leave(Ana);
         assert.equal(w.where.has(Ana), false);
+        assert.equal(w.recentlyIn(Ana), true);
         assert.deepEqual(w.roomsFor(Ana), ['#trade'], 'only the channels, until back');
-        later(5 * 60_000);
-        assert.deepEqual(w.enter(Ana).place, 'garden');
-        assert.equal(w.where.get(Ana)?.near, 'exit:south');
+        later(25 * 60_000);
+        const back = w.enter(Ana);
+        assert.equal(back.place, 'garden');
+        assert.deepEqual(back.at, stood);
         w.leave(Ana);
-        later(11 * 60_000);
+        later(31 * 60_000);
+        assert.equal(w.recentlyIn(Ana), false);
         assert.equal(w.enter(Ana).place, 'entry');
+    });
+
+    it('keeps where people are and were, to take back after a restart', () => {
+        const { w, later } = world();
+        w.enter(Ana);
+        w.go(Ana, 'north');
+        w.enter(Ben);
+        w.leave(Ben);
+        const kept = w.remembered();
+        assert.deepEqual(kept.map(k => [k.did, k.standing.place, null === k.at]).sort(), [
+            [Ana, 'garden', true],
+            [Ben, 'entry', false],
+        ].sort());
+        //  a new world, as after a restart: those in it count as having left now
+        const { w: next } = world();
+        const now = Date.UTC(2026, 10, 29, 12);
+        for (const k of kept) {
+            next.recall(k.did, k.standing, k.at ?? now);
+        }
+        assert.equal(next.recentlyIn(Ana), true);
+        assert.equal(next.enter(Ana).place, 'garden');
+        void later;
     });
 
     it('lets a moderator move someone, saying who did', () => {

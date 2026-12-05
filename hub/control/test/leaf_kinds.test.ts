@@ -100,7 +100,7 @@ describe('a resource node in the registry', () => {
             const registry = new Registry(path, testConfig().registration);
             assert.equal(registry.get('coolbbs')?.kind, 'bbs');
             assert.equal(registry.add('anasnode', Ana, null, {}, 'node').bbs.kind, 'node');
-            assert.equal((registry.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, 24);
+            assert.ok((registry.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version >= 24);
             registry.close();
         } finally {
             rmSync(dir, { recursive: true, force: true });

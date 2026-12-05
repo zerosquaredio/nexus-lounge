@@ -56,7 +56,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 24;
+const SchemaVersion = 25;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -122,6 +122,14 @@ CREATE TABLE IF NOT EXISTS node_refused (
     sha256     TEXT NOT NULL,
     problem    TEXT NOT NULL,
     PRIMARY KEY (node, sha256)
+);
+
+--  where people stood in the world (schema 25; site.ts): kept at every
+--  move, so a restart puts them back; left_at, once they left
+CREATE TABLE IF NOT EXISTS world_standing (
+    did        TEXT PRIMARY KEY,
+    standing   TEXT NOT NULL,
+    left_at    INTEGER
 );
 
 --  the hub's own web sign-in (schema 2): AT OAuth flows in progress, AT

@@ -116,7 +116,9 @@ const RoomRe = /^#[a-z0-9_-]{1,32}$/;
 const MaxPlaces = 50;
 const MaxExits = 12;
 const MaxChannels = 10;
-const RememberMs = 10 * 60 * 1000;
+//  how long the world keeps where someone was after they left: back
+//  within it, they're where they stood, and rejoin without asking
+export const RememberMs = 30 * 60 * 1000;
 
 const bad = (why: string) => new HubError('config', `space.places: ${why}`);
 const word = (v: unknown, max: number): string | null =>
@@ -549,11 +551,33 @@ export class World {
         const was = this.left.get(did);
         const self = `person:${did}`;
         if (was && this.now() - was.at < RememberMs && this.byId.has(was.standing.place)) {
-            //  what they stood near may have gone: then the entrance
-            const near = was.standing.near?.startsWith('exit:') ? was.standing.near : null;
-            return this.standingAt(was.standing.place, near, self, null);
+            //  on the spot they stood on (inside the place's walls), by
+            //  whatever is there now
+            return this.standingOn(was.standing.place, was.standing.at, self, null);
         }
         return this.standingAt(this.entry.id, null, self, null);
+    }
+
+    //  Whether |did| is in the world, or left it lately enough to come
+    //  back where they were (and to rejoin without being asked)
+    recentlyIn(did: string): boolean {
+        const was = this.left.get(did);
+        return this.where.has(did) || (!!was && this.now() - was.at < RememberMs);
+    }
+
+    //  Where people are and were, to keep across a restart (site.ts);
+    //  and taken back, those still in it counted as having left |at|
+    remembered(): { did: string; standing: Standing; at: number | null }[] {
+        return [
+            ...[...this.where].map(([did, s]) => ({ did, standing: { ...s, at: this.whereNow(s), from: null }, at: null })),
+            ...[...this.left].map(([did, l]) => ({ did, standing: l.standing, at: l.at })),
+        ];
+    }
+
+    recall(did: string, standing: Standing, at: number): void {
+        if (this.now() - at < RememberMs && !this.where.has(did)) {
+            this.left.set(did, { standing, at });
+        }
     }
 
     //  Someone stepped into the world (their first chat connection opened)
@@ -576,7 +600,8 @@ export class World {
             return;
         }
         this.where.delete(did);
-        this.left.set(did, { standing, at: this.now() });
+        //  where they stopped, if they left mid-walk
+        this.left.set(did, { standing: { ...standing, at: this.whereNow(standing), from: null }, at: this.now() });
         for (const [k, at] of this.left) {
             if (this.now() - at.at >= RememberMs) {
                 this.left.delete(k);

@@ -144,7 +144,7 @@ import type { Listing } from './listing.ts';
 import { Profiles, type Profile } from './profiles.ts';
 import { parseReport, Presence, type DoorAccess, type ReportedMember } from './presence.ts';
 import { isDid, labelForHost } from './rules.ts';
-import { World } from './world.ts';
+import { RememberMs, World, type Standing } from './world.ts';
 import { placeIdOf, placesOf as boardPlacesOf, type BoardPlaces, type RoomStatus } from './board_places.ts';
 import { mobId, Mobs } from './mobs.ts';
 import { Groups, parseSet, type GroupSet } from './groups.ts';
@@ -350,6 +350,39 @@ export function createSite(deps: SiteDeps): Site {
     //  places, and who stands where (H23): someone is in the world while
     //  they are in its chat
     const world = chat ? (deps.world ?? new World(config, now)) : null;
+    //  where people stood, kept across a restart: put back as having left
+    //  when the hub stopped (or when they did), for as long as the world
+    //  remembers someone who left (world.ts, RememberMs)
+    if (world) {
+        const started = now();
+        for (const row of registry.db.prepare('SELECT did, standing, left_at FROM world_standing').all() as {
+            did: string;
+            standing: string;
+            left_at: number | null;
+        }[]) {
+            try {
+                world.recall(row.did, JSON.parse(row.standing) as Standing, row.left_at ?? started);
+            } catch {
+                //  unreadable: they start at the entrance
+            }
+        }
+        registry.db.prepare('DELETE FROM world_standing WHERE COALESCE(left_at, ?) < ?').run(started, started - RememberMs);
+        const keep = registry.db.prepare(
+            'INSERT INTO world_standing (did, standing, left_at) VALUES (?, ?, ?) ' +
+                'ON CONFLICT (did) DO UPDATE SET standing = excluded.standing, left_at = excluded.left_at'
+        );
+        world.listeners.push(m => {
+            const s = m.to ?? m.from;
+            if (!s) {
+                return;
+            }
+            try {
+                keep.run(m.did, JSON.stringify({ ...s, at: world.whereNow(s), from: null }), m.to ? null : now());
+            } catch {
+                //  the registry closed as the hub stopped: what was kept stands
+            }
+        });
+    }
     if (chat && world) {
         chat.rooms = [...world.places.map(p => p.room), ...world.channels.map(c => c.room)];
         world.onMove(m => {
@@ -1699,11 +1732,9 @@ the name the BBS gives, never as your own account.</p>
             const panel = panelFor(who);
             //  the map beside the chat, unless only the map was asked for
             if (chat && 'map' !== only) {
-                return page(
-                    'The common space',
-                    spacePageBody(mapPane(groups), chatPane(config.space.chat.room, true), panel),
-                    who
-                );
+                //  someone in the world lately rejoins at once, where they were
+                const back = !!who && !!world?.recentlyIn(who.did);
+                return page('Cyberspace', spacePageBody(mapPane(groups), chatPane(config.space.chat.room, !back), panel), who);
             }
             return page('Cyberspace', mapPageBody(groups, !!chat, panel), who);
         }
