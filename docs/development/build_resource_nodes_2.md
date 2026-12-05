@@ -169,12 +169,13 @@ for others, with a change through the live model when it updates.
   react to). Choosing a headline asks first, naming where it goes, then
   opens the article in a new tab of the viewer's own browser; in an
   immersive view, it also shows on a display attached to their avatar,
-  for them alone. How that display shows a page is open: most sites
-  refuse to be framed, and a headset can't show a web page in the scene,
-  so it's either a reader view (the article's text, fetched by the
-  viewer's node and cleaned, as "web pages rewritten safely" below) or
-  the viewer's own tab, captured with their permission and shown as a
-  picture (as screencasting, below, but to themselves).
+  for them alone. Most sites refuse to be framed, and a headset can't
+  show a web page in the scene, so that display offers both (decided
+  2026-12-05): a **reader view** first (the article's text and pictures,
+  fetched by the viewer's node and cleaned, as "web pages rewritten
+  safely" below), then **the viewer's own tab**, captured with their
+  permission and shown as a moving picture to them alone (as
+  screencasting, below, but to themselves).
 - **Screencasting** (from the review): the owner shows their browser or
   desktop in the world, streamed from their machine straight to each
   viewer (spec §6.2), permissions and bandwidth permitting; for whole web
