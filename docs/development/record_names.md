@@ -1,8 +1,9 @@
 # Final Record Names
 
-Status: Decided (2026-11-28): all five recommendations. Stages 0 to 2
-done (2026-12-04); stage 3, the switch, next
-Last updated: 2026-12-04 (the shapes brought up to date, §7; stage 2 done)
+Status: **Switched** (2026-12-05): the schemas published, and the public
+hub and both test boards on the final names. Left: the defaults (stage 3,
+step 5) and the docs (stage 4)
+Last updated: 2026-12-05 (stage 3 done)
 
 Everything the framework publishes today is named `nexus.cyberspace.dev.*`,
 from one setting on each side (`atProto.publishing.nsidPrefix` in the fork,
@@ -312,6 +313,24 @@ development step only (no new dependency in the fork or the hub).
       left under `nexus.cyberspace.dev` (`--dry-run` on both commands).
    5. **The defaults** made the final names in the fork and the hub, so
       new boards and hubs start there.
+
+   **Done 2026-12-05** (steps 1 to 4). The DNS records were first made
+   with the domain written twice (Gandi adds it to the name), and fixed.
+   The ten schemas published to the project account from `lexicons/tools`
+   (PowerShell doesn't expand `*.json`: name each file). The hub
+   `d5c8c70` and boards' image `00fccfbc` deployed on the draft names,
+   then switched; all three accounts connected again, each granted the
+   final set as the types it names. Deleted under the draft names: the
+   hub's 2 records, test's 2 and test2's 27; nothing left. Republished
+   under the final names: test's listing; test2's listing, 15 assets, its
+   catalogue, 6 live objects and 3 rooms, all taken by the hub; the hub's
+   2 observed status records. **Two things the switch lost:** the say-so
+   on test2's rooms (the hub, restarted on the final names, read test2
+   before it switched, found no rooms and forgot them; approved again from
+   the night's backup), and each board's declared status, which is only
+   published when set (published again as `up`). A switch of other
+   boards later would keep both by switching the boards before the hub,
+   or by setting the status again after.
 4. **The docs:** the publishing spec, the assets spec and the compute spec
    name the final names; the joining guide shows the sysop's approval
    screen.
