@@ -144,11 +144,15 @@ What's missing:
   isn't there, saying so in the log. Access tokens live in memory and are
   refreshed when they expire. Disconnecting deletes the token and revokes
   it at Dropbox.
-- **Its reach: the app folder alone** (decided 2026-12-05): the app is
-  registered with "App folder" access and the scopes
-  `files.metadata.read` and `files.content.read`, so the node reads only
-  `Apps/<the app's name>/` and nothing else of the owner's Dropbox, even
-  with a stolen token. The owner puts there what they want to show.
+- **Its reach: the owner chooses** (decided 2026-12-05). Dropbox fixes an
+  app's access when it's registered, so there are two apps, both with
+  only `files.metadata.read` and `files.content.read`: one with "App
+  folder" access, reading only `Apps/<the app's name>/` (offered first:
+  even a stolen token reads nothing else), and one with "Full Dropbox"
+  access, reading everything, where the owner then picks on the settings
+  page which folders the node shows (none until they do). The settings
+  page says plainly what each choice lets the node read. A full-access
+  app gets a stricter review from Dropbox before production.
 - **What it shows:** Dropbox's files as another folder in the node's list,
   `@dropbox/<path>`, so the hub, the panel and the map need no change.
   The hub names files by their SHA-256, which Dropbox doesn't give, so the
