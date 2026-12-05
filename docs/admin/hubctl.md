@@ -196,6 +196,7 @@ BBS's; a ban removes a DID's nodes with its BBSes.
 | `hubctl node list` | Every node, with its state, whether it's connected, and its owner. |
 | `hubctl node applications [--all]` | Nodes asked for and waiting (`--all`: rejected ones too). |
 | `hubctl node agent-config NAME --token TOKEN [--local-port N]` | A node's agent config again, for a token you have. |
+| `hubctl node limits [image=KB] [text=KB] [ansi=KB] [model=KB]` | The most of each kind of file the hub opens from nodes, their owners' accounts included; with none given, shows them. Also on the admin page's systems page; both are logged. Nodes are told at their next reading, within a few minutes, and fetch nothing larger from those accounts. |
 
 ## MUD clients
 

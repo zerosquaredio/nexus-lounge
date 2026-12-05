@@ -915,7 +915,7 @@ export function createSite(deps: SiteDeps): Site {
                     { image: form.get('image'), text: form.get('text'), ansi: form.get('ansi'), model: form.get('model') },
                     `web:${who.did}`
                 );
-                adminLog().log('node-limits', 'nodes', limitsQuery(set));
+                log(`admin page: node file limits now ${limitsQuery(set)}`);
                 return ['set', 'node file limits'];
             }
             if ('application' === what && 'reject' === act) {

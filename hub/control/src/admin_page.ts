@@ -442,7 +442,7 @@ ${nodes.length ? section('Resource nodes', nodeRows, '') : ''}
 <h2>What the hub opens from nodes</h2>
 <p class="dim">The most of each kind of file the hub opens from a resource node, its owner's accounts (such as
 Dropbox) included. Nodes are told at their next reading, within a few minutes, and fetch nothing larger from those
-accounts; a file over its limit stays listed but doesn't open. Larger limits use more of the hub's cache and memory.</p>
+accounts; a file over its limit stays listed but doesn't open. Larger limits use more of the hub's cache and memory. The same as <code>hubctl node limits</code>.</p>
 ${limitsForm(limits)}`
     );
 }

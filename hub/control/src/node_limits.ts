@@ -1,12 +1,15 @@
 //  The most of each kind of file the hub opens from a resource node, set by
-//  the hub's admin on the admin page (build_resource_nodes_2.md, 2b), kept
-//  in the registry's settings; the hub's defaults otherwise. The hub tells
+//  the hub's admin with `hubctl node limits` or on the admin page, both
+//  through setNodeLimits (build_resource_nodes_2.md, 2b, decision 9;
+//  build_admin_page.md, decision 6), kept in the registry's settings and
+//  logged; the hub's defaults otherwise. The hub tells
 //  each node its limits when it reads the node's list, so the node fetches
 //  nothing larger from the owner's accounts.
 
 import { MaxAnsiBytes } from './ansi.ts';
 import { MaxImageBytes, MaxTextBytes } from './assets.ts';
 import { HubError } from './errors.ts';
+import { Moderation } from './moderation.ts';
 import type { Registry } from './registry.ts';
 
 export type NodeLimitForm = 'image' | 'text' | 'ansi' | 'model';
@@ -55,7 +58,8 @@ export function nodeLimits(registry: Registry): NodeLimits {
     return out;
 }
 
-//  Sets them, each in whole kilobytes, as the admin page's form gives them
+//  Sets them, each in whole kilobytes, as the admin page's form and hubctl
+//  give them, logged as whoever is acting
 export function setNodeLimits(registry: Registry, kb: Partial<Record<NodeLimitForm, string | null>>, by: string): NodeLimits {
     const next = nodeLimits(registry);
     for (const form of LimitForms) {
@@ -73,6 +77,7 @@ export function setNodeLimits(registry: Registry, kb: Partial<Record<NodeLimitFo
         next[form] = bytes;
     }
     registry.setSetting(SettingKey, JSON.stringify(next), by);
+    new Moderation(registry.db).log('node-limits', 'nodes', limitsQuery(next));
     return next;
 }
 

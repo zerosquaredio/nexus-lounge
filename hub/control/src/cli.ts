@@ -3,6 +3,7 @@
 //
 //  node src/cli.ts [--config FILE] COMMAND ...
 
+import { CeilingLimits, DefaultLimits, LimitForms, nodeLimits, setNodeLimits, sizeName, type NodeLimitForm } from './node_limits.ts';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
@@ -24,7 +25,7 @@ import { Directory } from './directory.ts';
 import { fetchPublicJson } from './net.ts';
 import { isDid } from './rules.ts';
 import { PlaceIdRe } from './world.ts';
-import { describeSubject, Moderation, parseDuration, parseSubject, setActor, type Block } from './moderation.ts';
+import { describeSubject, Moderation, parseDuration, parseSubject, setActor, currentActor, type Block } from './moderation.ts';
 import { userInfo } from 'node:os';
 import { mobId } from './mobs.ts';
 import type { KeptObject } from './board_objects.ts';
@@ -166,6 +167,10 @@ them as they take BBSes
   node applications [--all]
                          those waiting (approve or reject them as a BBS's)
   node agent-config NAME --token TOKEN [--local-port N]
+  node limits [image=KB] [text=KB] [ansi=KB] [model=KB]
+                         the most of each kind of file the hub opens from
+                         nodes (also on the admin page); with none, shows
+                         them. Nodes are told within a few minutes
 
 MUD clients (build_mud_clients.md): players' keys for the hub's MUD gate
   mud keys [BOARD]       the keys people made, each with who and when
@@ -1132,7 +1137,28 @@ Token (shown once): ${token}`);
                     giveNodeAgentConfig(config, name, options.token, options);
                     return;
                 }
-                throw new HubError('usage', 'node add, list, applications or agent-config');
+                if ('limits' === what) {
+                    const given = positional.slice(2);
+                    if (given.length) {
+                        const kb: Partial<Record<NodeLimitForm, string>> = {};
+                        for (const g of given) {
+                            const m = /^(image|text|ansi|model)=(.*)$/.exec(g);
+                            if (!m) {
+                                throw new HubError('usage', 'node limits image=KB text=KB ansi=KB model=KB (any of them)');
+                            }
+                            kb[m[1] as NodeLimitForm] = m[2]!;
+                        }
+                        setNodeLimits(registry, kb, currentActor());
+                    }
+                    const limits = nodeLimits(registry);
+                    for (const form of LimitForms) {
+                        console.log(
+                            `${form.padEnd(6)} ${sizeName(limits[form]).padStart(8)}  (default ${sizeName(DefaultLimits[form])}, at most ${sizeName(CeilingLimits[form])})`
+                        );
+                    }
+                    return;
+                }
+                throw new HubError('usage', 'node add, list, applications, agent-config or limits');
             }
             case 'mud': {
                 const keys = new MudKeys(registry.db);

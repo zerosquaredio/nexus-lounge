@@ -95,6 +95,15 @@ access requests (hub plan, open questions) will land later.
    - hub.json settings, including who is an admin.
 
    The page shows these where useful, read-only, with the command to run.
+
+   **Amended 2026-12-05:** a setting may be changed on the page as well,
+   if it hands out no keys, is undone as easily as it's made, and has a
+   ceiling the hub enforces; and only through the same code as a `hubctl`
+   command (decision 5), logged as the act of whoever made it. Such
+   settings are kept in the registry (`hub_setting`), not hub.json, which
+   stays SSH-only. The first: the most of each kind of file the hub opens
+   from nodes (`hubctl node limits`, build_resource_nodes_2.md, decision
+   9). Each new one is named here when it's added.
 7. **Big actions are confirmed.** Suspending a board, refusing an
    application or a room, and blocking someone for good each take a
    second step that says what will happen, with the reason the command
