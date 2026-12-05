@@ -96,6 +96,31 @@ The code keeps calling both a node.
 A deck meets another deck, or a terminal, the same way: by browsing what
 it is open to and sending what its owner chooses (§5.5).
 
+**Making one's own,** in three layers kept apart:
+- **Its model,** what it looks like: an asset like an avatar, chosen or
+  made by its owner, within the avatar budgets (vision §7.4) and the
+  space's theme. With members' assets and looks (hub plan H22).
+- **Its interface,** what someone using it sees: an object's interface
+  and backend (vision §8.8), programmed in WebAssembly in a sandbox
+  ([world.md](https://github.com/zerosquaredio/cyberspace-framework/blob/main/docs/world.md)
+  §9). A deck's green-screen file browser, a board's terminal drawn as
+  its BBS's menus. With compute (§9, step 4). **A custom interface never
+  draws the trusted parts:** an offer to take or refuse (§5.5), anything
+  about permissions, and every sign-in are drawn by the hub's own
+  interface, outside it, so no terminal can fake an "accept" or a sign-in
+  box.
+- **Challenges,** hacking as a game: a terminal or deck can put a folder
+  behind a puzzle, its ICE to get past. A challenge is a **condition on an
+  allow rule** (§4), "read, for whoever solves this", **checked by the
+  node's backend**, never in the visitor's browser, where reading the
+  page's code would get round it. It is a game on top of the rules, not
+  the security: blocks, bans and deny lists are weighed first, and a
+  challenge opens only what its owner put behind it. The hacking is
+  simulated: the puzzle and its theme, never real access to any system.
+  The owner, and anyone a rule already allows, go straight in. A board
+  can make a game of its terminals, files and clues as prizes (vision
+  §9).
+
 ## 2. Identity and linking
 
 - **The node has its own AT account,** so anything it does is traceable
@@ -482,6 +507,8 @@ type they build on.
   or a screen marked private (a deck's screen, seen from outside).
 - Whether a deck can be browsed only when its owner is in the space, or
   whenever their node is on.
+- What a challenge's backend may keep (who tried, who solved), and
+  whether solving one is for good or for a while.
 - Where an offered file waits until it's taken: on the sender's node
   (so nothing waits if it's off) or in the hub's cache, up to a limit.
 - How groups map onto a leaf's vouched membership (vision §6.4).
