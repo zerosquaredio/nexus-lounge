@@ -501,8 +501,13 @@ steps tie it in:
    right, from a phone). Sign in to Bluesky **as the board's account** when
    you approve, not your own.
 
-The board asks only for what it needs: to write its listing and status
-records and its art, to post, and to upload files. Once connected it
+The board asks only for what it needs: to write its Cyberspace records
+(its listing, status, art, live objects and rooms), to post, and to upload
+files. Bluesky's approval screen shows the first as one permission,
+**"Publish this BBS to Cyberspace hubs"**: the framework's permission set,
+`nexus.cyberspace.authBoard`. The set gains new kinds of Cyberspace record
+as the framework grows, and the board may use them without asking you
+again; each one added is named in the board software's release notes. Once connected it
 publishes its listing straight away, and again whenever the config
 changes. Your board's row on **Your BBSes** then shows **listed**; if it
 says "not listed yet", the listing doesn't name the board's hub address
@@ -520,10 +525,12 @@ board`, in `/srv/coolbbs`).
 which shows people the account really is the board at that address: see
 [A BBS's AT Account and Hub Handle](bbs_account.md) §4.3.
 
-> **If the board asks to be connected again:** the names of the records the
-> board publishes are still drafts (`nexus.cyberspace.dev.*`). When they
-> become final, or the board publishes something new, **BA** and
-> `./oputil.js atproto board` say the account must be connected again.
+> **If the board asks to be connected again:** a board connected before
+> 5 December 2026 was approved for the draft record names
+> (`nexus.cyberspace.dev.*`), and **BA** and `./oputil.js atproto board`
+> say its account must be connected again for the final ones. Before you
+> do, delete its draft records with `./oputil.js atproto drop-drafts`
+> (`--dry-run` first counts them), which only the old approval can do.
 > Connecting again keeps everything else.
 
 ### 7.1 Its splash screen and emblem

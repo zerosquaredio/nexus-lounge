@@ -1,9 +1,9 @@
 # Final Record Names
 
-Status: **Switched** (2026-12-05): the schemas published, and the public
-hub and both test boards on the final names. Left: the defaults (stage 3,
-step 5) and the docs (stage 4)
-Last updated: 2026-12-05 (stage 3 done)
+Status: **Done** (2026-12-05): the schemas published, the public hub and
+both test boards on the final names, the final names the default in the
+fork and the hub, and the docs naming them
+Last updated: 2026-12-05 (stages 3 and 4 done)
 
 Everything the framework publishes today is named `nexus.cyberspace.dev.*`,
 from one setting on each side (`atProto.publishing.nsidPrefix` in the fork,
@@ -334,6 +334,14 @@ development step only (no new dependency in the fork or the hub).
 4. **The docs:** the publishing spec, the assets spec and the compute spec
    name the final names; the joining guide shows the sysop's approval
    screen.
+   *Done 2026-12-05.* The defaults: fork `cd841cdb`, hub `e2d0fc4` (tests
+   whose records are in the draft shapes name the draft prefix). The
+   docs: the joining guide (the set as Bluesky shows it, and moving a
+   board connected before), the assets and publishing specs, the live
+   model (`nexus.cyberspace.space.*`), the development plan, the fork's
+   reference and release notes (`b2f597d3`), and the schemas' README. The
+   compute spec names no record types. Build notes and trials are left as
+   they were written, naming what was built then.
 
 ## 5. The shapes, settled (stage 1)
 

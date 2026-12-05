@@ -936,7 +936,7 @@ are things far cheaper to settle while every board is ours.
    part).
 4. **The operator's list:** a lawyer's review of the terms, the abuse
    address (`contact.abuse`) and an uptime monitor.
-5. ~~**Record names:**~~ **Done** (2026-12-05): [record_names.md](record_names.md). The schemas published to the project account, and the public hub and both test boards switched to the final names under the permission sets. Left: the defaults and the docs naming the final names.
+5. ~~**Record names:**~~ **Done** (2026-12-05): [record_names.md](record_names.md). The schemas published to the project account, and the public hub and both test boards switched to the final names under the permission sets. The final names are the default in the fork and the hub, and the docs name them.
 6. ~~**The board account's permission list,**~~ **Done** (2026-11-26, with
    F21): listing, status, posts, the asset records (`asset.item`,
    `asset.catalogue`, `asset.view`) and blobs. Final record names (item 5)

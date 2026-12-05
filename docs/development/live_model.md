@@ -5,8 +5,11 @@ The hub's live model of its common space (hub plan H16,
 §8.3): who is there, where, and who is together, sent as a stream, never as
 AT records. Views render it: the hub's map (H17), the BBS door (F19), and
 later others. This is the first draft of the small core every hub serves.
-Its names are the development ones, `nexus.cyberspace.dev.space.*`, until
-the shapes are final.
+Its messages are named `nexus.cyberspace.space.*` (the development
+`nexus.cyberspace.dev.space.*` before 5 December 2026, and still on a hub
+set to the draft names). They are no records, so no Lexicon is published
+for them, and a hub names them after its own prefix: a view takes the name
+from the snapshot's `$type`.
 
 ## Connecting
 
@@ -28,7 +31,7 @@ A browser may send one kind of message, saying which board the viewer has
 opened from the hub's page (or `null` when they close it):
 
 ```json
-{ "$type": "nexus.cyberspace.dev.space.at", "place": "leaf:coolbbs" }
+{ "$type": "nexus.cyberspace.space.at", "place": "leaf:coolbbs" }
 ```
 
 The hub shows them there (`source` `hub`, below) while their presence is
@@ -45,7 +48,7 @@ counts up across the hub's messages.
 
 ```json
 {
-  "$type": "nexus.cyberspace.dev.space.snapshot",
+  "$type": "nexus.cyberspace.space.snapshot",
   "version": 1,
   "seq": 12,
   "you": "person:did:plc:...",
@@ -63,7 +66,7 @@ they are shown (not with their presence off, for example).
 
 ```json
 {
-  "$type": "nexus.cyberspace.dev.space.change",
+  "$type": "nexus.cyberspace.space.change",
   "version": 1,
   "seq": 13,
   "put": { "presence": [] },
@@ -144,9 +147,9 @@ A viewer who is in the world (in its chat: signed in on the hub's page, or
 a door's member who confirmed their BBS) may move by sending:
 
 ```json
-{ "$type": "nexus.cyberspace.dev.space.go", "exit": "north" }
-{ "$type": "nexus.cyberspace.dev.space.approach", "near": "person:did:plc:…" }
-{ "$type": "nexus.cyberspace.dev.space.walk", "x": 6.5, "z": -3 }
+{ "$type": "nexus.cyberspace.space.go", "exit": "north" }
+{ "$type": "nexus.cyberspace.space.approach", "near": "person:did:plc:…" }
+{ "$type": "nexus.cyberspace.space.walk", "x": 6.5, "z": -3 }
 ```
 
 `go` takes an exit of their place (its name, or the start of only one);
@@ -161,14 +164,14 @@ stand by the way back.
 What the hub can't do is answered to that viewer alone:
 
 ```json
-{ "$type": "nexus.cyberspace.dev.space.notice", "version": 1, "seq": 14, "text": "There's no exit called west." }
+{ "$type": "nexus.cyberspace.space.notice", "version": 1, "seq": 14, "text": "There's no exit called west." }
 ```
 
 and everyone who may see the person is told who moved, so views can say
 "Ana arrives from the south" or "Ana walks up to you":
 
 ```json
-{ "$type": "nexus.cyberspace.dev.space.moved", "version": 1, "seq": 14,
+{ "$type": "nexus.cyberspace.space.moved", "version": 1, "seq": 14,
   "person": "person:did:plc:…",
   "from": { "zone": "zone:entry", "near": null },
   "to": { "zone": "zone:garden", "near": "exit:south" },
@@ -185,7 +188,7 @@ its line in a room, `long` what looking at it says. Its moves are sent as
 people's are, with `object` and `title` in place of `person`:
 
 ```json
-{ "$type": "nexus.cyberspace.dev.space.moved", "version": 1, "seq": 15,
+{ "$type": "nexus.cyberspace.space.moved", "version": 1, "seq": 15,
   "object": "object:did:plc:…/dog", "title": "The robot dog",
   "from": { "zone": "zone:garden", "near": null },
   "to": { "zone": "zone:entry", "near": "exit:north" },
@@ -205,7 +208,7 @@ since 2026-12-01, only someone in the world, but for a mob's hub
 commands, `home`, `go` and `reset`):
 
 ```json
-{ "$type": "nexus.cyberspace.dev.space.use", "object": "object:did:plc:…/visitors", "action": "add", "args": { "amount": 2 } }
+{ "$type": "nexus.cyberspace.space.use", "object": "object:did:plc:…/visitors", "action": "add", "args": { "amount": 2 } }
 ```
 
 The hub checks the object, its action, who may use it (`who`: anyone,
@@ -217,7 +220,7 @@ line (`say`) is also said to each viewer standing in the object's place,
 but those who muted whoever did it (added 2026-11-29, §6.4 there):
 
 ```json
-{ "$type": "nexus.cyberspace.dev.space.acted", "version": 1, "seq": 15,
+{ "$type": "nexus.cyberspace.space.acted", "version": 1, "seq": 15,
   "object": "object:did:plc:…/chessboard", "by": "person:did:plc:…",
   "text": "@ana.example plays e2e4" }
 ```

@@ -130,7 +130,7 @@ atProto: {
 
     publishing: {
         enabled: false              //  the board's own account and records (F9)
-        nsidPrefix: "nexus.cyberspace.dev"  //  until the record shapes are final
+        nsidPrefix: "nexus.cyberspace"  //  the final names; .dev for the drafts
         minPostIntervalSeconds: 60
         postLangs: [ "en" ]
         listing: {
@@ -472,7 +472,7 @@ DM invites come after.
 - **Record names:** under `nexus.cyberspace.dev.*` until the shapes are
   final (publishing spec §3.8), from one setting
   (`atProto.publishing.nsidPrefix`), so switching to the real names later
-  changes no code.
+  changes no code. *Final since 2026-12-05 ([record_names.md](record_names.md)).*
 - **Listing** (`leaf.listing`, key `self`): the board name, and from
   `atProto.publishing.listing`: description, tags, rules, `howToJoin`,
   `hours`, extra `endpoints`, and optionally the sysop's DID. Endpoints
@@ -939,7 +939,9 @@ order, each small and independently reviewable:
   Adding a permission later means every sysop reconnects the board
   account, so the full set should be settled before real boards connect.
   Scheduled as F21's first step (2026-11-25), with the asset permissions.
-- **Record names** (F9, F21). Everything is published under
+- ~~**Record names** (F9, F21).~~ **Done** 2026-12-05
+  ([record_names.md](record_names.md)): the final names, under a
+  permission set. Before: everything was published under
   `nexus.cyberspace.dev.*`, from one setting. The final names are permanent
   once used ([publishing.md](publishing.md) §3.8), and moving to them means
   every board and hub changing together. To decide before outside boards

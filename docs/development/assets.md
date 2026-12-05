@@ -72,9 +72,12 @@ by whose repo they live in; assets are the first records that may live in
 anyone's. A person's own choices of look are `nexus.cyberspace.actor.*`,
 as the vision already reserves.
 
-During development the names are `nexus.cyberspace.dev.asset.*` and
-`nexus.cyberspace.dev.actor.*`, per the [publishing spec](publishing.md)
-§3.8. Fields below are drafts. Where at3d.app's record types for avatars
+The asset records are published under their final names,
+`nexus.cyberspace.asset.item` and `.asset.catalogue`, since 5 December 2026
+([record_names.md](record_names.md)); `nexus.cyberspace.actor.*` stays
+reserved until something uses it. The published schemas (the vision
+repo's `lexicons/`) are the authority on fields; what this spec plans
+beyond them is still a draft, and joins them as optional fields when built. Where at3d.app's record types for avatars
 fit ([hub spec](hub.md) §5.3), follow or help shape them rather than
 duplicating them.
 

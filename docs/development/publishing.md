@@ -188,7 +188,10 @@ banners, ads, the hub's directory and front door, and status pages.
   registered for as long as the records matter.
 - **During development, nothing is published under the final names.** Test
   records use the prefix `nexus.cyberspace.dev.*` or throwaway accounts, so
-  the real names are first used once the shapes are final.
+  the real names are first used once the shapes are final. *They are, since
+  5 December 2026: the schemas are published and the hub and boards use the
+  final names ([record_names.md](record_names.md)). The `dev` prefix stays
+  for development, and for record types not yet final.*
 
 ## 4. Board bridging (optional)
 
