@@ -96,14 +96,26 @@ access requests (hub plan, open questions) will land later.
 
    The page shows these where useful, read-only, with the command to run.
 
-   **Amended 2026-12-05:** a setting may be changed on the page as well,
-   if it hands out no keys, is undone as easily as it's made, and has a
-   ceiling the hub enforces; and only through the same code as a `hubctl`
-   command (decision 5), logged as the act of whoever made it. Such
-   settings are kept in the registry (`hub_setting`), not hub.json, which
-   stays SSH-only. The first: the most of each kind of file the hub opens
-   from nodes (`hubctl node limits`, build_resource_nodes_2.md, decision
-   9). Each new one is named here when it's added.
+   **Amended 2026-12-05, the owner's rule:** approvals and bans belong on
+   the page as well as the command line, for accessibility (not everyone
+   who runs a hub can work over SSH); **anything involving keys, or the
+   system's structure and configuration, stays SSH-only.** So:
+   - *on the page too:* approving and refusing (applications, rooms,
+     programs, requests), suspending, blocks, and **bans** (to come: they
+     move off the SSH-only list above, with the same confirmation as a
+     block for good);
+   - *SSH-only:* adding and removing boards and nodes, tokens and agent
+     configs, the hub's own account, generated configs, hub.json and who
+     is an admin.
+
+   A small operating setting may be on the page too if it hands out no
+   keys, is undone as easily as it's made, and has a ceiling the hub
+   enforces. Such settings are kept in the registry (`hub_setting`), not
+   hub.json. Everything on the page goes through the same code as a
+   `hubctl` command (decision 5) and is logged as whoever did it. The first
+   such setting: the most of each kind of file the hub opens from nodes
+   (`hubctl node limits`, build_resource_nodes_2.md, decision 9). Each new
+   one is named here when it's added.
 7. **Big actions are confirmed.** Suspending a board, refusing an
    application or a room, and blocking someone for good each take a
    second step that says what will happen, with the reason the command
