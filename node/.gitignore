@@ -1,3 +1,6 @@
 node_modules/
 node.json
 *-agent.toml
+frpc
+frpc.exe
+frp_*/
