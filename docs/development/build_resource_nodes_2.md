@@ -2,7 +2,10 @@
 
 Status: planned 2026-12-05; decisions 1 to 5 and 8 accepted the same day
 (6 and 7, for 2b, wait for its planning). **2a built** the same day (steps
-1 to 3, below), not yet deployed. The second step of the
+1 to 3, below), deployed and **walked through** with the owner's node: a
+news feed and an airport webcam shown under "Sites" in its panel. WebP
+pictures and a site's description followed (not yet deployed). 2b
+(accounts) remains. The second step of the
 [resource node spec](resource_node.md) (§9, step 2). Hub plan H21. Step 1
 ([build_resource_nodes.md](build_resource_nodes.md)) is done.
 
