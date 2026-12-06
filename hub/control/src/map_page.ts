@@ -123,7 +123,10 @@ export function mapPane(listHtml: string): string {
 }
 
 export const MapHint = `<p class="hint">Only people who chose to be shown appear here. Open a system from this page and, with being
-shown on, others see you there while its window and this page stay open.</p>`;
+shown on, others see you there while its window and this page stay open.</p>
+<p class="hint">In the world, click the map, then move with W A S D or the arrows (or a game controller), Space to
+jump (or go up, where you can fly), C to go down, E to go through a door; shift-click to walk to a spot. Change
+them in <a href="/me/controls">Controls</a>.</p>`;
 
 //  The map on its own page. panel: muting and reporting someone
 //  (moderation_page.ts); chat: whether there is a chat to link to
@@ -603,8 +606,11 @@ export const MapScript = String.raw`(function () {
                 class: 'floor', x: W / 2 - l.size.x * k / 2, y: H / 2 - l.size.z * k / 2,
                 width: l.size.x * k, height: l.size.z * k
             });
-            floor.appendChild(el('title', {}, 'Walk here'));
+            floor.appendChild(el('title', {}, 'Shift-click to walk here'));
             floor.addEventListener('click', function (e) {
+                //  keys and controllers move one (decision 11): a plain click
+                //  readies the map for them, shift-click walks; a tap walks
+                if (!e.shiftKey && 'touch' !== e.pointerType && 'pen' !== e.pointerType) { svg.focus(); return; }
                 var m = svg.getScreenCTM();
                 if (!m) { return; }
                 var q = svg.createSVGPoint();
@@ -1724,6 +1730,139 @@ export const MapScript = String.raw`(function () {
         try { localStorage.setItem('hub-units', units); } catch (err) { /* kept for this page only */ }
         if (state) { draw(); }
     });
+
+    //  ── Controls (build_places_physics.md, decisions 11 and 13): one set
+    //  of actions, bound from keys and any controller or joystick, several
+    //  at once. Keys move one while the map has focus; a change of way or
+    //  speed is one message, holding sends nothing more
+    var Actions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use'];
+    var KeyDefaults = { forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
+        up: ['Space'], down: ['KeyC'], run: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], use: ['KeyE'] };
+    var Presets = {
+        //  a standard controller (Xbox, PlayStation): the browser's own layout
+        controller: { moveX: { axis: 0 }, moveY: { axis: 1 }, up: { button: 7 }, down: { button: 6 }, jump: { button: 0 }, use: { button: 2 }, run: { button: 10 } },
+        //  a flight stick: roll and pitch move, the throttle sets the speed
+        flight: { moveX: { axis: 0 }, moveY: { axis: 1 }, throttle: { axis: 2, invert: true }, up: { button: 4 }, down: { button: 5 }, jump: { button: 1 }, use: { button: 2 } }
+    };
+    var controls = { keys: KeyDefaults, pads: {}, preset: 'controller', dead: 0.15 };
+    try {
+        fetch('/me/controls.json', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (c) {
+            if (c && c.keys) { controls = c; }
+        }).catch(function () {});
+    } catch (err) { /* no controls saved: the defaults */ }
+    var pressed = {}, padWas = {}, sentKey = 'stop';
+    function bound(action, code) { return (controls.keys[action] || []).indexOf(code) >= 0; }
+    function keyAction(code) {
+        for (var i = 0; i < Actions.length; i++) { if (bound(Actions[i], code)) { return true; } }
+        return false;
+    }
+    function inWorld() { return !!(state && standing()); }
+    function mayFly() {
+        var z = shownZone(), ph = z && physicsOf(z);
+        return !!(ph && ('weightless' === ph.mode || ph.fly));
+    }
+    //  a controller's binding for |action|: its layout, a saved one for its
+    //  name, or the preset
+    function padBinding(pad, action) {
+        var mine = controls.pads && controls.pads[pad.id];
+        var set = mine || Presets[('standard' === pad.mapping ? 'controller' : controls.preset) || 'controller'] || Presets.controller;
+        return set[action];
+    }
+    function axisOf(pad, b) {
+        if (!b || 'number' !== typeof b.axis) { return 0; }
+        var v = pad.axes[b.axis] || 0;
+        if (b.invert) { v = -v; }
+        var dead = 'number' === typeof b.dead ? b.dead : controls.dead;
+        if (Math.abs(v) < dead) { return 0; }
+        return Math.max(-1, Math.min(1, v * ('number' === typeof b.sens ? b.sens : 1)));
+    }
+    function buttonOf(pad, b) {
+        if (!b) { return false; }
+        if ('number' === typeof b.button) { var x = pad.buttons[b.button]; return !!(x && (x.pressed || x.value > 0.5)); }
+        if ('number' === typeof b.axis) { return axisOf(pad, b) > 0.5; }
+        return false;
+    }
+    function pads() {
+        var list = navigator.getGamepads ? navigator.getGamepads() : [];
+        var out = [];
+        for (var i = 0; i < list.length; i++) { if (list[i] && list[i].connected) { out.push(list[i]); } }
+        return out;
+    }
+    //  The way all the inputs together say, and whether running
+    function wanted() {
+        var k = function (a) { return Object.keys(pressed).some(function (c) { return pressed[c] && bound(a, c); }) ? 1 : 0; };
+        var fly = mayFly();
+        var v = { x: k('right') - k('left'), y: fly ? k('up') - k('down') : 0, z: k('back') - k('forward'), run: !!k('run') };
+        pads().forEach(function (pad) {
+            var x = axisOf(pad, padBinding(pad, 'moveX')), z = axisOf(pad, padBinding(pad, 'moveY'));
+            var t = padBinding(pad, 'throttle');
+            var share = t ? (axisOf(pad, t) + 1) / 2 : 1;
+            v.x += x * share;
+            v.z += z * share;
+            if (fly) { v.y += (buttonOf(pad, padBinding(pad, 'up')) ? 1 : 0) - (buttonOf(pad, padBinding(pad, 'down')) ? 1 : 0); }
+            v.run = v.run || buttonOf(pad, padBinding(pad, 'run'));
+        });
+        var len = Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+        if (len > 1) { v.x /= len; v.y /= len; v.z /= len; }
+        return v;
+    }
+    //  Sent only when the way or speed, rounded as the hub rounds them, changes
+    function steer() {
+        if (!inWorld()) { return; }
+        var v = wanted(), q = function (n) { return Math.round(n * 4) / 4; };
+        var key = Math.abs(v.x) + Math.abs(v.y) + Math.abs(v.z) < 0.1 ? 'stop' : [q(v.x), q(v.y), q(v.z), v.run].join(',');
+        if (key === sentKey) { return; }
+        sentKey = key;
+        if ('stop' === key) { send('stop', {}); } else { send('head', { x: q(v.x), y: q(v.y), z: q(v.z), run: v.run }); }
+    }
+    function act(action) {
+        if (!inWorld()) { return; }
+        if ('jump' === action) {
+            var v = wanted(), moving = Math.abs(v.x) + Math.abs(v.z) > 0.1;
+            send('jump', moving ? { x: v.x, y: 0, z: v.z } : {});
+        } else if ('use' === action) {
+            //  through the door or portal one stands by
+            var mine = standing(), near = mine && mine.near;
+            if (near && /^exit:/.test(near)) { send('go', { exit: near.slice(5) }); }
+            else if (near && /^portal:/.test(near)) {
+                var z = shownZone(), x = z && (z.portals || []).filter(function (p) { return 'portal:' + p.name === near; })[0];
+                if (x) { enterPortal(x, true); }
+            }
+        }
+    }
+    svg.setAttribute('tabindex', '0');
+    svg.setAttribute('aria-label', 'The map. While it has focus, move with the keys you chose in Controls (W A S D or the arrows by default), Space to jump, E to go through a door.');
+    svg.addEventListener('keydown', function (e) {
+        if (!inWorld() || e.ctrlKey || e.metaKey || e.altKey || !keyAction(e.code)) { return; }
+        if (e.target !== svg) { return; }
+        e.preventDefault();
+        if (!e.repeat) {
+            //  Space: up where one may fly, else a jump
+            if (bound('jump', e.code) && !(mayFly() && bound('up', e.code))) { act('jump'); }
+            if (bound('use', e.code)) { act('use'); }
+        }
+        pressed[e.code] = true;
+        steer();
+    });
+    svg.addEventListener('keyup', function (e) { if (pressed[e.code]) { delete pressed[e.code]; steer(); } });
+    svg.addEventListener('blur', function () { pressed = {}; steer(); });
+    //  Controllers: looked at each frame while one is connected
+    var padLoop = 0;
+    function padFrame() {
+        padLoop = 0;
+        var list = pads();
+        if (!list.length) { return; }
+        list.forEach(function (pad) {
+            ['jump', 'use'].forEach(function (a) {
+                var on = buttonOf(pad, padBinding(pad, a)), k = pad.index + ':' + a;
+                if (on && !padWas[k]) { act(a); }
+                padWas[k] = on;
+            });
+        });
+        steer();
+        padLoop = requestAnimationFrame(padFrame);
+    }
+    window.addEventListener('gamepadconnected', function () { if (!padLoop) { padLoop = requestAnimationFrame(padFrame); } });
 
     function connect() {
         retryTimer = null;
