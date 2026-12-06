@@ -1,7 +1,7 @@
 # Assets Spec
 
 Status: Draft
-Last updated: 2026-11-26
+Last updated: 2026-12-06
 
 How leaves (BBSes today), their members and other users make art and
 models available to a hub and to each other; how the hub finds, checks,
@@ -309,12 +309,12 @@ asset **only while the leaf's claim holds**:
   The hub stops using the file at once then, and deletes its copy within
   the hour unless something else still uses it, as for withdrawn art
   (§6.5).
-- **The leaf serves claimed files to the hub alone.** Served to anyone at
-  `/assets/<sha256>`, a member's avatar would show which leaf hosts it:
-  ask each board for the hash, and the one that answers is theirs. So the
-  hub's edge doesn't pass public requests for claimed files to the leaf;
-  the hub fetches them itself, through the tunnel, and serves its own
-  copy.
+- **Claimed files are served like the leaf's other art,** at
+  `/assets/<sha256>`, and the hub fetches them through the tunnel. Which
+  leaves someone uses isn't kept from view (decided 2026-12-06): being
+  shown jacked in at a leaf's portal, or "via" it, says so anyway. Claims
+  stay out of AT records because they're the leaf's private word to its
+  hub, not something to publish for every hub.
 - **The person decides what is shown as theirs.** A leaf can't put a
   picture on someone across the hub by claiming it: a claim for a slot
   shows on `/me`, where the person accepts it, and picks one when two

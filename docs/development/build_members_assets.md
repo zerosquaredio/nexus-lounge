@@ -7,7 +7,7 @@ catalogues, permissions and remixing) are sketched in §4 and get plans of
 their own.
 
 A board can keep a portrait for each of its members and offer it to its
-hub, privately, with the presence it already reports. The hub takes the
+hub with the presence it already reports. The hub takes the
 file, checks it, and draws the member with it on the map, while the
 board's offer stands and the member has said yes. Members without an AT
 account can have one too.
@@ -57,22 +57,14 @@ account can have one too.
    checked as Bluesky pictures are (up to 256 KB and 512 px a side; no
    JPEG, to keep one path). The hub serves its own copy, never the
    board's.
-3. **The board sends the file; the hub never fetches it from a public
-   path.** The spec (§5) had the hub fetch claimed files from
-   `/assets/<sha256>`, with the edge refusing public requests for them.
-   But a board's `/assets/` is public, so the edge would have to know
-   which hashes are claimed, and a new hub-only path would mean every
-   sysop changing their agent config. Instead:
-   - the hub's answer to a report lists the files it wants:
-     `{ "ok": true, …, "want": ["<sha256>", …] }`, only those it hasn't
-     got, at most a few at a time;
-   - the board sends each one, `PUT /api/bbs/assets/<sha256>`, with its
-     name and tunnel token as for reports, over HTTPS;
-   - the hub checks the hash and size, and takes only files some claim of
-     that board's names.
-
-   The fork serves claimed files nowhere, so nothing public can ask a
-   board "do you have this hash?" The spec's §5 is updated to say so.
+3. **The hub fetches the file from the board's `/assets/`, as it does a
+   splash screen.** The spec (§5) wanted claimed files kept from the
+   public, so nobody could learn which boards someone uses. The owner
+   decided (2026-12-06) that isn't worth keeping private: someone shown
+   jacked in outside a board's portal shows it anyway, and "via coolbbs"
+   already says it. So the fork serves portraits at `/assets/<sha256>`
+   beside its splash and emblem, and the hub fetches them through the
+   tunnel with `board_art.ts`'s fetch. The spec's §5 is updated to say so.
 4. **A claim, in the report,** beside each member (spec §5's shape, cut to
    what step 1 uses):
 
@@ -118,11 +110,8 @@ account can have one too.
    `/look` says "(portrait from coolbbs)". For a confirmed account who
    hasn't chosen it, the portrait isn't used on the hub (spec §5: "until
    then it is used on that leaf only").
-8. **The board isn't named for a chosen portrait.** Someone who picks
-   their coolbbs portrait is drawn with it, credited from its SAUCE or the
-   claim's credit, but `/look` doesn't say which board it came from:
-   that would show which boards they use to anyone looking (spec §5's
-   reason for claims not being records). They can see it on `/me`.
+8. **The board is named, with the credit.** `/look` says "portrait from
+   coolbbs, by ana", as boards' art is credited (decision 3).
 9. **Only from boards the hub takes art from:** `assets.boardArt` and
    boards granted art by request, as for splash screens. A board without
    that sends claims and they're ignored, and the answer says why, once.
@@ -136,9 +125,12 @@ account can have one too.
     `enabled` (off by default), `maxFiles` (500), `maxBytes` (20 MB
     together); per file, 64 KB for ANSI and 256 KB for PNG. Over them,
     new claims are refused and say so; nothing already taken is dropped.
-12. **The fork: the sysop's gallery, and the member's pick.**
-    - The sysop keeps portraits in a directory (`atProto.hub.portraits.path`,
-      default `art/portraits/`); ANSI files and PNGs.
+12. **The fork: the board's own gallery, and the member's pick.**
+    - The board keeps portraits in a directory on its own machine
+      (`atProto.hub.portraits.path`, default `art/portraits/`); ANSI files
+      and PNGs. This is the board's gallery, not the sysop's: a sysop's
+      own collection, on their node (their cyberdeck), is theirs as a
+      person, and reaches the hub the way anyone's does (§4).
     - A member picks one on their hub settings screen (a new item,
       "Portrait"), sees it drawn, and chooses `always` (the default) or
       "only while I'm on this board" (`on-leaf`), or none.
@@ -152,11 +144,10 @@ account can have one too.
       board's own checks before the hub's.
 13. **Policies.** The terms' §5a gains members' portraits: a system may
     offer portraits for its members; its sysop answers for them as for
-    their own art; the board sends the file to the hub, which is not an
-    upload from the public. The privacy notice gains what the hub keeps:
+    their own art. The privacy notice gains what the hub keeps:
     each claim (the member's DID or board user name, the file's hash, its
     availability) while it stands, the files, and the person's choice on
-    `/me`; and that the board's name for a chosen portrait isn't shown.
+    `/me`; and that a portrait is credited with the board it came from.
     Both need the owner's approval before they're installed.
 
 ## 2. What's added
@@ -164,23 +155,23 @@ account can have one too.
 | Where | What |
 |---|---|
 | `presence.ts` | Claims parsed beside members (decision 4), kept per board; `claimsFor(did)`, `claimFor(bbs, member)`; ended with the report that drops them |
-| `member_assets.ts` (new) | The files: wanted, taken (`PUT`), checked (ANSI baked as `board_art.ts` does, PNG as `pictures.ts` does), kept in the data directory, served at `/pictures/<sha256>` with the Bluesky ones, deleted within the hour once unclaimed; the limits; blocks and refusals |
+| `member_assets.ts` (new) | The files: fetched through the tunnel from `/assets/<sha256>` (`board_art.ts`'s fetch), checked (ANSI baked as `board_art.ts` does, PNG as `pictures.ts` does), kept in the data directory, served at `/pictures/<sha256>` with the Bluesky ones, deleted within the hour once unclaimed; the limits; blocks and refusals |
 | `registry.ts` | Schema 31: `member_claim` (board, member, slot, available, sha256, form, size, description, credit, claimed_at) and `member_file` (sha256, board, size, baked hash, taken_at, refused); `profile.portrait_from` |
 | `profiles.ts` | `portraitFrom`, `setPortraitFrom`; "Your picture on the map" has three choices |
-| `site.ts` | The report's `want` and `refused`; `PUT /api/bbs/assets/<sha256>`; `/me`'s portrait choice with previews (`POST /me/picture` with `board:<name>`) |
+| `site.ts` | The report's `refused`; `/me`'s portrait choice with previews (`POST /me/picture` with `board:<name>`) |
 | `live.ts` | `pictureOf` takes the person as shown: chosen portrait, the board's word for via and vouched people, Bluesky, or none; `on-leaf` checked against `online`; a picture's `credit` |
 | `chat_page.ts` | `/look`: the portrait's description and credit, and the board for via and vouched people |
 | `cli.ts` | `hubctl assets` lists members' files by board |
 | `config.ts` | `assets.members` (decision 11) |
-| Fork | `hub_presence.js`: claims in the report, `want` answered with `PUT`s; `hub_presence_config.js` and its menu: the Portrait item; `user_property.js`: `AtProtoHubPortrait`, `AtProtoHubPortraitAvailable`; `oputil atproto portrait`; the gallery directory in the default config |
+| Fork | `hub_presence.js`: claims in the report; portraits served at `/assets/<sha256>` (`splash.js`'s lookup); `hub_presence_config.js` and its menu: the Portrait item; `user_property.js`: `AtProtoHubPortrait`, `AtProtoHubPortraitAvailable`; `oputil atproto portrait`; the gallery directory in the default config |
 
 ## 3. Steps
 
 1. **Claims in the report** (hub). Parse and keep them, end them with
-   the report that drops them, answer with `want` and `refused`. Schema 31.
+   the report that drops them, answer with `refused`. Schema 31.
    Tests: a claim taken, a bad one refused alone, one dropped, a board
    without art grant, a hub that's never seen the field.
-2. **Files** (hub). The `PUT`, the checks and baking, the cache, deletion
+2. **Files** (hub). Fetching, the checks and baking, the cache, deletion
    within the hour, limits, blocks and refusals. Tests with a real ANSI
    portrait and PNG; a wrong hash, too big, unclaimed, blocked.
 3. **On the map** (hub). `/me`'s choice, the live model's picture,
@@ -190,7 +181,7 @@ account can have one too.
    `live_model.md`, the spec's §5 (decision 3), the hub plan's H22.
    Drafts of the terms' §5a and the privacy notice for the owner.
 5. **The fork** (F23). Config, user properties, the Portrait screen,
-   `oputil atproto portrait`, claims in the report, the `PUT`s. Tests in
+   `oputil atproto portrait`, claims in the report, serving the files. Tests in
    the fork's suite; the default config and its docs.
 6. **Locally, end to end:** a local hub and a local board, a member
    picking a portrait, the hub drawing them with it as "via", confirming
@@ -207,13 +198,26 @@ account can have one too.
 
 Each gets its own plan once step 1 is walked through.
 
-- **People's own looks** (spec §3.4, §8): `actor.looks` in the person's
-  own repo, a default look and signature looks; the "own look" mark and
-  "resembles @ana's look". Needs "Your assets" on the hub, which asks the
-  person for permission to write `asset.*` and `actor.looks`, and only
-  those (the first time the hub writes to anyone's repo, so its own
-  privacy and terms changes); and a perceptual hash for resemblance (an
-  open question in the spec, §12).
+- **People's own looks** (spec §3.4, §8), in the order the owner set
+  (2026-12-06). Each look is used only while it's there, and otherwise
+  the one before it:
+  1. **Their Bluesky picture,** as now: everyone starts with it.
+  2. **A look stored in their own AT repo:** anything that fits there
+     (the PDS's blob limit, spec §12), chosen on the hub from a node
+     attached to the hub or from their own computer, and written to
+     their repo as an `asset.item` with `actor.looks` naming it. The hub
+     relays the file to their PDS and keeps no upload of its own. Needs
+     "Your assets", which asks for permission to write `asset.*` and
+     `actor.looks` and nothing else: the first time the hub writes to
+     anyone's repo, with its own terms and privacy changes.
+  3. **A look too big for their repo** (a model, mostly), kept on one of
+     their nodes: it overrides the stored one only while the hub has a
+     checked copy, which it keeps while the node keeps offering it (as an
+     `always` claim: a node that is only offline hasn't withdrawn it).
+
+  A board's portrait (this plan) is one more offer, picked on `/me`
+  beside these. Then signature looks: the "own look" mark and "resembles
+  @ana's look", which need a perceptual hash (spec §12).
 - **Catalogues, permissions and remixing** (spec §3.3, §7): boards'
   catalogues to browse; each asset's permissions obeyed by the hub's own
   tools; exact copies held for the admin, near-copies flagged; `source`
