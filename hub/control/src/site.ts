@@ -715,8 +715,7 @@ export function createSite(deps: SiteDeps): Site {
                       chat,
                       webterm: !!deps.webterm,
                       signOn: bbs => signOn.offers(bbs),
-                      mudClients: (bbs, portal) =>
-                          takesMudClients(config, bbs, w => access.has(bbs, w)) && registry.mudRoutes(bbs).includes(portal),
+                      mudClients: (bbs, portal) => takesMud(bbs) && registry.mudRoutes(bbs).includes(portal),
                       emblemOf: bbs => {
                           const emblem = emblemOf(bbs);
                           return emblem
@@ -775,6 +774,12 @@ export function createSite(deps: SiteDeps): Site {
     //  abuse reports: anyone may send them, so a few an hour from one
     //  address, and a ceiling for the whole hub in a day
     const abuse = new AbuseReports(registry.db, now);
+    //  Whether |name| takes MUD clients through the gate: a board hub.json
+    //  or a grant lets, or a MUD of its own, by being one, while the gate
+    //  is on (build_headed_leaves.md)
+    const takesMud = (name: string): boolean =>
+        ('mud' === registry.system(name)?.kind && config.mudClients.enabled) ||
+        takesMudClients(config, name, w => access.has(name, w));
     //  MUDs' web terminals (mud_bridge.ts): the same checks as the MUD gate,
     //  asked again every minute of those through
     const mudBridge = new MudBridge({ config, shut: (d, n, p) => mudShut(d, n, p), connect: deps.mudConnect, log });
@@ -2246,7 +2251,7 @@ the name the system gives, never as your own account.</p>
         if (!bbs || 'active' !== bbs.state) {
             return `${name} isn't open on this hub.`;
         }
-        if (!(('mud' === bbs.kind && config.mudClients.enabled) || takesMudClients(config, bbs.name, w => access.has(bbs.name, w)))) {
+        if (!takesMud(bbs.name)) {
             return `${bbs.name} doesn't take MUD clients through this hub.`;
         }
         if (!portalOf(world?.places, bbs.name, portal)) {
