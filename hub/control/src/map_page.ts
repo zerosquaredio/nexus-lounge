@@ -33,6 +33,9 @@ export function mapPane(listHtml: string): string {
 .map circle.dot.you { stroke: var(--fg); stroke-width: 2; }
 .map .mob rect { fill: var(--bg); stroke: var(--accent); stroke-width: 1.5; }
 .map ellipse.shadow { fill: var(--fg); opacity: 0.18; }
+.map .gate line { stroke: var(--accent); stroke-width: 6; stroke-linecap: round; cursor: pointer; }
+.map .gate line.pair { stroke-width: 1.5; stroke-dasharray: 2 5; }
+.map .gate text { font-size: 11px; fill: var(--accent); }
 .map .thing circle { fill: var(--accent); stroke: var(--fg); stroke-width: 1; }
 .map .altimeter line { stroke: var(--dim); stroke-width: 3; stroke-linecap: round; }
 .map .altimeter text { font-size: 11px; fill: var(--dim); }
@@ -620,6 +623,40 @@ export const MapScript = String.raw`(function () {
                 send('walk', { x: Math.round((q.x - W / 2) / k * 10) / 10, z: Math.round((q.y - H / 2) / k * 10) / 10 });
             });
             svg.appendChild(floor);
+        }
+        //  gates (build_places_physics.md): a bar on its wall, a line to its
+        //  partner in the same place, or where it leads
+        if (zone && zone.layout) {
+            (zone.gates || []).forEach(function (gt) {
+                var hx = zone.layout.size.x / 2, hz = zone.layout.size.z / 2, half = gt.width / 2;
+                var ends = 'north' === gt.wall ? [[gt.at - half, -hz], [gt.at + half, -hz]]
+                    : 'south' === gt.wall ? [[gt.at - half, hz], [gt.at + half, hz]]
+                    : 'east' === gt.wall ? [[hx, gt.at - half], [hx, gt.at + half]] : [[-hx, gt.at - half], [-hx, gt.at + half]];
+                var a = project(zone, { x: ends[0][0], z: ends[0][1] }), b = project(zone, { x: ends[1][0], z: ends[1][1] });
+                var mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+                at['gate:' + gt.name] = mid;
+                var to = state.entities.get(gt.to), same = gt.to === zone.id;
+                var says = gt.title + (same ? '' : ', to ' + (to ? nameOf(to) : 'elsewhere'));
+                var g = el('g', { class: 'gate', tabindex: 0, role: 'button' });
+                g.setAttribute('aria-label', (here ? 'Go through ' : 'Look at ') + says);
+                g.appendChild(el('title', {}, says));
+                g.appendChild(el('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
+                var lx = Math.max(40, Math.min(W - 60, mid.x)), ly = Math.max(14, Math.min(H - 8, mid.y + ('north' === gt.wall ? 16 : -8)));
+                g.appendChild(el('text', { x: lx, y: ly, 'text-anchor': 'middle' }, clip(same ? gt.title : 'to ' + (to ? nameOf(to) : '?'), 20)));
+                if (same) {
+                    var partner = (zone.gates || []).filter(function (x) { return x.name === gt.toGate; })[0];
+                    if (partner && partner.name > gt.name) {
+                        var p2 = partner.wall, h2 = partner.at;
+                        var c2 = 'north' === p2 ? { x: h2, z: -hz } : 'south' === p2 ? { x: h2, z: hz } : 'east' === p2 ? { x: hx, z: h2 } : { x: -hx, z: h2 };
+                        var q2 = project(zone, c2);
+                        g.appendChild(el('line', { class: 'pair', x1: mid.x, y1: mid.y, x2: q2.x, y2: q2.y }));
+                    }
+                }
+                var go = function () { if (here) { send('go', { exit: gt.name }); } };
+                g.addEventListener('click', function (e) { e.stopPropagation(); go(); });
+                g.addEventListener('keydown', function (e) { if ('Enter' === e.key || ' ' === e.key) { e.preventDefault(); go(); } });
+                svg.appendChild(g);
+            });
         }
         doors.forEach(function (d) {
             at['exit:' + d.exit.name] = { x: d.x, y: d.y };

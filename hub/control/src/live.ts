@@ -122,6 +122,9 @@ export interface ZoneEntity {
     //  numbers, so a view can draw a flight itself, the level the hub runs
     //  it at and who hosts it, and its height
     physics?: ZonePhysics;
+    //  walk-through openings joined in pairs (build_places_physics.md): on
+    //  a wall, |at| along it, to a gate of the zone |to|
+    gates?: { name: string; title: string; wall: string; at: number; width: number; height: number; to: string; toGate: string }[];
     //  ways into text worlds (build_places.md §5, stage 3): going through
     //  one opens its board's terminal, null while the board is offline;
     //  stood by as "portal:<name>"
@@ -391,6 +394,20 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 entry: p.entry,
                 layout: world.layout(p.id)!,
                 physics: zonePhysics(p),
+                ...(p.gates?.length
+                    ? {
+                          gates: p.gates.map(g => ({
+                              name: g.name,
+                              title: g.title,
+                              wall: g.wall,
+                              at: g.at,
+                              width: g.width,
+                              height: g.height,
+                              to: zoneId(g.to.place),
+                              toGate: g.to.gate,
+                          })),
+                      }
+                    : {}),
                 ...(p.portals?.length
                     ? {
                           portals: p.portals.map(x => {

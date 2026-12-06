@@ -683,6 +683,19 @@ export const ChatScript = String.raw`(function () {
         var boards = [];
         live.entities.forEach(function (e) { if ('leaf' === e.type && e.zone === z.id) { boards.push((e.title || e.name) + (e.online ? '' : ' (offline)')); } });
         if (boards.length) { system('Systems: ' + boards.join(', ') + '. /enter SYSTEM to go in.'); }
+        //  gates (build_places_physics.md): "A shimmering ring on the west wall, through to the Garden"
+        (z.gates || []).forEach(function (g) {
+            var to = zoneOf(g.to);
+            system(g.title.charAt(0).toUpperCase() + g.title.slice(1) + ' on the ' + g.wall + ' wall; through it you can see ' +
+                (to ? to.title : 'somewhere else') + '. /go ' + g.name + ' to go through.');
+        });
+        //  how high people are, where it matters
+        var me = inZone(z.id).filter(function (p) { return p.person === liveYou; })[0], mine = me && me.at ? me.at.y || 0 : 0;
+        inZone(z.id).forEach(function (p) {
+            if (p.person === liveYou || !p.at) { return; }
+            var d = Math.round(((p.at.y || 0) - mine) * 10) / 10;
+            if (Math.abs(d) >= 1) { system(personLabel(p.person) + ' is ' + Math.abs(d) + ' m ' + (d > 0 ? 'above' : 'below') + ' you.'); }
+        });
         var portals = (z.portals || []).map(function (x) { return x.title + (x.terminal ? '' : ' (closed)'); });
         if (portals.length) { system('Into other worlds: ' + portals.join(', ') + '. /enter NAME to go in.'); }
     }

@@ -343,3 +343,110 @@ describe('headings: moving one way, with keys or a controller', () => {
         assert.equal(w.where.get(Ana)!.place, 'garden');
     });
 });
+
+describe('gates', () => {
+    const Garden = { id: 'garden', title: 'The Garden', gates: [{ name: 'ring', title: 'a shimmering ring', wall: 'west', at: 2, to: { place: 'void', gate: 'ring' } }] };
+    const Void = {
+        id: 'void',
+        title: 'The Void',
+        physics: { mode: 'weightless' },
+        gates: [{ name: 'ring', title: 'a shimmering ring', wall: 'north', at: -4, width: 3, to: { place: 'garden', gate: 'ring' } }],
+    };
+    async function world(places: Record<string, unknown>[] = [Garden, Void]) {
+        const { makeConfig } = await import('../src/config.ts');
+        const { World } = await import('../src/world.ts');
+        let clock = Date.UTC(2026, 11, 6, 12);
+        const timers: { at: number; fn: () => void }[] = [];
+        const w = new World(makeConfig({ space: { enabled: true, places } }), () => clock);
+        w.later = (ms, fn) => timers.push({ at: clock + ms, fn });
+        const tick = (ms: number) => {
+            clock += ms;
+            for (const t of timers.splice(0)) {
+                if (t.at <= clock) {
+                    t.fn();
+                } else {
+                    timers.push(t);
+                }
+            }
+        };
+        return { w, tick };
+    }
+    const Ana = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+
+    it('are read in pairs, each naming the other, and count as ways between places', async () => {
+        const { makeConfig } = await import('../src/config.ts');
+        const { placesOf } = await import('../src/world.ts');
+        const places = placesOf(makeConfig({ space: { enabled: true, places: [Garden, Void] } }));
+        assert.equal(places[1]!.gates![0]!.width, 3);
+        const bad = (ps: unknown[], why: RegExp) => assert.throws(() => makeConfig({ space: { enabled: true, places: ps } }), why);
+        bad([Garden, { ...Void, gates: [] }], /isn't there/);
+        bad([Garden, { ...Void, gates: [{ ...Void.gates[0], name: 'hoop' }] }], /isn't there/);
+        bad([{ ...Garden, gates: [{ ...Garden.gates[0], wall: 'up' }] }, Void], /north, east, south or west/);
+        bad([{ ...Garden, gates: [{ ...Garden.gates[0], at: 99 }] }, Void], /on the wall/);
+        bad([{ ...Garden, gates: [{ ...Garden.gates[0], width: 20 }] }, Void], /width 0.5 to 10/);
+    });
+
+    it('take someone through, by name, coming out a step in front of the other, facing in', async () => {
+        const { w, tick } = await world();
+        w.enter(Ana);
+        assert.equal(w.go(Ana, 'ring'), null);
+        assert.equal(w.where.get(Ana)!.near, 'gate:ring', 'walking up to it first');
+        tick(10_000);
+        const s = w.where.get(Ana)!;
+        assert.equal(s.place, 'void');
+        assert.ok(s.at.z < -7 && Math.abs(s.at.x + 4) < 1.5, `in front of the void's ring: ${s.at.x}, ${s.at.z}`);
+        assert.equal(s.facing, 180, 'facing south, into the room');
+        assert.equal(w.go(Ana, 'a shimmering ring'), null, 'by its title too');
+    });
+
+    it("are no way into a place one is kept out of", async () => {
+        const { w, tick } = await world();
+        w.enter(Ana);
+        w.mayEnter = (_did, place) => ('void' === place ? 'The Void is closed.' : null);
+        assert.equal(w.go(Ana, 'ring'), 'The Void is closed.');
+        tick(10_000);
+        assert.equal(w.where.get(Ana)!.place, 'garden');
+    });
+
+    it('take one through when one walks into them', async () => {
+        const { w, tick } = await world();
+        w.enter(Ana);
+        w.walk(Ana, -10, 2);
+        tick(10_000);
+        w.head(Ana, { x: -1, y: 0, z: 0 });
+        tick(10_000);
+        tick(10_000);
+        assert.equal(w.where.get(Ana)!.place, 'void');
+    });
+
+    it('take a thrown thing through, to land in the far place, appearing there as it crosses', async () => {
+        const { w, tick } = await world();
+        let changes = 0;
+        w.onThings(() => changes++);
+        //  in the weightless void, thrown north at its ring
+        const t = w.throwThing('void', { x: -4, y: 1.2, z: 0 } as never, [-4, -40], 'ball', 'person:ana');
+        assert.equal(t.place, 'void');
+        assert.equal(t.through, 'ring');
+        near(t.at.z, -10, 0.05);
+        assert.equal(t.final.place, 'garden');
+        //  out of the garden's west ring going east, falling to its floor
+        assert.ok(t.final.at.x > -15 && t.final.at.y === 0, `landed in the garden: ${JSON.stringify(t.final.at)}`);
+        assert.deepEqual([...w.things.values()].map(x => x.place), ['void']);
+        tick(t.landsAt - Date.UTC(2026, 11, 6, 12));
+        assert.deepEqual([...w.things.values()].map(x => x.place), ['garden'], 'it crossed');
+        assert.equal([...w.things.values()][0]!.id, t.final.id);
+        assert.equal(changes, 2);
+    });
+
+    it('map a crossing as a doorway does', async () => {
+        const { throughGate } = await import('../src/world.ts');
+        //  out of the garden's west wall going west and a little north; into
+        //  the void by its north wall, going south (in) and still... west
+        const r = throughGate({ x: 30, z: 20 }, { wall: 'west', at: 2 }, { x: 30, z: 20 }, { wall: 'north', at: -4 }, { x: -15, y: 1, z: 2.5 }, { x: -3, y: 1, z: -1 });
+        near(r.v.z, 3, 0.001);
+        near(r.v.x, -1, 0.001);
+        assert.equal(r.v.y, 1);
+        near(r.p.z, -9.95, 0.001);
+        near(r.p.x, -3.5, 0.001);
+    });
+});

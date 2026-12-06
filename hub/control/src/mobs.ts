@@ -20,7 +20,7 @@ import type { HubConfig } from './config.ts';
 import { parseSet } from './groups.ts';
 import { plainText } from './object_actions.ts';
 import { inside, pairOf, point, type Point } from './space.ts';
-import { findExit, HandHeight, PlaceIdRe, type Place, type Standing, type World } from './world.ts';
+import { findExit, findGate, HandHeight, PlaceIdRe, type Gate, type Place, type Standing, type World } from './world.ts';
 
 export const MaxShort = 100;
 export const MaxLong = 1000;
@@ -529,6 +529,10 @@ export class Mobs {
         const k = this.kept.get(id)!;
         if ('go' in ask) {
             const exit = findExit(place, ask.go);
+            const gate = exit ? null : findGate(place, ask.go);
+            if (gate) {
+                return this.throughGate(o, gate, 'walk', null);
+            }
             if (!exit) {
                 return `no exit called ${ask.go.slice(0, 40)}`;
             }
@@ -576,18 +580,31 @@ export class Mobs {
             if (!ask.fetch) {
                 return null;
             }
+            const { final } = thing;
             //  after it, and picks it up once both it and the ball are there
-            const to = world.standingOn(at.place, point(thing.at.x, thing.at.z), id, at, this.speedOf(o, 'run'));
-            k.at = to;
-            this.tell({ id, title: o.title, from: at, to, exit: null, by: null });
-            this.save();
-            const wait = Math.max(world.arrivesAt(to), thing.landsAt) - world.now();
-            world.later(Math.max(0, wait), () => {
-                if (this.kept.get(id)?.at === to) {
-                    world.takeThing(thing.id);
+            const fetch = () => {
+                const here = this.standing(o);
+                if (!here || here.place !== final.place) {
+                    return;
                 }
-            });
-            return null;
+                const to = world.standingOn(final.place, point(final.at.x, final.at.z), id, here, this.speedOf(o, 'run'));
+                k.at = to;
+                this.tell({ id, title: o.title, from: here, to, exit: null, by: null });
+                this.save();
+                const wait = Math.max(world.arrivesAt(to), final.landsAt) - world.now();
+                world.later(Math.max(0, wait), () => {
+                    if (this.kept.get(id)?.at === to) {
+                        world.takeThing(final.id);
+                    }
+                });
+            };
+            if (final.place === at.place) {
+                fetch();
+                return null;
+            }
+            //  through the gate it went through, if it may go there
+            const gate = thing.through ? findGate(place, thing.through) : null;
+            return gate ? this.throughGate(o, gate, 'run', fetch) : null;
         }
         if ('to' in ask) {
             const to = world.standingOn(at.place, inside(place.size, point(ask.to[0], ask.to[1])), id, at, this.speedOf(o, ask.pace));
@@ -610,10 +627,43 @@ export class Mobs {
         return null;
     }
 
+    //  Up to |gate| and through it (build_places_physics.md, decision 7),
+    //  as by an exit: the three yeses hold. |then|, once through
+    private throughGate(o: KeptObject, gate: Gate, pace: 'walk' | 'run', then: (() => void) | null): string | null {
+        const id = mobId(o);
+        const at = this.standing(o)!;
+        const world = this.deps.world;
+        const there = world.place(gate.to.place);
+        const refused = there ? this.whyNot(o, there, null) : `there's no place called ${gate.to.place}`;
+        if (refused) {
+            return refused;
+        }
+        const spot = `gate:${gate.name}`;
+        let walking = at;
+        if (at.near !== spot) {
+            walking = this.stand(o, at.place, spot, at, pace);
+            this.kept.get(id)!.at = walking;
+            this.tell({ id, title: o.title, from: at, to: walking, exit: null, by: null });
+            this.save();
+        }
+        world.later(Math.max(0, world.arrivesAt(walking) - world.now()), () => {
+            if (this.kept.get(id)?.at !== walking) {
+                return;
+            }
+            const why = this.goTo(o, gate.to.place, gate.name, null, `gate:${gate.to.gate}`);
+            if (why) {
+                this.log(`mobs: ${id}: ${why}`);
+            } else {
+                then?.();
+            }
+        });
+        return null;
+    }
+
     //  Move a mob to another place: by its own program (|by| null), within
     //  its limits, or sent by a handler or moderator. The three yeses hold
     //  either way. Returns why not, if not
-    goTo(o: KeptObject, placeId: string, exit: string | null, by: string | null): string | null {
+    goTo(o: KeptObject, placeId: string, exit: string | null, by: string | null, arrive: string | null = null): string | null {
         const id = mobId(o);
         const at = this.standing(o);
         const k = this.kept.get(id)!;
@@ -634,8 +684,8 @@ export class Mobs {
         if (refused) {
             return refused;
         }
-        let near: string | null = null;
-        if (exit && at) {
+        let near: string | null = arrive;
+        if (!arrive && exit && at) {
             const back = there.exits.find(e => e.to === at.place);
             near = back ? `exit:${back.name}` : null;
         }

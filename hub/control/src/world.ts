@@ -70,6 +70,26 @@ export interface Thing {
     flight: Piece[];
     //  when it lands (ms since the epoch)
     landsAt: number;
+    //  the gate it goes into, at |at|, rather than landing
+    through?: string;
+}
+
+//  Where a throw ends up, through whatever gates: its last leg
+export interface ThingFinal {
+    id: string;
+    place: string;
+    at: Point;
+    landsAt: number;
+}
+
+interface ThingLeg {
+    place: string;
+    from: Point;
+    at: Point;
+    pieces: Piece[];
+    startMs: number;
+    endMs: number;
+    gate: string | null;
 }
 import {
     DefaultSize,
@@ -112,6 +132,9 @@ export interface Place {
     //  DefaultHeight where it doesn't say
     physics?: Physics;
     height?: number;
+    //  walk-through openings joined in pairs (build_places_physics.md,
+    //  decisions 6 and 7); stood by as "gate:<name>"
+    gates?: Gate[];
     //  a board's room: the board's name (build_board_places.md); the hub's
     //  own have none
     owner?: string;
@@ -172,6 +195,88 @@ export interface Move {
 }
 
 export const PlaceIdRe = /^[a-z0-9](?:[a-z0-9-]{0,22}[a-z0-9])?$/;
+
+//  ── Gates (build_places_physics.md, decisions 6 and 7)
+
+export type Wall = 'north' | 'east' | 'south' | 'west';
+export const Walls: readonly Wall[] = ['north', 'east', 'south', 'west'];
+
+//  An opening on a wall, joined to another gate (in this place or
+//  another); |at| is where along its wall (x for north and south, z for
+//  east and west, metres from the middle), |width| and |height| its size
+export interface Gate {
+    name: string;
+    title: string;
+    wall: Wall;
+    at: number;
+    width: number;
+    height: number;
+    to: { place: string; gate: string };
+}
+
+const GateNameRe = /^[a-z0-9][a-z0-9 -]{0,23}$/;
+const MaxGates = 8;
+
+//  A wall's frame: its outward normal |n| (out of the room) and its
+//  tangent |t| (|n| turned clockwise), in x east and z south
+export function wallFrame(wall: Wall): { n: { x: number; z: number }; t: { x: number; z: number } } {
+    const n = { north: { x: 0, z: -1 }, east: { x: 1, z: 0 }, south: { x: 0, z: 1 }, west: { x: -1, z: 0 } }[wall];
+    return { n, t: { x: -n.z, z: n.x } };
+}
+
+//  Where a gate's middle is on its wall, on the floor
+export function gateCentre(size: { x: number; z: number }, g: Pick<Gate, 'wall' | 'at'>): Point {
+    const hx = size.x / 2;
+    const hz = size.z / 2;
+    return 'north' === g.wall
+        ? point(g.at, -hz)
+        : 'south' === g.wall
+          ? point(g.at, hz)
+          : 'east' === g.wall
+            ? point(hx, g.at)
+            : point(-hx, g.at);
+}
+
+//  Through a gate: a point and a velocity at |from|'s opening come out of
+//  |to|'s, as through a doorway (across its wall the same way, into the
+//  far room). |p| is on |from|'s wall; the result just inside |to|'s
+export function throughGate(
+    fromSize: { x: number; z: number },
+    from: Pick<Gate, 'wall' | 'at'>,
+    toSize: { x: number; z: number },
+    to: Pick<Gate, 'wall' | 'at'>,
+    p: Point,
+    v: { x: number; y: number; z: number }
+): { p: Point; v: { x: number; y: number; z: number } } {
+    const a = wallFrame(from.wall);
+    const b = wallFrame(to.wall);
+    const ca = gateCentre(fromSize, from);
+    const cb = gateCentre(toSize, to);
+    //  along |from|'s wall, from its middle; and the velocity out and along
+    const u = (p.x - ca.x) * a.t.x + (p.z - ca.z) * a.t.z;
+    const out = v.x * a.n.x + v.z * a.n.z;
+    const along = v.x * a.t.x + v.z * a.t.z;
+    //  into |to|'s room: -n out, -t along
+    const inside = 0.05;
+    return {
+        p: point(cb.x - u * b.t.x - inside * b.n.x, cb.z - u * b.t.z - inside * b.n.z, p.y),
+        v: { x: -out * b.n.x - along * b.t.x, y: v.y, z: -out * b.n.z - along * b.t.z },
+    };
+}
+
+//  The gate of |place| whose opening |p| is in, on its wall, if any
+export function gateAt(place: Pick<Place, 'size' | 'gates'>, p: Point, slack = 0.01): Gate | null {
+    for (const g of place.gates ?? []) {
+        const c = gateCentre(place.size, g);
+        const { n, t } = wallFrame(g.wall);
+        const off = (p.x - c.x) * n.x + (p.z - c.z) * n.z;
+        const u = (p.x - c.x) * t.x + (p.z - c.z) * t.z;
+        if (Math.abs(off) <= slack && Math.abs(u) <= g.width / 2 && p.y <= g.height) {
+            return g;
+        }
+    }
+    return null;
+}
 const RoomRe = /^#[a-z0-9_-]{1,32}$/;
 const MaxPlaces = 50;
 const MaxExits = 12;
@@ -294,7 +399,48 @@ export function placesOf(config: HubConfig): Place[] {
             }
             height = p.height;
         }
-        places.push({ id, title, description, room, exits, entry: 0 === i, mobs, size, spots, physics, height });
+        const gates: Gate[] = [];
+        if (undefined !== p.gates) {
+            if (!Array.isArray(p.gates) || p.gates.length > MaxGates) {
+                throw bad(`${id}'s gates are a list of up to ${MaxGates}`);
+            }
+            for (const raw of p.gates as unknown[]) {
+                const g = (raw && 'object' === typeof raw ? raw : {}) as Record<string, unknown>;
+                const name = 'string' === typeof g.name ? g.name.trim().toLowerCase() : '';
+                if (!GateNameRe.test(name)) {
+                    throw bad(`${id}'s gates each have a name: 1 to 24 lower-case letters, digits, spaces or dashes`);
+                }
+                const title = 'string' === typeof g.title ? g.title.trim() : name;
+                if (!title || title.length > 60) {
+                    throw bad(`${id}'s gate ${name}: a title of up to 60 characters`);
+                }
+                const wall = g.wall as Wall;
+                if (!Walls.includes(wall)) {
+                    throw bad(`${id}'s gate ${name}: its wall is north, east, south or west`);
+                }
+                const half = ('north' === wall || 'south' === wall ? size.x : size.z) / 2;
+                const width = undefined === g.width ? 2 : g.width;
+                const tall = undefined === g.height ? 2.5 : g.height;
+                if ('number' !== typeof width || !(width >= 0.5 && width <= 10) || 'number' !== typeof tall || !(tall >= 1 && tall <= height)) {
+                    throw bad(`${id}'s gate ${name}: width 0.5 to 10 m, height 1 m to the place's`);
+                }
+                const at = undefined === g.at ? 0 : g.at;
+                if ('number' !== typeof at || !Number.isFinite(at) || Math.abs(at) + width / 2 > half) {
+                    throw bad(`${id}'s gate ${name}: "at" is where along its wall, from the middle, the whole gate on the wall`);
+                }
+                const to = (g.to && 'object' === typeof g.to ? g.to : {}) as Record<string, unknown>;
+                const toPlace = 'string' === typeof to.place ? to.place : '';
+                const toGate = 'string' === typeof to.gate ? to.gate.trim().toLowerCase() : '';
+                if (!PlaceIdRe.test(toPlace) || !GateNameRe.test(toGate)) {
+                    throw bad(`${id}'s gate ${name}: "to" is { "place": ..., "gate": ... }, the gate it's joined to`);
+                }
+                if (gates.some(x => x.name === name) || exits.some(e => e.name.toLowerCase() === name)) {
+                    throw bad(`${id}'s gate ${name}: a name no other gate or exit there has`);
+                }
+                gates.push({ name, title, wall, at, width, height: tall, to: { place: toPlace, gate: toGate } });
+            }
+        }
+        places.push({ id, title, description, room, exits, entry: 0 === i, mobs, size, spots, physics, height, ...(gates.length ? { gates } : {}) });
     }
     const byId = new Map(places.map(p => [p.id, p]));
     if (byId.size !== places.length) {
@@ -321,14 +467,29 @@ export function placesOf(config: HubConfig): Place[] {
         }
     }
     //  every place can be reached from the entryway
+    //  each gate joined to one that names it back
+    for (const p of places) {
+        for (const g of p.gates ?? []) {
+            const far = byId.get(g.to.place)?.gates?.find(x => x.name === g.to.gate);
+            if (!far) {
+                throw bad(`${p.id}'s gate ${g.name} is joined to ${g.to.place}'s gate ${g.to.gate}, which isn't there`);
+            }
+            if (far.to.place !== p.id || far.to.gate !== g.name) {
+                throw bad(`${g.to.place}'s gate ${g.to.gate} must be joined back to ${p.id}'s gate ${g.name}`);
+            }
+            if (far === g) {
+                throw bad(`${p.id}'s gate ${g.name} is joined to itself`);
+            }
+        }
+    }
     const reached = new Set([places[0]!.id]);
     for (let grew = true; grew; ) {
         grew = false;
         for (const p of places) {
             if (reached.has(p.id)) {
-                for (const e of p.exits) {
-                    if (!reached.has(e.to)) {
-                        reached.add(e.to);
+                for (const to of [...p.exits.map(e => e.to), ...(p.gates ?? []).map(g => g.to.place)]) {
+                    if (!reached.has(to)) {
+                        reached.add(to);
                         grew = true;
                     }
                 }
@@ -370,6 +531,12 @@ export function checkWorld(config: HubConfig): void {
 }
 
 //  Find an exit by its name, or by the start of one name only ("n")
+//  The gate of |place| called |name| (or titled it), if any
+export function findGate(place: Pick<Place, 'gates'>, name: string): Gate | null {
+    const n = name.trim().toLowerCase();
+    return (place.gates ?? []).find(g => g.name === n || g.title.toLowerCase() === n) ?? null;
+}
+
 export function findExit(place: Place, said: string): Exit | null {
     const want = said.trim().toLowerCase();
     if (!want) {
@@ -443,6 +610,17 @@ export class World {
     anchor(placeId: string, near: string | null): Point | null {
         if (null === near) {
             return null;
+        }
+        if (near.startsWith('gate:')) {
+            const place = this.byId.get(placeId);
+            const g = place?.gates?.find(x => `gate:${x.name}` === near);
+            if (!place || !g) {
+                return null;
+            }
+            //  a step in front of it
+            const c = gateCentre(place.size, g);
+            const { n } = wallFrame(g.wall);
+            return point(c.x - n.x, c.z - n.z);
         }
         if (near.startsWith('exit:') || near.startsWith('leaf:') || near.startsWith('portal:')) {
             return this.layout(placeId)?.spots[near] ?? null;
@@ -629,7 +807,16 @@ export class World {
         this.where.set(did, to);
         this.tell({ did, from: s, to, exit: null, by: null });
         this.resettle(`person:${did}`, s.place);
-        //  walking into a door takes them through it, once there
+        //  walking into a gate or a door takes them through it, once there
+        const gate = gateAt(this.byId.get(s.place)!, at);
+        if (gate) {
+            this.later(Math.max(0, this.arrivesAt(to) - this.now()), () => {
+                if (this.where.get(did) === to) {
+                    this.goGate(did, gate);
+                }
+            });
+            return;
+        }
         const door = this.doorAt(s.place, at);
         if (door) {
             this.later(Math.max(0, this.arrivesAt(to) - this.now()), () => {
@@ -863,7 +1050,7 @@ export class World {
     //  rest at |to| ([x, z]), or as near as the place lets it; |by| threw
     //  it. Launched at 45 degrees, its speed found so its rest, bounces and
     //  all, is as far as |to| (or the farthest it can be, by a wall)
-    throwThing(placeId: string, from: Point, to: [number, number], look: ThingLook, by: string): Thing {
+    throwThing(placeId: string, from: Point, to: [number, number], look: ThingLook, by: string): Thing & { final: ThingFinal } {
         const { physics, box } = this.physicsIn(placeId);
         const dx = to[0] - from.x;
         const dz = to[1] - from.z;
@@ -888,29 +1075,104 @@ export class World {
                 hi = mid;
             }
         }
-        const f = flight(physics, box, from, velocity(hi));
-        const id = `thing:${++this.thingCount}`;
-        const thing: Thing = {
-            id,
-            place: placeId,
+        //  its legs: through any gates it meets (decision 7), at most three
+        const legs = this.legsOf(placeId, from, velocity(hi));
+        const start = this.now();
+        const made: Thing[] = legs.map(leg => ({
+            id: `thing:${++this.thingCount}`,
+            place: leg.place,
             look,
             by,
-            since: this.stamp(),
-            from: point(from.x, from.z, from.y),
-            at: point(f.rest.x, f.rest.z, f.rest.y),
-            flight: f.pieces,
-            landsAt: this.now() + f.restMs,
-        };
-        this.things.set(id, thing);
-        this.thingsChanged();
-        //  it goes a minute after it lands, unless picked up first
-        this.later(f.restMs + ThingRestsMs, () => {
-            if (this.things.get(id) === thing) {
-                this.things.delete(id);
+            since: new Date(start + leg.startMs).toISOString(),
+            from: leg.from,
+            at: leg.at,
+            flight: leg.pieces,
+            landsAt: start + leg.endMs,
+            ...(leg.gate ? { through: leg.gate } : {}),
+        }));
+        const last = made[made.length - 1]!;
+        //  each leg appears when the one before reaches its gate
+        made.forEach((thing, i) => {
+            const show = () => {
+                if (i > 0) {
+                    const before = made[i - 1]!;
+                    if (this.things.get(before.id) !== before) {
+                        //  picked up before it got there
+                        return;
+                    }
+                    this.things.delete(before.id);
+                }
+                this.things.set(thing.id, thing);
                 this.thingsChanged();
+                if (thing === last) {
+                    //  it goes a minute after it lands, unless picked up first
+                    this.later(Math.max(0, thing.landsAt - this.now()) + ThingRestsMs, () => {
+                        if (this.things.get(thing.id) === thing) {
+                            this.things.delete(thing.id);
+                            this.thingsChanged();
+                        }
+                    });
+                }
+            };
+            if (0 === i) {
+                show();
+            } else {
+                this.later(Math.max(0, Date.parse(thing.since) - this.now()), show);
             }
         });
-        return thing;
+        return { ...made[0]!, final: { id: last.id, place: last.place, at: last.at, landsAt: last.landsAt } };
+    }
+
+    //  A flight's legs from |from| at |v| in |placeId|: where it meets a
+    //  gate's opening on a wall it goes on out of the joined gate, turned as
+    //  a doorway turns it, under the far place's physics
+    private legsOf(placeId: string, from: Point, v: { x: number; y: number; z: number }): ThingLeg[] {
+        const legs: ThingLeg[] = [];
+        let place = placeId;
+        let p = from;
+        let vel = v;
+        let startMs = 0;
+        for (let n = 0; n < 4; n++) {
+            const { physics, box } = this.physicsIn(place);
+            const f = flight(physics, box, p, vel);
+            const here = this.byId.get(place)!;
+            let crossing: { i: number; at: Point; v: { x: number; y: number; z: number }; gate: Gate } | null = null;
+            for (let i = 1; i < f.pieces.length && !crossing && n < 3; i++) {
+                const piece = f.pieces[i]!;
+                const prev = f.pieces[i - 1]!;
+                const at = point(piece.at.x, piece.at.z, piece.at.y);
+                const gate = gateAt(here, at, 0.02);
+                const across = Math.abs(prev.v.x) + Math.abs(prev.v.z) > 1e-9;
+                if (!gate || !across) {
+                    continue;
+                }
+                const s = (piece.t - prev.t) / 1000;
+                const vAt =
+                    'glide' === prev.kind
+                        ? { x: prev.v.x * Math.exp(-physics.damping * s), y: prev.v.y * Math.exp(-physics.damping * s), z: prev.v.z * Math.exp(-physics.damping * s) }
+                        : { x: prev.v.x, y: prev.v.y - physics.g * s, z: prev.v.z };
+                //  only going out through it, not along it
+                const { n: out } = wallFrame(gate.wall);
+                if (vAt.x * out.x + vAt.z * out.z > 0.01) {
+                    crossing = { i, at, v: vAt, gate };
+                }
+            }
+            if (!crossing) {
+                legs.push({ place, from: p, at: point(f.rest.x, f.rest.z, f.rest.y), pieces: f.pieces, startMs, endMs: startMs + f.restMs, gate: null });
+                break;
+            }
+            const endT = f.pieces[crossing.i]!.t;
+            const pieces = [...f.pieces.slice(0, crossing.i), { t: endT, kind: 'rest' as const, at: { x: crossing.at.x, y: crossing.at.y, z: crossing.at.z }, v: { x: 0, y: 0, z: 0 } }];
+            legs.push({ place, from: p, at: crossing.at, pieces, startMs, endMs: startMs + endT, gate: crossing.gate.name });
+            const far = this.byId.get(crossing.gate.to.place)!;
+            const farGate = far.gates!.find(g => g.name === crossing!.gate.to.gate)!;
+            const mapped = throughGate(here.size, crossing.gate, far.size, farGate, crossing.at, crossing.v);
+            place = far.id;
+            p = mapped.p;
+            vel = mapped.v;
+            startMs += endT;
+        }
+        return legs;
     }
 
     //  Picked up, or gone
@@ -1034,8 +1296,12 @@ export class World {
         }
         const here = this.byId.get(s.place)!;
         const exit = findExit(here, exitName);
+        const gate = exit ? null : findGate(here, exitName);
+        if (gate) {
+            return this.goGate(did, gate);
+        }
         if (!exit) {
-            const names = here.exits.map(e => e.name);
+            const names = [...here.exits.map(e => e.name), ...(here.gates ?? []).map(g => g.name)];
             return names.length
                 ? `There's no exit called ${exitName.trim().slice(0, 24)}. The ways out: ${names.join(', ')}.`
                 : 'There is no way out of here but leaving.';
@@ -1059,6 +1325,51 @@ export class World {
             if (this.where.get(did) === walking && this.byId.has(exit.to) && !this.mayEnter(did, exit.to)) {
                 this.moveTo(did, exit.to, null, exit.name, null);
             }
+        };
+        const wait = this.arrivesAt(walking) - this.now();
+        if (wait > 0) {
+            this.later(wait, through);
+        } else {
+            through();
+        }
+        return null;
+    }
+
+    //  Through a gate (decision 7): up to it, then out of the gate it's
+    //  joined to, a step in front of it, facing into the room. Who may enter
+    //  the far place holds, as for an exit
+    goGate(did: string, gate: Gate): string | null {
+        const s = this.where.get(did)!;
+        const shut = gate.to.place !== s.place ? this.mayEnter(did, gate.to.place) : null;
+        if (shut) {
+            return shut;
+        }
+        const spot = `gate:${gate.name}`;
+        let walking = s;
+        if (s.near !== spot) {
+            walking = this.standingAt(s.place, spot, `person:${did}`, s);
+            this.where.set(did, walking);
+            this.tell({ did, from: s, to: walking, exit: null, by: null });
+            this.resettle(`person:${did}`, s.place);
+        }
+        const through = () => {
+            if (this.where.get(did) !== walking || !this.byId.has(gate.to.place) || this.mayEnter(did, gate.to.place)) {
+                return;
+            }
+            const was = this.where.get(did)!;
+            const far = this.byId.get(gate.to.place)!;
+            const g = far.gates?.find(x => x.name === gate.to.gate);
+            if (!g) {
+                return;
+            }
+            const { n } = wallFrame(g.wall);
+            const to: Standing = {
+                ...this.standingAt(far.id, `gate:${g.name}`, `person:${did}`, null),
+                facing: facingOf(-n.x, -n.z),
+            };
+            this.where.set(did, to);
+            this.tell({ did, from: was, to, exit: gate.name, by: null });
+            this.resettle(`person:${did}`, was.place);
         };
         const wait = this.arrivesAt(walking) - this.now();
         if (wait > 0) {
@@ -1098,12 +1409,13 @@ export class World {
         if (near === `person:${did}`) {
             return "You're already there.";
         }
-        const portal = (n: string) => (here.portals ?? []).some(x => `portal:${x.name}` === n);
+        const portal = (n: string) =>
+            (here.portals ?? []).some(x => `portal:${x.name}` === n) || (here.gates ?? []).some(x => `gate:${x.name}` === n);
         if (
             null !== near &&
             !(near.startsWith('exit:')
                 ? here.exits.some(e => `exit:${e.name}` === near)
-                : near.startsWith('portal:')
+                : near.startsWith('portal:') || near.startsWith('gate:')
                   ? portal(near)
                   : present.has(near))
         ) {
