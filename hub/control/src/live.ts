@@ -174,6 +174,8 @@ export interface PresenceItem {
     //  in the air (build_places_physics.md): the pieces of the flight from
     //  |since|, each evaluated with the zone's physics
     flight?: Piece[] | null;
+    //  the way they face, degrees clockwise from north
+    facing?: number;
 }
 
 export interface Group {
@@ -447,6 +449,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 from: at.from,
                 speed: at.speed,
                 ...(at.flight?.length ? { flight: at.flight } : {}),
+                ...(undefined !== at.facing ? { facing: at.facing } : {}),
             });
             members.get(zone)?.push(id);
         }
@@ -820,7 +823,11 @@ export class Live {
         } catch {
             return;
         }
-        if ([`${this.nsid}.go`, `${this.nsid}.approach`, `${this.nsid}.walk`, `${this.nsid}.jump`].includes(message?.$type as string)) {
+        if (
+            [`${this.nsid}.go`, `${this.nsid}.approach`, `${this.nsid}.walk`, `${this.nsid}.jump`, `${this.nsid}.head`, `${this.nsid}.stop`].includes(
+                message?.$type as string
+            )
+        ) {
             return this.move(v, message);
         }
         if (`${this.nsid}.use` === message?.$type) {
@@ -869,6 +876,16 @@ export class Live {
         let refused: string | null;
         if (`${this.nsid}.go` === message.$type) {
             refused = 'string' === typeof message.exit ? world.go(v.actor, message.exit.slice(0, 40)) : 'Go which way?';
+        } else if (`${this.nsid}.head` === message.$type) {
+            //  { "$type": "<nsid>.head", "x", "y", "z" (a way, up to 1 long), "run" }
+            const m = message as Record<string, unknown>;
+            const n = (k: string) => (undefined === m[k] ? 0 : m[k]);
+            if (!['x', 'y', 'z'].every(k => 'number' === typeof n(k))) {
+                return;
+            }
+            refused = world.head(v.actor, { x: n('x') as number, y: n('y') as number, z: n('z') as number }, true === m.run);
+        } else if (`${this.nsid}.stop` === message.$type) {
+            refused = world.stop(v.actor);
         } else if (`${this.nsid}.jump` === message.$type) {
             //  { "$type": "<nsid>.jump" }, or with a direction: "x", "y", "z"
             const n = (k: 'x' | 'y' | 'z') => (message as Record<string, unknown>)[k];

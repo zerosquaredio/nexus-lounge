@@ -249,3 +249,97 @@ describe('things thrown', () => {
         assert.equal(mobAskOf({ throw: { to: 'there' } }), null);
     });
 });
+
+describe('headings: moving one way, with keys or a controller', () => {
+    async function world(places: Record<string, unknown>[] = [{ id: 'entry', title: 'E' }]) {
+        const { makeConfig } = await import('../src/config.ts');
+        const { World } = await import('../src/world.ts');
+        let clock = Date.UTC(2026, 11, 6, 12);
+        const timers: { at: number; fn: () => void }[] = [];
+        const w = new World(makeConfig({ space: { enabled: true, places } }), () => clock);
+        w.later = (ms, fn) => timers.push({ at: clock + ms, fn });
+        const tick = (ms: number) => {
+            clock += ms;
+            for (const t of timers.splice(0)) {
+                if (t.at <= clock) {
+                    t.fn();
+                } else {
+                    timers.push(t);
+                }
+            }
+        };
+        return { w, tick };
+    }
+    const Ana = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+
+    it('walks to the wall that way until stopped, facing it', async () => {
+        const { w, tick } = await world();
+        w.enter(Ana);
+        assert.equal(w.head(Ana, { x: 1, y: 0, z: 0 }), null);
+        const s = w.where.get(Ana)!;
+        assert.equal(s.at.x, 15, 'out to the east wall');
+        assert.equal(s.facing, 90);
+        assert.equal(s.speed, 4);
+        tick(1000);
+        near(w.whereNow(s).x, 4);
+        w.stop(Ana);
+        const stopped = w.where.get(Ana)!;
+        near(stopped.at.x, 4);
+        assert.equal(stopped.from, null);
+        assert.equal(stopped.facing, 90, 'still facing the way they went');
+    });
+
+    it('takes the share of a stick pushed part way, and runs at twice the speed', async () => {
+        const { w, tick } = await world();
+        w.enter(Ana);
+        w.head(Ana, { x: 0, y: 0, z: -0.4 });
+        assert.equal(w.where.get(Ana)!.speed, 2, 'rounded up to half');
+        assert.equal(w.where.get(Ana)!.facing, 0, 'north');
+        tick(200);
+        w.head(Ana, { x: 0, y: 0, z: -1 }, true);
+        assert.equal(w.where.get(Ana)!.speed, 8);
+    });
+
+    it('keeps the latest of changes that come too fast, so a stop is never lost', async () => {
+        const { w, tick } = await world();
+        w.enter(Ana);
+        w.head(Ana, { x: 1, y: 0, z: 0 });
+        w.head(Ana, { x: -1, y: 0, z: 0 });
+        w.stop(Ana);
+        assert.equal(w.where.get(Ana)!.at.x, 15, 'the first, at once');
+        tick(100);
+        assert.equal(w.where.get(Ana)!.from, null, 'then the stop, the latest');
+    });
+
+    it('rises only where one may fly; when flying stops under gravity, falls', async () => {
+        const { w, tick } = await world([
+            { id: 'entry', title: 'E', exits: [{ name: 'up', to: 'loft' }], physics: { fly: false } },
+            { id: 'loft', title: 'Loft', physics: { fly: true } },
+        ]);
+        w.enter(Ana);
+        w.head(Ana, { x: 0, y: 1, z: 0 });
+        assert.equal(w.where.get(Ana)!.at.y, 0, 'no flying here: up is nothing');
+        w.move(Ana, 'loft', null, 'test');
+        tick(200);
+        w.head(Ana, { x: 0, y: 1, z: 0 });
+        assert.equal(w.where.get(Ana)!.at.y, 10, 'up to the ceiling');
+        tick(1000);
+        w.stop(Ana);
+        const falling = w.where.get(Ana)!;
+        near(falling.from!.y, 4);
+        assert.equal(falling.at.y, 0);
+        assert.ok(falling.flight?.length, 'a fall');
+    });
+
+    it('takes them through a door they walk into', async () => {
+        const { w, tick } = await world([
+            { id: 'entry', title: 'E', exits: [{ name: 'north', to: 'garden' }] },
+            { id: 'garden', title: 'G' },
+        ]);
+        w.enter(Ana);
+        w.head(Ana, { x: 0, y: 0, z: -1 });
+        assert.equal(w.where.get(Ana)!.place, 'entry');
+        tick(10_000);
+        assert.equal(w.where.get(Ana)!.place, 'garden');
+    });
+});

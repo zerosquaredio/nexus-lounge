@@ -197,6 +197,12 @@ describe('places in the live model', () => {
         assert.match(String(ana.sent.at(-1)?.text), /in the air already/, 'not a direction: ignored');
         const flying = buildState(sources).presence.find(p => p.person === `person:${Ana}` && 'world' === p.source);
         assert.equal(flying?.flight?.[0]?.kind, 'arc');
+        //  keys and controllers (decision 11): a heading, then a stop
+        world.where.set(Ana, { ...world.where.get(Ana)!, flight: null });
+        say({ $type: 'nexus.cyberspace.dev.space.head', x: 1, z: 0 });
+        assert.equal(world.where.get(Ana)?.facing, 90);
+        say({ $type: 'nexus.cyberspace.dev.space.head', x: 'east' });
+        assert.equal(world.where.get(Ana)?.facing, 90, 'not a way: ignored');
         say({ $type: 'nexus.cyberspace.dev.space.approach', near: `person:${Ben}` });
         assert.equal(world.where.get(Ana)?.near, `person:${Ben}`);
         say({ $type: 'nexus.cyberspace.dev.space.approach', near: 'leaf:coolbbs' });

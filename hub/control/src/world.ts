@@ -35,6 +35,18 @@ import {
 
 //  how high a jump goes under gravity, in metres
 export const JumpHeight = 1;
+//  a person's heading changes, at most one in this many ms (the latest kept)
+export const HeadMinMs = 100;
+//  the ways round a heading is rounded to
+export const HeadSteps = 16;
+//  how near a door, in metres, walking into the wall takes one through it
+export const DoorReach = 1.5;
+
+//  Degrees clockwise from north, of a way east |x| and south |z|
+export function facingOf(x: number, z: number): number {
+    return Math.round(((Math.atan2(x, -z) * 180) / Math.PI + 360) % 360);
+}
+
 //  how long a thing lies once it lands, unless picked up
 export const ThingRestsMs = 60_000;
 //  the fastest anything is thrown, m/s
@@ -143,6 +155,8 @@ export interface Standing {
     //  in the air (build_places_physics.md): the pieces of the flight from
     //  |from|, begun at |since|, ending at |at|; null or absent: a walk
     flight?: Piece[] | null;
+    //  the way they face, in degrees clockwise from north (decision 11)
+    facing?: number;
 }
 
 //  Someone moved: arrived (from null), left (to null), went by an exit, or
@@ -410,7 +424,10 @@ export class World {
         this.walkSpeed = config.space.walkSpeed;
         this.nearBy = config.space.nearBy;
         this.nearUntil = config.space.nearUntil;
+        this.maxSpeed = config.space.maxSpeed;
     }
+
+    maxSpeed: number;
 
     //  A place's layout: its size, and where its doors and boards are
     layout(placeId: string): Layout | null {
@@ -492,7 +509,7 @@ export class World {
             return s.at;
         }
         const t = Math.max(0, Math.min(1, (this.now() - Date.parse(s.since)) / ms));
-        return point(s.from.x + (s.at.x - s.from.x) * t, s.from.z + (s.at.z - s.from.z) * t, s.at.y);
+        return point(s.from.x + (s.at.x - s.from.x) * t, s.from.z + (s.at.z - s.from.z) * t, s.from.y + (s.at.y - s.from.y) * t);
     }
 
     //  When |s|'s walk ends (ms since the epoch)
@@ -501,6 +518,167 @@ export class World {
             return Date.parse(s.since) + s.flight[s.flight.length - 1]!.t;
         }
         return Date.parse(s.since) + walkMs(s.from, s.at, s.speed);
+    }
+
+    //  ── Headings (build_places_physics.md, decision 11): moving one way
+    //  with keys or a controller. A heading is a walk whose end is where
+    //  that way meets the place's bounds, so every view draws it as a
+    //  walk; a stop ends it where they are. A person's changes come at most
+    //  every HeadMinMs, the latest kept, so a stop is never lost.
+
+    private headAt = new Map<string, number>();
+    private headNext = new Map<string, () => void>();
+
+    private throttled(did: string, fn: () => void): void {
+        const wait = (this.headAt.get(did) ?? 0) + HeadMinMs - this.now();
+        if (wait <= 0) {
+            this.headNext.delete(did);
+            this.headAt.set(did, this.now());
+            fn();
+            return;
+        }
+        const waiting = this.headNext.has(did);
+        this.headNext.set(did, fn);
+        if (!waiting) {
+            this.later(wait, () => {
+                const next = this.headNext.get(did);
+                this.headNext.delete(did);
+                if (next) {
+                    this.headAt.set(did, this.now());
+                    next();
+                }
+            });
+        }
+    }
+
+    //  Move |did| along |dir| (x east, y up, z south; its length, up to 1,
+    //  the share of walking speed: a stick pushed half way), twice as fast
+    //  when |run|. Up and down only where one may fly. Rounded to
+    //  HeadSteps ways and quarter speeds. Returns what to tell them
+    head(did: string, dir: { x: number; y: number; z: number }, run = false): string | null {
+        if (!this.where.has(did)) {
+            return "You're not in the world: open the chat to step in.";
+        }
+        if (![dir.x, dir.y, dir.z].every(n => Number.isFinite(n))) {
+            return 'Which way?';
+        }
+        this.throttled(did, () => this.headNow(did, dir, run));
+        return null;
+    }
+
+    stop(did: string): string | null {
+        if (!this.where.has(did)) {
+            return "You're not in the world: open the chat to step in.";
+        }
+        this.throttled(did, () => this.stopNow(did));
+        return null;
+    }
+
+    //  Whether one may fly in |placeId|
+    mayFly(placeId: string): boolean {
+        const { physics } = this.physicsIn(placeId);
+        return 'weightless' === physics.mode || physics.fly;
+    }
+
+    private headNow(did: string, dir: { x: number; y: number; z: number }, run: boolean): void {
+        const s = this.where.get(did);
+        if (!s || (s.flight?.length && this.arrivesAt(s) > this.now())) {
+            return;
+        }
+        const fly = this.mayFly(s.place);
+        const y = fly ? dir.y : 0;
+        const amount = Math.min(1, Math.hypot(dir.x, y, dir.z));
+        if (amount < 0.1) {
+            return this.stopNow(did);
+        }
+        //  a quarter of walking speed at a time; HeadSteps ways round, and
+        //  as many up and down
+        const share = Math.ceil(amount * 4) / 4;
+        const step = (2 * Math.PI) / HeadSteps;
+        const yaw = Math.round(Math.atan2(dir.z, dir.x) / step) * step;
+        const across = Math.hypot(dir.x, dir.z);
+        const pitch = Math.round(Math.atan2(y, across) / step) * step;
+        const u = { x: Math.cos(pitch) * Math.cos(yaw), y: Math.sin(pitch), z: Math.cos(pitch) * Math.sin(yaw) };
+        if (across < 1e-9) {
+            u.x = 0;
+            u.z = 0;
+        }
+        const speed = Math.min(this.maxSpeed, this.walkSpeed * share * (run ? 2 : 1));
+        const from = this.whereNow(s);
+        const { box } = this.physicsIn(s.place);
+        //  out to the bounds along u
+        const until = (p: number, v: number, lo: number, hi: number) => (v > 1e-9 ? (hi - p) / v : v < -1e-9 ? (lo - p) / v : Infinity);
+        const t = Math.max(
+            0,
+            Math.min(until(from.x, u.x, -box.hx, box.hx), until(from.y, u.y, 0, box.height), until(from.z, u.z, -box.hz, box.hz))
+        );
+        if (!Number.isFinite(t) || t < 0.01) {
+            return this.stopNow(did);
+        }
+        const at = point(from.x + u.x * t, from.z + u.z * t, from.y + u.y * t);
+        const facing = across >= 1e-9 ? facingOf(u.x, u.z) : s.facing;
+        const to: Standing = {
+            place: s.place,
+            near: this.nearest(s.place, at, `person:${did}`),
+            since: this.stamp(),
+            at,
+            from,
+            speed,
+            ...(undefined !== facing ? { facing } : {}),
+        };
+        this.where.set(did, to);
+        this.tell({ did, from: s, to, exit: null, by: null });
+        this.resettle(`person:${did}`, s.place);
+        //  walking into a door takes them through it, once there
+        const door = this.doorAt(s.place, at);
+        if (door) {
+            this.later(Math.max(0, this.arrivesAt(to) - this.now()), () => {
+                if (this.where.get(did) === to) {
+                    this.go(did, door);
+                }
+            });
+        }
+    }
+
+    //  The exit whose door is within reach of |p| on a wall, if any
+    doorAt(placeId: string, p: Point): string | null {
+        const layout = this.layout(placeId);
+        const place = this.byId.get(placeId)!;
+        let best: string | null = null;
+        let bestD = DoorReach;
+        for (const e of place.exits) {
+            const spot = layout?.spots[`exit:${e.name}`];
+            const d = spot ? Math.hypot(spot.x - p.x, spot.z - p.z) : Infinity;
+            if (d <= bestD && p.y < 3) {
+                best = e.name;
+                bestD = d;
+            }
+        }
+        return best;
+    }
+
+    private stopNow(did: string): void {
+        const s = this.where.get(did);
+        if (!s || (s.flight?.length && this.arrivesAt(s) > this.now())) {
+            return;
+        }
+        const p = this.whereNow(s);
+        const { physics, box } = this.physicsIn(s.place);
+        let to: Standing;
+        if ('gravity' === physics.mode && p.y > 0.01) {
+            //  flying stops: they fall to the floor
+            const f = flight({ ...physics, bounces: 0 }, box, p, { x: 0, y: 0, z: 0 });
+            const at = point(f.rest.x, f.rest.z, f.rest.y);
+            to = { place: s.place, near: this.nearest(s.place, at, `person:${did}`), since: this.stamp(), at, from: p, speed: this.walkSpeed, flight: f.pieces };
+        } else {
+            to = { place: s.place, near: this.nearest(s.place, p, `person:${did}`), since: this.stamp(), at: p, from: null, speed: this.walkSpeed };
+        }
+        if (undefined !== s.facing) {
+            to.facing = s.facing;
+        }
+        this.where.set(did, to);
+        this.tell({ did, from: s, to, exit: null, by: null });
+        this.resettle(`person:${did}`, s.place);
     }
 
     //  Jump (build_places_physics.md, decision 4): under gravity, up
