@@ -3,7 +3,9 @@
 Status: planned 2026-12-06; decisions 1 to 10 accepted by the owner,
 with 11 (keys and controllers), 12 (height) and 13 (any devices, bound
 to one set of actions) added at their direction. **Built** the same day
-(steps 1 to 8; below, "As built"); not yet deployed. Stage 3
+(steps 1 to 8; below, "As built"); **deployed** 2026-12-06 (hub
+`63d774d`, schema 30), with The Void and a gate to it from the Garden,
+and the dog's new program; the walkthrough is to come. Stage 3
 of [build_places.md](build_places.md) §6.6, with the fixed walk-through
 portals of §6.5. Hub plan H23.
 
@@ -287,6 +289,17 @@ walk-through openings joined in pairs, the first of §6.5's portals.
   with a stand-in flight stick; a gate on the map.
 
 ## 3. Later
+
+- **Flying like Descent** (the owner's reference, 2026-12-06: the general
+  mechanic of free flight, not that game): in a weightless place, six
+  directions of movement relative to where one faces (forward and back,
+  slide left, right, up and down), turning, tilting and rolling, one's own
+  up the way one's feet point; with the 3D view. The flight stick's preset
+  fits it as it is (the stick tilts and turns, its twist rolls, the
+  throttle the speed), with tilt and roll added to decision 13's actions.
+  Sooner, a small step: **drifting** when one lets go in a weightless
+  place, gliding to a stop by its damping as a thrown thing does, rather
+  than stopping at once.
 
 - `surfaces`, with the 3D view; boards' rooms choosing their mode.
 - See-through gates, with the 3D view; gates placed in play, with groups'
