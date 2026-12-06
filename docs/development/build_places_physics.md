@@ -1,0 +1,161 @@
+# Build: places, stage 3 (physics modes and gates)
+
+Status: planned 2026-12-06; decisions below wait for the owner. Stage 3
+of [build_places.md](build_places.md) §6.6, with the fixed walk-through
+portals of §6.5. Hub plan H23.
+
+Stages 1 and 2 gave every place a frame in metres and everyone in it a
+position, moved by walks: a straight line from `from` to `at`, from
+`since`, at `speed`. This stage gives places a **physics mode** and
+things that **fly**: throws and jumps, worked out by formula (level 1,
+§6.3), so every view draws the same path and the hub knows where each
+comes to rest without a loop running. And it gives places **gates**:
+walk-through openings joined in pairs, the first of §6.5's portals.
+
+## What there is to build on
+
+- **Positions and walks** (`space.ts`, `world.ts`): `Point` has a `y`,
+  always 0; `Standing` is a walk; `whereNow` interpolates it; `later`
+  timers end walks and take people through doors (`go`), with an identity
+  check standing in for cancelling.
+- **The live model** sends each zone's `layout`, and people's and mobs'
+  `at`, `from`, `speed` and `since`. Viewers ask to `go`, `walk` and
+  `approach`; mobs' programs ask `{to, pace}`.
+- **Nothing flies yet.** The pet's fetch keeps its ball in its own state,
+  a spot it picks; the dog runs there and back.
+- **The map doesn't agree with itself in time:** it glides each thing
+  from where it last drew it to its new `at`, ignoring `from` and
+  `since`, so two viewers can draw a walk differently.
+- **"Portal" is taken:** a place's `portals` are text-world portals,
+  which open a board's terminal (`portal:<name>`), used in some ten
+  files.
+
+## 1. Decisions
+
+1. **Two modes now, the third later.** `gravity` (the default, what every
+   place is today) and `weightless`, as §6.2 has them. `surfaces` (several
+   floors, each with its own down) waits for the 3D view, where it can be
+   seen and tried; the settings refuse it until then.
+
+   ```json
+   "physics": { "mode": "gravity", "g": 9.8, "bounce": 0.3, "bounces": 2 }
+   "physics": { "mode": "weightless", "damping": 0.8 }
+   ```
+
+   Set per place by the hub's admin in `space.places`. Boards' rooms are
+   `gravity` until their records can say otherwise (a later step, with a
+   ceiling the hub sets, as for everything boards ask for).
+2. **Level 1 on the hub, and the zone says so.** Every place runs at
+   level 1, "calculated": positions, and flights by formula. The zone in
+   the live model gains `physics: { mode, level: 1, host: "hub", ... }`
+   with the mode's numbers, so a view can draw any flight itself. A hub
+   setting, `space.maxLevel` (1, the most this hub runs), is there for
+   levels 2 and 3 later. Things flying meet nothing at level 1: they pass
+   through people, each other and walls, and the views draw them so.
+3. **A flight is stored as where it started, its velocity and when** (a
+   new shape beside a walk): `{ from, velocity, since }`, under the place's
+   mode. The hub works out, once, where it comes to rest and when (an arc
+   and its bounces under gravity; a glide to a stop, `speed / damping`
+   away, when weightless), and sets a timer for that moment, as walks
+   have. Every view draws the path from the same formula, so they agree.
+   The **bounds** hold at every level: a flight that would leave the place
+   stops at its edge, falling to the floor there.
+4. **What flies, first:**
+   - **People jump:** a short arc up and back down where they stood
+     (gravity), or a push that drifts them to a stop (weightless: a jump
+     is a push in the direction they face, or toward a spot they name).
+     From the map (a key or a button) and the text views (`/jump`,
+     `/jump north`). Rate-limited.
+   - **Thrown things: a ball, the first real one.** The hub keeps
+     **things**: an object of the hub's own, with a look (a ball, for now)
+     and a position, which flies and comes to rest. The pet's ball becomes
+     one: its `throw` action asks the hub to throw a ball from the
+     thrower, and the hub tells the pet's program where it landed (in
+     what the program sees), so the dog runs to where every viewer saw it
+     land. A thing at rest stays a minute, or until picked up (the pet
+     picks it up), then goes. Carrying things for people (build_mobs.md
+     §8) comes later; this stage doesn't let people pick up or throw
+     anything but through objects' actions.
+5. **The map moves things by time.** Walks are drawn from `from`,
+   `since` and `speed`, not from wherever the map last drew them, so two
+   viewers agree, and flights by the same formula as the hub. Seen from
+   above, an arc is a straight line with a shadow under the thing and
+   the thing drawn larger as it rises; a weightless glide is a line that
+   slows.
+6. **Gates: walk-through openings, in pairs.** A new word, so text
+   worlds' portals keep theirs. A gate is an opening on a place's wall or
+   floor with a position, a facing and a width, joined to another gate in
+   the same place or another. Set by the admin in `space.places`:
+
+   ```json
+   "gates": [
+     { "name": "ring", "title": "a shimmering ring", "at": [12, -5], "facing": "west",
+       "width": 2, "to": { "place": "garden", "gate": "ring" } }
+   ]
+   ```
+
+   Both ends are named, and each must name the other. **Going through a
+   gate is leaving by an exit** (§6.5, 1): who may enter the far place,
+   blocks, mobs' three yeses and the rate limits all apply, and a gate is
+   never a way into a place someone is kept out of. Gates count as ways
+   between places for the check that every place can be reached. Spots:
+   `gate:<name>`.
+7. **Crossing.** Walking into a gate (`/go ring`, or a click on it on the
+   map, which walks there and through, as a door does) brings someone out
+   of the other gate, a step in front of it, facing out. **A flight that
+   meets an opening goes through:** the moment it meets is exact by
+   formula, its velocity turned by the two gates' facings, and it goes on
+   in the far place under that place's mode (§6.5, 2–4). So a ball thrown
+   through the ring lands in the garden, and the pet goes after it by the
+   same gate, if it may.
+8. **Seeing through, and placing gates in play, come later** (§6.5, 5
+   and 6): gates are walk-through only, drawn as a surface, and fixed by
+   the admin.
+9. **Each view at its level of detail** (§6.5, 7):
+   - **text:** "A shimmering ring hangs on the west wall; through it you
+     can see the garden." in `/look`, and `/go ring`; a ball's flight told
+     as "Ana throws a ball. It lands by the fountain.";
+   - **the 2D map:** each gate as a short bar on its wall or floor, with
+     a line to its partner when both are in the place, or a label ("to
+     the garden") when not; flights drawn as in decision 5;
+   - **the door** (the fork's MUD view): as text.
+10. **After a restart,** anything in flight is where it would have come to
+    rest (the hub keeps flights as their formula and puts them at rest on
+    loading); people's positions are kept as before, in memory only.
+
+## 2. Steps
+
+1. **The physics settings and the zone:** `physics` parsed in `placesOf`
+   (modes, numbers within ranges, `surfaces` refused for now),
+   `space.maxLevel`, the zone's `physics` in the live model and
+   live_model.md. Tests: defaults, ranges, refusals.
+2. **Flights** (`physics.ts`, new): the formulas for each mode (position
+   at a time, rest point and time, the moment a path meets a segment for
+   gates, bounces, bounds), pure and tested on their own against worked
+   examples.
+3. **Jumps** in `world.ts` and the live stream (`jump`), with limits;
+   `/jump` on the chat page and in the door. Tests.
+4. **Things and throws:** the hub's things (a thing entity in the live
+   model, its look, its rest and its going), the `throw` an object's
+   program may ask for, and the pet's program changed to use it. Tests,
+   with the pet's fetch.
+5. **The map by time:** walks and flights drawn from `since`; the shadow
+   and the size for height; a check in a browser that two windows agree.
+6. **Gates:** settings and checks, the layout's spots, crossing for
+   people (`go`), for mobs, and for flights; `/look` and the map; tests,
+   with a gate kept out of by a block.
+7. **Docs:** build_places.md (stage 3 as built), live_model.md,
+   build_mobs.md (the throw), running_a_hub.md (physics and gates in the
+   settings).
+8. **Deploy and walk through:** a weightless place and a gate to it from
+   the garden on the public hub; jump in each; throw the pet's ball
+   through the gate and watch the dog fetch it, from two browsers; a
+   blocked account turned away at the gate.
+
+## 3. Later
+
+- `surfaces`, with the 3D view; boards' rooms choosing their mode.
+- See-through gates, with the 3D view; gates placed in play, with groups'
+  permissions in places (§6.5, 6).
+- People carrying and throwing things of their own (build_mobs.md §8).
+- Level 2 (walls), then level 3 (things colliding), §6.6 stages 4 and 5.
