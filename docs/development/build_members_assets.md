@@ -214,6 +214,9 @@ Each gets its own plan once step 1 is walked through.
      their nodes: it overrides the stored one only while the hub has a
      checked copy, which it keeps while the node keeps offering it (as an
      `always` claim: a node that is only offline hasn't withdrawn it).
+     The copy goes when the node does: a node offline for a week is
+     unregistered, unless the hub's admin keeps it longer
+     ([resource_node.md](resource_node.md) §8).
 
   4. **Looks for themes** (the owner's idea, 2026-12-06): any of these
      can be kept per theme, in `actor.looks`' `themed` (spec §3.4), and
