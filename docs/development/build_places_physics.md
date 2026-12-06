@@ -1,6 +1,7 @@
 # Build: places, stage 3 (physics modes and gates)
 
-Status: planned 2026-12-06; decisions below wait for the owner. Stage 3
+Status: planned 2026-12-06; decisions 1 to 10 accepted by the owner,
+with 11 (keys and controllers) and 12 (height) added at their direction. Stage 3
 of [build_places.md](build_places.md) §6.6, with the fixed walk-through
 portals of §6.5. Hub plan H23.
 
@@ -196,14 +197,16 @@ walk-through openings joined in pairs, the first of §6.5's portals.
    and the Gamepad API while the map has focus; shift-click to walk; the
    altimeter; Controls in View settings, kept on the profile. A check in
    a browser that two windows agree.
-6. **Gates:** settings and checks, the layout's spots, crossing for
+7. **Gates:** settings and checks, the layout's spots, crossing for
    people (`go`), for mobs, and for flights; `/look` and the map; tests,
    with a gate kept out of by a block.
-7. **Docs:** build_places.md (stage 3 as built), live_model.md,
+8. **Docs:** build_places.md (stage 3 as built), live_model.md,
    build_mobs.md (the throw), running_a_hub.md (physics and gates in the
-   settings).
-8. **Deploy and walk through:** a weightless place and a gate to it from
-   the garden on the public hub; jump in each; throw the pet's ball
+   settings), the profile's Controls.
+9. **Deploy and walk through:** a weightless place and a gate to it from
+   the garden on the public hub; move with keys and a controller, and rise
+   in the weightless place, watching the altimeter; jump in each; throw
+   the pet's ball
    through the gate and watch the dog fetch it, from two browsers; a
    blocked account turned away at the gate.
 
