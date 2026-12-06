@@ -215,6 +215,14 @@ Each gets its own plan once step 1 is walked through.
      checked copy, which it keeps while the node keeps offering it (as an
      `always` claim: a node that is only offline hasn't withdrawn it).
 
+  4. **Looks for themes** (the owner's idea, 2026-12-06): any of these
+     can be kept per theme, in `actor.looks`' `themed` (spec §3.4), and
+     the one for the theme of the room, world or hub they enter is worn
+     there; with no look for that theme, the theme restyles their usual
+     one (world.md §6.4). Needs places to carry a theme, which they don't
+     yet. Later, with the 3D views, clothes worn over a model as separate
+     assets (VRM's attachments), each with its themes.
+
   A board's portrait (this plan) is one more offer, picked on `/me`
   beside these. Then signature looks: the "own look" mark and "resembles
   @ana's look", which need a perceptual hash (spec §12).

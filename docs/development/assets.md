@@ -131,6 +131,7 @@ One record (record key `self`) in a person's repo:
 |---|---|---|
 | `default` | strongRef | The asset they appear as wherever nothing else is chosen (vision §7.2, step 3) |
 | `signature` | strongRef[] | Their **signature looks**: "this is how people know me" (§8.2) |
+| `themed` | object[] | Optional: `{ theme, look }`, a look for each theme they've dressed for (`cyberpunk`, `fantasy`, …). Where a place, world or hub has a theme, or a viewer views in one, they're drawn in their look for it, else their `default`: the first step of world.md §6.4's order ("the object's own form for that theme"), with the person as the object. Their name, colour and marks stay whatever they wear (§8) |
 
 Which look a person uses on a given leaf or hub is **not** published: it is
 kept by that leaf or hub (vision §7.2).
