@@ -467,12 +467,14 @@ as it suspends a board.
   **A node that is offline but still registered keeps what the hub has
   cached of it** (decided 2026-12-06): its owner's looks and the files
   it offers stay shown from the hub's copies. A node that hasn't
-  connected for a while is unregistered: a week by default
-  (`nodes.unregisterAfterDays`, the hub's admin's), which the admin can
+  connected for a while **lapses**: a week by default
+  (`nodes.lapseAfterDays`, the hub's admin's), which the admin can
   change for one node (`hubctl node keep <name> <days>`, or `never`).
-  Then its cached files go, as for a node removed. Its owner is told on
-  `/me` a day before. Not built yet: the hub keeps `last_connected_at`
-  already.
+  A lapsed node keeps its name and token, but nothing of it is shown and
+  its cached files go, as for a node removed; when it connects again it
+  is back, and the hub fetches what it offers afresh. Its owner is told
+  on `/me` a day before. Not built yet: the hub keeps
+  `last_connected_at` already.
 - Object backends relayed through the live model (vision §8.3), with
   bandwidth and update-rate limits per object.
 - Its rules, set by the hub's admin: which roles nodes may offer, which
