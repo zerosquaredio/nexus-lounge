@@ -321,7 +321,11 @@ export class MudBridge {
             });
             const close = () => {
                 if (this.open.delete(through)) {
-                    peer.sendBytes(Buffer.from(`\r\n[${name} closed the connection.]\r\n`, 'latin1'));
+                    //  the hub may be why: a MUD suspended has its tunnel cut
+                    //  before the minute's recheck would say so
+                    const why = this.deps.shut(did, name, portal);
+                    const text = why ? `${this.deps.config.domain}: ${why}` : `${name} closed the connection.`;
+                    peer.sendBytes(Buffer.from(`\r\n[${text}]\r\n`, 'latin1'));
                     peer.close(1000);
                 }
             };

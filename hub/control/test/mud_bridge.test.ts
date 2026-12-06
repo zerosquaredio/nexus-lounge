@@ -114,14 +114,17 @@ function fakePeer() {
 //  nothing back but says what it got
 function fakeMud(answer = 'HTTP/1.1 200 OK\r\n\r\n') {
     const got: string[] = [];
+    const sides: Duplex[] = [];
     let connects = '';
     const make = (): Duplex => {
         const toHub = new PassThrough();
+        let first = true;
         const side = new Duplex({
             read() {},
             write(chunk: Buffer, _enc, done) {
                 const text = chunk.toString('latin1');
-                if (!connects) {
+                if (first) {
+                    first = false;
                     connects = text;
                     side.push(Buffer.from(`${answer}Welcome to the Shadows.\r\nName: `, 'latin1'));
                 } else {
@@ -131,9 +134,10 @@ function fakeMud(answer = 'HTTP/1.1 200 OK\r\n\r\n') {
             },
         });
         void toHub;
+        sides.push(side);
         return side;
     };
-    return { make, got, connect: () => connects };
+    return { make, got, sides, connect: () => connects };
 }
 
 describe('the MUD bridge', () => {
@@ -187,6 +191,26 @@ describe('the MUD bridge', () => {
         bridge.recheck();
         assert.match(peers[0]!.sent(), /\[hub\.test: shadow was suspended\.\]/);
         assert.equal(bridge.count, 0);
+    });
+
+    it('says why when the MUD goes: the hub, if the hub shut it', async () => {
+        let why: string | null = null;
+        const mud = fakeMud();
+        const bridge = new MudBridge({ config, shut: () => why, connect: mud.make });
+        const a = fakePeer();
+        bridge.attach(a.peer, 'did:plc:ana', 'shadow', 'awake', 'a');
+        await tick();
+        mud.sides[0]!.destroy();
+        await tick();
+        assert.match(a.sent(), /\[shadow closed the connection\.\]/);
+        //  suspended: its tunnel is cut before the minute's recheck
+        const b2 = fakePeer();
+        bridge.attach(b2.peer, 'did:plc:ana', 'shadow', 'awake', 'a');
+        await tick();
+        why = "shadow isn't open on this hub.";
+        mud.sides[1]!.destroy();
+        await tick();
+        assert.match(b2.sent(), /\[hub\.test: shadow isn't open on this hub\.\]/);
     });
 
     it("tells them when the MUD isn't there", async () => {
