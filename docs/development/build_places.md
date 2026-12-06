@@ -1,6 +1,6 @@
 # Places and the MUD view (hub plan H23)
 
-Status: Stage 1 built, deployed (2026-11-29; the hub has an entryway, a garden, a cellar and `#trade`) and walked through (2026-11-30: talk, `/look`, `/who`, moving, `/me`, `#trade`); stages 2 and 3 outlined; coordinates, physics, simulation levels and portals designed (§6); positions (§6.6 stage 1) built 2026-12-01; positions as the truth (stage 2) built 2026-12-02, but for heights
+Status: Stage 1 built, deployed (2026-11-29; the hub has an entryway, a garden, a cellar and `#trade`) and walked through (2026-11-30: talk, `/look`, `/who`, moving, `/me`, `#trade`); stages 2 and 3 outlined; coordinates, physics, simulation levels and portals designed (§6); positions (§6.6 stage 1) built 2026-12-01; positions as the truth (stage 2) built 2026-12-02, but for heights; stage 3 (physics modes, flights, gates, keys and controllers, height) built 2026-12-06 ([build_places_physics.md](build_places_physics.md))
 Last updated: 2026-12-01
 
 The hub's common space grows from one room into places joined by exits,

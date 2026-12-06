@@ -128,6 +128,25 @@ it may move marks apart to draw them, never back to the hub. Since
 until it is more than 3 m away (the hub's `space.nearBy` and
 `nearUntil`).
 
+**Physics, flights, things and gates** (added 2026-12-06,
+[build_places_physics.md](build_places_physics.md)): every snapshot and
+change carries `now`, the hub's clock, and a view works out where each
+thing is from where it set off, when and how, as the hub does: a walk
+from `from` to `at` from `since` at `speed` (with height, `y`), or a
+**flight**, `flight` beside them: pieces `[{ t, kind, at, v }]`, from `t`
+ms after `since`, each an `arc` (y falls by the zone's `g`), a `glide`
+(slowing by its `damping`: p = at + v (1 - e^-ks) / k) or `rest`. Each
+zone has `physics` `{ mode, g, bounce, bounces, damping, fly, level,
+host, height }` (`gravity` or `weightless`; level 1 on the hub), and may
+have `gates` `[{ name, title, wall, at, width, height, to, toGate }]`:
+walk-through openings on its walls, joined to a gate of the zone `to`;
+someone stands by one as `gate:<name>`. Someone's item may have `facing`,
+degrees clockwise from north. A **thing** (the hub's own, a ball for now)
+is an entity `{ id: "thing:<n>", type: "thing", zone, look, by, since,
+from, at, flight }`, flying, then lying at `at` for a minute or until
+picked up; a thing that goes through a gate is replaced by one in the far
+zone as it crosses.
+
 **groups:** `place`, `members` (person ids). Who is together: who is in
 the room, or, with places, one group per zone.
 
@@ -150,7 +169,19 @@ a door's member who confirmed their BBS) may move by sending:
 { "$type": "nexus.cyberspace.space.go", "exit": "north" }
 { "$type": "nexus.cyberspace.space.approach", "near": "person:did:plc:…" }
 { "$type": "nexus.cyberspace.space.walk", "x": 6.5, "z": -3 }
+{ "$type": "nexus.cyberspace.space.head", "x": 1, "y": 0, "z": -0.5, "run": false }
+{ "$type": "nexus.cyberspace.space.stop" }
+{ "$type": "nexus.cyberspace.space.jump" }
 ```
+
+`head` (keys and controllers, since 2026-12-06) moves them that way, its
+length up to 1 the share of walking speed, until a `stop`, another
+`head`, or the place's bounds; rounded to 16 ways and quarter speeds, and
+taken at most every 100 ms (the latest kept, so a stop is never lost); up
+and down only where one may fly (`weightless`, or `fly`). Walking into a
+door or a gate takes them through it. `jump` (optionally `x`, `y`, `z`, a
+way) is an arc a metre up and down, or a push that drifts to a stop when
+weightless; not while in the air. `go` takes a gate's name too.
 
 `go` takes an exit of their place (its name, or the start of only one);
 from away from it, they walk up to it first and go through once there

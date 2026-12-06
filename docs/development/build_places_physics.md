@@ -2,7 +2,8 @@
 
 Status: planned 2026-12-06; decisions 1 to 10 accepted by the owner,
 with 11 (keys and controllers), 12 (height) and 13 (any devices, bound
-to one set of actions) added at their direction. Stage 3
+to one set of actions) added at their direction. **Built** the same day
+(steps 1 to 8; below, "As built"); not yet deployed. Stage 3
 of [build_places.md](build_places.md) §6.6, with the fixed walk-through
 portals of §6.5. Hub plan H23.
 
@@ -243,6 +244,47 @@ walk-through openings joined in pairs, the first of §6.5's portals.
    the pet's ball
    through the gate and watch the dog fetch it, from two browsers; a
    blocked account turned away at the gate.
+
+## As built (2026-12-06)
+
+- **Steps 1 and 2** (`physics.ts`): `physicsOf` checks a place's
+  `physics`; `flight` works a flight out once into pieces (arcs, bounces,
+  a fall by a wall, the ceiling, a damped glide to a stop or a bound),
+  which `positionAt`, and the map, evaluate. Places have `physics` and
+  `height`; zones send them (`zonePhysics`).
+- **Step 3, jumps:** a person's standing may be a flight; `jump`, landing
+  without a bounce; the live `jump`; `/jump` on the chat page. *Not yet in
+  the door* (the fork's MUD view): its `/jump` waits for the fork's next
+  change.
+- **Step 4, things:** in the world (`throwThing`, `takeThing`), a ball
+  thrown from a hand, its speed found so it rests where aimed; the mob's
+  `throw` ask with `fetch`; the pet (`programs/pet`, build
+  `1eca6c91…`) asks for it. Things are kept in memory: a restart lets them
+  go (decision 10's "at rest" for things in flight is moot: they go within
+  a minute anyway).
+- **Step 5, headings:** a heading is a walk whose end is where its way
+  meets the bounds; `head`, `stop`, the throttle; `mayFly`; a fall when
+  flying stops; `facing`; through doors and gates by walking into them.
+- **Step 6, the map:** drawn by time from the hub's clock (`now`); flights,
+  balls, shadows, sizes and "+3 m" for height; the altimeter; the
+  controls (keys, the Gamepad API, presets, dead zones); shift-click;
+  `/me/controls` with assigning by doing (`controls.ts`,
+  `controls_page.ts`), kept on the profile (registry **schema 30**,
+  `profile.controls`). *A departure from decision 13:* the mouse doesn't
+  yet aim or set the way one faces on the map: nothing there uses facing
+  apart from jumps, which take the way one is moving. It comes with the 3D
+  view, with turning.
+- **Step 7, gates** (`world.ts`): settings by wall and `at` (*a departure
+  from decision 6's `at: [x, z]` and `facing`*: a gate names its wall, so
+  it can't face the wrong way); `throughGate` maps a crossing as a
+  doorway; people, mobs and thrown things go through; the zone's `gates`,
+  the map's bars, `/look`'s lines.
+- Tests: `physics.test.ts` (settings, flights, jumps, things, headings,
+  gates), `controls.test.ts`, and additions to `places_live.test.ts`,
+  `mobs.test.ts` (the pet's real ball) and `site.test.ts` (the Controls
+  routes). Tried in a browser: the map by time with a weightless place, a
+  flight and a ball; keys and a stand-in controller; the Controls page
+  with a stand-in flight stick; a gate on the map.
 
 ## 3. Later
 

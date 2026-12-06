@@ -108,12 +108,21 @@ anyone there saw them.
 
 ```json
 "move": { "go": "the gate" }              // or { "approach": "person:did:plc:…", "pace": "run" },
-                                           // { "to": [-12, 8], "pace": "run" }, or { "home": true }
+                                           // { "to": [-12, 8], "pace": "run" }, or { "home": true },
+                                           // or { "throw": { "from": "person:…", "to": [x, z] }, "fetch": true }
 "emote": "wags its tail at Ana."           // ≤ 140 characters, said as "<name> wags its tail at Ana."
 ```
 
 A move the hub refuses (no such exit, the room won't take it, too soon,
 not in `roams`) leaves it where it is; the next run sees where it is.
+
+**Throwing** (since 2026-12-06, [build_places_physics.md](build_places_physics.md)):
+`throw` has the hub throw a ball from a person here (their hand) or the
+mob itself, to come to rest at `to`, bounces and all, or by a wall. With
+`fetch`, the mob runs to where it lands and picks it up, through a gate
+after it if the ball went through one and the mob may go there. Things
+show in `here` as `{ id, kind: "thing", name, at }`. `go` takes a gate's
+name as an exit's.
 `go` from away from the door walks it up to the door first, and through
 once there (since 2026-12-02); `to` walks it to a spot, kept inside the
 walls; `pace` is `walk` (the default) or `run`.

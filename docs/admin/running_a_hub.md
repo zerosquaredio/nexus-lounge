@@ -510,6 +510,31 @@ Closing a report lets go of what was said in it.
 
 ### Places in the common space
 
+**Physics, height and gates** (since 2026-12-06,
+[build_places_physics.md](../development/build_places_physics.md)): a
+place may say how things move there, how high it is, and its gates:
+
+```json
+{ "id": "void", "title": "The Void", "height": 30,
+  "physics": { "mode": "weightless", "damping": 0.8 },
+  "gates": [ { "name": "ring", "title": "a shimmering ring", "wall": "north", "at": -4,
+               "width": 3, "to": { "place": "garden", "gate": "ring" } } ] }
+```
+
+- `physics.mode`: `gravity` (the default: `g`, and `bounce` and `bounces`
+  for thrown things; `"fly": true` lets people rise and sink) or
+  `weightless` (`damping`: a thing thrown at v glides v / damping metres).
+- `height`: the ceiling, 2 to 200 m (10 by default).
+- `gates`: up to 8, each on a wall (`north`, `east`, `south` or `west`),
+  `at` metres along it from its middle (x for north and south, z for east
+  and west), `width` (2) and `height` (2.5), joined `to` a gate of a place
+  that names it back. Going through is leaving by an exit, with its
+  checks; thrown things go through too.
+
+People move with keys and game controllers on the map (their bindings on
+**Controls**, `/me/controls`, kept on their profile), jump (`/jump`), and
+fly where a place lets them; the map shows heights on an altimeter.
+
 The common space can be several places joined by exits, each with its own
 chat room, so what is said is heard only in the place it's said in; and
 global channels, heard from anywhere ([build_places.md](../development/build_places.md)).
