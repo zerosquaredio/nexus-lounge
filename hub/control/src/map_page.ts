@@ -32,6 +32,13 @@ export function mapPane(listHtml: string): string {
 .map circle.dot { fill: var(--accent); }
 .map circle.dot.you { stroke: var(--fg); stroke-width: 2; }
 .map .mob rect { fill: var(--bg); stroke: var(--accent); stroke-width: 1.5; }
+.map ellipse.shadow { fill: var(--fg); opacity: 0.18; }
+.map .thing circle { fill: var(--accent); stroke: var(--fg); stroke-width: 1; }
+.map .altimeter line { stroke: var(--dim); stroke-width: 3; stroke-linecap: round; }
+.map .altimeter text { font-size: 11px; fill: var(--dim); }
+.map .altimeter text.you { fill: var(--fg); font-weight: bold; }
+.map .altimeter path.pointer { fill: var(--accent); }
+.map .altimeter circle.other { fill: var(--fg); opacity: 0.7; }
 .map .mob text { font-size: 12px; }
 .map image.face { clip-path: circle(50%); }
 .map circle.ring { fill: none; stroke: var(--accent); stroke-width: 1.5; }
@@ -434,6 +441,9 @@ export const MapScript = String.raw`(function () {
 
     function apply(message) {
         var kinds = ['entities', 'presence', 'groups', 'links'];
+        //  the hub's clock, against this one's (decision 5)
+        var told = 'string' === typeof message.now ? Date.parse(message.now) : NaN;
+        if (told) { clockOffset = told - Date.now(); }
         if (/\.snapshot$/.test(message.$type)) {
             base = message.$type.replace(/\.snapshot$/, '');
             you = message.you;
@@ -1290,22 +1300,75 @@ export const MapScript = String.raw`(function () {
         var l = zone.layout, s = Math.min(W / l.size.x, H / l.size.z);
         return { x: W / 2 + p.x * s, y: H / 2 + p.z * s };
     }
-    //  Walks (build_places.md §6.1, 7): each thing glides from where it was
-    //  drawn to where it now stands, at its speed; arriving from elsewhere,
-    //  it is simply there
-    var motion = {}, nearLayer = null, frame = 0;
-    function glide(id, place, to, speed) {
-        var m = motion[id], now = Date.now();
-        var at = function (x) {
-            var t = x.dur ? Math.min(1, (now - x.start) / x.dur) : 1;
-            return { x: x.from.x + (x.to.x - x.from.x) * t, z: x.from.z + (x.to.z - x.from.z) * t, moving: t < 1 };
-        };
-        if (!m || m.place !== place || m.to.x !== to.x || m.to.z !== to.z) {
-            var was = m && m.place === place ? at(m) : null;
-            var dur = was ? Math.min(15000, 1000 * Math.sqrt(Math.pow(to.x - was.x, 2) + Math.pow(to.z - was.z, 2)) / (speed > 0 ? speed : 4)) : 0;
-            m = motion[id] = { from: was || to, to: { x: to.x, z: to.z }, start: now, dur: dur, place: place };
+    //  Walks, headings and flights by time (build_places_physics.md,
+    //  decision 5): where each thing is now, worked out from where it set
+    //  off, when (the hub's clock) and how, as the hub does, so every view
+    //  draws the same; arriving from elsewhere, it is simply there
+    var nearLayer = null, frame = 0, clockOffset = 0;
+    function hubNow() { return Date.now() + clockOffset; }
+    function physicsOf(zone) { return zone.physics || { mode: 'gravity', g: 9.8, damping: 0.8, height: 10, fly: false }; }
+    function posAt(item, zone) {
+        var ms = hubNow() - (Date.parse(item.since || '') || 0), at = item.at, y0 = at.y || 0;
+        if (item.flight && item.flight.length) {
+            var ph = physicsOf(zone), p = item.flight[0];
+            item.flight.forEach(function (x) { if (x.t <= ms) { p = x; } });
+            var s = Math.max(0, (ms - p.t) / 1000), last = item.flight[item.flight.length - 1];
+            var moving = ms < last.t;
+            if ('arc' === p.kind) {
+                return { x: p.at.x + p.v.x * s, y: Math.max(0, p.at.y + p.v.y * s - ph.g * s * s / 2), z: p.at.z + p.v.z * s, moving: moving };
+            }
+            if ('glide' === p.kind) {
+                var e = (1 - Math.exp(-ph.damping * s)) / ph.damping;
+                return { x: p.at.x + p.v.x * e, y: p.at.y + p.v.y * e, z: p.at.z + p.v.z * e, moving: moving };
+            }
+            return { x: p.at.x, y: p.at.y, z: p.at.z, moving: moving };
         }
-        return at(m);
+        var f = item.from;
+        if (f && item.speed > 0) {
+            var d = Math.sqrt(Math.pow(at.x - f.x, 2) + Math.pow(y0 - (f.y || 0), 2) + Math.pow(at.z - f.z, 2));
+            var t = d > 0 ? Math.max(0, Math.min(1, ms / (1000 * d / item.speed))) : 1;
+            return { x: f.x + (at.x - f.x) * t, y: (f.y || 0) + (y0 - (f.y || 0)) * t, z: f.z + (at.z - f.z) * t, moving: t < 1 };
+        }
+        return { x: at.x, y: y0, z: at.z, moving: false };
+    }
+    //  Above the floor: a shadow under it, and drawn larger the higher
+    function lift(g, q, y, zone) {
+        if (!(y > 0.05)) { return 1; }
+        g.appendChild(el('ellipse', { class: 'shadow', cx: q.x + 3, cy: q.y + 4, rx: 6, ry: 3 }));
+        return 1 + Math.min(1.5, y / Math.max(2, physicsOf(zone).height || 10));
+    }
+    function heightText(y) { return y > 0.2 ? ' +' + (Math.round(y * 10) / 10) + ' m' : ''; }
+    function thingsAt(placeId) {
+        var out = [];
+        state.entities.forEach(function (e) { if ('thing' === e.type && e.zone === placeId) { out.push(e); } });
+        return out;
+    }
+    //  The altimeter (decision 12): the place's height up the map's right
+    //  edge, the floor at the bottom; one's own height a pointer with its
+    //  metres, everyone else a dot at theirs. Shown where one may fly, or
+    //  while anyone is off the floor
+    function drawAltimeter(g, zone, heights, mine) {
+        var ph = physicsOf(zone), top = 24, bottom = H - 24, x = W - 10;
+        var up = heights.some(function (h) { return h.y > 0.05; });
+        if (!('weightless' === ph.mode || ph.fly || up)) { return; }
+        var tall = Math.max(2, ph.height || 10);
+        var yOf = function (m) { return bottom - (bottom - top) * Math.max(0, Math.min(1, m / tall)); };
+        var a = el('g', { class: 'altimeter', role: 'img', 'aria-label': 'Heights in this place, up to ' + tall + ' m' });
+        a.appendChild(el('line', { x1: x, y1: top, x2: x, y2: bottom }));
+        a.appendChild(el('text', { x: x - 4, y: top - 6, 'text-anchor': 'end' }, tall + ' m'));
+        a.appendChild(el('text', { x: x - 4, y: bottom + 14, 'text-anchor': 'end' }, 'floor'));
+        heights.forEach(function (h) {
+            var y = yOf(h.y);
+            if (h.mine) {
+                a.appendChild(el('path', { class: 'pointer', d: 'M' + (x - 2) + ' ' + y + ' l-9 -5 v10 z' }));
+                a.appendChild(el('text', { class: 'you', x: x - 14, y: y + 4, 'text-anchor': 'end' }, (Math.round(h.y * 10) / 10) + ' m'));
+            } else {
+                var dot = el('circle', { class: 'other', cx: x, cy: y, r: 3 });
+                dot.appendChild(el('title', {}, h.label + ', ' + (Math.round(h.y * 10) / 10) + ' m'));
+                a.appendChild(dot);
+            }
+        });
+        g.appendChild(a);
     }
     function presenceOf(personId, placeId) {
         var found = null;
@@ -1335,10 +1398,14 @@ export const MapScript = String.raw`(function () {
             }
             return inside(x, y);
         };
-        var where = function (id, at, speed) {
-            var m = glide(id, zone.id, at, speed), q = project(zone, m);
+        var heights = [];
+        var where = function (item, label, mineToo) {
+            var m = posAt(item, zone), q = project(zone, m);
             moving = moving || m.moving;
-            return m.moving ? inside(q.x, q.y) : free(q.x, q.y);
+            heights.push({ y: m.y, label: label, mine: !!mineToo });
+            var p = m.moving || m.y > 0.05 ? inside(q.x, q.y) : free(q.x, q.y);
+            p.y3 = m.y;
+            return p;
         };
         var byWhat = function (near) {
             if (!near) { return ''; }
@@ -1347,10 +1414,11 @@ export const MapScript = String.raw`(function () {
         };
         mobsAt(zone.id).forEach(function (o) {
             if (!o.at) { return; }
-            var q = where(o.id, o.at, o.speed), m = el('g', { class: 'mob' });
+            var q = where(o, o.title), m = el('g', { class: 'mob' });
+            var big = lift(m, q, q.y3, zone);
             m.appendChild(el('title', {}, o.title + ': ' + o.mob.short));
-            m.appendChild(el('rect', { x: q.x - 6, y: q.y - 6, width: 12, height: 12, rx: 3 }));
-            m.appendChild(el('text', { x: q.x + 10, y: q.y + 4 }, clip(o.title, 18)));
+            m.appendChild(el('rect', { x: q.x - 6 * big, y: q.y - 6 * big, width: 12 * big, height: 12 * big, rx: 3 }));
+            m.appendChild(el('text', { x: q.x + 10, y: q.y + 4 }, clip(o.title, 18) + heightText(q.y3)));
             if ((o.actions || []).length) {
                 m.setAttribute('tabindex', '0');
                 m.setAttribute('role', 'button');
@@ -1365,15 +1433,17 @@ export const MapScript = String.raw`(function () {
         peopleAt(zone.id).forEach(function (person) {
             var item = presenceOf(person.id, zone.id);
             if (!item || !item.at) { return; }
-            var q = where(person.id, item.at, item.speed), you_ = person.id === you ? ' you' : '';
-            var says = person.label + byWhat(item.near);
+            var you_ = person.id === you ? ' you' : '';
+            var q = where(item, person.label, !!you_);
+            var big = lift(g, q, q.y3, zone);
+            var says = person.label + byWhat(item.near) + heightText(q.y3);
             if (person.picture && /^\/pictures\/[0-9a-f]{64}$/.test(person.picture.url)) {
-                var face = el('image', { class: 'face', href: person.picture.url, x: q.x - 9, y: q.y - 9, width: 18, height: 18, preserveAspectRatio: 'xMidYMid slice' });
+                var face = el('image', { class: 'face', href: person.picture.url, x: q.x - 9 * big, y: q.y - 9 * big, width: 18 * big, height: 18 * big, preserveAspectRatio: 'xMidYMid slice' });
                 face.appendChild(el('title', {}, says));
                 g.appendChild(face);
-                g.appendChild(el('circle', { class: 'ring' + you_, cx: q.x, cy: q.y, r: 9 }));
+                g.appendChild(el('circle', { class: 'ring' + you_, cx: q.x, cy: q.y, r: 9 * big }));
             } else {
-                var dot = el('circle', { class: 'dot' + you_, cx: q.x, cy: q.y, r: 5 });
+                var dot = el('circle', { class: 'dot' + you_, cx: q.x, cy: q.y, r: 5 * big });
                 dot.appendChild(el('title', {}, says));
                 g.appendChild(dot);
             }
@@ -1383,8 +1453,19 @@ export const MapScript = String.raw`(function () {
                 hit.addEventListener('click', function (e) { e.stopPropagation(); send('approach', { near: person.id }); });
                 g.appendChild(hit);
             }
-            g.appendChild(el('text', { class: you_ ? 'you' : '', x: q.x + 12, y: q.y + 4 }, clip(person.label, 18)));
+            g.appendChild(el('text', { class: you_ ? 'you' : '', x: q.x + 12, y: q.y + 4 }, clip(person.label, 18) + heightText(q.y3)));
         });
+        //  things the hub threw (a ball): flying, then lying where they land
+        thingsAt(zone.id).forEach(function (t) {
+            var m = posAt(t, zone), q = project(zone, m), b = el('g', { class: 'thing' });
+            moving = moving || m.moving;
+            var big = lift(b, q, m.y, zone);
+            var ball = el('circle', { cx: q.x, cy: q.y, r: 4 * big });
+            ball.appendChild(el('title', {}, 'A ' + t.look + heightText(m.y)));
+            b.appendChild(ball);
+            g.appendChild(b);
+        });
+        drawAltimeter(g, zone, heights, mine);
         if (nearLayer && nearLayer.parentNode) { nearLayer.parentNode.removeChild(nearLayer); }
         svg.appendChild(g);
         placeNodeMark();

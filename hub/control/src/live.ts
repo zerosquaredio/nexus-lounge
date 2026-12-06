@@ -740,6 +740,9 @@ export class Live {
                 $type: `${this.nsid}.snapshot`,
                 version: LiveVersion,
                 seq: this.seq,
+                //  the hub's clock, so views draw walks and flights from the
+                //  same moments (build_places_physics.md, decision 5)
+                now: new Date(this.now()).toISOString(),
                 //  their own person, whether or not they are shown now
                 you: v.you,
                 ...view,
@@ -772,7 +775,7 @@ export class Live {
         this.state = next;
         const seq = this.seq + 1;
         const message = (change: LiveChange) =>
-            JSON.stringify({ $type: `${this.nsid}.change`, version: LiveVersion, seq, ...change });
+            JSON.stringify({ $type: `${this.nsid}.change`, version: LiveVersion, seq, now: new Date(this.now()).toISOString(), ...change });
         const sharedText = shared ? message(shared) : null;
         const mutes = new Map<string, Set<string>>();
         let sent = false;
