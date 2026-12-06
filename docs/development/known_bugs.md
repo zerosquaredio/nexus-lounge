@@ -84,12 +84,16 @@ that release and this moves to **Fixed**. The issue text as first drafted:
 
 ### A hub test file now and then fails as a whole in the full suite
 
-*Found 2026-12-03; seen three times by 2026-12-04, on Windows.* Where the
+*Found 2026-12-03; seen three times by 2026-12-04, and twice more on
+2026-12-06 (`leaf_kinds.test.ts` once, the other unrecorded), on Windows.* Where the
 fix belongs: **the hub's tests** (`hub/control/test/`).
 
 **What happens.** `npm test` reports one file failed as a whole (its tests
 not counted), not a test inside it: `signon.test.ts`, `site.test.ts` and
-`board_models.test.ts` so far. The same file passes run alone, and the
+`board_models.test.ts` and `leaf_kinds.test.ts` so far. On 2026-12-06 the
+output showed only `✖ test\leaf_kinds.test.ts`, with nothing about why,
+between two files' passing tests; three full runs after it passed,
+969 of 969. The same file passes run alone, and the
 next full run passes, 892 of 892.
 
 **Cause unknown.** The suite runs one file at a time
