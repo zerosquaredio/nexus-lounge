@@ -290,7 +290,9 @@ export function step(): void {
             throwerName = byName;
             become('fetching', time);
             mood = 'happy';
-            move('{"to":[' + ball + '],"pace":"run"}');
+            //  the hub throws it from the thrower's hand, and the dog runs
+            //  to where everyone sees it land (build_places_physics.md)
+            move('{"throw":{"from":' + quote(byId) + ',"to":[' + ball + ']},"fetch":true}');
             emote('bounds after the ball, skidding on the turns.');
             wakeIn = 8;
         } else if (name == 'follow') {

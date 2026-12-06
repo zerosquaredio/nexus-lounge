@@ -137,7 +137,22 @@ export interface ZoneEntity {
     }[];
 }
 
-export type Entity = PersonEntity | LeafEntity | RoomEntity | ZoneEntity | ObjectEntity;
+//  A thing of the hub's own (build_places_physics.md): a ball, flying from
+//  |from| at |since| by |flight|'s pieces (evaluated with its zone's
+//  physics), at rest at |at|
+export interface ThingEntity {
+    id: string;
+    type: 'thing';
+    zone: string;
+    look: string;
+    by: string;
+    since: string;
+    from: Point;
+    at: Point;
+    flight: Piece[];
+}
+
+export type Entity = PersonEntity | LeafEntity | RoomEntity | ZoneEntity | ObjectEntity | ThingEntity;
 
 export interface PresenceItem {
     id: string;
@@ -279,6 +294,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
     const presence: PresenceItem[] = [];
     const leaves: LeafEntity[] = [];
     const rooms: RoomEntity[] = [];
+    const things: ThingEntity[] = [];
     const groups: Group[] = [];
     //  someone signed in to the hub, as their own account
     const account = (did: string): string => {
@@ -397,6 +413,19 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                     : {}),
             });
         }
+        for (const t of world.things.values()) {
+            things.push({
+                id: t.id,
+                type: 'thing',
+                zone: zoneId(t.place),
+                look: t.look,
+                by: t.by,
+                since: t.since,
+                from: t.from,
+                at: t.at,
+                flight: t.flight,
+            });
+        }
         for (const c of world.channels) {
             rooms.push({ id: `room:${c.room}`, type: 'room', name: c.room, title: c.title });
         }
@@ -456,6 +485,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
             ...rooms,
             ...[...people.values()].sort(byId),
             ...objects.sort(byId),
+            ...things,
         ],
         presence: presence.sort(byId),
         groups,
@@ -573,6 +603,7 @@ export class Live {
         this.log = log;
         this.now = now;
         sources.world?.onMove(m => this.moved(m));
+        sources.world?.onThings(() => this.poke());
         sources.mobs?.onMove(m => this.mobMoved(m));
         sources.mobs?.onEmote((id, place, text) => this.sayIn(zoneId(place), id, id, text));
     }

@@ -20,7 +20,7 @@ import type { HubConfig } from './config.ts';
 import { parseSet } from './groups.ts';
 import { plainText } from './object_actions.ts';
 import { inside, pairOf, point, type Point } from './space.ts';
-import { findExit, PlaceIdRe, type Place, type Standing, type World } from './world.ts';
+import { findExit, HandHeight, PlaceIdRe, type Place, type Standing, type World } from './world.ts';
 
 export const MaxShort = 100;
 export const MaxLong = 1000;
@@ -151,7 +151,8 @@ export interface WorldView {
     //  where it stands, [x, z]: metres from the middle, east and south
     at: [number, number];
     //  each with where it stands, if it stands somewhere
-    here: { id: string; kind: 'person' | 'object' | 'mob' | 'leaf'; name: string; at?: [number, number] }[];
+    //  things (build_places_physics.md): where each lies, or will land
+    here: { id: string; kind: 'person' | 'object' | 'mob' | 'leaf' | 'thing'; name: string; at?: [number, number] }[];
     lately: string[];
     keeper?: { place: string | null };
 }
@@ -162,7 +163,11 @@ export type MobAsk =
     | { approach: string | null; pace?: 'walk' | 'run' }
     | { to: [number, number]; pace?: 'walk' | 'run' }
     | { home: true }
-    | { follow: boolean };
+    | { follow: boolean }
+    //  throw a ball (build_places_physics.md, decision 4): from |from| (a
+    //  person here, or itself), to come to rest at |to|; with |fetch|, it
+    //  runs after it and picks it up
+    | { throw: { from: string | null; to: [number, number] }; fetch: boolean };
 
 export function mobAskOf(value: unknown): MobAsk | null {
     const m = obj(value);
@@ -182,6 +187,11 @@ export function mobAskOf(value: unknown): MobAsk | null {
     }
     if ('boolean' === typeof m.follow) {
         return { follow: m.follow };
+    }
+    const t = obj(m.throw);
+    const target = pairOf(t.to);
+    if (target && (undefined === t.from || null === t.from || ('string' === typeof t.from && t.from.length <= 300))) {
+        return { throw: { from: (t.from as string | null | undefined) ?? null, to: target }, fetch: true === m.fetch };
     }
     return null;
 }
@@ -460,6 +470,9 @@ export class Mobs {
                 h.at = p;
             }
         }
+        for (const t of this.deps.world.thingsIn(place.id)) {
+            here.push({ id: t.id, kind: 'thing', name: t.look, at: [t.at.x, t.at.z] });
+        }
         const view: WorldView = {
             place: {
                 id: place.id,
@@ -547,6 +560,33 @@ export class Mobs {
             } else {
                 through();
             }
+            return null;
+        }
+        if ('throw' in ask) {
+            //  from a person here (their hand), or from itself
+            let from = world.whereNow(at);
+            if (ask.throw.from?.startsWith('person:')) {
+                const s = world.where.get(ask.throw.from.slice(7));
+                if (!s || s.place !== at.place) {
+                    return "they aren't here";
+                }
+                from = world.whereNow(s);
+            }
+            const thing = world.throwThing(at.place, point(from.x, from.z, from.y + HandHeight), ask.throw.to, 'ball', ask.throw.from ?? id);
+            if (!ask.fetch) {
+                return null;
+            }
+            //  after it, and picks it up once both it and the ball are there
+            const to = world.standingOn(at.place, point(thing.at.x, thing.at.z), id, at, this.speedOf(o, 'run'));
+            k.at = to;
+            this.tell({ id, title: o.title, from: at, to, exit: null, by: null });
+            this.save();
+            const wait = Math.max(world.arrivesAt(to), thing.landsAt) - world.now();
+            world.later(Math.max(0, wait), () => {
+                if (this.kept.get(id)?.at === to) {
+                    world.takeThing(thing.id);
+                }
+            });
             return null;
         }
         if ('to' in ask) {

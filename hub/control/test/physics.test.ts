@@ -188,3 +188,64 @@ describe('jumping', () => {
     });
 
 });
+
+describe('things thrown', () => {
+    async function world(place: Record<string, unknown> = {}) {
+        const { makeConfig } = await import('../src/config.ts');
+        const { World } = await import('../src/world.ts');
+        let clock = Date.UTC(2026, 11, 6, 12);
+        const timers: { at: number; fn: () => void }[] = [];
+        const w = new World(makeConfig({ space: { enabled: true, places: [{ id: 'entry', title: 'E', ...place }] } }), () => clock);
+        w.later = (ms, fn) => timers.push({ at: clock + ms, fn });
+        const tick = (ms: number) => {
+            clock += ms;
+            for (const t of timers.splice(0).filter(t => t.at <= clock || (timers.push(t), false))) {
+                t.fn();
+            }
+        };
+        return { w, tick };
+    }
+
+    it('come to rest where they were aimed, bounces and all, and go a minute after', async () => {
+        const { w, tick } = await world();
+        let changes = 0;
+        w.onThings(() => changes++);
+        const t = w.throwThing('entry', { x: 0, y: 1.2, z: 0 }, [8, -3], 'ball', 'person:ana');
+        near(t.at.x, 8, 0.05);
+        near(t.at.z, -3, 0.05);
+        assert.equal(t.at.y, 0);
+        assert.ok(t.flight.filter(p => 'arc' === p.kind).length >= 2, 'it bounced');
+        assert.deepEqual(w.thingsIn('entry').map(x => x.id), [t.id]);
+        assert.equal(changes, 1);
+        tick(t.landsAt - Date.UTC(2026, 11, 6, 12) + 59_000);
+        assert.equal(w.things.size, 1, 'still lying there');
+        tick(2_000);
+        assert.equal(w.things.size, 0, 'gone a minute after it landed');
+        assert.equal(changes, 2);
+    });
+
+    it('stop at a wall when aimed past it, and can be picked up', async () => {
+        const { w } = await world();
+        const t = w.throwThing('entry', { x: 10, y: 1.2, z: 0 }, [40, 0], 'ball', 'person:ana');
+        near(t.at.x, 15, 0.05);
+        assert.equal(w.takeThing(t.id), true);
+        assert.equal(w.takeThing(t.id), false);
+    });
+
+    it('glide to where they were aimed when weightless', async () => {
+        const { w } = await world({ physics: { mode: 'weightless', damping: 1 } });
+        const t = w.throwThing('entry', { x: 0, y: 2, z: 0 }, [0, 6], 'ball', 'person:ana');
+        near(t.at.z, 6, 0.1);
+        near(t.at.y, 2);
+    });
+
+    it("are a mob's to ask for", async () => {
+        const { mobAskOf } = await import('../src/mobs.ts');
+        assert.deepEqual(mobAskOf({ throw: { from: 'person:did:plc:a', to: [3, 4] }, fetch: true }), {
+            throw: { from: 'person:did:plc:a', to: [3, 4] },
+            fetch: true,
+        });
+        assert.deepEqual(mobAskOf({ throw: { to: [3, 4] } }), { throw: { from: null, to: [3, 4] }, fetch: false });
+        assert.equal(mobAskOf({ throw: { to: 'there' } }), null);
+    });
+});

@@ -10,8 +10,11 @@ pets it (the map and chat walk you up to it first). Called, it comes:
 straight over in its own room, or from the next room, a room at a time
 (the hub tells its program where the caller is), going up to them when
 it arrives, and giving up if they've gone. It fetches a ball thrown for
-it: the ball lands near the far side of the room from whoever threw it,
-the dog runs to it, and on its next run races it back to them. Its keeper (its board's sysop) may set it following them, room
+it: the hub throws a real ball from the thrower's hand, aimed near the
+far side of the room, which every view sees fly and land (it bounces, or
+glides where a place is weightless; build_places_physics.md); the dog
+runs to where it lands and picks it up, and on its next run races it back
+to them. Its keeper (its board's sysop) may set it following them, room
 by room, or tell it to stay.
 
 It asks the hub to move it (`move`) and says what it does (`emote`); the
@@ -93,7 +96,7 @@ npm run build
 AssemblyScript 0.28.20 with `--runtime stub --use abort= --maximumMemory 16
 --exportStart _initialize`, as the other programs. The build of this
 source has SHA-256
-`fbac35bf3e74c99e29df2a54a3e2039699205d8610aaaa56d22e040114ad0d15`, which
+`1eca6c91f47552d92c638726438592ec2aacbf91998afb014ddd3f43790c6110`, which
 the hub's tests check, building it with the hub's own source check too
 (`hub/control/test/mobs.test.ts`). The type's file has SHA-256
 `1f8b99ce742a614bc7472b887b97a1bb89d194611fa0648d2183b8edb840828a`.

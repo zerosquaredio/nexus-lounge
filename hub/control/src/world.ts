@@ -35,6 +35,30 @@ import {
 
 //  how high a jump goes under gravity, in metres
 export const JumpHeight = 1;
+//  how long a thing lies once it lands, unless picked up
+export const ThingRestsMs = 60_000;
+//  the fastest anything is thrown, m/s
+export const ThrowMaxSpeed = 25;
+//  the height things are thrown from, a hand's
+export const HandHeight = 1.2;
+
+export type ThingLook = 'ball';
+
+//  A thing of the hub's own, flying or at rest (build_places_physics.md)
+export interface Thing {
+    id: string;
+    place: string;
+    look: ThingLook;
+    //  who threw it: a person's or a mob's id
+    by: string;
+    //  thrown at |since| from |from|, its flight's pieces, at rest at |at|
+    since: string;
+    from: Point;
+    at: Point;
+    flight: Piece[];
+    //  when it lands (ms since the epoch)
+    landsAt: number;
+}
 import {
     DefaultSize,
     distance,
@@ -637,6 +661,91 @@ export class World {
         for (const l of this.listeners) {
             l(m);
         }
+    }
+
+    //  ── Things (build_places_physics.md, decision 4): the hub's own
+    //  objects that fly and come to rest, a ball for now. Kept in memory:
+    //  a restart lets them go, as they go within a minute anyway
+
+    things = new Map<string, Thing>();
+    private thingCount = 0;
+    private thingListeners: (() => void)[] = [];
+
+    onThings(listener: () => void): void {
+        this.thingListeners.push(listener);
+    }
+
+    private thingsChanged(): void {
+        for (const l of this.thingListeners) {
+            l();
+        }
+    }
+
+    //  Throw a thing (|look|) from |from| in |placeId|, aimed to come to
+    //  rest at |to| ([x, z]), or as near as the place lets it; |by| threw
+    //  it. Launched at 45 degrees, its speed found so its rest, bounces and
+    //  all, is as far as |to| (or the farthest it can be, by a wall)
+    throwThing(placeId: string, from: Point, to: [number, number], look: ThingLook, by: string): Thing {
+        const { physics, box } = this.physicsIn(placeId);
+        const dx = to[0] - from.x;
+        const dz = to[1] - from.z;
+        const d = Math.hypot(dx, dz);
+        const ux = d > 0 ? dx / d : 1;
+        const uz = d > 0 ? dz / d : 0;
+        const velocity = (u: number) =>
+            'weightless' === physics.mode
+                ? { x: ux * u, y: 0, z: uz * u }
+                : { x: ux * u * Math.SQRT1_2, y: u * Math.SQRT1_2, z: uz * u * Math.SQRT1_2 };
+        const reach = (u: number) => {
+            const f = flight(physics, box, from, velocity(u));
+            return Math.hypot(f.rest.x - from.x, f.rest.z - from.z);
+        };
+        let lo = 0;
+        let hi = ThrowMaxSpeed;
+        for (let i = 0; i < 30; i++) {
+            const mid = (lo + hi) / 2;
+            if (reach(mid) < d) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        const f = flight(physics, box, from, velocity(hi));
+        const id = `thing:${++this.thingCount}`;
+        const thing: Thing = {
+            id,
+            place: placeId,
+            look,
+            by,
+            since: this.stamp(),
+            from: point(from.x, from.z, from.y),
+            at: point(f.rest.x, f.rest.z, f.rest.y),
+            flight: f.pieces,
+            landsAt: this.now() + f.restMs,
+        };
+        this.things.set(id, thing);
+        this.thingsChanged();
+        //  it goes a minute after it lands, unless picked up first
+        this.later(f.restMs + ThingRestsMs, () => {
+            if (this.things.get(id) === thing) {
+                this.things.delete(id);
+                this.thingsChanged();
+            }
+        });
+        return thing;
+    }
+
+    //  Picked up, or gone
+    takeThing(id: string): boolean {
+        const had = this.things.delete(id);
+        if (had) {
+            this.thingsChanged();
+        }
+        return had;
+    }
+
+    thingsIn(placeId: string): Thing[] {
+        return [...this.things.values()].filter(t => t.place === placeId);
     }
 
     place(id: string): Place | null {

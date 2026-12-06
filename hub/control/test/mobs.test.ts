@@ -404,7 +404,7 @@ describe('the robot dog (programs/pet)', () => {
     const by = (name: string) => ({ name, args: {}, by: { id: `person:${Ana}`, label: '@ana' } });
 
     it('is the module its source builds, and its type is one the hub takes', async () => {
-        assert.equal(sha(wasm), 'fbac35bf3e74c99e29df2a54a3e2039699205d8610aaaa56d22e040114ad0d15');
+        assert.equal(sha(wasm), '1eca6c91f47552d92c638726438592ec2aacbf91998afb014ddd3f43790c6110');
         assert.equal(typeof type, 'object', String(type));
         assert.deepEqual(type.fields.map(f => f.name), ['doing', 'mood', 'since']);
         const answer = await buildSource(
@@ -479,9 +479,11 @@ describe('the robot dog (programs/pet)', () => {
             at: [5, 3],
         };
         const thrown = await step(room, null, by('throw'));
-        const ball = thrown.move as { to: [number, number]; pace: string };
-        assert.equal(ball.pace, 'run');
-        const [x, z] = ball.to;
+        //  thrown by the hub, from her hand, and fetched (build_places_physics.md)
+        const ball = thrown.move as { throw: { from: string; to: [number, number] }; fetch: boolean };
+        assert.equal(ball.fetch, true);
+        assert.equal(ball.throw.from, `person:${Ana}`);
+        const [x, z] = ball.throw.to;
         assert.ok(x < -8 && x >= -12 && z < -4 && z >= -8, `across the middle from her: ${x}, ${z}`);
         assert.ok(Math.hypot(x - 6, z - 4) > 15);
         assert.equal(thrown.values!.doing, 'fetching');
@@ -492,7 +494,7 @@ describe('the robot dog (programs/pet)', () => {
         assert.equal(back.values!.doing, 'sitting');
         //  from the middle of a room of no size it was told: any way, inside
         const anyway = await step(garden([ana]), null, by('throw'));
-        const [ax, az] = (anyway.move as { to: [number, number] }).to;
+        const [ax, az] = (anyway.move as { throw: { to: [number, number] } }).throw.to;
         assert.ok(Math.abs(ax) <= 12 && Math.abs(az) <= 8 && Math.hypot(ax, az) > 7, `${ax}, ${az}`);
     });
 
@@ -557,5 +559,50 @@ describe('a mob run by the live objects', () => {
         live.reset(d);
         assert.equal(live.states.get('coolbbs/dog')?.keep, null);
         clock += 1;
+    });
+
+    it('throws a real ball for it, which it runs to and picks up (build_places_physics.md)', async () => {
+        const Dir = new URL('../../../programs/pet/', import.meta.url);
+        const wasm = readFileSync(new URL('pet.wasm', Dir));
+        const sha = createHash('sha256').update(wasm).digest('hex');
+        let clock = Date.UTC(2026, 11, 6, 12);
+        const config = configWith();
+        const d = dog({ program: sha });
+        const actions = [{ name: 'throw', label: 'Throw a ball', args: {}, who: 'here' as const }];
+        const objects = {
+            objects: () => [d],
+            programs: new Map([[sha, { values: 'pet', moreValues: [], actions, fetch: [], dataCredit: [] }]]),
+            checkedProgram: () => checkProgram(wasm),
+            typeAt: () => null,
+            typeOf: () => null,
+        } as unknown as BoardObjects;
+        const live = new LiveObjects({ config, objects, fetch: async () => { throw new Error('no'); }, now: () => clock }, mkdtempSync(join(tmpdir(), 'live-')));
+        const world = new World(config, () => clock);
+        const timers: { at: number; fn: () => void }[] = [];
+        world.later = (ms, fn) => timers.push({ at: clock + ms, fn });
+        const runTo = (t: number) => {
+            clock = t;
+            for (const x of timers.splice(0)) {
+                if (x.at <= clock) {
+                    x.fn();
+                } else {
+                    timers.push(x);
+                }
+            }
+        };
+        const mobs = new Mobs({ config, world, objects: () => [d], labelOf: did => (did === Ana ? '@ana' : null), things: () => [], keeperOf: () => Sysop, now: () => clock });
+        live.mobs = mobs;
+        world.enter(Ana);
+        world.move(Ana, 'garden', null, 'test');
+        await live.update(d);
+        assert.equal(await live.use(d, 'throw', {}, { id: `person:${Ana}`, label: '@ana' }), null);
+        const [ball] = world.thingsIn('garden');
+        assert.ok(ball, 'a ball, in the garden');
+        assert.equal(ball.by, `person:${Ana}`);
+        const dogAt = mobs.standing(d)!;
+        assert.ok(Math.hypot(dogAt.at.x - ball.at.x, dogAt.at.z - ball.at.z) < 1.5, 'the dog runs to where it lands');
+        //  once both the dog and the ball are there, it's picked up
+        runTo(Math.max(world.arrivesAt(dogAt), ball.landsAt) + 1);
+        assert.equal(world.things.size, 0);
     });
 });
