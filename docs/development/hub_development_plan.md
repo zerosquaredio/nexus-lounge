@@ -803,7 +803,7 @@ serves a library baked by the admin):
 | Implements | The [assets spec](assets.md)'s steps 2 to 4 (its §11). **Members' assets** (§5): claims in a BBS's presence report, each file fetched through its tunnel and used only while the claim holds (`always`, `on-leaf`, `in-space`); with F23. **People's own looks** (§3.4, §8): `actor.looks`, signature looks and their marks, and "Your assets" on the hub. **Catalogues, permissions and remixing** (§3.3, §7): the hub's tools obeying each author's permissions, exact copies refused, near-copies flagged, and credit carried |
 | Depends on | H20 complete (boards' own art); H14; F23 |
 | Done when | Step by step, as the spec's §11 has it; first, a member's portrait from their board shows on the map |
-| Status | Step 1 (members' portraits, with F23) planned 2026-12-06, for the owner's review: [build_members_assets.md](build_members_assets.md) |
+| Status | Step 1 (members' portraits, with F23) built 2026-12-06, hub and fork: [build_members_assets.md](build_members_assets.md); to deploy and walk through |
 
 ### H23. Places and the MUD view (later)
 

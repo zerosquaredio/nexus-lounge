@@ -847,7 +847,7 @@ in.
 | Track | **Fork-only** (hub integration) |
 | Depends on | F18, F21; hub H22 |
 | Done when | A member's portrait, kept only on their board, shows beside their name on the hub's map while the board's claim holds, and goes when it ends |
-| Status | Ideas (2026-11-25) |
+| Status | Built 2026-12-06 (fork `2efd055a`, [build_members_assets.md](build_members_assets.md)): the board's gallery (`atProto.hub.portraits`), the member's Portrait screen, `oputil atproto portrait`, claims in the report, files at `/assets/<sha256>`; to deploy and walk through |
 
 ### F24. The hub door as a MUD
 
