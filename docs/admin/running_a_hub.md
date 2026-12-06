@@ -695,6 +695,28 @@ lists models with the rest, and `asset block`, `asset refuse` and reports
 work on them as on art. Keep them off for BBSes other than your own until
 your terms cover them.
 
+**Members' portraits** (a board's pictures of its members, for the map)
+are off until you turn them on, and then come only from the BBSes the hub
+takes art from (`assets.boardArt`, and those granted art on request):
+
+```json
+"assets": { "boardArt": ["coolbbs"], "members": { "enabled": true } }
+```
+
+with `maxFiles` (500) and `maxBytes` (20 MB) beside `enabled`: how many
+files, and bytes, each BBS may have kept here. A board names each
+member's portrait in its presence report; the hub fetches it through the
+tunnel, draws ANSI art as a picture (a PNG it takes as it is, up to 256 KB
+and 512 by 512), keeps it in `member-assets/` beside the database and
+serves it with people's pictures. Someone shown on the board's word
+("ana via coolbbs") is drawn with it; someone shown as their own account
+only once they choose it on their profile page. A claim the board's next
+report leaves out ends at once, and its file goes within a minute or two.
+`hubctl assets` lists them by board; blocking a portrait's hash, or
+refusing a member's DID, works as for pictures; refusing the board's
+account ends all its claims. The answer to a board's report says which
+claims were refused and why, so its sysop can see.
+
 ### Accounts that aren't active
 
 When a BBS's account (or anyone's whose art or picture the hub shows) is

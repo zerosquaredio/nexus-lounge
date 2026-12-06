@@ -35,6 +35,7 @@ import { Profiles } from './profiles.ts';
 import { AbuseKinds, AbuseReports, type AbuseReport } from './abuse.ts';
 import { sizeText, Usage as UsageTrends } from './usage.ts';
 import { artDirs, artOnHub, AssetBlocks, resolveHash } from './asset_blocks.ts';
+import { memberAssetsSummary } from './member_assets.ts';
 import { SourceChecks, type CheckedFiles, type SourceCheck } from './source_check.ts';
 import { fetchProgramSource, findProgram } from './board_objects.ts';
 import { Access, askName, askText, fileHas, roomSettingOf } from './access.ts';
@@ -884,6 +885,14 @@ export async function run(argv: string[]): Promise<void> {
                             blockedBy.length ? `\n  BLOCKED (${blockedBy.map(h => h.slice(0, 12)).join(', ')})` : ''
                         }`
                     );
+                }
+                //  portraits boards offer for their members (member_assets.ts)
+                const members = memberAssetsSummary(registry.db, join(dirname(config.database), 'member-assets'));
+                if (members.length) {
+                    console.log("\nMembers' portraits, by system (claims, files named, files the hub has, bytes named):");
+                }
+                for (const m of members) {
+                    console.log(`${m.bbs}  ${m.claims} claim(s), ${m.files} file(s), ${m.kept} kept, ${m.bytes} bytes`);
                 }
                 const listed = new Set(art.flatMap(a => a.files));
                 const others = blocks.list().filter(b => !listed.has(b.sha256));

@@ -15,6 +15,7 @@ import { createSite } from './site.ts';
 import { loadWebTerm } from './webterm.ts';
 import { AssetBlocks } from './asset_blocks.ts';
 import { Pictures } from './pictures.ts';
+import { MemberAssets } from './member_assets.ts';
 import { AssetLibrary } from './assets.ts';
 import { BoardArt } from './board_art.ts';
 import { BoardModels } from './board_models.ts';
@@ -397,6 +398,27 @@ const pictures =
 if (pictures) {
     setInterval(() => pictures.prune(), 60 * 60_000).unref();
 }
+//  portraits boards offer for their members (member_assets.ts): only when
+//  turned on, from the boards the hub takes art from; kept beside the
+//  database, fetched as reports name them and checked again each minute
+const memberAssets =
+    config.space.enabled && config.assets.members.enabled
+        ? new MemberAssets(
+              {
+                  config,
+                  db: registry.db,
+                  list: () => registry.list(),
+                  log,
+                  blocked,
+                  refused: did => assetBlocks.refuses(did) || statuses.inactive(did),
+                  access,
+              },
+              join(dirname(config.database), 'member-assets')
+          )
+        : null;
+if (memberAssets) {
+    setInterval(() => void memberAssets.refresh().catch(e => log(`member assets: ${(e as Error).message}`)), 60_000).unref();
+}
 //  resource nodes' files (build_resource_nodes.md): lists read while their
 //  nodes are connected, files fetched when opened, in a cache of their own
 const nodeFiles = config.nodes.enabled
@@ -439,6 +461,7 @@ const site = createSite({
     mudKeys,
     nodeFiles,
     pictures,
+    memberAssets,
     tunnels: () => tunnels,
     log,
 });

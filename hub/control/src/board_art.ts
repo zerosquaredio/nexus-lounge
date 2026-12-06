@@ -527,7 +527,7 @@ export function fontPath(config: HubConfig): string {
 
 //  A BBS's file, through its tunnel: frps routes by the BBS's host name, as
 //  it does for visitors, and only to the paths the BBS's agent serves
-export function fetchThroughTunnel(config: HubConfig) {
+export function fetchThroughTunnel(config: HubConfig, maxBytes = MaxAnsiBytes) {
     return (bbs: Bbs, sha256: string): Promise<Buffer> =>
         new Promise((resolve, reject) => {
             const req = request(
@@ -547,8 +547,8 @@ export function fetchThroughTunnel(config: HubConfig) {
                     let size = 0;
                     res.on('data', (chunk: Buffer) => {
                         size += chunk.length;
-                        if (size > MaxAnsiBytes) {
-                            req.destroy(new Error('larger than ANSI art may be'));
+                        if (size > maxBytes) {
+                            req.destroy(new Error('larger than it may be'));
                             return;
                         }
                         chunks.push(chunk);

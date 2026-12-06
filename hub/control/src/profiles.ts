@@ -14,6 +14,9 @@ export interface Profile {
     presence: boolean;
     //  whether the map shows their Bluesky picture (pictures.ts)
     picture: boolean;
+    //  the board whose portrait they chose for the map instead
+    //  (member_assets.ts), or null
+    portraitFrom: string | null;
     //  whether opening a board from the hub signs them in there (signon.ts)
     signOn: boolean;
 }
@@ -25,6 +28,7 @@ interface ProfileRow {
     signed_in_at: string;
     presence: number;
     picture: number;
+    portrait_from: string | null;
     sign_on: number;
 }
 
@@ -36,6 +40,7 @@ function toProfile(row: ProfileRow): Profile {
         signedInAt: row.signed_in_at,
         presence: 1 === row.presence,
         picture: 0 !== row.picture,
+        portraitFrom: row.portrait_from ?? null,
         signOn: 0 !== row.sign_on,
     };
 }
@@ -97,8 +102,18 @@ export class Profiles {
         return checked ?? (structuredClone(DefaultControls) as Controls);
     }
 
+    //  Their Bluesky picture on the map, or a dot; either way, no board's
+    //  portrait
     setPicture(did: string, on: boolean): Profile | null {
-        this.db.prepare('UPDATE profile SET picture = ? WHERE did = ?').run(on ? 1 : 0, did);
+        this.db.prepare('UPDATE profile SET picture = ?, portrait_from = NULL WHERE did = ?').run(on ? 1 : 0, did);
+        return this.get(did);
+    }
+
+    //  A board's portrait on the map instead. Their Bluesky picture is
+    //  turned off with it, so if the board's claim ends they are a dot,
+    //  not drawn with the picture they chose against
+    setPortraitFrom(did: string, bbs: string): Profile | null {
+        this.db.prepare('UPDATE profile SET picture = 0, portrait_from = ? WHERE did = ?').run(bbs, did);
         return this.get(did);
     }
 

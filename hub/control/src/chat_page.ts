@@ -667,7 +667,13 @@ export const ChatScript = String.raw`(function () {
             var thing = live.entities.get(found);
             if (thing && 'object' === thing.type) { return lookAt(thing); }
             var s = inZone(z.id).filter(function (p) { return p.person === found; })[0];
-            return system(personLabel(found) + (s && s.near ? ', by ' + thingName(s.near) : ', at the entrance') + '.');
+            system(personLabel(found) + (s && s.near ? ', by ' + thingName(s.near) : ', at the entrance') + '.');
+            //  a portrait a board offers for them (build_members_assets.md): what it shows, and whose it is
+            var pic = thing && thing.picture;
+            if (pic && pic.credit) {
+                system(clean(String((pic.description ? pic.description + ' (' : '(') + pic.credit + ')')).slice(0, 300));
+            }
+            return;
         }
         system(z.title + (z.description ? ': ' + z.description : ''));
         system(z.exits.length ? 'Ways out: ' + z.exits.map(function (x) {

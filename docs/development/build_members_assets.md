@@ -1,6 +1,9 @@
 # Build: members' assets, step 1 (portraits from a member's board)
 
-Status: draft 2026-12-06, for the owner's review. Step 2 of the
+Status: planned 2026-12-06, decisions accepted by the owner (with 3 and
+8 changed at their direction: which boards someone uses isn't kept
+private). Hub side built the same day (steps 1 to 4; below, "As
+built"); the fork's (step 5) in progress. Step 2 of the
 [assets spec](assets.md)'s order (§11), its §5: hub plan H22's first
 part, with the fork's F23. H22's other parts (people's own looks;
 catalogues, permissions and remixing) are sketched in §4 and get plans of
@@ -193,6 +196,32 @@ account can have one too.
 8. **Walkthrough:** on test2, a member picks a portrait; on the map they
    show with it; confirmed on `/me` and chosen, still; `on-leaf` and
    logging off, a dot; none, gone; a blocked hash, gone.
+
+### As built (hub, 2026-12-06)
+
+- `member_assets.ts`: `claimsOf` (each claim checked alone; slots other
+  than `portrait` passed over), `MemberAssets` (`record`, `refresh`,
+  `take`, `prune`, `portrait`, `forDid`, `file`) and
+  `memberAssetsSummary` for `hubctl assets`. ANSI is baked with
+  `bakeOne` (menu codes blanked) and served as its half-size picture;
+  a PNG as it is. Files in `member-assets/` beside the database, with
+  `index.json`; a failed file waits an hour.
+- Schema 31: `member_claim`; `profile.portrait_from`.
+  `setPortraitFrom` turns the Bluesky picture off, so an ended claim
+  leaves a dot.
+- The report's answer has `refused` when any claim was;
+  `/pictures/<sha256>` serves portraits too; `/me` lists every offer,
+  confirmed boards' with a button; `POST /me/picture` takes
+  `board:<name>`.
+- The live model: `pictureOf` (the chosen portrait, while the board is
+  still confirmed; `on-leaf` against the board's word that they're on)
+  and `portraitOf` for via and vouched people; pictures carry `credit`
+  and `description`, which `/look NAME` says.
+- `fetchThroughTunnel` takes a size limit.
+- Tests: `test/member_assets.test.ts` (13), two in `site`, one in
+  `live`.
+- The terms' §5a and the privacy notice's §2, drafted in
+  `hub/policy/`, to be installed with the owner's approval.
 
 ## 4. H22's other parts, later
 

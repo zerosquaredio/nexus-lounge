@@ -61,6 +61,9 @@ export interface PersonShown {
     //  "via", the BBS's word for it), or the BBS member without one. Never
     //  sent to anyone
     subject: string;
+    //  how the BBS's report names them (memberKey()), for what it claims
+    //  for them (member_assets.ts). Never sent to anyone either
+    member: string;
 }
 
 interface MemberRow {
@@ -133,7 +136,7 @@ export function parseReport(body: unknown): ReportedMember[] {
     });
 }
 
-function memberKey(did: string | undefined, user: string | undefined): string {
+export function memberKey(did: string | undefined, user: string | undefined): string {
     return did ? `did:${did}` : `user:${(user ?? '').trim().toLowerCase()}`;
 }
 
@@ -330,6 +333,25 @@ export class Presence {
         }));
     }
 
+    //  Whether a BBS says one of its members is on now, while its word holds
+    isOn(bbs: Bbs, member: string): boolean {
+        if (!this.live(bbs)) {
+            return false;
+        }
+        const row = this.db.prepare('SELECT online FROM bbs_member WHERE bbs = ? AND member = ?').get(bbs.name, member) as
+            | { online: number }
+            | undefined;
+        return 1 === row?.online;
+    }
+
+    //  The answer someone gave about a BBS, if any
+    answerOf(did: string, bbs: string): 'confirmed' | 'denied' | null {
+        const row = this.db.prepare('SELECT answer FROM profile_bbs WHERE did = ? AND bbs = ?').get(did, bbs) as
+            | { answer: string }
+            | undefined;
+        return (row?.answer as 'confirmed' | 'denied' | undefined) ?? null;
+    }
+
     answer(did: string, bbs: string, answer: 'confirmed' | 'denied'): void {
         this.registry.mustGet(bbs);
         this.db
@@ -414,6 +436,7 @@ export class Presence {
                             bbs: bbs.name,
                             onlineSince: row.online_since,
                             subject: subjects[0] as string,
+                            member: row.member,
                         });
                     }
                     continue;
@@ -447,6 +470,7 @@ export class Presence {
                     bbs: bbs.name,
                     onlineSince: row.online_since,
                     subject: row.did,
+                    member: row.member,
                 });
             }
         }

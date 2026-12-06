@@ -40,7 +40,9 @@ export interface HubConfig {
     //  hub takes (assets spec §6.3). models: the 3D models BBSes publish
     //  (board_models.ts, build_3d_slice.md), from BBSes in boardArt only and
     //  only when enabled: the largest file taken, how many from each BBS,
-    //  and how many bytes of them all together
+    //  and how many bytes of them all together. members: portraits BBSes
+    //  offer for their members (member_assets.ts), from the same BBSes,
+    //  only when enabled: how many files, and bytes, each BBS may have kept
     assets: {
         library: string;
         splashes: Record<string, string>;
@@ -49,6 +51,7 @@ export interface HubConfig {
         font: string;
         boardPieces: number;
         models: { enabled: boolean; maxBytes: number; perBoard: number; totalBytes: number };
+        members: { enabled: boolean; maxFiles: number; maxBytes: number };
     };
     //  the control plane's own HTTP listener: frp's hooks, Caddy's
     //  certificate check, and handle verification (through the edge).
@@ -412,6 +415,7 @@ export const Defaults: HubConfig = {
         boardPieces: 50,
         //  provisional numbers (trials.md §2)
         models: { enabled: false, maxBytes: 8 * 1024 * 1024, perBoard: 5, totalBytes: 200 * 1024 * 1024 },
+        members: { enabled: false, maxFiles: 500, maxBytes: 20 * 1024 * 1024 },
     },
     registration: {
         open: true,
@@ -481,6 +485,10 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
             models: {
                 ...Defaults.assets.models,
                 ...((overrides.assets as { models?: object } | undefined)?.models ?? {}),
+            },
+            members: {
+                ...Defaults.assets.members,
+                ...((overrides.assets as { members?: object } | undefined)?.members ?? {}),
             },
         },
         registration: { ...Defaults.registration, ...(overrides.registration as object) },
@@ -724,6 +732,16 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
             'config',
             'assets.models.totalBytes is a whole number of bytes, at least maxBytes and at most 10 GB'
         );
+    }
+    const members = config.assets.members;
+    if ('boolean' !== typeof members.enabled) {
+        throw new HubError('config', 'assets.members.enabled is true or false');
+    }
+    if (!Number.isInteger(members.maxFiles) || members.maxFiles < 0 || members.maxFiles > 100_000) {
+        throw new HubError('config', 'assets.members.maxFiles is a whole number from 0 to 100000');
+    }
+    if (!Number.isInteger(members.maxBytes) || members.maxBytes < 0 || members.maxBytes > 10 * 1024 ** 3) {
+        throw new HubError('config', 'assets.members.maxBytes is a whole number of bytes, at most 10 GB');
     }
     if (('' === config.tunnel.tlsCertFile) !== ('' === config.tunnel.tlsKeyFile)) {
         throw new HubError('config', 'tunnel.tlsCertFile and tunnel.tlsKeyFile go together: both or neither');

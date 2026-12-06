@@ -1,4 +1,4 @@
-import { after, before, beforeEach, describe, it } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -12,6 +12,8 @@ import { clientMetadata, ClientMetadataPath, JwksPath, SignIn, type Identity } f
 import { createSite, type SignInLike } from '../src/site.ts';
 import { HubAccount, HubAccountMetadataPath, HubAccountWebCallbackPath } from '../src/hub_account.ts';
 import { Profiles } from '../src/profiles.ts';
+import { MemberAssets } from '../src/member_assets.ts';
+import { createHash } from 'node:crypto';
 import { AbuseReports } from '../src/abuse.ts';
 import type { AtClient } from '../src/atproto.ts';
 import { AssetLibrary } from '../src/assets.ts';
@@ -125,7 +127,8 @@ async function start(
     registration: Record<string, unknown> = {},
     at: AtClient | null = null,
     art: AssetLibrary | null = null,
-    more: Record<string, unknown> = {}
+    more: Record<string, unknown> = {},
+    extra: (registry: Registry, config: ReturnType<typeof makeConfig>) => Record<string, unknown> = () => ({})
 ): Promise<void> {
     await stop();
     const config = makeConfig({
@@ -146,6 +149,7 @@ async function start(
         at,
         art,
         log: line => logs.push(line),
+        ...extra(registry, config),
     });
     await new Promise<void>(r => server.listen(port, '127.0.0.1', r));
 }
@@ -800,6 +804,112 @@ describe('presence on the site', () => {
                 .status,
             400
         );
+    });
+
+    describe("members' portraits (build_members_assets.md)", () => {
+        let dir: string;
+        let memberAssets: MemberAssets;
+        const files = new Map<string, Buffer>();
+        const face = (() => {
+            const b = Buffer.alloc(40);
+            Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b, 0);
+            b.writeUInt32BE(13, 8);
+            b.write('IHDR', 12, 'latin1');
+            b.writeUInt32BE(48, 16);
+            b.writeUInt32BE(48, 20);
+            return b;
+        })();
+        const faceSha = createHash('sha256').update(face).digest('hex');
+        const withPortrait = (bbs = 'coolbbs', extra: Record<string, unknown> = {}) => ({
+            bbs,
+            members: [
+                {
+                    did: Alice,
+                    name: 'alice',
+                    memberSince: since,
+                    online: true,
+                    assets: [
+                        {
+                            slot: 'portrait',
+                            description: { short: 'a face' },
+                            versions: [{ form: 'image', sha256: faceSha, size: face.length, mediaType: 'image/png' }],
+                            ...extra,
+                        },
+                    ],
+                },
+            ],
+        });
+
+        beforeEach(async () => {
+            dir = mkdtempSync(join(tmpdir(), 'hub-site-members-'));
+            files.set(faceSha, face);
+            await start(true, {}, null, null, { assets: { boardArt: ['coolbbs'], members: { enabled: true } } }, (r, config) => {
+                memberAssets = new MemberAssets(
+                    { config, db: r.db, list: () => r.list(), fetch: async (_b, hash) => files.get(hash) ?? Buffer.alloc(0) },
+                    join(dir, 'member-assets')
+                );
+                return { memberAssets };
+            });
+        });
+
+        it('takes a claim with the report, and says which it refused', async () => {
+            const { token } = registry.add('coolbbs', SysopDid, null, {});
+            registry.proxyOpened('coolbbs', 'coolbbs.web', null);
+            const ok = await postReport(withPortrait(), token);
+            assert.equal(ok.status, 200);
+            assert.equal(JSON.parse(ok.body).refused, undefined);
+            const bad = await postReport(withPortrait('coolbbs', { available: 'sometimes' }), token);
+            assert.equal(bad.status, 200, 'the members are taken all the same');
+            assert.deepEqual(JSON.parse(bad.body).refused.map((r: { member: string }) => r.member), [Alice]);
+
+            //  from a board the hub doesn't take art from
+            const other = registry.add('otherbbs', OtherSysopDid, null, {});
+            const no = await postReport(withPortrait('otherbbs'), other.token);
+            assert.equal(JSON.parse(no.body).refused[0].member, '*');
+        });
+
+        it("is used for someone's own account only once they choose it on /me", async () => {
+            const { token } = registry.add('coolbbs', SysopDid, null, {});
+            registry.proxyOpened('coolbbs', 'coolbbs.web', null);
+            const cookie = await signedIn({ did: Alice, handle: 'alice.example' }, '/me');
+            await postReport(withPortrait(), token);
+            await memberAssets.refresh();
+
+            //  not confirmed yet: listed, not offered to use
+            let me = (await call('GET', '/me', { cookie })).body;
+            assert.match(me, /Portraits your systems offer/);
+            assert.match(me, /Confirm coolbbs below to use it/);
+            assert.equal(
+                (await call('POST', '/me/picture', { cookie, form: { picture: 'board:coolbbs' } })).status,
+                400
+            );
+
+            await call('POST', '/me/bbs', { cookie, form: { bbs: 'coolbbs', answer: 'confirmed' } });
+            me = (await call('GET', '/me', { cookie })).body;
+            assert.match(me, /Use this portrait/);
+            const chose = await call('POST', '/me/picture', { cookie, form: { picture: 'board:coolbbs' } });
+            assert.equal(chose.location, '/me');
+            const profile = new Profiles(registry.db).get(Alice);
+            assert.equal(profile?.portraitFrom, 'coolbbs');
+            assert.equal(profile?.picture, false);
+            assert.match((await call('GET', '/me', { cookie })).body, /coolbbs's portrait:/);
+
+            //  served by the hub, as the map draws it
+            const got = await call('GET', `/pictures/${faceSha}`);
+            assert.equal(got.status, 200);
+            assert.equal(got.headers['content-type'], 'image/png');
+
+            //  back to a dot
+            await call('POST', '/me/picture', { cookie, form: { picture: 'off' } });
+            assert.equal(new Profiles(registry.db).get(Alice)?.portraitFrom, null);
+            //  a board that offers nothing
+            assert.equal(
+                (await call('POST', '/me/picture', { cookie, form: { picture: 'board:otherbbs' } })).status,
+                400
+            );
+        });
+
+        afterEach(() => rmSync(dir, { recursive: true, force: true }));
     });
 
     it('has no report endpoint while the space is off', async () => {

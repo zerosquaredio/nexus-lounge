@@ -58,7 +58,8 @@ import {
     MaxLabelLookups,
     VgaFontPath,
 } from './chat_page.ts';
-import { Live, LivePath, personId } from './live.ts';
+import { Live, LivePath, personId, type PersonEntity } from './live.ts';
+type LivePicture = PersonEntity['picture'];
 import { pageOf as liveObjectPage, type LiveObjects } from './live_objects.ts';
 import { pgnOf } from './chess_game.ts';
 import { objectPageBody } from './object_page.ts';
@@ -142,6 +143,7 @@ import { artHtml, ArtStyle } from './art_html.ts';
 import { type View, viewById, viewCss, ViewCookie, ViewPath, viewPicker, Views } from './views.ts';
 import type { AssetLibrary, PublicItem } from './assets.ts';
 import type { Pictures } from './pictures.ts';
+import { claimsOf, type MemberAssets } from './member_assets.ts';
 import type { ArtKind, BoardArt } from './board_art.ts';
 import { agentConfig, mudAgentConfig, nodeAgentConfig, tunnelName } from './generate.ts';
 import type { NodeFiles } from './node_files.ts';
@@ -248,6 +250,8 @@ export interface SiteDeps {
     nodeFiles?: NodeFiles | null;
     //  people's Bluesky pictures, for the map (pictures.ts)
     pictures?: Pictures | null;
+    //  portraits boards offer for their members (member_assets.ts)
+    memberAssets?: MemberAssets | null;
     //  what the control plane last heard from the tunnel server, for
     //  /status.json: "ok", "down", "error", or "unchecked"
     tunnels?: () => string;
@@ -728,8 +732,8 @@ export function createSite(deps: SiteDeps): Site {
                                 }
                               : null;
                       },
-                      pictureOf: did =>
-                          deps.pictures && profiles?.get(did)?.picture ? deps.pictures.pictureOf(did) : null,
+                      pictureOf: did => pictureOf(did),
+                      portraitOf: (bbs, member) => deps.memberAssets?.portrait(bbs, member, true) ?? null,
                       objects: () => liveObjects?.entities() ?? [],
                       world,
                       mobs,
@@ -765,6 +769,9 @@ export function createSite(deps: SiteDeps): Site {
     }
     if (deps.pictures && live) {
         deps.pictures.onChange = () => live.poke();
+    }
+    if (deps.memberAssets && live) {
+        deps.memberAssets.onChange = () => live.poke();
     }
     if (liveObjects && live) {
         liveObjects.onChange = () => live.poke();
@@ -1866,6 +1873,80 @@ ${nodeAskForm(nodeError)}`,
             : '';
     }
 
+    //  Someone's picture on the map, as they chose it: a board's portrait
+    //  (while they still confirm that board, and it still offers one), or
+    //  their Bluesky picture, or none
+    function pictureOf(did: string): LivePicture {
+        const profile = profiles?.get(did);
+        if (!profile) {
+            return null;
+        }
+        if (profile.portraitFrom) {
+            const bbs = registry.get(profile.portraitFrom);
+            if (!bbs || !presence || 'confirmed' !== presence.answerOf(did, bbs.name)) {
+                return null;
+            }
+            const member = `did:${did}`;
+            return deps.memberAssets?.portrait(bbs.name, member, presence.isOn(bbs, member)) ?? null;
+        }
+        return deps.pictures && profile.picture ? deps.pictures.pictureOf(did) : null;
+    }
+
+    //  /me: the picture the map draws them with, and the choices
+    function pictureSection(profile: Profile): string {
+        const offers = (deps.memberAssets?.forDid(profile.did) ?? []).map(c => ({
+            ...c,
+            confirmed: 'confirmed' === presence?.answerOf(profile.did, c.bbs),
+        }));
+        const from = profile.portraitFrom;
+        const chosen = from ? offers.find(c => c.bbs === from) : null;
+        const now = from
+            ? chosen?.portrait
+                ? `<p><strong>${esc(from)}'s portrait:</strong> while you are shown, the map draws you with the
+portrait ${esc(from)} offers for you${'on-leaf' === chosen.available ? `, while you're on ${esc(from)}` : ''}.</p>`
+                : `<p><strong>${esc(from)}'s portrait,</strong> which ${chosen ? "the hub doesn't have yet" : `${esc(from)} doesn't offer now`}:
+the map draws you as a dot until it does.</p>`
+            : profile.picture && deps.pictures
+              ? `<p><strong>Your Bluesky picture:</strong> while you are shown, the map draws you with your Bluesky
+profile picture, a copy the hub keeps.</p>`
+              : `<p><strong>A dot:</strong> the map draws you as a dot.</p>`;
+        const choose = (value: string, label: string) =>
+            `<form class="inline" method="post" action="/me/picture"><input type="hidden" name="picture" value="${esc(
+                value
+            )}"><button>${esc(label)}</button></form>`;
+        const buttons = [
+            deps.pictures && (from || !profile.picture) ? choose('on', 'Use my Bluesky picture') : '',
+            from || profile.picture ? choose('off', 'Use a dot') : '',
+        ].filter(Boolean);
+        const list = offers.length
+            ? `<h3>Portraits your systems offer</h3>
+<ul>
+${offers
+    .map(c => {
+        const img = c.portrait
+            ? `<img src="${esc(c.portrait.url)}" alt="${esc(c.description || `portrait from ${c.bbs}`)}" width="48" height="48" style="object-fit:cover;vertical-align:middle"> `
+            : '';
+        const what = `${esc(c.portrait?.credit ?? `portrait from ${c.bbs}`)}${c.description ? `: ${esc(c.description)}` : ''}${
+            'on-leaf' === c.available ? ` (only while you're on ${esc(c.bbs)})` : ''
+        }`;
+        const action = !c.confirmed
+            ? ` <span class="hint">Confirm ${esc(c.bbs)} below to use it.</span>`
+            : !c.portrait
+              ? ` <span class="hint">The hub hasn't got it yet.</span>`
+              : c.bbs === from
+                ? ' <strong>(in use)</strong>'
+                : ` ${choose(`board:${c.bbs}`, 'Use this portrait')}`;
+        return `<li>${img}${what}${action}</li>`;
+    })
+    .join('\n')}
+</ul>`
+            : '';
+        return `<h2>Your picture on the map</h2>
+${now}
+<p>${buttons.join(' ')}</p>
+${list}`;
+    }
+
     function profilePage(who: WebSession, profile: Profile, view: View = viewOf(undefined)): string {
         const shown = profile.presence
             ? `<p><strong>On:</strong> others in the common space can see that you are around, and which
@@ -1873,17 +1954,7 @@ system you are on.</p>
 <form method="post" action="/me/presence"><input type="hidden" name="presence" value="off"><button>Stop showing me</button></form>`
             : `<p><strong>Off:</strong> nobody in the common space sees you, whatever system you are on.</p>
 <form method="post" action="/me/presence"><input type="hidden" name="presence" value="on"><button>Show me</button></form>`;
-        const picture = deps.pictures
-            ? `<h2>Your picture on the map</h2>
-${
-    profile.picture
-        ? `<p><strong>On:</strong> while you are shown, the map draws you with your Bluesky profile picture,
-a copy the hub keeps.</p>
-<form method="post" action="/me/picture"><input type="hidden" name="picture" value="off"><button>Use a dot instead</button></form>`
-        : `<p><strong>Off:</strong> the map draws you as a dot.</p>
-<form method="post" action="/me/picture"><input type="hidden" name="picture" value="on"><button>Use my picture</button></form>`
-}`
-            : '';
+        const picture = deps.pictures || deps.memberAssets ? pictureSection(profile) : '';
         const signOnSection = config.signOn.enabled
             ? `<h2>Signing in to boards</h2>
 ${
@@ -2136,8 +2207,21 @@ the name the system gives, never as your own account.</p>
         try {
             const members = parseReport(body);
             presence.report(bbs, members, takes);
+            //  what it offers for its members (member_assets.ts): a claim
+            //  that's wrong is refused alone, and said so
+            let refused: { member: string; why: string }[] = [];
+            if (deps.memberAssets) {
+                const claimed = claimsOf(body);
+                refused = deps.memberAssets.record(bbs, claimed.claims, claimed.refused);
+                void deps.memberAssets.refresh().catch(e => log(`member assets: ${(e as Error).message}`));
+            }
             live?.poke();
-            return json(res, 200, { ok: true, members: members.length, active: activeMembers(members) });
+            return json(res, 200, {
+                ok: true,
+                members: members.length,
+                active: activeMembers(members),
+                ...(refused.length ? { refused } : {}),
+            });
         } catch (e) {
             if (e instanceof HubError) {
                 return json(res, 400, { error: e.message });
@@ -3879,14 +3963,30 @@ ${footer()}`,
             }
 
             if (profiles && '/me/picture' === path) {
-                const value = form.get('picture');
-                if ('on' !== value && 'off' !== value) {
+                const value = form.get('picture') ?? '';
+                const board = value.startsWith('board:') ? value.slice(6) : null;
+                if ('on' !== value && 'off' !== value && !board) {
                     return send(res, 400, page('Not understood', '<p>That form was not understood.</p>', who));
                 }
                 if (!changeLimit.allow(who.did)) {
                     return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
                 }
                 profiles.get(who.did) ?? profiles.signedIn(who);
+                if (board) {
+                    //  a portrait a board they confirmed offers for them
+                    const offered = deps.memberAssets?.forDid(who.did).some(c => c.bbs === board);
+                    if (!offered || 'confirmed' !== presence?.answerOf(who.did, board)) {
+                        return send(
+                            res,
+                            400,
+                            page('Not offered', `<p>${esc(board)} doesn't offer you a portrait you can use here.</p>`, who)
+                        );
+                    }
+                    profiles.setPortraitFrom(who.did, board);
+                    deps.pictures?.forget(who.did);
+                    live?.tick();
+                    return redirect(res, '/me');
+                }
                 profiles.setPicture(who.did, 'on' === value);
                 if ('off' === value) {
                     deps.pictures?.forget(who.did);
@@ -4481,9 +4581,10 @@ ${footer()}`,
 
         //  people's Bluesky pictures, as the hub keeps them (pictures.ts); not
         //  kept as long as art, since their owners may turn them off
+        //  and portraits boards offer for their members (member_assets.ts)
         const picture = /^\/pictures\/([0-9a-f]{64})$/.exec(path);
-        if (deps.pictures && picture) {
-            const file = deps.pictures.file(picture[1]!);
+        if ((deps.pictures || deps.memberAssets) && picture) {
+            const file = deps.pictures?.file(picture[1]!) ?? deps.memberAssets?.file(picture[1]!) ?? null;
             if (!file) {
                 return send(res, 404, page('Not found', '<p>Nothing here.</p>'));
             }

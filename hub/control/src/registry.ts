@@ -80,7 +80,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 30;
+const SchemaVersion = 31;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -244,6 +244,26 @@ CREATE TABLE IF NOT EXISTS bbs_member (
     PRIMARY KEY (bbs, member)
 );
 CREATE INDEX IF NOT EXISTS bbs_member_did ON bbs_member (did);
+--  what a BBS offers for its members to be drawn with (schema 31,
+--  member_assets.ts): a file, while the claim holds. Each report replaces
+--  the BBS's claims, as it does its members. member as in bbs_member
+CREATE TABLE IF NOT EXISTS member_claim (
+    bbs         TEXT NOT NULL REFERENCES bbs (name) ON DELETE CASCADE,
+    member      TEXT NOT NULL,
+    did         TEXT,
+    slot        TEXT NOT NULL,
+    available   TEXT NOT NULL,
+    sha256      TEXT NOT NULL,
+    form        TEXT NOT NULL,
+    size        INTEGER NOT NULL,
+    media_type  TEXT NOT NULL,
+    description TEXT NOT NULL,
+    author      TEXT,
+    grp         TEXT,
+    claimed_at  TEXT NOT NULL,
+    PRIMARY KEY (bbs, member, slot)
+);
+CREATE INDEX IF NOT EXISTS member_claim_did ON member_claim (did);
 CREATE TABLE IF NOT EXISTS bbs_report (
     bbs         TEXT PRIMARY KEY REFERENCES bbs (name) ON DELETE CASCADE,
     reported_at INTEGER NOT NULL,
@@ -659,6 +679,10 @@ export class Registry {
         //  their controls, as JSON (schema 30, controls.ts)
         if (!profileColumns.some(c => 'controls' === c.name)) {
             this.db.exec('ALTER TABLE profile ADD COLUMN controls TEXT');
+        }
+        //  the board whose portrait they chose for the map (schema 31)
+        if (!profileColumns.some(c => 'portrait_from' === c.name)) {
+            this.db.exec('ALTER TABLE profile ADD COLUMN portrait_from TEXT');
         }
         //  the art a report is about, by hash (schema 13)
         const reportColumns = this.db.prepare('PRAGMA table_info(abuse_report)').all() as { name: string }[];

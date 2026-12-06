@@ -129,6 +129,26 @@ describe('the live model', () => {
         assert.deepEqual(asked, [Alice], "an unconfirmed member's DID is never looked up");
     });
 
+    it("carries a board's portrait for someone shown on its word (build_members_assets.md)", () => {
+        const { config, registry, profiles, presence } = setup();
+        presence.report(registry.mustGet('coolbbs'), [member(Bob, 'Bob')]);
+        const asked: string[] = [];
+        const portrait = { url: `/pictures/${'ef'.repeat(32)}`, width: 80, height: 16, credit: 'portrait from coolbbs' };
+        const state = buildState({
+            config,
+            registry,
+            presence,
+            profiles,
+            portraitOf: (bbs, key) => {
+                asked.push(`${bbs} ${key}`);
+                return portrait;
+            },
+        });
+        const bob = state.entities.find(e => 'person' === e.type);
+        assert.deepEqual(bob && 'person' === bob.type && [bob.kind, bob.picture], ['via', portrait]);
+        assert.deepEqual(asked, [`coolbbs did:${Bob}`]);
+    });
+
     it('leaves out people who turned presence off, and suspended BBSes', () => {
         const { config, registry, profiles, presence } = setup();
         profiles.signedIn({ did: Alice, handle: 'alice.example' });

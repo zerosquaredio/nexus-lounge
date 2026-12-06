@@ -74,9 +74,11 @@ export interface PersonEntity {
     //  account: signed in to the hub, or a BBS they confirmed; via: a BBS's
     //  word, unconfirmed; vouched: a BBS member with no AT account
     kind: 'account' | 'via' | 'vouched';
-    //  their Bluesky picture, as the hub serves it, for an account whose
-    //  owner hasn't turned it off (pictures.ts), or null
-    picture: { url: string; width: number; height: number } | null;
+    //  their picture, as the hub serves it, or null: their Bluesky one,
+    //  for an account whose owner hasn't turned it off (pictures.ts), or a
+    //  portrait a BBS offers for them (member_assets.ts), with its credit
+    //  and description
+    picture: { url: string; width: number; height: number; credit?: string; description?: string } | null;
 }
 
 export interface LeafEntity {
@@ -216,8 +218,11 @@ export interface LiveSources {
     webterm?: boolean;
     //  a BBS's emblem, if it has one
     emblemOf?: (bbs: Bbs) => LeafEntity['emblem'];
-    //  someone's Bluesky picture, if the hub has it and they allow it
+    //  someone's picture, if the hub has it and they allow it: the one
+    //  they chose (their Bluesky picture, or a BBS's portrait)
     pictureOf?: (did: string) => PersonEntity['picture'];
+    //  what a BBS offers for someone shown on its word (via, vouched)
+    portraitOf?: (bbs: string, member: string) => PersonEntity['picture'];
     //  live objects (live_objects.ts), shown with the leaves they belong to
     objects?: () => ObjectEntity[];
     //  places, and who stands where (H23)
@@ -348,7 +353,10 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 label: p.label,
                 did: p.did,
                 kind: p.kind,
-                picture: 'account' === p.kind && p.did ? (s.pictureOf?.(p.did) ?? null) : null,
+                picture:
+                    'account' === p.kind && p.did
+                        ? (s.pictureOf?.(p.did) ?? null)
+                        : (s.portraitOf?.(p.bbs, p.member) ?? null),
             });
         }
         presence.push({
