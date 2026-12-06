@@ -6,7 +6,9 @@ private). Hub side built the same day (steps 1 to 4; below, "As
 built"); the fork's (step 5) too, fork `2efd055a`: `core/atproto/portraits.js`,
 `core/hub_portrait_config.js` and its menu, `oputil atproto portrait`,
 14 tests. A claim's `credit` is left out when the art's SAUCE names
-nobody. Step 2 of the
+nobody. **Deployed** 2026-12-06 (hub `ba87fc7`, schema 31; test2 on
+fork `2efd055a` with three test portraits; the terms and privacy
+notice installed); the walkthrough is to come. Step 2 of the
 [assets spec](assets.md)'s order (§11), its §5: hub plan H22's first
 part, with the fork's F23. H22's other parts (people's own looks;
 catalogues, permissions and remixing) are sketched in §4 and get plans of
