@@ -1,7 +1,8 @@
 # Build: places, stage 3 (physics modes and gates)
 
 Status: planned 2026-12-06; decisions 1 to 10 accepted by the owner,
-with 11 (keys and controllers) and 12 (height) added at their direction. Stage 3
+with 11 (keys and controllers), 12 (height) and 13 (any devices, bound
+to one set of actions) added at their direction. Stage 3
 of [build_places.md](build_places.md) §6.6, with the fixed walk-through
 portals of §6.5. Hub plan H23.
 
@@ -141,12 +142,9 @@ walk-through openings joined in pairs, the first of §6.5's portals.
       plain click does now; a plain click focuses the map and still opens
       people and objects. On a phone, with neither keys nor Shift, a tap
       still walks; an on-screen stick later.
-    - **Controls**, a section of View settings: keys for moving, up and
-      down, jumping, and going through or using (WASD and the arrows,
-      Space up or jump, C down, E to use, by default), a controller's
-      buttons (press the button to assign it), and a reset. Kept on the
-      hub's profile with the other view settings, so they follow one to
-      another device.
+    - **Controls**, a section of View settings: the bindings of decision
+      13, kept on the hub's profile with the other view settings, so they
+      follow one to another device.
     - The text views keep `/go`, `/approach`, `/walk` and `/jump`.
     - At level 1, walking meets nothing either: keys can take one through
       a room's inner walls until level 2 has walls. The bounds, and the
@@ -171,6 +169,40 @@ walk-through openings joined in pairs, the first of §6.5's portals.
       `/look`, "You rise to 6 m" when one moves.
     - Later, perhaps: a side view in place of the gauge, a slice of the
       room seen from the side with everyone at their height.
+13. **Any devices, bound to one set of actions** (the owner's direction,
+    2026-12-06): keyboard and mouse, a game controller (Xbox, PlayStation
+    and the like), or a keyboard with a joystick and throttle, as in a
+    flight simulator, several at once.
+    - **The actions:** move forward, back, left and right; up and down;
+      turn; run; jump; use (or go through); aim. Each may be bound to any
+      key, mouse button or movement, or any controller or joystick button
+      or axis.
+    - **Analog stays analog:** a stick's or a throttle's deflection is
+      the speed, rounded to a few steps and within the hub's limit. Each
+      axis can be inverted, given a dead zone, and its sensitivity set.
+    - **Presets**, each a starting point to change:
+      1. **Keyboard and mouse:** WASD and the arrows move, Space up or
+         jump, C down, E use; the mouse points the way one faces and aims
+         on the map (a throw goes that way), and looks round in a 3D view
+         later (with the pointer locked); shift-click still walks or flies
+         to a spot.
+      2. **Game controller:** the left stick moves, the right turns and
+         aims, the triggers or shoulder buttons go up and down, the face
+         buttons jump and use. The buttons are shown as the controller
+         labels them (A, B, X, Y on an Xbox pad; ✕ ○ □ △ on a PlayStation
+         one), known from the controller's name.
+      3. **Flight stick and keyboard:** the stick's pitch and roll fly
+         forward, back and sideways, its twist turns, the throttle sets
+         the speed; the keyboard keeps up and down, jump and use. For
+         weightless places and those that let one fly.
+    - **Assigning by doing:** browsers (the Gamepad API) give a known
+      layout for Xbox and PlayStation controllers, but flight sticks,
+      throttles and other joysticks only as numbered buttons and axes. So
+      the Controls page asks: "move the axis you want for pitch", "press
+      the button for jump". It works the same for any device.
+    - **Kept on the profile,** one setup for each kind of device, the right
+      one taken up when it's plugged in. On a phone, a tap still walks; an
+      on-screen stick later.
 
 ## 2. Steps
 
@@ -192,11 +224,13 @@ walk-through openings joined in pairs, the first of §6.5's portals.
    and the live stream (`head`, `stop`), with the hub's limits; facing;
    through doors and gates by walking into them; `size.y`, `fly`, up and
    down. Tests.
-6. **The map by time, keys and controllers:** walks, headings and
-   flights drawn from `since`; the shadow and the size for height; keys
-   and the Gamepad API while the map has focus; shift-click to walk; the
-   altimeter; Controls in View settings, kept on the profile. A check in
-   a browser that two windows agree.
+6. **The map by time, and the controls:** walks, headings and flights
+   drawn from `since`; the shadow and the size for height; the altimeter;
+   the actions and their bindings (decision 13) from keys, the mouse and
+   the Gamepad API while the map has focus, with the three presets and
+   assigning by doing; shift-click to walk; Controls in View settings,
+   kept on the profile. A check in a browser that two windows agree, and
+   with a controller and a joystick.
 7. **Gates:** settings and checks, the layout's spots, crossing for
    people (`go`), for mobs, and for flights; `/look` and the map; tests,
    with a gate kept out of by a block.
