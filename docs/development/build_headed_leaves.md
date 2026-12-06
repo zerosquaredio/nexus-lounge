@@ -1,7 +1,8 @@
 # Build: headed leaves, step 1 (a MUD as a system of its own)
 
 Status: planned 2026-12-05, decision 3 accepted by the owner; **built**
-the same day (below, "As built"), not yet deployed. The first
+the same day (below, "As built"), **deployed and walked through**
+2026-12-06 (below). The first
 step of the [headed leaves spec](headed_leaves.md) (§4, step 1). Hub plan
 H31.
 
@@ -185,6 +186,38 @@ terminal and from MUD clients.
   entrance and gate, the terminal and its WebSocket through the site),
   `mud_bridge.test.ts` (the line editor, the bridge's checks and limits),
   `site.test.ts` (registering a MUD on the site).
+
+## Walked through
+
+2026-12-06, on the public hub (`10c339a`, schema 29, then fixes), with
+`shadow`: test2's AwakeMUD registered again as a MUD of its own, its own
+agent (`shadowmud-agent`) to the same relay, portal `awakemud`, entrance
+"Seattle, 2064". test2's door and its own route stay, so both ways in
+reach the one game.
+- The entrance behind its door in the entryway; its own address,
+  `shadow.hub.cyberspace.nexus`, a page of the two ways in.
+- **In the browser:** through the portal to AwakeMUD's login; typing
+  echoed and edited by the bridge, the password hidden while the MUD
+  echoed.
+- **From MUDBasher,** through the gate with a key for `shadow`.
+- **Suspended** from hubctl: its tunnel cut 12 seconds later, the
+  browser session closed, the portal offline and the player moved out to
+  the entryway; resumed, its agent connected again by itself.
+
+Found on the way, and fixed:
+- The edge was refused a certificate for the MUD's own address:
+  `bbsForHost` asked `registry.get`, a BBS alone since the split
+  (`cf4d9f4`).
+- The browser said "could not connect" though the hub had put the player
+  through: enig-term asks for the `telnet` subprotocol, and a browser
+  drops a connection whose server doesn't say it back (`ac363ce`). The
+  test now asks for it as enig-term does.
+- A suspended MUD's players were told "shadow closed the connection":
+  the tunnel is cut before the minute's recheck. The bridge now asks the
+  hub why when a MUD goes (`e62f2f6`).
+- The map had no "MUD client" link by the portal: it asked hub.json and
+  grants alone, which the gate didn't; one check, `takesMud`, now serves
+  both (`31787c6`).
 
 ## 3. Later
 

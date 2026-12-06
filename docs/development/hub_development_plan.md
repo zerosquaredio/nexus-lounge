@@ -875,7 +875,7 @@ serves a library baked by the admin):
 | Implements | [headed_leaves.md](headed_leaves.md): leaves with a head of their own (interface and logins) besides BBSes, run on their owners' hardware as programs of their own, never on a resource node: a MUD leaf first (the MUD gate and the web terminal to its route), then worlds in 3D from a world manifest, then game servers over UDP. Listed, registered and moderated as boards are |
 | Depends on | H21 step 1 (leaves have a type), H30 (the MUD gate); H23 and H24 for worlds in 3D |
 | Done when | A MUD registered as a leaf of its own has its directory slot and place on the map, and players reach it from the web terminal and from MUD clients |
-| Status | Ideas (2026-12-04). Step 1, a MUD as a system of its own, **planned** (2026-12-05): [build_headed_leaves.md](build_headed_leaves.md), decisions waiting for review |
+| Status | Ideas (2026-12-04). Step 1, a MUD as a system of its own, **done** (2026-12-06): [build_headed_leaves.md](build_headed_leaves.md). Built, deployed (registry schema 29) and walked through with `shadow`, test2's AwakeMUD registered in its own right: its entrance and portal on the map, played in the browser through the hub's bridge and from MUDBasher through the gate, suspended and resumed. Worlds in 3D (step 2) and game servers over UDP (step 3) remain |
 
 ### H24. Compute (later)
 
