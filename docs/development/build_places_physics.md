@@ -122,6 +122,54 @@ walk-through openings joined in pairs, the first of §6.5's portals.
 10. **After a restart,** anything in flight is where it would have come to
     rest (the hub keeps flights as their formula and puts them at rest on
     loading); people's positions are kept as before, in memory only.
+11. **Moving with keys or a game controller, by default** (the owner's
+    direction, 2026-12-06). A walk can be a **heading** as well as a spot:
+    "moving this way, at this speed, from this moment", until a stop, a
+    change, or the place's bounds. A key pressed sends one heading, one
+    released a stop; holding sends nothing more. A controller's stick is
+    rounded to set directions and a few speeds, so it can't flood the hub;
+    the hub takes at most about ten changes a second from a person, and
+    holds to the speed limit and the bounds. Every view draws a heading
+    from the same start and time, as decision 5 has. One's own avatar
+    moves at once and is corrected by the hub's echo. People **face**
+    where they last moved. **Walking into a door or a gate takes one
+    through**, as in a game, so keys alone go anywhere. Controllers are
+    read with the browser's Gamepad API (no permission asked).
+    - **On the map:** keys move one while the map has focus (never while
+      typing in the chat); **shift-click** walks (or flies) to a spot, as a
+      plain click does now; a plain click focuses the map and still opens
+      people and objects. On a phone, with neither keys nor Shift, a tap
+      still walks; an on-screen stick later.
+    - **Controls**, a section of View settings: keys for moving, up and
+      down, jumping, and going through or using (WASD and the arrows,
+      Space up or jump, C down, E to use, by default), a controller's
+      buttons (press the button to assign it), and a reset. Kept on the
+      hub's profile with the other view settings, so they follow one to
+      another device.
+    - The text views keep `/go`, `/approach`, `/walk` and `/jump`.
+    - At level 1, walking meets nothing either: keys can take one through
+      a room's inner walls until level 2 has walls. The bounds, and the
+      checks on who may enter a place, hold always.
+12. **Height: up and down, and an altimeter.** Each place has a height
+    (`size` gains `y`, 10 m by default), and the bounds hold above and
+    below.
+    - **Weightless:** up and down are moves like any other (Space and C,
+      or a controller's shoulder buttons), a heading in three directions.
+    - **Gravity:** jumps only, unless the place says `"fly": true`; then
+      people rise and sink as in weightless, and fall back to the floor
+      when they stop flying. Off by default.
+    - **The altimeter,** beside the map: a tall gauge the place's height,
+      floor and ceiling marked; one's own height a pointer with its metres
+      ("3.2 m"), live through a jump or a climb; everyone else in the place
+      a dot at their height in their colour, named on hover or focus, and
+      shown on the map when chosen. So one sees who is above one, which a
+      map from above can't.
+    - **On the map,** anyone or anything off the floor has a shadow under
+      it, drawn larger the higher it is, with "+3 m" beside it.
+    - **In text,** height where it matters: "Ana floats 4 m above you" in
+      `/look`, "You rise to 6 m" when one moves.
+    - Later, perhaps: a side view in place of the gauge, a slice of the
+      room seen from the side with everyone at their height.
 
 ## 2. Steps
 
@@ -139,8 +187,15 @@ walk-through openings joined in pairs, the first of §6.5's portals.
    model, its look, its rest and its going), the `throw` an object's
    program may ask for, and the pet's program changed to use it. Tests,
    with the pet's fetch.
-5. **The map by time:** walks and flights drawn from `since`; the shadow
-   and the size for height; a check in a browser that two windows agree.
+5. **Headings and height** (decisions 11 and 12): headings in `world.ts`
+   and the live stream (`head`, `stop`), with the hub's limits; facing;
+   through doors and gates by walking into them; `size.y`, `fly`, up and
+   down. Tests.
+6. **The map by time, keys and controllers:** walks, headings and
+   flights drawn from `since`; the shadow and the size for height; keys
+   and the Gamepad API while the map has focus; shift-click to walk; the
+   altimeter; Controls in View settings, kept on the profile. A check in
+   a browser that two windows agree.
 6. **Gates:** settings and checks, the layout's spots, crossing for
    people (`go`), for mobs, and for flights; `/look` and the map; tests,
    with a gate kept out of by a block.
