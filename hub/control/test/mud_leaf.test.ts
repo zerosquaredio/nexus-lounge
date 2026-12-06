@@ -328,7 +328,7 @@ describe("a MUD's web terminal, from the hub", () => {
 
             //  the WebSocket: only from the hub's own pages, signed in
             const upgrade = (headers: Record<string, string>) =>
-                new Promise<{ status: number; first: Buffer }>(resolve => {
+                new Promise<{ status: number; first: Buffer; head: string }>(resolve => {
                     const sock = connect(port, '127.0.0.1');
                     let got = Buffer.alloc(0);
                     sock.on('data', d => {
@@ -337,7 +337,7 @@ describe("a MUD's web terminal, from the hub", () => {
                         const status = Number(got.toString('latin1').slice(9, 12));
                         if (end >= 0 && (101 !== status || got.length > end + 4)) {
                             sock.destroy();
-                            resolve({ status, first: got.subarray(end + 4) });
+                            resolve({ status, first: got.subarray(end + 4), head: got.subarray(0, end).toString('latin1') });
                         }
                     });
                     sock.write(
@@ -349,8 +349,14 @@ describe("a MUD's web terminal, from the hub", () => {
                 });
             assert.equal((await upgrade({ Origin: 'https://hub.test' })).status, 401);
             assert.equal((await upgrade({ Origin: 'https://evil.example', Cookie: 'hub_session=carl' })).status, 403);
-            const through = await upgrade({ Origin: 'https://hub.test', Cookie: 'hub_session=carl' });
+            const through = await upgrade({
+                Origin: 'https://hub.test',
+                Cookie: 'hub_session=carl',
+                'Sec-WebSocket-Protocol': 'telnet',
+            });
             assert.equal(through.status, 101);
+            //  the subprotocol enig-term asks for, said back, or the browser drops it
+            assert.match(through.head, /\r\nSec-WebSocket-Protocol: telnet$/);
             //  a binary frame (opcode 2) with the MUD's welcome
             assert.equal(through.first[0]! & 0x0f, 2);
             assert.match(through.first.toString('latin1'), /Welcome, runner\./);

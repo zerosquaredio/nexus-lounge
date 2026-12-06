@@ -62,14 +62,22 @@ export function acceptWebSocket(
     socket: Duplex,
     head: Buffer,
     //  the most a client may send in one frame (a terminal pastes more)
-    maxFrame = MaxClientFrame
+    maxFrame = MaxClientFrame,
+    //  a subprotocol the hub speaks here, said back when the client asks
+    //  for it (enig-term asks for "telnet", and a browser drops a
+    //  connection whose server doesn't answer the one it asked for)
+    protocol: string | null = null
 ): WsPeer {
     const accept = createHash('sha1')
         .update(`${String(req.headers['sec-websocket-key'])}${Guid}`)
         .digest('base64');
+    const asked = String(req.headers['sec-websocket-protocol'] ?? '')
+        .split(',')
+        .map(p => p.trim());
+    const agreed = protocol && asked.includes(protocol) ? `Sec-WebSocket-Protocol: ${protocol}\r\n` : '';
     socket.write(
         'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
-            `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
+            `Sec-WebSocket-Accept: ${accept}\r\n${agreed}\r\n`
     );
     (socket as { setNoDelay?: (on: boolean) => void }).setNoDelay?.(true);
 

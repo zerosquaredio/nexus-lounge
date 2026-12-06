@@ -4843,7 +4843,7 @@ ${footer()}`,
                     if (!entrance) {
                         return refuse(404);
                     }
-                    const peer = acceptWebSocket(req, socket, head, MaxPaste);
+                    const peer = acceptWebSocket(req, socket, head, MaxPaste, 'telnet');
                     return mudBridge.attach(peer, who.did, entrance.name, entrance.portal, clientAddress(req));
                 }
                 const service =
