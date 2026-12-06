@@ -26,6 +26,10 @@ key itself, with which MUD it's for, and when you made it and last used it. The 
 your connection and passes it down the system's tunnel, as the edge does for web pages (§5), without recording
 what's in it. It logs each connection: your DID, the MUD, and the internet address you connected from. You
 can remove your key on your profile at any time.</p>
+<p>A MUD that is a system of its own can also be played in your browser, in the hub's web terminal. The hub
+connects you to it as you, signed in, passing what you type and what the MUD sends down the MUD's tunnel
+without recording it, and logs each connection as the MUD gate does: your DID, the MUD, and the internet
+address you connected from.</p>
 
 <h2>2. In the common space</h2>
 <ul>
@@ -89,10 +93,10 @@ you, and who you are are deleted; what it was about and the outcome stay.</p>
 suspending, banning or blocking), naming the system or account and the reason, for the long term.</p>
 
 <h2>5. Traffic and logs</h2>
-<p>To carry visitors to a system, the hub's edge (and, for MUD clients, its MUD gate) decrypts the connection and passes it down the system's tunnel; it
+<p>To carry visitors to a system, the hub's edge (and, for MUD clients and MUDs' web terminals, its MUD gate and the hub itself) decrypts the connection and passes it down the system's tunnel; it
 doesn't record what's in it, and keeps no log of pages visited. The hub's own programs log what they do (for
 example, which system connected, or who signed in, by DID) and some internet addresses, such as those of
-refused connections and of connections through the MUD gate. Logs never contain messages or what reports say, and are kept for <strong>3
+refused connections and of connections through the MUD gate or to a MUD's web terminal. Logs never contain messages or what reports say, and are kept for <strong>3
 months</strong>. Internet addresses are also held in memory for a short time to limit how often someone can
 try to sign in or send reports.</p>
 

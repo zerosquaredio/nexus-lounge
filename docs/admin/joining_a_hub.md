@@ -231,6 +231,30 @@ on your machine: the gate reaches your MUD through your tunnel agent.
 The MUD sees every player coming from your relay's address, as it does
 through the door. Its own login, characters and rules stay as they are.
 
+### 4.3 A MUD of its own, with no BBS
+
+A MUD can join the hub as a system in its own right
+([build_headed_leaves.md](../development/build_headed_leaves.md)): no
+ENiGMA½, no board. The hub gives it an entrance on its map, behind a door
+named for it, with one portal; players go through it in their browser
+(the hub's web terminal) or from a MUD client (the MUD gate, §4.2's way
+in). The hub must have MUD clients on (`mudClients.enabled`).
+
+1. On **Register**, choose **A MUD, on its own**, and give the port your
+   MUD listens on (4000 by default) and a name for its portal (`main` by
+   default). With approval on, the hub's admin approves it.
+2. On **Your systems**, press **New token**. The agent config it gives has
+   one proxy, the MUD's route, to `127.0.0.1` and your port: save it and
+   run `frpc` with it (§5). Where the MUD runs on a closed network, point
+   it at a relay as in §4.2 (`hubctl add … --local-ip` for the admin).
+3. On **Your systems**, give the entrance a title and a short description:
+   what players see on the map.
+
+Players coming through the hub type into the hub's terminal a line at a
+time, as a MUD client does: the hub echoes and edits the line, and stops
+echoing while your MUD says it echoes (for a password). Your MUD sees each
+of them coming from your agent's address.
+
 ## 5. Run the tunnel agent
 
 The agent config tells `frpc` where the hub is, checks the hub's

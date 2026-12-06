@@ -22,6 +22,10 @@ export interface WsPeer {
     onClose(handler: () => void): void;
     //  a whole text message from the client (fragmented ones are dropped)
     onText(handler: (text: string) => void): void;
+    //  bytes, for a terminal (mud_bridge.ts): sent as a binary message, and
+    //  a whole binary message from the client
+    sendBytes(bytes: Buffer): boolean;
+    onBytes(handler: (bytes: Buffer) => void): void;
     //  bytes waiting to be written: how far behind this peer is
     backlog(): number;
 }
@@ -53,7 +57,13 @@ export function isUpgrade(req: IncomingMessage): boolean {
 }
 
 //  Completes the handshake (call isUpgrade first) and returns the peer
-export function acceptWebSocket(req: IncomingMessage, socket: Duplex, head: Buffer): WsPeer {
+export function acceptWebSocket(
+    req: IncomingMessage,
+    socket: Duplex,
+    head: Buffer,
+    //  the most a client may send in one frame (a terminal pastes more)
+    maxFrame = MaxClientFrame
+): WsPeer {
     const accept = createHash('sha1')
         .update(`${String(req.headers['sec-websocket-key'])}${Guid}`)
         .digest('base64');
@@ -68,6 +78,7 @@ export function acceptWebSocket(req: IncomingMessage, socket: Duplex, head: Buff
     let heard = Date.now();
     const handlers: (() => void)[] = [];
     const listeners: ((text: string) => void)[] = [];
+    const byteListeners: ((bytes: Buffer) => void)[] = [];
     const write = (opcode: number, payload: Buffer) => {
         if (open && !socket.destroyed) {
             socket.write(frame(opcode, payload));
@@ -125,10 +136,10 @@ export function acceptWebSocket(req: IncomingMessage, socket: Duplex, head: Buff
                     return;
                 }
                 const big = buffer.readBigUInt64BE(2);
-                len = big > BigInt(MaxClientFrame) ? MaxClientFrame + 1 : Number(big);
+                len = big > BigInt(maxFrame) ? maxFrame + 1 : Number(big);
                 at = 10;
             }
-            if (len > MaxClientFrame) {
+            if (len > maxFrame) {
                 return close(1009, 'too large');
             }
             if (opcode >= 8 && (len > 125 || !(b0 & 0x80))) {
@@ -156,8 +167,12 @@ export function acceptWebSocket(req: IncomingMessage, socket: Duplex, head: Buff
                         listeners.forEach(l => l(text));
                     }
                     break;
-                case 0:
                 case 2:
+                    if (b0 & 0x80) {
+                        byteListeners.forEach(l => l(payload));
+                    }
+                    break;
+                case 0:
                 case 10:
                     break;
                 default:
@@ -194,6 +209,16 @@ export function acceptWebSocket(req: IncomingMessage, socket: Duplex, head: Buff
         },
         onText(handler: (text: string) => void) {
             listeners.push(handler);
+        },
+        sendBytes(bytes: Buffer): boolean {
+            if (!open) {
+                return false;
+            }
+            write(2, bytes);
+            return true;
+        },
+        onBytes(handler: (bytes: Buffer) => void) {
+            byteListeners.push(handler);
         },
         backlog() {
             return socket.writableLength;

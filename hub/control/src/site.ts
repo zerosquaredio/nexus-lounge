@@ -177,7 +177,19 @@ import {
     type WebSession,
 } from './signin.ts';
 import { HandOffPath, portalOf, PortalRe, SignOn, SignOnPath, TicketCookie, TicketSeconds } from './signon.ts';
-import { clientConfig, fileFor, policy, WebTermPath, type WebTerm } from './webterm.ts';
+import {
+    clientConfig,
+    fileFor,
+    MudPlayPath,
+    mudClientConfig,
+    mudPlayPath,
+    mudPolicy,
+    policy,
+    WebTermPath,
+    type WebTerm,
+} from './webterm.ts';
+import { MaxPaste, MudBridge } from './mud_bridge.ts';
+import { acceptWebSocket, isUpgrade } from './websocket.ts';
 
 export interface SignInLike {
     start(handle: string): Promise<string>;
@@ -205,6 +217,8 @@ export interface SiteDeps {
     hubAccount?: HubAccountLike | null;
     //  the hub's copy of enig-term, if it serves one
     webterm?: WebTerm | null;
+    //  a connection to frps's tcpmux port, for the MUD bridge (tests)
+    mudConnect?: () => Duplex;
     //  BBS listings from the AT network, and looking up accounts
     directory?: Directory | null;
     at?: AtClient | null;
@@ -598,6 +612,10 @@ export function createSite(deps: SiteDeps): Site {
             }
         };
         const sync = (bbs: string) => {
+            //  a MUD's entrance is the hub's own (its door moved, say)
+            if ('mud' === registry.system(bbs)?.kind) {
+                return mudEntrances();
+            }
             const rooms = boardPlaces.roomsOf(bbs).filter(r => 'refused' !== boardPlaces.statusOf(placeIdOf(bbs, r.id)));
             const host = boardPlaces.doorOf(bbs) ?? world.entry.id;
             world.setBoard(bbs, boardPlacesOf(rooms, host), host, rooms.find(r => r.door)?.door ?? null);
@@ -757,6 +775,11 @@ export function createSite(deps: SiteDeps): Site {
     //  abuse reports: anyone may send them, so a few an hour from one
     //  address, and a ceiling for the whole hub in a day
     const abuse = new AbuseReports(registry.db, now);
+    //  MUDs' web terminals (mud_bridge.ts): the same checks as the MUD gate,
+    //  asked again every minute of those through
+    const mudBridge = new MudBridge({ config, shut: (d, n, p) => mudShut(d, n, p), connect: deps.mudConnect, log });
+    const bridgeTimer = setInterval(() => mudBridge.recheck(), 60_000);
+    bridgeTimer.unref();
 
     //  ── The admin page (build_admin_page.md) ──────────────────────────
     //  For the hub's admins, with admins.page on; anyone else is told
@@ -3031,6 +3054,28 @@ it is your system's password on this hub. If you lose it, come back for a new to
             return send(res, 405, page('Not allowed', '<p>Not allowed.</p>'));
         }
         const bbs = registry.get(label);
+        //  a MUD of its own (build_headed_leaves.md): no pages of its own,
+        //  only the ways in, at the hub
+        const mud = bbs ? null : registry.system(label);
+        const entrance = mud && 'mud' === mud.kind && 'active' === mud.state && '/' === path ? registry.entrance(mud.name) : null;
+        if (mud && entrance) {
+            const hub = config.site.publicUrl;
+            return send(
+                res,
+                200,
+                page(
+                    `${entrance.title} (${mud.name})`,
+                    `<p><strong>${esc(entrance.title)}</strong> is a MUD on ${esc(config.domain)}.${
+                        entrance.description ? ` ${esc(entrance.description)}` : ''
+                    }</p>
+<ul>
+${deps.webterm ? `<li><a href="${esc(`${hub}${mudPlayPath(mud.name)}?connect=1`)}">Play in your browser</a></li>` : ''}
+<li><a href="${esc(`${hub}${MudPagePath}?bbs=${encodeURIComponent(mud.name)}&portal=${encodeURIComponent(entrance.portal)}`)}">Play from a MUD client</a> (Mudlet, TinTin++ and others)</li>
+</ul>
+<p class="hint">Both ask you to sign in at the hub. Its entrance is on the hub's map, behind the door named ${esc(mud.name)}.</p>`
+                )
+            );
+        }
         if (!bbs) {
             return send(res, 404, page('Not found', `<p>No system is registered as ${esc(label)}.</p>`));
         }
@@ -3074,6 +3119,31 @@ it is your system's password on this hub. If you lose it, come back for a new to
         };
         if (found.file.type.startsWith('text/html')) {
             headers['Content-Security-Policy'] = policy(webterm, config, bbs.name);
+            headers['Referrer-Policy'] = 'same-origin';
+        }
+        if (req.headers['if-none-match'] === found.file.etag) {
+            res.writeHead(304, headers);
+            return void res.end();
+        }
+        res.writeHead(200, headers);
+        res.end('HEAD' === req.method ? undefined : found.file.body);
+    }
+
+    //  One of enig-term's files, at |path| under WebTermPath, with |csp| on
+    //  its page
+    function sendTermFile(req: IncomingMessage, res: ServerResponse, path: string, csp: string): void {
+        const found = deps.webterm ? fileFor(deps.webterm, path) : null;
+        if (!found) {
+            return send(res, 404, page('Not found', '<p>Nothing here.</p>'));
+        }
+        const headers: Record<string, string> = {
+            'Content-Type': found.file.type,
+            'Cache-Control': 'no-cache',
+            ETag: found.file.etag,
+            'X-Content-Type-Options': 'nosniff',
+        };
+        if (found.file.type.startsWith('text/html')) {
+            headers['Content-Security-Policy'] = csp;
             headers['Referrer-Policy'] = 'same-origin';
         }
         if (req.headers['if-none-match'] === found.file.etag) {
@@ -4595,6 +4665,33 @@ ${footer()}`,
             return who ? send(res, 200, spacePage(who, 'map'), spaceHeaders(who)) : redirect(res, '/signin');
         }
 
+        //  a MUD's web terminal (build_headed_leaves.md, decision 4): enig-term
+        //  at the hub's address, connecting to the bridge beside it
+        if (path.startsWith(MudPlayPath) && deps.webterm) {
+            const m = /^\/mud\/play\/([a-z0-9-]{1,63})(\/.*)?$/.exec(path);
+            const mud = m ? registry.system(m[1]!) : null;
+            const entrance = mud && 'mud' === mud.kind && 'active' === mud.state ? registry.entrance(mud.name) : null;
+            if (!mud || !entrance) {
+                return send(res, 404, page('Not found', '<p>Nothing here.</p>', who ?? undefined));
+            }
+            if (!who) {
+                return redirect(res, '/signin');
+            }
+            const rest = m![2] ?? '';
+            if ('' === rest) {
+                return redirect(res, `${mudPlayPath(mud.name)}${url.search}`);
+            }
+            if ('/config.json' === rest) {
+                res.writeHead(200, {
+                    'Content-Type': 'application/json',
+                    'Cache-Control': 'no-cache',
+                    'X-Content-Type-Options': 'nosniff',
+                });
+                return void res.end(mudClientConfig(config, mud.name, `${entrance.title} (${mud.name})`));
+            }
+            return sendTermFile(req, res, `${WebTermPath}${rest.slice(1)}`, mudPolicy(deps.webterm, config));
+        }
+
         if (MudPagePath === path) {
             if (!who) {
                 return redirect(res, '/signin');
@@ -4633,10 +4730,12 @@ ${footer()}`,
         if (boardTimer) {
             clearInterval(boardTimer);
         }
+        clearInterval(bridgeTimer);
     });
     //  The chat connection and the live model: only from the hub's own pages,
-    //  for someone signed in. chat.ts and live.ts check the join rule
-    if (chat || live) {
+    //  for someone signed in. chat.ts and live.ts check the join rule. And
+    //  MUDs' web terminals (mud_bridge.ts), where the hub serves enig-term
+    if (chat || live || deps.webterm) {
         live?.start();
         //  the admin acts from the command line: act on it within seconds
         let seen = moderation?.version() ?? 0;
@@ -4726,6 +4825,26 @@ ${footer()}`,
                         refuse(refused, doorError(refused));
                     }
                     return;
+                }
+                //  a MUD's web terminal, through the bridge (mud_bridge.ts)
+                const play = /^\/mud\/play\/([a-z0-9-]{1,63})\/ws$/.exec(url.pathname);
+                if (play && !labelForHost(req.headers.host, config.domain)) {
+                    if (!deps.webterm || !config.mudClients.enabled || !isUpgrade(req)) {
+                        return refuse(404);
+                    }
+                    if (req.headers.origin !== config.site.publicUrl) {
+                        return refuse(403);
+                    }
+                    const who = signin.session(cookies(req)[Cookie]);
+                    if (!who) {
+                        return refuse(401);
+                    }
+                    const entrance = 'mud' === registry.system(play[1]!)?.kind ? registry.entrance(play[1]!) : null;
+                    if (!entrance) {
+                        return refuse(404);
+                    }
+                    const peer = acceptWebSocket(req, socket, head, MaxPaste);
+                    return mudBridge.attach(peer, who.did, entrance.name, entrance.portal, clientAddress(req));
                 }
                 const service =
                     chat && ChatPath === url.pathname ? chat : live && LivePath === url.pathname ? live : null;

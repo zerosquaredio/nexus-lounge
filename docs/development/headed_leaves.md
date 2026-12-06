@@ -84,7 +84,8 @@ their backends."
 
 1. **A MUD leaf,** as test2's MUD runs today but registered in its own
    right: the leaf type, its directory slot and place on the map, the MUD
-   gate and the web terminal to its route.
+   gate and the web terminal to its route. **Built** 2026-12-05
+   ([build_headed_leaves.md](build_headed_leaves.md)).
 2. **Worlds in 3D,** with the manifest, once places, objects and their
    backends allow it (hub plans H23, H24).
 3. **Game servers over UDP,** with a UDP gate.

@@ -1595,7 +1595,8 @@ ${Usage}`);
                 if ('door' === what) {
                     const bbs = need(positional, 2, 'BOARD');
                     const place = need(positional, 3, 'PLACE');
-                    if (!rooms.some(r => r.bbs === bbs)) {
+                    //  a board's rooms, or a MUD's entrance (build_headed_leaves.md)
+                    if (!rooms.some(r => r.bbs === bbs) && !registry.entrance(bbs)) {
                         throw new HubError('usage', `${bbs} has no rooms: hubctl world rooms lists them`);
                     }
                     if (!PlaceIdRe.test(place)) {

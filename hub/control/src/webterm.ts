@@ -129,6 +129,35 @@ export function policy(term: WebTerm, config: HubConfig, name: string): string {
     ].join('; ');
 }
 
+//  A MUD of its own (build_headed_leaves.md) has no web server: its
+//  terminal is served by the hub at its own address, under MudPlayPath, and
+//  connects to the hub's bridge (mud_bridge.ts) beside it
+export const MudPlayPath = '/mud/play/';
+
+export function mudPlayPath(name: string): string {
+    return `${MudPlayPath}${name}/`;
+}
+
+export function mudEndpointFor(config: HubConfig, name: string): string {
+    return `${config.site.publicUrl.replace(/^http/, 'ws')}${mudPlayPath(name)}ws`;
+}
+
+export function mudClientConfig(config: HubConfig, name: string, title: string): string {
+    return JSON.stringify({
+        version: 1,
+        endpoint: mudEndpointFor(config, name),
+        lockEndpoint: true,
+        title,
+    });
+}
+
+export function mudPolicy(term: WebTerm, config: HubConfig): string {
+    return policy(term, config, '').replace(
+        /connect-src [^;]*/,
+        `connect-src 'self' ${config.site.publicUrl.replace(/^http/, 'ws')}`
+    );
+}
+
 //  The file for a request path under /_enig/ws-term/, or null
 export function fileFor(term: WebTerm, path: string): { file: WebTermFile; name: string } | null {
     if (!path.startsWith(WebTermPath)) {

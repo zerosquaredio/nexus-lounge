@@ -41,7 +41,7 @@ import type { Profiles } from './profiles.ts';
 import type { Bbs, Registry } from './registry.ts';
 import { MudPagePath } from './mud_keys.ts';
 import { SignOnPath } from './signon.ts';
-import { WebTermPath } from './webterm.ts';
+import { mudPlayPath, WebTermPath } from './webterm.ts';
 import { acceptWebSocket, isUpgrade, type WsPeer } from './websocket.ts';
 import type { Layout, Point } from './space.ts';
 import type { Move, World } from './world.ts';
@@ -356,10 +356,18 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 ...(p.portals?.length
                     ? {
                           portals: p.portals.map(x => {
-                              const bbs = s.registry.get(x.board);
+                              //  a board's, or a MUD's own (build_headed_leaves.md),
+                              //  whose terminal the hub serves itself
+                              const bbs = s.registry.system(x.board);
                               return {
                                   ...x,
-                                  terminal: bbs?.connected ? terminalOf(s, x.board, x.name) : null,
+                                  terminal: !bbs?.connected
+                                      ? null
+                                      : 'mud' === bbs.kind
+                                        ? s.webterm
+                                            ? `${s.config.site.publicUrl}${mudPlayPath(x.board)}?connect=1`
+                                            : null
+                                        : terminalOf(s, x.board, x.name),
                                   mud: s.mudClients?.(x.board, x.name)
                                       ? `${s.config.site.publicUrl}${MudPagePath}?bbs=${encodeURIComponent(x.board)}&portal=${encodeURIComponent(x.name)}`
                                       : null,

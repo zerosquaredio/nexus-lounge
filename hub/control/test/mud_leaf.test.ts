@@ -3,7 +3,9 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
+import { Duplex } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -14,6 +16,7 @@ import { makeConfig } from '../src/config.ts';
 import { MudKeys } from '../src/mud_keys.ts';
 import { Registry } from '../src/registry.ts';
 import { createSite } from '../src/site.ts';
+import { loadWebTerm } from '../src/webterm.ts';
 import { World } from '../src/world.ts';
 import { OtherSysopDid, SysopDid, testConfig, testRegistry } from './helpers.ts';
 
@@ -200,7 +203,10 @@ describe("a MUD's entrance on the map, and the gate to it", () => {
                 join: 'anyone',
                 chat: { enabled: true },
                 live: { enabled: true },
-                places: [{ id: 'entry', title: 'The Entryway' }],
+                places: [
+                    { id: 'entry', title: 'The Entryway', exits: [{ name: 'north', to: 'plaza' }] },
+                    { id: 'plaza', title: 'The Plaza', exits: [{ name: 'south', to: 'entry' }] },
+                ],
             },
             mudClients: { enabled: true },
         });
@@ -236,11 +242,115 @@ describe("a MUD's entrance on the map, and the gate to it", () => {
             assert.match(site.mudShut(Carl, 'shadow', 'awake')!, /isn't open on this hub/);
             assert.equal(world.isOpen('shadow.entrance'), false);
             registry.setState('shadow', 'active');
+            //  an admin moves its door, and it stays up
+            boardPlaces.setDoor('shadow', 'plaza');
+            assert.ok(world.place('plaza')?.exits.some(e => 'shadow.entrance' === e.to));
+            assert.ok(!world.entry.exits.some(e => 'shadow.entrance' === e.to));
+            assert.deepEqual(world.place('shadow.entrance')?.exits.map(e => e.to), ['plaza']);
             //  the gate off: no MUD clients
             config.mudClients.enabled = false;
             assert.match(site.mudShut(Carl, 'shadow', 'awake')!, /doesn't take MUD clients/);
         } finally {
             site.close();
+        }
+    });
+});
+
+describe("a MUD's web terminal, from the hub", () => {
+    it('is served at the hub, and its WebSocket takes a signed-in player to the MUD', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'hub-mudterm-'));
+        writeFileSync(join(dir, 'index.html'), '<!doctype html><script type="module" src="enig-term.js"></script>');
+        writeFileSync(join(dir, 'enig-term.js'), 'export {};');
+        const config = makeConfig({
+            domain: 'hub.test',
+            database: ':memory:',
+            site: { publicUrl: 'https://hub.test' },
+            space: { enabled: true, join: 'anyone', places: [{ id: 'entry', title: 'The Entryway' }] },
+            mudClients: { enabled: true },
+        });
+        const registry = new Registry(':memory:', config.registration);
+        registry.add('shadow', Ana, null, {}, 'mud', 'awake');
+        registry.proxyOpened('shadow', 'mud-awake', null, 'awake');
+        const world = new World(config);
+        const boardPlaces = new BoardPlaces({ config, list: () => registry.list(), at: { listRecords: async () => [] } as never, linked: () => true });
+        const signin = {
+            async start() { return ''; }, async finish() { throw new Error('unused'); }, createSession() { return ''; },
+            session: (t: string | undefined) => ('carl' === t ? { did: Carl, handle: null, expiresAt: Date.now() + 60_000 } : null),
+            endSession() {},
+        };
+        const mudConnect = (): Duplex => {
+            const side: Duplex = new Duplex({
+                read() {},
+                write(_chunk: Buffer, _enc, done) {
+                    if (!side.readableLength) {
+                        side.push(Buffer.from('HTTP/1.1 200 OK\r\n\r\nWelcome, runner.\r\n', 'latin1'));
+                    }
+                    done();
+                },
+            });
+            return side;
+        };
+        const site = createSite({
+            config,
+            registry,
+            signin: signin as never,
+            chat: {
+                rooms: [] as string[], bind() {}, present: () => [], connected: () => [], sweep() {}, recent: () => [],
+                roomsOf: () => [], relocate() {}, activeAt: () => null, connections: () => 0,
+                setRooms() {}, holds: () => true, attach: () => 404,
+            } as never,
+            world,
+            boardPlaces,
+            webterm: loadWebTerm(dir),
+            mudConnect,
+            log: () => {},
+        });
+        await new Promise<void>(r => site.listen(0, '127.0.0.1', () => r()));
+        const port = (site.address() as { port: number }).port;
+        const get = (path: string, who?: string) =>
+            fetch(`http://127.0.0.1:${port}${path}`, { redirect: 'manual', headers: who ? { Cookie: `hub_session=${who}` } : {} });
+        try {
+            assert.equal((await get('/mud/play/shadow/')).headers.get('location'), '/signin');
+            const pageReply = await get('/mud/play/shadow/', 'carl');
+            assert.equal(pageReply.status, 200);
+            assert.match(String(pageReply.headers.get('content-security-policy')), /connect-src 'self' wss:\/\/hub\.test/);
+            const cfg = (await (await get('/mud/play/shadow/config.json', 'carl')).json()) as Record<string, unknown>;
+            assert.deepEqual([cfg.endpoint, cfg.lockEndpoint], ['wss://hub.test/mud/play/shadow/ws', true]);
+            assert.equal((await get('/mud/play/shadow/enig-term.js', 'carl')).status, 200);
+            assert.equal((await get('/mud/play/nobody/', 'carl')).status, 404);
+
+            //  the WebSocket: only from the hub's own pages, signed in
+            const upgrade = (headers: Record<string, string>) =>
+                new Promise<{ status: number; first: Buffer }>(resolve => {
+                    const sock = connect(port, '127.0.0.1');
+                    let got = Buffer.alloc(0);
+                    sock.on('data', d => {
+                        got = Buffer.concat([got, d]);
+                        const end = got.indexOf('\r\n\r\n');
+                        const status = Number(got.toString('latin1').slice(9, 12));
+                        if (end >= 0 && (101 !== status || got.length > end + 4)) {
+                            sock.destroy();
+                            resolve({ status, first: got.subarray(end + 4) });
+                        }
+                    });
+                    sock.write(
+                        'GET /mud/play/shadow/ws HTTP/1.1\r\nHost: hub.test\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
+                            'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n' +
+                            Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`).join('') +
+                            '\r\n'
+                    );
+                });
+            assert.equal((await upgrade({ Origin: 'https://hub.test' })).status, 401);
+            assert.equal((await upgrade({ Origin: 'https://evil.example', Cookie: 'hub_session=carl' })).status, 403);
+            const through = await upgrade({ Origin: 'https://hub.test', Cookie: 'hub_session=carl' });
+            assert.equal(through.status, 101);
+            //  a binary frame (opcode 2) with the MUD's welcome
+            assert.equal(through.first[0]! & 0x0f, 2);
+            assert.match(through.first.toString('latin1'), /Welcome, runner\./);
+        } finally {
+            site.closeAllConnections();
+            site.close();
+            rmSync(dir, { recursive: true, force: true });
         }
     });
 });

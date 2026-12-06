@@ -1,6 +1,7 @@
 # Build: headed leaves, step 1 (a MUD as a system of its own)
 
-Status: planned 2026-12-05; decisions below wait for the owner. The first
+Status: planned 2026-12-05, decision 3 accepted by the owner; **built**
+the same day (below, "As built"), not yet deployed. The first
 step of the [headed leaves spec](headed_leaves.md) (§4, step 1). Hub plan
 H31.
 
@@ -129,6 +130,61 @@ terminal and from MUD clients.
    new (it shouldn't: the gate's counts only).
 7. **Deploy and walk through** (decision 7), backing up the database
    before the schema bump.
+
+## As built
+
+- **Kinds** (`registry.ts`): `mud` beside `bbs` and `node`, with
+  `isBoard`, `KindLabels` and `LeafKinds`. *A departure from step 1:*
+  rather than moving BBS-only callers to a new check, `get`, `list`,
+  `listForSysop`, `getByDid` and `authenticateBoard` now mean a BBS alone,
+  and `system`/`systems` are asked for where systems are listed (Your
+  systems, `hubctl list` and `show`, the MUD gate). A place that forgets
+  MUDs keeps them out, as nodes were kept out.
+- **Schema 29:** `bbs` and `bbs_application` made again without the
+  kind's `CHECK` (foreign keys off for the swap, `foreign_key_check`
+  before commit; tested on a schema-28 copy with open proxies and a
+  node's list kept); `bbs_application.portal`; `mud_entrance` (name,
+  portal, title, description). A MUD's own port is kept as its web port
+  (`MudPort`, 4000), for its agent config.
+- **Its tunnel** (`frp_plugin.ts`): a MUD's token opens a `tcpmux` proxy
+  for its entrance's portal and nothing else; `mudAgentConfig` gives the
+  agent that one route. *A departure from decision 5:* a MUD needs
+  `mudClients.enabled` (its route goes through the gate's frps port), so
+  the tunnel check lists `tcpmux` proxies whenever that's on, as before.
+- **Its entrance** (`mud_leaf.ts`, `site.ts`): a place owned by the MUD,
+  hung behind a door named for it in the entryway (or where an admin moves
+  its door) through the same `setBoard` a board's rooms use; open while
+  the MUD is active and rated in; made again from the registry every 30
+  seconds and at once when its sysop changes it on the site.
+- **Registration:** `hubctl add --kind mud [--portal] [--mud-port]
+  [--local-ip]`, `hubctl mud entrance`; on the site, Register offers a
+  MUD, Your systems lists it "(MUD)" with its entrance's form, and New
+  token gives its agent config; MUD applications wait on the admin page.
+- **The web terminal** (`mud_bridge.ts`): *a departure from decision 4:*
+  served at the hub's own address, `/mud/play/NAME/` (enig-term's files,
+  its `config.json` locked to the bridge), not at the MUD's, since the
+  edge sends a system's `/ws` down its tunnel and a MUD has no web server;
+  no change to the edge's config. Its WebSocket (`/mud/play/NAME/ws`,
+  binary messages, `websocket.ts` gained them) is taken only from the
+  hub's pages and signed in, checked with the gate's `mudShut` and limits
+  (`maxConnections`, `perKey` a person a MUD), rechecked each minute, and
+  dialled through frps as the gate does. enig-term negotiates telnet
+  itself but never echoes, so the bridge's `LineEditor` echoes and edits
+  a line (backspace, ^U, arrows dropped, 1000 characters) and sends it
+  whole, and passes keys straight on, unechoed, while the MUD says WILL
+  ECHO.
+- **The map:** a MUD's portal opens its terminal while it's connected,
+  and "MUD client" beside it opens the key page, as a board's. Its own
+  address (`NAME.<domain>/`) is a page of the two ways in.
+- **"Jacked in":** for now a player stands by the portal, as for a
+  board's MUD; being shown as in the MUD while the bridge or gate holds
+  them open is left for later.
+- **Policies:** the privacy notice says the web terminal's connections
+  are logged as the gate's; the terms say a system is a BBS or a MUD.
+- Tests: `mud_leaf.test.ts` (the registry, schema 29, the tunnel, the
+  entrance and gate, the terminal and its WebSocket through the site),
+  `mud_bridge.test.ts` (the line editor, the bridge's checks and limits),
+  `site.test.ts` (registering a MUD on the site).
 
 ## 3. Later
 

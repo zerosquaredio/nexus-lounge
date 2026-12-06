@@ -414,6 +414,20 @@ keeps its own login.
   takes TLS, with no setting to choose it, often pick plain text: they
   can't use the gate.
 
+**MUDs of their own** (`hubctl add NAME --sysop DID --kind mud`, or
+**Register** on the site; [build_headed_leaves.md](../development/build_headed_leaves.md))
+need `mudClients.enabled`, and need nothing in `boards`: they take MUD
+clients by being MUDs. Each has an entrance on the map, behind a door in
+the entryway (an admin moves it as a board's, `hubctl world door`), with
+its one portal; its token opens that one `tcpmux` route and nothing else.
+Players reach it from MUD clients through the gate, and in the browser
+through the hub's web terminal at `/mud/play/NAME/`, which the hub
+connects to the same route with the same checks and limits as the gate
+(signed in, not blocked, the MUD active; rechecked every minute), echoing
+and editing lines as a MUD client would. Both are logged alike.
+`hubctl mud entrance NAME` shows or sets its entrance's title and
+description.
+
 A board takes part with a `tcpmux` proxy in its agent, routed by its
 portal's name (`hubctl mud proxy BOARD PORTAL PORT` prints the lines), to
 its MUD or a relay to it. `hubctl mud keys` lists players' keys and
