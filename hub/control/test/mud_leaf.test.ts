@@ -15,6 +15,7 @@ import { BoardPlaces } from '../src/board_places.ts';
 import { makeConfig } from '../src/config.ts';
 import { MudKeys } from '../src/mud_keys.ts';
 import { Registry } from '../src/registry.ts';
+import { bbsForHost } from '../src/server.ts';
 import { createSite } from '../src/site.ts';
 import { loadWebTerm } from '../src/webterm.ts';
 import { World } from '../src/world.ts';
@@ -43,6 +44,12 @@ describe('a MUD in the registry', () => {
         assert.deepEqual(registry.systems().map(b => b.name), ['coolbbs', 'shadow']);
         assert.deepEqual(registry.systems(OtherSysopDid), []);
         assert.equal(registry.authenticate('shadow', token)?.name, 'shadow');
+        //  its own address gets a certificate; a node's doesn't
+        const deps = { config: makeConfig({ domain: 'hub.test' }), registry };
+        assert.equal(bbsForHost('shadow.hub.test', deps), 'shadow');
+        assert.equal(bbsForHost('anasnode.hub.test', deps), null);
+        registry.setState('shadow', 'suspended');
+        assert.equal(bbsForHost('shadow.hub.test', deps), null);
     });
 
     it('has an entrance with its portal, whose title and description its sysop sets', () => {

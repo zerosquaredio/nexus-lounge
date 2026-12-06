@@ -23,13 +23,14 @@ export interface ServerDeps {
     mudClients?: (bbs: string) => boolean;
 }
 
-//  The registered, active BBS a host name belongs to, if any
+//  The registered, active system (a BBS, or a MUD of its own) a host name
+//  belongs to, if any: for its certificate and its handle
 export function bbsForHost(host: string | undefined, deps: ServerDeps): string | null {
     const label = labelForHost(host, deps.config.domain);
     if (!label) {
         return null;
     }
-    const bbs = deps.registry.get(label);
+    const bbs = deps.registry.system(label);
     return bbs && 'active' === bbs.state ? bbs.name : null;
 }
 
@@ -110,7 +111,7 @@ export function createControlServer(deps: ServerDeps): Server {
 
         if ('/.well-known/atproto-did' === url.pathname) {
             const name = bbsForHost(req.headers.host, deps);
-            const did = name ? deps.registry.get(name)?.bbsDid : null;
+            const did = name ? deps.registry.system(name)?.bbsDid : null;
             return did ? send(res, 200, did) : send(res, 404, 'Not found');
         }
 
