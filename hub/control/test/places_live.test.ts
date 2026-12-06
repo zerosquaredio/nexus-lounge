@@ -188,6 +188,15 @@ describe('places in the live model', () => {
         assert.deepEqual(world.where.get(Ana)?.at, { x: 6, y: 0, z: -3 }, 'a spot on the floor');
         say({ $type: 'nexus.cyberspace.dev.space.walk', x: 'here', z: 0 });
         assert.deepEqual(world.where.get(Ana)?.at, { x: 6, y: 0, z: -3 }, 'not a spot: ignored');
+        //  a jump (build_places_physics.md): a flight, sent with her
+        say({ $type: 'nexus.cyberspace.dev.space.jump' });
+        assert.ok(world.where.get(Ana)?.flight?.length);
+        say({ $type: 'nexus.cyberspace.dev.space.jump', x: 1, z: 0 });
+        assert.match(String(ana.sent.at(-1)?.text), /in the air already/);
+        say({ $type: 'nexus.cyberspace.dev.space.jump', x: 'up' });
+        assert.match(String(ana.sent.at(-1)?.text), /in the air already/, 'not a direction: ignored');
+        const flying = buildState(sources).presence.find(p => p.person === `person:${Ana}` && 'world' === p.source);
+        assert.equal(flying?.flight?.[0]?.kind, 'arc');
         say({ $type: 'nexus.cyberspace.dev.space.approach', near: `person:${Ben}` });
         assert.equal(world.where.get(Ana)?.near, `person:${Ben}`);
         say({ $type: 'nexus.cyberspace.dev.space.approach', near: 'leaf:coolbbs' });

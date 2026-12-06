@@ -45,7 +45,7 @@ import { mudPlayPath, WebTermPath } from './webterm.ts';
 import { acceptWebSocket, isUpgrade, type WsPeer } from './websocket.ts';
 import type { Layout, Point } from './space.ts';
 import type { Move, Place, World } from './world.ts';
-import { DefaultHeight, DefaultPhysics, type Physics } from './physics.ts';
+import { DefaultHeight, DefaultPhysics, type Physics, type Piece } from './physics.ts';
 import type { MobMove, Mobs } from './mobs.ts';
 import { recordNames } from './nsids.ts';
 export type { ObjectEntity };
@@ -156,6 +156,9 @@ export interface PresenceItem {
     at?: Point;
     from?: Point | null;
     speed?: number;
+    //  in the air (build_places_physics.md): the pieces of the flight from
+    //  |since|, each evaluated with the zone's physics
+    flight?: Piece[] | null;
 }
 
 export interface Group {
@@ -414,6 +417,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 at: at.at,
                 from: at.from,
                 speed: at.speed,
+                ...(at.flight?.length ? { flight: at.flight } : {}),
             });
             members.get(zone)?.push(id);
         }
@@ -785,7 +789,7 @@ export class Live {
         } catch {
             return;
         }
-        if ([`${this.nsid}.go`, `${this.nsid}.approach`, `${this.nsid}.walk`].includes(message?.$type as string)) {
+        if ([`${this.nsid}.go`, `${this.nsid}.approach`, `${this.nsid}.walk`, `${this.nsid}.jump`].includes(message?.$type as string)) {
             return this.move(v, message);
         }
         if (`${this.nsid}.use` === message?.$type) {
@@ -834,6 +838,17 @@ export class Live {
         let refused: string | null;
         if (`${this.nsid}.go` === message.$type) {
             refused = 'string' === typeof message.exit ? world.go(v.actor, message.exit.slice(0, 40)) : 'Go which way?';
+        } else if (`${this.nsid}.jump` === message.$type) {
+            //  { "$type": "<nsid>.jump" }, or with a direction: "x", "y", "z"
+            const n = (k: 'x' | 'y' | 'z') => (message as Record<string, unknown>)[k];
+            const given = ['x', 'y', 'z'].some(k => undefined !== n(k as 'x'));
+            if (given && !['x', 'y', 'z'].every(k => undefined === n(k as 'x') || 'number' === typeof n(k as 'x'))) {
+                return;
+            }
+            refused = world.jump(
+                v.actor,
+                given ? { x: Number(n('x') ?? 0), y: Number(n('y') ?? 0), z: Number(n('z') ?? 0) } : null
+            );
         } else if (`${this.nsid}.walk` === message.$type) {
             if ('number' !== typeof message.x || 'number' !== typeof message.z) {
                 return;

@@ -834,7 +834,7 @@ export const ChatScript = String.raw`(function () {
         if ('near' === action.who && mine && mine.near !== found.id && found.zone === mine.place) { liveSend('approach', { near: found.id }); }
         liveSend('use', { object: found.id, action: action.name, args: args });
     }
-    var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /enter SYSTEM, /who, ' +
+    var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /jump (or /jump north, up...), /enter SYSTEM, /who, ' +
         '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME.';
     //  The world's commands; true if it was one
     function command(text) {
@@ -855,6 +855,14 @@ export const ChatScript = String.raw`(function () {
             case 'go': if (arg) { liveSend('go', { exit: arg }); } else { system('Go which way?'); } return true;
             case 'use': useCommand(arg); return true;
             case 'enter': enterWorld(arg); return true;
+            case 'jump': {
+                //  build_places_physics.md: on the spot, or a way (x east, y up, z south)
+                var ways = { north: [0, 0, -1], south: [0, 0, 1], east: [1, 0, 0], west: [-1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] };
+                var way = arg ? ways[arg.toLowerCase()] : null;
+                if (arg && !way) { system('Jump which way? north, south, east, west, up or down.'); return true; }
+                liveSend('jump', way ? { x: way[0], y: way[1], z: way[2] } : {});
+                return true;
+            }
             case 'approach': case 'near': {
                 if (!arg) { liveSend('approach', { near: null }); return true; }
                 var found = findHere(arg);

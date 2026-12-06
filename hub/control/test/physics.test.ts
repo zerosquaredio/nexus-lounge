@@ -142,3 +142,49 @@ describe('physics in the places and the live model', () => {
         assert.throws(() => placesOf(bad({ physics: { mode: 'surfaces' } })), /entry's physics: "surfaces"/);
     });
 });
+
+describe('jumping', () => {
+    async function world(place: Record<string, unknown> = {}) {
+        const { makeConfig } = await import('../src/config.ts');
+        const { World } = await import('../src/world.ts');
+        let clock = Date.UTC(2026, 11, 6, 12);
+        const w = new World(makeConfig({ space: { enabled: true, places: [{ id: 'entry', title: 'E', ...place }] } }), () => clock);
+        w.later = (_ms, fn) => fn();
+        return { w, tick: (ms: number) => (clock += ms) };
+    }
+    const Ana = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+
+    it('under gravity: up a metre and back down where they stood, once at a time', async () => {
+        const { w, tick } = await world();
+        const start = w.enter(Ana).at;
+        assert.equal(w.jump(Ana), null);
+        const s = w.where.get(Ana)!;
+        assert.deepEqual([s.at.x, s.at.z, s.at.y], [start.x, start.z, 0]);
+        assert.ok(s.flight?.length);
+        //  at the top, 1 m up, about 0.45 s in
+        tick(452);
+        near(w.whereNow(s).y, 1, 0.02);
+        assert.equal(w.jump(Ana), "You're in the air already.");
+        tick(1000);
+        assert.equal(w.whereNow(s).y, 0);
+        assert.equal(w.jump(Ana), null, 'down again: may jump again');
+        assert.equal(w.jump(Ana, { x: 0, y: 0, z: 0 }), "You're in the air already.");
+    });
+
+    it('a jump toward somewhere goes a little way that way', async () => {
+        const { w } = await world();
+        const start = w.enter(Ana).at;
+        w.jump(Ana, { x: 1, y: 0, z: 0 });
+        assert.ok(w.where.get(Ana)!.at.x > start.x + 1);
+    });
+
+    it('weightless: a push that drifts to a stop, up if no way is given', async () => {
+        const { w } = await world({ physics: { mode: 'weightless', damping: 1 } });
+        w.enter(Ana);
+        w.jump(Ana);
+        const s = w.where.get(Ana)!;
+        near(s.at.y, 4, 0.1);
+        assert.equal(s.flight![0]!.kind, 'glide');
+    });
+
+});

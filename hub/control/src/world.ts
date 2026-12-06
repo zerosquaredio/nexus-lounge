@@ -20,7 +20,21 @@
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import { settingSets } from './groups.ts';
-import { DefaultHeight, MaxHeight, MinHeight, physicsOf, type Physics } from './physics.ts';
+import {
+    DefaultHeight,
+    DefaultPhysics,
+    flight,
+    MaxHeight,
+    MinHeight,
+    physicsOf,
+    positionAt,
+    type Box,
+    type Physics,
+    type Piece,
+} from './physics.ts';
+
+//  how high a jump goes under gravity, in metres
+export const JumpHeight = 1;
 import {
     DefaultSize,
     distance,
@@ -102,6 +116,9 @@ export interface Standing {
     at: Point;
     from: Point | null;
     speed: number;
+    //  in the air (build_places_physics.md): the pieces of the flight from
+    //  |from|, begun at |since|, ending at |at|; null or absent: a walk
+    flight?: Piece[] | null;
 }
 
 //  Someone moved: arrived (from null), left (to null), went by an exit, or
@@ -430,8 +447,22 @@ export class World {
         return { place: placeId, near: this.nearest(placeId, at, self), since: this.stamp(), at, from, speed };
     }
 
-    //  Where |s| is at this moment: along its walk, while it walks
+    //  A place's physics and its box (physics.ts)
+    physicsIn(placeId: string): { physics: Physics; box: Box } {
+        const p = this.byId.get(placeId)!;
+        return {
+            physics: p.physics ?? DefaultPhysics,
+            box: { hx: p.size.x / 2, hz: p.size.z / 2, height: p.height ?? DefaultHeight },
+        };
+    }
+
+    //  Where |s| is at this moment: along its walk, while it walks, or its
+    //  flight, while it flies
     whereNow(s: Standing): Point {
+        if (s.flight?.length) {
+            const p = positionAt(this.physicsIn(s.place).physics, { pieces: s.flight }, this.now() - Date.parse(s.since));
+            return point(p.x, p.z, p.y);
+        }
         const ms = walkMs(s.from, s.at, s.speed);
         if (!s.from || ms <= 0) {
             return s.at;
@@ -442,7 +473,60 @@ export class World {
 
     //  When |s|'s walk ends (ms since the epoch)
     arrivesAt(s: Standing): number {
+        if (s.flight?.length) {
+            return Date.parse(s.since) + s.flight[s.flight.length - 1]!.t;
+        }
         return Date.parse(s.since) + walkMs(s.from, s.at, s.speed);
+    }
+
+    //  Jump (build_places_physics.md, decision 4): under gravity, up
+    //  JumpHeight and down, a little way toward |toward| if given; when
+    //  weightless, a push at walking speed toward |toward| (up, if not),
+    //  drifting to a stop. |toward| is a direction (east, up, south).
+    //  Returns what to tell them if they can't
+    jump(did: string, toward: { x: number; y: number; z: number } | null = null): string | null {
+        const s = this.where.get(did);
+        if (!s) {
+            return "You're not in the world: open the chat to step in.";
+        }
+        if (s.flight?.length && this.arrivesAt(s) > this.now()) {
+            return "You're in the air already.";
+        }
+        const { physics, box } = this.physicsIn(s.place);
+        const len = toward ? Math.hypot(toward.x, toward.y, toward.z) : 0;
+        if (toward && !(len > 0 && Number.isFinite(len))) {
+            return 'Jump which way?';
+        }
+        const dir = toward && len > 0 ? { x: toward.x / len, y: toward.y / len, z: toward.z / len } : null;
+        const v =
+            'weightless' === physics.mode
+                ? {
+                      x: (dir?.x ?? 0) * this.walkSpeed,
+                      y: (dir ? dir.y : 1) * this.walkSpeed,
+                      z: (dir?.z ?? 0) * this.walkSpeed,
+                  }
+                : {
+                      x: (dir?.x ?? 0) * this.walkSpeed * 0.5,
+                      y: Math.sqrt(2 * physics.g * JumpHeight),
+                      z: (dir?.z ?? 0) * this.walkSpeed * 0.5,
+                  };
+        const from = this.whereNow(s);
+        //  people land on their feet: no bouncing
+        const f = flight({ ...physics, bounces: 0 }, box, from, v);
+        const at = point(f.rest.x, f.rest.z, f.rest.y);
+        const to: Standing = {
+            place: s.place,
+            near: this.nearest(s.place, at, `person:${did}`),
+            since: this.stamp(),
+            at,
+            from,
+            speed: this.walkSpeed,
+            flight: f.pieces,
+        };
+        this.where.set(did, to);
+        this.tell({ did, from: s, to, exit: null, by: null });
+        this.resettle(`person:${did}`, s.place);
+        return null;
     }
 
     //  What someone (|self|) standing at |at| in |placeId| is by (§6.1, 3):
