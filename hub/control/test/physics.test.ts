@@ -1,0 +1,144 @@
+//  Places' physics at level 1 (physics.ts): the settings, and flights by
+//  formula, against worked examples
+
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { DefaultPhysics, flight, physicsOf, positionAt, type Box, type Physics } from '../src/physics.ts';
+
+const box: Box = { hx: 15, hz: 10, height: 10 };
+const near = (a: number, b: number, by = 0.01) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);
+const gravity = (over: Partial<Physics> = {}): Physics => ({ ...DefaultPhysics, ...over });
+
+describe("a place's physics in the settings", () => {
+    it('is gravity unless it says, and checks its numbers', () => {
+        assert.deepEqual(physicsOf(undefined, 'garden'), DefaultPhysics);
+        assert.deepEqual(physicsOf({ mode: 'weightless', damping: 1.5 }, 'void'), {
+            ...DefaultPhysics,
+            mode: 'weightless',
+            damping: 1.5,
+        });
+        assert.equal(physicsOf({ fly: true }, 'garden').fly, true);
+        assert.throws(() => physicsOf({ mode: 'surfaces' }, 'x'), /comes with the 3D view/);
+        assert.throws(() => physicsOf({ mode: 'moon' }, 'x'), /mode is/);
+        assert.throws(() => physicsOf({ g: 0 }, 'x'), /g is a number from 0.1 to 50/);
+        assert.throws(() => physicsOf({ bounces: 1.5 }, 'x'), /whole number/);
+        assert.throws(() => physicsOf({ fly: 'yes' }, 'x'), /fly is true or false/);
+        assert.throws(() => physicsOf({ speed: 3 }, 'x'), /"speed" isn't one of/);
+        assert.throws(() => physicsOf([], 'x'), /mode/);
+    });
+});
+
+describe('a flight under gravity', () => {
+    it('arcs to the floor where the formula says, with no bounces', () => {
+        //  up at 9.8 m/s and across at 2: 2 s in the air, 4 m along
+        const f = flight(gravity({ bounces: 0 }), box, { x: 0, y: 0, z: 0 }, { x: 2, y: 9.8, z: 0 });
+        near(f.restMs, 2000, 1);
+        near(f.rest.x, 4);
+        assert.equal(f.rest.y, 0);
+        //  at its top after 1 s, 4.9 m up
+        const top = positionAt(DefaultPhysics, f, 1000);
+        near(top.y, 4.9);
+        near(top.x, 2);
+        assert.deepEqual(positionAt(DefaultPhysics, f, 5000), f.rest);
+    });
+
+    it('bounces, losing its share of speed each time, then rests', () => {
+        const f = flight(gravity({ bounce: 0.5, bounces: 1 }), box, { x: 0, y: 0, z: 0 }, { x: 1, y: 9.8, z: 0 });
+        assert.deepEqual(f.pieces.map(p => p.kind), ['arc', 'arc', 'rest']);
+        //  the second arc: half the speed, a quarter of the time... 1 s up and down
+        const second = f.pieces[1]!;
+        near(second.t, 2000, 1);
+        near(second.v.y, 4.9);
+        near(second.v.x, 0.5);
+        near(f.restMs, 3000, 1);
+        near(f.rest.x, 2.5);
+    });
+
+    it('stops its way across at a wall, and falls straight down there', () => {
+        //  across at 10 m/s from x = 10: the wall at 15 after 0.5 s
+        const f = flight(gravity({ bounces: 0 }), box, { x: 10, y: 2, z: 0 }, { x: 10, y: 5, z: 0 });
+        near(f.rest.x, 15);
+        assert.equal(f.rest.y, 0);
+        assert.equal(f.pieces[1]!.kind, 'arc');
+        near(f.pieces[1]!.t, 500, 1);
+        assert.equal(f.pieces[1]!.v.x, 0);
+    });
+
+    it('stops rising at the ceiling', () => {
+        const low: Box = { ...box, height: 3 };
+        const f = flight(gravity({ bounces: 0 }), low, { x: 0, y: 0, z: 0 }, { x: 0, y: 20, z: 0 });
+        const atCeiling = f.pieces[1]!;
+        near(atCeiling.at.y, 3);
+        assert.equal(atCeiling.v.y, 0);
+        for (let ms = 0; ms <= f.restMs; ms += 50) {
+            assert.ok(positionAt(DefaultPhysics, f, ms).y <= 3.001);
+        }
+    });
+
+    it('starts inside the place, wherever it was asked from', () => {
+        const f = flight(gravity(), box, { x: 99, y: -4, z: 0 }, { x: 0, y: 0, z: 0 });
+        assert.deepEqual(f.rest, { x: 15, y: 0, z: 0 });
+    });
+});
+
+describe('a weightless flight', () => {
+    const weightless = gravity({ mode: 'weightless', damping: 1 });
+
+    it('glides to a stop speed / damping away', () => {
+        const f = flight(weightless, box, { x: 0, y: 1, z: 0 }, { x: 4, y: 0, z: 3 });
+        //  5 m/s, damping 1: 5 m, nearly all of it
+        near(Math.hypot(f.rest.x, f.rest.z), 5, 0.06);
+        near(f.rest.y, 1);
+        assert.equal(f.pieces[0]!.kind, 'glide');
+        //  and floats there: the mid-point is between
+        const mid = positionAt(weightless, f, f.restMs / 2);
+        assert.ok(mid.x > 0 && mid.x < f.rest.x);
+    });
+
+    it('stops where it meets a wall, the floor or the ceiling, and stays', () => {
+        const f = flight(weightless, box, { x: 12, y: 5, z: 0 }, { x: 10, y: 0, z: 0 });
+        near(f.rest.x, 15);
+        near(positionAt(weightless, f, f.restMs + 10_000).x, 15);
+        const up = flight(weightless, box, { x: 0, y: 9, z: 0 }, { x: 0, y: 10, z: 0 });
+        near(up.rest.y, 10);
+    });
+
+    it('does nothing much for a nudge', () => {
+        const f = flight(weightless, box, { x: 1, y: 1, z: 1 }, { x: 0.01, y: 0, z: 0 });
+        assert.equal(f.restMs, 0);
+        assert.deepEqual(f.rest, { x: 1, y: 1, z: 1 });
+    });
+});
+
+describe('physics in the places and the live model', () => {
+    it("is read from a place's settings, and sent with its zone", async () => {
+        const { makeConfig } = await import('../src/config.ts');
+        const { placesOf } = await import('../src/world.ts');
+        const { zonePhysics } = await import('../src/live.ts');
+        const config = makeConfig({
+            space: {
+                enabled: true,
+                places: [
+                    { id: 'entry', title: 'The Entryway', exits: [{ name: 'up', to: 'void' }] },
+                    { id: 'void', title: 'The Void', height: 40, physics: { mode: 'weightless', damping: 0.5 } },
+                ],
+            },
+        });
+        const [entry, voidPlace] = placesOf(config);
+        assert.deepEqual(zonePhysics(entry!), { ...DefaultPhysics, level: 1, host: 'hub', height: 10 });
+        assert.deepEqual(zonePhysics(voidPlace!), {
+            ...DefaultPhysics,
+            mode: 'weightless',
+            damping: 0.5,
+            level: 1,
+            host: 'hub',
+            height: 40,
+        });
+        //  a board's room or a MUD's entrance, which say nothing: gravity
+        assert.equal(zonePhysics({}).mode, 'gravity');
+        const bad = (place: Record<string, unknown>) =>
+            makeConfig({ space: { enabled: true, places: [{ id: 'entry', title: 'E', ...place }] } });
+        assert.throws(() => placesOf(bad({ height: 1 })), /height is in metres, 2 to 200/);
+        assert.throws(() => placesOf(bad({ physics: { mode: 'surfaces' } })), /entry's physics: "surfaces"/);
+    });
+});

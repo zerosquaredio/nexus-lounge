@@ -44,7 +44,8 @@ import { SignOnPath } from './signon.ts';
 import { mudPlayPath, WebTermPath } from './webterm.ts';
 import { acceptWebSocket, isUpgrade, type WsPeer } from './websocket.ts';
 import type { Layout, Point } from './space.ts';
-import type { Move, World } from './world.ts';
+import type { Move, Place, World } from './world.ts';
+import { DefaultHeight, DefaultPhysics, type Physics } from './physics.ts';
 import type { MobMove, Mobs } from './mobs.ts';
 import { recordNames } from './nsids.ts';
 export type { ObjectEntity };
@@ -117,6 +118,10 @@ export interface ZoneEntity {
     //  its size and where its doors and boards are, in metres from its
     //  middle, x east and z south (space.ts)
     layout?: Layout;
+    //  how things move there (build_places_physics.md): its mode and its
+    //  numbers, so a view can draw a flight itself, the level the hub runs
+    //  it at and who hosts it, and its height
+    physics?: ZonePhysics;
     //  ways into text worlds (build_places.md §5, stage 3): going through
     //  one opens its board's terminal, null while the board is offline;
     //  stood by as "portal:<name>"
@@ -232,6 +237,17 @@ export function terminalOf(s: LiveSources, bbs: string, portal?: string): string
 }
 
 export const zoneId = (place: string) => `zone:${place}`;
+
+export interface ZonePhysics extends Physics {
+    level: 1;
+    host: 'hub';
+    height: number;
+}
+
+//  A place's physics as the zone says it: level 1, on the hub, for now
+export function zonePhysics(p: Pick<Place, 'physics' | 'height'>): ZonePhysics {
+    return { ...(p.physics ?? DefaultPhysics), level: 1, host: 'hub', height: p.height ?? DefaultHeight };
+}
 
 //  Someone the hub's page says has a board open
 export interface Visit {
@@ -353,6 +369,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 room: p.room,
                 entry: p.entry,
                 layout: world.layout(p.id)!,
+                physics: zonePhysics(p),
                 ...(p.portals?.length
                     ? {
                           portals: p.portals.map(x => {

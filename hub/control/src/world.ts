@@ -20,6 +20,7 @@
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import { settingSets } from './groups.ts';
+import { DefaultHeight, MaxHeight, MinHeight, physicsOf, type Physics } from './physics.ts';
 import {
     DefaultSize,
     distance,
@@ -57,6 +58,10 @@ export interface Place {
     //  admin set for its doors and boards (space.ts)
     size: { x: number; z: number };
     spots: Record<string, Point>;
+    //  its physics and its height (build_places_physics.md): gravity and
+    //  DefaultHeight where it doesn't say
+    physics?: Physics;
+    height?: number;
     //  a board's room: the board's name (build_board_places.md); the hub's
     //  own have none
     owner?: string;
@@ -226,7 +231,15 @@ export function placesOf(config: HubConfig): Place[] {
                 spots[k] = point(xz[0], xz[1]);
             }
         }
-        places.push({ id, title, description, room, exits, entry: 0 === i, mobs, size, spots });
+        const physics = physicsOf(p.physics, id);
+        let height = DefaultHeight;
+        if (undefined !== p.height) {
+            if ('number' !== typeof p.height || !Number.isFinite(p.height) || p.height < MinHeight || p.height > MaxHeight) {
+                throw bad(`${id}'s height is in metres, ${MinHeight} to ${MaxHeight}`);
+            }
+            height = p.height;
+        }
+        places.push({ id, title, description, room, exits, entry: 0 === i, mobs, size, spots, physics, height });
     }
     const byId = new Map(places.map(p => [p.id, p]));
     if (byId.size !== places.length) {
