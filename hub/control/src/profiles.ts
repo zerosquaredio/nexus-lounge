@@ -3,6 +3,7 @@
 //  on; nothing else about the person is kept. Presence (whether they are
 //  shown in the common space, H14) is off until they turn it on.
 
+import { controlsOf, DefaultControls, type Controls } from './controls.ts';
 import type { DatabaseSync } from 'node:sqlite';
 
 export interface Profile {
@@ -74,6 +75,26 @@ export class Profiles {
     setSignOn(did: string, on: boolean): Profile | null {
         this.db.prepare('UPDATE profile SET sign_on = ? WHERE did = ?').run(on ? 1 : 0, did);
         return this.get(did);
+    }
+
+    //  Their controls (controls.ts), or the defaults; saved checked, null
+    //  to go back to the defaults
+    controls(did: string): Controls {
+        const row = this.db.prepare('SELECT controls FROM profile WHERE did = ?').get(did) as { controls: string | null } | undefined;
+        if (row?.controls) {
+            try {
+                return controlsOf(row.controls);
+            } catch {
+                //  kept by an older hub: the defaults
+            }
+        }
+        return structuredClone(DefaultControls) as Controls;
+    }
+
+    setControls(did: string, raw: string | null): Controls {
+        const checked = null === raw ? null : controlsOf(raw);
+        this.db.prepare('UPDATE profile SET controls = ? WHERE did = ?').run(checked ? JSON.stringify(checked) : null, did);
+        return checked ?? (structuredClone(DefaultControls) as Controls);
     }
 
     setPicture(did: string, on: boolean): Profile | null {

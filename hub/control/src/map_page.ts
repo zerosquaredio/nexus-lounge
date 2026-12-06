@@ -1765,8 +1765,8 @@ export const MapScript = String.raw`(function () {
     //  name, or the preset
     function padBinding(pad, action) {
         var mine = controls.pads && controls.pads[pad.id];
-        var set = mine || Presets[('standard' === pad.mapping ? 'controller' : controls.preset) || 'controller'] || Presets.controller;
-        return set[action];
+        var set = Presets[('standard' === pad.mapping ? 'controller' : controls.preset) || 'controller'] || Presets.controller;
+        return (mine && mine[action]) || set[action];
     }
     function axisOf(pad, b) {
         if (!b || 'number' !== typeof b.axis) { return 0; }

@@ -62,6 +62,7 @@ import { Live, LivePath, personId } from './live.ts';
 import { pageOf as liveObjectPage, type LiveObjects } from './live_objects.ts';
 import { pgnOf } from './chess_game.ts';
 import { objectPageBody } from './object_page.ts';
+import { controlsBody, ControlsPath, ControlsScript, ControlsScriptPath } from './controls_page.ts';
 import { mapPageBody, mapPane, MapScript, MapScriptPath } from './map_page.ts';
 import {
     blockText,
@@ -1911,6 +1912,8 @@ ${signOnSection}
 ${membershipsSection(who)}
 ${mutesSection(who)}
 ${mudKeysSection(who)}
+<h2>Controls</h2>
+<p>The keys and game controllers you move with in the world: <a href="${ControlsPath}">Controls</a>.</p>
 <h2>View settings</h2>
 <p>How the hub's pages look to you: colours, fonts, and how art is drawn. Kept in your browser, so it
 follows you to systems' own pages here too.</p>
@@ -3845,6 +3848,23 @@ ${footer()}`,
                 return redirect(res, '/me');
             }
 
+            //  their controls (controls.ts), checked whole, or the defaults again
+            if (profiles && ControlsPath === path) {
+                if (!changeLimit.allow(who.did)) {
+                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
+                }
+                profiles.get(who.did) ?? profiles.signedIn(who);
+                try {
+                    profiles.setControls(who.did, 'yes' === form.get('reset') ? null : (form.get('controls') ?? ''));
+                } catch (e) {
+                    if (e instanceof HubError) {
+                        return send(res, 400, page('Controls', controlsBody(`<p class="error">${esc(e.message)}</p>`), who));
+                    }
+                    throw e;
+                }
+                return send(res, 200, page('Controls', controlsBody('<p class="ok">Saved. The map takes them when it next loads.</p>'), who));
+            }
+
             if (profiles && '/me/signon' === path) {
                 const value = form.get('signon');
                 if ('on' !== value && 'off' !== value) {
@@ -4604,6 +4624,21 @@ ${footer()}`,
             return who ? chatPage(res, who) : redirect(res, '/signin');
         }
 
+        //  the Controls page, its script, and the controls the map reads
+        if (profiles && (ControlsPath === path || `${ControlsPath}.json` === path)) {
+            if (!who) {
+                return ControlsPath === path ? redirect(res, '/signin') : send(res, 401, '{}');
+            }
+            if (ControlsPath === path) {
+                return send(res, 200, page('Controls', controlsBody(), who));
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+            return void res.end(JSON.stringify(profiles.controls(who.did)));
+        }
+        if (ControlsScriptPath === path) {
+            res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+            return void res.end('HEAD' === req.method ? undefined : ControlsScript);
+        }
         if (live && MapScriptPath === path) {
             res.writeHead(200, {
                 'Content-Type': 'text/javascript; charset=utf-8',

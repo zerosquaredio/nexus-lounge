@@ -589,6 +589,30 @@ describe('profiles, with the common space on', () => {
         assert.throws(() => makeConfig({ space: { enabled: 'yes' } }), /space\.enabled/);
     });
 
+    it('keep their controls: the page, the map’s copy, saving, a bad save and a reset', async () => {
+        assert.equal((await call('GET', '/me/controls.json')).status, 401);
+        const cookie = await signedIn({ did: OtherSysopDid, handle: 'someone.example' }, '/me');
+        const page = await call('GET', '/me/controls', { cookie });
+        assert.equal(page.status, 200);
+        assert.match(page.body, /src="\/me\/controls\.js"/);
+        assert.equal((await call('GET', '/me/controls.js')).status, 200);
+        const read = async () => JSON.parse((await call('GET', '/me/controls.json', { cookie })).body) as { keys: Record<string, string[]>; preset: string };
+        assert.deepEqual((await read()).keys.jump, ['Space']);
+        const saved = await call('POST', '/me/controls', {
+            cookie,
+            form: { controls: JSON.stringify({ keys: { jump: ['KeyJ'] }, pads: {}, preset: 'flight', dead: 0.1 }) },
+        });
+        assert.equal(saved.status, 200);
+        assert.match(saved.body, /Saved/);
+        assert.deepEqual((await read()).keys.jump, ['KeyJ']);
+        const bad = await call('POST', '/me/controls', { cookie, form: { controls: '{"keys":{"jump":["no way"]}}' } });
+        assert.equal(bad.status, 400);
+        assert.match(bad.body, /jump takes up to 4 keys/);
+        assert.equal((await call('POST', '/me/controls', { cookie, form: { reset: 'yes' } })).status, 200);
+        assert.equal((await read()).preset, 'controller');
+        assert.match((await call('GET', '/me', { cookie })).body, /href="\/me\/controls"/);
+    });
+
     it('are made at the first sign-in, with presence off', async () => {
         const cookie = await signedIn({ did: OtherSysopDid, handle: 'someone.example' }, '/me');
         const profile = new Profiles(registry.db).get(OtherSysopDid);

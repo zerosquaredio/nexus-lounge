@@ -1,0 +1,57 @@
+//  A person's controls (controls.ts), and the Controls page's routes
+
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { controlsOf, DefaultControls } from '../src/controls.ts';
+import { ControlsScript } from '../src/controls_page.ts';
+import { Profiles } from '../src/profiles.ts';
+import { testRegistry } from './helpers.ts';
+
+const Ana = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+
+describe("a person's controls", () => {
+    it('are checked whole: keys, controllers by name, the preset and dead zone', () => {
+        const c = controlsOf(
+            JSON.stringify({
+                keys: { forward: ['KeyI', 'KeyI'], jump: ['Space'] },
+                pads: { 'Thrustmaster T.16000M': { moveX: { axis: 0 }, throttle: { axis: 3, invert: true, dead: 0.05 }, jump: { button: 1 } } },
+                preset: 'flight',
+                dead: 0.2,
+            })
+        );
+        assert.deepEqual(c.keys.forward, ['KeyI'], 'once each');
+        assert.deepEqual(c.keys.back, [], 'unbound');
+        assert.deepEqual(c.pads['Thrustmaster T.16000M']!.throttle, { axis: 3, invert: true, dead: 0.05 });
+        assert.equal(c.preset, 'flight');
+        const bad = (v: unknown) => assert.throws(() => controlsOf(JSON.stringify(v)), { code: 'bad-controls' });
+        bad({});
+        bad({ keys: { forward: ['Key W'] } });
+        bad({ keys: { forward: ['a', 'b', 'c', 'd', 'e'] } });
+        bad({ keys: {}, pads: { x: { fly: { axis: 0 } } } });
+        bad({ keys: {}, pads: { x: { jump: { axis: 0, button: 1 } } } });
+        bad({ keys: {}, pads: { x: { jump: { button: 99 } } } });
+        bad({ keys: {}, pads: { x: { moveX: { axis: 0, sens: 50 } } } });
+        bad({ keys: {}, preset: 'wheel' });
+        bad({ keys: {}, dead: 2 });
+        assert.throws(() => controlsOf('not json'), /aren't JSON/);
+        assert.throws(() => controlsOf(JSON.stringify({ keys: {}, pads: { [`x${'y'.repeat(100)}`]: {} } }).padEnd(4000)), /too long/);
+    });
+
+    it('are kept on the profile, the defaults until saved and after a reset', () => {
+        const registry = testRegistry();
+        const profiles = new Profiles(registry.db);
+        profiles.signedIn({ did: Ana, handle: 'ana.example' });
+        assert.deepEqual(profiles.controls(Ana), DefaultControls);
+        profiles.setControls(Ana, JSON.stringify({ keys: { jump: ['KeyJ'] }, preset: 'flight' }));
+        assert.deepEqual(profiles.controls(Ana).keys.jump, ['KeyJ']);
+        assert.equal(profiles.controls(Ana).preset, 'flight');
+        assert.throws(() => profiles.setControls(Ana, '{"keys": 3}'), { code: 'bad-controls' });
+        assert.deepEqual(profiles.controls(Ana).keys.jump, ['KeyJ'], 'unchanged by a bad save');
+        profiles.setControls(Ana, null);
+        assert.deepEqual(profiles.controls(Ana), DefaultControls);
+    });
+
+    it("has a page script that parses", () => {
+        assert.doesNotThrow(() => new Function(ControlsScript));
+    });
+});
