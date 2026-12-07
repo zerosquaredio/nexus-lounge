@@ -8,7 +8,7 @@ built"); the fork's (step 5) too, fork `2efd055a`: `core/atproto/portraits.js`,
 14 tests. A claim's `credit` is left out when the art's SAUCE names
 nobody. **Deployed** 2026-12-06 (hub `ba87fc7`, schema 31; test2 on
 fork `2efd055a` with three test portraits; the terms and privacy
-notice installed); the walkthrough is to come. Step 2 of the
+notice installed); **walked through** 2026-12-07 (below, "Walkthrough"). Step 2 of the
 [assets spec](assets.md)'s order (§11), its §5: hub plan H22's first
 part, with the fork's F23. H22's other parts (people's own looks;
 catalogues, permissions and remixing) are sketched in §4 and get plans of
@@ -227,6 +227,29 @@ account can have one too.
   `live`.
 - The terms' §5a and the privacy notice's §2, drafted in
   `hub/policy/`, to be installed with the owner's approval.
+
+
+## Walkthrough (2026-12-07, done)
+
+The owner, as cnx-tester1 (test2's sysop, who had confirmed test2) in
+Chrome and zerosquaredio in Firefox. Worked: the Portrait screen in a
+real terminal (HP, then portrait); the claim taken and its file fetched;
+"Use this portrait" on `/me`, then the face on the map and in `/look`;
+"only while I'm logged in to this BBS", a dot once test2 no longer had
+them logged in; "(none)", a dot; and the Bluesky picture chosen on `/me`
+again. Changed on the way:
+
+- **The screen's wording** (the owner's): "Use it as my icon on the
+  hub's map:", "as long as I'm logged in to the hub" and "only while I'm
+  logged in to this BBS", one choice a line (fork `5ce33b0e`).
+- **An account that has confirmed its board** isn't "via" it, so the
+  face waits for `/me`: the walkthrough's order was wrong for one, not
+  the hub.
+- **Drawn twice:** someone walking in a place and on a board there was
+  drawn at both. Now once, where they walk, with a line to the board
+  (hub `b83f40a`); and a **Leave the chat** button (`451550a`).
+- **A face hidden behind a board's badges:** a board's people are drawn
+  in a row under its box (`06b65f5`).
 
 ## 4. H22's other parts, later
 
