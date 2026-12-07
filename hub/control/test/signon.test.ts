@@ -7,7 +7,8 @@ import type { AddressInfo } from 'node:net';
 import { makeConfig, type HubConfig } from '../src/config.ts';
 import { Registry } from '../src/registry.ts';
 import { SignIn, type Identity } from '../src/signin.ts';
-import { portalOf, SignOn, TicketsPerMinute } from '../src/signon.ts';
+import { portalOf, SessionSeconds, SignOn, TicketsPerMinute } from '../src/signon.ts';
+import { hashToken } from '../src/tokens.ts';
 import { createSite, type SignInLike } from '../src/site.ts';
 import { Profiles } from '../src/profiles.ts';
 import { OtherSysopDid, SysopDid } from './helpers.ts';
@@ -100,6 +101,52 @@ describe('sign-on tickets', () => {
         assert.ok(s.make({ did: Alice, handle: null }, 'coolbbs'));
     });
 
+    it('start sessions that sign the browser in again, while its hub session lasts', () => {
+        const config = makeConfig({ signOn: { enabled: true, boards: ['coolbbs', 'otherbbs'] } });
+        const registry = new Registry(':memory:', config.registration);
+        registry.add('coolbbs', SysopDid, null, {});
+        registry.add('otherbbs', OtherSysopDid, null, {});
+        const signin = new SignIn(registry.db, config, () => clock);
+        const web = signin.createSession({ did: Alice, handle: 'a.example' });
+        const s = new SignOn(config, () => clock, undefined, registry.db);
+        const who = { did: Alice, handle: 'a.example' };
+
+        assert.equal(s.session(s.make(who, 'coolbbs')!, 'coolbbs'), null, 'a ticket from no hub session');
+        const t = s.make(who, 'coolbbs', null, hashToken(web))!;
+        assert.equal(s.session(t, 'otherbbs'), null, "another board's");
+        const first = s.session(t, 'coolbbs')!;
+        assert.match(first, /^[A-Za-z0-9_-]{43}$/);
+        assert.deepEqual(s.redeem(t, 'coolbbs'), { ...who, portal: null }, 'the ticket is still for the board to redeem');
+        assert.deepEqual(s.resume(first, 'coolbbs'), who);
+        assert.deepEqual(s.resume(first, 'coolbbs'), who, 'kept: again and again');
+        assert.equal(s.resume(first, 'otherbbs'), null);
+        for (const bad of [undefined, 1, '', 'x', `${first}x`, t]) {
+            assert.equal(s.resume(bad, 'coolbbs'), null);
+        }
+
+        //  a new one from the same hub session, for the same board, replaces it
+        const second = s.session(s.make(who, 'coolbbs', null, hashToken(web))!, 'coolbbs')!;
+        assert.equal(s.resume(first, 'coolbbs'), null);
+        assert.deepEqual(s.resume(second, 'coolbbs'), who);
+
+        //  the hub no longer letting the board take sign-on
+        config.signOn.boards = ['otherbbs'];
+        assert.equal(s.resume(second, 'coolbbs'), null);
+        config.signOn.boards = ['coolbbs', 'otherbbs'];
+
+        //  up to SessionSeconds
+        clock += SessionSeconds * 1000;
+        assert.equal(s.resume(second, 'coolbbs'), null, 'run out');
+
+        //  and no longer than the hub session: signing out ends it
+        clock = Date.UTC(2026, 11, 2, 12);
+        const third = s.session(s.make(who, 'coolbbs', null, hashToken(web))!, 'coolbbs')!;
+        assert.deepEqual(s.resume(third, 'coolbbs'), who);
+        signin.endSession(web);
+        assert.equal(s.resume(third, 'coolbbs'), null, 'signed out of the hub');
+        assert.equal((registry.db.prepare('SELECT COUNT(*) AS n FROM signon_session').get() as { n: number }).n, 0);
+    });
+
     it('are set up by checked settings', () => {
         assert.throws(() => makeConfig({ signOn: { enabled: 'yes', boards: [] } }), /signOn/);
         assert.throws(() => makeConfig({ signOn: { enabled: true, boards: 'some' } }), /signOn/);
@@ -143,6 +190,7 @@ interface Reply {
     status: number;
     location?: string;
     cookie?: string;
+    cookies: string[];
     body: string;
 }
 
@@ -167,6 +215,7 @@ function call(
                     status: res.statusCode ?? 0,
                     location: res.headers.location,
                     cookie: res.headers['set-cookie']?.[0],
+                    cookies: res.headers['set-cookie'] ?? [],
                     body: text,
                 })
             );
@@ -285,6 +334,42 @@ describe('sign-on through the site', () => {
             (await call('GET', '/signon/coolbbs?portal=mud', { headers: { Cookie: cookie } })).location
         );
         assert.deepEqual(JSON.parse((await redeem(t3)).body), { did: Alice, handle: 'alice.example' });
+    });
+
+    it('keeps the browser signed in at the board until the hub session ends', async () => {
+        await report(true);
+        const cookie = await signedIn();
+        const t = ticketIn((await call('GET', '/signon/coolbbs', { headers: { Cookie: cookie } })).location);
+        const handed = await call('GET', `/_hub/signon?t=${t}`, {
+            host: 'coolbbs.hub.test',
+            headers: { 'Sec-Fetch-Site': 'same-site' },
+        });
+        const kept = handed.cookies.find(c => c.startsWith('hub_signon_session='));
+        assert.ok(kept, 'a session cookie beside the ticket');
+        assert.match(kept, /^hub_signon_session=[A-Za-z0-9_-]{43}; Path=\/ws; Max-Age=43200; HttpOnly; SameSite=Strict/);
+        const session = kept.split(';')[0]!.split('=')[1]!;
+        const resume = (bearer = token, bbs = 'coolbbs') => json('/api/bbs/signon', { bbs, session }, bearer);
+
+        //  the board redeems the ticket as before, then the session, as often as it reconnects
+        assert.equal((await redeem(t)).status, 200);
+        for (let i = 0; i < 2; i++) {
+            const back = await resume();
+            assert.equal(back.status, 200);
+            assert.deepEqual(JSON.parse(back.body), { did: Alice, handle: 'alice.example' });
+        }
+        assert.equal((await resume(otherToken)).status, 401, "another board's token");
+        assert.equal((await resume(otherToken, 'otherbbs')).status, 404, "another board's session");
+
+        //  turned off by the person: no longer
+        const form = { Cookie: cookie, Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded' };
+        await call('POST', '/me/signon', { headers: form, body: 'signon=off' });
+        assert.equal((await resume()).status, 404);
+        await call('POST', '/me/signon', { headers: form, body: 'signon=on' });
+        assert.equal((await resume()).status, 200, 'and back on');
+
+        //  signing out of the hub ends it
+        assert.equal((await call('POST', '/signout', { headers: form, body: '' })).status, 303);
+        assert.equal((await resume()).status, 404);
     });
 
     it('asks first when the browser does not say the hub sent it', async () => {

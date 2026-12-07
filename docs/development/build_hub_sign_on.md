@@ -163,6 +163,36 @@ hub's word misses nothing it would have had from its own sign-in.
    - a planted link refused;
    - a DID with no linked user going to apply.
 
+## Sign-on sessions (2026-12-07)
+
+Found in the members' portraits walkthrough: opened from the hub, a
+board's terminal signed the owner in, but its reconnect (and a reload)
+asked them to log in again, since the ticket had been used. At the
+owner's direction (of three ways: the board's own browser session, the
+terminal's reconnect going back through the hub, or a reusable ticket),
+the board keeps the browser signed in; built as a session the hub holds,
+which keeps the hub the authority:
+
+- **The hand-off sets a second cookie,** `hub_signon_session`, beside
+  the ticket, on the board's address alone, on `/ws`, HttpOnly,
+  SameSite=Strict: a random token whose hash the hub keeps (schema 32,
+  `signon_session`) with the board and the **hub session** it was made
+  from. One per hub session and board; a new hand-off replaces it.
+- **A connection with no ticket, or one the hub refuses,** sends the
+  session instead (`{ bbs, session }` to the same `/api/bbs/signon`), and
+  the hub answers whom it is for, as often as asked, while: it is under
+  **12 hours** old; its hub session hasn't ended (signing out of the hub,
+  or its running out, deletes it, by a foreign key); the hub still lets
+  the board take sign-on; and the person still has "sign me in to
+  boards" on. A resumed sign-in starts at the usual first menu, never a
+  portal's.
+- Rejected: the board making its own session from the hub's word (signing
+  out of the hub wouldn't end it, and its web sign-in renews the
+  member's AT OAuth session, which a hub sign-on never made); a ticket
+  good more than once (against decision 1's single use); changing
+  enig-term.
+- The privacy notice names the cookie (§1).
+
 ## 4. Later
 
 - Going straight into a portal's world (a door or a MUD) with the same

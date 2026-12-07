@@ -80,7 +80,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 31;
+const SchemaVersion = 32;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -522,6 +522,16 @@ CREATE TABLE IF NOT EXISTS web_session (
     created_at TEXT NOT NULL,
     expires_at INTEGER NOT NULL
 );
+--  a board's sign-on session (schema 32, signon.ts): made with a sign-on
+--  ticket, it signs that browser in again at the board, until it or the
+--  hub session it came from ends
+CREATE TABLE IF NOT EXISTS signon_session (
+    token_hash  TEXT PRIMARY KEY,
+    web_session TEXT NOT NULL REFERENCES web_session (token_hash) ON DELETE CASCADE,
+    bbs         TEXT NOT NULL REFERENCES bbs (name) ON DELETE CASCADE,
+    expires_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS signon_session_web ON signon_session (web_session);
 `;
 
 const SelectBbs = `

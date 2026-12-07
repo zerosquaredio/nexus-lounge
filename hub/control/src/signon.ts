@@ -11,11 +11,20 @@
 //  also carries the portal's name, one the board's rooms list, so the board
 //  can start them in that portal's menu (build_mud_trial.md).
 //
+//  The ticket also starts a sign-on session (schema 32): a second cookie,
+//  hub_signon_session, on the board's address alone, with which the board
+//  can ask again who someone is when its terminal reconnects or is
+//  reloaded, for up to SessionSeconds. It is tied to the hub session it
+//  was made from, and ends with it: signing out of the hub, or the hub
+//  session running out, ends every board's session made from it. The
+//  person's "sign me in to boards" setting is checked each time.
+//
 //  Three switches must all be on: the hub's (signOn.enabled), the hub's
 //  allowing that board (signOn.boards), and the board's own
 //  (atProto.hub.signOn, which it says in its presence reports).
 
 import { randomBytes } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
 import type { HubConfig } from './config.ts';
 import { hashToken } from './tokens.ts';
 import { NoGrants, type Granted } from './access.ts';
@@ -31,6 +40,11 @@ export const TicketCookie = 'hub_signon';
 //  route that makes one: /signon/<board>)
 export const HandOffPath = '/_hub/signon';
 export const SignOnPath = '/signon/';
+//  a sign-on session's cookie, on the board's address alone, and how long
+//  it lasts at most (the hub session it came from may end it sooner)
+export const SessionCookie = 'hub_signon_session';
+export const SessionSeconds = 12 * 60 * 60;
+const TokenRe = /^[A-Za-z0-9_-]{43}$/;
 //  a portal's name, as board_places.ts takes it
 export const PortalRe = /^[a-z0-9][a-z0-9 -]{0,23}$/;
 
@@ -59,6 +73,8 @@ export interface SignOnTicket extends SignOnIdentity {
 interface Waiting extends SignOnTicket {
     bbs: string;
     expiresAt: number;
+    //  the hub session it was made in (its token's hash), if any
+    webSession: string | null;
 }
 
 export class SignOn {
@@ -73,10 +89,14 @@ export class SignOn {
     //  boards granted sign-on on request (access.ts)
     access: Granted;
 
-    constructor(config: HubConfig, now: () => number = Date.now, access: Granted = NoGrants) {
+    //  where sign-on sessions are kept (the registry's); none, none made
+    db: DatabaseSync | null;
+
+    constructor(config: HubConfig, now: () => number = Date.now, access: Granted = NoGrants, db: DatabaseSync | null = null) {
         this.config = config;
         this.now = now;
         this.access = access;
+        this.db = db;
     }
 
     //  Whether the hub lets this board take sign-on: its own switch, and
@@ -106,7 +126,7 @@ export class SignOn {
     //  hub doesn't let that board take sign-on, they've had their tickets
     //  for the minute, or too many wait. The caller checks the portal is
     //  one of the board's.
-    make(who: SignOnIdentity, bbs: string, portal: string | null = null): string | null {
+    make(who: SignOnIdentity, bbs: string, portal: string | null = null, webSession: string | null = null): string | null {
         if (!this.allows(bbs)) {
             return null;
         }
@@ -126,8 +146,59 @@ export class SignOn {
             portal: portal && PortalRe.test(portal) ? portal : null,
             bbs,
             expiresAt: now + TicketSeconds * 1000,
+            webSession,
         });
         return ticket;
+    }
+
+    //  A sign-on session for the browser |ticket| is on its way to, at
+    //  |bbs|: made from the ticket's hub session, replacing an earlier one
+    //  from it for that board. Null without one, or for a ticket that isn't
+    //  good; the ticket itself stays for the board to redeem
+    session(ticket: unknown, bbs: string): string | null {
+        if (!this.db || 'string' !== typeof ticket || !TokenRe.test(ticket)) {
+            return null;
+        }
+        const found = this.waiting.get(hashToken(ticket));
+        const now = this.now();
+        if (!found || found.bbs !== bbs || found.expiresAt <= now || !found.webSession) {
+            return null;
+        }
+        const token = randomBytes(32).toString('base64url');
+        this.db.prepare('DELETE FROM signon_session WHERE expires_at <= ?').run(now);
+        this.db.prepare('DELETE FROM signon_session WHERE web_session = ? AND bbs = ?').run(found.webSession, bbs);
+        try {
+            this.db
+                .prepare('INSERT INTO signon_session (token_hash, web_session, bbs, expires_at) VALUES (?, ?, ?, ?)')
+                .run(hashToken(token), found.webSession, bbs, now + SessionSeconds * 1000);
+        } catch {
+            //  the hub session has just ended, or the board has gone
+            return null;
+        }
+        return token;
+    }
+
+    //  Whom a sign-on session is for, if it is for |bbs|, it and its hub
+    //  session are still good, and the hub still lets that board take
+    //  sign-on; null otherwise. Kept: it signs the browser in again
+    resume(token: unknown, bbs: string): SignOnIdentity | null {
+        if (!this.db || 'string' !== typeof token || !TokenRe.test(token)) {
+            return null;
+        }
+        const now = this.now();
+        const row = this.db
+            .prepare(
+                `SELECT s.bbs, s.expires_at, w.did, w.handle, w.expires_at AS web_expires
+                 FROM signon_session s JOIN web_session w ON w.token_hash = s.web_session
+                 WHERE s.token_hash = ?`
+            )
+            .get(hashToken(token)) as
+            | { bbs: string; expires_at: number; did: string; handle: string | null; web_expires: number }
+            | undefined;
+        if (!row || row.bbs !== bbs || row.expires_at <= now || row.web_expires <= now || !this.allows(bbs)) {
+            return null;
+        }
+        return { did: row.did, handle: row.handle };
     }
 
     //  Whom |ticket| is for, if it is for |bbs|, still good, and the hub

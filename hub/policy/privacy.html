@@ -1,4 +1,4 @@
-<p class="dim">For hub.cyberspace.nexus. Last updated 6 December 2026.</p>
+<p class="dim">For hub.cyberspace.nexus. Last updated 7 December 2026.</p>
 
 <p>This hub is run by <strong>zerosquared.io</strong> (Charles Lucas, Oregon, USA). It keeps as little about
 you as it can, sells nothing, and shows no ads. This notice says what it keeps, why, and for how long.
@@ -18,8 +18,10 @@ the chat is remembered in your browser alone.</p>
 <p>When you open a system from the hub (the map, a portal, or its page) and that system takes sign-ins from the
 hub, the hub signs you in there too: it gives the system your <strong>DID</strong> and <strong>handle</strong>,
 the same as the system would learn if you signed in there yourself. It does this through a one-minute,
-single-use ticket, held in a cookie, <code>hub_signon</code>, for that system's address alone. The hub logs
-each sign-in (your DID and the system). You can turn this off on your <a href="/me">profile</a>.</p>
+single-use ticket, held in a cookie, <code>hub_signon</code>, for that system's address alone. With it comes a
+second cookie there, <code>hub_signon_session</code>, so that reconnecting to that system's terminal signs you in
+again: it lasts up to 12 hours, ends when you sign out of the hub, and only a scrambled copy of it is stored. The
+hub logs each sign-in (your DID and the system). You can turn this off on your <a href="/me">profile</a>.</p>
 <p>If a system here lets you play its MUD from a MUD client (such as Mudlet), you can make a <strong>MUD
 key</strong> for it on the hub, beside the MUD's portal. The hub keeps a scrambled copy of the key, never the
 key itself, with which MUD it's for, and when you made it and last used it. The hub's MUD gate decrypts

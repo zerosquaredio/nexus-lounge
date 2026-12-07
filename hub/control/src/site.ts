@@ -179,7 +179,8 @@ import {
     type Identity,
     type WebSession,
 } from './signin.ts';
-import { HandOffPath, portalOf, PortalRe, SignOn, SignOnPath, TicketCookie, TicketSeconds } from './signon.ts';
+import { hashToken } from './tokens.ts';
+import { HandOffPath, portalOf, PortalRe, SessionCookie, SessionSeconds, SignOn, SignOnPath, TicketCookie, TicketSeconds } from './signon.ts';
 import {
     clientConfig,
     fileFor,
@@ -379,7 +380,7 @@ export function createSite(deps: SiteDeps): Site {
     //  MUD clients' keys (build_mud_clients.md)
     const mudKeys = deps.mudKeys ?? new MudKeys(registry.db, () => new Date(now()));
     //  signed in at the hub, signed in at its boards (build_hub_sign_on.md)
-    const signOn = new SignOn(config, now, access);
+    const signOn = new SignOn(config, now, access, registry.db);
     const reportLimit = new Limiter(30, 60 * 1000, now);
     const chatLimit = new Limiter(30, 60 * 1000, now);
     const chat = presence ? (deps.chat ?? null) : null;
@@ -1380,7 +1381,7 @@ export function createSite(deps: SiteDeps): Site {
         return chosen && art ? { item: chosen, library: art } : null;
     }
 
-    function redirect(res: ServerResponse, location: string, headers: Record<string, string> = {}): void {
+    function redirect(res: ServerResponse, location: string, headers: Record<string, string | string[]> = {}): void {
         res.writeHead(303, { Location: location, 'Cache-Control': 'no-store', ...headers });
         res.end();
     }
@@ -2241,12 +2242,14 @@ the name the system gives, never as your own account.</p>
     }
 
     //  A BBS learns whom a sign-on ticket is for (signon.ts): authenticated
-    //  by its tunnel token, for tickets made for it alone. Anything wrong is
+    //  by its tunnel token, for tickets made for it alone. Or whom a sign-on
+    //  session is for, when its terminal reconnects: { "bbs", "session" },
+    //  while the person still lets the hub sign them in. Anything wrong is
     //  the same "no", so it learns nothing more
     async function signOnRedeem(req: IncomingMessage, res: ServerResponse): Promise<void> {
         const auth = String(req.headers.authorization ?? '');
         const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-        let body: { bbs?: unknown; ticket?: unknown } | null;
+        let body: { bbs?: unknown; ticket?: unknown; session?: unknown } | null;
         try {
             body = JSON.parse(await readBody(req, 1024)) as typeof body;
         } catch {
@@ -2258,6 +2261,15 @@ the name the system gives, never as your own account.</p>
         }
         if (!redeemLimit.allow(bbs.name)) {
             return json(res, 429, { error: 'Too many at once.' });
+        }
+        if (undefined !== body?.session) {
+            const back = signOn.resume(body.session, bbs.name);
+            if (!back || false === profiles?.get(back.did)?.signOn) {
+                log(`sign-on: ${bbs.name} gave a session that isn't good`);
+                return json(res, 404, { error: 'No such ticket.' });
+            }
+            log(`sign-on: ${back.did} signed in again at ${bbs.name}`);
+            return json(res, 200, { did: back.did, handle: back.handle });
         }
         const who = signOn.redeem(body?.ticket, bbs.name);
         if (!who) {
@@ -2272,7 +2284,7 @@ the name the system gives, never as your own account.</p>
     //  at a board that takes sign-on, with a ticket on the way; otherwise
     //  straight to the terminal, as before. From a portal on the map, the
     //  ticket carries its name, if the board's rooms have that portal
-    function signOnStart(res: ServerResponse, who: WebSession | null, name: string, portal: string | null): void {
+    function signOnStart(res: ServerResponse, who: WebSession | null, name: string, portal: string | null, webToken: string | undefined): void {
         const bbs = registry.get(name.toLowerCase());
         if (!bbs || 'active' !== bbs.state) {
             return send(res, 404, page('Not found', `<p>No system is registered as ${esc(name)}.</p>`, who ?? undefined));
@@ -2287,7 +2299,7 @@ the name the system gives, never as your own account.</p>
         if (!who || !bbs.connected || !signOn.offers(bbs.name) || false === profiles?.get(who.did)?.signOn) {
             return redirect(res, terminal);
         }
-        const ticket = signOn.make(who, bbs.name, through);
+        const ticket = signOn.make(who, bbs.name, through, webToken ? hashToken(webToken) : null);
         if (!ticket) {
             log(`sign-on: no ticket for ${who.did} at ${bbs.name} (too many)`);
             return redirect(res, terminal);
@@ -2609,10 +2621,15 @@ it is your node's password on this hub. If you lose it, come back for a new toke
                 { 'Referrer-Policy': 'no-referrer' }
             );
         }
+        //  and a sign-on session, so that reconnecting signs them in again
+        const session = signOn.session(ticket, bbs.name);
+        const cookie = (name: string, value: string, seconds: number) =>
+            `${name}=${value}; Path=/ws; Max-Age=${seconds}; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`;
         return redirect(res, terminal, {
-            'Set-Cookie': `${TicketCookie}=${ticket}; Path=/ws; Max-Age=${TicketSeconds}; HttpOnly; SameSite=Strict${
-                secure ? '; Secure' : ''
-            }`,
+            'Set-Cookie': [
+                cookie(TicketCookie, ticket ?? '', TicketSeconds),
+                ...(session ? [cookie(SessionCookie, session, SessionSeconds)] : []),
+            ],
             'Referrer-Policy': 'no-referrer',
         });
     }
@@ -3539,7 +3556,7 @@ ${footer()}`,
             return signOnRedeem(req, res);
         }
         if ('GET' === req.method && path.startsWith(SignOnPath) && /^[a-z0-9-]{1,63}$/i.test(path.slice(SignOnPath.length))) {
-            return signOnStart(res, who, path.slice(SignOnPath.length), url.searchParams.get('portal'));
+            return signOnStart(res, who, path.slice(SignOnPath.length), url.searchParams.get('portal'), token);
         }
         if ('POST' === req.method && '/api/bbs/chat/token' === path) {
             return doorChatToken(req, res, url);
