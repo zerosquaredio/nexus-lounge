@@ -226,6 +226,45 @@ describe('places in the live model', () => {
         world.move(Ana, 'entry', null, 'admin');
         assert.match(String(ana.sent.find(m => /moderator moved you to The Entryway/.test(String(m.text)))?.text), /moved you/);
     });
+
+    it('takes steering by keys for as long as it goes on, apart from what else a viewer says', () => {
+        const { world, sources } = setup();
+        world.later = (_ms, fn) => fn();
+        let t = 1_000_000;
+        const live = new Live(sources, { sessionValid: () => true }, () => {}, () => t);
+        const ana = peer();
+        const va = {
+            you: `person:${Ana}`, did: Ana, bbs: null, actor: Ana, allowed: () => true, why: () => '', muter: Ana,
+            view: { entities: [], presence: [], groups: [], links: [] } as LiveState,
+            peer: ana, at: null as string | null, atSince: '', acted: 0, said: [] as number[],
+        };
+        live.viewers.add(va as never);
+        world.enter(Ana);
+        const say = (text: unknown) => live.hear(va as never, JSON.stringify(text));
+        const head = (x: number) => say({ $type: 'nexus.cyberspace.dev.space.head', x, z: 0 });
+
+        //  41 changes of way over 4 seconds, twice the old minute's worth:
+        //  every one taken, the last included (under the old 20 a minute,
+        //  the 20th, west, was the last taken)
+        for (let i = 0; i < 41; i++) {
+            head(i % 2 ? -1 : 1);
+            t += 100;
+        }
+        assert.equal(world.where.get(Ana)?.facing, 90, 'the 41st, east');
+        //  and what isn't a move still has its own 20 a minute
+        say({ $type: 'nexus.cyberspace.dev.space.at', place: 'leaf:coolbbs' });
+        assert.equal(va.at, 'coolbbs');
+
+        //  a flood within one second: the first MaxMovesPerSecond taken
+        t += 2000;
+        for (let i = 0; i < 25; i++) {
+            head(i < 20 ? (i % 2 ? -1 : 1) : 1);
+        }
+        assert.equal(world.where.get(Ana)?.facing, 270, 'the 20th (west) taken, the rest (east) ignored');
+        t += 1000;
+        head(1);
+        assert.equal(world.where.get(Ana)?.facing, 90, 'taken again a second later');
+    });
 });
 
 describe("the admin's moves", () => {

@@ -1843,13 +1843,24 @@ export const MapScript = String.raw`(function () {
         if (len > 1) { v.x /= len; v.y /= len; v.z /= len; }
         return v;
     }
-    //  Sent only when the way or speed, rounded as the hub rounds them, changes
+    //  Sent only when the way or speed, rounded as the hub rounds them,
+    //  changes, and at most one in SteerMs (the latest kept), well under
+    //  what the hub takes in a second (live.ts, MaxMovesPerSecond)
+    var SteerMs = 80, steerAt = 0, steerTimer = null;
     function steer() {
         if (!inWorld()) { return; }
+        var wait = steerAt + SteerMs - Date.now();
+        if (wait > 0) {
+            if (!steerTimer) { steerTimer = setTimeout(function () { steerTimer = null; steer(); }, wait); }
+            return;
+        }
         var v = wanted(), q = function (n) { return Math.round(n * 4) / 4; };
         var key = Math.abs(v.x) + Math.abs(v.y) + Math.abs(v.z) < 0.1 ? 'stop' : [q(v.x), q(v.y), q(v.z), v.run].join(',');
         if (key === sentKey) { return; }
+        //  not connected just now: nothing is sent, so nothing is marked sent
+        if (!ws || 1 !== ws.readyState) { return; }
         sentKey = key;
+        steerAt = Date.now();
         if ('stop' === key) { send('stop', {}); } else { send('head', { x: q(v.x), y: q(v.y), z: q(v.z), run: v.run }); }
     }
     function act(action) {

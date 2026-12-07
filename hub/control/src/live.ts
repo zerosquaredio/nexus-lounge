@@ -61,6 +61,12 @@ const MaxViewers = 1000;
 const MaxPerBbs = 100;
 //  what one viewer may tell the hub in a minute; more is ignored
 const MaxSaid = 20;
+//  Moves are counted apart: steering by keys or a controller sends one at
+//  each change of way, several a second, and the world keeps only the
+//  latest every HeadMinMs anyway. Under MaxSaid, steering for a few
+//  seconds used up the minute, and the "stop" after it was ignored
+export const MaxMovesPerSecond = 20;
+export const MaxMovesPerMinute = 600;
 const BbsNameRe = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
 //  closed because access ended (a client should not just reconnect)
 export const AccessEnded = 4403;
@@ -602,6 +608,8 @@ interface Viewer {
     //  their last action here (connecting, opening a board), for H19
     acted: number;
     said: number[];
+    //  when their recent moves came, kept apart from |said| (MaxMovesPerSecond)
+    moved?: number[];
 }
 
 export class Live {
@@ -839,25 +847,32 @@ export class Live {
 
     //  What a viewer tells the hub: { "$type": "<nsid>.at", "place": "leaf:<name>" | null }
     hear(v: Viewer, text: string): void {
-        const minute = this.now() - 60_000;
-        v.said = v.said.filter(t => t > minute);
-        if (v.said.length >= MaxSaid) {
-            return;
-        }
-        v.said.push(this.now());
+        const now = this.now();
+        const minute = now - 60_000;
         let message: { $type?: unknown; place?: unknown; exit?: unknown; near?: unknown; x?: unknown; z?: unknown };
         try {
             message = JSON.parse(text) as typeof message;
         } catch {
-            return;
+            message = {};
         }
         if (
             [`${this.nsid}.go`, `${this.nsid}.approach`, `${this.nsid}.walk`, `${this.nsid}.jump`, `${this.nsid}.head`, `${this.nsid}.stop`].includes(
                 message?.$type as string
             )
         ) {
+            const moved = (v.moved ?? []).filter(t => t > minute);
+            v.moved = moved;
+            if (moved.length >= MaxMovesPerMinute || moved.filter(t => t > now - 1000).length >= MaxMovesPerSecond) {
+                return;
+            }
+            moved.push(now);
             return this.move(v, message);
         }
+        v.said = v.said.filter(t => t > minute);
+        if (v.said.length >= MaxSaid) {
+            return;
+        }
+        v.said.push(now);
         if (`${this.nsid}.use` === message?.$type) {
             const m = message as { object?: unknown; action?: unknown; args?: unknown };
             if (!v.actor || 'string' !== typeof m.object || 'string' !== typeof m.action) {
