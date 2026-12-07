@@ -2114,6 +2114,16 @@ the name the system gives, never as your own account.</p>
         );
     }
 
+    //  The Controls page, however it is sent (a visit, a save, a reset), runs
+    //  its own script, which reads and fills in the tables: the plain
+    //  pages' policy allows no script, so the page stayed empty, "No
+    //  controller seen yet" whatever was pressed
+    function controlsHeaders(): Record<string, string> {
+        return {
+            'Content-Security-Policy': `default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self' ${config.site.publicUrl}; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
+        };
+    }
+
     //  The map's page may open the live stream, and nothing else
     function spaceHeaders(who: WebSession): Record<string, string> {
         if (!live || !presence?.mayJoin(who.did)) {
@@ -3942,11 +3952,11 @@ ${footer()}`,
                     profiles.setControls(who.did, 'yes' === form.get('reset') ? null : (form.get('controls') ?? ''));
                 } catch (e) {
                     if (e instanceof HubError) {
-                        return send(res, 400, page('Controls', controlsBody(`<p class="error">${esc(e.message)}</p>`), who));
+                        return send(res, 400, page('Controls', controlsBody(`<p class="error">${esc(e.message)}</p>`), who), controlsHeaders());
                     }
                     throw e;
                 }
-                return send(res, 200, page('Controls', controlsBody('<p class="ok">Saved. The map takes them when it next loads.</p>'), who));
+                return send(res, 200, page('Controls', controlsBody('<p class="ok">Saved. The map takes them when it next loads.</p>'), who), controlsHeaders());
             }
 
             if (profiles && '/me/signon' === path) {
@@ -4731,12 +4741,7 @@ ${footer()}`,
                 return ControlsPath === path ? redirect(res, '/signin') : send(res, 401, '{}');
             }
             if (ControlsPath === path) {
-                //  its own script, which reads and fills in the tables: the
-                //  plain pages' policy allows no script, so the page stayed
-                //  empty, "No controller seen yet" whatever was pressed
-                return send(res, 200, page('Controls', controlsBody(), who), {
-                    'Content-Security-Policy': `default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self' ${config.site.publicUrl}; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
-                });
+                return send(res, 200, page('Controls', controlsBody(), who), controlsHeaders());
             }
             res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
             return void res.end(JSON.stringify(profiles.controls(who.did)));

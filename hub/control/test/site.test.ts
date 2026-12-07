@@ -611,11 +611,17 @@ describe('profiles, with the common space on', () => {
         });
         assert.equal(saved.status, 200);
         assert.match(saved.body, /Saved/);
+        const runs = (r: { headers: Record<string, unknown> }) => assert.match(String(r.headers['content-security-policy']), /script-src 'self'/);
+        runs(saved);
         assert.deepEqual((await read()).keys.jump, ['KeyJ']);
         const bad = await call('POST', '/me/controls', { cookie, form: { controls: '{"keys":{"jump":["no way"]}}' } });
         assert.equal(bad.status, 400);
         assert.match(bad.body, /jump takes up to 4 keys/);
-        assert.equal((await call('POST', '/me/controls', { cookie, form: { reset: 'yes' } })).status, 200);
+        runs(bad);
+        const reset = await call('POST', '/me/controls', { cookie, form: { reset: 'yes' } });
+        assert.equal(reset.status, 200);
+        //  the page after a save or a reset still runs its script
+        runs(reset);
         assert.equal((await read()).preset, 'controller');
         assert.match((await call('GET', '/me', { cookie })).body, /href="\/me\/controls"/);
     });
