@@ -313,7 +313,8 @@ deployed the same night:
    count only in the window with focus (`a06fcd2`).
 5. **The Controls page's script never ran:** it was sent with the plain
    pages' policy, which allows no script (its browser trial was a stand-in
-   page without the hub's headers). It has its own policy now (`bd16be7`).
+   page without the hub's headers). It has its own policy now (`bd16be7`),
+   after a save or reset too (`28660ca`).
 
 Working: walking and running with keys and a controller; shift-click
 walks; the two accounts moving independently. Still to try: through the
