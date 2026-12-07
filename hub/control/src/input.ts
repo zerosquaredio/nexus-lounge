@@ -19,9 +19,9 @@ export function objOrNull(v: unknown): Json | null {
 //  characters (direction marks and overrides, invisible spaces, the byte
 //  order mark), which could turn a page's text around or hide in it. The
 //  zero-width joiner stays, as emoji are made with it
-const Unsafe = /(?!‍)[\p{Cc}\p{Cf}]/gu;
+const Unsafe = /(?!\u200d)[\p{Cc}\p{Cf}]/gu;
 //  the same, keeping line breaks and tabs
-const UnsafeKeepingLines = /(?![‍\n\t])[\p{Cc}\p{Cf}]/gu;
+const UnsafeKeepingLines = /(?![\u200d\n\t])[\p{Cc}\p{Cf}]/gu;
 
 export interface CleanOptions {
     //  spaces and line breaks run together into one space, as chat does

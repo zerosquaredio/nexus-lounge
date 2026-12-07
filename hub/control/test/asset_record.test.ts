@@ -20,7 +20,7 @@ test('namedFile: a whole file within its size, of its type when asked', () => {
 });
 
 test('licenceOf and creditOf: cleaned, an https address with nothing to end it early', () => {
-    assert.deepEqual(licenceOf({ licence: { id: 'CC-BY-4.0', url: 'https://example.com/"x', text: 'Mine‮' } }), {
+    assert.deepEqual(licenceOf({ licence: { id: 'CC-BY-4.0', url: 'https://example.com/"x', text: 'Mine\u202e' } }), {
         id: 'CC-BY-4.0',
         text: 'Mine',
     });
@@ -34,7 +34,7 @@ test('licenceOf and creditOf: cleaned, an https address with nothing to end it e
 
 test('art: checked as the other kinds are', () => {
     const piece = pieceOf(hash, {
-        name: 'Neon‮ visor',
+        name: 'Neon\u202e visor',
         licence: { url: 'https://example.com/ x' },
         credit: { author: 'zero\u0007' },
         versions: [version()],

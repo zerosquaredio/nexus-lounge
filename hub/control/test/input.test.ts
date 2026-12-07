@@ -13,9 +13,9 @@ test('obj: an object, or none', () => {
 test('clean: unsafe characters out, trimmed, cut by characters', () => {
     assert.equal(clean('  hi\u0007there ', 20), 'hi there');
     //  direction overrides and marks, invisible spaces, the byte order mark
-    assert.equal(clean('a‮b‏c​d﻿e­f', 20), 'a b c d e f');
+    assert.equal(clean('a\u202eb\u200fc\u200bd\ufeffe\u00adf', 20), 'a b c d e f');
     //  the zero-width joiner stays: emoji are made with it
-    assert.equal(clean('👩‍💻', 5), '👩‍💻');
+    assert.equal(clean('👩\u200d💻', 5), '👩\u200d💻');
     //  cut by characters, not UTF-16 units, and trimmed after
     assert.equal(clean('😀😀😀', 2), '😀😀');
     assert.equal(clean('ab cd', 3), 'ab');
@@ -34,7 +34,7 @@ test('fits: refused when too long, not cut', () => {
     assert.equal(fits('gardens', 6), null);
     assert.equal(fits('', 6), null);
     assert.equal(fits('', 6, true), '');
-    assert.equal(fits(' a‮b ', 6), 'a b');
+    assert.equal(fits(' a\u202eb ', 6), 'a b');
 });
 
 test('iso, link and hashes', () => {
