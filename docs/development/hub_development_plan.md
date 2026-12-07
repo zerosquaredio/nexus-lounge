@@ -958,6 +958,25 @@ are things far cheaper to settle while every board is ours.
    publishes for the hub (the right to publish it, what the hub may do with
    it, withdrawal, refusal, no uploads), and a sysop asking for art on the
    site confirms it. Outside boards may ask for art as for anything else.
+10. **Versioned interfaces and a manifest** (added 2026-12-06). Outside
+    sysops may run board or node programs of their own, so what the hub
+    expects of them must be published and versioned before they connect
+    ([resource_node.md](resource_node.md) §3.1; vision §8.3, §8.9). The
+    hub's interfaces have no versions yet: boards' presence reports and
+    their other calls under `/api/bbs/`, node registration and reports,
+    and the tunnel's paths. To do:
+    - a version on every call, sent by the board or node and answered by
+      the hub with the version in use; the fork and the node send it;
+    - a public manifest at a fixed address on the hub: the core versions
+      it speaks, any extensions, and links to each one's schema and
+      docs;
+    - the request shapes written down as schemas, beside the record
+      schemas already published (item 5);
+    - a refusal that names the reason and links to the manifest, for a
+      version the hub doesn't speak.
+
+    Cheap now, while every board and node is ours; costly once outside
+    programs depend on the unversioned shapes.
 
 ## 6. Testing
 
