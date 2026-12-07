@@ -36,9 +36,9 @@ shows it.</p>
 export const ControlsScript = String.raw`(function () {
     'use strict';
     var KeyLabels = { forward: 'Forward (north)', back: 'Back (south)', left: 'Left (west)', right: 'Right (east)', up: 'Up (where you can fly)',
-        down: 'Down', run: 'Run', jump: 'Jump', use: 'Use, or go through a door' };
+        down: 'Down', run: 'Run', jump: 'Jump', use: 'Use, or go through a door or gate' };
     var PadLabels = { moveX: 'Move left and right (an axis: push right)', moveY: 'Move forward and back (an axis: pull back)',
-        throttle: 'Throttle, the speed (an axis: push to full)', up: 'Up', down: 'Down', run: 'Run', jump: 'Jump', use: 'Use, or go through a door' };
+        throttle: 'Throttle, the speed (an axis: push to full)', up: 'Up', down: 'Down', run: 'Run', jump: 'Jump', use: 'Use, or go through a door or gate' };
     var AxisActions = { moveX: 1, moveY: 1, throttle: 1 };
     var byId = function (id) { return document.getElementById(id); };
     var controls = null, listening = null, padSeen = {};

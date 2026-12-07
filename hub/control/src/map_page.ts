@@ -128,7 +128,7 @@ export function mapPane(listHtml: string): string {
 export const MapHint = `<p class="hint">Only people who chose to be shown appear here. Open a system from this page and, with being
 shown on, others see you there while its window and this page stay open.</p>
 <p class="hint">In the world, click the map, then move with W A S D or the arrows (or a game controller), Space to
-jump (or go up, where you can fly), C to go down, E to go through a door; shift-click to walk to a spot. Change
+jump (or go up, where you can fly), C to go down, E to go through a door or gate; shift-click to walk to a spot. Change
 them in <a href="/me/controls">Controls</a>.</p>`;
 
 //  The map on its own page. panel: muting and reporting someone
@@ -1869,9 +1869,11 @@ export const MapScript = String.raw`(function () {
             var v = wanted(), moving = Math.abs(v.x) + Math.abs(v.z) > 0.1;
             send('jump', moving ? { x: v.x, y: 0, z: v.z } : {});
         } else if ('use' === action) {
-            //  through the door or portal one stands by
+            //  through the door, gate or portal one stands by (a gate is gone
+            //  through by its name, as a click on it does)
             var mine = standing(), near = mine && mine.near;
             if (near && /^exit:/.test(near)) { send('go', { exit: near.slice(5) }); }
+            else if (near && /^gate:/.test(near)) { send('go', { exit: near.slice(5) }); }
             else if (near && /^portal:/.test(near)) {
                 var z = shownZone(), x = z && (z.portals || []).filter(function (p) { return 'portal:' + p.name === near; })[0];
                 if (x) { enterPortal(x, true); }
@@ -1879,7 +1881,7 @@ export const MapScript = String.raw`(function () {
         }
     }
     svg.setAttribute('tabindex', '0');
-    svg.setAttribute('aria-label', 'The map. While it has focus, move with the keys you chose in Controls (W A S D or the arrows by default), Space to jump, E to go through a door.');
+    svg.setAttribute('aria-label', 'The map. While it has focus, move with the keys you chose in Controls (W A S D or the arrows by default), Space to jump, E to go through a door or gate.');
     svg.addEventListener('keydown', function (e) {
         if (!inWorld() || e.ctrlKey || e.metaKey || e.altKey || !keyAction(e.code)) { return; }
         if (e.target !== svg) { return; }
