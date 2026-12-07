@@ -1,9 +1,8 @@
 # Build: versioned interfaces and a manifest
 
-Status: drafted 2026-12-07, for the owner's decisions; decisions 1 and 3
-reshaped the same day (protocols building on a `leaf` base), 6 the owner's
-(retiring old versions is the admin's call, with a dashboard). Hub plan H33; item
-10 of the list before public launch (hub_development_plan.md §5.2).
+Status: drafted 2026-12-07; **decisions 1 to 10 accepted** by the owner the
+same day (1, 3, 6 and 9 in the owner's shape). Hub plan H33; item 10 of
+the list before public launch (hub_development_plan.md §5.2).
 
 Outside sysops may run board, node or MUD programs of their own, so what
 the hub expects of them has to be written down, versioned and published
@@ -54,7 +53,7 @@ refused whole.
 | 6 | **Old versions** (the owner's, 2026-12-07) | **The admin's call, made with a view of what's connected**, never a fixed cadence: no promise is made about how often a protocol changes. The hub software serves the **current major and the two before it**, so a hub need not go more than two majors ahead of its boards; an old major works until the admin **retires** it, which sets a date shown in the manifest. A **Versions** dashboard on the admin page shows each board, node and MUD with the version it last used and when, the counts per version for each protocol, and a warning beside a version set to retire or two majors behind. Retiring a version still in use asks the admin to confirm and names who would be cut off; their sysops are told on their board's page and by DM when the date is set and again before it, and calls with it carry a warning header in the last stretch, so it shows in their own logs. **Every duration is set in `hub.json`** (`protocols`): the least notice before a version in use can be retired (30 days by default), when the reminder goes (30 days before), when the warning header starts (30 days before), and how far behind is warned of (2 majors). The hub remembers each system's last version (a column in the registry) |
 | 7 | **Refusing** | A version the hub doesn't speak is refused before anything else, with AT's error shape: HTTP 400, `{"error": "UnsupportedProtocol", "message": "...", "manifest": "https://hub.../.well-known/cyberspace"}`; a WebSocket refused at its opening the same way; frp's login refused with the reason and the address; a program refused when it's vetted, a node marked "needs an update" on its owner's panel |
 | 8 | **Unknown fields** | Ignored, never an error, in every protocol, as decided. The two safety checks stay (frp's proxy settings, a program's imports) and the manifest says so. A presence report with a bad member refuses that member, not the report |
-| 9 | **Core and extensions** | Everything the hub has today is **core**. A hub's additions go under its admin's own names (`org.somehub.…`) and are listed in the manifest; a program that doesn't know one doesn't use it. Nothing of ours is an extension yet |
+| 9 | **Core and extensions** | Everything the hub has today is **core**. A hub's additions go under its admin's own names (`org.somehub.…`) and are listed in the manifest; a program that doesn't know one doesn't use it. Nothing of ours is an extension yet. **Extensions are packaged to travel** (the owner's, 2026-12-07): each is one self-contained piece (its lexicons under its own names, its code in its own folder, joined to the hub at one place, its tests and its docs), so a fork or a hub's own repo can offer it upstream as **one pull request**, and one that catches on **moves into core** by taking a `nexus.cyberspace.*` name, the hub accepting both names for a major version so programs using the old one have time. The joining place in the hub is built with the first extension, not before (§3) |
 | 10 | **Keeping the schemas true** | The lexicons live in the vision repo with the records' (`lexicons/nexus/cyberspace/leaf/`, `board/`, `node/`, `space/`), checked by its tool. The hub's tests check real requests and answers against them, so code and schema can't drift apart. Publishing them to the project account is a step the owner approves, as the records' were |
 
 ### 1.1 How the protocols build on `leaf`
@@ -110,4 +109,6 @@ program names its own protocol in the header (`board=1.0`), never `leaf`.
   the same manifest.
 - **The offer record** (vision §4.1): the manifest goes into it when it
   exists.
+- **The place extensions join the hub** (decision 9): built with the first
+  extension, from what it needs, and written up then for forks to follow.
 
