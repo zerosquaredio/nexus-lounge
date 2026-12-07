@@ -288,6 +288,38 @@ walk-through openings joined in pairs, the first of §6.5's portals.
   flight and a ball; keys and a stand-in controller; the Controls page
   with a stand-in flight stick; a gate on the map.
 
+## Walkthrough (2026-12-07, under way)
+
+The owner, on the public hub, as charleylucas (Chrome) and zerosquaredio
+(Firefox), with keys and a game controller. Found and fixed, each
+deployed the same night:
+
+1. **Steering stalled every 20 seconds or so,** in every place, with keys
+   or a controller but not shift-clicks: the hub took 20 messages a minute
+   from a viewer, set before steering, and a few seconds of steering used
+   them up, the stop included. Moves now have their own allowance (20 a
+   second, 600 a minute), and the map sends at most one change in 80 ms
+   (`f3df3f1`).
+2. **A controller's use button didn't go through the ring:** the map's use
+   action knew doors and portals, not gates (`b189221`), and what one
+   stands by was worked out without gates, so stopping in front of one
+   never made one by it (`b80fed1`).
+3. **Where to stand wasn't shown** (the owner's suggestion): a line under
+   the map says what one is by and how to go through it, or that one is
+   above a gate's opening; the altimeter draws each gate's opening, and
+   its label says how high (`b80fed1`, `8d8dc54`).
+4. **One stick moved both accounts:** browsers show a controller to every
+   visible page, so two windows side by side both moved. Controllers now
+   count only in the window with focus (`a06fcd2`).
+5. **The Controls page's script never ran:** it was sent with the plain
+   pages' policy, which allows no script (its browser trial was a stand-in
+   page without the hub's headers). It has its own policy now (`bd16be7`).
+
+Working: walking and running with keys and a controller; shift-click
+walks; the two accounts moving independently. Still to try: through the
+ring both ways, rising and the altimeter, jumping, the ball from two
+browsers, and the Controls page.
+
 ## 3. Later
 
 - **Flying like Descent** (the owner's reference, 2026-12-06: the general
