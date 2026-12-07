@@ -110,6 +110,32 @@ describe("a node's files and what it serves", () => {
         assert.ok(!body.toString().includes('private'));
     });
 
+    it('answers to its calls by their XRPC names too, saying the node protocol it speaks', async () => {
+        const said = await new Promise<string | undefined>((resolve, reject) => {
+            request({ host: '127.0.0.1', port, path: '/_node/files.json', headers: { Host: 'anasnode.hub.test' }, agent: false }, res => {
+                res.resume();
+                resolve(res.headers['cyberspace-protocol'] as string | undefined);
+            })
+                .on('error', reject)
+                .end();
+        });
+        assert.equal(said, 'node=1.0');
+        const listed = await get('/xrpc/nexus.cyberspace.node.listFiles');
+        assert.equal(listed.status, 200);
+        const list = JSON.parse(listed.body.toString());
+        checkOutput('nexus.cyberspace.node.listFiles', list);
+        assert.equal(list.files[0].sha256, sha(png));
+        assert.equal((await get('/xrpc/nexus.cyberspace.node.listSites')).status, 200);
+        assert.equal((await get('/xrpc/nexus.cyberspace.node.listAccounts')).status, 200);
+        const file = await get(`/xrpc/nexus.cyberspace.leaf.getFile?sha256=${sha(png)}`);
+        assert.equal(file.status, 200);
+        assert.deepEqual(file.body, png);
+        assert.equal((await get('/xrpc/nexus.cyberspace.leaf.getFile?sha256=nope')).status, 404);
+        const none = await get('/xrpc/nexus.cyberspace.node.noSuchCall');
+        assert.equal(none.status, 501);
+        assert.equal(JSON.parse(none.body.toString()).error, 'MethodNotImplemented');
+    });
+
     it('serves a file by its hash, and nothing else', async () => {
         const got = await get(`/_node/files/${sha(png)}`);
         assert.equal(got.status, 200);

@@ -44,10 +44,20 @@ export function createNodeServer(
         if (!hosts.has(host)) {
             return send(421, 'Not this node.');
         }
+        //  the node protocol's version it speaks, on every answer
+        //  (the hub's build_versioned_interfaces.md decision 4)
+        res.setHeader('Cyberspace-Protocol', NodeProtocol);
         if ('GET' !== req.method && 'HEAD' !== req.method) {
             return send(405, 'Only GET.');
         }
-        const [path = '', query = ''] = (req.url ?? '').split('?');
+        const [asked = '', query = ''] = (req.url ?? '').split('?');
+        //  its calls by their XRPC names (decision 3), and the paths they
+        //  had before, which an older hub asks
+        const path = pathOf(asked, query);
+        if (null === path) {
+            res.writeHead(501, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' });
+            return res.end(JSON.stringify({ error: 'MethodNotImplemented', message: 'No such call on this node.' }));
+        }
         const json = (value: unknown) => {
             const body = JSON.stringify(value);
             res.writeHead(200, {
@@ -115,4 +125,29 @@ export function createNodeServer(
                 .pipe(res);
         });
     });
+}
+
+//  The version of the hub's node protocol this program speaks
+export const NodeProtocol = 'node=1.0';
+
+//  A call by its XRPC name, as the path it had before; |asked| itself when
+//  it isn't one; null for an XRPC name this node doesn't have
+export function pathOf(asked: string, query: string): string | null {
+    if (!asked.startsWith('/xrpc/')) {
+        return asked;
+    }
+    const lists: Record<string, string> = {
+        'nexus.cyberspace.node.listFiles': '/_node/files.json',
+        'nexus.cyberspace.node.listSites': '/_node/sites.json',
+        'nexus.cyberspace.node.listAccounts': '/_node/accounts.json',
+    };
+    const name = asked.slice('/xrpc/'.length);
+    if (lists[name]) {
+        return lists[name]!;
+    }
+    if ('nexus.cyberspace.leaf.getFile' === name) {
+        const sha256 = new URLSearchParams(query).get('sha256') ?? '';
+        return /^[0-9a-f]{64}$/.test(sha256) ? `/_node/files/${sha256}` : '/_node/files/-';
+    }
+    return null;
 }
