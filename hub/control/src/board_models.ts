@@ -24,6 +24,8 @@ import type { Bbs } from './registry.ts';
 import type { Granted } from './access.ts';
 import { recordNames } from './nsids.ts';
 import { clean, obj } from './input.ts';
+import { creditOf, licenceOf, namedFile, type NamedFile } from './asset_record.ts';
+import { ratingOf } from './listing.ts';
 
 //  a model's preview picture: no more than this, either way
 export const MaxPreviewBytes = 2 * 1024 * 1024;
@@ -53,12 +55,7 @@ export interface BoardModelsDeps {
     access?: Granted;
 }
 
-//  A file a record names: its hash and size, and the blob to fetch it by
-interface Named {
-    sha256: string;
-    size: number;
-    cid: string;
-}
+type Named = NamedFile;
 
 //  A model's record, as the hub reads it
 export interface ModelRecord {
@@ -71,30 +68,11 @@ export interface ModelRecord {
     description: { short: string; long?: string };
 }
 
-const Ratings = ['general', 'mature', 'adult'];
 
 type Json = Record<string, unknown>;
 //  text from outside: trimmed, cut short, and without control or direction
 //  characters, which could turn a page's text around
 const str = (v: unknown, max: number): string | undefined => clean(v, max);
-
-function namedFile(version: Json, maxBytes: number): Named | null {
-    const file = obj(version.file);
-    const ref = obj(obj(version.blob).ref);
-    const size = file.size;
-    if (
-        'string' !== typeof file.sha256 ||
-        !/^[0-9a-f]{64}$/.test(file.sha256) ||
-        !Number.isInteger(size) ||
-        (size as number) < 1 ||
-        (size as number) > maxBytes ||
-        'string' !== typeof ref.$link ||
-        ref.$link.length > 200
-    ) {
-        return null;
-    }
-    return { sha256: file.sha256, size: size as number, cid: ref.$link };
-}
 
 //  A record, if it is a model the hub can take: its first version a model
 //  of class "light", keyed by its file's hash and no larger than |maxBytes|,
@@ -112,9 +90,6 @@ export function modelRecordOf(rkey: string, value: unknown, maxBytes: number): M
     if (!model || model.sha256 !== rkey || !image) {
         return null;
     }
-    const licence = obj(v.licence);
-    const url = str(licence.url, 512);
-    const credit = obj(v.credit);
     const description = obj(v.description);
     const name = str(v.name, 80) ?? '';
     const long = str(description.long, 2000);
@@ -122,23 +97,9 @@ export function modelRecordOf(rkey: string, value: unknown, maxBytes: number): M
         model,
         image,
         name,
-        //  none given: general; one it doesn't know: the strictest it knows
-        rating:
-            undefined === v.rating
-                ? 'general'
-                : Ratings.includes(v.rating as string)
-                  ? (v.rating as string)
-                  : 'adult',
-        licence: {
-            id: str(licence.id, 64) ?? 'custom',
-            ...(url && /^https:\/\/[^\s"'<>]+$/.test(url) ? { url } : {}),
-            ...(str(licence.text, 500) ? { text: str(licence.text, 500) } : {}),
-        },
-        credit: {
-            ...(str(credit.author, 80) ? { author: str(credit.author, 80) } : {}),
-            ...(str(credit.group, 80) ? { group: str(credit.group, 80) } : {}),
-            ...(str(credit.note, 200) ? { note: str(credit.note, 200) } : {}),
-        },
+        rating: ratingOf(v),
+        licence: licenceOf(v),
+        credit: creditOf(v),
         description: { short: str(description.short, 300) ?? (name || 'A 3D model'), ...(long ? { long } : {}) },
     };
 }

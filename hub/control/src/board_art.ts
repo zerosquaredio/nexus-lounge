@@ -24,6 +24,8 @@ import type { Bbs } from './registry.ts';
 import type { Granted } from './access.ts';
 import { recordNames } from './nsids.ts';
 import { clean, obj } from './input.ts';
+import { creditOf, licenceOf, namedFile } from './asset_record.ts';
+import { ratingOf } from './listing.ts';
 
 //  the font the web terminal draws with, in its release
 export const FontInRelease = 'fonts/pc/cp437-8x16.psf';
@@ -67,8 +69,6 @@ export interface Piece {
     credit: { author?: string; group?: string; note?: string };
 }
 
-const Ratings = ['general', 'mature', 'adult'];
-
 type Json = Record<string, unknown>;
 //  text from outside, cleaned as the other kinds' is
 const str = (v: unknown, max: number): string | undefined => clean(v, max);
@@ -78,47 +78,16 @@ const str = (v: unknown, max: number): string | undefined => clean(v, max);
 export function pieceOf(rkey: string, value: unknown): Piece | null {
     const v = obj(value);
     const version = obj(Array.isArray(v.versions) ? v.versions[0] : null);
-    const file = obj(version.file);
-    const blob = obj(version.blob);
-    const ref = obj(blob.ref);
-    const size = file.size;
-    if (
-        'ansi' !== version.form ||
-        'string' !== typeof file.sha256 ||
-        !/^[0-9a-f]{64}$/.test(file.sha256) ||
-        file.sha256 !== rkey ||
-        !Number.isInteger(size) ||
-        (size as number) < 1 ||
-        (size as number) > MaxAnsiBytes ||
-        'string' !== typeof ref.$link
-    ) {
+    const file = 'ansi' === version.form ? namedFile(version, MaxAnsiBytes) : null;
+    if (!file || file.sha256 !== rkey) {
         return null;
     }
-    const licence = obj(v.licence);
-    const url = str(licence.url, 512);
-    const credit = obj(v.credit);
     return {
-        sha256: file.sha256,
-        size: size as number,
-        cid: ref.$link,
+        ...file,
         name: str(v.name, 80) ?? '',
-        //  none given: general; one it doesn't know: the strictest it knows
-        rating:
-            undefined === v.rating
-                ? 'general'
-                : Ratings.includes(v.rating as string)
-                  ? (v.rating as string)
-                  : 'adult',
-        licence: {
-            id: str(licence.id, 64) ?? 'custom',
-            ...(url && /^https:\/\//.test(url) ? { url } : {}),
-            ...(str(licence.text, 500) ? { text: str(licence.text, 500) } : {}),
-        },
-        credit: {
-            ...(str(credit.author, 80) ? { author: str(credit.author, 80) } : {}),
-            ...(str(credit.group, 80) ? { group: str(credit.group, 80) } : {}),
-            ...(str(credit.note, 200) ? { note: str(credit.note, 200) } : {}),
-        },
+        rating: ratingOf(v),
+        licence: licenceOf(v),
+        credit: creditOf(v),
     };
 }
 

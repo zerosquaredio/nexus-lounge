@@ -53,6 +53,7 @@ import { checkProgram, type CheckedProgram } from './wasm_meter.ts';
 import { isFinal, recordNames } from './nsids.ts';
 import { objectFromFinal, typeFromFinal } from './final_shapes.ts';
 import { clean, obj } from './input.ts';
+import { creditOf, licenceOf, namedFile, type NamedFile } from './asset_record.ts';
 
 export const MaxModuleBytes = 1024 * 1024;
 //  a program's source, all its files together
@@ -96,35 +97,12 @@ export interface BoardObjectsDeps {
 //  (rules.ts reserves it)
 export const HubKeeper = 'hub';
 
-interface Named {
-    sha256: string;
-    size: number;
-    cid: string;
-}
+type Named = NamedFile;
 
 type Json = Record<string, unknown>;
 //  text from outside: trimmed, cut short, and without control or direction
 //  characters
 const str = (v: unknown, max: number): string | undefined => clean(v, max);
-
-function namedFile(version: Json, maxBytes: number, mediaType: string): Named | null {
-    const file = obj(version.file);
-    const ref = obj(obj(version.blob).ref);
-    const size = file.size;
-    if (
-        'string' !== typeof file.sha256 ||
-        !/^[0-9a-f]{64}$/.test(file.sha256) ||
-        mediaType !== file.mediaType ||
-        !Number.isInteger(size) ||
-        (size as number) < 1 ||
-        (size as number) > maxBytes ||
-        'string' !== typeof ref.$link ||
-        ref.$link.length > 200
-    ) {
-        return null;
-    }
-    return { sha256: file.sha256, size: size as number, cid: ref.$link };
-}
 
 //  An object's record, as the hub reads it
 export interface ObjectRecord {
@@ -340,19 +318,13 @@ export function programRecordOf(rkey: string, value: unknown): ProgramRecord | n
         }
         dataCredit.push({ text, url: link });
     }
-    const licence = obj(v.licence);
-    const url = str(licence.url, 512);
-    const author = str(obj(v.credit).author, 80);
     const name = str(v.name, 80) ?? 'A program';
     return {
         module,
         sources,
         name,
-        licence: {
-            id: str(licence.id, 64) ?? 'custom',
-            ...(url && /^https:\/\/[^\s"'<>]+$/.test(url) ? { url } : {}),
-        },
-        credit: author ? { author } : {},
+        licence: licenceOf(v, false),
+        credit: creditOf(v, false),
         description: { short: str(obj(v.description).short, 300) ?? name },
         fetch: [...new Set((fetch as string[]).map(h => h.toLowerCase()))],
         values: manifest.values as string,
@@ -390,9 +362,6 @@ export function typeRecordOf(rkey: string, value: unknown, nsidPrefix = ''): Typ
     if (!file || file.sha256 !== rkey) {
         return null;
     }
-    const licence = obj(v.licence);
-    const url = str(licence.url, 512);
-    const author = str(obj(v.credit).author, 80);
     const source = str(obj(v.source).uri, 600);
     const name = plain(v.name, 60) ?? 'A type';
     return {
@@ -401,11 +370,8 @@ export function typeRecordOf(rkey: string, value: unknown, nsidPrefix = ''): Typ
         description: plain(obj(v.description).short, 300) ?? name,
         tags: tagsOf(v.themes),
         rating: ratingOf(v),
-        licence: {
-            id: str(licence.id, 64) ?? 'custom',
-            ...(url && /^https:\/\/[^\s"'<>]+$/.test(url) ? { url } : {}),
-        },
-        credit: author ? { author } : {},
+        licence: licenceOf(v, false),
+        credit: creditOf(v, false),
         ...(source && /^at:\/\/[A-Za-z0-9._:%/-]+$/.test(source) ? { basedOn: source } : {}),
     };
 }
