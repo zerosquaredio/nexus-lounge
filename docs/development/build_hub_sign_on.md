@@ -192,6 +192,10 @@ which keeps the hub the authority:
   good more than once (against decision 1's single use); changing
   enig-term.
 - The privacy notice names the cookie (§1).
+- **Deployed and walked through** 2026-12-07 (hub `0f984ca`, schema 32;
+  test2 on fork `06f61295`): opened from the directory, then a
+  reconnect and a reload signed the owner straight in; after signing out
+  of the hub, a reconnect got the usual login screen.
 
 ## 4. Later
 
