@@ -5,7 +5,8 @@ with 11 (keys and controllers), 12 (height) and 13 (any devices, bound
 to one set of actions) added at their direction. **Built** the same day
 (steps 1 to 8; below, "As built"); **deployed** 2026-12-06 (hub
 `63d774d`, schema 30), with The Void and a gate to it from the Garden,
-and the dog's new program; the walkthrough is to come. Stage 3
+and the dog's new program; **walked through** 2026-12-07, with seven
+fixes deployed the same night (below, "Walkthrough"). Stage 3
 of [build_places.md](build_places.md) §6.6, with the fixed walk-through
 portals of §6.5. Hub plan H23.
 
@@ -288,7 +289,7 @@ walk-through openings joined in pairs, the first of §6.5's portals.
   flight and a ball; keys and a stand-in controller; the Controls page
   with a stand-in flight stick; a gate on the map.
 
-## Walkthrough (2026-12-07, under way)
+## Walkthrough (2026-12-07, done)
 
 The owner, on the public hub, as charleylucas (Chrome) and zerosquaredio
 (Firefox), with keys and a game controller. Found and fixed, each
@@ -316,10 +317,11 @@ deployed the same night:
    page without the hub's headers). It has its own policy now (`bd16be7`),
    after a save or reset too (`28660ca`).
 
-Working: walking and running with keys and a controller; shift-click
-walks; the two accounts moving independently. Still to try: through the
-ring both ways, rising and the altimeter, jumping, the ball from two
-browsers, and the Controls page.
+All working after the fixes: walking and running with keys and a
+controller; shift-click walks; two accounts moving independently;
+through the ring both ways; rising, sinking and the altimeter; jumping;
+the ball seen from two browsers; and the Controls page, saving and
+resetting.
 
 ## 3. Later
 
