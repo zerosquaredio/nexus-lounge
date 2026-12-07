@@ -80,7 +80,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 32;
+const SchemaVersion = 33;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -532,6 +532,15 @@ CREATE TABLE IF NOT EXISTS signon_session (
     expires_at  INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS signon_session_web ON signon_session (web_session);
+--  the version of each protocol a system last spoke (schema 33,
+--  protocols.ts): "0.0" for a call that named none
+CREATE TABLE IF NOT EXISTS protocol_seen (
+    name     TEXT NOT NULL REFERENCES bbs (name) ON DELETE CASCADE,
+    protocol TEXT NOT NULL,
+    version  TEXT NOT NULL,
+    seen_at  TEXT NOT NULL,
+    PRIMARY KEY (name, protocol)
+);
 `;
 
 const SelectBbs = `
@@ -625,6 +634,8 @@ export class Registry {
     db: DatabaseSync;
     options: RegistryOptions;
     now: () => Date;
+    //  by "name protocol": the version last written, and when
+    private lastSpoken = new Map<string, { version: string; at: number }>();
 
     constructor(path: string, options: RegistryOptions) {
         if (':memory:' !== path) {
@@ -1178,6 +1189,41 @@ export class Registry {
     authenticateBoard(name: unknown, token: unknown): Bbs | null {
         const leaf = this.authenticate(name, token);
         return leaf && isBoard(leaf.kind) ? leaf : null;
+    }
+
+    //  A system spoke |protocol| at |version| (protocols.ts): kept, written
+    //  when the version changes or ten minutes after the last writing, so
+    //  a board's report each minute doesn't write each minute
+    spoke(name: string, protocol: string, version: string): void {
+        const key = `${name} ${protocol}`;
+        const now = this.now();
+        const last = this.lastSpoken.get(key);
+        if (last && last.version === version && now.getTime() - last.at < 10 * 60 * 1000) {
+            return;
+        }
+        this.lastSpoken.set(key, { version, at: now.getTime() });
+        try {
+            this.db
+                .prepare(
+                    'INSERT INTO protocol_seen (name, protocol, version, seen_at) VALUES (?, ?, ?, ?) ' +
+                        'ON CONFLICT (name, protocol) DO UPDATE SET version = excluded.version, seen_at = excluded.seen_at'
+                )
+                .run(name, protocol, version, now.toISOString());
+        } catch {
+            //  a system removed meanwhile: nothing to keep
+        }
+    }
+
+    //  What each system last spoke, by name and protocol
+    protocolsSpoken(): { name: string; protocol: string; version: string; seenAt: string }[] {
+        return (
+            this.db.prepare('SELECT name, protocol, version, seen_at FROM protocol_seen ORDER BY name, protocol').all() as {
+                name: string;
+                protocol: string;
+                version: string;
+                seen_at: string;
+            }[]
+        ).map(r => ({ name: r.name, protocol: r.protocol, version: r.version, seenAt: r.seen_at }));
     }
 
     rotateToken(name: string): string {

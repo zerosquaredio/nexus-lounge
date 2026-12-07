@@ -1,0 +1,183 @@
+//  The protocols boards, nodes, MUDs and programs speak to the hub, and
+//  their versions (build_versioned_interfaces.md): what the hub speaks,
+//  the header that says it on every call, and the manifest that publishes
+//  it. Step 1: the header is read, answered and remembered; nothing is
+//  refused for it yet, and a call without one is version 0 (the paths as
+//  they were before versions).
+
+import type { HubConfig } from './config.ts';
+import { esc } from './html.ts';
+import { recordNames } from './nsids.ts';
+
+export type ProtocolName = 'leaf' | 'board' | 'node' | 'mud' | 'space' | 'tunnel' | 'program';
+
+export interface Protocol {
+    //  the version this hub speaks now, major.minor
+    version: string;
+    //  the base it builds on, and that base's version (decision 1, §1.1)
+    includes?: Partial<Record<ProtocolName, string>>;
+    //  what it is, in a line
+    about: string;
+    //  the group of names its calls and messages take (decision 3)
+    lexicons?: string;
+}
+
+//  Every protocol at 1.0: what the hub does today, as it is (decision 2)
+export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
+    leaf: {
+        version: '1.0',
+        about: 'What every connected program has: a file by its hash, its status, the tunnel\'s rules',
+        lexicons: 'nexus.cyberspace.leaf',
+    },
+    board: {
+        version: '1.0',
+        includes: { leaf: '1.0' },
+        about: 'A BBS: members present, sign-on, chat and its moderation, through its door',
+        lexicons: 'nexus.cyberspace.board',
+    },
+    node: {
+        version: '1.0',
+        includes: { leaf: '1.0' },
+        about: "A resource node: its owner's files, sites and accounts, listed for the hub",
+        lexicons: 'nexus.cyberspace.node',
+    },
+    mud: {
+        version: '1.0',
+        includes: { leaf: '1.0' },
+        about: "A MUD: telnet, through the hub's gate and bridge",
+    },
+    space: {
+        version: '1.0',
+        about: 'The live model: who and what is where, and moving in it',
+        lexicons: 'nexus.cyberspace.space',
+    },
+    tunnel: {
+        version: '1.0',
+        about: "The tunnel agent's config, as the hub writes it, and the paths a board may serve",
+    },
+    program: {
+        version: '1.0',
+        about: "A live object's WebAssembly: the hub's imports and the exports it calls",
+    },
+};
+
+export const ProtocolNames = Object.keys(Protocols) as ProtocolName[];
+
+//  The header on every call, both ways (decision 4)
+export const ProtocolHeader = 'Cyberspace-Protocol';
+
+export interface Spoken {
+    major: number;
+    minor: number;
+}
+
+const VersionRe = /^(\d{1,4})\.(\d{1,4})$/;
+
+export function versionOf(text: string): Spoken | null {
+    const m = VersionRe.exec(text);
+    return m ? { major: Number(m[1]), minor: Number(m[2]) } : null;
+}
+
+export const versionText = (v: Spoken): string => `${v.major}.${v.minor}`;
+
+//  The versions of |name| a header offers ("board=1.0, board=2.1"), highest
+//  first; others' protocols and anything that isn't a version left out
+export function offered(header: string | string[] | undefined, name: ProtocolName): Spoken[] {
+    const text = Array.isArray(header) ? header.join(',') : (header ?? '');
+    const found: Spoken[] = [];
+    for (const part of text.slice(0, 500).split(',')) {
+        const [key, value] = part.trim().split('=');
+        const v = key?.trim() === name && value ? versionOf(value.trim()) : null;
+        if (v) {
+            found.push(v);
+        }
+    }
+    return found.sort((a, b) => b.major - a.major || b.minor - a.minor);
+}
+
+//  The majors of |name| this hub serves: the current one and the two
+//  before it that exist (decision 6). Only 1 for now
+export function servedMajors(name: ProtocolName): number[] {
+    const current = versionOf(Protocols[name].version)!.major;
+    return [current, current - 1, current - 2].filter(m => m >= 1);
+}
+
+//  The version used for a call offering |versions|: the highest major both
+//  speak, at the hub's minor; version 0 when none was offered (the paths
+//  as they were); null when the program speaks only majors the hub doesn't
+export function negotiate(name: ProtocolName, versions: Spoken[]): Spoken | null {
+    if (!versions.length) {
+        return { major: 0, minor: 0 };
+    }
+    const served = servedMajors(name);
+    const current = versionOf(Protocols[name].version)!;
+    for (const v of versions) {
+        if (served.includes(v.major)) {
+            return v.major === current.major ? current : { major: v.major, minor: v.minor };
+        }
+    }
+    return null;
+}
+
+//  The header's value answering a call in |name|, at |v|
+export const answer = (name: ProtocolName, v: Spoken): string => `${name}=${versionText(v)}`;
+
+//  The manifest (decision 5): public, at /.well-known/cyberspace
+export function manifest(config: HubConfig): Record<string, unknown> {
+    const records = recordNames(config.directory.nsidPrefix);
+    return {
+        hub: config.domain,
+        page: `${config.site.publicUrl.replace(/\/$/, '')}/protocol`,
+        framework: 'https://github.com/zerosquaredio/cyberspace-framework',
+        header: ProtocolHeader,
+        protocols: Object.fromEntries(
+            ProtocolNames.map(name => {
+                const p = Protocols[name];
+                return [
+                    name,
+                    {
+                        version: p.version,
+                        serves: servedMajors(name).map(String),
+                        ...(p.includes ? { includes: p.includes } : {}),
+                        ...(p.lexicons ? { lexicons: p.lexicons } : {}),
+                        about: p.about,
+                        retiring: {},
+                    },
+                ];
+            })
+        ),
+        //  decision 8: unknown fields are ignored, but for two checks made
+        //  for safety
+        unknownFields: 'ignored',
+        exceptions: [
+            "tunnel: a proxy setting the hub hasn't reviewed is refused",
+            "program: an import the hub doesn't provide is refused",
+        ],
+        //  decision 9: a hub's own additions, under its admin's names
+        extensions: [],
+        //  the record types it reads (the live model's messages aren't records)
+        records: [...new Set(Object.entries(records).filter(([k]) => 'space' !== k).map(([, v]) => v))].sort(),
+    };
+}
+
+//  The manifest as a page for people, at /protocol
+export function protocolPage(config: HubConfig): string {
+    const m = manifest(config) as { protocols: Record<string, { version: string; serves: string[]; includes?: Record<string, string>; lexicons?: string; about: string }>; records: string[] };
+    const rows = Object.entries(m.protocols)
+        .map(
+            ([name, p]) =>
+                `<tr><td><code>${esc(name)}</code></td><td>${esc(p.version)}</td><td>${esc(p.serves.join(', '))}</td><td>${
+                    p.includes ? esc(Object.entries(p.includes).map(([k, v]) => `${k} ${v}`).join(', ')) : ''
+                }</td><td>${esc(p.about)}${p.lexicons ? ` <span class="dim">(${esc(p.lexicons)}.*)</span>` : ''}</td></tr>`
+        )
+        .join('\n');
+    return `<h1>Protocols</h1>
+<p>What this hub expects of the programs that connect to it: boards, resource nodes, MUDs and live objects' programs. Each says the version it speaks in a <code>${ProtocolHeader}</code> header on every call, such as <code>${ProtocolHeader}: board=1.0</code>. A version's second number only adds; a new first number is a change an older program would get wrong.</p>
+<table>
+<tr><th>Protocol</th><th>Version</th><th>Majors served</th><th>Builds on</th><th>What it is</th></tr>
+${rows}
+</table>
+<p>Fields a program doesn't know are ignored, never an error, but for two checks made for safety: a tunnel setting the hub hasn't reviewed, and a program's import the hub doesn't provide, are refused.</p>
+<p>Records this hub reads: ${m.records.map(r => `<code>${esc(r)}</code>`).join(', ')}.</p>
+<p>The same, for programs: <a href="/.well-known/cyberspace"><code>/.well-known/cyberspace</code></a>.</p>`;
+}

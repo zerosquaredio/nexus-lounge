@@ -60,6 +60,16 @@ Three more pages, linked at the top of each:
   hubctl, or the hub itself), as `hubctl space log` shows it; and the
   usage totals of the last two weeks, as `hubctl usage` shows them.
   Read-only.
+- **Versions** (`/admin/versions`): the version of each protocol each
+  board, node and MUD last spoke, and when, with the counts per version
+  and a warning beside any two majors or more behind
+  ([build_versioned_interfaces.md](../development/build_versioned_interfaces.md)).
+  "0.0" is a program that names no version yet. Read-only for now:
+  retiring an old version comes with the first protocol that has one.
+  How much notice retiring takes is `protocols` in hub.json
+  (`noticeDays`, `reminderDays`, `warningDays`, all 30 by default, and
+  `behindMajors`, 2). The protocols themselves are public, at `/protocol`
+  and, for programs, `/.well-known/cyberspace`.
 
 Rejecting an application, refusing a room, suspending a board, taking back
 a grant and blocking someone for good each ask first. The page won't block or refuse the art of

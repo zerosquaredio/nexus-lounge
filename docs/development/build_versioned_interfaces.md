@@ -99,6 +99,31 @@ program names its own protocol in the header (`board=1.0`), never `leaf`.
    docs for writing a board, node or program pointed at the manifest
    (with the owner's approval).
 
+## As built
+
+**Step 1** (2026-12-07):
+- **`protocols.ts`**: the seven protocols at 1.0, `board`, `node` and
+  `mud` including `leaf` 1.0; the `Cyberspace-Protocol` header read
+  (`board=1.0, board=2.1`, highest first) and the version negotiated (the
+  highest major both speak, at the hub's minor; none named is version 0);
+  the majors served (the current one and the two before it that exist).
+- **The manifest** at `/.well-known/cyberspace` (open to any page's
+  scripts) and the page `/protocol`: each protocol's version, the majors
+  served, what it builds on, its lexicon group, the two exceptions to
+  unknown fields being ignored, extensions (none), and the records read.
+- **Board calls** (`/api/bbs/*`) are answered with `board=1.0` and the
+  version each board offered is remembered, after its token is checked;
+  its door's live stream is remembered as `space` too. **Node reads**
+  send `node=1.0` and remember what the node answers. A call naming no
+  version is kept as `0.0`. Nothing is refused for its version yet.
+- **Registry schema 33:** `protocol_seen` (system, protocol, version,
+  when), written when the version changes or ten minutes after the last
+  writing, and gone with its system.
+- **The Versions page** (`/admin/versions`), after Log on the admin
+  pages, and the `protocols` settings in hub.json (decision 6), checked.
+- Not yet: the fork and the node sending the header (step 4), so both
+  show `0.0` until then; retiring, which waits for an older major.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the

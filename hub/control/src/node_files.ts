@@ -16,6 +16,7 @@ import { checkGlb } from './gltf.ts';
 import { pictureSize, webpSize } from './pictures.ts';
 import type { Bbs, Registry } from './registry.ts';
 import { isDid, NodePath } from './rules.ts';
+import { answer, offered, Protocols, ProtocolHeader, versionOf, versionText } from './protocols.ts';
 import { Sha256Re } from './input.ts';
 import { MaxSitesBytes, sitesOf, type NodeSite } from './node_sites.ts';
 import { accountsOf, MaxAccountsBytes, type NodeAccount } from './node_accounts.ts';
@@ -102,7 +103,13 @@ export class NodeFiles {
     }
 
     private fetchVia(node: string, path: string, max: number): Promise<Buffer> {
-        return (this.deps.fetch ?? fetchThroughNode(this.deps.config))(node, path, max);
+        //  the version of the node protocol the node answered with, kept
+        //  for the admin's Versions page ("0.0" when it named none)
+        const spoke = (header: string | string[] | undefined) => {
+            const v = offered(header, 'node');
+            this.deps.registry.spoke(node, 'node', v.length ? versionText(v[0]!) : '0.0');
+        };
+        return (this.deps.fetch ?? fetchThroughNode(this.deps.config, spoke))(node, path, max);
     }
 
     //  ---- lists ----
@@ -524,7 +531,11 @@ export function checkNodeFile(body: Buffer, sha256: string, size: number, type: 
 
 //  A node's path, through its tunnel: frps routes by the node's host name;
 //  only the hub reaches frps's vhost port
-export function fetchThroughNode(config: Pick<HubConfig, 'domain' | 'tunnel'>) {
+export function fetchThroughNode(
+    config: Pick<HubConfig, 'domain' | 'tunnel'>,
+    //  the header of the node's answer, with the version it speaks
+    spoke: (header: string | string[] | undefined) => void = () => {}
+) {
     return (node: string, path: string, maxBytes: number): Promise<Buffer> =>
         new Promise((resolve, reject) => {
             const req = request(
@@ -532,10 +543,17 @@ export function fetchThroughNode(config: Pick<HubConfig, 'domain' | 'tunnel'>) {
                     host: '127.0.0.1',
                     port: config.tunnel.vhostHttpPort,
                     path,
-                    headers: { Host: `${node}.${config.domain}`, 'X-Forwarded-Proto': 'https' },
+                    headers: {
+                        Host: `${node}.${config.domain}`,
+                        'X-Forwarded-Proto': 'https',
+                        [ProtocolHeader]: answer('node', versionOf(Protocols.node.version)!),
+                    },
                     timeout: FetchMs,
                 },
                 res => {
+                    if (200 === res.statusCode) {
+                        spoke(res.headers[ProtocolHeader.toLowerCase()]);
+                    }
                     if (200 !== res.statusCode) {
                         res.resume();
                         return reject(new Error(`the node answered ${res.statusCode}`));

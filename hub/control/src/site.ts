@@ -82,6 +82,7 @@ import {
     AdminLogPage,
     AdminPath,
     AdminViews,
+    versionsBody,
     boardsBody,
     logBody,
     CarriedFields,
@@ -194,6 +195,7 @@ import {
 } from './webterm.ts';
 import { MaxPaste, MudBridge } from './mud_bridge.ts';
 import { acceptWebSocket, isUpgrade } from './websocket.ts';
+import { answer, manifest, negotiate, offered, Protocols, ProtocolHeader, protocolPage, versionOf, versionText, type ProtocolName } from './protocols.ts';
 
 export interface SignInLike {
     start(handle: string): Promise<string>;
@@ -961,8 +963,17 @@ export function createSite(deps: SiteDeps): Site {
                   ? peopleBody(adminPeople(), adminNameOf, notice)
                   : 'log' === view
                     ? adminLogBody(before, notice)
-                    : adminBody(adminItems(), adminNameOf, notice);
+                    : 'versions' === view
+                      ? adminVersionsBody(notice)
+                      : adminBody(adminItems(), adminNameOf, notice);
         send(res, status, page('Admin', body, who));
+    }
+    //  What each system last spoke (protocols.ts), for the Versions page
+    function adminVersionsBody(notice?: { ok: boolean; text: string }): string {
+        const kinds = new Map(registry.leaves().map(b => [b.name, b.kind as string]));
+        const rows = registry.protocolsSpoken().map(r => ({ ...r, kind: kinds.get(r.name) ?? '' }));
+        const current = Object.fromEntries(Object.entries(Protocols).map(([name, p]) => [name, p.version]));
+        return versionsBody(rows, current, config.protocols.behindMajors, notice);
     }
     //  Stage 3: the log a page at a time, from |before| back, and the usage
     //  totals of the last two weeks, as hubctl space log and usage read them
@@ -2154,6 +2165,15 @@ the name the system gives, never as your own account.</p>
         return json(res, ok ? 200 : 503, body);
     }
 
+    //  The version of |name| a board's call speaks (protocols.ts),
+    //  remembered for the board: the highest it offers, "0.0" for a call
+    //  that names none. Step 1 of build_versioned_interfaces.md: nothing
+    //  is refused for it yet
+    function spoke(req: IncomingMessage, bbs: Bbs, name: ProtocolName): void {
+        const versions = offered(req.headers[ProtocolHeader.toLowerCase()], name);
+        registry.spoke(bbs.name, name, versions.length ? versionText(versions[0]!) : '0.0');
+    }
+
     function json(res: ServerResponse, status: number, body: unknown): void {
         res.writeHead(status, {
             'Content-Type': 'application/json',
@@ -2203,6 +2223,7 @@ the name the system gives, never as your own account.</p>
             //  the same answer for no such BBS, a wrong token and a suspended one
             return json(res, 401, { error: 'Not a BBS on this hub, or the wrong token.' });
         }
+        spoke(req, bbs, 'board');
         if (!reportLimit.allow(bbs.name)) {
             return json(res, 429, { error: 'Too many reports; one a minute is plenty.' });
         }
@@ -2259,6 +2280,7 @@ the name the system gives, never as your own account.</p>
         if (!bbs) {
             return json(res, 401, { error: 'Not a BBS on this hub, or the wrong token.' });
         }
+        spoke(req, bbs, 'board');
         if (!redeemLimit.allow(bbs.name)) {
             return json(res, 429, { error: 'Too many at once.' });
         }
@@ -2652,6 +2674,7 @@ it is your node's password on this hub. If you lose it, come back for a new toke
         if (!bbs) {
             return refused(401);
         }
+        spoke(req, bbs, 'board');
         const did = url.searchParams.get('did');
         const user = url.searchParams.get('user');
         if (!!did === !!user || (did && !isDid(did)) || (user && user.length > 64)) {
@@ -3549,8 +3572,22 @@ ${footer()}`,
         const who = signin.session(token);
         const path = url.pathname;
 
+        //  every board call answered with the version the hub uses
+        //  (build_versioned_interfaces.md decision 4)
+        if (path.startsWith('/api/bbs/')) {
+            const used = negotiate('board', offered(req.headers[ProtocolHeader.toLowerCase()], 'board'));
+            res.setHeader(ProtocolHeader, answer('board', used && used.major > 0 ? used : versionOf(Protocols.board.version)!));
+        }
         if ('POST' === req.method && '/api/bbs/presence' === path) {
             return presenceReport(req, res);
+        }
+        //  the manifest (decision 5): for programs, and as a page for people
+        if (('GET' === req.method || 'HEAD' === req.method) && '/.well-known/cyberspace' === path) {
+            res.setHeader('Access-Control-Allow-Origin', '*');
+            return json(res, 200, manifest(config));
+        }
+        if (('GET' === req.method || 'HEAD' === req.method) && '/protocol' === path) {
+            return send(res, 200, page('Protocols', protocolPage(config), who ?? undefined));
         }
         if ('POST' === req.method && '/api/bbs/signon' === path) {
             return signOnRedeem(req, res);
@@ -4976,6 +5013,7 @@ ${footer()}`,
                     const { bbs, door, allowed, member } = found;
                     let refused: number | null;
                     if (forLive) {
+                        spoke(req, bbs, 'space');
                         refused = live.attachBbs(req, socket, head, door, allowed, member);
                     } else if (!chat || !door.chat || !door.did) {
                         return refuse(403, NotThemselves);

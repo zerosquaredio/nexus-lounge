@@ -25,6 +25,7 @@ export const AdminAgainPath = '/admin/again';
 export const AdminBoardsPath = '/admin/boards';
 export const AdminPeoplePath = '/admin/people';
 export const AdminLogPath = '/admin/log';
+export const AdminVersionsPath = '/admin/versions';
 //  the log's entries a page at a time
 export const AdminLogPage = 50;
 
@@ -34,8 +35,9 @@ export const AdminViews: Record<string, AdminView> = {
     [AdminBoardsPath]: 'boards',
     [AdminPeoplePath]: 'people',
     [AdminLogPath]: 'log',
+    [AdminVersionsPath]: 'versions',
 };
-export type AdminView = 'waiting' | 'boards' | 'people' | 'log';
+export type AdminView = 'waiting' | 'boards' | 'people' | 'log' | 'versions';
 
 export interface WaitingRoom {
     placeId: string;
@@ -144,7 +146,9 @@ export function pathOf(view: AdminView): string {
           ? AdminPeoplePath
           : 'log' === view
             ? AdminLogPath
-            : AdminPath;
+            : 'versions' === view
+              ? AdminVersionsPath
+              : AdminPath;
 }
 
 //  Acts that take a second step, saying what will happen: those that
@@ -336,7 +340,7 @@ form.add label { margin-right: 0.5rem; }
 .wide th, .wide td { padding: 0.2rem 0.5rem; text-align: right; white-space: nowrap; }
 .wide th:first-child, .wide td:first-child { text-align: left; }
 </style>
-<p>${link('waiting', 'What waits')} · ${link('boards', 'Systems')} · ${link('people', 'Blocks')} · ${link('log', 'Log')}</p>
+<p>${link('waiting', 'What waits')} · ${link('boards', 'Systems')} · ${link('people', 'Blocks')} · ${link('log', 'Log')} · ${link('versions', 'Versions')}</p>
 ${notice ? `<p class="notice ${notice.ok ? 'ok' : 'error'}">${esc(notice.text)}</p>` : ''}
 ${body}
 <p class="dim">Everything here can also be done with <code>hubctl</code>; the moderation log records changes made
@@ -602,5 +606,71 @@ ${log}${more}
 <p class="dim">Counted while the hub runs: totals only, with no one named. The map and chat columns are the most
 at once.</p>
 ${hub}${bbses ? `<h3>Each system</h3>${bbses}` : ''}`
+    );
+}
+
+//  The Versions page (build_versioned_interfaces.md decision 6): what each
+//  system last spoke of each protocol, the counts per version, and those
+//  far enough behind to warn of. Retiring a version comes with the first
+//  protocol that has an older major to retire
+export interface SpokenRow {
+    name: string;
+    kind: string;
+    protocol: string;
+    version: string;
+    seenAt: string;
+}
+
+export function versionsBody(
+    rows: SpokenRow[],
+    current: Record<string, string>,
+    behindMajors: number,
+    notice?: { ok: boolean; text: string }
+): string {
+    const major = (v: string) => Number(v.split('.')[0]);
+    const behind = (r: SpokenRow) => {
+        const now = current[r.protocol];
+        return undefined !== now && major(now) - major(r.version) >= behindMajors;
+    };
+    const counts = Object.keys(current)
+        .map(p => {
+            const of = rows.filter(r => r.protocol === p);
+            if (!of.length) {
+                return '';
+            }
+            const by = new Map<string, number>();
+            for (const r of of) {
+                by.set(r.version, (by.get(r.version) ?? 0) + 1);
+            }
+            const list = [...by.entries()]
+                .sort((a, b) => b[0].localeCompare(a[0], 'en', { numeric: true }))
+                .map(([v, n]) => `${esc(v)}: ${n}`)
+                .join(', ');
+            return `<tr><td><code>${esc(p)}</code></td><td>${esc(current[p])}</td><td>${list}</td></tr>`;
+        })
+        .join('');
+    const table = rows.length
+        ? `<div class="wide"><table><tr><th>System</th><th>kind</th><th>protocol</th><th>version</th><th>last spoken</th><th></th></tr>${rows
+              .map(
+                  r => `<tr><td>${esc(r.name)}</td><td>${esc(r.kind)}</td><td><code>${esc(r.protocol)}</code></td><td>${esc(r.version)}</td><td>${when(
+                      r.seenAt
+                  )} UTC</td><td>${
+                      '0.0' === r.version
+                          ? 'no version yet (the paths from before versions)'
+                          : behind(r)
+                            ? `<strong>${behindMajors} or more majors behind</strong>`
+                            : ''
+                  }</td></tr>`
+              )
+              .join('')}</table></div>`
+        : '<p>No system has called since versions were kept.</p>';
+    return frame(
+        'versions',
+        notice,
+        `<h2>Versions</h2>
+<p>The protocols this hub speaks (<a href="/protocol">its manifest</a>), and the version each board, node and MUD last spoke.
+An old version works until you retire it; the hub warns of systems ${behindMajors} or more majors behind.</p>
+${counts ? `<div class="wide"><table><tr><th>Protocol</th><th>this hub</th><th>systems, by version</th></tr>${counts}</table></div>` : ''}
+${table}`
     );
 }

@@ -140,6 +140,13 @@ export interface HubConfig {
     //  may use it ("all", or their names). A board takes it only when it
     //  turns it on too (atProto.hub.signOn)
     signOn: { enabled: boolean; boards: 'all' | string[] };
+    //  the protocols boards, nodes and programs speak to the hub
+    //  (build_versioned_interfaces.md decision 6): retiring an old version
+    //  is the admin's call; these say how much notice it takes. Days: the
+    //  least notice before a version still in use may be retired, when its
+    //  sysops are reminded, when calls with it carry a warning; and how many
+    //  majors behind the current one the dashboard warns of
+    protocols: { noticeDays: number; reminderDays: number; warningDays: number; behindMajors: number };
     //  MUD clients over TLS (build_mud_clients.md): a gate on the hub, at
     //  bindAddr:port, where a MUD client connects with a key made at the
     //  hub. It ends TLS with the tunnel's certificate (tunnel.tlsCertFile),
@@ -355,6 +362,7 @@ export const Defaults: HubConfig = {
         signInServer: 'https://bsky.social',
     },
     signOn: { enabled: false, boards: [] },
+    protocols: { noticeDays: 30, reminderDays: 30, warningDays: 30, behindMajors: 2 },
     mudClients: {
         enabled: false,
         bindAddr: '127.0.0.1',
@@ -456,6 +464,7 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         observedStatus: { ...Defaults.observedStatus, ...(overrides.observedStatus as object) },
         site: { ...Defaults.site, ...(overrides.site as object) },
         signOn: { ...Defaults.signOn, ...(overrides.signOn as object) },
+        protocols: { ...Defaults.protocols, ...(overrides.protocols as object) },
         mudClients: { ...Defaults.mudClients, ...(overrides.mudClients as object) },
         nodes: { ...Defaults.nodes, ...(overrides.nodes as object) },
         webTerminal: { ...Defaults.webTerminal, ...(overrides.webTerminal as object) },
@@ -766,6 +775,13 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         const names = Array.isArray(boards) && boards.every(n => 'string' === typeof n && /^[a-z0-9-]{1,63}$/.test(n));
         if ('boolean' !== typeof enabled || !('all' === boards || names)) {
             throw new HubError('config', 'signOn.enabled is true or false, and signOn.boards "all" or a list of BBS names: [ "coolbbs" ]');
+        }
+    }
+    {
+        const p = config.protocols;
+        const days = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 3650;
+        if (!days(p.noticeDays) || !days(p.reminderDays) || !days(p.warningDays) || !Number.isInteger(p.behindMajors) || p.behindMajors < 1 || p.behindMajors > 10) {
+            throw new HubError('config', 'protocols: noticeDays, reminderDays and warningDays are whole days (0 to 3650), behindMajors 1 to 10');
         }
     }
     {

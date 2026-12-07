@@ -487,6 +487,22 @@ describe('the admin page, stage 3', () => {
         assert.equal((await call('GET', '/admin/log', bob)).status, 404);
     });
 
+    it('shows the version of each protocol each system last spoke', async () => {
+        const bob = await as({ did: SysopDid, handle: 'bob.example' });
+        assert.equal((await call('GET', '/admin/versions', bob)).status, 404);
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        assert.match((await call('GET', '/admin/versions', alice)).body, /No system has called since versions were kept/);
+        registry.add('coolbbs', SysopDid, null, {});
+        registry.add('anasnode', SysopDid, null, {}, 'node');
+        registry.spoke('coolbbs', 'board', '1.0');
+        registry.spoke('anasnode', 'node', '0.0');
+        const page = (await call('GET', '/admin/versions', alice)).body;
+        assert.ok(page.includes('<strong>Versions</strong>'));
+        assert.ok(page.includes('<td>coolbbs</td><td>bbs</td><td><code>board</code></td><td>1.0</td>'));
+        assert.match(page, /anasnode[^]*no version yet/);
+        assert.ok(page.includes('<code>board</code></td><td>1.0</td><td>1.0: 1</td>'), 'the counts per version');
+    });
+
     it('shows the log newest first, a page at a time, saying who did what', async () => {
         const alice = await as({ did: Root, handle: 'alice.example' });
         const moderation = new Moderation(registry.db);

@@ -165,6 +165,18 @@ function stop(): Promise<void> {
 }
 
 describe('the hub site', () => {
+    it('publishes its manifest, for programs and as a page', async () => {
+        const m = await call('GET', '/.well-known/cyberspace');
+        assert.equal(m.status, 200);
+        assert.equal(m.headers['access-control-allow-origin'], '*');
+        const manifest = JSON.parse(m.body) as { protocols: Record<string, { version: string }> };
+        assert.equal(manifest.protocols.board!.version, '1.0');
+        const page = await call('GET', '/protocol');
+        assert.equal(page.status, 200);
+        assert.ok(page.body.includes('<code>board</code></td><td>1.0</td>'));
+        assert.ok(page.body.includes('href="/.well-known/cyberspace"'));
+    });
+
     it('offers sign-in, and sends a handle to its account host', async () => {
         const home = await call('GET', '/signin');
         assert.equal(home.status, 200);
@@ -722,12 +734,13 @@ describe('presence on the site', () => {
     const Alice = 'did:plc:alicealicealicealicealic';
     const since = '2026-01-01T00:00:00.000Z';
 
-    function postReport(body: unknown, token: string | null): Promise<Reply> {
+    function postReport(body: unknown, token: string | null, extra: Record<string, string> = {}): Promise<Reply> {
         const text = JSON.stringify(body);
         return new Promise((resolve, reject) => {
             const headers: Record<string, string> = {
                 'Content-Type': 'application/json',
                 'Content-Length': String(Buffer.byteLength(text)),
+                ...extra,
             };
             if (token) {
                 headers.Authorization = `Bearer ${token}`;
@@ -772,6 +785,19 @@ describe('presence on the site', () => {
         //  a resource node's token is for its tunnel, not a board's reports
         const node = registry.add('anasnode', SysopDid, null, {}, 'node');
         assert.equal((await postReport(aliceOn('anasnode'), node.token)).status, 401);
+    });
+
+    it('answers with the board protocol it speaks, and remembers what each board spoke', async () => {
+        const { token } = registry.add('coolbbs', SysopDid, null, {});
+        const plain = await postReport(aliceOn(), token);
+        assert.equal(plain.headers['cyberspace-protocol'], 'board=1.0');
+        assert.equal(registry.protocolsSpoken()[0]!.version, '0.0', 'none named: before versions');
+        const named = await postReport(aliceOn(), token, { 'Cyberspace-Protocol': 'board=1.2' });
+        assert.equal(named.status, 200);
+        assert.equal(named.headers['cyberspace-protocol'], 'board=1.0');
+        assert.equal(registry.protocolsSpoken()[0]!.version, '1.2');
+        //  step 1 refuses nothing for its version
+        assert.equal((await postReport(aliceOn(), token, { 'Cyberspace-Protocol': 'board=9.0' })).status, 200);
     });
 
     it('limits how often a BBS reports', async () => {

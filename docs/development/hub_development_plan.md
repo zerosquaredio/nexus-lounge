@@ -893,7 +893,7 @@ serves a library baked by the admin):
 | Implements | [build_versioned_interfaces.md](build_versioned_interfaces.md): item 10 of §5.2, the direction of [resource_node.md](resource_node.md) §3.1 and vision §8.3 |
 | Depends on | Nothing new; touches the fork (F-side calls) and the node program |
 | Done when | Every call between the hub and a board, node, tunnel agent or program carries its protocol's version; the hub publishes its manifest; a version it doesn't speak is refused with the reason and the manifest's address; our boards and node on 1.0 and the unversioned paths gone |
-| Status | Drafted 2026-12-07; decisions 1 to 10 accepted the same day (protocols building on a `leaf` base; retiring old versions the admin's call, with a Versions dashboard; extensions packaged to move into core) |
+| Status | Drafted 2026-12-07; decisions 1 to 10 accepted the same day (protocols building on a `leaf` base; retiring old versions the admin's call, with a Versions dashboard; extensions packaged to move into core). **Step 1 built** the same day (the manifest, the header read and remembered, the Versions page; registry schema 33) |
 
 ### H24. Compute (later)
 
