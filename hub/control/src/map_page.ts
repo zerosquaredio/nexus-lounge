@@ -112,6 +112,7 @@ export function mapPane(listHtml: string): string {
 .space-places button[aria-pressed="true"] { font-weight: bold; }
 .space-list .objects { margin: -.4rem 0 .6rem; }
 .space-units { margin: .3rem 0; }
+.space-by { margin: .3rem 0; font-weight: bold; }
 .space-list h3 { margin: .2rem 0; font-size: 1rem; }
 .space-list h3 button { margin: 0 0 0 .5rem; padding: .1rem .6rem; font-size: .85rem; }
 .space-list p { margin: .2rem 0 .6rem; }
@@ -119,6 +120,7 @@ export function mapPane(listHtml: string): string {
 <p class="dim"><span id="map-status" role="status">Connecting…</span></p>
 <p class="space-places" id="space-places" hidden></p>
 <svg id="map" class="map" viewBox="0 0 800 520" role="img" aria-label="Map of the common space" hidden></svg>
+<p class="space-by" id="space-by" role="status" hidden></p>
 <section id="space-object" class="space-object" aria-label="A live object" hidden></section>
 <section id="space-node" class="space-object space-node" aria-label="Your node" hidden></section>
 <div id="space-list" class="space-list" aria-live="polite">${listHtml}</div>
@@ -843,6 +845,7 @@ export const MapScript = String.raw`(function () {
         });
         if (zone) { drawNear(zone, at, here); }
         drawList(p);
+        showBy();
         updateObject();
         placeNodeMark();
     }
@@ -1337,6 +1340,37 @@ export const MapScript = String.raw`(function () {
         });
         return found;
     }
+    //  What |near| (an id in |zone|) is, in a few words
+    function nearName(zone, near) {
+        if (/^exit:/.test(near)) {
+            var en = near.slice(5), ex = (zone.exits || []).filter(function (e) { return e.name === en; })[0], et = ex && state.entities.get(ex.to);
+            return 'the way ' + en + (et ? ' to ' + nameOf(et) : '');
+        }
+        if (/^gate:/.test(near)) {
+            var g = (zone.gates || []).filter(function (e) { return 'gate:' + e.name === near; })[0], gt = g && state.entities.get(g.to);
+            return g ? g.title + (gt && g.to !== zone.id ? ' to ' + nameOf(gt) : '') : 'a gate';
+        }
+        if (/^portal:/.test(near)) {
+            var pt = (zone.portals || []).filter(function (e) { return 'portal:' + e.name === near; })[0];
+            return pt ? pt.title : 'a portal';
+        }
+        var by = state.entities.get(near);
+        return by ? (by.label || by.title || nameOf(by)) : 'something';
+    }
+    //  Under the map: what one stands by, and, for a way through, how to
+    //  go (the use key as bound in Controls)
+    var byLine = byId('space-by');
+    function showBy() {
+        if (!byLine) { return; }
+        var mine = state && standing(), zone = shownZone(), near = mine && zone && mine.place === zone.id && mine.near;
+        if (!near) { byLine.hidden = true; byLine.textContent = ''; return; }
+        var key = ((controls.keys.use || [])[0] || '').replace(/^Key|^Digit/, '');
+        var how = /^(exit|gate|portal):/.test(near)
+            ? '. Press ' + (key || 'your Use key') + ', or your controller’s use button, to go ' + (/^portal:/.test(near) ? 'in' : 'through') + '.'
+            : '.';
+        byLine.textContent = 'You’re by ' + nearName(zone, near) + how;
+        byLine.hidden = false;
+    }
     //  A spot in a place (metres from its middle, x east, z south) on the
     //  map: the place fills it, the same scale both ways
     function project(zone, p) {
@@ -1719,7 +1753,7 @@ export const MapScript = String.raw`(function () {
             people.forEach(function (x, i) {
                 if (i) { line.appendChild(document.createTextNode(', ')); }
                 var near = 'zone' === place.type && nearOf(x.id), by = near && state.entities.get(near);
-                var where = near ? ' (by ' + (/^exit:/.test(near) ? 'the way ' + near.slice(5) : by ? (by.label || by.title || nameOf(by)) : 'something') + ')' : '';
+                var where = near ? ' (by ' + nearName(place, near) + ')' : '';
                 if (x.id === you || !window.hubWho) { line.appendChild(document.createTextNode(x.label + where)); return; }
                 var b = html('button', x.label, 'who');
                 b.type = 'button';
@@ -1732,7 +1766,7 @@ export const MapScript = String.raw`(function () {
             if ('zone' === place.type) {
                 mobsAt(place.id).forEach(function (o) {
                     var by = o.near && state.entities.get(o.near);
-                    var mob = html('p', o.mob.short + (o.near ? ' (by ' + (/^exit:/.test(o.near) ? 'the way ' + o.near.slice(5) : by ? (by.label || by.title || nameOf(by)) : 'something') + ')' : ''), 'objects');
+                    var mob = html('p', o.mob.short + (o.near ? ' (by ' + nearName(place, o.near) + ')' : ''), 'objects');
                     if ((o.actions || []).length && standing()) {
                         var use = html('button', o.title);
                         use.type = 'button';

@@ -399,6 +399,16 @@ describe('gates', () => {
         assert.equal(w.go(Ana, 'a shimmering ring'), null, 'by its title too');
     });
 
+    it('are what one stands by on stopping in front of one, so the use button finds it', async () => {
+        const { w, tick } = await world();
+        w.enter(Ana);
+        const a = w.anchor('garden', 'gate:ring')!;
+        w.walk(Ana, a.x + 0.5, a.z + 0.5);
+        tick(10_000);
+        assert.equal(w.where.get(Ana)!.near, 'gate:ring');
+        assert.equal(w.where.get(Ana)!.place, 'garden', 'by it, not through it');
+    });
+
     it("are no way into a place one is kept out of", async () => {
         const { w, tick } = await world();
         w.enter(Ana);

@@ -938,6 +938,15 @@ export class World {
         for (const [id, p] of Object.entries(this.layout(placeId)?.spots ?? {})) {
             consider(id, p);
         }
+        //  gates (build_places_physics.md), a step in front of each, at any
+        //  height within its opening: not in the layout's spots, so the use
+        //  button had nothing to go through
+        for (const g of this.byId.get(placeId)?.gates ?? []) {
+            const a = this.anchor(placeId, `gate:${g.name}`);
+            if (a) {
+                consider(`gate:${g.name}`, point(a.x, a.z, Math.min(Math.max(at.y, 0), g.height)));
+            }
+        }
         for (const [did, s] of this.where) {
             if (s.place === placeId) {
                 consider(`person:${did}`, s.at);
