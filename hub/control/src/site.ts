@@ -4731,7 +4731,12 @@ ${footer()}`,
                 return ControlsPath === path ? redirect(res, '/signin') : send(res, 401, '{}');
             }
             if (ControlsPath === path) {
-                return send(res, 200, page('Controls', controlsBody(), who));
+                //  its own script, which reads and fills in the tables: the
+                //  plain pages' policy allows no script, so the page stayed
+                //  empty, "No controller seen yet" whatever was pressed
+                return send(res, 200, page('Controls', controlsBody(), who), {
+                    'Content-Security-Policy': `default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self' ${config.site.publicUrl}; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
+                });
             }
             res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
             return void res.end(JSON.stringify(profiles.controls(who.did)));

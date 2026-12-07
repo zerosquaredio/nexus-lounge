@@ -599,6 +599,9 @@ describe('profiles, with the common space on', () => {
         const page = await call('GET', '/me/controls', { cookie });
         assert.equal(page.status, 200);
         assert.match(page.body, /src="\/me\/controls\.js"/);
+        //  and its policy lets that script run, and read the controls
+        assert.match(String(page.headers['content-security-policy']), /script-src 'self'/);
+        assert.match(String(page.headers['content-security-policy']), /connect-src 'self'/);
         assert.equal((await call('GET', '/me/controls.js')).status, 200);
         const read = async () => JSON.parse((await call('GET', '/me/controls.json', { cookie })).body) as { keys: Record<string, string[]>; preset: string };
         assert.deepEqual((await read()).keys.jump, ['Space']);
