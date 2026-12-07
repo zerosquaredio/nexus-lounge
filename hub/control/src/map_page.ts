@@ -1882,7 +1882,11 @@ export const MapScript = String.raw`(function () {
         if ('number' === typeof b.axis) { return axisOf(pad, b) > 0.5; }
         return false;
     }
+    //  Controllers count only while this page's window has focus: browsers
+    //  show a controller to every visible page, so two windows side by
+    //  side (two accounts) would both move at a push of the stick
     function pads() {
+        if (!document.hasFocus()) { return []; }
         var list = navigator.getGamepads ? navigator.getGamepads() : [];
         var out = [];
         for (var i = 0; i < list.length; i++) { if (list[i] && list[i].connected) { out.push(list[i]); } }
@@ -1964,7 +1968,9 @@ export const MapScript = String.raw`(function () {
     function padFrame() {
         padLoop = 0;
         var list = pads();
-        if (!list.length) { return; }
+        //  none, or the window lost focus: a stop, if the stick was moving
+        //  one, and the loop waits for focus or a controller again
+        if (!list.length) { padWas = {}; steer(); return; }
         list.forEach(function (pad) {
             ['jump', 'use'].forEach(function (a) {
                 var on = buttonOf(pad, padBinding(pad, a)), k = pad.index + ':' + a;
@@ -1975,7 +1981,13 @@ export const MapScript = String.raw`(function () {
         steer();
         padLoop = requestAnimationFrame(padFrame);
     }
-    window.addEventListener('gamepadconnected', function () { if (!padLoop) { padLoop = requestAnimationFrame(padFrame); } });
+    function padStart() { if (!padLoop) { padLoop = requestAnimationFrame(padFrame); } }
+    window.addEventListener('gamepadconnected', padStart);
+    //  back to this window: its controllers count again
+    window.addEventListener('focus', function () {
+        var list = navigator.getGamepads ? navigator.getGamepads() : [];
+        for (var i = 0; i < list.length; i++) { if (list[i] && list[i].connected) { padStart(); return; } }
+    });
 
     function connect() {
         retryTimer = null;
