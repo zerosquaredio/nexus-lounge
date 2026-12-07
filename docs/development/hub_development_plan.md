@@ -902,7 +902,7 @@ serves a library baked by the admin):
 | Implements | [build_board_manifest.md](build_board_manifest.md): a board gives the hub everything it needs in the world without a node |
 | Depends on | H33 (`leaf.getFile`, the hub's public manifest); H24 for objects run on a board's own compute |
 | Done when | Our boards publish a manifest and serve their own files; the hub keeps copies under its admin's limits; no board file relies on AT blob storage; a live object whose program isn't approved shows static with a note |
-| Status | Drafted 2026-12-07 from the owner's idea and their worries about relying on AT hosts' free storage; all decisions settled the same day; **step 1 built** (the hub's file store, its limits in `hub.json` and in the public manifest), **step 2 built** (the lexicon) |
+| Status | Drafted 2026-12-07 from the owner's idea and their worries about relying on AT hosts' free storage; all decisions settled the same day; **step 1 built** (the hub's file store, its limits in `hub.json` and in the public manifest), **step 2 built** (the lexicon), **step 3 built** (the fork publishes the manifest and serves its files; fork `750c1fbb`) |
 
 ### H24. Compute (later)
 

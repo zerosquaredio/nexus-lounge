@@ -3,7 +3,7 @@
 Status: drafted 2026-12-07 from the owner's idea and the discussion that
 day; **decisions 1 to 8 accepted** the same day (1 and 7 in the owner's shape), 9, 12
 and 13 the owner's own; 10 and 11 accepted too: all settled. **Step 1
-built** the same day (§5), **step 2** too. Hub plan H34.
+built** the same day (§5), **steps 2 and 3** too. Hub plan H34.
 
 A board should be able to give the hub everything the hub needs to put it
 in the world (its rooms, portals, models, sounds, pictures and live
@@ -190,3 +190,27 @@ next published, a step the owner approves. Samples, good and bad, in the
 vision repo's check. The hub's copy (`scripts/sync_lexicons.sh` copies
 it), and a test that a manifest as the plan shapes it is the lexicon's
 and that the lexicon's kinds are the store's.
+
+**Step 3** (2026-12-07, fork `750c1fbb`): `core/atproto/manifest.js`
+publishes the manifest last in `publishContent()`, after the art,
+objects and rooms: every file of what the board publishes (art, models
+and their preview pictures, programs and their sources, types, each
+`for` its `asset.item` record; the splash only as the sysop agreed to it
+and by its hash; the emblem when named), each file once, at most 500.
+Written only when it differs from the one published, and not at all
+when the art couldn't be read, so it never lists less than there is. Every
+file it lists is served by `leaf.getFile` (`/assets/<sha256>`) while
+listed, read again and checked against its hash; the splash and emblem
+are left to the splash handler, which checks the sysop's agreement each
+time. The record type is asked for beside the others
+(`repo:…leaf.manifest`, or in the permission set); an account without
+it publishes the rest and no manifest, so nothing waits on it.
+**Blobs are still uploaded:** the asset record's lexicon requires a blob
+and the hub reads models, art and programs from blobs alone, so they
+stop in step 6, once the lexicon makes them optional and the hub reads
+from boards (step 4). Six tests (`test/atproto_manifest.test.js`), and
+the two that list the permissions updated.
+
+**Before it can be seen live:** the boards' permission set must name the
+manifest, so the lexicons need publishing (H33's step 6, the owner's
+approval), and test2 updating to this fork.
