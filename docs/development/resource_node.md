@@ -110,9 +110,24 @@ direction, 2026-12-06):
   every terminal has a clear owner (several owners, later). So for
   anything in a room that moves or changes, one can always answer
   "whose is it, and what drives it?"
-- **The hub has terminals too,** for what the hub itself drives (live
-  objects running in its sandbox, its own places' objects), so the rule
-  has no exceptions.
+- **The hub has a terminal in every room where it runs anything:** live
+  objects in its sandbox, a board's among them, and its own places'
+  objects. Those connect to the hub's terminal, so the rule has no
+  exceptions. An object's credit still names whoever published it; the
+  terminal says who runs it.
+- **Outside backends always come in through a node.** An object whose
+  work runs anywhere but the hub (a board's server, a cloud server, a
+  home lab) reaches the room through a node and one of its terminals.
+  So every outside backend has an owner, and is under that node's
+  permissions and limits. (This replaces the vision's separate "an
+  endpoint the hub connects to", §8.8.)
+- **Both ways, into the real world too.** A node can drive real devices
+  from what happens in a room, and bring real ones into it. For example,
+  the owner gives their node a USB LED light, puts a light switch object
+  in a room and connects it to their terminal. Flipping the switch turns
+  the real light on and off. A camera on the owner's computer pointed at
+  the light can feed a picture frame on the wall beside the switch. See
+  devices in §4.
 - **Seen in the netmap (the debug view):** each terminal, its owner, and
   its connections to the room's objects, drawn as lines of data. In the
   ordinary view a terminal can be hidden. In the netmap, a hidden one is
@@ -251,8 +266,24 @@ set these, as sentences with presets, is [settings_ui.md](settings_ui.md).
 | Part | Is one of |
 |---|---|
 | Who | `owner`; a person by DID; a group the owner keeps; `members`, a leaf's members, for a node registered to the leaf (vision §6.4); `members:<leaf>`, the members of a leaf the owner is sysop of; an agent; a headed leaf the owner linked to the node (`leaf:<name>`, §5.3); `room` (whoever is present where the thing is shown); `anyone` |
-| Resource | a site; an account (a sign-in held on the node, §5.2); a folder; a workspace; a drive; compute; an agent |
-| Action | `read`, `write`, `fetch` (from a site), `send` (mail or messages), `run`, `show` (display in the space, for now), `publish` (into the space as an asset others can use) |
+| Resource | a site; an account (a sign-in held on the node, §5.2); a folder; a workspace; a drive; compute; an agent; a device (a light, a camera, a sensor attached to the node's machine) |
+| Action | `read`, `write`, `fetch` (from a site), `send` (mail or messages), `run`, `show` (display in the space, for now), `publish` (into the space as an asset others can use), `control` (a device) |
+
+**Devices** (the owner's direction, 2026-12-06) touch the real world, so
+they are stricter than the rest:
+- **The owner adds each device by hand,** one at a time. A node never
+  finds devices and offers them on its own.
+- **`control` is the owner's alone until a rule says otherwise,** and a
+  rule for anyone else needs limits: how often, which hours, and when it
+  expires. A challenge (§1.2) can never open a device.
+- **The node decides, not the object.** The light switch in the room only
+  asks. The node checks its rules and the device's limits each time, and
+  logs every use.
+- **When the connection drops,** the device goes to a safe state the
+  owner chose (off, or left as it is), never whatever the room said last.
+- **A camera is `read` and `show`,** like any feed: shown to the owner
+  alone unless a rule says otherwise, and with the consent rule of
+  vision §8.8 for anything that films a person.
 
 Each rule can carry limits: how often, how much, which hours, and when it
 expires. Every use is logged on the node, where the owner can see it,
