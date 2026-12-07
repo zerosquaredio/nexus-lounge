@@ -141,10 +141,13 @@ Changed:
   they do nothing. Full screen is the browser's own, or the view
   filling the window where the browser has none for part of a page (an
   iPhone); in full screen the "you're by" line is drawn over the view.
-- **Clicks look past the camera's near side:** just through a portal or
+- **Clicks look past the way one came in:** just through a portal or
   gate, the camera is against the wall, inside the way one came; a click
-  across the room hit that first and took one back. Now anything nearer
-  the camera than oneself, and oneself, is passed over (the floor isn't).
+  across the room hit that first and took one back. Now (the owner's way)
+  a door, gate or portal that oneself or the camera is in, or within half
+  a metre of, is passed over until both are out of it; so is oneself.
+  Everything else stays clickable, and one still comes in facing the
+  room.
 
 The walkthrough (the owner, the same day): on a phone, about 60 frames a
 second; the garden and the Void, keys and controller, first person,
