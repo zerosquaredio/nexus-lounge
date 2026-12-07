@@ -273,9 +273,13 @@ set these, as sentences with presets, is [settings_ui.md](settings_ui.md).
 they are stricter than the rest:
 - **The owner adds each device by hand,** one at a time. A node never
   finds devices and offers them on its own.
-- **`control` is the owner's alone until a rule says otherwise,** and a
-  rule for anyone else needs limits: how often, which hours, and when it
-  expires. A challenge (§1.2) can never open a device.
+- **`control` is the owner's alone until the owner explicitly allows
+  more.** They can allow named people, a group, or `room`, anyone
+  present where the object is: "anyone in this room can flip the light
+  switch". A rule for others comes with a default limit on how often
+  (so nobody can flicker the light many times a second), which the owner
+  can change, and can also have hours and an expiry. A challenge (§1.2)
+  can never open a device.
 - **The node decides, not the object.** The light switch in the room only
   asks. The node checks its rules and the device's limits each time, and
   logs every use.
