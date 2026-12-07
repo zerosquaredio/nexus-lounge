@@ -341,3 +341,13 @@ resetting.
   permissions in places (§6.5, 6).
 - People carrying and throwing things of their own (build_mobs.md §8).
 - Level 2 (walls), then level 3 (things colliding), §6.6 stages 4 and 5.
+- **test2's dog in the Void** (offered 2026-12-07, small, test2's
+  config): its program roams the garden and entry only, so it doesn't
+  follow a ball through the ring. Adding the Void to its places would
+  let it fetch there, weightless.
+- **Stepping out of the world when the map is hidden** (offered
+  2026-12-07, from the walkthrough): someone walking in the world and
+  also on a board is drawn where they walk until they press Leave the
+  chat. The map's page knows when its tab is hidden, and could step them
+  out after a while (say 10 minutes), so a forgotten tab doesn't keep
+  them walking while they're really on the board; Join brings them back.
