@@ -1,7 +1,8 @@
 # Build: versioned interfaces and a manifest
 
 Status: drafted 2026-12-07, for the owner's decisions; decisions 1 and 3
-reshaped the same day (protocols building on a `leaf` base). Hub plan H33; item
+reshaped the same day (protocols building on a `leaf` base), 6 the owner's
+(retiring old versions is the admin's call, with a dashboard). Hub plan H33; item
 10 of the list before public launch (hub_development_plan.md §5.2).
 
 Outside sysops may run board, node or MUD programs of their own, so what
@@ -50,7 +51,7 @@ refused whole.
 | 3 | **How calls are named** | Calls move to **XRPC**, AT's way of naming calls, under their protocol's name: the base's under `nexus.cyberspace.leaf.*` (`leaf.getFile`, beside the `leaf.listing` and `leaf.status` records), a board's under `nexus.cyberspace.board.*` (`/xrpc/nexus.cyberspace.board.reportPresence`, `.signOn`, `.getChatTicket`, `.listChatPeople`, `.mute`, `.report`), a node's under `nexus.cyberspace.node.*` (`.listFiles`, `.listSites`, `.listAccounts`, served by the node). Each has a **lexicon** of kind query or procedure, so the shapes are published and resolved as the records' are, and AT's tools can make a client from them; what two protocols share (a file's entry, an error) is defined once and referred to. The old `/api/bbs/` and `/_node/` paths keep working as version **0** until our boards and node have moved, then go. The WebSockets keep their paths (XRPC's streams are binary), their messages written as lexicon types under `nexus.cyberspace.space.*`. New lexicon groups need a DNS record each (`_lexicon.board`, `_lexicon.node`, `_lexicon.space`), the owner's |
 | 4 | **Saying the version** | A header on every call both ways, `Cyberspace-Protocol: board=1.0` (a program that speaks two majors sends both). The hub answers with the one it uses. On the WebSockets, on the request that opens them; on the tunnel, in the agent config the hub writes (a `protocol` line, which `oputil config hub` reads); a program declares it with an exported number (`cyberspace_abi`), none meaning 1 |
 | 5 | **The manifest** | A public JSON at **`/.well-known/cyberspace`** on the hub, and a page for people at `/protocol` drawn from it: each protocol's versions spoken, the current one, any older major still served and **until when**, its lexicons and docs; the hub's extensions (none yet); the record types it reads. It goes into the hub's offer record when there is one (vision §4.1) |
-| 6 | **Old versions** | An older major is served for **six months** after a new one, the date in the manifest; the sysops whose boards use it are told on their page and by DM when the date is set and a month before |
+| 6 | **Old versions** (the owner's, 2026-12-07) | **The admin's call, made with a view of what's connected**, never a fixed cadence: no promise is made about how often a protocol changes. The hub software serves the **current major and the two before it**, so a hub need not go more than two majors ahead of its boards; an old major works until the admin **retires** it, which sets a date shown in the manifest. A **Versions** dashboard on the admin page shows each board, node and MUD with the version it last used and when, the counts per version for each protocol, and a warning beside a version set to retire or two majors behind. Retiring a version still in use asks the admin to confirm and names who would be cut off; their sysops are told on their board's page and by DM when the date is set and again before it, and calls with it carry a warning header in the last stretch, so it shows in their own logs. **Every duration is set in `hub.json`** (`protocols`): the least notice before a version in use can be retired (30 days by default), when the reminder goes (30 days before), when the warning header starts (30 days before), and how far behind is warned of (2 majors). The hub remembers each system's last version (a column in the registry) |
 | 7 | **Refusing** | A version the hub doesn't speak is refused before anything else, with AT's error shape: HTTP 400, `{"error": "UnsupportedProtocol", "message": "...", "manifest": "https://hub.../.well-known/cyberspace"}`; a WebSocket refused at its opening the same way; frp's login refused with the reason and the address; a program refused when it's vetted, a node marked "needs an update" on its owner's panel |
 | 8 | **Unknown fields** | Ignored, never an error, in every protocol, as decided. The two safety checks stay (frp's proxy settings, a program's imports) and the manifest says so. A presence report with a bad member refuses that member, not the report |
 | 9 | **Core and extensions** | Everything the hub has today is **core**. A hub's additions go under its admin's own names (`org.somehub.…`) and are listed in the manifest; a program that doesn't know one doesn't use it. Nothing of ours is an extension yet |
@@ -79,8 +80,9 @@ program names its own protocol in the header (`board=1.0`), never `leaf`.
 
 1. **The manifest.** The protocols and their versions as constants in
    the hub; `/.well-known/cyberspace` and `/protocol`; the header read and
-   answered on every board call and node read, nothing refused yet. No
-   change for anyone connected.
+   answered on every board call and node read, nothing refused yet, and
+   each system's last version remembered; the Versions dashboard and the
+   `protocols` settings. No change for anyone connected.
 2. **The schemas.** Lexicons for the board calls, the node's answers and
    the live model's messages, from the code as it is; the hub's tests
    checking against them; the presence report's per-member refusal.
@@ -109,7 +111,3 @@ program names its own protocol in the header (`board=1.0`), never `leaf`.
 - **The offer record** (vision §4.1): the manifest goes into it when it
   exists.
 
-## 4. Open questions
-
-- Whether a hub should also answer a version it's dropping with a
-  warning header for its last month, so a sysop's logs show it.
