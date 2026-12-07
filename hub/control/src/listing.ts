@@ -2,6 +2,8 @@
 //  §3.3). Anyone can publish them, so only known fields are kept, each
 //  checked and cut to size; anything else is dropped.
 
+import { clean, obj } from './input.ts';
+
 export type Rating = 'general' | 'mature' | 'adult';
 export const Ratings: readonly Rating[] = ['general', 'mature', 'adult'];
 
@@ -36,23 +38,11 @@ export interface Status {
 
 type Json = Record<string, unknown>;
 
-function obj(value: unknown): Json {
-    return value && 'object' === typeof value && !Array.isArray(value) ? (value as Json) : {};
-}
 
-//  one line of plain text: control characters removed, length capped
+//  one line of plain text (or several, when |multiline|): control and
+//  direction characters removed, length capped
 function text(value: unknown, max: number, multiline = false): string {
-    if ('string' !== typeof value) {
-        return '';
-    }
-    const cleaned = value
-        .replace(
-            multiline ? /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g : /[\u0000-\u001f\u007f-\u009f]/g,
-            ' '
-        )
-        .replace(/[‪-‮⁦-⁩]/g, '') //  no direction overrides
-        .trim();
-    return Array.from(cleaned).slice(0, max).join('');
+    return clean(value, max, { lines: multiline }) ?? '';
 }
 
 function words(value: unknown, maxItems: number, maxLength: number, pattern: RegExp): string[] {

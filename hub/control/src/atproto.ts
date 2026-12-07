@@ -5,14 +5,12 @@ import { resolveTxt } from 'node:dns/promises';
 import { HubError } from './errors.ts';
 import type { JsonFetcher } from './net.ts';
 import { isDid } from './rules.ts';
+import { obj } from './input.ts';
 
 export const PlcDirectory = 'https://plc.directory';
 
 type Json = Record<string, unknown>;
 
-function obj(value: unknown): Json {
-    return value && 'object' === typeof value && !Array.isArray(value) ? (value as Json) : {};
-}
 
 export interface AtClient {
     //  the account's server (PDS), from its DID document

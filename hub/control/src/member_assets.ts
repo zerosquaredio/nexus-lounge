@@ -30,6 +30,7 @@ import { pictureSize } from './pictures.ts';
 import { memberKey } from './presence.ts';
 import type { Bbs } from './registry.ts';
 import { isDid } from './rules.ts';
+import { objOrNull as obj, Sha256Re } from './input.ts';
 
 //  the slots the hub takes; others are passed over (decision 1)
 export const PortraitSlot = 'portrait';
@@ -41,7 +42,6 @@ const MaxDescription = 200;
 const MaxCredit = 80;
 //  a file that failed waits this long before another try
 const RetryMs = 60 * 60 * 1000;
-const Sha256Re = /^[0-9a-f]{64}$/;
 const PrintableRe = /^[^\p{C}]*$/u;
 
 export interface Claim {
@@ -67,7 +67,6 @@ export interface ClaimRefusal {
 }
 
 type Json = Record<string, unknown>;
-const obj = (v: unknown): Json | null => (v && 'object' === typeof v && !Array.isArray(v) ? (v as Json) : null);
 const text = (v: unknown, max: number): string | null =>
     'string' === typeof v && v.trim() && PrintableRe.test(v) ? v.trim().slice(0, max) : null;
 

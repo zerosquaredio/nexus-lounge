@@ -16,6 +16,7 @@
 
 import { Categories, checkValues, ValueTypes, type ValueSpec, type Values } from './object_types.ts';
 import type { Rating } from './listing.ts';
+import { clean, obj } from './input.ts';
 
 //  the most a type's file may be
 export const MaxTypeBytes = 16 * 1024;
@@ -80,18 +81,8 @@ export interface KeptType extends TypeFile {
 }
 
 type Json = Record<string, unknown>;
-const obj = (v: unknown): Json => (v && 'object' === typeof v && !Array.isArray(v) ? (v as Json) : {});
 //  text shown to everyone: plain, as chat is, and cut short
-export const plain = (v: unknown, max: number): string | undefined => {
-    if ('string' !== typeof v) {
-        return undefined;
-    }
-    const clean = v
-        .replace(/(?!‍)[\p{Cc}\p{Cf}]/gu, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    return Array.from(clean).slice(0, max).join('').trim() || undefined;
-};
+export const plain = (v: unknown, max: number): string | undefined => clean(v, max, { spaces: true });
 const whole = (v: unknown, min: number, max: number) =>
     Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 

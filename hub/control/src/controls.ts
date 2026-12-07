@@ -5,6 +5,7 @@
 //  assigning by doing. Everything a browser sends is checked here.
 
 import { HubError } from './errors.ts';
+import { objOrNull as obj } from './input.ts';
 
 export const KeyActions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use'] as const;
 //  a controller's: its stick (or a flight stick's roll and pitch) and
@@ -54,7 +55,6 @@ export const MaxControlsBytes = 3000;
 const CodeRe = /^[A-Za-z0-9]{1,24}$/;
 
 type Json = Record<string, unknown>;
-const obj = (v: unknown): Json | null => (v && 'object' === typeof v && !Array.isArray(v) ? (v as Json) : null);
 
 //  |raw|, a person's controls as JSON text, checked; throws a HubError
 //  saying what's wrong

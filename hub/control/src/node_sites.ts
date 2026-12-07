@@ -5,6 +5,8 @@
 //  node is off. A site's picture is one of the node's files, fetched,
 //  checked and kept as any file is; here it's named by its hash only.
 
+import { clean, iso, link as linkOf, Sha256Re } from './input.ts';
+
 export const MaxSites = 20;
 export const MaxItems = 20;
 export const MaxSitesBytes = 512 * 1024;
@@ -31,39 +33,15 @@ export interface NodeSite {
 }
 
 const NameRe = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$/;
-const Sha256Re = /^[0-9a-f]{64}$/;
 
 //  Plain text, at most |max| characters, or null
 function plain(v: unknown, max: number): string | null {
-    if ('string' !== typeof v) {
-        return null;
-    }
-    const t = v
-        .replace(/[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    return Array.from(t).slice(0, max).join('');
+    return 'string' === typeof v ? (clean(v, max, { spaces: true }) ?? '') : null;
 }
 
 //  A link to open: http or https, no sign-in in it, at most 600
 function link(v: unknown, https = false): string | null {
-    if ('string' !== typeof v || v.length > 600) {
-        return null;
-    }
-    try {
-        const u = new URL(v);
-        return ('https:' === u.protocol || (!https && 'http:' === u.protocol)) && !u.username && !u.password ? u.href : null;
-    } catch {
-        return null;
-    }
-}
-
-function iso(v: unknown): string | null {
-    if ('string' !== typeof v || v.length > 40) {
-        return null;
-    }
-    const at = Date.parse(v);
-    return Number.isFinite(at) ? new Date(at).toISOString() : null;
+    return linkOf(v, !https);
 }
 
 //  What a node said of its sites, checked: what can't be read is left out

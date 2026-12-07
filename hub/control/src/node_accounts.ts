@@ -4,6 +4,8 @@
 //  alone in the node's panel, with a mark on the map when one isn't well.
 //  Nothing of an account's sign-in ever leaves the node.
 
+import { clean, iso } from './input.ts';
+
 export const MaxAccountsBytes = 64 * 1024;
 const MaxAccounts = 10;
 
@@ -22,22 +24,7 @@ export interface NodeAccount {
 }
 
 function plain(v: unknown, max: number): string | null {
-    if ('string' !== typeof v) {
-        return null;
-    }
-    const t = v
-        .replace(/[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    return Array.from(t).slice(0, max).join('') || null;
-}
-
-function iso(v: unknown): string | null {
-    if ('string' !== typeof v || v.length > 40) {
-        return null;
-    }
-    const at = Date.parse(v);
-    return Number.isFinite(at) ? new Date(at).toISOString() : null;
+    return clean(v, max, { spaces: true }) ?? null;
 }
 
 //  What a node said of its accounts, checked: what can't be read is left out

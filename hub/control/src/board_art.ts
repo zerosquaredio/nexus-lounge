@@ -23,6 +23,7 @@ import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
 import type { Granted } from './access.ts';
 import { recordNames } from './nsids.ts';
+import { clean, obj } from './input.ts';
 
 //  the font the web terminal draws with, in its release
 export const FontInRelease = 'fonts/pc/cp437-8x16.psf';
@@ -69,9 +70,8 @@ export interface Piece {
 const Ratings = ['general', 'mature', 'adult'];
 
 type Json = Record<string, unknown>;
-const obj = (v: unknown): Json => (v && 'object' === typeof v && !Array.isArray(v) ? (v as Json) : {});
-const str = (v: unknown, max: number): string | undefined =>
-    'string' === typeof v && v.trim() ? v.trim().slice(0, max) : undefined;
+//  text from outside, cleaned as the other kinds' is
+const str = (v: unknown, max: number): string | undefined => clean(v, max);
 
 //  A record, if it is a piece the hub can take: ANSI art, by a file named
 //  by its hash and keyed by it, small enough, with a blob to fetch

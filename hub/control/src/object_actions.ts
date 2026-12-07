@@ -7,6 +7,8 @@
 //  length, a choice, yes or no), and who may use it: anyone in the world,
 //  anyone in the object's place, anyone near it, or its owner.
 
+import { clean, obj } from './input.ts';
+
 export type ArgSpec =
     | { kind: 'number'; min: number; max: number }
     | { kind: 'text'; maxLength: number }
@@ -73,17 +75,11 @@ const NameRe = /^[a-z][a-z0-9-]{0,23}$/;
 const ArgNameRe = /^[a-zA-Z][a-zA-Z0-9]{0,23}$/;
 const WordRe = /^[a-z0-9][a-z0-9-]{0,23}$/;
 
-const obj = (v: unknown): Record<string, unknown> =>
-    v && 'object' === typeof v && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 
 //  Text shown to everyone, as chat cleans it: no control or direction
 //  characters, spaces run together, cut to |max| characters
 export function plainText(v: string, max: number): string {
-    const plain = v
-        .replace(/(?!‍)[\p{Cc}\p{Cf}]/gu, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    return Array.from(plain).slice(0, max).join('').trim();
+    return clean(v, max, { spaces: true }) ?? '';
 }
 
 function argSpecOf(value: unknown): ArgSpec | null {

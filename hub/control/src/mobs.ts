@@ -21,6 +21,7 @@ import { parseSet } from './groups.ts';
 import { plainText } from './object_actions.ts';
 import { inside, pairOf, point, type Point } from './space.ts';
 import { findExit, findGate, HandHeight, PlaceIdRe, type Gate, type Place, type Standing, type World } from './world.ts';
+import { obj } from './input.ts';
 
 export const MaxShort = 100;
 export const MaxLong = 1000;
@@ -53,8 +54,6 @@ export interface MobRecord {
 
 export const DefaultMobSpeed = { walk: 1.4, run: 4 };
 
-const obj = (v: unknown): Record<string, unknown> =>
-    v && 'object' === typeof v && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 
 //  A record's mob: undefined when it has none, null when it has one the hub
 //  can't take (so the object isn't taken). |did| is the record's account:

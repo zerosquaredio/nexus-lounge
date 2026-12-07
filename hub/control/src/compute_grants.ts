@@ -12,13 +12,13 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
+import { Sha256Re } from './input.ts';
 import { Moderation } from './moderation.ts';
 import { NoGrants, type Granted } from './access.ts';
 
 export type TypesMode = 'none' | 'approve' | 'free';
 export type VettedKind = 'program' | 'type';
 const Modes: TypesMode[] = ['none', 'approve', 'free'];
-const Sha256Re = /^[0-9a-f]{64}$/;
 //  a note: one line, short
 const MaxNote = 300;
 //  what waits leaves the list when no board has named it for this long

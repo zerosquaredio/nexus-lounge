@@ -23,6 +23,7 @@ import { checkGlb, checkPreviewPng, LightBudget, type ModelFigures } from './glt
 import type { Bbs } from './registry.ts';
 import type { Granted } from './access.ts';
 import { recordNames } from './nsids.ts';
+import { clean, obj } from './input.ts';
 
 //  a model's preview picture: no more than this, either way
 export const MaxPreviewBytes = 2 * 1024 * 1024;
@@ -73,17 +74,9 @@ export interface ModelRecord {
 const Ratings = ['general', 'mature', 'adult'];
 
 type Json = Record<string, unknown>;
-const obj = (v: unknown): Json => (v && 'object' === typeof v && !Array.isArray(v) ? (v as Json) : {});
 //  text from outside: trimmed, cut short, and without control or direction
 //  characters, which could turn a page's text around
-const str = (v: unknown, max: number): string | undefined => {
-    if ('string' !== typeof v) {
-        return undefined;
-    }
-    const plain = v.replace(/(?!‍)[\p{Cc}\p{Cf}]/gu, ' ').trim();
-    const clean = Array.from(plain).slice(0, max).join('').trim();
-    return clean || undefined;
-};
+const str = (v: unknown, max: number): string | undefined => clean(v, max);
 
 function namedFile(version: Json, maxBytes: number): Named | null {
     const file = obj(version.file);

@@ -24,6 +24,7 @@ import { recordSets } from './groups.ts';
 import { roomSettingOf, type Granted } from './access.ts';
 import { isFinal, recordNames } from './nsids.ts';
 import { placeFromFinal } from './final_shapes.ts';
+import { fits, obj } from './input.ts';
 
 export type RoomStatus = 'open' | 'waiting' | 'suspended' | 'refused';
 
@@ -87,16 +88,9 @@ export const placeIdOf = (bbs: string, id: string) => `${bbs}.${id}`;
 export const roomOf = (placeId: string) => `#b-${createHash('sha256').update(placeId).digest('hex').slice(0, 16)}`;
 
 type Json = Record<string, unknown>;
-const obj = (v: unknown): Json => (v && 'object' === typeof v && !Array.isArray(v) ? (v as Json) : {});
 //  text from outside: without control or direction characters, trimmed;
 //  null when longer than |max| or empty (and |empty| not allowed)
-const text = (v: unknown, max: number, empty = false): string | null => {
-    if ('string' !== typeof v) {
-        return null;
-    }
-    const plain = v.replace(/(?!‍)[\p{Cc}\p{Cf}]/gu, ' ').trim();
-    return (plain || empty) && Array.from(plain).length <= max ? plain : null;
-};
+const text = fits;
 const name = (v: unknown): string | null => text(v, 24)?.toLowerCase() ?? null;
 
 //  One record, checked within |limits|: null if the hub can't take it

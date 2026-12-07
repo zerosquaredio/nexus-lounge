@@ -6,8 +6,7 @@
 //  hub's readers check, or null if it isn't the final shape. The fork's
 //  core/atproto/shapes.js makes the final shapes.
 
-const obj = (v: unknown): Record<string, unknown> =>
-    v && 'object' === typeof v && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+import { obj } from './input.ts';
 
 //  Whole centimetres, as metres; null if they aren't whole
 function metres(v: unknown): number | null {

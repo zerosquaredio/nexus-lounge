@@ -52,6 +52,7 @@ import { MaxMoreTypes, TypeNames } from './object_types.ts';
 import { checkProgram, type CheckedProgram } from './wasm_meter.ts';
 import { isFinal, recordNames } from './nsids.ts';
 import { objectFromFinal, typeFromFinal } from './final_shapes.ts';
+import { clean, obj } from './input.ts';
 
 export const MaxModuleBytes = 1024 * 1024;
 //  a program's source, all its files together
@@ -102,17 +103,9 @@ interface Named {
 }
 
 type Json = Record<string, unknown>;
-const obj = (v: unknown): Json => (v && 'object' === typeof v && !Array.isArray(v) ? (v as Json) : {});
 //  text from outside: trimmed, cut short, and without control or direction
 //  characters
-const str = (v: unknown, max: number): string | undefined => {
-    if ('string' !== typeof v) {
-        return undefined;
-    }
-    const plain = v.replace(/(?!‍)[\p{Cc}\p{Cf}]/gu, ' ').trim();
-    const clean = Array.from(plain).slice(0, max).join('').trim();
-    return clean || undefined;
-};
+const str = (v: unknown, max: number): string | undefined => clean(v, max);
 
 function namedFile(version: Json, maxBytes: number, mediaType: string): Named | null {
     const file = obj(version.file);

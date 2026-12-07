@@ -4,6 +4,8 @@
 //  it: a value outside its limits is dropped alone, and names the type
 //  doesn't have are ignored.
 
+import { clean } from './input.ts';
+
 export type ValueSpec =
     | { kind: 'number'; min: number; max: number; unit?: string }
     | { kind: 'boolean' }
@@ -227,11 +229,7 @@ export function checkValues(
             case 'label': {
                 if ('string' === typeof v) {
                     //  as chat is: no control or direction characters
-                    const plain = v
-                        .replace(/(?!‍)[\p{Cc}\p{Cf}]/gu, ' ')
-                        .replace(/\s+/g, ' ')
-                        .trim();
-                    const cut = Array.from(plain).slice(0, spec.maxLength).join('').trim();
+                    const cut = clean(v, spec.maxLength, { spaces: true });
                     if (cut) {
                         out[name] = cut;
                     }

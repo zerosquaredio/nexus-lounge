@@ -15,12 +15,14 @@ import type { HubConfig } from './config.ts';
 import { checkGlb } from './gltf.ts';
 import { pictureSize, webpSize } from './pictures.ts';
 import type { Bbs, Registry } from './registry.ts';
-import { NodePath } from './rules.ts';
+import { isDid, NodePath } from './rules.ts';
+import { Sha256Re } from './input.ts';
 import { MaxSitesBytes, sitesOf, type NodeSite } from './node_sites.ts';
 import { accountsOf, MaxAccountsBytes, type NodeAccount } from './node_accounts.ts';
-import { DefaultLimits, limitsQuery, nodeLimits, sizeName, type NodeLimits } from './node_limits.ts';
+import { DefaultLimits, limitsQuery, nodeLimits, sizeName, type NodeLimitForm, type NodeLimits } from './node_limits.ts';
 
-export type NodeForm = 'image' | 'text' | 'ansi' | 'model';
+//  the kinds of file a node lists, as its limits name them
+export type NodeForm = NodeLimitForm;
 
 //  What each listed media type opens as; the most each form may be is the
 //  admin's to set (node_limits.ts)
@@ -48,8 +50,6 @@ export const ListEveryMs = 3 * 60 * 1000;
 //  The most a node's list may be, in bytes
 export const MaxListBytes = 8 * 1024 * 1024;
 const FetchMs = 15_000;
-const Sha256Re = /^[0-9a-f]{64}$/;
-const DidRe = /^did:(plc:[a-z2-7]{24}|web:[a-z0-9.:-]+)$/;
 
 export interface NodeFile {
     node: string;
@@ -157,7 +157,7 @@ export class NodeFiles {
                 //  in this step a node's files are for its owner alone,
                 //  whatever its list says (build_resource_nodes.md, decision 8)
                 const forDids = Array.isArray(f.for)
-                    ? f.for.filter((d): d is string => 'string' === typeof d && DidRe.test(d) && d === node.sysopDid)
+                    ? f.for.filter((d): d is string => 'string' === typeof d && isDid(d) && d === node.sysopDid)
                     : [];
                 if (
                     !path ||
