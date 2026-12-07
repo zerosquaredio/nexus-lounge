@@ -67,3 +67,29 @@ test('the notice settings: whole days, and how far behind to warn of', () => {
     assert.throws(() => makeConfig({ domain: 'hub.example', protocols: { noticeDays: -1 } }), /protocols/);
     assert.throws(() => makeConfig({ domain: 'hub.example', protocols: { behindMajors: 0 } }), /protocols/);
 });
+
+test("a node answering a version the hub doesn't speak: the read fails, saying why", async () => {
+    const { createServer } = await import('node:http');
+    const { fetchThroughNode } = await import('../src/node_files.ts');
+    let answers = 'node=1.0';
+    const seen: unknown[] = [];
+    const server = createServer((req, res) => {
+        seen.push(req.headers['cyberspace-protocol']);
+        res.writeHead(200, { 'Cyberspace-Protocol': answers });
+        res.end('{}');
+    });
+    await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()));
+    const port = (server.address() as { port: number }).port;
+    const config = makeConfig({ domain: 'hub.example', tunnel: { vhostHttpPort: port } });
+    const spoke = (h: string | string[] | undefined) =>
+        null === negotiate('node', offered(h, 'node')) ? 'it speaks a node the hub does not' : null;
+    try {
+        const get = fetchThroughNode(config, spoke);
+        assert.equal((await get('anasnode', '/_node/files.json', 1000)).toString(), '{}');
+        assert.equal(seen[0], 'node=1.0', 'the hub says its own');
+        answers = 'node=9.0';
+        await assert.rejects(get('anasnode', '/_node/files.json', 1000), /does not/);
+    } finally {
+        server.close();
+    }
+});

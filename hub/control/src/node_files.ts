@@ -16,7 +16,7 @@ import { checkGlb } from './gltf.ts';
 import { pictureSize, webpSize } from './pictures.ts';
 import type { Bbs, Registry } from './registry.ts';
 import { isDid, NodePath } from './rules.ts';
-import { answer, offered, Protocols, ProtocolHeader, versionOf, versionText } from './protocols.ts';
+import { answer, negotiate, offered, Protocols, ProtocolHeader, versionOf, versionText } from './protocols.ts';
 import { Sha256Re } from './input.ts';
 import { MaxSitesBytes, sitesOf, type NodeSite } from './node_sites.ts';
 import { accountsOf, MaxAccountsBytes, type NodeAccount } from './node_accounts.ts';
@@ -105,9 +105,14 @@ export class NodeFiles {
     private fetchVia(node: string, path: string, max: number): Promise<Buffer> {
         //  the version of the node protocol the node answered with, kept
         //  for the admin's Versions page ("0.0" when it named none)
-        const spoke = (header: string | string[] | undefined) => {
+        const spoke = (header: string | string[] | undefined): string | null => {
             const v = offered(header, 'node');
             this.deps.registry.spoke(node, 'node', v.length ? versionText(v[0]!) : '0.0');
+            //  one the hub doesn't speak: its reads fail, the owner told why
+            //  in the node's panel (decision 7)
+            return null === negotiate('node', v)
+                ? `it speaks node ${v.map(versionText).join(', ')}, which this hub doesn't: it needs an update (see /protocol)`
+                : null;
         };
         return (this.deps.fetch ?? fetchThroughNode(this.deps.config, spoke))(node, path, max);
     }
@@ -533,8 +538,9 @@ export function checkNodeFile(body: Buffer, sha256: string, size: number, type: 
 //  only the hub reaches frps's vhost port
 export function fetchThroughNode(
     config: Pick<HubConfig, 'domain' | 'tunnel'>,
-    //  the header of the node's answer, with the version it speaks
-    spoke: (header: string | string[] | undefined) => void = () => {}
+    //  the header of the node's answer, with the version it speaks; why the
+    //  answer can't be taken, if it can't
+    spoke: (header: string | string[] | undefined) => string | null = () => null
 ) {
     return (node: string, path: string, maxBytes: number): Promise<Buffer> =>
         new Promise((resolve, reject) => {
@@ -551,8 +557,10 @@ export function fetchThroughNode(
                     timeout: FetchMs,
                 },
                 res => {
-                    if (200 === res.statusCode) {
-                        spoke(res.headers[ProtocolHeader.toLowerCase()]);
+                    const refused = 200 === res.statusCode ? spoke(res.headers[ProtocolHeader.toLowerCase()]) : null;
+                    if (refused) {
+                        res.resume();
+                        return reject(new Error(refused));
                     }
                     if (200 !== res.statusCode) {
                         res.resume();

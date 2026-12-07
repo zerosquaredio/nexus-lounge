@@ -155,6 +155,26 @@ program names its own protocol in the header (`board=1.0`), never `leaf`.
   isn't a report is still refused whole. For step 4: the fork reads only
   the status today, so it should log each refusal (once per member).
 
+**Step 3** (2026-12-07):
+- **The board's calls by their XRPC names**, `/xrpc/nexus.cyberspace.board.`
+  `reportPresence`, `signOn`, `getChatTicket`, `listChatPeople`,
+  `listMutes`, `mute` and `report` (`BoardCalls` in protocols.ts): the
+  same handlers as their old `/api/bbs/` paths, which stay until step 5.
+  A name the hub doesn't have is 501 `MethodNotImplemented`, the wrong
+  method 405. Errors to calls by these names are in AT's shape,
+  `{"error": "AuthenticationRequired", "message": "..."}`, named by status;
+  the old paths keep `{"error": "..."}`.
+- **Refusing** (decision 7): a board call, by either name, that offers only
+  majors the hub doesn't speak is answered 400 before anything else,
+  `{"error": "UnsupportedProtocol", "message": "This hub speaks board 1.x;
+  the call offered 9.0.", "manifest": ".../.well-known/cyberspace"}`. The
+  door's WebSockets the same, for `board` or `space`, when they open. A
+  node answering a version the hub doesn't speak: its read fails, and its
+  owner's panel says it needs an update. A call naming no version is still
+  taken, as version 0, until step 5.
+- The WebSockets keep their paths (`/api/bbs/live`, `/api/bbs/chat`), as
+  decision 3 says: XRPC's streams are binary.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the

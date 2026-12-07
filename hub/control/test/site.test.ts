@@ -735,7 +735,7 @@ describe('presence on the site', () => {
     const Alice = 'did:plc:alicealicealicealicealic';
     const since = '2026-01-01T00:00:00.000Z';
 
-    function postReport(body: unknown, token: string | null, extra: Record<string, string> = {}): Promise<Reply> {
+    function postReport(body: unknown, token: string | null, extra: Record<string, string> = {}, at = '/api/bbs/presence', method = 'POST'): Promise<Reply> {
         const text = JSON.stringify(body);
         return new Promise((resolve, reject) => {
             const headers: Record<string, string> = {
@@ -747,7 +747,7 @@ describe('presence on the site', () => {
                 headers.Authorization = `Bearer ${token}`;
             }
             const req = request(
-                { host: '127.0.0.1', port, method: 'POST', path: '/api/bbs/presence', headers, agent: false },
+                { host: '127.0.0.1', port, method, path: at, headers, agent: false },
                 res => {
                     let out = '';
                     res.on('data', d => (out += d));
@@ -806,8 +806,33 @@ describe('presence on the site', () => {
         assert.equal(named.status, 200);
         assert.equal(named.headers['cyberspace-protocol'], 'board=1.0');
         assert.equal(registry.protocolsSpoken()[0]!.version, '1.2');
-        //  step 1 refuses nothing for its version
-        assert.equal((await postReport(aliceOn(), token, { 'Cyberspace-Protocol': 'board=9.0' })).status, 200);
+        //  a version the hub doesn't speak is refused before anything else
+        const nine = await postReport(aliceOn(), token, { 'Cyberspace-Protocol': 'board=9.0' });
+        assert.equal(nine.status, 400);
+        const why = JSON.parse(nine.body) as { error: string; message: string; manifest: string };
+        assert.equal(why.error, 'UnsupportedProtocol');
+        assert.ok(why.message.includes('speaks board 1.x; the call offered 9.0'), why.message);
+        assert.ok(why.manifest.endsWith('/.well-known/cyberspace'), why.manifest);
+        //  one of several it speaks will do
+        assert.equal((await postReport(aliceOn(), token, { 'Cyberspace-Protocol': 'board=9.0, board=1.0' })).status, 200);
+    });
+
+    it('takes the board calls by their XRPC names too, with errors in AT shape', async () => {
+        const { token } = registry.add('coolbbs', SysopDid, null, {});
+        const Xrpc = '/xrpc/nexus.cyberspace.board.reportPresence';
+        const ok = await postReport(aliceOn(), token, { 'Cyberspace-Protocol': 'board=1.0' }, Xrpc);
+        assert.equal(ok.status, 200);
+        checkOutput('nexus.cyberspace.board.reportPresence', JSON.parse(ok.body));
+        assert.equal(ok.headers['cyberspace-protocol'], 'board=1.0');
+        const wrong = await postReport(aliceOn(), 'wrong', {}, Xrpc);
+        assert.equal(wrong.status, 401);
+        assert.deepEqual(JSON.parse(wrong.body), { error: 'AuthenticationRequired', message: 'Not a BBS on this hub, or the wrong token.' });
+        const none = await postReport({}, token, {}, '/xrpc/nexus.cyberspace.board.noSuchCall');
+        assert.equal(none.status, 501);
+        assert.equal(JSON.parse(none.body).error, 'MethodNotImplemented');
+        assert.equal((await postReport(aliceOn(), token, {}, Xrpc, 'PUT')).status, 405);
+        const nine = await postReport(aliceOn(), token, { 'Cyberspace-Protocol': 'board=9.0' }, Xrpc);
+        assert.equal(JSON.parse(nine.body).error, 'UnsupportedProtocol');
     });
 
     it('limits how often a BBS reports', async () => {

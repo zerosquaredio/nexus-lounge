@@ -378,7 +378,7 @@ class Client {
 
     constructor(
         port: number,
-        options: { session?: string; origin?: string | null; key?: string; path?: string; auth?: string } = {}
+        options: { session?: string; origin?: string | null; key?: string; path?: string; auth?: string; protocol?: string } = {}
     ) {
         this.socket = connect(port, '127.0.0.1');
         this.socket.on('error', () => {});
@@ -417,6 +417,7 @@ class Client {
                     `Sec-WebSocket-Key: ${options.key ?? randomBytes(16).toString('base64')}\r\n` +
                     `${null === options.origin ? '' : `Origin: ${options.origin ?? Origin}\r\n`}` +
                     `${options.auth ? `Authorization: Bearer ${options.auth}\r\n` : ''}` +
+                    `${options.protocol ? `Cyberspace-Protocol: ${options.protocol}\r\n` : ''}` +
                     `${options.session ? `Cookie: hub_session=${options.session}\r\n` : ''}\r\n`
             )
         );
@@ -884,13 +885,24 @@ describe('the live model on the site', () => {
     });
 
     //  a BBS's door, for one of its members
-    function door(query: string, options: { token?: string; origin?: string | null } = {}): Client {
+    function door(query: string, options: { token?: string; origin?: string | null; protocol?: string } = {}): Client {
         return open({
             path: `/api/bbs/live?${query}`,
             origin: options.origin === undefined ? null : options.origin,
             auth: options.token ?? bbsToken,
+            ...(options.protocol ? { protocol: options.protocol } : {}),
         });
     }
+
+    it("refuses a door speaking a version the hub doesn't, before anything else", async () => {
+        const query = `bbs=coolbbs&did=${encodeURIComponent(Bob)}`;
+        const nine = door(query, { protocol: 'board=1.0, space=9.0' });
+        assert.match(await nine.ready, / 400 /);
+        await until(() => nine.body.includes('UnsupportedProtocol'), 'the refusal');
+        assert.ok(nine.body.includes('/.well-known/cyberspace'));
+        const one = door(query, { protocol: 'board=1.0, space=1.0' });
+        assert.match(await one.ready, / 101 /);
+    });
 
     it("streams the space to a BBS's door, as the member it is for", async () => {
         const c = door(`bbs=coolbbs&did=${encodeURIComponent(Bob)}`);

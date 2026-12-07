@@ -119,6 +119,47 @@ export function negotiate(name: ProtocolName, versions: Spoken[]): Spoken | null
     return null;
 }
 
+//  Where XRPC calls are, and the board's calls by their names
+//  (decision 3), with the paths they had before
+export const XrpcPath = '/xrpc/';
+export const BoardCalls: Readonly<Record<string, { method: 'GET' | 'POST'; path: string }>> = {
+    'nexus.cyberspace.board.reportPresence': { method: 'POST', path: '/api/bbs/presence' },
+    'nexus.cyberspace.board.signOn': { method: 'POST', path: '/api/bbs/signon' },
+    'nexus.cyberspace.board.getChatTicket': { method: 'POST', path: '/api/bbs/chat/token' },
+    'nexus.cyberspace.board.listChatPeople': { method: 'GET', path: '/api/bbs/chat/people' },
+    'nexus.cyberspace.board.listMutes': { method: 'GET', path: '/api/bbs/mutes' },
+    'nexus.cyberspace.board.mute': { method: 'POST', path: '/api/bbs/mute' },
+    'nexus.cyberspace.board.report': { method: 'POST', path: '/api/bbs/report' },
+};
+
+//  AT's names for an error, by HTTP status, for calls by their XRPC names
+export const XrpcErrors: Readonly<Record<number, string>> = {
+    400: 'InvalidRequest',
+    401: 'AuthenticationRequired',
+    403: 'Forbidden',
+    404: 'NotFound',
+    405: 'InvalidRequest',
+    413: 'PayloadTooLarge',
+    429: 'RateLimitExceeded',
+    500: 'InternalServerError',
+    501: 'MethodNotImplemented',
+    503: 'NotAvailable',
+};
+
+//  Why a call offering |versions| of |name| is refused (decision 7): it
+//  offers only majors this hub doesn't speak. Null when it may go on
+export function versionRefusal(config: HubConfig, name: ProtocolName, versions: Spoken[]): Record<string, string> | null {
+    if (null !== negotiate(name, versions)) {
+        return null;
+    }
+    const served = servedMajors(name).map(m => `${m}.x`).join(', ');
+    return {
+        error: 'UnsupportedProtocol',
+        message: `This hub speaks ${name} ${served}; the call offered ${versions.map(versionText).join(', ')}.`,
+        manifest: `${config.site.publicUrl.replace(/\/$/, '')}/.well-known/cyberspace`,
+    };
+}
+
 //  The header's value answering a call in |name|, at |v|
 export const answer = (name: ProtocolName, v: Spoken): string => `${name}=${versionText(v)}`;
 

@@ -195,7 +195,7 @@ import {
 } from './webterm.ts';
 import { MaxPaste, MudBridge } from './mud_bridge.ts';
 import { acceptWebSocket, isUpgrade } from './websocket.ts';
-import { answer, manifest, negotiate, offered, Protocols, ProtocolHeader, protocolPage, versionOf, versionText, type ProtocolName } from './protocols.ts';
+import { answer, BoardCalls, manifest, negotiate, offered, Protocols, ProtocolHeader, protocolPage, versionOf, versionRefusal, versionText, XrpcErrors, XrpcPath, type ProtocolName } from './protocols.ts';
 
 export interface SignInLike {
     start(handle: string): Promise<string>;
@@ -2174,7 +2174,17 @@ the name the system gives, never as your own account.</p>
         registry.spoke(bbs.name, name, versions.length ? versionText(versions[0]!) : '0.0');
     }
 
+    //  replies to calls by their XRPC names: errors in AT's shape,
+    //  {"error": a name, "message": the hub's words}
+    const xrpcReplies = new WeakSet<ServerResponse>();
+
     function json(res: ServerResponse, status: number, body: unknown): void {
+        if (xrpcReplies.has(res) && status >= 400) {
+            const b = (body ?? {}) as { error?: unknown; message?: unknown };
+            if ('string' === typeof b.error && undefined === b.message) {
+                body = { ...b, error: XrpcErrors[status] ?? 'InvalidRequest', message: b.error };
+            }
+        }
         res.writeHead(status, {
             'Content-Type': 'application/json',
             'Cache-Control': 'no-store',
@@ -3571,12 +3581,33 @@ ${footer()}`,
         const url = new URL(req.url ?? '/', config.site.publicUrl);
         const token = cookies(req)[Cookie];
         const who = signin.session(token);
-        const path = url.pathname;
+        let path = url.pathname;
 
-        //  every board call answered with the version the hub uses
-        //  (build_versioned_interfaces.md decision 4)
+        //  the board's calls by their XRPC names (decision 3): the same
+        //  handlers as the paths they had before, which stay for now
+        if (path.startsWith(XrpcPath)) {
+            xrpcReplies.add(res);
+            const call = Object.hasOwn(BoardCalls, path.slice(XrpcPath.length)) ? BoardCalls[path.slice(XrpcPath.length)]! : null;
+            if (!call) {
+                return json(res, 501, { error: 'No such call on this hub.' });
+            }
+            if (call.method !== req.method) {
+                return json(res, 405, { error: `This call is a ${call.method}.` });
+            }
+            path = call.path;
+        }
+        //  every board call answered with the version the hub uses, and a
+        //  version it doesn't speak refused before anything else
+        //  (build_versioned_interfaces.md decisions 4 and 7)
         if (path.startsWith('/api/bbs/')) {
-            const used = negotiate('board', offered(req.headers[ProtocolHeader.toLowerCase()], 'board'));
+            const versions = offered(req.headers[ProtocolHeader.toLowerCase()], 'board');
+            const refusal = versionRefusal(config, 'board', versions);
+            if (refusal) {
+                res.setHeader(ProtocolHeader, answer('board', versionOf(Protocols.board.version)!));
+                res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+                return void res.end(JSON.stringify(refusal));
+            }
+            const used = negotiate('board', versions);
             res.setHeader(ProtocolHeader, answer('board', used && used.major > 0 ? used : versionOf(Protocols.board.version)!));
         }
         if ('POST' === req.method && '/api/bbs/presence' === path) {
@@ -4990,9 +5021,9 @@ ${footer()}`,
         });
         server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
             //  a door is told why
-            const refuse = (status: number, error?: string) => {
+            const refuse = (status: number, error?: string | Record<string, string>) => {
                 socket.on('error', () => {});
-                const body = error ? JSON.stringify({ error }) : '';
+                const body = error ? JSON.stringify('string' === typeof error ? { error } : error) : '';
                 socket.end(
                     `HTTP/1.1 ${status} Refused\r\nConnection: close\r\n` +
                         `${body ? 'Content-Type: application/json\r\n' : ''}Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`
@@ -5002,6 +5033,14 @@ ${footer()}`,
                 const url = new URL(req.url ?? '/', config.site.publicUrl);
                 //  a BBS's door, for one of its members (F19)
                 if (!labelForHost(req.headers.host, config.domain) && url.pathname.startsWith('/api/bbs/')) {
+                    //  the door speaks board, and its live stream space
+                    //  (decision 7): a version the hub doesn't speak, refused first
+                    for (const name of ['board', 'space'] as const) {
+                        const refusal = versionRefusal(config, name, offered(req.headers[ProtocolHeader.toLowerCase()], name));
+                        if (refusal) {
+                            return refuse(400, refusal);
+                        }
+                    }
                     const forLive = live && '/api/bbs/live' === url.pathname;
                     const forChat = chat && BbsChatPath === url.pathname;
                     if (!forLive && !forChat) {
