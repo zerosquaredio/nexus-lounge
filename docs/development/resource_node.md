@@ -256,6 +256,38 @@ offline, and if it stays offline long enough it **lapses** (§8).
   §5.1) reaches it through the hub's tunnel, as a board's sign-in pages
   do, and only the paths the hub allows a node.
 
+### 3.1 The hub sets the interfaces, not the program
+
+(The owner's direction, 2026-12-06.) The hub defines two things, and
+only those:
+- **The terminal's side:** what a terminal is in a room, and the format
+  of the data between objects and terminals.
+- **The node's side:** the API a node uses to talk to the hub (its
+  registration, tunnel, listings, files and the data it sends to and
+  from its terminals).
+
+It doesn't control node programs. The program this spec describes is
+the reference node, one way to meet those interfaces. Anyone can write
+their own, connected to whatever devices and services they have on
+their computer or their network, as long as what it sends the hub meets
+the hub's formats. This is how boards already work: the ENiGMA½ fork is
+one board program, and a MUD or any other leaf that speaks the hub's
+protocol is equally welcome.
+
+What follows from that:
+- **The interfaces are documented and versioned,** so a node written by
+  someone else keeps working as they change, and the hub refuses what
+  doesn't meet them.
+- **The hub trusts no node to enforce the hub's rules.** A node's own
+  permissions (§4) guard its owner's things, and a node that ignores
+  them harms only its owner. But the hub's bans and blocks, a leaf's
+  blocks for a leaf's node, size and rate limits, and checks on files
+  and assets are applied by the hub, at its side of the interface,
+  whatever program is on the other end.
+- **The trusted parts stay the hub's** (§1.2): offers, permission
+  prompts and sign-ins are drawn by the hub's own interface, never by a
+  node.
+
 ## 4. Permissions
 
 The node works like a firewall: a list of rules, each allowing **who**
@@ -320,7 +352,8 @@ kept for 3 months by default, as the hub's logs are.
 
 **The order rules are weighed in,** whoever owns the node:
 1. The hub's bans and blocks, and the leaf's blocks, for a leaf's node:
-   nobody they shut out gets in, whatever a rule says.
+   nobody they shut out gets in, whatever a rule says. The hub applies
+   these itself, before anything reaches the node (§3.1).
 2. The node's own **deny list** (its block list): it always wins over an
    allow.
 3. The rules that allow, each for its resource. Every node starts with
