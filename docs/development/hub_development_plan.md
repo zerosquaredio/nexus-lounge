@@ -886,6 +886,15 @@ serves a library baked by the admin):
 | Done when | Two people walk around the garden and the Void in 3D from two browsers, each seeing the other move as the map shows it, and go through doors and the ring, on a phone too |
 | Status | Drafted 2026-12-07, decisions accepted; **built** the same day (the 2D / 3D switch, `web/space_3d.js` on the map's stream); **deployed** the same day (`f5fd5c0`); **walked through** the same day (phone, about 60 fps; two browsers), with a nearer camera, looking up and down, full screen and clicks past the camera's near side added |
 
+### H33. Versioned interfaces and a manifest
+
+| | |
+|---|---|
+| Implements | [build_versioned_interfaces.md](build_versioned_interfaces.md): item 10 of §5.2, the direction of [resource_node.md](resource_node.md) §3.1 and vision §8.3 |
+| Depends on | Nothing new; touches the fork (F-side calls) and the node program |
+| Done when | Every call between the hub and a board, node, tunnel agent or program carries its protocol's version; the hub publishes its manifest; a version it doesn't speak is refused with the reason and the manifest's address; our boards and node on 1.0 and the unversioned paths gone |
+| Status | Drafted 2026-12-07, for the owner's decisions |
+
 ### H24. Compute (later)
 
 | | |
@@ -967,7 +976,8 @@ are things far cheaper to settle while every board is ours.
    publishes for the hub (the right to publish it, what the hub may do with
    it, withdrawal, refusal, no uploads), and a sysop asking for art on the
    site confirms it. Outside boards may ask for art as for anything else.
-10. **Versioned interfaces and a manifest** (added 2026-12-06). Outside
+10. **Versioned interfaces and a manifest** (added 2026-12-06). Planned as H33
+    ([build_versioned_interfaces.md](build_versioned_interfaces.md)). Outside
     sysops may run board or node programs of their own, so what the hub
     expects of them must be published and versioned before they connect
     ([resource_node.md](resource_node.md) §3.1; vision §8.3, §8.9). The
