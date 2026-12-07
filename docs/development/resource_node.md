@@ -285,9 +285,16 @@ they are stricter than the rest:
   logs every use.
 - **When the connection drops,** the device goes to a safe state the
   owner chose (off, or left as it is), never whatever the room said last.
-- **A camera is `read` and `show`,** like any feed: shown to the owner
-  alone unless a rule says otherwise, and with the consent rule of
-  vision §8.8 for anything that films a person.
+- **Input devices** (a camera, a microphone, a sensor) are `read` and
+  `show`, like any feed: shown to the owner alone unless a rule says
+  otherwise, and with the consent rule of vision §8.8 for anything that
+  films or records a person.
+
+**One permission model for all of it** (the owner's direction,
+2026-12-06): input and output devices are governed by the same allow
+lists, deny lists and groups as everything else on the node. Nothing
+about devices needs a permission system of its own. The points above
+are defaults and safeguards within that model.
 
 Each rule can carry limits: how often, how much, which hours, and when it
 expires. Every use is logged on the node, where the owner can see it,
