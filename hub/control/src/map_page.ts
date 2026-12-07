@@ -42,6 +42,7 @@ export function mapPane(listHtml: string): string {
 .map .altimeter text.you { fill: var(--fg); font-weight: bold; }
 .map .altimeter path.pointer { fill: var(--accent); }
 .map .altimeter circle.other { fill: var(--fg); opacity: 0.7; }
+.map .altimeter rect.opening { fill: var(--accent); opacity: 0.6; }
 .map .mob text { font-size: 12px; }
 .map image.face { clip-path: circle(50%); }
 .map circle.ring { fill: none; stroke: var(--accent); stroke-width: 1.5; }
@@ -638,7 +639,7 @@ export const MapScript = String.raw`(function () {
                 var mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
                 at['gate:' + gt.name] = mid;
                 var to = state.entities.get(gt.to), same = gt.to === zone.id;
-                var says = gt.title + (same ? '' : ', to ' + (to ? nameOf(to) : 'elsewhere'));
+                var says = gt.title + (same ? '' : ', to ' + (to ? nameOf(to) : 'elsewhere')) + ' (its opening from the floor to ' + gt.height + ' m up)';
                 var g = el('g', { class: 'gate', tabindex: 0, role: 'button' });
                 g.setAttribute('aria-label', (here ? 'Go through ' : 'Look at ') + says);
                 g.appendChild(el('title', {}, says));
@@ -1357,12 +1358,31 @@ export const MapScript = String.raw`(function () {
         var by = state.entities.get(near);
         return by ? (by.label || by.title || nameOf(by)) : 'something';
     }
+    //  The gate whose front |at| is in, across its width and within a few
+    //  metres of its wall, but higher than its opening, if any
+    function aboveGate(zone, at) {
+        if (!at || !zone.layout) { return null; }
+        var hx = zone.layout.size.x / 2, hz = zone.layout.size.z / 2;
+        return (zone.gates || []).filter(function (gt) {
+            var off = 'north' === gt.wall ? at.z + hz : 'south' === gt.wall ? hz - at.z : 'east' === gt.wall ? hx - at.x : at.x + hx;
+            var along = 'north' === gt.wall || 'south' === gt.wall ? at.x : at.z;
+            return off >= 0 && off <= 3 && Math.abs(along - gt.at) <= gt.width / 2 + 1 && (at.y || 0) > gt.height;
+        })[0] || null;
+    }
     //  Under the map: what one stands by, and, for a way through, how to
     //  go (the use key as bound in Controls)
     var byLine = byId('space-by');
     function showBy() {
         if (!byLine) { return; }
         var mine = state && standing(), zone = shownZone(), near = mine && zone && mine.place === zone.id && mine.near;
+        var over = !near && mine && zone && mine.place === zone.id && aboveGate(zone, mine.at);
+        if (over) {
+            var down = ((controls.keys.down || [])[0] || '').replace(/^Key|^Digit/, '');
+            byLine.textContent = 'You’re above ' + over.title + ': its opening is from the floor to ' + over.height + ' m, and you’re at ' +
+                (Math.round((mine.at.y || 0) * 10) / 10) + ' m. Go down' + (down ? ' (' + down + ')' : '') + ' to reach it.';
+            byLine.hidden = false;
+            return;
+        }
         if (!near) { byLine.hidden = true; byLine.textContent = ''; return; }
         var key = ((controls.keys.use || [])[0] || '').replace(/^Key|^Digit/, '');
         var how = /^(exit|gate|portal):/.test(near)
@@ -1434,6 +1454,15 @@ export const MapScript = String.raw`(function () {
         a.appendChild(el('line', { x1: x, y1: top, x2: x, y2: bottom }));
         a.appendChild(el('text', { x: x - 4, y: top - 6, 'text-anchor': 'end' }, tall + ' m'));
         a.appendChild(el('text', { x: x - 4, y: bottom + 14, 'text-anchor': 'end' }, 'floor'));
+        //  each gate's opening, from the floor to its top: the map, seen
+        //  from above, can't show how high one has to be to go through
+        (zone.gates || []).forEach(function (gt, i) {
+            var gx = x + 5 + i * 5, top2 = yOf(gt.height), says = gt.title + ': its opening is from the floor to ' + gt.height + ' m';
+            var band = el('rect', { class: 'opening', x: gx - 1.5, y: top2, width: 3, height: bottom - top2 });
+            band.appendChild(el('title', {}, says));
+            a.appendChild(band);
+            a.appendChild(el('text', { x: x - 4, y: top2 + 4, 'text-anchor': 'end' }, clip(gt.name, 10) + ' ' + gt.height + ' m'));
+        });
         heights.forEach(function (h) {
             var y = yOf(h.y);
             if (h.mine) {
