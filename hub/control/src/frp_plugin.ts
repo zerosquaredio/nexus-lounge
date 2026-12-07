@@ -9,7 +9,8 @@
 //  proxy as the hub allows it, with the hub's bandwidth limit
 
 import type { Registry } from './registry.ts';
-import { AllowedLocations, bandwidthBytes, NodePath } from './rules.ts';
+import { AllowedLocations, bandwidthBytes, NodeLocations, NodePath } from './rules.ts';
+import { negotiate, offered, servedMajors, versionText } from './protocols.ts';
 import { PortalRe } from './signon.ts';
 
 export type Decision =
@@ -106,11 +107,23 @@ export function decide(op: unknown, rawContent: unknown, deps: HookDeps): Decisi
 
     switch (op) {
         case 'Login': {
-            //  user and token straight from the agent's login
+            //  user and token straight from the agent's login, and the
+            //  tunnel protocol's version its config says, if it says one
+            //  (build_versioned_interfaces.md decision 4): one the hub
+            //  doesn't speak is refused, saying where its manifest is
             bbs = 'string' === typeof content.user ? content.user : null;
-            decision = deps.registry.authenticate(content.user, obj(content.metas).token)
-                ? Allow
-                : refuse('Unknown BBS, wrong token, or suspended');
+            const metas = obj(content.metas);
+            const versions = offered('string' === typeof metas.protocol ? metas.protocol : undefined, 'tunnel');
+            const known = deps.registry.authenticate(content.user, metas.token);
+            const unspoken = known && null === negotiate('tunnel', versions);
+            decision = !known
+                ? refuse('Unknown BBS, wrong token, or suspended')
+                : unspoken
+                  ? refuse(`This hub speaks tunnel ${servedMajors('tunnel').map(m => `${m}.x`).join(', ')}; the agent's config says ${versions.map(versionText).join(', ')}. Ask the hub for a new config (see /protocol).`)
+                  : Allow;
+            if (known) {
+                deps.registry.spoke(known.name, 'tunnel', versions.length ? versionText(versions[0]!) : '0.0');
+            }
             break;
         }
 
@@ -237,9 +250,17 @@ function checkNodeProxy(content: Content, name: string): Decision {
     if (content.subdomain !== name) {
         return refuse(`Subdomain ${String(content.subdomain)} is not this node's (${name})`);
     }
+    //  its own path, and since versioned interfaces its calls by their
+    //  XRPC names; nothing else
     const locations = content.locations;
-    if (!Array.isArray(locations) || 1 !== locations.length || NodePath !== locations[0]) {
-        return refuse(`A node's proxy serves ${NodePath} and nothing else`);
+    if (
+        !Array.isArray(locations) ||
+        !locations.includes(NodePath) ||
+        locations.length > NodeLocations.length ||
+        new Set(locations).size !== locations.length ||
+        !locations.every(l => NodeLocations.includes(l as string))
+    ) {
+        return refuse(`A node's proxy serves ${NodeLocations.join(' and ')}, and nothing else`);
     }
     return Allow;
 }

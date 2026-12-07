@@ -3,7 +3,10 @@
 
 //  Paths a BBS may serve through the hub. frp matches "locations" as
 //  prefixes; the edge matches the exact ones exactly.
-export const BbsExactPaths = ['/ws', '/peer', '/_enig/signin', '/_enig/signout'] as const;
+//  A file a board or node offers, by its hash (the leaf protocol,
+//  build_versioned_interfaces.md): a board's are public, as /assets/ is
+export const LeafFilePath = '/xrpc/nexus.cyberspace.leaf.getFile';
+export const BbsExactPaths = ['/ws', '/peer', '/_enig/signin', '/_enig/signout', LeafFilePath] as const;
 export const BbsPrefixPaths = ['/_enig/atproto/', '/_enig/handoff/', '/_enig/verify/', '/assets/'] as const;
 export const AllowedLocations: readonly string[] = [...BbsExactPaths, ...BbsPrefixPaths];
 
@@ -12,6 +15,10 @@ export const AllowedLocations: readonly string[] = [...BbsExactPaths, ...BbsPref
 //  of the edge's public paths, so nothing at a node's address reaches it
 //  from outside; the hub reaches it straight through frps.
 export const NodePath = '/_node/';
+//  and, from step 4 of build_versioned_interfaces.md, its calls by their
+//  XRPC names, which only the hub reaches too
+export const NodeXrpcPath = '/xrpc/nexus.cyberspace.';
+export const NodeLocations: readonly string[] = [NodePath, NodeXrpcPath];
 
 //  Paths the edge refuses before anything else, since the tunnel passes
 //  paths on unchanged (spike H0.2): dot segments, doubled or encoded

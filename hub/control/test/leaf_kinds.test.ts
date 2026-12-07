@@ -136,11 +136,12 @@ describe('asking for a resource node', () => {
         assert.throws(() => none.add('one', Ana, null, {}, 'node'), /takes no nodes/);
     });
 
-    it("gets an agent config with one proxy, to /_node/ on the node's own port", () => {
+    it("gets an agent config with one proxy, to /_node/ and its XRPC names on the node's own port", () => {
         const text = nodeAgentConfig(testConfig(), { name: 'anasnode', token: 'hub_x' });
         assert.match(text, /user = "anasnode"/);
         assert.equal(text.match(/\[\[proxies\]\]/g)?.length, 1);
-        assert.match(text, /locations = \[ ?"\/_node\/" ?\]/);
+        assert.match(text, /locations = \[ ?"\/_node\/", "\/xrpc\/nexus\.cyberspace\." ?\]/);
+        assert.ok(text.includes('metadatas.protocol = "tunnel=1.0"'), 'the tunnel protocol it speaks');
         assert.match(text, /localPort = 8830/);
         assert.match(text, /subdomain = "anasnode"/);
     });
@@ -164,15 +165,18 @@ describe("a resource node's tunnel", () => {
         assert.match((d as { reject_reason: string }).reject_reason, why);
     };
 
-    it('logs in, and opens its one proxy, at /_node/', () => {
+    it('logs in, and opens its one proxy, at /_node/ and its XRPC names', () => {
         assert.equal(decide('Login', { user: 'anasnode', metas: { token } }, { registry }).reject, false);
         assert.equal(run(nodeProxy()).reject, false);
+        assert.equal(run(nodeProxy({ locations: ['/_node/', '/xrpc/nexus.cyberspace.'] })).reject, false);
+        refused(run(nodeProxy({ locations: ['/xrpc/nexus.cyberspace.'] })), /nothing else/);
+        refused(run(nodeProxy({ locations: ['/_node/', '/_node/'] })), /nothing else/);
         assert.equal(registry.getLeaf('anasnode')?.connected, true);
     });
 
     it("opens nothing a board's agent would: other paths, WebSockets, MUD routes, others' names", () => {
-        refused(run(nodeProxy({ locations: ['/assets/'] })), /serves \/_node\/ and nothing else/);
-        refused(run(nodeProxy({ locations: ['/ws'] })), /serves \/_node\/ and nothing else/);
+        refused(run(nodeProxy({ locations: ['/assets/'] })), /and nothing else/);
+        refused(run(nodeProxy({ locations: ['/ws'] })), /and nothing else/);
         refused(run(nodeProxy({ locations: ['/_node/', '/assets/'] })), /nothing else/);
         refused(run(nodeProxy({ locations: ['/'] })), /nothing else/);
         refused(run(nodeProxy({ locations: [] })), /nothing else/);

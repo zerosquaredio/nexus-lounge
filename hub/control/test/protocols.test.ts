@@ -93,3 +93,87 @@ test("a node answering a version the hub doesn't speak: the read fails, saying w
         server.close();
     }
 });
+
+test("a program says the program protocol's major it's for: none is 1, one the hub doesn't speak is refused", async () => {
+    const { checkProgram } = await import('../src/wasm_meter.ts');
+    const { buildModule, HostTypes, I32, I64, i32, op } = await import('./wasm.ts');
+    const made = (globals: number[][], abi: { kind: number; index: number } | null) =>
+        buildModule({
+            types: HostTypes,
+            funcs: [{ type: 0, body: [op.end] }],
+            memory: { min: 1, max: 16 },
+            globals,
+            exports: [
+                { name: 'step', kind: 0, index: 0 },
+                { name: 'memory', kind: 2, index: 0 },
+                ...(abi ? [{ name: 'cyberspace_abi', ...abi }] : []),
+            ],
+        });
+    assert.equal(checkProgram(made([], null)).abi, 1, 'none: 1');
+    //  after another global, so its index counts
+    const other = [I64, 1, 0x42, 7, op.end];
+    assert.equal(checkProgram(made([other, [I32, 0, ...i32(1), op.end]], { kind: 3, index: 1 })).abi, 1);
+    assert.throws(() => checkProgram(made([[I32, 0, ...i32(2), op.end]], { kind: 3, index: 0 })), /program 2, which this hub doesn't speak/);
+    assert.throws(() => checkProgram(made([], { kind: 0, index: 0 })), /not a global/);
+});
+
+test('a node asked by the new names, its old paths named', async () => {
+    const { NodeFiles } = await import('../src/node_files.ts');
+    assert.equal(NodeFiles.xrpcOf('/_node/files.json?max=image:1'), '/xrpc/nexus.cyberspace.node.listFiles?max=image:1');
+    assert.equal(NodeFiles.xrpcOf('/_node/sites.json'), '/xrpc/nexus.cyberspace.node.listSites');
+    assert.equal(NodeFiles.xrpcOf('/_node/accounts.json'), '/xrpc/nexus.cyberspace.node.listAccounts');
+    assert.equal(NodeFiles.xrpcOf(`/_node/files/${'a'.repeat(64)}`), `/xrpc/nexus.cyberspace.leaf.getFile?sha256=${'a'.repeat(64)}`);
+    assert.equal(NodeFiles.xrpcOf('/_node/other'), null);
+});
+
+test("the tunnel: its config says its protocol, and a login with one the hub doesn't speak is refused", async () => {
+    const { decide } = await import('../src/frp_plugin.ts');
+    const { agentConfig } = await import('../src/generate.ts');
+    const config = makeConfig({ domain: 'hub.example' });
+    const registry = new Registry(':memory:', config.registration);
+    const { token } = registry.add('coolbbs', SysopDid, null, {});
+    const text = agentConfig(config, { name: 'coolbbs', token });
+    assert.ok(text.includes('metadatas.protocol = "tunnel=1.0"'));
+    assert.ok(text.includes('"/xrpc/nexus.cyberspace.leaf.getFile"'), 'its files by their new name');
+    const login = (protocol?: string) =>
+        decide('Login', { user: 'coolbbs', metas: { token, ...(protocol ? { protocol } : {}) } }, { registry });
+    assert.equal(login().reject, false, 'none: an older config, still taken');
+    assert.equal(login('tunnel=1.0').reject, false);
+    const nine = login('tunnel=9.0') as { reject: boolean; reject_reason: string };
+    assert.equal(nine.reject, true);
+    assert.match(nine.reject_reason, /speaks tunnel 1\.x/);
+    assert.deepEqual(
+        registry.protocolsSpoken().map(r => [r.protocol, r.version]),
+        [['tunnel', '9.0']],
+        'the last it said, kept'
+    );
+});
+
+test("a board's file by its new name, at /assets/ where the board doesn't answer to that yet", async () => {
+    const { createServer } = await import('node:http');
+    const { fetchThroughTunnel } = await import('../src/board_art.ts');
+    let knowsNew = false;
+    const asked: string[] = [];
+    const server = createServer((req, res) => {
+        asked.push(req.url ?? '');
+        const isNew = (req.url ?? '').startsWith('/xrpc/nexus.cyberspace.leaf.getFile?sha256=');
+        res.writeHead(isNew && !knowsNew ? 404 : 200);
+        res.end(isNew ? 'new' : 'old');
+    });
+    await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()));
+    const config = makeConfig({ domain: 'hub.example', tunnel: { vhostHttpPort: (server.address() as { port: number }).port } });
+    const bbs = { name: 'coolbbs' } as Parameters<ReturnType<typeof fetchThroughTunnel>>[0];
+    try {
+        const get = fetchThroughTunnel(config);
+        assert.equal((await get(bbs, 'a'.repeat(64))).toString(), 'old');
+        knowsNew = true;
+        assert.equal((await get(bbs, 'a'.repeat(64))).toString(), 'new');
+        assert.deepEqual(asked.map(u => u.split('?')[0]), [
+            '/xrpc/nexus.cyberspace.leaf.getFile',
+            `/assets/${'a'.repeat(64)}`,
+            '/xrpc/nexus.cyberspace.leaf.getFile',
+        ]);
+    } finally {
+        server.close();
+    }
+});

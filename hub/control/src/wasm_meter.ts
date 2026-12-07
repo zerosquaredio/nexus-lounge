@@ -16,6 +16,7 @@
 //  host (compute spec §2.3).
 
 import { HubError } from './errors.ts';
+import { servedMajors } from './protocols.ts';
 
 export interface ProgramLimits {
     moduleBytes: number; //  the module's size, before metering
@@ -49,6 +50,55 @@ export interface CheckedProgram {
     imports: string[]; //  the host functions it uses
     initialize: boolean; //  whether it exports _initialize
     memoryPages: number; //  its memory's maximum
+    abi: number; //  the program protocol's major it is for (its cyberspace_abi; none: 1)
+}
+
+//  The value of global |index| (of the globals section |body|) if it is an
+//  i32 set by i32.const; null otherwise
+function constantGlobal(body: Uint8Array | null | undefined, index: number): number | null {
+    if (!body) {
+        return null;
+    }
+    const r = new Reader(body, 0);
+    const sleb = (): number => {
+        let result = 0;
+        let shift = 0;
+        let b: number;
+        do {
+            b = r.byte();
+            result |= (b & 0x7f) << shift;
+            shift += 7;
+        } while (b & 0x80 && shift < 35);
+        return shift < 32 && b & 0x40 ? result | (-1 << shift) : result;
+    };
+    const count = r.u32();
+    for (let i = 0; i < count; i++) {
+        const type = r.byte();
+        r.byte(); //  mutable or not
+        const op = r.byte();
+        let value: number | null = null;
+        if (0x41 === op) {
+            value = sleb();
+        } else if (0x42 === op) {
+            //  i64.const: its LEB, skipped
+            while (r.byte() & 0x80) {}
+        } else if (0x43 === op) {
+            r.bytes(4);
+        } else if (0x44 === op) {
+            r.bytes(8);
+        } else if (0x23 === op) {
+            r.u32();
+        } else {
+            return null;
+        }
+        if (0x0b !== r.byte()) {
+            return null;
+        }
+        if (i === index) {
+            return 0x7f === type && 0x41 === op ? value : null;
+        }
+    }
+    return null;
 }
 
 function refuse(why: string): never {
@@ -351,6 +401,19 @@ export function checkProgram(
     //  the fuel global goes after every other global (only functions are
     //  imported, so the module's own globals are all there are)
     const globalBody = body(6);
+
+    //  the program protocol's major it is for (build_versioned_interfaces.md
+    //  decision 4): an exported i32 global, "cyberspace_abi", set by a
+    //  constant; none means 1. One the hub doesn't speak is refused
+    let abi = 1;
+    const abiExport = exports.get('cyberspace_abi');
+    if (abiExport) {
+        if (3 !== abiExport[0]) refuse('its "cyberspace_abi" is not a global');
+        abi = constantGlobal(globalBody, abiExport[1]) ?? refuse('its "cyberspace_abi" is not a whole number set by a constant');
+        if (!servedMajors('program').includes(abi)) {
+            refuse(`it is for program ${abi}, which this hub doesn't speak (it speaks ${servedMajors('program').join(', ')}; see /protocol)`);
+        }
+    }
     const fuel = globalBody ? new Reader(globalBody).u32() : 0;
 
     //  write it again: custom sections dropped, the global and its export
@@ -396,5 +459,5 @@ export function checkProgram(
     }
     const metered = new Uint8Array(out);
     if (!WebAssembly.validate(metered)) refuse('it could not be metered');
-    return { metered, imports, initialize, memoryPages };
+    return { metered, imports, initialize, memoryPages, abi };
 }

@@ -24,6 +24,8 @@ import type { Bbs } from './registry.ts';
 import type { Granted } from './access.ts';
 import { recordNames } from './nsids.ts';
 import { BoardFollower } from './follower.ts';
+import { LeafFilePath } from './rules.ts';
+import { answer, Protocols, ProtocolHeader, versionOf } from './protocols.ts';
 import { clean, obj } from './input.ts';
 import { creditOf, licenceOf, namedFile } from './asset_record.ts';
 import { ratingOf } from './listing.ts';
@@ -500,14 +502,28 @@ export function fontPath(config: HubConfig): string {
 //  A BBS's file, through its tunnel: frps routes by the BBS's host name, as
 //  it does for visitors, and only to the paths the BBS's agent serves
 export function fetchThroughTunnel(config: HubConfig, maxBytes = MaxAnsiBytes) {
+    //  by its name in the leaf protocol (build_versioned_interfaces.md),
+    //  and where a board doesn't answer to that yet, at /assets/ as before
+    const get = fetchAt(config, maxBytes);
     return (bbs: Bbs, sha256: string): Promise<Buffer> =>
+        get(bbs, `${LeafFilePath}?sha256=${sha256}`).catch((e: Error) =>
+            /answered (404|400|501)/.test(e.message) ? get(bbs, `/assets/${sha256}`) : Promise.reject(e)
+        );
+}
+
+function fetchAt(config: HubConfig, maxBytes: number) {
+    return (bbs: Bbs, path: string): Promise<Buffer> =>
         new Promise((resolve, reject) => {
             const req = request(
                 {
                     host: '127.0.0.1',
                     port: config.tunnel.vhostHttpPort,
-                    path: `/assets/${sha256}`,
-                    headers: { Host: `${bbs.name}.${config.domain}`, 'X-Forwarded-Proto': 'https' },
+                    path,
+                    headers: {
+                        Host: `${bbs.name}.${config.domain}`,
+                        'X-Forwarded-Proto': 'https',
+                        [ProtocolHeader]: answer('leaf', versionOf(Protocols.leaf.version)!),
+                    },
                     timeout: FetchMs,
                 },
                 res => {

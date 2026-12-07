@@ -15,7 +15,7 @@ import type { HubConfig } from './config.ts';
 import { checkGlb } from './gltf.ts';
 import { pictureSize, webpSize } from './pictures.ts';
 import type { Bbs, Registry } from './registry.ts';
-import { isDid, NodePath } from './rules.ts';
+import { isDid, LeafFilePath, NodePath } from './rules.ts';
 import { answer, negotiate, offered, Protocols, ProtocolHeader, versionOf, versionText } from './protocols.ts';
 import { Sha256Re } from './input.ts';
 import { MaxSitesBytes, sitesOf, type NodeSite } from './node_sites.ts';
@@ -50,6 +50,9 @@ export const AheadBytes = 256 * 1024;
 export const ListEveryMs = 3 * 60 * 1000;
 //  The most a node's list may be, in bytes
 export const MaxListBytes = 8 * 1024 * 1024;
+//  how long a node found on the old paths stays on them before the new
+//  names are tried again
+const OldPathsMs = 60 * 60 * 1000;
 const FetchMs = 15_000;
 
 export interface NodeFile {
@@ -102,7 +105,45 @@ export class NodeFiles {
         return nodeLimits(this.deps.registry);
     }
 
+    //  A node's old path by its name in the node and leaf protocols
+    //  (build_versioned_interfaces.md step 4)
+    static xrpcOf(path: string): string | null {
+        const q = path.indexOf('?');
+        const [p, query] = q < 0 ? [path, ''] : [path.slice(0, q), path.slice(q + 1)];
+        const names: Record<string, string> = {
+            [`${NodePath}files.json`]: 'nexus.cyberspace.node.listFiles',
+            [`${NodePath}sites.json`]: 'nexus.cyberspace.node.listSites',
+            [`${NodePath}accounts.json`]: 'nexus.cyberspace.node.listAccounts',
+        };
+        if (names[p]) {
+            return `/xrpc/${names[p]}${query ? `?${query}` : ''}`;
+        }
+        const file = /^\/_node\/files\/([0-9a-f]{64})$/.exec(p);
+        return file ? `${LeafFilePath}?sha256=${file[1]}` : null;
+    }
+
+    //  by its new name first, and the old path where the node doesn't
+    //  answer to that (an older node, or an older agent config)
     private fetchVia(node: string, path: string, max: number): Promise<Buffer> {
+        const xrpc = NodeFiles.xrpcOf(path);
+        const now = (this.deps.now ?? (() => new Date()))().getTime();
+        if (!xrpc || now - (this.oldPaths.get(node) ?? -Infinity) < OldPathsMs) {
+            return this.fetchOne(node, path, max);
+        }
+        return this.fetchOne(node, xrpc, max).catch((e: Error) => {
+            if (!/answered (404|400|501)/.test(e.message)) {
+                throw e;
+            }
+            this.oldPaths.set(node, now);
+            return this.fetchOne(node, path, max);
+        });
+    }
+
+    //  nodes that answered only to the old paths, and when: asked by the
+    //  new names again an hour later (it may have been updated)
+    private oldPaths = new Map<string, number>();
+
+    private fetchOne(node: string, path: string, max: number): Promise<Buffer> {
         //  the version of the node protocol the node answered with, kept
         //  for the admin's Versions page ("0.0" when it named none)
         const spoke = (header: string | string[] | undefined): string | null => {
