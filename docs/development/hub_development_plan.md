@@ -895,6 +895,15 @@ serves a library baked by the admin):
 | Done when | Every call between the hub and a board, node, tunnel agent or program carries its protocol's version; the hub publishes its manifest; a version it doesn't speak is refused with the reason and the manifest's address; our boards and node on 1.0 and the unversioned paths gone |
 | Status | Drafted 2026-12-07; decisions 1 to 10 accepted the same day (protocols building on a `leaf` base; retiring old versions the admin's call, with a Versions dashboard; extensions packaged to move into core). **Step 1 built** the same day (the manifest, the header read and remembered, the Versions page; registry schema 33), **deployed** (`ed3297a`); **step 2 built** (the lexicons, drafts in the vision repo, and the hub's and node's tests checking real calls and messages against them; a bad member refused alone), **deployed** (`c386ffd`); **step 3 built** (the board's calls by their XRPC names, errors in AT's shape, versions the hub doesn't speak refused), **deployed** (`d49491c`); **step 4 built** (the fork, the node and the agent configs speaking 1.0 by the new names; the tunnel's and programs' versions checked), **deployed** (every board, node and agent at 1.0); **step 5 built** (the old paths gone, naming no version refused) |
 
+### H34. A board's manifest, its files from the board
+
+| | |
+|---|---|
+| Implements | [build_board_manifest.md](build_board_manifest.md): a board gives the hub everything it needs in the world without a node |
+| Depends on | H33 (`leaf.getFile`, the hub's public manifest); H24 for objects run on a board's own compute |
+| Done when | Our boards publish a manifest and serve their own files; the hub keeps copies under its admin's limits; no board file relies on AT blob storage; a live object whose program isn't approved shows static with a note |
+| Status | Drafted 2026-12-07 from the owner's idea and their worries about relying on AT hosts' free storage; decisions open |
+
 ### H24. Compute (later)
 
 | | |

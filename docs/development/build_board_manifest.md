@@ -1,0 +1,159 @@
+# Build: a board's manifest, its files from the board
+
+Status: drafted 2026-12-07 from the owner's idea and the discussion that
+day; **decisions open**. Hub plan H34.
+
+A board should be able to give the hub everything the hub needs to put it
+in the world (its rooms, portals, models, sounds, pictures and live
+objects), with a manifest saying what they are, without running a
+resource node. The owner had two worries about doing that through AT
+Protocol alone:
+
+1. **Someone else's storage.** A board's AT account lives on a host
+   (a PDS) neither we nor the board controls, offered free. We shouldn't
+   rely on it for bulk, or use it in ways it wasn't meant for.
+2. **Overflow.** A board with many models and sounds could fill whatever
+   its host allows, and the hub would be the reason.
+
+The answer drafted here is a split. **AT carries a small manifest,** the
+kind of signed public record it's made for. **The board serves its own
+files,** which it already can, since every board speaks the `leaf`
+protocol and its `leaf.getFile` (H33). **The hub keeps a copy under limits
+its admin sets.** A node stays optional, for boards that want more.
+
+## What there is now
+
+| What | Described by | The file comes from |
+|---|---|---|
+| Rooms and portals | `world.place` records | (no files yet: rooms have no models of their own) |
+| Live objects | `object` records | their program, source and types as **AT blobs** |
+| Models | `asset.item` records (`form: model`) | **AT blobs**, `assets.models`: 8 MB each, 5 a board, 200 MB in all |
+| ANSI art | `asset.item` records in a catalogue | **AT blobs**, 64 KB each |
+| Splash and emblem | the board's listing | **the board**, by hash through its tunnel |
+| Members' portraits | the board's members | **the board**, through its tunnel (kept off AT for consent) |
+| Sounds | nothing yet | |
+
+So most of a board's files already go through the blob storage on its
+AT host. That's the part this plan moves off AT.
+
+## 1. Decisions for the owner
+
+| # | Question | Recommended |
+|---|---|---|
+| 1 | **What goes on AT** | **One manifest record a board**, plus the records it has now (places, objects, assets), which stay as they are. The manifest is an index: every file the board's world needs, each by **hash, size, kind and media type**, and the record it belongs to. A few kilobytes however much the board has. It can list at most 500 files |
+| 2 | **Its name** | **`nexus.cyberspace.leaf.manifest`**, key `self`, in the `leaf` group because a node or MUD could publish one too. Added to the boards' permission set, so publishing it needs no new login (record_names.md §2) |
+| 3 | **Where files come from** | **The board, by `leaf.getFile`.** The hub tries, in order: its own copy; the board, through its tunnel; the board's node if it has one; an AT blob only if the record gives one. Every file is checked against its hash and the size the manifest gave before it's kept |
+| 4 | **AT blobs** | **Allowed, never relied on.** A board may still attach a blob (useful for a small file while it's often offline), and records already published keep working. The fork stops uploading blobs for what it serves itself, by default. New boards are told the board-served way is the expected one |
+| 5 | **The hub's copy and its limits** | The hub keeps what it fetched, under the admin's limits in `hub.json` (`assets.boardFiles`): **a total a board** (100 MB by default), **a size a kind** (models 8 MB, sounds 4 MB, pictures 2 MB, programs 1 MB, ANSI 64 KB), **files a manifest** (500). A file two boards name is stored once and counted against each. What's over a limit isn't fetched; the board's page and the admin's notices say which and why, as problems are reported now. The existing `assets.models` limits fold into this |
+| 6 | **When a board goes away** | Its files are kept while it's registered, so it can stay in the world while it's offline if the hub allows that (`whileOffline`, places stage 2). After it's been gone `keepDays` (30 by default), or when it's removed, its copies go, unless another board names them |
+| 7 | **A board first seen offline** | Its rooms and objects appear with the hub's plain look (no model, no sound) until its files come; the hub tries again on its usual schedule. Nothing waits on a board being online except its first look |
+| 8 | **Telling boards the terms before they join** | The hub's limits go in its public manifest (`/.well-known/cyberspace`, H33) and on `/protocol`: storage a board, sizes a kind, whether it runs boards' programs and on what terms. So a sysop can see what a hub offers before registering |
+| 9 | **Live objects: who runs them** (the owner's, 2026-12-07) | A program only runs where its host says yes. **A board that wants its live objects to work for certain brings its own compute,** a node with compute on, whose owner approves what it runs; the hub only shows the result, and can still block what it shows, as any board content. **Otherwise it's at the hub's mercy:** its objects run on the hub only if the admin grants the board compute and approves each program (`hubctl compute`, as now), and else they're **static**: their model, frozen, with a note saying why. Fetching a program's file is never approval to run it |
+| 10 | **Saying where an object runs** | The object record gains `run`, places to try in order: `own` (the board's node), `hub`. `["own", "hub"]` asks for the node and falls back to the hub if it's approved there; `["own"]` never runs on the hub; no `run` means `["hub"]`, as today. While the node is down, an object with no fallback freezes with a note. `own` waits for nodes' compute (H24), so until then it's read and shown as "waiting for its board's compute" |
+| 11 | **Room models and sounds** | A place record gains an optional `model` (a room's own model, by hash) and `sound` (a loop played while you're there, quiet, off by default in the viewer); a new asset form, `audio` (Ogg Vorbis or Opus, up to the hub's sound limit). Both are listed in the manifest like any file. Checked as models are (the 3D budget) and sounds by their header and length |
+
+| 12 | **Defaults and overrides** (the owner's, 2026-12-07) | Every look comes from a **slot**, from one list the hub defines: a room's shell, floor and walls, a door, a portal, a gate, a person, a mob, an object of each type, a room's sound. **The hub has a default manifest** filling every slot with its own models, which its admin can swap one by one (so each hub has its own style); the built-in shapes the 3D view draws now stay underneath, so nothing is ever missing. Manifests then **layer, the most specific winning**: the built-in shapes, the hub's defaults, the board's (in its own rooms, and its door where it stands in a hub place), the person's own (decision 13), and a record's own `model`. Each layer overrides only where it has the right: a board's choices never reach the hub's places or another board's rooms. A manifest may fill as few slots as it likes. The hub's defaults are its own files, outside any board's quota |
+| 13 | **A person's look** (the owner's, 2026-12-07) | **From their board by default; their own, later, overrides it.** A board's manifest may fill the `person` slot for its members, and the member wears it wherever they go in the hub, as a portrait from their board is drawn now (members' assets, step 1): counted in the board's quota, used while the board offers it and the member has said yes. Someone on several boards picks which on `/me`, as with portraits. **A look of their own**, kept on their own node (members' assets §4, item 3), overrides the board's while the hub has a checked copy. With neither, **the hub's**: its default, or one of a few looks its default manifest offers, chosen on `/me`, so someone with no board or node still has a choice. On the 2D map their Bluesky picture stays their face until one of these replaces it. **Nothing is kept in a person's own AT storage** (the owner's, 2026-12-07; members' assets §4 says why). The hub's limits (size, the 3D budget, ratings) apply to every look |
+
+### 1.1 Why not require a node
+
+Every board already serves files by hash, so a node adds nothing a board
+needs just to be in the world. Requiring one would put a second program
+between every sysop and the hub for no gain. A node stays the way to offer
+**more**: compute for live objects (decision 9), storage past what the
+hub keeps, or files for many boards at once.
+
+### 1.2 What this means for each side
+
+- **The board:** publishes one more record and serves the files it names.
+  Its AT host holds a few small records.
+- **The hub:** fetches and keeps files under its own limits, on its own
+  disk. How much it gives each board is its admin's choice, published.
+- **AT:** used for what it's made for, small signed records anyone can
+  check, and not as file storage.
+
+## 2. The record
+
+```json
+{
+  "$type": "nexus.cyberspace.leaf.manifest",
+  "protocols": { "board": "1.0", "leaf": "1.0" },
+  "files": [
+    { "sha256": "9f2c…", "size": 412233, "kind": "model", "mediaType": "model/gltf-binary",
+      "for": "at://did:plc:…/nexus.cyberspace.world.place/reading-room" },
+    { "sha256": "51ab…", "size": 98112, "kind": "sound", "mediaType": "audio/ogg",
+      "for": "at://did:plc:…/nexus.cyberspace.world.place/reading-room" },
+    { "sha256": "c07e…", "size": 6410, "kind": "ansi", "mediaType": "text/x-ansi", "for": "splash" },
+    { "sha256": "e3d1…", "size": 88120, "kind": "program", "mediaType": "application/wasm",
+      "for": "at://did:plc:…/nexus.cyberspace.object/robot-cat" }
+  ],
+  "totalBytes": 604875,
+  "updatedAt": "2026-12-07T12:00:00.000Z"
+}
+```
+
+`kind` is one of `model`, `sound`, `picture`, `ansi`, `program`,
+`source`, `type`. `for` names the record a file belongs to, `splash` or
+`emblem`, or a slot (decision 12) as `slot:<name>`, such as
+`slot:door` or `slot:person` for the board's default in its own rooms
+and for its members' looks. Portraits aren't listed: they stay on the
+tunnel, fetched only for members who agreed.
+
+The hub's default manifest has the same shape, every file's `for` a
+slot, kept in the hub's data directory and served at
+`/.well-known/cyberspace` beside its protocols, so a board can see what
+it would be overriding. The lexicon goes in the vision repo with the
+others and is checked by its tool.
+
+## 3. Steps
+
+1. **The hub's file store** (`board_files.ts`): files by hash on the
+   hub's disk, counted against each board that names them, the limits of
+   decision 5 in `hub.json` with their checks, dropped as decision 6 says.
+   The limits added to the hub's public manifest and `/protocol`.
+2. **The lexicon**, a draft in the vision repo, its copy in the hub, and
+   the tests that check real records against it (as H33).
+3. **The fork publishes the manifest** from what it already publishes
+   (places, objects, assets, splash, emblem) and the files on its disk,
+   and serves each listed file by `leaf.getFile`. A setting
+   (`atProto.publishing.blobs`, off by default) keeps uploading blobs for
+   boards that want them.
+4. **The hub reads manifests** as it reads boards' other records (the
+   jetstream and its hourly read), fetches what it lacks from the board,
+   and keeps it. The readers of models, art and programs take their
+   files from the store, using a blob only when there is one and the
+   board can't be reached. What's refused or over a limit shows on the
+   board's page and in the admin's notices.
+5. **The slots and the hub's defaults** (decision 12): the list of
+   slots; the hub's default manifest, with a first set of models for
+   each, swapped by the admin with `hubctl`; the 3D view and the map
+   choosing each look by the layers, the built-in shapes last. Then the
+   `person` slot (decision 13): a board's default for its members, the
+   choice on `/me`, and a person's own look from their node when there is
+   one.
+6. **Our boards switch:** test and test2 publish manifests, stop
+   uploading blobs, and their models, art and programs come from the
+   boards. Checked with each board offline for a while: still in the
+   world, from the hub's copy.
+7. **Room models and sounds** (decision 11): the place record's `model`
+   and `sound`, the `audio` form, the 3D view drawing a room's model and
+   playing its sound when asked.
+8. **`run` on objects** (decision 10): read and shown now ("runs on the
+   hub", "static: its program isn't approved here", "waiting for its
+   board's compute"); `own` honoured when nodes report compute (H24).
+9. **Walked through:** a test board with a room model, a door of its
+   own, a sound, a default look for its members and a robot cat whose
+   program isn't approved: the room drawn, the door in the hub's place,
+   the sound played, a member wearing the board's look and a guest the
+   hub's, the cat static with its note; then approved, and the cat
+   moving.
+
+## 4. Later
+
+- Nodes serving a board's files for it, named in the manifest, so a
+  board on a slow line can point the hub elsewhere.
+- Several hubs sharing copies of the same file by hash.
+- A board offering its own compute without a node (a WebAssembly runtime
+  in ENiGMA itself).
+- Agreeing the terms at registration (storage and compute granted),
+  shown to both sides, instead of the admin setting them afterwards.

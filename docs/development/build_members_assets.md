@@ -256,36 +256,62 @@ again. Changed on the way:
 Each gets its own plan once step 1 is walked through.
 
 - **People's own looks** (spec §3.4, §8), in the order the owner set
-  (2026-12-06). Each look is used only while it's there, and otherwise
-  the one before it:
-  1. **Their Bluesky picture,** as now: everyone starts with it.
-  2. **A look stored in their own AT repo:** anything that fits there
-     (the PDS's blob limit, spec §12), chosen on the hub from a node
-     attached to the hub or from their own computer, and written to
-     their repo as an `asset.item` with `actor.looks` naming it. The hub
-     relays the file to their PDS and keeps no upload of its own. Needs
-     "Your assets", which asks for permission to write `asset.*` and
-     `actor.looks` and nothing else: the first time the hub writes to
-     anyone's repo, with its own terms and privacy changes.
-  3. **A look too big for their repo** (a model, mostly), kept on one of
-     their nodes: it overrides the stored one only while the hub has a
-     checked copy, which it keeps while the node keeps offering it (as an
-     `always` claim: a node that is only offline hasn't withdrawn it).
-     The copy goes when the node lapses: offline for a week, unless the
-     hub's admin keeps it longer; it's fetched again when the node is back
+  (2026-12-06, changed 2026-12-07 with the board manifest,
+  [build_board_manifest.md](build_board_manifest.md) decisions 12 and 13).
+  Each look is used only while it's there, and otherwise the one before
+  it:
+  1. **The hub's:** its default, or one of the looks it offers, chosen
+     on `/me`. On the 2D map, their Bluesky picture stays their face, as
+     now, until a look below replaces it.
+  2. **Their board's:** the look a board offers its members (its
+     manifest's `person` slot), or its portrait of them (this plan), while
+     the board offers it and they've said yes; someone on several boards
+     picks which on `/me`.
+  3. **Their own, on their node** (a model, mostly): it overrides the
+     board's only while the hub has a checked copy, which it keeps while
+     the node keeps offering it (as an `always` claim: a node that is
+     only offline hasn't withdrawn it). The copy goes when the node
+     lapses: offline for a week, unless the hub's admin keeps it longer;
+     it's fetched again when the node is back
      ([resource_node.md](resource_node.md) §8).
 
   4. **Looks for themes** (the owner's idea, 2026-12-06): any of these
-     can be kept per theme, in `actor.looks`' `themed` (spec §3.4), and
-     the one for the theme of the room, world or hub they enter is worn
-     there; with no look for that theme, the theme restyles their usual
-     one (world.md §6.4). Needs places to carry a theme, which they don't
-     yet. Later, with the 3D views, clothes worn over a model as separate
-     assets (VRM's attachments), each with its themes.
+     can be kept per theme (spec §3.4), the board's in its manifest and a
+     person's own on their node, and the one for the theme of the room,
+     world or hub they enter is worn there; with no look for that theme,
+     the theme restyles their usual one (world.md §6.4). Needs places to
+     carry a theme, which they don't yet. Later, with the 3D views,
+     clothes worn over a model as separate assets (VRM's attachments),
+     each with its themes.
 
-  A board's portrait (this plan) is one more offer, picked on `/me`
-  beside these. Then signature looks: the "own look" mark and "resembles
-  @ana's look", which need a perceptual hash (spec §12).
+  **No looks in people's own AT storage** (the owner's, 2026-12-07).
+  The earlier second level, a look the hub wrote to the person's own
+  repo, is dropped: it leaned on free storage on hosts nobody here
+  controls, and would have been the first time the hub wrote to anyone's
+  repo. Nothing needs it: the hub's offered looks cover people with no
+  board or node. **Later, perhaps: a hub picture of their own** in their
+  repo, a still picture like their Bluesky one but for hubs. It waits
+  because only the hub would police it: a Bluesky picture is seen and
+  reported across Bluesky and moderated there, one made for hubs only
+  in hubs.
+
+  Then signature looks: the "own look" mark and "resembles @ana's
+  look", which need a perceptual hash (spec §12).
+- **Bluesky's moderation on Bluesky pictures: optional, later** (the
+  owner's, 2026-12-07). Worth having (if Bluesky has flagged a picture,
+  the hub shouldn't show it either), but it is one more outside service
+  that could go down or misbehave and need administering, so it waits,
+  and when built is off by default, a hub's admin turning it on. Today
+  `pictures.ts` honours only a profile's own labels, the hub's blocks by
+  hash and reports; it reads the profile straight from the person's PDS
+  and never asks Bluesky's moderation. To add: ask the labelers the hub
+  trusts (`com.atproto.label.queryLabels`; in `hub.json`, Bluesky's own
+  moderation service by default) for labels on the person's account and
+  profile, and show no picture for `!takedown`, `!hide`, or a content
+  label the hub's ratings don't allow (as self-labels are mapped now).
+  Read with the picture, and again on the picture's usual schedule, so a
+  label added later takes it down. A labeler that can't be reached
+  leaves the picture as it was.
 - **Catalogues, permissions and remixing** (spec §3.3, §7): boards'
   catalogues to browse; each asset's permissions obeyed by the hub's own
   tools; exact copies held for the admin, near-copies flagged; `source`
