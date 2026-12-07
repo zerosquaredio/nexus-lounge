@@ -174,3 +174,9 @@ clicks; watched from a second browser. All as it should be.
   picture shrinking.
 - Whether names over heads should hide behind walls and boards, or always
   show.
+- Whether the camera should swing round behind oneself on arriving in a
+  place (facing into the room, away from the wall one came in by), or
+  keep its turn as now, so the keys go on the same way; or swing only
+  when the old way would face a wall. Through ways on opposite walls the
+  two agree; through the garden's ring into the Void they don't, and the
+  camera ends up beside one. The owner is trying it as it is (2026-12-07).
