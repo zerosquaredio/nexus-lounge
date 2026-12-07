@@ -1,0 +1,93 @@
+# Build: the first 3D view (Doom-style)
+
+Status: drafted 2026-12-07, for the owner's decisions (§1). Hub plan H32.
+The first of the 3D views in [One World at Every Level](https://github.com/zerosquaredio/cyberspace-framework/blob/main/docs/world.md)
+§2.2: the **Doom-style** preset, simple 3D raised from each place's plan,
+people as sprites facing the viewer. world.md §9 put building and the
+baker first; the owner has brought this forward (2026-12-07), so it
+draws what the hub already has and leaves building to later.
+
+## What there is to build on
+
+- **The live model has the whole scene** ([live_model.md](live_model.md)):
+  each zone's size, height and physics; its layout's spots (doors,
+  boards, portals); its gates (wall, place along it, width, height);
+  everyone in the world, where they stand (`at`, with height), walking
+  (`from`, `since`, `speed`), flying (`flight`) and facing; mobs; things
+  (the ball); boards with their emblems; people with their pictures and
+  portraits; live objects with their values.
+- **Working out where things are now, by time,** is written once in the
+  map's script (`posAt`, build_places_physics.md decision 5), the hub's
+  own formulas in a page.
+- **Moving** is the live stream's messages: `head` (a way, a vector),
+  `stop`, `jump`, `walk` (to a spot), `approach`, `go`; the Controls
+  (keys and controllers, decision 13) on the profile.
+- **three.js is in the repo** (build_3d_slice.md decision 1): a pinned
+  release, served by the hub from its own address, no CDN, no build step;
+  the model page's narrow permissions show how a page may run it.
+- **Models are checked and served** (H25): glTF files by hash, within the
+  model budget, with their preview pictures.
+
+## 1. Decisions for the owner
+
+| # | Question | Recommended |
+|---|---|---|
+| 1 | **Where the view lives** | A **Map / 3D** switch on the map's pane in `/space` (and on `/space/map`), the map the default. Choosing 3D stops the map's stream and starts the 3D view's in the same place, beside the chat; the choice is remembered in the browser. The 3D view loads three.js only when chosen. Leaving 3D brings the map back |
+| 2 | **The camera** | **Behind and above oneself** (third person), so one sees one's own icon and what is around it, turned with the mouse (drag), the arrow keys' left and right or a controller's right stick. A **first-person** toggle (eye height, Doom's view). Someone not in the world gets a camera that orbits the place, as the model viewer's does |
+| 3 | **Moving in 3D** | Relative to the camera: forward is where the camera looks, not north. The page turns the camera's way into the `head` vector it sends, so the **hub doesn't change**: the map keeps north-up keys. Click (tap) the floor to walk there, a person to walk up to them, a door, gate or portal to go through: the same messages as the map's clicks |
+| 4 | **The room** | The place's floor as a **neon grid** (the grid style, world.md §8.1), its walls as low translucent panes with the grid on them, open above (the Void's height shown by a faint top grid), so the camera never hides behind a wall. Doors as lit frames in the wall with the way's name; gates as glowing rings at their height and width, so where to stand shows; portals as pillars of light with their title |
+| 5 | **Boards and objects** | A board as a **box** where the map draws it, its emblem on the front (the emblem picture the map already uses), its name above, its people standing in a row in front. A live object as a **small screen** on a post beside its board, its value drawn on it (as the map's badge) |
+| 6 | **People** | **Sprites facing the viewer** (Doom's way): one's picture or portrait, round, on a simple glowing post at standing height, the name above it, a dot of colour for those with no picture. One's own in the accent colour. Height off the floor as it is, with a shadow below. Full avatars (the `avatar` slot) come with H22's later parts |
+| 7 | **Mobs and things** | A mob as a **cube** of its colour with its name, or its **model** when its record names a checked one (build_mobs.md §4, the "3D" stage); the ball as a sphere, flying by the same formulas |
+| 8 | **Budget** | The 3D Light budget (world.md §2.2): no shadows from lights, one light, the grid as lines; target 60 frames a second on the owner's phone, 30 on an older one; the frame rate shown in a corner, as the model page shows it. Fewer than 50 people in a place for now; more is a later trial |
+| 9 | **Permissions** | The 3D pane's page runs the hub's own view script and its three.js, nothing else: the model page's policy (script from the hub alone, no WebAssembly, no workers), plus the live stream and the hub's pictures. Nothing from another address |
+| 10 | **Accessibility and motion** | Paused camera motion for those who ask their device for less motion (no camera swing, no bobbing); the map and the place list stay a click away, and the list of who is where stays under the view. The 3D view is never the only way to do anything |
+
+## 2. What's added
+
+- **`web/space_3d.js`**, the view, an ES module using three.js, served
+  as the viewer's scripts are (model_files.ts, by a fixed list).
+- **`web/space_time.js`**, where things are by time (`posAt` and the
+  flight formulas), moved out of the map's script so the map and the 3D
+  view use one copy: the map loads it as a script, the view imports it.
+- **The switch** on the map's pane, and its permissions (decision 9).
+- No change to the live model, the hub's rules or the database.
+
+## 3. Steps
+
+1. **Time in one place.** `space_time.js` from the map's script, the map
+   using it, tested against the hub's own formulas (physics.test.ts's
+   cases) so the views can't drift from the hub.
+2. **The room.** The switch; the 3D pane with its policy; the floor,
+   walls, doors, gates, portals and boards from the zone; the orbiting
+   camera. Tried in a browser on a stand-in stream.
+3. **Who is there.** People, mobs and things, moving by time; pictures,
+   portraits and names; one's own marked. Live objects' screens.
+4. **Moving.** The camera behind oneself and first person; keys and
+   controllers relative to the camera; clicks and taps to walk, approach
+   and go; the use button as on the map; the "you're by" line under the
+   view, as the map's.
+5. **Trial and deploy.** Frame rate on the owner's phone and an older
+   one; the Void and the garden from two browsers; then the walkthrough.
+
+## 4. Later
+
+- **The technical view** (world.md §2.2, the netmap): terminals, nodes
+  and their links drawn as lines of data, with terminals in rooms
+  (resource_node.md §1.2).
+- **Avatars:** the `avatar` slot, models and sprites (H22).
+- **Flying like Descent** in weightless places (build_places_physics.md
+  §3), and see-through gates.
+- **Floor plans with heights and walls** (world.md §2.1; places level 2),
+  when building comes.
+- **The 3D classes and VR** (WebXR), the baker's versions per level, and
+  the grid style's voxels.
+
+## 5. Open questions
+
+- Whether boards' rooms should look different from the hub's own places
+  in 3D before they have themes.
+- How a person's picture is drawn when they are far away: a dot, or the
+  picture shrinking.
+- Whether names over heads should hide behind walls and boards, or always
+  show.

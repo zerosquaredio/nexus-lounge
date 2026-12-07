@@ -877,6 +877,15 @@ serves a library baked by the admin):
 | Done when | A MUD registered as a leaf of its own has its directory slot and place on the map, and players reach it from the web terminal and from MUD clients |
 | Status | Ideas (2026-12-04). Step 1, a MUD as a system of its own, **done** (2026-12-06): [build_headed_leaves.md](build_headed_leaves.md). Built, deployed (registry schema 29) and walked through with `shadow`, test2's AwakeMUD registered in its own right: its entrance and portal on the map, played in the browser through the hub's bridge and from MUDBasher through the gate, suspended and resumed. Worlds in 3D (step 2) and game servers over UDP (step 3) remain |
 
+### H32. The first 3D view (Doom-style)
+
+| | |
+|---|---|
+| Implements | [build_3d_view.md](build_3d_view.md): the Doom-style preset of [One World at Every Level](https://github.com/zerosquaredio/cyberspace-framework/blob/main/docs/world.md) §2.2, simple 3D raised from each place's plan with people as sprites, drawn from the live model as the map is, beside the chat; brought forward by the owner (2026-12-07) ahead of building and the baker |
+| Depends on | H16 (the live model), H23 (places, physics and gates), H25 (three.js on the hub) |
+| Done when | Two people walk around the garden and the Void in 3D from two browsers, each seeing the other move as the map shows it, and go through doors and the ring, on a phone too |
+| Status | Drafted 2026-12-07, for the owner's decisions |
+
 ### H24. Compute (later)
 
 | | |
