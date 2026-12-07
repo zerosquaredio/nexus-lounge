@@ -121,6 +121,26 @@ name.
   the door sending the right messages; about 175 frames a second on this
   computer. Not yet: a phone, the real hub, the Void.
 
+## After the first try (2026-12-07)
+
+The owner's first try: it looks right, but from behind the camera was too
+far to read things, and in first person one couldn't look up or down.
+Changed:
+
+- **Nearer, and as near as one likes:** the camera starts 3.5 m behind
+  (was 6), and the wheel, - and + or the buttons take it from 1.5 to 12 m.
+- **Looking up and down:** dragging up and down, Page Up and Page Down
+  (Home looks level again), or a standard controller's right stick pushed
+  up or down. In first person one looks that way; from behind the camera
+  drops when looking up and rises when looking down, staying between the
+  floor and the top. It's only looking: the hub's `head` stays flat, and
+  up and down are still the up and down keys.
+- **The stage and its buttons:** the view's buttons sit over it (Full
+  screen, First person, - and +), each with a key: F full screen (Esc to
+  leave), V first person. Full screen is the browser's own, or the view
+  filling the window where the browser has none for part of a page (an
+  iPhone); in full screen the "you're by" line is drawn over the view.
+
 ## 4. Later
 
 - **The technical view** (world.md §2.2, the netmap): terminals, nodes

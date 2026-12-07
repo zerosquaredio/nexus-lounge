@@ -118,9 +118,16 @@ export function mapPane(listHtml: string): string {
 .space-switch button { padding: .1rem .6rem; font-size: .85rem; }
 .space-switch button[aria-pressed="true"] { font-weight: bold; }
 .space-3d { position: relative; }
+.space-3d .stage { position: relative; background: var(--bg); }
+.space-3d .stage.full { position: fixed; inset: 0; z-index: 50; }
+.space-3d .stage:fullscreen, .space-3d .stage.full { width: 100%; height: 100%; }
 .space-3d canvas { display: block; width: 100%; touch-action: none; border: 1px solid var(--line); }
-.space-3d canvas:focus { outline: 2px solid var(--accent); }
+.space-3d canvas:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+.space-3d .tools { position: absolute; top: .3rem; left: .3rem; display: flex; gap: .25rem; }
+.space-3d .tools button { padding: .1rem .5rem; font-size: .8rem; opacity: .85; }
+.space-3d .tools button[aria-pressed="true"] { font-weight: bold; }
 .space-3d .fps { position: absolute; top: .3rem; right: .5rem; font-size: .75rem; color: var(--dim); }
+.space-3d .by { position: absolute; left: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .85rem; background: var(--bg); opacity: .85; }
 .space-3d .bar { margin: .2rem 0; font-size: .85rem; }
 .space-list h3 { margin: .2rem 0; font-size: 1rem; }
 .space-list h3 button { margin: 0 0 0 .5rem; padding: .1rem .6rem; font-size: .85rem; }

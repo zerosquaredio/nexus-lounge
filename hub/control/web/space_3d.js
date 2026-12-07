@@ -47,12 +47,20 @@ import {
     WebGLRenderer,
 } from '../vendor/three/build/three.module.js';
 
-//  how far the camera sits behind and above someone, in metres
-const Behind = 6;
-const Above = 3.2;
+//  how far the camera sits behind someone, in metres: from the start, and
+//  as near or as far as the wheel and - + take it
+const Behind = 3.5;
+const NearBehind = 1.5;
+const FarBehind = 12;
+//  the camera's angle above one, behind, when looking level (radians)
+const Over = 0.38;
 const EyeHeight = 1.6;
 //  turning, radians a second, by the arrows or a controller's right stick
 const TurnSpeed = 2.2;
+//  looking up and down: radians a second (Page Up, Page Down, the right
+//  stick), and as far as one may look either way
+const PitchSpeed = 1.4;
+const MaxPitch = 1.25;
 const WallHeight = 3;
 
 export function start(box, map) {
@@ -201,9 +209,12 @@ class View3D {
         this.colours = colours();
         this.still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
         this.yaw = 0;
+        this.pitch = 0;
+        this.behind = Behind;
+        this.ceiling = 0;
         this.orbit = 0;
         this.firstPerson = false;
-        this.turning = { left: false, right: false };
+        this.turning = { left: false, right: false, up: false, down: false };
         this.room = null;
         this.roomKey = '';
         this.movers = new Map();
@@ -214,27 +225,49 @@ class View3D {
         this.last = performance.now();
         this.listeners = [];
 
-        //  the page's parts: a bar, the canvas, the frame rate
+        //  the page's parts: a line of help, then the stage (the canvas,
+        //  its buttons over it, the frame rate, and in full screen the
+        //  "you're by" line), which goes full screen on its own
         box.textContent = '';
-        const bar = document.createElement('p');
-        bar.className = 'bar dim';
-        const fp = document.createElement('button');
-        fp.type = 'button';
-        fp.textContent = 'First person';
-        fp.setAttribute('aria-pressed', 'false');
-        fp.addEventListener('click', () => this.toggleFirstPerson(fp));
-        this.fpButton = fp;
-        bar.append(fp, document.createTextNode(' Drag, or ← →, to turn; click the floor to walk there.'));
+        const help = document.createElement('p');
+        help.className = 'bar dim';
+        help.textContent =
+            'Drag, or ← → and Page Up / Page Down, to look around; the wheel or - + to come nearer; V first person; F full screen; click the floor to walk there.';
+        this.stage = document.createElement('div');
+        this.stage.className = 'stage';
+        const tools = document.createElement('div');
+        tools.className = 'tools';
+        const button = (text, title, fn) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = text;
+            b.title = title;
+            b.setAttribute('aria-label', title);
+            b.addEventListener('click', () => {
+                fn(b);
+                this.canvas.focus();
+            });
+            tools.append(b);
+            return b;
+        };
+        this.fullButton = button('Full screen', 'Full screen (F)', () => this.toggleFull());
+        this.fpButton = button('First person', 'First person (V)', b => this.toggleFirstPerson(b));
+        this.fpButton.setAttribute('aria-pressed', 'false');
+        button('−', 'Camera farther (-)', () => this.zoom(1));
+        button('+', 'Camera nearer (+)', () => this.zoom(-1));
         this.canvas = document.createElement('canvas');
         this.canvas.tabIndex = 0;
         this.canvas.setAttribute('role', 'img');
         this.canvas.setAttribute(
             'aria-label',
-            'The place in 3D. While it has focus, move with your keys (forward is where you look), the arrows turn, E goes through a door or gate. The list below says who is where.'
+            'The place in 3D. While it has focus, move with your keys (forward is where you look), the arrows turn, Page Up and Page Down look up and down, E goes through a door or gate, V switches first person, F full screen. The list below says who is where.'
         );
         this.fps = document.createElement('span');
         this.fps.className = 'fps';
-        box.append(bar, this.canvas, this.fps);
+        this.by = document.createElement('p');
+        this.by.className = 'by';
+        this.stage.append(this.canvas, tools, this.fps, this.by);
+        box.append(help, this.stage);
 
         try {
             this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: true });
@@ -254,28 +287,57 @@ class View3D {
         this.size();
         this.resizer = new ResizeObserver(() => this.size());
         this.resizer.observe(box);
+        this.resizer.observe(this.stage);
+        this.on(document, 'fullscreenchange', () => this.fullChanged());
 
-        //  moving: the map's keys on the canvas, but the arrows turn
-        const turnKey = code => 'ArrowLeft' === code || 'ArrowRight' === code;
-        map.keysOn(this.canvas, turnKey);
+        //  moving: the map's keys on the canvas, but the arrows left and
+        //  right turn, Page Up and Page Down look up and down
+        const looks = { ArrowLeft: 'left', ArrowRight: 'right', PageUp: 'up', PageDown: 'down' };
+        map.keysOn(this.canvas, code => code in looks);
         this.on(this.canvas, 'keydown', e => {
-            if (!turnKey(e.code) || e.ctrlKey || e.metaKey || e.altKey) {
-                if ('KeyV' === e.code && !e.repeat && !e.ctrlKey && !e.metaKey) {
-                    this.toggleFirstPerson(this.fpButton);
-                }
+            if (e.ctrlKey || e.metaKey || e.altKey) {
                 return;
             }
-            e.preventDefault();
-            this.turning['ArrowLeft' === e.code ? 'left' : 'right'] = true;
+            if (e.code in looks) {
+                e.preventDefault();
+                this.turning[looks[e.code]] = true;
+                return;
+            }
+            if (e.repeat) {
+                return;
+            }
+            if ('KeyV' === e.code) {
+                this.toggleFirstPerson(this.fpButton);
+            } else if ('KeyF' === e.code) {
+                this.toggleFull();
+            } else if ('Home' === e.code) {
+                e.preventDefault();
+                this.pitch = 0;
+            } else if ('Minus' === e.code || 'NumpadSubtract' === e.code) {
+                this.zoom(1);
+            } else if ('Equal' === e.code || 'NumpadAdd' === e.code) {
+                this.zoom(-1);
+            } else if ('Escape' === e.code && this.stage.classList.contains('full')) {
+                this.toggleFull();
+            }
         });
         this.on(this.canvas, 'keyup', e => {
-            if (turnKey(e.code)) {
-                this.turning['ArrowLeft' === e.code ? 'left' : 'right'] = false;
+            if (e.code in looks) {
+                this.turning[looks[e.code]] = false;
             }
         });
         this.on(this.canvas, 'blur', () => {
-            this.turning.left = this.turning.right = false;
+            this.turning.left = this.turning.right = this.turning.up = this.turning.down = false;
         });
+        this.on(
+            this.canvas,
+            'wheel',
+            e => {
+                e.preventDefault();
+                this.zoom(e.deltaY > 0 ? 1 : -1);
+            },
+            { passive: false }
+        );
         this.pointer();
 
         //  start facing the way one faces
@@ -294,13 +356,69 @@ class View3D {
         this.listeners.push([target, type, fn, options]);
     }
 
+    //  the stage fills the screen when full, else the pane's width
+    full() {
+        return document.fullscreenElement === this.stage || this.stage.classList.contains('full');
+    }
+
     size() {
-        const w = Math.max(200, this.box.clientWidth || 600);
-        const h = Math.round(Math.min(w * 0.65, window.innerHeight * 0.7));
+        let w, h;
+        if (this.full()) {
+            w = Math.max(200, this.stage.clientWidth || window.innerWidth);
+            h = Math.max(150, this.stage.clientHeight || window.innerHeight);
+        } else {
+            w = Math.max(200, this.box.clientWidth || 600);
+            h = Math.round(Math.min(w * 0.65, window.innerHeight * 0.7));
+        }
+        if (w === this.w && h === this.h) {
+            return;
+        }
+        this.w = w;
+        this.h = h;
         this.renderer.setSize(w, h, false);
         this.canvas.style.height = `${h}px`;
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
+    }
+
+    //  Full screen: the browser's own where it has it for a part of the
+    //  page, else the stage made to fill the window (phones without it)
+    toggleFull() {
+        if (document.fullscreenElement === this.stage) {
+            document.exitFullscreen?.();
+        } else if (this.stage.classList.contains('full')) {
+            this.stage.classList.remove('full');
+            this.fullChanged();
+        } else if (this.stage.requestFullscreen && document.fullscreenEnabled !== false) {
+            this.stage.requestFullscreen().catch(() => {
+                this.stage.classList.add('full');
+                this.fullChanged();
+            });
+        } else {
+            this.stage.classList.add('full');
+            this.fullChanged();
+        }
+    }
+
+    fullChanged() {
+        const full = this.full();
+        this.fullButton.textContent = full ? 'Exit full screen' : 'Full screen';
+        this.fullButton.title = full ? 'Exit full screen (F or Esc)' : 'Full screen (F)';
+        this.fullButton.setAttribute('aria-label', this.fullButton.title);
+        this.showBy();
+        this.size();
+        this.canvas.focus();
+    }
+
+    //  in full screen the "you're by" line under the view can't be seen:
+    //  the stage shows it over the view
+    showBy() {
+        const line = document.getElementById('space-by');
+        const text = this.full() && line && !line.hidden ? line.textContent : '';
+        if (this.by.textContent !== text) {
+            this.by.textContent = text;
+        }
+        this.by.hidden = !text;
     }
 
     toggleFirstPerson(button) {
@@ -309,12 +427,21 @@ class View3D {
         this.syncMovers();
     }
 
+    //  nearer (-1) or farther (1), behind oneself
+    zoom(way) {
+        this.behind = Math.min(FarBehind, Math.max(NearBehind, this.behind * (way > 0 ? 1.15 : 1 / 1.15)));
+    }
+
+    setPitch(pitch) {
+        this.pitch = Math.min(MaxPitch, Math.max(-MaxPitch, pitch));
+    }
+
     //  Drag to turn; a click or tap that didn't drag walks, approaches or
     //  goes through what it hits
     pointer() {
         let down = null;
         this.on(this.canvas, 'pointerdown', e => {
-            down = { x: e.clientX, y: e.clientY, yaw: this.yaw, moved: false };
+            down = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, moved: false };
             this.canvas.setPointerCapture?.(e.pointerId);
             this.canvas.focus();
         });
@@ -323,11 +450,13 @@ class View3D {
                 return;
             }
             const dx = e.clientX - down.x;
-            if (Math.abs(dx) + Math.abs(e.clientY - down.y) > 6) {
+            const dy = e.clientY - down.y;
+            if (Math.abs(dx) + Math.abs(dy) > 6) {
                 down.moved = true;
             }
             if (down.moved) {
                 this.setYaw(down.yaw + dx * 0.006);
+                this.setPitch(down.pitch - dy * 0.005);
             }
         });
         this.on(this.canvas, 'pointerup', e => {
@@ -401,8 +530,9 @@ class View3D {
         if (this.stopped) {
             return;
         }
+        this.showBy();
         const zone = this.map.zone();
-        const key = zone && zone.layout ? JSON.stringify([zone.id, zone.layout, zone.gates, zone.exits, zone.portals, zone.physics]) : '';
+        const key =zone && zone.layout ? JSON.stringify([zone.id, zone.layout, zone.gates, zone.exits, zone.portals, zone.physics]) : '';
         if (key !== this.roomKey) {
             this.roomKey = key;
             if (this.room) {
@@ -438,6 +568,7 @@ class View3D {
         const hz = sz / 2;
         const ph = this.map.physicsOf(zone);
         const tall = Math.max(WallHeight, ph.height || 10);
+        this.ceiling = tall;
         const wall = Math.min(WallHeight, tall);
 
         //  the floor: dark, with the grid on it, a metre a square
@@ -806,8 +937,10 @@ class View3D {
         const dt = Math.min(0.1, (now - this.last) / 1000);
         this.last = now;
 
-        //  turning: the arrows, or a standard controller's right stick
+        //  turning and looking up and down: the keys, or a standard
+        //  controller's right stick (pushed up, one looks up)
         let turn = (this.turning.right ? 1 : 0) - (this.turning.left ? 1 : 0);
+        let look = (this.turning.up ? 1 : 0) - (this.turning.down ? 1 : 0);
         if (document.hasFocus() && navigator.getGamepads) {
             for (const pad of navigator.getGamepads()) {
                 if (pad && pad.connected && 'standard' === pad.mapping) {
@@ -815,11 +948,18 @@ class View3D {
                     if (Math.abs(v) > 0.2) {
                         turn += v;
                     }
+                    const u = pad.axes[3] || 0;
+                    if (Math.abs(u) > 0.2) {
+                        look -= u;
+                    }
                 }
             }
         }
         if (turn) {
             this.setYaw(this.yaw + turn * TurnSpeed * dt);
+        }
+        if (look) {
+            this.setPitch(this.pitch + look * PitchSpeed * dt);
         }
 
         const zone = this.map.zone();
@@ -857,18 +997,28 @@ class View3D {
         if (me) {
             const y = me.y || 0;
             if (this.firstPerson) {
+                //  from the eyes, the way one looks, up or down too
+                const level = Math.cos(this.pitch);
                 this.camera.position.set(me.x, y + EyeHeight, me.z);
-                this.camera.lookAt(me.x + forward.x, y + EyeHeight - 0.05, me.z + forward.z);
+                this.camera.lookAt(me.x + forward.x * level, y + EyeHeight + Math.sin(this.pitch), me.z + forward.z * level);
             } else {
-                //  behind, but inside the walls: nearer where there isn't room
+                //  behind and above, lower when looking up, higher when
+                //  looking down; inside the walls, nearer where there
+                //  isn't room, and between the floor and the top
+                const over = Math.min(1.4, Math.max(-0.15, Over - this.pitch));
+                const back = Math.cos(over);
                 const hx = zone.layout.size.x / 2 - 0.4;
                 const hz = zone.layout.size.z / 2 - 0.4;
-                let d = Behind;
-                while (d > 1.5 && (Math.abs(me.x - forward.x * d) > hx || Math.abs(me.z - forward.z * d) > hz)) {
+                let d = this.behind;
+                while (d > NearBehind && (Math.abs(me.x - forward.x * d * back) > hx || Math.abs(me.z - forward.z * d * back) > hz)) {
                     d -= 0.25;
                 }
-                this.camera.position.set(me.x - forward.x * d, y + 1.2 + ((Above - 1.2) * d) / Behind, me.z - forward.z * d);
-                this.camera.lookAt(me.x, y + 1.2, me.z);
+                const top = this.ceiling > 0 ? this.ceiling - 0.2 : Infinity;
+                const cy = Math.min(top, Math.max(0.2, y + 1.2 + Math.sin(over) * d));
+                this.camera.position.set(me.x - forward.x * d * back, cy, me.z - forward.z * d * back);
+                //  looking up past level, the camera looks over one's head
+                const ahead = Math.max(0, this.pitch - Over) * 4;
+                this.camera.lookAt(me.x + forward.x * ahead, y + 1.2 + ahead * 0.5, me.z + forward.z * ahead);
             }
             return;
         }
@@ -900,6 +1050,9 @@ class View3D {
     stop() {
         this.stopped = true;
         cancelAnimationFrame(this.frame);
+        if (document.fullscreenElement === this.stage) {
+            document.exitFullscreen?.();
+        }
         this.resizer?.disconnect();
         for (const [target, type, fn, options] of this.listeners) {
             target.removeEventListener(type, fn, options);
