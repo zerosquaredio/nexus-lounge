@@ -8,6 +8,7 @@
 import type { HubConfig } from './config.ts';
 import { esc } from './html.ts';
 import { recordNames } from './nsids.ts';
+import { sizeText } from './board_files.ts';
 
 export type ProtocolName = 'leaf' | 'board' | 'node' | 'mud' | 'space' | 'tunnel' | 'program';
 
@@ -201,7 +202,38 @@ export function manifest(config: HubConfig): Record<string, unknown> {
         extensions: [],
         //  the record types it reads (the live model's messages aren't records)
         records: [...new Set(Object.entries(records).filter(([k]) => 'space' !== k).map(([, v]) => v))].sort(),
+        //  what a board is offered here, to see before registering
+        //  (build_board_manifest.md decision 8)
+        boards: boardTerms(config),
     };
+}
+
+//  What this hub keeps for each board, and whether it runs boards' programs
+export function boardTerms(config: HubConfig): { files: HubConfig['assets']['boardFiles']; compute: string } {
+    const compute = config.compute;
+    return {
+        files: config.assets.boardFiles,
+        compute: !compute.enabled
+            ? 'none'
+            : 'registered' === compute.owners
+              ? 'approved programs, for every board'
+              : 'approved programs, for boards the admin grants it',
+    };
+}
+
+//  The board terms as a section of /protocol
+function termsSection(config: HubConfig): string {
+    const t = boardTerms(config);
+    const kinds = Object.entries(t.files.maxBytes)
+        .map(([kind, max]) => `${esc(kind)} ${esc(sizeText(max))}`)
+        .join(', ');
+    const runs =
+        'none' === t.compute
+            ? "This hub doesn't run boards' programs: a board's live objects work here only on its own compute, and are otherwise still."
+            : `This hub runs boards' programs it has approved, ${'approved programs, for every board' === t.compute ? 'for every board' : 'for boards its admin grants it'}; a board's live objects can also run on its own compute.`;
+    return `<h2>What a board is offered</h2>
+<p>A board serves its own files (models, sounds, pictures, programs) and this hub keeps copies: up to ${esc(sizeText(t.files.totalBytes))} and ${t.files.maxFiles} files a board, a file at most ${kinds}. A board's files are kept while it's registered, and for ${t.files.keepDays} days after it was last seen.</p>
+<p>${runs}</p>`;
 }
 
 //  The manifest as a page for people, at /protocol
@@ -222,6 +254,7 @@ export function protocolPage(config: HubConfig): string {
 ${rows}
 </table>
 <p>Fields a program doesn't know are ignored, never an error, but for two checks made for safety: a tunnel setting the hub hasn't reviewed, and a program's import the hub doesn't provide, are refused.</p>
+${termsSection(config)}
 <p>Records this hub reads: ${m.records.map(r => `<code>${esc(r)}</code>`).join(', ')}.</p>
 <p>The same, for programs: <a href="/.well-known/cyberspace"><code>/.well-known/cyberspace</code></a>.</p>`;
 }

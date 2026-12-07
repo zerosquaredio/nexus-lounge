@@ -5,6 +5,11 @@ import { bandwidthBytes, DefaultReservedNames } from './rules.ts';
 import { checkWorld } from './world.ts';
 import { HubError } from './errors.ts';
 
+//  The kinds of file a board serves for the hub to keep, each with its own
+//  largest size (build_board_manifest.md §2)
+export const FileKinds = ['model', 'sound', 'picture', 'ansi', 'program', 'source', 'type'] as const;
+export type FileKind = (typeof FileKinds)[number];
+
 //  One of the hub's own mobs, as hub.json gives it
 export interface HubMob {
     name: string;
@@ -52,6 +57,12 @@ export interface HubConfig {
         boardPieces: number;
         models: { enabled: boolean; maxBytes: number; perBoard: number; totalBytes: number };
         members: { enabled: boolean; maxFiles: number; maxBytes: number };
+        //  the files boards serve for the hub to keep (board_files.ts,
+        //  build_board_manifest.md decisions 5 and 6): the bytes one board's
+        //  files may take in all (a file two boards name counts against
+        //  each), how many files one board's manifest may list, the largest
+        //  file of each kind, and the days a board gone is kept for
+        boardFiles: { totalBytes: number; maxFiles: number; keepDays: number; maxBytes: Record<FileKind, number> };
     };
     //  the control plane's own HTTP listener: frp's hooks, Caddy's
     //  certificate check, and handle verification (through the edge).
@@ -424,6 +435,21 @@ export const Defaults: HubConfig = {
         //  provisional numbers (trials.md §2)
         models: { enabled: false, maxBytes: 8 * 1024 * 1024, perBoard: 5, totalBytes: 200 * 1024 * 1024 },
         members: { enabled: false, maxFiles: 500, maxBytes: 20 * 1024 * 1024 },
+        //  set to rise with higher-resolution models (the owner, 2026-12-07)
+        boardFiles: {
+            totalBytes: 100 * 1024 * 1024,
+            maxFiles: 500,
+            keepDays: 30,
+            maxBytes: {
+                model: 8 * 1024 * 1024,
+                sound: 4 * 1024 * 1024,
+                picture: 2 * 1024 * 1024,
+                ansi: 64 * 1024,
+                program: 1024 * 1024,
+                source: 256 * 1024,
+                type: 16 * 1024,
+            },
+        },
     },
     registration: {
         open: true,
@@ -451,6 +477,13 @@ export const Defaults: HubConfig = {
 };
 
 const DomainRe = /^(?=.{1,200}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/;
+
+//  assets.boardFiles over its defaults, its sizes kind by kind
+function boardFilesOf(given: object | undefined): HubConfig['assets']['boardFiles'] {
+    const base = Defaults.assets.boardFiles;
+    const over = (given ?? {}) as Partial<HubConfig['assets']['boardFiles']>;
+    return { ...base, ...over, maxBytes: { ...base.maxBytes, ...(over.maxBytes ?? {}) } };
+}
 
 export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> = {}): HubConfig {
     const config: HubConfig = {
@@ -499,6 +532,7 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
                 ...Defaults.assets.members,
                 ...((overrides.assets as { members?: object } | undefined)?.members ?? {}),
             },
+            boardFiles: boardFilesOf((overrides.assets as { boardFiles?: object } | undefined)?.boardFiles),
         },
         registration: { ...Defaults.registration, ...(overrides.registration as object) },
         compute: {
@@ -751,6 +785,24 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
     }
     if (!Number.isInteger(members.maxBytes) || members.maxBytes < 0 || members.maxBytes > 10 * 1024 ** 3) {
         throw new HubError('config', 'assets.members.maxBytes is a whole number of bytes, at most 10 GB');
+    }
+    const files = config.assets.boardFiles;
+    if (!Number.isInteger(files.totalBytes) || files.totalBytes < 0 || files.totalBytes > 100 * 1024 ** 3) {
+        throw new HubError('config', 'assets.boardFiles.totalBytes is a whole number of bytes, at most 100 GB');
+    }
+    if (!Number.isInteger(files.maxFiles) || files.maxFiles < 0 || files.maxFiles > 10_000) {
+        throw new HubError('config', 'assets.boardFiles.maxFiles is a whole number from 0 to 10000');
+    }
+    if (!Number.isInteger(files.keepDays) || files.keepDays < 0 || files.keepDays > 3650) {
+        throw new HubError('config', 'assets.boardFiles.keepDays is a whole number of days from 0 to 3650');
+    }
+    for (const [kind, max] of Object.entries(files.maxBytes ?? {})) {
+        if (!(FileKinds as readonly string[]).includes(kind)) {
+            throw new HubError('config', `assets.boardFiles.maxBytes: "${kind}" isn't a kind of file (${FileKinds.join(', ')})`);
+        }
+        if (!Number.isInteger(max) || max < 0 || max > 4 * 1024 ** 3) {
+            throw new HubError('config', `assets.boardFiles.maxBytes.${kind} is a whole number of bytes, at most 4 GB`);
+        }
     }
     if (('' === config.tunnel.tlsCertFile) !== ('' === config.tunnel.tlsKeyFile)) {
         throw new HubError('config', 'tunnel.tlsCertFile and tunnel.tlsKeyFile go together: both or neither');

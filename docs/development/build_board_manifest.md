@@ -1,7 +1,9 @@
 # Build: a board's manifest, its files from the board
 
 Status: drafted 2026-12-07 from the owner's idea and the discussion that
-day; **decisions open**. Hub plan H34.
+day; **decisions 1 to 8 accepted** the same day (1 and 7 in the owner's shape), 9, 12
+and 13 the owner's own; 10 and 11 accepted too: all settled. **Step 1
+built** the same day (§5). Hub plan H34.
 
 A board should be able to give the hub everything the hub needs to put it
 in the world (its rooms, portals, models, sounds, pictures and live
@@ -40,17 +42,17 @@ AT host. That's the part this plan moves off AT.
 
 | # | Question | Recommended |
 |---|---|---|
-| 1 | **What goes on AT** | **One manifest record a board**, plus the records it has now (places, objects, assets), which stay as they are. The manifest is an index: every file the board's world needs, each by **hash, size, kind and media type**, and the record it belongs to. A few kilobytes however much the board has. It can list at most 500 files |
-| 2 | **Its name** | **`nexus.cyberspace.leaf.manifest`**, key `self`, in the `leaf` group because a node or MUD could publish one too. Added to the boards' permission set, so publishing it needs no new login (record_names.md §2) |
-| 3 | **Where files come from** | **The board, by `leaf.getFile`.** The hub tries, in order: its own copy; the board, through its tunnel; the board's node if it has one; an AT blob only if the record gives one. Every file is checked against its hash and the size the manifest gave before it's kept |
-| 4 | **AT blobs** | **Allowed, never relied on.** A board may still attach a blob (useful for a small file while it's often offline), and records already published keep working. The fork stops uploading blobs for what it serves itself, by default. New boards are told the board-served way is the expected one |
-| 5 | **The hub's copy and its limits** | The hub keeps what it fetched, under the admin's limits in `hub.json` (`assets.boardFiles`): **a total a board** (100 MB by default), **a size a kind** (models 8 MB, sounds 4 MB, pictures 2 MB, programs 1 MB, ANSI 64 KB), **files a manifest** (500). A file two boards name is stored once and counted against each. What's over a limit isn't fetched; the board's page and the admin's notices say which and why, as problems are reported now. The existing `assets.models` limits fold into this |
-| 6 | **When a board goes away** | Its files are kept while it's registered, so it can stay in the world while it's offline if the hub allows that (`whileOffline`, places stage 2). After it's been gone `keepDays` (30 by default), or when it's removed, its copies go, unless another board names them |
-| 7 | **A board first seen offline** | Its rooms and objects appear with the hub's plain look (no model, no sound) until its files come; the hub tries again on its usual schedule. Nothing waits on a board being online except its first look |
-| 8 | **Telling boards the terms before they join** | The hub's limits go in its public manifest (`/.well-known/cyberspace`, H33) and on `/protocol`: storage a board, sizes a kind, whether it runs boards' programs and on what terms. So a sysop can see what a hub offers before registering |
+| 1 | **What goes on AT** (accepted, in the owner's shape) | **One manifest record a board**, plus the records it has now (places, objects, assets), which stay as they are. The manifest is an index of **what the board needs the hub to set up by default**: every file of it, each by **hash, size, kind and media type**, and the record it belongs to. A few kilobytes however much the board has. It can list at most 500 files. **What's added afterwards isn't in it:** objects a board's admins or its users put in the world as they go are their own records, naming their files by hash the same way, fetched from the board (or a person's node) when they appear, and counted in the same limits (decision 5) |
+| 2 | **Its name** (accepted) | **`nexus.cyberspace.leaf.manifest`**, key `self`, in the `leaf` group because a node or MUD could publish one too. Added to the boards' permission set, so publishing it needs no new login (record_names.md §2) |
+| 3 | **Where files come from** (accepted) | **The board, by `leaf.getFile`.** The hub tries, in order: its own copy; the board, through its tunnel; the board's node if it has one; an AT blob only if the record gives one. Every file is checked against its hash and the size the manifest gave before it's kept |
+| 4 | **AT blobs** (accepted) | **Allowed, never relied on.** A board may still attach a blob (useful for a small file while it's often offline), and records already published keep working. The fork stops uploading blobs for what it serves itself, by default. New boards are told the board-served way is the expected one |
+| 5 | **The hub's copy and its limits** (accepted for now; the owner expects them to rise with higher-resolution models and textures, which is why they're the admin's settings) | The hub keeps what it fetched, under the admin's limits in `hub.json` (`assets.boardFiles`): **a total a board** (100 MB by default), **a size a kind** (models 8 MB, sounds 4 MB, pictures 2 MB, programs 1 MB, ANSI 64 KB), **files a manifest** (500). A file two boards name is stored once and counted against each. What's over a limit isn't fetched; the board's page and the admin's notices say which and why, as problems are reported now. The existing `assets.models` limits fold into this |
+| 6 | **When a board goes away** (accepted) | Its files are kept while it's registered, so it can stay in the world while it's offline if the hub allows that (`whileOffline`, places stage 2). After it's been gone `keepDays` (30 by default), or when it's removed, its copies go, unless another board names them |
+| 7 | **A board that's offline** (accepted, with the owner's addition) | **Whatever can still be had is used:** the hub's own copy (from before, or the same file another board named), the board's node if it's up, or a blob if the record gives one (decision 3). Only what none of them has shows the hub's default look for its slot (decision 12) until the file comes; the hub tries the board again on its usual schedule. So a board seen for the first time while it and its node are both down is the one case that starts out in default looks |
+| 8 | **Telling boards the terms before they join** (accepted) | The hub's limits go in its public manifest (`/.well-known/cyberspace`, H33) and on `/protocol`: storage a board, sizes a kind, whether it runs boards' programs and on what terms. So a sysop can see what a hub offers before registering |
 | 9 | **Live objects: who runs them** (the owner's, 2026-12-07) | A program only runs where its host says yes. **A board that wants its live objects to work for certain brings its own compute,** a node with compute on, whose owner approves what it runs; the hub only shows the result, and can still block what it shows, as any board content. **Otherwise it's at the hub's mercy:** its objects run on the hub only if the admin grants the board compute and approves each program (`hubctl compute`, as now), and else they're **static**: their model, frozen, with a note saying why. Fetching a program's file is never approval to run it |
-| 10 | **Saying where an object runs** | The object record gains `run`, places to try in order: `own` (the board's node), `hub`. `["own", "hub"]` asks for the node and falls back to the hub if it's approved there; `["own"]` never runs on the hub; no `run` means `["hub"]`, as today. While the node is down, an object with no fallback freezes with a note. `own` waits for nodes' compute (H24), so until then it's read and shown as "waiting for its board's compute" |
-| 11 | **Room models and sounds** | A place record gains an optional `model` (a room's own model, by hash) and `sound` (a loop played while you're there, quiet, off by default in the viewer); a new asset form, `audio` (Ogg Vorbis or Opus, up to the hub's sound limit). Both are listed in the manifest like any file. Checked as models are (the 3D budget) and sounds by their header and length |
+| 10 | **Saying where an object runs** (accepted) | The object record gains `run`, places to try in order: `own` (the board's node), `hub`. `["own", "hub"]` asks for the node and falls back to the hub if it's approved there; `["own"]` never runs on the hub; no `run` means `["hub"]`, as today. While the node is down, an object with no fallback freezes with a note. `own` waits for nodes' compute (H24), so until then it's read and shown as "waiting for its board's compute" |
+| 11 | **Room models and sounds** (accepted) | A place record gains an optional `model` (a room's own model, by hash) and `sound` (a loop played while you're there, quiet, off by default in the viewer); a new asset form, `audio` (Ogg Vorbis or Opus, up to the hub's sound limit). Both are listed in the manifest like any file. Checked as models are (the 3D budget) and sounds by their header and length |
 
 | 12 | **Defaults and overrides** (the owner's, 2026-12-07) | Every look comes from a **slot**, from one list the hub defines: a room's shell, floor and walls, a door, a portal, a gate, a person, a mob, an object of each type, a room's sound. **The hub has a default manifest** filling every slot with its own models, which its admin can swap one by one (so each hub has its own style); the built-in shapes the 3D view draws now stay underneath, so nothing is ever missing. Manifests then **layer, the most specific winning**: the built-in shapes, the hub's defaults, the board's (in its own rooms, and its door where it stands in a hub place), the person's own (decision 13), and a record's own `model`. Each layer overrides only where it has the right: a board's choices never reach the hub's places or another board's rooms. A manifest may fill as few slots as it likes. The hub's defaults are its own files, outside any board's quota |
 | 13 | **A person's look** (the owner's, 2026-12-07) | **From their board by default; their own, later, overrides it.** A board's manifest may fill the `person` slot for its members, and the member wears it wherever they go in the hub, as a portrait from their board is drawn now (members' assets, step 1): counted in the board's quota, used while the board offers it and the member has said yes. Someone on several boards picks which on `/me`, as with portraits. **A look of their own**, kept on their own node (members' assets §4, item 3), overrides the board's while the hub has a checked copy. With neither, **the hub's**: its default, or one of a few looks its default manifest offers, chosen on `/me`, so someone with no board or node still has a choice. On the 2D map their Bluesky picture stays their face until one of these replaces it. **Nothing is kept in a person's own AT storage** (the owner's, 2026-12-07; members' assets §4 says why). The hub's limits (size, the 3D budget, ratings) apply to every look |
@@ -157,3 +159,23 @@ others and is checked by its tool.
   in ENiGMA itself).
 - Agreeing the terms at registration (storage and compute granted),
   shown to both sides, instead of the admin setting them afterwards.
+
+## 5. As built
+
+**Step 1** (2026-12-07): `board_files.ts`, the store. A board **names**
+its files (`name(board, files)`, each by hash, kind and size), and what
+fits the limits is **taken** in the order named, the rest **refused**
+with a reason for its page (`refused(board)`); `wanted(board)` is what's
+taken and not yet kept, for the readers to fetch; `put(sha256, body)`
+keeps a file only if a board took it and its bytes match the hash and
+the size named. A file two boards name is kept once and counted against
+each (`usage(board)`); a file no board names is deleted. `seen(board)`
+and `sweep(registered)` forget a board no longer registered at once,
+and one not seen for `keepDays`. Kept in `board-files.json` and
+`files/<sha256>` under the store's directory; a file whose bytes went
+missing is wanted again. Settings `assets.boardFiles` (`totalBytes`,
+`maxFiles`, `keepDays`, `maxBytes` by kind: `model`, `sound`,
+`picture`, `ansi`, `program`, `source`, `type`), checked at start. The
+hub's terms (`boards` in `/.well-known/cyberspace`: its file limits, and
+whether it runs boards' programs) and a section of `/protocol` saying
+them. Nothing uses the store yet: the readers come with step 4. 8 tests.
