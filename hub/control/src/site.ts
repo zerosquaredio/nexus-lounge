@@ -1986,7 +1986,7 @@ ${mutesSection(who)}
 ${mudKeysSection(who)}
 <h2>Controls</h2>
 <p>The keys and game controllers you move with in the world: <a href="${ControlsPath}">Controls</a>.</p>
-<h2>View settings</h2>
+<h2>Page theme</h2>
 <p>How the hub's pages look to you: colours, fonts, and how art is drawn. Kept in your browser, so it
 follows you to systems' own pages here too.</p>
 <p>${viewPicker(view, '/me')}</p>

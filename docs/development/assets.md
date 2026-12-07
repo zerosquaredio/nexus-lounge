@@ -168,6 +168,11 @@ for credit and for tracing faults, never to decide whether it is accepted.
 
 ### 3.6 Views: `nexus.cyberspace.asset.view`
 
+*Shown to people as their **page theme*** (the owner's direction,
+2026-12-07): "view", in what people see, now means a way of drawing the
+world (the text, 2D and 3D views, [build_3d_view.md](build_3d_view.md)).
+The record's name stays `asset.view`, as published.
+
 A **view** is how a person sees the hub: its pages' colours and fonts, and
 how art and objects are drawn (pictures, ANSI or text: world.md's levels, on
 a web page). Views are assets: a leaf publishes its own, the hub has some

@@ -7,6 +7,14 @@ people as sprites facing the viewer. world.md §9 put building and the
 baker first; the owner has brought this forward (2026-12-07), so it
 draws what the hub already has and leaves building to later.
 
+**Words** (the owner's, 2026-12-07): a **view** is a way of drawing the
+world: the **text view** (the MUD, the board's door, the chat's `/look`),
+the **2D view** (the map) and the **3D view** (this), with the technical
+view (the netmap) to come. How the hub's pages look (colours, fonts, art
+as pictures, ANSI or text) is a person's **page theme**, never a "view"
+to people, though the code and the record (`asset.view`) keep the old
+name.
+
 ## What there is to build on
 
 - **The live model has the whole scene** ([live_model.md](live_model.md)):
@@ -32,7 +40,7 @@ draws what the hub already has and leaves building to later.
 
 | # | Question | Recommended |
 |---|---|---|
-| 1 | **Where the view lives** | A **Map / 3D** switch on the map's pane in `/space` (and on `/space/map`), the map the default. Choosing 3D stops the map's stream and starts the 3D view's in the same place, beside the chat; the choice is remembered in the browser. The 3D view loads three.js only when chosen. Leaving 3D brings the map back |
+| 1 | **Where the view lives** | A **2D / 3D** switch on the map's pane in `/space` (and on `/space/map`), the 2D view (the map) the default. Choosing 3D stops the map's stream and starts the 3D view's in the same place, beside the chat; the choice is remembered in the browser. The 3D view loads three.js only when chosen. Leaving 3D brings the map back |
 | 2 | **The camera** | **Behind and above oneself** (third person), so one sees one's own icon and what is around it, turned with the mouse (drag), the arrow keys' left and right or a controller's right stick. A **first-person** toggle (eye height, Doom's view). Someone not in the world gets a camera that orbits the place, as the model viewer's does |
 | 3 | **Moving in 3D** | Relative to the camera: forward is where the camera looks, not north. The page turns the camera's way into the `head` vector it sends, so the **hub doesn't change**: the map keeps north-up keys. Click (tap) the floor to walk there, a person to walk up to them, a door, gate or portal to go through: the same messages as the map's clicks |
 | 4 | **The room** | The place's floor as a **neon grid** (the grid style, world.md §8.1), its walls as low translucent panes with the grid on them, open above (the Void's height shown by a faint top grid), so the camera never hides behind a wall. Doors as lit frames in the wall with the way's name; gates as glowing rings at their height and width, so where to stand shows; portals as pillars of light with their title |

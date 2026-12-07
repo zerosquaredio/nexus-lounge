@@ -1,4 +1,6 @@
-//  Views (assets spec §3.6): how a person sees the hub. A view is data, not
+//  Views (assets spec §3.6): how a person sees the hub's pages, shown to
+//  people as their **page theme** (2026-12-07), since "view" means a way of
+//  drawing the world (the text, 2D and 3D views). A view is data, not
 //  CSS: colours for the slots the hub's pages are built on, which fonts to
 //  use, how art is drawn (pictures, ANSI or text), and optionally colours
 //  for ANSI art. The hub builds the CSS from those values, so a view can
@@ -194,5 +196,5 @@ export function viewPicker(current: View, back: string, action = ViewPath): stri
     ).join('');
     return `<form class="inline view-pick" method="post" action="${esc(action)}"><input type="hidden" name="back" value="${esc(
         back
-    )}"><label for="view-pick">View</label> <select id="view-pick" name="view">${options}</select> <button>Use</button></form>`;
+    )}"><label for="view-pick">Page theme</label> <select id="view-pick" name="view">${options}</select> <button>Use</button></form>`;
 }

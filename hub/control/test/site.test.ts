@@ -1102,7 +1102,7 @@ describe('views (how a person sees the hub)', () => {
         assert.match(pink.body, /--bg: #fff5f9;/);
         await start(true);
         const me = await call('GET', '/me', { cookie: `${await signedIn(undefined, '/me')}; hub_view=pink` });
-        assert.match(me.body, /<h2>View settings<\/h2>[\s\S]*<form class="inline view-pick" method="post" action="\/view">/);
+        assert.match(me.body, /<h2>Page theme<\/h2>[\s\S]*<form class="inline view-pick" method="post" action="\/view">/);
         assert.match(me.body, /<option value="pink" selected>/);
         assert.match(pink.headers['content-security-policy'] as string, /font-src 'self'/);
         const font = await call('GET', '/fonts/vga-8x16.woff');
