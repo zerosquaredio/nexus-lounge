@@ -720,9 +720,11 @@ export const MapScript = String.raw`(function () {
             var c = at[place.id], room = 'room' === place.type || 'zone' === place.type;
             //  in a place, those at its entrance stand round the middle
             //  (where the hub says where exactly, everyone is drawn there)
-            var people = 'zone' !== place.type ? peopleAt(place.id) : place.layout ? [] :
+            //  someone also walking in the place on view is drawn once, where
+            //  they walk, with a line here (drawPlaced), not again by the board
+            var people = 'zone' !== place.type ? peopleAt(place.id).filter(function (x) { return 'leaf' !== place.type || !walkingHere(x.id); }) : place.layout ? [] :
                 peopleAt(place.id).filter(function (x) { return !nearOf(x.id); });
-            var counted = 'zone' === place.type ? peopleAt(place.id).length : people.length;
+            var counted = peopleAt(place.id).length;
             var g = el('g', { class: 'place' + ('leaf' === place.type && !place.online ? ' off' : '') + (canOpen(place) ? ' go' : '') });
             var emblem = emblemOf(place), half = emblem ? 90 : 70;
             var label = clip(nameOf(place), emblem ? 13 : 16);
@@ -1333,6 +1335,27 @@ export const MapScript = String.raw`(function () {
         }
     }
 
+    //  Whether someone is walking in the place on view (and so drawn there,
+    //  not again at a board they are also on)
+    function walkingHere(personId) {
+        var zone = shownZone(), found = false;
+        if (!zone || !zone.layout) { return false; }
+        state.presence.forEach(function (x) {
+            if (x.person === personId && 'world' === x.source && x.place === zone.id && x.at) { found = true; }
+        });
+        return found;
+    }
+    //  The boards in |zone| someone is also on: their names, and where the
+    //  map draws each
+    function boardsOf(personId, zone) {
+        var out = [];
+        state.presence.forEach(function (x) {
+            if (x.person !== personId || 'world' === x.source || !/^leaf:/.test(x.place)) { return; }
+            var s = zone.layout && zone.layout.spots[x.place];
+            if (s) { out.push({ name: x.place.slice(5), at: project(zone, s) }); }
+        });
+        return out;
+    }
     //  What someone in the shown place stands near, if anything
     function nearOf(personId) {
         var zone = shownZone(), found = null;
@@ -1542,7 +1565,12 @@ export const MapScript = String.raw`(function () {
             var you_ = person.id === you ? ' you' : '';
             var q = where(item, person.label, !!you_);
             var big = lift(g, q, q.y3, zone);
-            var says = person.label + byWhat(item.near) + heightText(q.y3);
+            var boards = boardsOf(person.id, zone);
+            boards.forEach(function (b) {
+                g.appendChild(el('line', { class: 'link', x1: q.x, y1: q.y, x2: b.at.x, y2: b.at.y }));
+            });
+            var says = person.label + byWhat(item.near) + heightText(q.y3) +
+                (boards.length ? ', also on ' + boards.map(function (b) { return b.name; }).join(', ') : '');
             if (person.picture && /^\/pictures\/[0-9a-f]{64}$/.test(person.picture.url)) {
                 var face = el('image', { class: 'face', href: person.picture.url, x: q.x - 9 * big, y: q.y - 9 * big, width: 18 * big, height: 18 * big, preserveAspectRatio: 'xMidYMid slice' });
                 face.appendChild(el('title', {}, says));
