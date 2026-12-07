@@ -52,6 +52,7 @@ import { MaxMoreTypes, TypeNames } from './object_types.ts';
 import { checkProgram, type CheckedProgram } from './wasm_meter.ts';
 import { isFinal, recordNames } from './nsids.ts';
 import { objectFromFinal, typeFromFinal } from './final_shapes.ts';
+import { BoardFollower } from './follower.ts';
 import { clean, obj } from './input.ts';
 import { creditOf, licenceOf, namedFile, type NamedFile } from './asset_record.ts';
 
@@ -66,14 +67,11 @@ export const MaxInputBytes = 1024;
 //  build_value_types.md §2)
 export const ValueTypes = TypeNames;
 //  a file that failed is not fetched again for this long
-const RetryMs = 60 * 60 * 1000;
 //  a kept program's record is read again at the hourly read once this
 //  long has passed, to see whether its publisher changed it (more source
 //  files, a new action), and soon after its publisher's records change
 const RecheckMs = 50 * 60 * 1000;
 //  a BBS's records are read no more often than this
-const MinReadGapMs = 60 * 1000;
-const FetchWindowMs = 60 * 60 * 1000;
 const HostRe = /^(?=.{1,200}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/;
 
 export interface BoardObjectsDeps {
@@ -456,21 +454,27 @@ export class BoardObjects {
     programs = new Map<string, KeptProgram>();
     //  board types its programs' values are of, by their files' hashes
     types = new Map<string, KeptType>();
-    failed = new Map<string, number>();
-    settleMs = 5_000;
+    //  what every reader of boards' records shares (follower.ts)
+    follow: BoardFollower;
+    get settleMs(): number {
+        return this.follow.settleMs;
+    }
+    set settleMs(ms: number) {
+        this.follow.settleMs = ms;
+    }
+    get failed(): Map<string, number> {
+        return this.follow.failed;
+    }
     private checked = new Map<string, CheckedProgram>();
-    private queue: Promise<void> = Promise.resolve();
-    private soon = new Map<string, ReturnType<typeof setTimeout>>();
-    private lastRead = new Map<string, number>();
     //  when each kept program's record was last read, by module hash
     private programRead = new Map<string, number>();
-    private fetchedIn = new Map<string, { since: number; bytes: number }>();
 
     constructor(deps: BoardObjectsDeps, dir: string) {
         this.deps = deps;
         this.dir = dir;
         this.log = deps.log ?? (() => {});
         this.now = deps.now ?? Date.now;
+        this.follow = new BoardFollower({ name: 'board objects', list: () => this.deps.list(), now: () => this.now(), log: line => this.log(line) });
         mkdirSync(join(dir, 'files'), { recursive: true });
         const read = <T>(name: string): T[] => {
             const path = join(dir, name);
@@ -655,9 +659,7 @@ export class BoardObjects {
     }
 
     refresh(only?: string[]): Promise<void> {
-        const run = this.queue.then(() => this.read(only));
-        this.queue = run.catch(() => {});
-        return run;
+        return this.follow.run(() => this.read(only));
     }
 
     //  One account's records changed: read that BBS's again, soon
@@ -667,31 +669,14 @@ export class BoardObjects {
                 this.programRead.delete(p.sha256);
             }
         }
-        const bbs = this.deps.list().find(b => b.bbsDid === did);
-        if (!bbs || this.soon.has(bbs.name) || !this.settings.enabled) {
-            return;
-        }
-        const wait = Math.max(
-            this.settleMs,
-            (this.lastRead.get(bbs.name) ?? -Infinity) + MinReadGapMs - this.now()
-        );
-        const timer = setTimeout(() => {
-            this.soon.delete(bbs.name);
-            void this.refresh([bbs.name]).catch(e => this.log(`board objects: ${(e as Error).message}`));
-        }, wait);
-        timer.unref?.();
-        this.soon.set(bbs.name, timer);
+        this.follow.later(did, names => this.refresh(names), () => this.settings.enabled);
     }
 
     private async read(only?: string[]): Promise<void> {
         const bbses = this.deps.list();
         const registered = new Set(bbses.map(b => b.name));
         this.drop(o => HubKeeper !== o.bbs && !registered.has(o.bbs));
-        for (const [key, at] of this.failed) {
-            if (this.now() - at >= RetryMs) {
-                this.failed.delete(key);
-            }
-        }
+        this.follow.forgetOldFailures();
         for (const bbs of bbses.filter(b => !only || only.includes(b.name))) {
             await this.readOne(bbs);
         }
@@ -710,7 +695,7 @@ export class BoardObjects {
         if (!at || !bbs.bbsDid || !this.deps.linked(bbs)) {
             return;
         }
-        this.lastRead.set(bbs.name, this.now());
+        this.follow.reading(bbs);
         const perOwner = this.settings.perOwner.objects;
         const listMax = perOwner + 100;
         let records: { rkey: string; cid: string; value: unknown }[];
@@ -795,13 +780,13 @@ export class BoardObjects {
             const sha = record.program.sha256;
             try {
                 if (!this.programs.has(sha)) {
-                    if (this.now() - (this.failed.get(sha) ?? -Infinity) < RetryMs) {
+                    if (this.follow.failedLately(sha)) {
                         continue;
                     }
                     if (!this.grants.programApproved(sha)) {
                         //  not vetted: not fetched, noted for the admin,
                         //  and said once an hour
-                        this.failed.set(sha, this.now());
+                        this.follow.fail(sha);
                         this.grants.note({
                             kind: 'program',
                             sha256: sha,
@@ -838,7 +823,7 @@ export class BoardObjects {
                     this.log(`board objects: ${kept ? 'read again' : 'took'} ${bbs.name}'s ${record.title}`);
                 }
             } catch (e) {
-                this.failed.set(sha, this.now());
+                this.follow.fail(sha);
                 this.log(`board objects: ${bbs.name}'s ${record.title} not taken: ${(e as Error).message}`);
             }
         }
@@ -846,17 +831,7 @@ export class BoardObjects {
 
     //  Count |bytes| against what the BBS may have fetched this hour
     private spend(bbs: Bbs, bytes: number): void {
-        const allowance = 2 * Math.max(1, this.settings.perOwner.objects) * (MaxModuleBytes + MaxSourceBytes);
-        const now = this.now();
-        let spent = this.fetchedIn.get(bbs.name);
-        if (!spent || now - spent.since >= FetchWindowMs) {
-            spent = { since: now, bytes: 0 };
-            this.fetchedIn.set(bbs.name, spent);
-        }
-        if (spent.bytes + bytes > allowance) {
-            throw new Error(`${bbs.name} has had the hub fetch ${spent.bytes} bytes this hour, its limit`);
-        }
-        spent.bytes += bytes;
+        this.follow.spend(bbs, bytes, 2 * Math.max(1, this.settings.perOwner.objects) * (MaxModuleBytes + MaxSourceBytes));
     }
 
     //  A program, from the account that publishes it: its record, then its

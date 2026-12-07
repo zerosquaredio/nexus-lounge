@@ -23,6 +23,7 @@ import { checkGlb, checkPreviewPng, LightBudget, type ModelFigures } from './glt
 import type { Bbs } from './registry.ts';
 import type { Granted } from './access.ts';
 import { recordNames } from './nsids.ts';
+import { BoardFollower } from './follower.ts';
 import { clean, obj } from './input.ts';
 import { creditOf, licenceOf, namedFile, type NamedFile } from './asset_record.ts';
 import { ratingOf } from './listing.ts';
@@ -32,14 +33,11 @@ export const MaxPreviewBytes = 2 * 1024 * 1024;
 export const MaxPreviewSide = 2048;
 export const ModelType = 'model/gltf-binary';
 //  a file that failed is not fetched again for this long
-const RetryMs = 60 * 60 * 1000;
 //  a BBS's records are read no more often than this, however often the
 //  network's stream says they changed
-const MinReadGapMs = 60 * 1000;
 //  what one BBS may have the hub fetch in an hour: its whole allowance
 //  of models and previews, twice over. A BBS that keeps swapping its
 //  records for new ones is then held to that, and told so in the log.
-const FetchWindowMs = 60 * 60 * 1000;
 
 export interface BoardModelsDeps {
     config: HubConfig;
@@ -155,20 +153,24 @@ export class BoardModels {
     now: () => number;
     //  by keyOf()
     kept = new Map<string, KeptModel>();
-    failed = new Map<string, number>();
-    settleMs = 5_000;
-    private queue: Promise<void> = Promise.resolve();
-    private soon = new Map<string, ReturnType<typeof setTimeout>>();
-    //  by BBS: when its records were last read, and what it had fetched
-    //  in the current hour
-    private lastRead = new Map<string, number>();
-    private fetchedIn = new Map<string, { since: number; bytes: number }>();
+    //  what every reader of boards' records shares (follower.ts)
+    follow: BoardFollower;
+    get settleMs(): number {
+        return this.follow.settleMs;
+    }
+    set settleMs(ms: number) {
+        this.follow.settleMs = ms;
+    }
+    get failed(): Map<string, number> {
+        return this.follow.failed;
+    }
 
     constructor(deps: BoardModelsDeps, dir: string) {
         this.deps = deps;
         this.dir = dir;
         this.log = deps.log ?? (() => {});
         this.now = deps.now ?? Date.now;
+        this.follow = new BoardFollower({ name: 'board models', list: () => this.deps.list(), now: () => this.now(), log: line => this.log(line) });
         mkdirSync(join(dir, 'files'), { recursive: true });
         const index = join(dir, 'models.json');
         if (existsSync(index)) {
@@ -261,26 +263,13 @@ export class BoardModels {
     //  Read what each BBS publishes (or only those named), and take what is
     //  new. One reading at a time.
     refresh(only?: string[]): Promise<void> {
-        const run = this.queue.then(() => this.read(only));
-        this.queue = run.catch(() => {});
-        return run;
+        return this.follow.run(() => this.read(only));
     }
 
     //  One account's records changed (the network's stream says so): read
     //  that BBS's again, soon, once however many changes come
     changed(did: string): void {
-        const bbs = this.deps.list().find(b => b.bbsDid === did);
-        if (!bbs || this.soon.has(bbs.name) || !this.settings.enabled) {
-            return;
-        }
-        //  no sooner than a minute after the last reading of it
-        const wait = Math.max(this.settleMs, (this.lastRead.get(bbs.name) ?? -Infinity) + MinReadGapMs - this.now());
-        const timer = setTimeout(() => {
-            this.soon.delete(bbs.name);
-            void this.refresh([bbs.name]).catch(e => this.log(`board models: ${(e as Error).message}`));
-        }, wait);
-        timer.unref?.();
-        this.soon.set(bbs.name, timer);
+        this.follow.later(did, names => this.refresh(names), () => this.settings.enabled);
     }
 
     private async read(only?: string[]): Promise<void> {
@@ -288,11 +277,7 @@ export class BoardModels {
         //  a BBS removed from the hub leaves nothing behind
         const registered = new Set(bbses.map(b => b.name));
         this.drop(kept => !registered.has(kept.bbs));
-        for (const [key, at] of this.failed) {
-            if (this.now() - at >= RetryMs) {
-                this.failed.delete(key);
-            }
-        }
+        this.follow.forgetOldFailures();
         for (const bbs of bbses.filter(b => !only || only.includes(b.name))) {
             await this.readOne(bbs);
         }
@@ -311,7 +296,7 @@ export class BoardModels {
         if (!at || !bbs.bbsDid || !this.deps.linked(bbs)) {
             return;
         }
-        this.lastRead.set(bbs.name, this.now());
+        this.follow.reading(bbs);
         //  the collection holds the BBS's ANSI art too: read far enough for
         //  all it may publish of both
         const listMax = this.deps.config.assets.boardPieces + this.settings.perBoard + 100;
@@ -353,7 +338,7 @@ export class BoardModels {
         }
         for (const [key, { record, cid }] of published) {
             const kept = this.kept.get(key);
-            if (kept?.cid === cid || this.now() - (this.failed.get(key) ?? -Infinity) < RetryMs) {
+            if (kept?.cid === cid || this.follow.failedLately(key)) {
                 continue;
             }
             try {
@@ -363,7 +348,7 @@ export class BoardModels {
                     await this.take(bbs, record, cid);
                 }
             } catch (e) {
-                this.failed.set(key, this.now());
+                this.follow.fail(key);
                 this.log(`board models: ${bbs.name}'s ${record.name || 'model'} not taken: ${(e as Error).message}`);
             }
         }
@@ -372,17 +357,7 @@ export class BoardModels {
     //  Count |bytes| against what the BBS may have fetched this hour; refuse
     //  if it would go over
     private spend(bbs: Bbs, bytes: number): void {
-        const allowance = 2 * this.settings.perBoard * (this.settings.maxBytes + MaxPreviewBytes);
-        const now = this.now();
-        let spent = this.fetchedIn.get(bbs.name);
-        if (!spent || now - spent.since >= FetchWindowMs) {
-            spent = { since: now, bytes: 0 };
-            this.fetchedIn.set(bbs.name, spent);
-        }
-        if (spent.bytes + bytes > allowance) {
-            throw new Error(`${bbs.name} has had the hub fetch ${spent.bytes} bytes this hour, its limit`);
-        }
-        spent.bytes += bytes;
+        this.follow.spend(bbs, bytes, 2 * this.settings.perBoard * (this.settings.maxBytes + MaxPreviewBytes));
     }
 
     //  A model kept whose record changed: what it says of the model is read

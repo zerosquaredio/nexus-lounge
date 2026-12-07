@@ -3,8 +3,9 @@
 //  record types; network.bsky.jetstream.subscribeEvents). Resumes from where
 //  it stopped after a restart; if it was away longer than the stream keeps
 //  (about 36 hours on Bluesky's), main.ts runs a sweep. Changes to the art
-//  accounts publish (asset records) are passed on to |onAsset|, which reads
-//  that account's art again (board_art.ts).
+//  accounts publish (assets, live objects, rooms) are passed on to |onAsset|,
+//  with the kind of record, so only that kind's readers read that account
+//  again (follower.ts).
 //
 //  Two sockets: one for our records' changes, from every account (or, in
 //  "hub" scope, the hub's BBSes), and one for account events (active or not;
@@ -156,14 +157,25 @@ export function accountsUrl(directory: Directory, dids: string[], cursor: number
     return url.toString();
 }
 
-//  The account whose art, live objects or rooms an event changes, if it is one
-export function assetChange(directory: Directory, event: JetstreamEvent): string | null {
+//  The kinds of a board's records the hub reads: assets (art, models,
+//  programs and types), live objects and rooms
+export type RecordKind = 'asset' | 'object' | 'place';
+
+//  The account whose assets, live objects or rooms an event changes, and
+//  which of them, if it is one
+export function recordChange(directory: Directory, event: JetstreamEvent): { did: string; kind: RecordKind } | null {
+    if ('commit' !== event.kind || 'string' !== typeof event.did) {
+        return null;
+    }
     const names = collections(directory.config);
-    return 'commit' === event.kind &&
-        'string' === typeof event.did &&
-        [names.asset, names.object, names.place].includes(String(event.commit?.collection ?? ''))
-        ? event.did
-        : null;
+    const collection = String(event.commit?.collection ?? '');
+    const kind = (['asset', 'object', 'place'] as const).find(k => names[k] === collection);
+    return kind ? { did: event.did, kind } : null;
+}
+
+//  The account whose assets, live objects or rooms an event changes
+export function assetChange(directory: Directory, event: JetstreamEvent): string | null {
+    return recordChange(directory, event)?.did ?? null;
 }
 
 //  Why the stream refused to open |url|: it answers the same address over
@@ -257,7 +269,7 @@ function keepOpen(
 export function followStream(
     directory: Directory,
     log: (line: string) => void,
-    onAsset: (did: string) => void = () => {},
+    onAsset: (did: string, kind: RecordKind) => void = () => {},
     //  an account became active or not (account_status.ts)
     onAccount: (did: string, active: boolean, status: string | null) => void = () => {},
     //  the accounts whose account events to follow (AccountStatuses.concerned)
@@ -283,9 +295,9 @@ export function followStream(
                     `directory: ${String(event.commit?.operation)} ${String(event.commit?.collection)} from ${String(event.did)}`
                 );
             }
-            const artFrom = assetChange(directory, event);
-            if (artFrom) {
-                onAsset(artFrom);
+            const changed = recordChange(directory, event);
+            if (changed) {
+                onAsset(changed.did, changed.kind);
             }
             if ('number' === typeof event.seq && Date.now() - lastSaved > 5_000) {
                 directory.setState('cursor', String(event.seq));

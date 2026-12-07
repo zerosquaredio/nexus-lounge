@@ -4,7 +4,7 @@ import { atClient, type AtClient } from '../src/atproto.ts';
 import { type HubConfig } from '../src/config.ts';
 import { Directory } from '../src/directory.ts';
 import { accountEvent, AccountStatuses, checkAccounts } from '../src/account_status.ts';
-import { accountsUrl, AccountsInAddress, applyEvent, assetChange, readFrame, refusal, streamUrl } from '../src/jetstream.ts';
+import { accountsUrl, AccountsInAddress, applyEvent, assetChange, readFrame, recordChange, refusal, streamUrl } from '../src/jetstream.ts';
 import { pointsAtHub, sanitizeListing, sanitizeStatus } from '../src/listing.ts';
 import { fetchPublicJson, isPublicAddress } from '../src/net.ts';
 import { Registry } from '../src/registry.ts';
@@ -329,6 +329,14 @@ describe('following the network', () => {
         assert.equal(assetChange(directory, commit(Other, art, 'delete')), Other);
         assert.equal(assetChange(directory, commit(Other, ListingNsid, 'create', listing())), null);
         assert.equal(assetChange(directory, { did: Other, kind: 'identity' }), null);
+    });
+
+    it('says which kind of record changed, so only its readers read again', () => {
+        const at = (collection: string) => ({ ...commit(Other, collection, 'create', {}), commit: { collection, rkey: 'r' } });
+        assert.deepEqual(recordChange(directory, at('nexus.cyberspace.dev.asset.item')), { did: Other, kind: 'asset' });
+        assert.deepEqual(recordChange(directory, at('nexus.cyberspace.dev.object')), { did: Other, kind: 'object' });
+        assert.deepEqual(recordChange(directory, at('nexus.cyberspace.dev.world.place')), { did: Other, kind: 'place' });
+        assert.equal(recordChange(directory, at(ListingNsid)), null);
     });
 
     it('asks for our record types, from where it stopped', () => {

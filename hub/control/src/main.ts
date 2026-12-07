@@ -27,7 +27,7 @@ import { Access, takesMudClients } from './access.ts';
 import { LiveObjects } from './live_objects.ts';
 import { atClient } from './atproto.ts';
 import { Directory } from './directory.ts';
-import { followStream } from './jetstream.ts';
+import { followStream, type RecordKind } from './jetstream.ts';
 import { fetchPublicJson, type FetchReply } from './net.ts';
 import { readFileSync, statSync } from 'node:fs';
 import { MudGate } from './mud_gate.ts';
@@ -69,9 +69,17 @@ setInterval(() => {
     void groups.learnLists(at).catch(e => log(`groups: ${(e as Error).message}`));
 }, 60_000).unref();
 let stream: { stop(): void } | null = null;
-//  an account's published art changed (the stream says so); set once the
-//  BBSes' art is set up below
-let artChanged: (did: string) => void = () => {};
+//  The readers of boards' records, each with the kinds of record it reads:
+//  a change the stream brings goes to that kind's readers only (an account
+//  becoming active or not, to all of them)
+const readers: { kinds: RecordKind[]; changed: (did: string) => void }[] = [];
+const recordsChanged = (did: string, kind?: RecordKind) => {
+    for (const r of readers) {
+        if (!kind || r.kinds.includes(kind)) {
+            r.changed(did);
+        }
+    }
+};
 //  accounts not active (account_status.ts): nothing of theirs is shown, and
 //  what the hub took of them is let go
 const statuses = new AccountStatuses(registry.db);
@@ -83,8 +91,8 @@ const accountChanged = (did: string, active: boolean, status: string | null) => 
     if ('deleted' === status) {
         directory?.deleteListing(did);
     }
-    //  its art, models and objects are read again: let go, or taken back
-    artChanged(did);
+    //  its art, models, objects and rooms are read again: let go, or taken back
+    recordsChanged(did);
 };
 if (directory) {
     directory.statuses = statuses;
@@ -106,7 +114,7 @@ if (directory) {
     stream = followStream(
         directory,
         log,
-        did => artChanged(did),
+        (did, kind) => recordsChanged(did, kind),
         accountChanged,
         () => statuses.concerned(),
         () => void sweep()
@@ -238,7 +246,7 @@ let boardArt: BoardArt | null = null;
             void boardArt?.refreshPieces().catch(e => log(`board art: ${(e as Error).message}`));
         setTimeout(read, 20_000).unref();
         setInterval(read, 60 * 60_000).unref();
-        artChanged = did => boardArt?.piecesChanged(did);
+        readers.push({ kinds: ['asset'], changed: did => boardArt?.piecesChanged(did) });
     } catch (e) {
         log(`board art: off: ${(e as Error).message}`);
     }
@@ -264,11 +272,7 @@ if (config.assets.models.enabled) {
         const read = () => void boardModels?.refresh().catch(e => log(`board models: ${(e as Error).message}`));
         setTimeout(read, 30_000).unref();
         setInterval(read, 60 * 60_000).unref();
-        const artOnly = artChanged;
-        artChanged = did => {
-            artOnly(did);
-            boardModels?.changed(did);
-        };
+        readers.push({ kinds: ['asset'], changed: did => boardModels?.changed(did) });
     } catch (e) {
         log(`board models: off: ${(e as Error).message}`);
     }
@@ -331,11 +335,8 @@ if (config.compute.enabled) {
         }, 30_000).unref();
         objectsChanged = () => void boardObjects.refresh().catch(e => log(`board objects: ${(e as Error).message}`));
         liveObjects.start();
-        const before = artChanged;
-        artChanged = did => {
-            before(did);
-            boardObjects.changed(did);
-        };
+        //  objects, and the programs and types they name (asset records)
+        readers.push({ kinds: ['object', 'asset'], changed: did => boardObjects.changed(did) });
         log(`live objects: on, for ${'registered' === config.compute.owners ? 'every BBS' : config.compute.owners.join(', ') || 'no BBS'}`);
     } catch (e) {
         log(`live objects: off: ${(e as Error).message}`);
@@ -359,11 +360,7 @@ if (config.space.enabled) {
     const read = () => void places.refresh().catch(e => log(`board places: ${(e as Error).message}`));
     setTimeout(read, 30_000).unref();
     setInterval(read, 60 * 60_000).unref();
-    const before = artChanged;
-    artChanged = did => {
-        before(did);
-        places.changed(did);
-    };
+    readers.push({ kinds: ['place'], changed: did => places.changed(did) });
     log(`board places: on, for ${Object.keys(config.space.boardPlaces).join(', ') || 'boards granted rooms'}`);
 }
 //  a board granted something, or a grant taken back: what it concerns is

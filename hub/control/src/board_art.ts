@@ -23,6 +23,7 @@ import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
 import type { Granted } from './access.ts';
 import { recordNames } from './nsids.ts';
+import { BoardFollower } from './follower.ts';
 import { clean, obj } from './input.ts';
 import { creditOf, licenceOf, namedFile } from './asset_record.ts';
 import { ratingOf } from './listing.ts';
@@ -37,6 +38,8 @@ export const ArtKinds: ArtKind[] = ['splash', 'emblem'];
 const KindName: Record<ArtKind, string> = { splash: 'splash screen', emblem: 'emblem' };
 
 export interface BoardArtDeps {
+    //  the time, for tests
+    now?: () => number;
     config: HubConfig;
     //  the BBSes registered here
     list: () => Bbs[];
@@ -110,20 +113,27 @@ export class BoardArt {
     //  by BBS name: the baked items of the pieces it publishes now
     pieces = new Map<string, string[]>();
     library: AssetLibrary | null = null;
-    //  files that failed, so they aren't fetched again each time
-    failed = new Map<string, number>();
     busy = false;
     font: Font | null = null;
-    //  readings of pieces one after another, never two at once
-    private piecesQueue: Promise<void> = Promise.resolve();
-    //  BBSes whose art is read again soon (piecesChanged())
-    private soon = new Map<string, ReturnType<typeof setTimeout>>();
-    settleMs = 5_000;
+    now: () => number;
+    //  what every reader of boards' records shares (follower.ts)
+    follow: BoardFollower;
+    get settleMs(): number {
+        return this.follow.settleMs;
+    }
+    set settleMs(ms: number) {
+        this.follow.settleMs = ms;
+    }
+    get failed(): Map<string, number> {
+        return this.follow.failed;
+    }
 
     constructor(deps: BoardArtDeps, dir: string) {
         this.deps = deps;
         this.dir = dir;
         this.log = deps.log ?? (() => {});
+        this.now = deps.now ?? Date.now;
+        this.follow = new BoardFollower({ name: 'board art', list: () => this.deps.list(), now: () => this.now(), log: line => this.log(line) });
         mkdirSync(join(dir, 'files'), { recursive: true });
         const index = join(dir, 'boards.json');
         if (existsSync(index)) {
@@ -155,9 +165,7 @@ export class BoardArt {
     //  and take what is new. Pieces with a rating this hub's directory
     //  doesn't show are left out. One reading at a time.
     refreshPieces(only?: string[]): Promise<void> {
-        const run = this.piecesQueue.then(() => this.readPieces(only));
-        this.piecesQueue = run.catch(() => {});
-        return run;
+        return this.follow.run(() => this.readPieces(only));
     }
 
     private async readPieces(only?: string[]): Promise<void> {
@@ -165,6 +173,7 @@ export class BoardArt {
         if (!at) {
             return;
         }
+        this.follow.forgetOldFailures();
         const collection = recordNames(this.deps.config.directory.nsidPrefix).asset;
         const ratings = this.deps.config.directory.ratings;
         const cap = this.deps.config.assets.boardPieces;
@@ -180,6 +189,7 @@ export class BoardArt {
                 this.pieces.delete(bbs.name);
                 continue;
             }
+            this.follow.reading(bbs);
             let records: { rkey: string; cid: string; value: unknown }[];
             try {
                 //  the collection holds its models too: read far enough for
@@ -203,13 +213,13 @@ export class BoardArt {
                 const key = `piece:${bbs.name}:${piece.sha256}`;
                 published.add(key);
                 if (!this.kept.has(key)) {
-                    if (Date.now() - (this.failed.get(key) ?? 0) < 60 * 60 * 1000) {
+                    if (this.follow.failedLately(key)) {
                         continue;
                     }
                     try {
                         await this.takePiece(bbs, piece, key);
                     } catch (e) {
-                        this.failed.set(key, Date.now());
+                        this.follow.fail(key);
                         this.log(`board art: ${bbs.name}'s ${piece.name || 'piece'} not taken: ${(e as Error).message}`);
                         continue;
                     }
@@ -231,6 +241,8 @@ export class BoardArt {
     }
 
     async takePiece(bbs: Bbs, piece: Piece, key: string): Promise<void> {
+        //  an hour's fetching from one board: twice all it may publish
+        this.follow.spend(bbs, piece.size, 2 * Math.max(1, this.deps.config.assets.boardPieces) * MaxAnsiBytes);
         const body = await this.deps.at!.getBlob(bbs.bbsDid!, piece.cid, MaxAnsiBytes);
         if (createHash('sha256').update(body).digest('hex') !== piece.sha256 || body.length !== piece.size) {
             throw new Error("the file isn't the one its record names");
@@ -292,16 +304,7 @@ export class BoardArt {
     //  The art one account publishes changed (the network's stream says
     //  so): read that BBS's again, soon, once however many changes come
     piecesChanged(did: string): void {
-        const bbs = this.deps.list().find(b => b.bbsDid === did);
-        if (!bbs || this.soon.has(bbs.name)) {
-            return;
-        }
-        const timer = setTimeout(() => {
-            this.soon.delete(bbs.name);
-            void this.refreshPieces([bbs.name]).catch(e => this.log(`board art: ${(e as Error).message}`));
-        }, this.settleMs);
-        timer.unref?.();
-        this.soon.set(bbs.name, timer);
+        this.follow.later(did, names => this.refreshPieces(names));
     }
 
     //  Fetch and bake what BBSes offer that isn't baked yet. Each BBS's
@@ -326,13 +329,13 @@ export class BoardArt {
                         continue;
                     }
                     const key = `${bbs.name}:${named.sha256}`;
-                    if (Date.now() - (this.failed.get(key) ?? 0) < 60 * 60 * 1000) {
+                    if (this.follow.failedLately(key)) {
                         continue;
                     }
                     try {
                         await this.take(bbs, kind, named);
                     } catch (e) {
-                        this.failed.set(key, Date.now());
+                        this.follow.fail(key);
                         this.log(`board art: ${bbs.name}'s ${KindName[kind]} not taken: ${(e as Error).message}`);
                     }
                 }

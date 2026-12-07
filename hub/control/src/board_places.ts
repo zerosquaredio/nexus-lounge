@@ -24,6 +24,7 @@ import { recordSets } from './groups.ts';
 import { roomSettingOf, type Granted } from './access.ts';
 import { isFinal, recordNames } from './nsids.ts';
 import { placeFromFinal } from './final_shapes.ts';
+import { BoardFollower } from './follower.ts';
 import { fits, obj } from './input.ts';
 
 export type RoomStatus = 'open' | 'waiting' | 'suspended' | 'refused';
@@ -75,7 +76,6 @@ export interface BoardPlacesDeps {
 }
 
 //  a board's records are read no more often than this
-const MinReadGapMs = 60 * 1000;
 //  the way back out from the room that is the way in
 export const WayOut = 'out';
 //  a room's portals into its board's text worlds, at most
@@ -249,16 +249,21 @@ export class BoardPlaces {
     log: (line: string) => void;
     now: () => number;
     saved: Saved = { rooms: {}, status: {}, doors: {}, blocks: {} };
-    settleMs = 5_000;
+    //  what every reader of boards' records shares (follower.ts)
+    follow: BoardFollower;
+    get settleMs(): number {
+        return this.follow.settleMs;
+    }
+    set settleMs(ms: number) {
+        this.follow.settleMs = ms;
+    }
     private listeners: ((bbs: string) => void)[] = [];
-    private queue: Promise<void> = Promise.resolve();
-    private soon = new Map<string, ReturnType<typeof setTimeout>>();
-    private lastRead = new Map<string, number>();
 
     constructor(deps: BoardPlacesDeps) {
         this.deps = deps;
         this.log = deps.log ?? (() => {});
         this.now = deps.now ?? Date.now;
+        this.follow = new BoardFollower({ name: 'board places', list: () => this.deps.list(), now: () => this.now(), log: line => this.log(line) });
         if (deps.file && existsSync(deps.file)) {
             try {
                 const s = JSON.parse(readFileSync(deps.file, 'utf8')) as Partial<Saved>;
@@ -374,24 +379,12 @@ export class BoardPlaces {
     }
 
     refresh(only?: string[]): Promise<void> {
-        const run = this.queue.then(() => this.read(only));
-        this.queue = run.catch(() => {});
-        return run;
+        return this.follow.run(() => this.read(only));
     }
 
     //  One account's records changed: read that BBS's again, soon
     changed(did: string): void {
-        const bbs = this.deps.list().find(b => b.bbsDid === did);
-        if (!bbs || this.soon.has(bbs.name) || !this.setting(bbs.name)) {
-            return;
-        }
-        const wait = Math.max(this.settleMs, (this.lastRead.get(bbs.name) ?? -Infinity) + MinReadGapMs - this.now());
-        const timer = setTimeout(() => {
-            this.soon.delete(bbs.name);
-            void this.refresh([bbs.name]).catch(e => this.log(`board places: ${(e as Error).message}`));
-        }, wait);
-        timer.unref?.();
-        this.soon.set(bbs.name, timer);
+        this.follow.later(did, names => this.refresh(names), bbs => !!this.setting(bbs.name));
     }
 
     private async read(only?: string[]): Promise<void> {
@@ -418,7 +411,7 @@ export class BoardPlaces {
         if (!at || !bbs.bbsDid || !this.deps.linked(bbs)) {
             return;
         }
-        this.lastRead.set(bbs.name, this.now());
+        this.follow.reading(bbs);
         const limits = this.config.space.boardPlaceLimits;
         const max = this.setting(bbs.name)!.max ?? limits.rooms;
         let records: { rkey: string; value: unknown }[];
