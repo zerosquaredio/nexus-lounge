@@ -212,6 +212,8 @@ class View3D {
         this.pitch = 0;
         this.behind = Behind;
         this.ceiling = 0;
+        //  how far from the camera clicks start to count (placeCamera)
+        this.clear = 0;
         this.orbit = 0;
         this.firstPerson = false;
         this.turning = { left: false, right: false, up: false, down: false };
@@ -492,6 +494,18 @@ class View3D {
                 continue;
             }
             const d = o.userData;
+            //  what is between the camera and oneself (the door one just
+            //  came through, with the camera against the wall) and oneself
+            //  aren't what one clicks at: look past them
+            if ('floor' !== d.kind) {
+                const cam = this.camera.position;
+                if (Math.hypot(hit.point.x - cam.x, hit.point.z - cam.z) < this.clear) {
+                    continue;
+                }
+            }
+            if ('person' === d.kind && d.id === this.map.you()) {
+                continue;
+            }
             if ('floor' === d.kind) {
                 if (here) {
                     this.map.send('walk', { x: Math.round(hit.point.x * 10) / 10, z: Math.round(hit.point.z * 10) / 10 });
@@ -499,7 +513,7 @@ class View3D {
                 return;
             }
             if ('person' === d.kind) {
-                if (here && d.id !== this.map.you()) {
+                if (here) {
                     this.map.send('approach', { near: d.id });
                 }
                 return;
@@ -1001,6 +1015,7 @@ class View3D {
             const y = me.y || 0;
             if (this.firstPerson) {
                 //  from the eyes, the way one looks, up or down too
+                this.clear = 0.8;
                 const level = Math.cos(this.pitch);
                 this.camera.position.set(me.x, y + EyeHeight, me.z);
                 this.camera.lookAt(me.x + forward.x * level, y + EyeHeight + Math.sin(this.pitch), me.z + forward.z * level);
@@ -1019,12 +1034,14 @@ class View3D {
                 const top = this.ceiling > 0 ? this.ceiling - 0.2 : Infinity;
                 const cy = Math.min(top, Math.max(0.2, y + 1.2 + Math.sin(over) * d));
                 this.camera.position.set(me.x - forward.x * d * back, cy, me.z - forward.z * d * back);
+                this.clear = d * back + 0.3;
                 //  looking up past level, the camera looks over one's head
                 const ahead = Math.max(0, this.pitch - Over) * 4;
                 this.camera.lookAt(me.x + forward.x * ahead, y + 1.2 + ahead * 0.5, me.z + forward.z * ahead);
             }
             return;
         }
+        this.clear = 0;
         //  not in the world: round the place, slowly (still, for those who
         //  ask for less motion)
         const size = zone && zone.layout ? Math.max(zone.layout.size.x, zone.layout.size.z) : 20;

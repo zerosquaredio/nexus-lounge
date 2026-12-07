@@ -884,7 +884,7 @@ serves a library baked by the admin):
 | Implements | [build_3d_view.md](build_3d_view.md): the Doom-style preset of [One World at Every Level](https://github.com/zerosquaredio/cyberspace-framework/blob/main/docs/world.md) §2.2, simple 3D raised from each place's plan with people as sprites, drawn from the live model as the map is, beside the chat; brought forward by the owner (2026-12-07) ahead of building and the baker |
 | Depends on | H16 (the live model), H23 (places, physics and gates), H25 (three.js on the hub) |
 | Done when | Two people walk around the garden and the Void in 3D from two browsers, each seeing the other move as the map shows it, and go through doors and the ring, on a phone too |
-| Status | Drafted 2026-12-07, decisions accepted; **built** the same day (the 2D / 3D switch, `web/space_3d.js` on the map's stream); **deployed** the same day (`f5fd5c0`); walkthrough to come |
+| Status | Drafted 2026-12-07, decisions accepted; **built** the same day (the 2D / 3D switch, `web/space_3d.js` on the map's stream); **deployed** the same day (`f5fd5c0`); **walked through** the same day (phone, about 60 fps; two browsers), with a nearer camera, looking up and down, full screen and clicks past the camera's near side added |
 
 ### H24. Compute (later)
 

@@ -2,7 +2,7 @@
 
 Status: drafted 2026-12-07; decisions 1 to 10 accepted by the owner the
 same day. **Built** the same day (below, "As built"); deployed the same day
-(`f5fd5c0`); the walkthrough is to come.
+(`f5fd5c0`) and **walked through** (below, "After the first try").
 Hub plan H32.
 The first of the 3D views in [One World at Every Level](https://github.com/zerosquaredio/cyberspace-framework/blob/main/docs/world.md)
 §2.2: the **Doom-style** preset, simple 3D raised from each place's plan,
@@ -141,6 +141,14 @@ Changed:
   they do nothing. Full screen is the browser's own, or the view
   filling the window where the browser has none for part of a page (an
   iPhone); in full screen the "you're by" line is drawn over the view.
+- **Clicks look past the camera's near side:** just through a portal or
+  gate, the camera is against the wall, inside the way one came; a click
+  across the room hit that first and took one back. Now anything nearer
+  the camera than oneself, and oneself, is passed over (the floor isn't).
+
+The walkthrough (the owner, the same day): on a phone, about 60 frames a
+second; the garden and the Void, keys and controller, first person,
+clicks; watched from a second browser. All as it should be.
 
 ## 4. Later
 
