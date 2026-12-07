@@ -50,9 +50,6 @@ export const AheadBytes = 256 * 1024;
 export const ListEveryMs = 3 * 60 * 1000;
 //  The most a node's list may be, in bytes
 export const MaxListBytes = 8 * 1024 * 1024;
-//  how long a node found on the old paths stays on them before the new
-//  names are tried again
-const OldPathsMs = 60 * 60 * 1000;
 const FetchMs = 15_000;
 
 export interface NodeFile {
@@ -122,26 +119,11 @@ export class NodeFiles {
         return file ? `${LeafFilePath}?sha256=${file[1]}` : null;
     }
 
-    //  by its new name first, and the old path where the node doesn't
-    //  answer to that (an older node, or an older agent config)
+    //  by its name in the node and leaf protocols (the old paths went in
+    //  step 5 of build_versioned_interfaces.md)
     private fetchVia(node: string, path: string, max: number): Promise<Buffer> {
-        const xrpc = NodeFiles.xrpcOf(path);
-        const now = (this.deps.now ?? (() => new Date()))().getTime();
-        if (!xrpc || now - (this.oldPaths.get(node) ?? -Infinity) < OldPathsMs) {
-            return this.fetchOne(node, path, max);
-        }
-        return this.fetchOne(node, xrpc, max).catch((e: Error) => {
-            if (!/answered (404|400|501)/.test(e.message)) {
-                throw e;
-            }
-            this.oldPaths.set(node, now);
-            return this.fetchOne(node, path, max);
-        });
+        return this.fetchOne(node, NodeFiles.xrpcOf(path) ?? path, max);
     }
-
-    //  nodes that answered only to the old paths, and when: asked by the
-    //  new names again an hour later (it may have been updated)
-    private oldPaths = new Map<string, number>();
 
     private fetchOne(node: string, path: string, max: number): Promise<Buffer> {
         //  the version of the node protocol the node answered with, kept
@@ -149,10 +131,12 @@ export class NodeFiles {
         const spoke = (header: string | string[] | undefined): string | null => {
             const v = offered(header, 'node');
             this.deps.registry.spoke(node, 'node', v.length ? versionText(v[0]!) : '0.0');
-            //  one the hub doesn't speak: its reads fail, the owner told why
-            //  in the node's panel (decision 7)
+            //  none, or one the hub doesn't speak: its reads fail, the owner
+            //  told why in the node's panel (decision 7)
             return null === negotiate('node', v)
-                ? `it speaks node ${v.map(versionText).join(', ')}, which this hub doesn't: it needs an update (see /protocol)`
+                ? v.length
+                    ? `it speaks node ${v.map(versionText).join(', ')}, which this hub doesn't: it needs an update (see /protocol)`
+                    : "it doesn't say which version of the node protocol it speaks: it needs an update (see /protocol)"
                 : null;
         };
         return (this.deps.fetch ?? fetchThroughNode(this.deps.config, spoke))(node, path, max);

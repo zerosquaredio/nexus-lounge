@@ -502,13 +502,10 @@ export function fontPath(config: HubConfig): string {
 //  A BBS's file, through its tunnel: frps routes by the BBS's host name, as
 //  it does for visitors, and only to the paths the BBS's agent serves
 export function fetchThroughTunnel(config: HubConfig, maxBytes = MaxAnsiBytes) {
-    //  by its name in the leaf protocol (build_versioned_interfaces.md),
-    //  and where a board doesn't answer to that yet, at /assets/ as before
+    //  by its name in the leaf protocol (build_versioned_interfaces.md; the
+    //  hub asks /assets/ no more since its step 5)
     const get = fetchAt(config, maxBytes);
-    return (bbs: Bbs, sha256: string): Promise<Buffer> =>
-        get(bbs, `${LeafFilePath}?sha256=${sha256}`).catch((e: Error) =>
-            /answered (404|400|501)/.test(e.message) ? get(bbs, `/assets/${sha256}`) : Promise.reject(e)
-        );
+    return (bbs: Bbs, sha256: string): Promise<Buffer> => get(bbs, `${LeafFilePath}?sha256=${sha256}`);
 }
 
 function fetchAt(config: HubConfig, maxBytes: number) {

@@ -15,7 +15,7 @@ import { createSite, type SignInLike } from '../src/site.ts';
 import { SpaceScript, SpaceScriptPath } from '../src/space_page.ts';
 import { MaxClientFrame } from '../src/websocket.ts';
 import { World } from '../src/world.ts';
-import { OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
+import { BoardHeader, boardPath, OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
 import { checkInput, checkOutput, checkSpace } from './lexicon_check.ts';
 
 const Alice = SysopDid;
@@ -517,9 +517,9 @@ describe('the live model on the site', () => {
                     host: '127.0.0.1',
                     port,
                     method: 'POST',
-                    path: '/api/bbs/presence',
+                    path: boardPath('/api/bbs/presence'),
                     agent: false,
-                    headers: { Host: Domain, Authorization: `Bearer ${bbsToken}`, 'Content-Type': 'application/json' },
+                    headers: { Host: Domain, Authorization: `Bearer ${bbsToken}`, 'Content-Type': 'application/json', ...BoardHeader },
                 },
                 res => {
                     res.resume();
@@ -539,9 +539,9 @@ describe('the live model on the site', () => {
                     host: '127.0.0.1',
                     port,
                     method: 'POST',
-                    path: '/api/bbs/presence',
+                    path: boardPath('/api/bbs/presence'),
                     agent: false,
-                    headers: { Host: Domain, Authorization: `Bearer ${bbsToken}`, 'Content-Type': 'application/json' },
+                    headers: { Host: Domain, Authorization: `Bearer ${bbsToken}`, 'Content-Type': 'application/json', ...BoardHeader },
                 },
                 res => {
                     let text = '';
@@ -890,7 +890,7 @@ describe('the live model on the site', () => {
             path: `/api/bbs/live?${query}`,
             origin: options.origin === undefined ? null : options.origin,
             auth: options.token ?? bbsToken,
-            ...(options.protocol ? { protocol: options.protocol } : {}),
+            protocol: options.protocol ?? 'board=1.0, space=1.0',
         });
     }
 
@@ -902,6 +902,9 @@ describe('the live model on the site', () => {
         assert.ok(nine.body.includes('/.well-known/cyberspace'));
         const one = door(query, { protocol: 'board=1.0, space=1.0' });
         assert.match(await one.ready, / 101 /);
+        //  naming no board version is refused too (step 5)
+        const none = door(query, { protocol: '' });
+        assert.match(await none.ready, / 400 /);
     });
 
     it("streams the space to a BBS's door, as the member it is for", async () => {
@@ -973,9 +976,9 @@ describe('the live model on the site', () => {
                     host: '127.0.0.1',
                     port,
                     method: 'POST',
-                    path,
+                    path: boardPath(path),
                     agent: false,
-                    headers: { Host: Domain, Authorization: `Bearer ${bbsToken}`, 'Content-Type': 'application/json' },
+                    headers: { Host: Domain, Authorization: `Bearer ${bbsToken}`, 'Content-Type': 'application/json', ...BoardHeader },
                 },
                 res => {
                     let text = '';
@@ -1060,9 +1063,9 @@ describe('the live model on the site', () => {
                 {
                     host: '127.0.0.1',
                     port,
-                    path: `/api/bbs/mutes?bbs=coolbbs&did=${encodeURIComponent(Alice)}`,
+                    path: boardPath(`/api/bbs/mutes?bbs=coolbbs&did=${encodeURIComponent(Alice)}`),
                     agent: false,
-                    headers: { Host: Domain, Authorization: `Bearer ${bbsToken}` },
+                    headers: { Host: Domain, Authorization: `Bearer ${bbsToken}`, ...BoardHeader },
                 },
                 res => {
                     let text = '';

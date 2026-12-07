@@ -11,7 +11,7 @@ import { portalOf, SessionSeconds, SignOn, TicketsPerMinute } from '../src/signo
 import { hashToken } from '../src/tokens.ts';
 import { createSite, type SignInLike } from '../src/site.ts';
 import { Profiles } from '../src/profiles.ts';
-import { OtherSysopDid, SysopDid } from './helpers.ts';
+import { BoardHeader, boardPath, OtherSysopDid, SysopDid } from './helpers.ts';
 import { checkInput, checkOutput } from './lexicon_check.ts';
 
 const Alice = 'did:plc:alicealicealicealicealic';
@@ -227,8 +227,8 @@ function call(
 }
 
 const json = (path: string, body: unknown, bearer: string) =>
-    call('POST', path, {
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bearer}` },
+    call('POST', boardPath(path), {
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bearer}`, ...BoardHeader },
         body: JSON.stringify(body),
     });
 

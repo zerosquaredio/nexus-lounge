@@ -735,12 +735,19 @@ describe('presence on the site', () => {
     const Alice = 'did:plc:alicealicealicealicealic';
     const since = '2026-01-01T00:00:00.000Z';
 
-    function postReport(body: unknown, token: string | null, extra: Record<string, string> = {}, at = '/api/bbs/presence', method = 'POST'): Promise<Reply> {
+    function postReport(
+        body: unknown,
+        token: string | null,
+        extra: Record<string, string> = {},
+        at = '/xrpc/nexus.cyberspace.board.reportPresence',
+        method = 'POST'
+    ): Promise<Reply> {
         const text = JSON.stringify(body);
         return new Promise((resolve, reject) => {
             const headers: Record<string, string> = {
                 'Content-Type': 'application/json',
                 'Content-Length': String(Buffer.byteLength(text)),
+                'Cyberspace-Protocol': 'board=1.0',
                 ...extra,
             };
             if (token) {
@@ -799,9 +806,15 @@ describe('presence on the site', () => {
 
     it('answers with the board protocol it speaks, and remembers what each board spoke', async () => {
         const { token } = registry.add('coolbbs', SysopDid, null, {});
-        const plain = await postReport(aliceOn(), token);
-        assert.equal(plain.headers['cyberspace-protocol'], 'board=1.0');
-        assert.equal(registry.protocolsSpoken()[0]!.version, '0.0', 'none named: before versions');
+        //  naming none is refused (step 5), saying how to name one
+        const plain = await postReport(aliceOn(), token, { 'Cyberspace-Protocol': '' });
+        assert.equal(plain.status, 400);
+        assert.equal(JSON.parse(plain.body).error, 'UnsupportedProtocol');
+        assert.ok(JSON.parse(plain.body).message.includes('such as board=1.0'));
+        //  and the old paths answer no more
+        const old = await postReport(aliceOn(), token, {}, '/api/bbs/presence');
+        assert.equal(old.status, 404);
+        assert.ok(JSON.parse(old.body).error.includes('XRPC name'));
         const named = await postReport(aliceOn(), token, { 'Cyberspace-Protocol': 'board=1.2' });
         assert.equal(named.status, 200);
         assert.equal(named.headers['cyberspace-protocol'], 'board=1.0');

@@ -51,7 +51,7 @@ const status = (path: string, host?: string): Promise<{ code: number; text: stri
 describe('the control server', () => {
     it("answers frp's hook", async () => {
         assert.deepEqual(
-            await hook({ version: '0.1.0', op: 'Login', content: { user: 'coolbbs', metas: { token } } }),
+            await hook({ version: '0.1.0', op: 'Login', content: { user: 'coolbbs', metas: { token, protocol: 'tunnel=1.0' } } }),
             {
                 reject: false,
                 unchange: true,
@@ -88,7 +88,7 @@ describe('the control server', () => {
     });
 
     it('never logs a token, even from a request it could not read', async () => {
-        await hook({ op: 'Login', content: { user: 'coolbbs', metas: { token } } });
+        await hook({ op: 'Login', content: { user: 'coolbbs', metas: { token, protocol: 'tunnel=1.0' } } });
         await hook({
             op: 'Ping',
             content: { user: { user: 'coolbbs', metas: { token: 'hub_wrongwrong' } } },

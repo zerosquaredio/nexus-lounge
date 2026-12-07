@@ -166,7 +166,7 @@ describe("a resource node's tunnel", () => {
     };
 
     it('logs in, and opens its one proxy, at /_node/ and its XRPC names', () => {
-        assert.equal(decide('Login', { user: 'anasnode', metas: { token } }, { registry }).reject, false);
+        assert.equal(decide('Login', { user: 'anasnode', metas: { token, protocol: 'tunnel=1.0' } }, { registry }).reject, false);
         assert.equal(run(nodeProxy()).reject, false);
         assert.equal(run(nodeProxy({ locations: ['/_node/', '/xrpc/nexus.cyberspace.'] })).reject, false);
         refused(run(nodeProxy({ locations: ['/xrpc/nexus.cyberspace.'] })), /nothing else/);

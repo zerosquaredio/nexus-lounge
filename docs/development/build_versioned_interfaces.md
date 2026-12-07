@@ -202,6 +202,29 @@ program names its own protocol in the header (`board=1.0`), never `leaf`.
   proxy's `locations`, or a new config from the hub.
 - Not done here: `oputil config hub` reading the protocol line (frpc
   sends it; the hub checks it, which is what matters).
+- **Deployed** the same day: the hub (`fc15af8`), both boards on
+  `enigma-bbs:83e29b81`, the agent configs of test, test2 and shadow
+  edited (protocol line, the boards' getFile path; backups
+  `.pre-protocol`), and the owner's node restarted with its config
+  edited. The Versions page then showed every board, node and agent at
+  1.0, and test2's file came through the tunnel by its new name.
+
+**Step 5** (2026-12-07): **version 0 goes.**
+- The board's calls answer only by their XRPC names; an old `/api/bbs/`
+  path answers 404, saying to call it by its XRPC name. The door's two
+  WebSockets keep their paths.
+- A call naming no version is refused like one naming a version the hub
+  doesn't speak, `UnsupportedProtocol`, saying how to name one ("such as
+  board=1.0"): board calls, the door's sockets (`board`; `space` where
+  named), a tunnel's login ("the agent's config says no tunnel
+  version"), and a node's answer (its reads fail, its owner told it
+  needs an update).
+- The hub asks nodes only by the node protocol's names, and boards'
+  files only by `leaf.getFile`; the fallbacks to the old paths are gone.
+  (The node and the fork still answer to their old paths, which nothing
+  asks now.)
+- Programs are unchanged: a program with no `cyberspace_abi` is for
+  program 1, as decision 4 says.
 
 ## 3. What's not in it
 

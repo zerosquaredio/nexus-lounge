@@ -14,7 +14,7 @@ import { Registry } from '../src/registry.ts';
 import type { WebSession } from '../src/signin.ts';
 import { World } from '../src/world.ts';
 import { createSite, type SignInLike } from '../src/site.ts';
-import { SysopDid, OtherSysopDid } from './helpers.ts';
+import { BoardHeader, boardPath, SysopDid, OtherSysopDid } from './helpers.ts';
 import { checkOutput, checkParams } from './lexicon_check.ts';
 
 const Secret = 's'.repeat(MinChatSecret);
@@ -484,9 +484,9 @@ describe('chat through the hub', () => {
                     host: '127.0.0.1',
                     port,
                     method,
-                    path,
+                    path: boardPath(path),
                     agent: false,
-                    headers: { Host: Domain, Authorization: `Bearer ${token}`, ...(origin ? { Origin: origin } : {}) },
+                    headers: { Host: Domain, Authorization: `Bearer ${token}`, ...BoardHeader, ...(origin ? { Origin: origin } : {}) },
                 },
                 res => {
                     let text = '';
@@ -535,7 +535,7 @@ describe('chat through the hub', () => {
                         `Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n` +
                         `Sec-WebSocket-Key: ${options.key ?? Key}\r\n` +
                         `${null === options.origin ? '' : `Origin: ${options.origin ?? Origin}\r\n`}` +
-                        `${options.auth ? `Authorization: Bearer ${options.auth}\r\n` : ''}` +
+                        `${options.auth ? `Authorization: Bearer ${options.auth}\r\nCyberspace-Protocol: board=1.0\r\n` : ''}` +
                         `${session ? `Cookie: hub_session=${session}; other=1\r\n` : ''}X-Forwarded-For: 203.0.113.9\r\n\r\n`
                 )
             );

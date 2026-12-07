@@ -103,11 +103,12 @@ export function servedMajors(name: ProtocolName): number[] {
 }
 
 //  The version used for a call offering |versions|: the highest major both
-//  speak, at the hub's minor; version 0 when none was offered (the paths
-//  as they were); null when the program speaks only majors the hub doesn't
+//  speak, at the hub's minor; null when it names none (version 0, the
+//  paths before versions, went in step 5 of build_versioned_interfaces.md)
+//  or only majors the hub doesn't speak
 export function negotiate(name: ProtocolName, versions: Spoken[]): Spoken | null {
     if (!versions.length) {
-        return { major: 0, minor: 0 };
+        return null;
     }
     const served = servedMajors(name);
     const current = versionOf(Protocols[name].version)!;
@@ -155,7 +156,9 @@ export function versionRefusal(config: HubConfig, name: ProtocolName, versions: 
     const served = servedMajors(name).map(m => `${m}.x`).join(', ');
     return {
         error: 'UnsupportedProtocol',
-        message: `This hub speaks ${name} ${served}; the call offered ${versions.map(versionText).join(', ')}.`,
+        message: versions.length
+            ? `This hub speaks ${name} ${served}; the call offered ${versions.map(versionText).join(', ')}.`
+            : `This hub speaks ${name} ${served}; say which in a ${ProtocolHeader} header, such as ${name}=${Protocols[name].version}.`,
         manifest: `${config.site.publicUrl.replace(/\/$/, '')}/.well-known/cyberspace`,
     };
 }

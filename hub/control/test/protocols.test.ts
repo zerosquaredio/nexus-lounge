@@ -16,7 +16,7 @@ test('a header offers versions of a protocol, highest first', () => {
 });
 
 test('the version used: the highest major both speak, at the hub minor', () => {
-    assert.deepEqual(negotiate('board', []), { major: 0, minor: 0 }, 'none named: the paths from before versions');
+    assert.equal(negotiate('board', []), null, 'none named: refused since step 5');
     assert.deepEqual(negotiate('board', [{ major: 1, minor: 4 }]), versionOf(Protocols.board.version));
     assert.deepEqual(negotiate('board', [{ major: 9, minor: 0 }, { major: 1, minor: 0 }]), versionOf(Protocols.board.version));
     assert.equal(negotiate('board', [{ major: 9, minor: 0 }]), null, 'only majors the hub does not speak');
@@ -137,7 +137,7 @@ test("the tunnel: its config says its protocol, and a login with one the hub doe
     assert.ok(text.includes('"/xrpc/nexus.cyberspace.leaf.getFile"'), 'its files by their new name');
     const login = (protocol?: string) =>
         decide('Login', { user: 'coolbbs', metas: { token, ...(protocol ? { protocol } : {}) } }, { registry });
-    assert.equal(login().reject, false, 'none: an older config, still taken');
+    assert.equal(login().reject, true, 'none: refused since step 5');
     assert.equal(login('tunnel=1.0').reject, false);
     const nine = login('tunnel=9.0') as { reject: boolean; reject_reason: string };
     assert.equal(nine.reject, true);
@@ -149,7 +149,7 @@ test("the tunnel: its config says its protocol, and a login with one the hub doe
     );
 });
 
-test("a board's file by its new name, at /assets/ where the board doesn't answer to that yet", async () => {
+test("a board's file by its name in the leaf protocol, and only by that", async () => {
     const { createServer } = await import('node:http');
     const { fetchThroughTunnel } = await import('../src/board_art.ts');
     let knowsNew = false;
@@ -165,14 +165,10 @@ test("a board's file by its new name, at /assets/ where the board doesn't answer
     const bbs = { name: 'coolbbs' } as Parameters<ReturnType<typeof fetchThroughTunnel>>[0];
     try {
         const get = fetchThroughTunnel(config);
-        assert.equal((await get(bbs, 'a'.repeat(64))).toString(), 'old');
+        await assert.rejects(get(bbs, 'a'.repeat(64)), /answered 404/, 'a board that does not answer to it');
         knowsNew = true;
         assert.equal((await get(bbs, 'a'.repeat(64))).toString(), 'new');
-        assert.deepEqual(asked.map(u => u.split('?')[0]), [
-            '/xrpc/nexus.cyberspace.leaf.getFile',
-            `/assets/${'a'.repeat(64)}`,
-            '/xrpc/nexus.cyberspace.leaf.getFile',
-        ]);
+        assert.deepEqual(asked.map(u => u.split('?')[0]), ['/xrpc/nexus.cyberspace.leaf.getFile', '/xrpc/nexus.cyberspace.leaf.getFile']);
     } finally {
         server.close();
     }

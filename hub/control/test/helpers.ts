@@ -45,3 +45,22 @@ export function testFont(dir: string): string {
     writeFileSync(path, Buffer.concat([header, glyphs]));
     return path;
 }
+
+//  A board's call by its XRPC name (build_versioned_interfaces.md: the old
+//  /api/bbs/ paths went in step 5), its query kept; and the header a board
+//  sends with every call
+export function boardPath(path: string): string {
+    const [p, query] = path.split('?');
+    const names: Record<string, string> = {
+        '/api/bbs/presence': 'reportPresence',
+        '/api/bbs/signon': 'signOn',
+        '/api/bbs/chat/token': 'getChatTicket',
+        '/api/bbs/chat/people': 'listChatPeople',
+        '/api/bbs/mutes': 'listMutes',
+        '/api/bbs/mute': 'mute',
+        '/api/bbs/report': 'report',
+    };
+    const name = names[p ?? ''];
+    return name ? `/xrpc/nexus.cyberspace.board.${name}${undefined === query ? '' : `?${query}`}` : path;
+}
+export const BoardHeader = { 'Cyberspace-Protocol': 'board=1.0, space=1.0' };

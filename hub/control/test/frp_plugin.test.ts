@@ -36,10 +36,14 @@ beforeEach(() => {
 describe('the tunnel approval hook', () => {
     describe('Login', () => {
         it('lets a registered BBS in with its token', () => {
-            assert.deepEqual(run('Login', { user: 'coolbbs', metas: { token }, run_id: '' }), {
+            assert.deepEqual(run('Login', { user: 'coolbbs', metas: { token, protocol: 'tunnel=1.0' }, run_id: '' }), {
                 reject: false,
                 unchange: true,
             });
+        });
+
+        it('refuses an agent whose config names no tunnel version, saying so', () => {
+            refused(run('Login', { user: 'coolbbs', metas: { token } }), /says no tunnel version/);
         });
 
         it('refuses a wrong token, no token, an unknown name, and a suspended BBS', () => {

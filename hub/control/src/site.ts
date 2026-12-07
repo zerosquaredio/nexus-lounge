@@ -22,15 +22,19 @@
 //  GET  /space/who.js     muting and reporting someone, on the map and chat pages
 //  POST /space/mute       mute someone, for yourself (H18)
 //  POST /space/report     report someone to the hub's admin, with what was just said
-//  POST /api/bbs/presence a BBS reports its members (bearer: its tunnel token)
-//  GET  /api/bbs/live     the live model for one of a BBS's members (WebSocket; F19)
-//  POST /api/bbs/chat/token  a chat login for one of a BBS's members
-//  GET  /api/bbs/chat     their chat connection (WebSocket)
-//  GET  /api/bbs/chat/people  who is in the room, and names for DIDs
-//  POST /api/bbs/mute     a member mutes someone, for themselves (JSON body)
-//  GET  /api/bbs/mutes    who they muted
-//  POST /api/bbs/report   a member reports someone (JSON body)
+//  A board's calls, by their XRPC names only (BoardCalls in protocols.ts;
+//  build_versioned_interfaces.md), each saying "Cyberspace-Protocol: board=1.0":
+//  POST /xrpc/nexus.cyberspace.board.reportPresence  a BBS reports its members (bearer: its tunnel token)
+//  POST /xrpc/nexus.cyberspace.board.signOn          who a sign-on ticket or session is for
+//  POST /xrpc/nexus.cyberspace.board.getChatTicket   a chat login for one of a BBS's members
+//  GET  /xrpc/nexus.cyberspace.board.listChatPeople  who is in the room, and names for DIDs
+//  POST /xrpc/nexus.cyberspace.board.mute            a member mutes someone, for themselves (JSON body)
+//  GET  /xrpc/nexus.cyberspace.board.listMutes       who they muted
+//  POST /xrpc/nexus.cyberspace.board.report          a member reports someone (JSON body)
 //    (the door's calls: bearer, ?bbs=name and ?did= or ?user= for the member)
+//  GET  /api/bbs/live     the live model for one of a BBS's members (WebSocket; F19)
+//  GET  /api/bbs/chat     their chat connection (WebSocket)
+//  GET  /.well-known/cyberspace, /protocol  the manifest, for programs and people
 //  GET  /art              the art the hub offers (assets.ts), and /art.json for the chat
 //  GET  /art/<id>         a 3D model's page, by the first 12 digits of its id (board_models.ts)
 //  GET  /assets/<sha256>  one of its files, named by its hash
@@ -3595,6 +3599,10 @@ ${footer()}`,
                 return json(res, 405, { error: `This call is a ${call.method}.` });
             }
             path = call.path;
+        } else if (path.startsWith('/api/bbs/')) {
+            //  the board's calls by their old paths went in step 5 of
+            //  build_versioned_interfaces.md: by their XRPC names only
+            return json(res, 404, { error: 'Call this by its XRPC name: see /.well-known/cyberspace.' });
         }
         //  every board call answered with the version the hub uses, and a
         //  version it doesn't speak refused before anything else
@@ -3607,8 +3615,7 @@ ${footer()}`,
                 res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
                 return void res.end(JSON.stringify(refusal));
             }
-            const used = negotiate('board', versions);
-            res.setHeader(ProtocolHeader, answer('board', used && used.major > 0 ? used : versionOf(Protocols.board.version)!));
+            res.setHeader(ProtocolHeader, answer('board', negotiate('board', versions)!));
         }
         if ('POST' === req.method && '/api/bbs/presence' === path) {
             return presenceReport(req, res);
@@ -5035,8 +5042,10 @@ ${footer()}`,
                 if (!labelForHost(req.headers.host, config.domain) && url.pathname.startsWith('/api/bbs/')) {
                     //  the door speaks board, and its live stream space
                     //  (decision 7): a version the hub doesn't speak, refused first
+                    //  board named always, space where it's named too
                     for (const name of ['board', 'space'] as const) {
-                        const refusal = versionRefusal(config, name, offered(req.headers[ProtocolHeader.toLowerCase()], name));
+                        const versions = offered(req.headers[ProtocolHeader.toLowerCase()], name);
+                        const refusal = 'space' === name && !versions.length ? null : versionRefusal(config, name, versions);
                         if (refusal) {
                             return refuse(400, refusal);
                         }

@@ -42,6 +42,23 @@ interface Fake {
     accounts?: unknown;
 }
 
+//  A call by its name in the node and leaf protocols, as the node's old path
+function oldPathOf(asked: string): string {
+    const [p, query = ''] = asked.split('?');
+    const lists: Record<string, string> = {
+        '/xrpc/nexus.cyberspace.node.listFiles': '/_node/files.json',
+        '/xrpc/nexus.cyberspace.node.listSites': '/_node/sites.json',
+        '/xrpc/nexus.cyberspace.node.listAccounts': '/_node/accounts.json',
+    };
+    if (lists[p!]) {
+        return `${lists[p!]}${query ? `?${query}` : ''}`;
+    }
+    if ('/xrpc/nexus.cyberspace.leaf.getFile' === p) {
+        return `/_node/files/${new URLSearchParams(query).get('sha256')}`;
+    }
+    return asked;
+}
+
 describe("resource nodes' files on the hub", () => {
     let registry: Registry;
     let dir: string;
@@ -62,8 +79,11 @@ describe("resource nodes' files on the hub", () => {
             dir,
             now: () => clock,
             log: line => logs.push(line),
-            fetch: async (node, path) => {
-                fake.asked.push(`${node}${path}`);
+            fetch: async (node, asked) => {
+                fake.asked.push(`${node}${asked}`);
+                //  the hub asks by the node protocol's names; the fake
+                //  answers as the node's old paths did
+                const path = oldPathOf(asked);
                 if (fake.down) {
                     throw new Error('connect ECONNREFUSED');
                 }
@@ -150,7 +170,7 @@ describe("resource nodes' files on the hub", () => {
         const files = hub();
         const text = add('notes/long.txt', Buffer.from('x'.repeat(3000)), 'text/plain');
         await files.refresh();
-        assert.ok(fake.asked.includes(`anasnode/_node/files.json?max=${limitsQuery(DefaultLimits)}`));
+        assert.ok(fake.asked.includes(`anasnode/xrpc/nexus.cyberspace.node.listFiles?max=${limitsQuery(DefaultLimits)}`));
         assert.equal(files.files('anasnode').find(f => f.sha256 === text)?.problem, null);
 
         assert.throws(() => setNodeLimits(registry, { text: '0' }, 'web:x'), /from 1 to 4096 KB/);

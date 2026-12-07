@@ -119,7 +119,11 @@ export function decide(op: unknown, rawContent: unknown, deps: HookDeps): Decisi
             decision = !known
                 ? refuse('Unknown BBS, wrong token, or suspended')
                 : unspoken
-                  ? refuse(`This hub speaks tunnel ${servedMajors('tunnel').map(m => `${m}.x`).join(', ')}; the agent's config says ${versions.map(versionText).join(', ')}. Ask the hub for a new config (see /protocol).`)
+                  ? refuse(
+                        versions.length
+                            ? `This hub speaks tunnel ${servedMajors('tunnel').map(m => `${m}.x`).join(', ')}; the agent's config says ${versions.map(versionText).join(', ')}. Ask the hub for a new config (see /protocol).`
+                            : 'The agent\'s config says no tunnel version (metadatas.protocol). Ask the hub for a new config (see /protocol).'
+                    )
                   : Allow;
             if (known) {
                 deps.registry.spoke(known.name, 'tunnel', versions.length ? versionText(versions[0]!) : '0.0');
