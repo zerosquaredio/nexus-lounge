@@ -812,6 +812,16 @@ describe('the live model on the site', () => {
             assert.deepEqual([...order].sort((a, b) => a - b), order, 'in order');
             assert.doesNotMatch(space.body, /<script>/);
             assert.match(String(space.headers['content-security-policy']), /script-src 'self'; connect-src 'self' wss:\/\/hub\.test;/);
+            //  the 2D / 3D switch (build_3d_view.md), and the 3D view's
+            //  script and three.js, served with the space alone
+            assert.match(space.body, /id="view-2d" aria-pressed="true">2D<\/button>/);
+            assert.match(space.body, /id="view-3d" aria-pressed="false">3D<\/button>/);
+            assert.match(space.body, /id="space-3d" class="space-3d" hidden/);
+            for (const path of ['/web/space_3d.js', '/vendor/three/build/three.module.js']) {
+                const script = await get(path);
+                assert.equal(script.status, 200, path);
+                assert.match(String(script.headers['content-type']), /javascript/, path);
+            }
             //  popped out, each is its own page
             const map = await get('/space/map', 'alice-session');
             assert.match(map.body, /<script src="\/space\/map\.js" defer>/);

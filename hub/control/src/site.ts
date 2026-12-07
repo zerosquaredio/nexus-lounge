@@ -4433,8 +4433,9 @@ ${footer()}`,
             );
         }
 
-        //  the model page's scripts: the hub's own and its copy of three.js
-        if ((boardModels || deps.nodeFiles) && (path.startsWith('/web/') || path.startsWith('/vendor/three/'))) {
+        //  the model page's scripts, and the 3D view's (build_3d_view.md):
+        //  the hub's own and its copy of three.js
+        if ((boardModels || deps.nodeFiles || live) && (path.startsWith('/web/') || path.startsWith('/vendor/three/'))) {
             const script = viewerFile(path);
             if (!script) {
                 return send(res, 404, page('Not found', '<p>Nothing here.</p>'));

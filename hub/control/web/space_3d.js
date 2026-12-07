@@ -1,0 +1,915 @@
+//  The 3D view of the world (docs/development/build_3d_view.md): the
+//  Doom-style preset of world.md §2.2, the place one is in raised from its
+//  plan, people as pictures facing the viewer. A plain module the browser
+//  runs as it is, with the hub's copy of three.js beside it; loaded by the
+//  map's page only when someone chooses 3D.
+//
+//  It draws from the map's state and moves by its messages
+//  (window.hubMap, map_page.ts): one live stream, so the list of who is
+//  where and the "you're by" line stay under it. It works out where each
+//  thing is by time with the map's own posAt, so both views agree.
+//
+//  What it asks of the page's Content-Security-Policy: script-src 'self'
+//  (this file and three.js), img-src 'self' (people's pictures and boards'
+//  emblems, from the hub). No eval, no workers, no WebAssembly; labels are
+//  drawn on canvases in the page.
+//
+//  Use:  const view = start(container, window.hubMap);  ...  view.stop();
+
+import {
+    BoxGeometry,
+    BufferGeometry,
+    CanvasTexture,
+    CircleGeometry,
+    Color,
+    CylinderGeometry,
+    DoubleSide,
+    Float32BufferAttribute,
+    Group,
+    HemisphereLight,
+    LineBasicMaterial,
+    LineLoop,
+    LineSegments,
+    Mesh,
+    MeshBasicMaterial,
+    MeshLambertMaterial,
+    PerspectiveCamera,
+    PlaneGeometry,
+    Raycaster,
+    Scene,
+    SphereGeometry,
+    Sprite,
+    SpriteMaterial,
+    SRGBColorSpace,
+    TextureLoader,
+    Vector2,
+    Vector3,
+    WebGLRenderer,
+} from '../vendor/three/build/three.module.js';
+
+//  how far the camera sits behind and above someone, in metres
+const Behind = 6;
+const Above = 3.2;
+const EyeHeight = 1.6;
+//  turning, radians a second, by the arrows or a controller's right stick
+const TurnSpeed = 2.2;
+const WallHeight = 3;
+
+export function start(box, map) {
+    const view = new View3D(box, map);
+    return { stop: () => view.stop() };
+}
+
+//  The page's colours, so the view follows the page theme
+function colours() {
+    const css = getComputedStyle(document.documentElement);
+    const get = (name, fallback) => (css.getPropertyValue(name) || '').trim() || fallback;
+    return {
+        bg: get('--bg', '#101018'),
+        fg: get('--fg', '#e0e0e0'),
+        dim: get('--dim', '#808090'),
+        line: get('--line', '#404050'),
+        accent: get('--accent', '#40e0ff'),
+        warn: get('--warn', '#ffb040'),
+    };
+}
+
+//  A label: text on a canvas, as a sprite |height| metres tall
+function label(text, colour, height = 0.35) {
+    const pad = 8;
+    const size = 48;
+    const c = document.createElement('canvas');
+    const g = c.getContext('2d');
+    g.font = `${size}px sans-serif`;
+    const w = Math.min(1024, Math.ceil(g.measureText(text).width) + pad * 2);
+    c.width = w;
+    c.height = size + pad * 2;
+    g.font = `${size}px sans-serif`;
+    g.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = colour;
+    g.textBaseline = 'middle';
+    g.fillText(text, pad, c.height / 2);
+    const texture = new CanvasTexture(c);
+    texture.colorSpace = SRGBColorSpace;
+    //  drawn over everything, so a name stays readable behind a board
+    const sprite = new Sprite(new SpriteMaterial({ map: texture, depthWrite: false, depthTest: false }));
+    sprite.scale.set((height * c.width) / c.height, height, 1);
+    sprite.renderOrder = 10;
+    return sprite;
+}
+
+//  A screen: a few lines of text on a canvas, on a plane
+function screenTexture(lines, colours_) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 144;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(0, 0, 0, 0.85)';
+    g.fillRect(0, 0, c.width, c.height);
+    g.strokeStyle = colours_.accent;
+    g.lineWidth = 4;
+    g.strokeRect(2, 2, c.width - 4, c.height - 4);
+    g.fillStyle = colours_.fg;
+    g.font = '22px sans-serif';
+    g.textBaseline = 'top';
+    lines.slice(0, 5).forEach((line, i) => g.fillText(String(line).slice(0, 22), 10, 10 + i * 26));
+    const texture = new CanvasTexture(c);
+    texture.colorSpace = SRGBColorSpace;
+    return texture;
+}
+
+//  Grid lines: |segments| a flat list of [x1, y1, z1, x2, y2, z2]
+function lines(segments, colour, opacity) {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(segments, 3));
+    return new LineSegments(geometry, new LineBasicMaterial({ color: colour, transparent: true, opacity }));
+}
+
+//  A round picture, or a dot, as a texture
+const faces = new Map();
+const pictures = new TextureLoader();
+function faceTexture(url, colour, onReady) {
+    const key = url || `dot:${colour}`;
+    if (faces.has(key)) {
+        return faces.get(key);
+    }
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const g = c.getContext('2d');
+    const texture = new CanvasTexture(c);
+    texture.colorSpace = SRGBColorSpace;
+    const ring = () => {
+        g.lineWidth = 8;
+        g.strokeStyle = colour;
+        g.beginPath();
+        g.arc(64, 64, 59, 0, Math.PI * 2);
+        g.stroke();
+    };
+    const dot = () => {
+        g.clearRect(0, 0, 128, 128);
+        g.fillStyle = colour;
+        g.beginPath();
+        g.arc(64, 64, 40, 0, Math.PI * 2);
+        g.fill();
+        texture.needsUpdate = true;
+    };
+    dot();
+    if (url) {
+        //  through three.js's loader, as everything the view shows
+        pictures.load(url, loaded => {
+            const img = loaded.image;
+            g.clearRect(0, 0, 128, 128);
+            g.save();
+            g.beginPath();
+            g.arc(64, 64, 60, 0, Math.PI * 2);
+            g.clip();
+            const s = Math.max(128 / img.width, 128 / img.height);
+            g.drawImage(img, 64 - (img.width * s) / 2, 64 - (img.height * s) / 2, img.width * s, img.height * s);
+            g.restore();
+            ring();
+            texture.needsUpdate = true;
+            loaded.dispose();
+            onReady?.();
+        });
+    }
+    faces.set(key, texture);
+    return texture;
+}
+
+//  Where a gate's middle is on its wall, and which way the wall faces
+function gateFrame(zone, g) {
+    const hx = zone.layout.size.x / 2;
+    const hz = zone.layout.size.z / 2;
+    switch (g.wall) {
+        case 'north':
+            return { x: g.at, z: -hz, turn: 0 };
+        case 'south':
+            return { x: g.at, z: hz, turn: Math.PI };
+        case 'east':
+            return { x: hx, z: g.at, turn: -Math.PI / 2 };
+        default:
+            return { x: -hx, z: g.at, turn: Math.PI / 2 };
+    }
+}
+
+class View3D {
+    constructor(box, map) {
+        this.box = box;
+        this.map = map;
+        this.colours = colours();
+        this.still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+        this.yaw = 0;
+        this.orbit = 0;
+        this.firstPerson = false;
+        this.turning = { left: false, right: false };
+        this.room = null;
+        this.roomKey = '';
+        this.movers = new Map();
+        this.boards = new Map();
+        this.stopped = false;
+        this.frames = 0;
+        this.fpsAt = performance.now();
+        this.last = performance.now();
+        this.listeners = [];
+
+        //  the page's parts: a bar, the canvas, the frame rate
+        box.textContent = '';
+        const bar = document.createElement('p');
+        bar.className = 'bar dim';
+        const fp = document.createElement('button');
+        fp.type = 'button';
+        fp.textContent = 'First person';
+        fp.setAttribute('aria-pressed', 'false');
+        fp.addEventListener('click', () => this.toggleFirstPerson(fp));
+        this.fpButton = fp;
+        bar.append(fp, document.createTextNode(' Drag, or ← →, to turn; click the floor to walk there.'));
+        this.canvas = document.createElement('canvas');
+        this.canvas.tabIndex = 0;
+        this.canvas.setAttribute('role', 'img');
+        this.canvas.setAttribute(
+            'aria-label',
+            'The place in 3D. While it has focus, move with your keys (forward is where you look), the arrows turn, E goes through a door or gate. The list below says who is where.'
+        );
+        this.fps = document.createElement('span');
+        this.fps.className = 'fps';
+        box.append(bar, this.canvas, this.fps);
+
+        try {
+            this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: true });
+        } catch (e) {
+            box.textContent = 'This browser could not draw the 3D view.';
+            this.stopped = true;
+            return;
+        }
+        this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+        this.scene = new Scene();
+        this.scene.background = new Color(this.colours.bg);
+        this.scene.add(new HemisphereLight(0xffffff, 0x404060, 2.2));
+        this.camera = new PerspectiveCamera(65, 1.5, 0.1, 400);
+        this.raycaster = new Raycaster();
+        this.textures = new TextureLoader();
+
+        this.size();
+        this.resizer = new ResizeObserver(() => this.size());
+        this.resizer.observe(box);
+
+        //  moving: the map's keys on the canvas, but the arrows turn
+        const turnKey = code => 'ArrowLeft' === code || 'ArrowRight' === code;
+        map.keysOn(this.canvas, turnKey);
+        this.on(this.canvas, 'keydown', e => {
+            if (!turnKey(e.code) || e.ctrlKey || e.metaKey || e.altKey) {
+                if ('KeyV' === e.code && !e.repeat && !e.ctrlKey && !e.metaKey) {
+                    this.toggleFirstPerson(this.fpButton);
+                }
+                return;
+            }
+            e.preventDefault();
+            this.turning['ArrowLeft' === e.code ? 'left' : 'right'] = true;
+        });
+        this.on(this.canvas, 'keyup', e => {
+            if (turnKey(e.code)) {
+                this.turning['ArrowLeft' === e.code ? 'left' : 'right'] = false;
+            }
+        });
+        this.on(this.canvas, 'blur', () => {
+            this.turning.left = this.turning.right = false;
+        });
+        this.pointer();
+
+        //  start facing the way one faces
+        const mine = map.standing();
+        if (mine && 'number' === typeof mine.facing) {
+            this.yaw = (mine.facing * Math.PI) / 180;
+        }
+        map.setYaw(this.yaw);
+        map.onDraw(() => this.sync());
+        this.sync();
+        this.frame = requestAnimationFrame(t => this.tick(t));
+    }
+
+    on(target, type, fn, options) {
+        target.addEventListener(type, fn, options);
+        this.listeners.push([target, type, fn, options]);
+    }
+
+    size() {
+        const w = Math.max(200, this.box.clientWidth || 600);
+        const h = Math.round(Math.min(w * 0.65, window.innerHeight * 0.7));
+        this.renderer.setSize(w, h, false);
+        this.canvas.style.height = `${h}px`;
+        this.camera.aspect = w / h;
+        this.camera.updateProjectionMatrix();
+    }
+
+    toggleFirstPerson(button) {
+        this.firstPerson = !this.firstPerson;
+        button.setAttribute('aria-pressed', this.firstPerson ? 'true' : 'false');
+        this.syncMovers();
+    }
+
+    //  Drag to turn; a click or tap that didn't drag walks, approaches or
+    //  goes through what it hits
+    pointer() {
+        let down = null;
+        this.on(this.canvas, 'pointerdown', e => {
+            down = { x: e.clientX, y: e.clientY, yaw: this.yaw, moved: false };
+            this.canvas.setPointerCapture?.(e.pointerId);
+            this.canvas.focus();
+        });
+        this.on(this.canvas, 'pointermove', e => {
+            if (!down) {
+                return;
+            }
+            const dx = e.clientX - down.x;
+            if (Math.abs(dx) + Math.abs(e.clientY - down.y) > 6) {
+                down.moved = true;
+            }
+            if (down.moved) {
+                this.setYaw(down.yaw + dx * 0.006);
+            }
+        });
+        this.on(this.canvas, 'pointerup', e => {
+            const was = down;
+            down = null;
+            if (was && !was.moved) {
+                this.click(e);
+            }
+        });
+        this.on(this.canvas, 'pointercancel', () => (down = null));
+    }
+
+    setYaw(yaw) {
+        this.yaw = ((yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        this.map.setYaw(this.yaw);
+    }
+
+    click(e) {
+        const r = this.canvas.getBoundingClientRect();
+        const at = new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+        this.raycaster.setFromCamera(at, this.camera);
+        const hits = this.raycaster.intersectObjects(this.scene.children, true);
+        const here = this.map.here();
+        for (const hit of hits) {
+            let o = hit.object;
+            while (o && !o.userData.kind) {
+                o = o.parent;
+            }
+            if (!o) {
+                continue;
+            }
+            const d = o.userData;
+            if ('floor' === d.kind) {
+                if (here) {
+                    this.map.send('walk', { x: Math.round(hit.point.x * 10) / 10, z: Math.round(hit.point.z * 10) / 10 });
+                }
+                return;
+            }
+            if ('person' === d.kind) {
+                if (here && d.id !== this.map.you()) {
+                    this.map.send('approach', { near: d.id });
+                }
+                return;
+            }
+            if ('door' === d.kind || 'gate' === d.kind) {
+                if (here) {
+                    this.map.send('go', { exit: d.name });
+                }
+                return;
+            }
+            if ('portal' === d.kind) {
+                this.map.enterPortal(d.name);
+                return;
+            }
+            if ('board' === d.kind) {
+                this.map.openBoard(d.leaf);
+                return;
+            }
+            if ('object' === d.kind) {
+                this.map.openObject(d.id);
+                return;
+            }
+        }
+    }
+
+    //  ── The scene ─────────────────────────────────────────────────────
+
+    //  After each change the map draws: the room again if it changed,
+    //  then who and what is in it
+    sync() {
+        if (this.stopped) {
+            return;
+        }
+        const zone = this.map.zone();
+        const key = zone && zone.layout ? JSON.stringify([zone.id, zone.layout, zone.gates, zone.exits, zone.portals, zone.physics]) : '';
+        if (key !== this.roomKey) {
+            this.roomKey = key;
+            if (this.room) {
+                this.scene.remove(this.room);
+                this.dispose(this.room);
+            }
+            this.room = zone && zone.layout ? this.buildRoom(zone) : null;
+            if (this.room) {
+                this.scene.add(this.room);
+            }
+            for (const m of this.movers.values()) {
+                this.scene.remove(m.group);
+                this.dispose(m.group);
+            }
+            this.movers.clear();
+            for (const b of this.boards.values()) {
+                this.scene.remove(b.group);
+                this.dispose(b.group);
+            }
+            this.boards.clear();
+        }
+        if (zone && zone.layout) {
+            this.syncBoards(zone);
+            this.syncMovers();
+        }
+    }
+
+    buildRoom(zone) {
+        const c = this.colours;
+        const room = new Group();
+        const { x: sx, z: sz } = zone.layout.size;
+        const hx = sx / 2;
+        const hz = sz / 2;
+        const ph = this.map.physicsOf(zone);
+        const tall = Math.max(WallHeight, ph.height || 10);
+        const wall = Math.min(WallHeight, tall);
+
+        //  the floor: dark, with the grid on it, a metre a square
+        const floor = new Mesh(new PlaneGeometry(sx, sz), new MeshBasicMaterial({ color: new Color(c.bg).multiplyScalar(0.6) }));
+        floor.rotation.x = -Math.PI / 2;
+        floor.userData.kind = 'floor';
+        room.add(floor);
+        const grid = [];
+        for (let x = -hx; x <= hx + 1e-6; x += 1) {
+            grid.push(x, 0.01, -hz, x, 0.01, hz);
+        }
+        for (let z = -hz; z <= hz + 1e-6; z += 1) {
+            grid.push(-hx, 0.01, z, hx, 0.01, z);
+        }
+        room.add(lines(grid, c.accent, 0.35));
+
+        //  the walls: low panes one can see through, with the grid's lines
+        const pane = new MeshBasicMaterial({ color: c.accent, transparent: true, opacity: 0.06, side: DoubleSide, depthWrite: false });
+        const walls = [
+            [sx, 0, -hz, 0],
+            [sx, 0, hz, Math.PI],
+            [sz, hx, 0, -Math.PI / 2],
+            [sz, -hx, 0, Math.PI / 2],
+        ];
+        const edges = [];
+        for (const [w, x, z, turn] of walls) {
+            const m = new Mesh(new PlaneGeometry(w, wall), pane);
+            m.position.set(x, wall / 2, z);
+            m.rotation.y = turn;
+            room.add(m);
+        }
+        for (const y of [wall]) {
+            edges.push(-hx, y, -hz, hx, y, -hz, hx, y, -hz, hx, y, hz, hx, y, hz, -hx, y, hz, -hx, y, hz, -hx, y, -hz);
+        }
+        for (let x = -hx; x <= hx + 1e-6; x += 2) {
+            edges.push(x, 0, -hz, x, wall, -hz, x, 0, hz, x, wall, hz);
+        }
+        for (let z = -hz; z <= hz + 1e-6; z += 2) {
+            edges.push(-hx, 0, z, -hx, wall, z, hx, 0, z, hx, wall, z);
+        }
+        room.add(lines(edges, c.accent, 0.5));
+
+        //  where one may fly, the top of the place, faintly
+        if ('weightless' === ph.mode || ph.fly) {
+            const top = [];
+            for (let x = -hx; x <= hx + 1e-6; x += 2) {
+                top.push(x, tall, -hz, x, tall, hz);
+            }
+            for (let z = -hz; z <= hz + 1e-6; z += 2) {
+                top.push(-hx, tall, z, hx, tall, z);
+            }
+            room.add(lines(top, c.dim, 0.18));
+            const corners = [];
+            for (const [x, z] of [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]]) {
+                corners.push(x, wall, z, x, tall, z);
+            }
+            room.add(lines(corners, c.dim, 0.25));
+        }
+
+        const spots = zone.layout.spots || {};
+        const state = this.map.state();
+        const nameOfId = id => {
+            const e = state.entities.get(id);
+            return e ? this.map.nameOf(e) : '';
+        };
+
+        //  doors: a lit frame on the nearest wall, at the door's spot
+        for (const exit of zone.exits || []) {
+            const s = spots[`exit:${exit.name}`];
+            if (!s) {
+                continue;
+            }
+            const onX = Math.abs(s.x) / hx > Math.abs(s.z) / hz;
+            const door = new Group();
+            const x = onX ? Math.sign(s.x) * hx : s.x;
+            const z = onX ? s.z : Math.sign(s.z) * hz;
+            door.position.set(x, 0, z);
+            door.rotation.y = onX ? (s.x > 0 ? -Math.PI / 2 : Math.PI / 2) : s.z > 0 ? Math.PI : 0;
+            const frame = lines([-0.7, 0, 0, -0.7, 2.3, 0, -0.7, 2.3, 0, 0.7, 2.3, 0, 0.7, 2.3, 0, 0.7, 0, 0], c.accent, 1);
+            door.add(frame);
+            const fill = new Mesh(new PlaneGeometry(1.4, 2.3), new MeshBasicMaterial({ color: c.accent, transparent: true, opacity: 0.18, side: DoubleSide, depthWrite: false }));
+            fill.position.y = 1.15;
+            door.add(fill);
+            const to = nameOfId(exit.to);
+            const tag = label(`${exit.name}${to ? ` to ${to}` : ''}`, c.fg, 0.3);
+            tag.position.set(0, 2.65, 0.05);
+            door.add(tag);
+            door.userData = { kind: 'door', name: exit.name };
+            room.add(door);
+        }
+
+        //  gates: a glowing ring, as wide and as high as the opening
+        for (const g of zone.gates || []) {
+            const f = gateFrame(zone, g);
+            const gate = new Group();
+            gate.position.set(f.x, 0, f.z);
+            gate.rotation.y = f.turn;
+            const ring = [];
+            const n = 48;
+            for (let i = 0; i < n; i++) {
+                const a = (i / n) * Math.PI * 2;
+                ring.push((Math.cos(a) * g.width) / 2, g.height / 2 + (Math.sin(a) * g.height) / 2, 0.02);
+            }
+            const geometry = new BufferGeometry();
+            geometry.setAttribute('position', new Float32BufferAttribute(ring, 3));
+            gate.add(new LineLoop(geometry, new LineBasicMaterial({ color: c.accent })));
+            const disc = new Mesh(new CircleGeometry(0.5, 40), new MeshBasicMaterial({ color: c.accent, transparent: true, opacity: 0.22, side: DoubleSide, depthWrite: false }));
+            disc.scale.set(g.width, g.height, 1);
+            disc.position.y = g.height / 2;
+            gate.add(disc);
+            const to = g.to !== zone.id ? nameOfId(g.to) : '';
+            const tag = label(`${g.title}${to ? ` to ${to}` : ''}`, c.fg, 0.3);
+            tag.position.set(0, g.height + 0.55, 0.05);
+            gate.add(tag);
+            gate.userData = { kind: 'gate', name: g.name };
+            room.add(gate);
+        }
+
+        //  portals: a pillar of light, its title above
+        for (const p of zone.portals || []) {
+            const s = spots[`portal:${p.name}`];
+            if (!s) {
+                continue;
+            }
+            const portal = new Group();
+            portal.position.set(s.x, 0, s.z);
+            const pillar = new Mesh(
+                new CylinderGeometry(0.6, 0.6, 3, 24, 1, true),
+                new MeshBasicMaterial({ color: p.terminal ? c.accent : c.dim, transparent: true, opacity: 0.25, side: DoubleSide, depthWrite: false })
+            );
+            pillar.position.y = 1.5;
+            portal.add(pillar);
+            const tag = label(p.title, c.fg, 0.32);
+            tag.position.y = 3.4;
+            portal.add(tag);
+            portal.userData = { kind: 'portal', name: p.name };
+            room.add(portal);
+        }
+        return room;
+    }
+
+    //  Boards: a box where the map draws one, its emblem on the front, its
+    //  name above, its people in a row before it, its objects' screens
+    //  beside it. Built again only when what it shows changes
+    syncBoards(zone) {
+        const c = this.colours;
+        const spots = zone.layout.spots || {};
+        const state = this.map.state();
+        const seen = new Set();
+        state.entities.forEach(leaf => {
+            if ('leaf' !== leaf.type || (leaf.zone && leaf.zone !== zone.id)) {
+                return;
+            }
+            const s = spots[leaf.id];
+            if (!s) {
+                return;
+            }
+            seen.add(leaf.id);
+            const people = this.map.peopleAt(leaf.id).filter(p => !this.map.walkingHere(p.id));
+            const objects = this.map.objectsOf(leaf.id).slice(0, 3);
+            const emblem = this.map.emblemOf(leaf);
+            const key = JSON.stringify([
+                s,
+                this.map.nameOf(leaf),
+                leaf.online,
+                emblem && emblem.url,
+                people.map(p => [p.id, p.picture && p.picture.url, p.label]),
+                objects.map(o => this.map.describe(o)),
+            ]);
+            const had = this.boards.get(leaf.id);
+            if (had && had.key === key) {
+                return;
+            }
+            if (had) {
+                this.scene.remove(had.group);
+                this.dispose(had.group);
+            }
+            const group = new Group();
+            group.position.set(s.x, 0, s.z);
+            //  facing the middle of the place
+            group.rotation.y = Math.atan2(-s.x, -s.z);
+            const box = new Mesh(
+                new BoxGeometry(2.4, 1.4, 0.4),
+                new MeshLambertMaterial({ color: new Color(leaf.online ? c.accent : c.dim).multiplyScalar(0.35) })
+            );
+            box.position.y = 0.9;
+            box.userData = { kind: 'board', leaf };
+            group.add(box);
+            //  its edge, lit
+            group.add(
+                lines(
+                    [-1.2, 0.2, 0.21, 1.2, 0.2, 0.21, 1.2, 0.2, 0.21, 1.2, 1.6, 0.21, 1.2, 1.6, 0.21, -1.2, 1.6, 0.21, -1.2, 1.6, 0.21, -1.2, 0.2, 0.21],
+                    leaf.online ? c.accent : c.dim,
+                    1
+                )
+            );
+            if (emblem) {
+                const w = Math.min(2, (1.0 * emblem.width) / emblem.height);
+                const face = new Mesh(new PlaneGeometry(w, 1.0), new MeshBasicMaterial({ transparent: true }));
+                this.textures.load(emblem.url, t => {
+                    t.colorSpace = SRGBColorSpace;
+                    face.material.map = t;
+                    face.material.needsUpdate = true;
+                });
+                face.position.set(0, 0.9, 0.21);
+                face.userData = { kind: 'board', leaf };
+                group.add(face);
+            }
+            const tag = label(this.map.nameOf(leaf) + (leaf.online ? '' : ' (offline)'), c.fg, 0.35);
+            tag.position.set(0, 2.5, 0);
+            group.add(tag);
+            //  its people, in a row in front of it
+            people.slice(0, 12).forEach((p, i) => {
+                const n = Math.min(people.length, 12);
+                const sprite = this.personSprite(p);
+                sprite.position.set((i - (n - 1) / 2) * 0.7, 0, 1.1);
+                group.add(sprite);
+            });
+            //  its objects, a screen each on a post beside it
+            objects.forEach((o, i) => {
+                const post = new Group();
+                post.position.set(1.7 + i * 1.0, 0, 0.2);
+                const stick = new Mesh(new CylinderGeometry(0.03, 0.03, 1.2, 8), new MeshBasicMaterial({ color: c.dim }));
+                stick.position.y = 0.6;
+                post.add(stick);
+                const screen = new Mesh(
+                    new PlaneGeometry(0.9, 0.5),
+                    new MeshBasicMaterial({ map: screenTexture([o.title || '', this.map.describe(o)], c), side: DoubleSide })
+                );
+                screen.position.y = 1.45;
+                screen.userData = { kind: 'object', id: o.id };
+                post.add(screen);
+                group.add(post);
+            });
+            this.scene.add(group);
+            this.boards.set(leaf.id, { key, group });
+        });
+        for (const [id, b] of this.boards) {
+            if (!seen.has(id)) {
+                this.scene.remove(b.group);
+                this.dispose(b.group);
+                this.boards.delete(id);
+            }
+        }
+    }
+
+    //  Someone: their picture on a glowing post, their name above, as a
+    //  group standing at its origin
+    personSprite(person) {
+        const c = this.colours;
+        const mine = person.id === this.map.you();
+        const colour = mine ? c.accent : c.fg;
+        const group = new Group();
+        const post = new Mesh(new CylinderGeometry(0.05, 0.05, 1.15, 8), new MeshBasicMaterial({ color: colour }));
+        post.position.y = 0.58;
+        group.add(post);
+        const url = person.picture && /^\/pictures\/[0-9a-f]{64}$/.test(person.picture.url) ? person.picture.url : null;
+        const face = new Sprite(new SpriteMaterial({ map: faceTexture(url, colour), transparent: true }));
+        face.scale.set(0.6, 0.6, 1);
+        face.position.y = 1.45;
+        group.add(face);
+        const tag = label(person.label, colour, 0.26);
+        tag.position.y = 1.95;
+        group.add(tag);
+        group.userData = { kind: 'person', id: person.id };
+        return group;
+    }
+
+    //  People walking in the place, mobs and things: made or taken away
+    //  here; moved each frame (tick)
+    syncMovers() {
+        const zone = this.map.zone();
+        if (!zone || !zone.layout) {
+            return;
+        }
+        const c = this.colours;
+        const state = this.map.state();
+        const want = new Map();
+        state.presence.forEach(p => {
+            if ('world' !== p.source || p.place !== zone.id || !p.at) {
+                return;
+            }
+            const person = state.entities.get(p.person);
+            if (!person) {
+                return;
+            }
+            const mine = p.person === this.map.you();
+            //  first person: oneself isn't drawn
+            if (mine && this.firstPerson) {
+                return;
+            }
+            want.set(p.person, {
+                item: p,
+                key: JSON.stringify(['person', person.label, person.picture && person.picture.url, mine]),
+                make: () => this.personSprite(person),
+            });
+        });
+        for (const o of this.map.mobsAt(zone.id)) {
+            if (!o.at) {
+                continue;
+            }
+            want.set(o.id, {
+                item: o,
+                key: JSON.stringify(['mob', o.title]),
+                make: () => {
+                    const group = new Group();
+                    const cube = new Mesh(new BoxGeometry(0.6, 0.6, 0.6), new MeshLambertMaterial({ color: c.warn }));
+                    cube.position.y = 0.3;
+                    group.add(cube);
+                    const tag = label(o.title, c.fg, 0.24);
+                    tag.position.y = 0.95;
+                    group.add(tag);
+                    group.userData = { kind: 'object', id: o.id };
+                    return group;
+                },
+            });
+        }
+        state.entities.forEach(t => {
+            if ('thing' !== t.type || t.zone !== zone.id) {
+                return;
+            }
+            want.set(t.id, {
+                item: t,
+                key: 'thing',
+                make: () => {
+                    const group = new Group();
+                    const ball = new Mesh(new SphereGeometry(0.15, 16, 12), new MeshLambertMaterial({ color: c.warn }));
+                    ball.position.y = 0.15;
+                    group.add(ball);
+                    return group;
+                },
+            });
+        });
+        for (const [id, m] of this.movers) {
+            const w = want.get(id);
+            if (!w || w.key !== m.key) {
+                this.scene.remove(m.group);
+                this.dispose(m.group);
+                this.movers.delete(id);
+            }
+        }
+        for (const [id, w] of want) {
+            const had = this.movers.get(id);
+            if (had) {
+                had.item = w.item;
+                continue;
+            }
+            const group = w.make();
+            //  a shadow, for things off the floor
+            const shadow = new Mesh(new CircleGeometry(0.3, 20), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
+            shadow.rotation.x = -Math.PI / 2;
+            shadow.position.y = 0.02;
+            this.scene.add(shadow);
+            this.scene.add(group);
+            this.movers.set(id, { key: w.key, item: w.item, group, shadow });
+        }
+    }
+
+    //  ── Each frame ────────────────────────────────────────────────────
+
+    tick(now) {
+        if (this.stopped) {
+            return;
+        }
+        this.frame = requestAnimationFrame(t => this.tick(t));
+        const dt = Math.min(0.1, (now - this.last) / 1000);
+        this.last = now;
+
+        //  turning: the arrows, or a standard controller's right stick
+        let turn = (this.turning.right ? 1 : 0) - (this.turning.left ? 1 : 0);
+        if (document.hasFocus() && navigator.getGamepads) {
+            for (const pad of navigator.getGamepads()) {
+                if (pad && pad.connected && 'standard' === pad.mapping) {
+                    const v = pad.axes[2] || 0;
+                    if (Math.abs(v) > 0.2) {
+                        turn += v;
+                    }
+                }
+            }
+        }
+        if (turn) {
+            this.setYaw(this.yaw + turn * TurnSpeed * dt);
+        }
+
+        const zone = this.map.zone();
+        let me = null;
+        if (zone && zone.layout) {
+            for (const [id, m] of this.movers) {
+                const p = this.map.posAt(m.item, zone);
+                m.group.position.set(p.x, p.y || 0, p.z);
+                m.shadow.visible = (p.y || 0) > 0.05;
+                m.shadow.position.set(p.x, 0.02, p.z);
+                if (id === this.map.you()) {
+                    me = p;
+                }
+            }
+            if (!me && this.firstPerson) {
+                const mine = this.map.standing();
+                if (mine && mine.place === zone.id && mine.at) {
+                    me = this.map.posAt(mine, zone);
+                }
+            }
+        }
+        this.placeCamera(zone, me, dt);
+        this.renderer.render(this.scene, this.camera);
+
+        this.frames++;
+        if (now - this.fpsAt >= 1000) {
+            this.fps.textContent = `${Math.round((this.frames * 1000) / (now - this.fpsAt))} fps`;
+            this.frames = 0;
+            this.fpsAt = now;
+        }
+    }
+
+    placeCamera(zone, me, dt) {
+        const forward = new Vector3(Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+        if (me) {
+            const y = me.y || 0;
+            if (this.firstPerson) {
+                this.camera.position.set(me.x, y + EyeHeight, me.z);
+                this.camera.lookAt(me.x + forward.x, y + EyeHeight - 0.05, me.z + forward.z);
+            } else {
+                //  behind, but inside the walls: nearer where there isn't room
+                const hx = zone.layout.size.x / 2 - 0.4;
+                const hz = zone.layout.size.z / 2 - 0.4;
+                let d = Behind;
+                while (d > 1.5 && (Math.abs(me.x - forward.x * d) > hx || Math.abs(me.z - forward.z * d) > hz)) {
+                    d -= 0.25;
+                }
+                this.camera.position.set(me.x - forward.x * d, y + 1.2 + ((Above - 1.2) * d) / Behind, me.z - forward.z * d);
+                this.camera.lookAt(me.x, y + 1.2, me.z);
+            }
+            return;
+        }
+        //  not in the world: round the place, slowly (still, for those who
+        //  ask for less motion)
+        const size = zone && zone.layout ? Math.max(zone.layout.size.x, zone.layout.size.z) : 20;
+        if (!this.still) {
+            this.orbit += dt * 0.08;
+        }
+        const a = this.orbit + this.yaw;
+        this.camera.position.set(Math.sin(a) * size * 0.8, size * 0.5, Math.cos(a) * size * 0.8);
+        this.camera.lookAt(0, 0, 0);
+    }
+
+    dispose(group) {
+        group.traverse(o => {
+            o.geometry?.dispose?.();
+            const m = o.material;
+            if (m) {
+                //  pictures are kept for the next time someone is drawn
+                if (m.map && ![...faces.values()].includes(m.map)) {
+                    m.map.dispose();
+                }
+                m.dispose();
+            }
+        });
+    }
+
+    stop() {
+        this.stopped = true;
+        cancelAnimationFrame(this.frame);
+        this.resizer?.disconnect();
+        for (const [target, type, fn, options] of this.listeners) {
+            target.removeEventListener(type, fn, options);
+        }
+        if (this.scene) {
+            for (const child of [...this.scene.children]) {
+                this.dispose(child);
+            }
+        }
+        this.renderer?.dispose();
+        this.box.textContent = '';
+    }
+}

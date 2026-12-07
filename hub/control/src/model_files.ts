@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const control = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 //  the hub's own, in web/
-export const ViewerScripts = ['model_page.js', 'model_viewer.js', 'model_file.js'];
+export const ViewerScripts = ['model_page.js', 'model_viewer.js', 'model_file.js', 'space_3d.js'];
 
 //  the copy of three.js, by the paths the viewer and its files import
 export const VendoredScripts = [

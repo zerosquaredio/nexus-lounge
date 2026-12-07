@@ -1,6 +1,8 @@
 # Build: the first 3D view (Doom-style)
 
-Status: drafted 2026-12-07, for the owner's decisions (§1). Hub plan H32.
+Status: drafted 2026-12-07; decisions 1 to 10 accepted by the owner the
+same day. **Built** the same day (below, "As built"); not yet deployed.
+Hub plan H32.
 The first of the 3D views in [One World at Every Level](https://github.com/zerosquaredio/cyberspace-framework/blob/main/docs/world.md)
 §2.2: the **Doom-style** preset, simple 3D raised from each place's plan,
 people as sprites facing the viewer. world.md §9 put building and the
@@ -77,6 +79,46 @@ name.
    view, as the map's.
 5. **Trial and deploy.** Frame rate on the owner's phone and an older
    one; the Void and the garden from two browsers; then the walkthrough.
+
+## As built (2026-12-07)
+
+- **One stream, the map's** (a departure from §2's `space_time.js`):
+  the map's script shares its state and its own functions with the view
+  through `window.hubMap` (`posAt`, `peopleAt`, `walkingHere`, `send`,
+  `enterPortal`, `openBoard`, ...), so the two views can't disagree and
+  the list and the "you're by" line stay under the 3D view. The map calls
+  the view back after each drawing (`onDraw`).
+- **Steering by the camera** (decision 3): the map turns the way the keys
+  and the left stick say by the view's yaw (`setYaw`) before sending
+  `head` and `jump`; the hub is unchanged. The map's key handling is one
+  function, put on the 3D canvas too (`keysOn`), the arrows left out
+  there: they turn, as do dragging and a standard controller's right
+  stick. V or the button toggles first person.
+- **`web/space_3d.js`**, loaded by the map's script with `import()` only
+  when 3D is chosen; the choice kept in the browser (`hub-world-view`).
+  Served with the model viewer's files, by the same fixed list, whenever
+  the space is on. It keeps to the viewer files' rules
+  (viewer_files.test.ts): pictures through three.js's loader, nothing
+  made from strings, no other address.
+- **What it draws**: the floor grid, walls with their grid, the top of a
+  place one may fly in; doors as frames on the nearest wall with their
+  way and where it leads; gates as rings at their size; portals as
+  pillars; boards as boxes facing the middle, emblem on the front, name
+  above, their people (not those walking in the place) in a row before
+  them and their objects' screens beside them; people as their round
+  picture (or a dot) on a post with their name, oneself in the accent
+  colour; mobs as cubes, the ball as a sphere, shadows under anything off
+  the floor. Labels are drawn over everything, so names stay readable.
+  The camera stays inside the walls, nearer where there isn't room.
+- **Clicks and taps** that don't drag: the floor walks there, a person
+  approaches, a door or gate goes through, a portal enters, a board
+  opens, an object opens its panel.
+- Tested: the switch and the scripts served (live.test.ts); the viewer
+  files' rules. Tried in a browser on a stand-in page (a garden with a
+  board, a portal, the ring, two people, the dog and the ball): drawn,
+  turned, first person, and clicks on the floor, the ring, the board and
+  the door sending the right messages; about 175 frames a second on this
+  computer. Not yet: a phone, the real hub, the Void.
 
 ## 4. Later
 

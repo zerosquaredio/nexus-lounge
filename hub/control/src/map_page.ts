@@ -114,13 +114,25 @@ export function mapPane(listHtml: string): string {
 .space-list .objects { margin: -.4rem 0 .6rem; }
 .space-units { margin: .3rem 0; }
 .space-by { margin: .3rem 0; font-weight: bold; }
+.space-switch { margin: .3rem 0; }
+.space-switch button { padding: .1rem .6rem; font-size: .85rem; }
+.space-switch button[aria-pressed="true"] { font-weight: bold; }
+.space-3d { position: relative; }
+.space-3d canvas { display: block; width: 100%; touch-action: none; border: 1px solid var(--line); }
+.space-3d canvas:focus { outline: 2px solid var(--accent); }
+.space-3d .fps { position: absolute; top: .3rem; right: .5rem; font-size: .75rem; color: var(--dim); }
+.space-3d .bar { margin: .2rem 0; font-size: .85rem; }
 .space-list h3 { margin: .2rem 0; font-size: 1rem; }
 .space-list h3 button { margin: 0 0 0 .5rem; padding: .1rem .6rem; font-size: .85rem; }
 .space-list p { margin: .2rem 0 .6rem; }
 </style>
 <p class="dim"><span id="map-status" role="status">Connecting…</span></p>
 <p class="space-places" id="space-places" hidden></p>
+<p class="space-switch" id="space-switch" hidden><span class="dim">View:</span>
+<button type="button" id="view-2d" aria-pressed="true">2D</button>
+<button type="button" id="view-3d" aria-pressed="false">3D</button></p>
 <svg id="map" class="map" viewBox="0 0 800 520" role="img" aria-label="Map of the common space" hidden></svg>
+<div id="space-3d" class="space-3d" hidden></div>
 <p class="space-by" id="space-by" role="status" hidden></p>
 <section id="space-object" class="space-object" aria-label="A live object" hidden></section>
 <section id="space-node" class="space-object space-node" aria-label="Your node" hidden></section>
@@ -581,7 +593,7 @@ export const MapScript = String.raw`(function () {
     function draw() {
         var p = places(), all = p.rooms.concat(p.leaves), at = {};
         while (svg.firstChild) { svg.removeChild(svg.firstChild); }
-        svg.hidden = !all.length;
+        svg.hidden = !all.length || threeD;
         //  the room in the middle, boards around it
         p.rooms.forEach(function (r, i) { at[r.id] = { x: W / 2 + i * 140, y: H / 2 }; });
         var ring = p.rooms.length ? 1 : 0;
@@ -858,6 +870,8 @@ export const MapScript = String.raw`(function () {
         if (zone) { drawNear(zone, at, here); }
         drawList(p);
         showBy();
+        drawn.forEach(function (fn) { try { fn(); } catch (err) { /* the 3D view's own */ } });
+        showSwitch();
         updateObject();
         placeNodeMark();
     }
@@ -1958,7 +1972,7 @@ export const MapScript = String.raw`(function () {
             if (!steerTimer) { steerTimer = setTimeout(function () { steerTimer = null; steer(); }, wait); }
             return;
         }
-        var v = wanted(), q = function (n) { return Math.round(n * 4) / 4; };
+        var v = turned(wanted()), q = function (n) { return Math.round(n * 4) / 4; };
         var key = Math.abs(v.x) + Math.abs(v.y) + Math.abs(v.z) < 0.1 ? 'stop' : [q(v.x), q(v.y), q(v.z), v.run].join(',');
         if (key === sentKey) { return; }
         //  not connected just now: nothing is sent, so nothing is marked sent
@@ -1970,7 +1984,7 @@ export const MapScript = String.raw`(function () {
     function act(action) {
         if (!inWorld()) { return; }
         if ('jump' === action) {
-            var v = wanted(), moving = Math.abs(v.x) + Math.abs(v.z) > 0.1;
+            var v = turned(wanted()), moving = Math.abs(v.x) + Math.abs(v.z) > 0.1;
             send('jump', moving ? { x: v.x, y: 0, z: v.z } : {});
         } else if ('use' === action) {
             //  through the door, gate or portal one stands by (a gate is gone
@@ -1986,9 +2000,8 @@ export const MapScript = String.raw`(function () {
     }
     svg.setAttribute('tabindex', '0');
     svg.setAttribute('aria-label', 'The map. While it has focus, move with the keys you chose in Controls (W A S D or the arrows by default), Space to jump, E to go through a door or gate.');
-    svg.addEventListener('keydown', function (e) {
+    function keyDown(e) {
         if (!inWorld() || e.ctrlKey || e.metaKey || e.altKey || !keyAction(e.code)) { return; }
-        if (e.target !== svg) { return; }
         e.preventDefault();
         if (!e.repeat) {
             //  Space: up where one may fly, else a jump
@@ -1997,9 +2010,15 @@ export const MapScript = String.raw`(function () {
         }
         pressed[e.code] = true;
         steer();
-    });
-    svg.addEventListener('keyup', function (e) { if (pressed[e.code]) { delete pressed[e.code]; steer(); } });
-    svg.addEventListener('blur', function () { pressed = {}; steer(); });
+    }
+    //  the keys on |el| while it has focus, but those |skip| says (the 3D
+    //  view turns with the arrows)
+    function keysOn(el, skip) {
+        el.addEventListener('keydown', function (e) { if (e.target === el && !(skip && skip(e.code))) { keyDown(e); } });
+        el.addEventListener('keyup', function (e) { if (pressed[e.code]) { delete pressed[e.code]; steer(); } });
+        el.addEventListener('blur', function () { pressed = {}; steer(); });
+    }
+    keysOn(svg, null);
     //  Controllers: looked at each frame while one is connected
     var padLoop = 0;
     function padFrame() {
@@ -2079,6 +2098,83 @@ export const MapScript = String.raw`(function () {
     }
     window.hubPanes = window.hubPanes || {};
     window.hubPanes.map = { start: start, stop: stop };
+    //  ── The 3D view (build_3d_view.md) ──────────────────────────────
+    //  It draws from this page's state and moves by its messages: one
+    //  stream, the list and the "you're by" line kept under it. Forward is
+    //  where its camera looks (decision 3): steering is turned by its yaw,
+    //  radians clockwise from north, before it is sent
+    var viewYaw = null, threeD = false, view3d = null, drawn = [];
+    function turned(v) {
+        if (null === viewYaw) { return v; }
+        var c = Math.cos(viewYaw), s = Math.sin(viewYaw);
+        return { x: c * v.x - s * v.z, y: v.y, z: s * v.x + c * v.z, run: v.run };
+    }
+    window.hubMap = {
+        state: function () { return state; },
+        you: function () { return you; },
+        zone: function () { return state ? shownZone() : null; },
+        standing: function () { return state ? standing() : null; },
+        here: function () { var z = state && shownZone(), m = state && standing(); return !!(z && m && m.place === z.id); },
+        peopleAt: peopleAt, mobsAt: mobsAt, thingsAt: thingsAt, objectsOf: objectsOf,
+        emblemOf: emblemOf, describe: describe, nameOf: nameOf, posAt: posAt, physicsOf: physicsOf,
+        presenceOf: presenceOf, walkingHere: walkingHere, canOpen: canOpen,
+        send: send,
+        openBoard: function (leaf) { if (canOpen(leaf)) { openBoard(leaf); } },
+        openObject: openObject,
+        enterPortal: function (name) {
+            var z = shownZone(), x = z && (z.portals || []).filter(function (p) { return p.name === name; })[0];
+            if (x) { enterPortal(x, window.hubMap.here()); }
+        },
+        onDraw: function (fn) { drawn.push(fn); },
+        setYaw: function (r) { viewYaw = r; steer(); },
+        keysOn: keysOn,
+        controls: function () { return controls; },
+        inWorld: inWorld,
+    };
+    var switchBox = byId('space-switch'), box3d = byId('space-3d');
+    //  shown where there are places to draw, and the browser draws WebGL
+    var webgl = (function () {
+        try { var c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); }
+        catch (err) { return false; }
+    })();
+    function showSwitch() {
+        var z = state && shownZone();
+        switchBox.hidden = !(webgl && z && z.layout);
+    }
+    function pressedOf(three) {
+        byId('view-2d').setAttribute('aria-pressed', three ? 'false' : 'true');
+        byId('view-3d').setAttribute('aria-pressed', three ? 'true' : 'false');
+    }
+    function to3d() {
+        if (threeD) { return; }
+        threeD = true;
+        pressedOf(true);
+        svg.hidden = true;
+        box3d.hidden = false;
+        try { localStorage.setItem('hub-world-view', '3d'); } catch (err) { /* this page only */ }
+        import('/web/space_3d.js').then(function (m) {
+            if (!threeD) { return; }
+            view3d = m.start(box3d, window.hubMap);
+        }).catch(function () {
+            setStatus('The 3D view could not load; showing the map.');
+            to2d();
+        });
+    }
+    function to2d() {
+        if (view3d) { view3d.stop(); view3d = null; }
+        threeD = false;
+        viewYaw = null;
+        drawn = [];
+        pressedOf(false);
+        box3d.hidden = true;
+        try { localStorage.setItem('hub-world-view', '2d'); } catch (err) { /* this page only */ }
+        if (state) { draw(); }
+        steer();
+    }
+    byId('view-3d').addEventListener('click', to3d);
+    byId('view-2d').addEventListener('click', to2d);
+    try { if (webgl && '3d' === localStorage.getItem('hub-world-view')) { to3d(); } } catch (err) { /* the map */ }
+
     connect();
     loadNodes();
     //  every 20 seconds while the page is in view, and on coming back to it
