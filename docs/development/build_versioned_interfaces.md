@@ -175,6 +175,34 @@ program names its own protocol in the header (`board=1.0`), never `leaf`.
 - The WebSockets keep their paths (`/api/bbs/live`, `/api/bbs/chat`), as
   decision 3 says: XRPC's streams are binary.
 
+**Step 4** (2026-12-07), built (hub `3d97ae0`, node `ba120cf`, fork
+`83e29b81`):
+- **The fork** calls the board's calls by their XRPC names, saying
+  `board=1.0` (its door's live stream `board=1.0, space=1.0`), reads the
+  hub's words from an XRPC error's `message`, logs each member the hub
+  refuses once while why stays the same, and serves its files at
+  `/xrpc/nexus.cyberspace.leaf.getFile?sha256=` as at `/assets/`
+  (`core/atproto/hub_protocols.js` names it all).
+- **The node** says `node=1.0` on every answer and answers to
+  `node.listFiles`, `listSites`, `listAccounts` and `leaf.getFile`
+  beside its old paths.
+- **The hub** asks nodes and boards by the new names first and falls back
+  to the old paths for one that doesn't answer to them yet (a node tried
+  again by the new names an hour later). Agent configs say
+  `metadatas.protocol = "tunnel=1.0"`, a board's lets
+  `/xrpc/nexus.cyberspace.leaf.getFile` through and a node's
+  `/xrpc/nexus.cyberspace.` (the frp hook takes both); a login saying a
+  tunnel version the hub doesn't speak is refused, one saying none is
+  taken (version 0). A program's exported `cyberspace_abi` global names
+  the program protocol's major it is for: none is 1, one the hub doesn't
+  speak refused when it's vetted.
+- **For agent configs already installed:** they keep working as they are
+  (the old paths, version 0). To speak 1.0 and let the new names through,
+  each gets `metadatas.protocol = "tunnel=1.0"` and the new path in its
+  proxy's `locations`, or a new config from the hub.
+- Not done here: `oputil config hub` reading the protocol line (frpc
+  sends it; the hub checks it, which is what matters).
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the
