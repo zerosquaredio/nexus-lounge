@@ -3,7 +3,7 @@
 Status: drafted 2026-12-07 from the owner's idea and the discussion that
 day; **decisions 1 to 8 accepted** the same day (1 and 7 in the owner's shape), 9, 12
 and 13 the owner's own; 10 and 11 accepted too: all settled. **Step 1
-built** the same day (§5). Hub plan H34.
+built** the same day (§5), **step 2** too. Hub plan H34.
 
 A board should be able to give the hub everything the hub needs to put it
 in the world (its rooms, portals, models, sounds, pictures and live
@@ -79,7 +79,7 @@ hub keeps, or files for many boards at once.
 ```json
 {
   "$type": "nexus.cyberspace.leaf.manifest",
-  "protocols": { "board": "1.0", "leaf": "1.0" },
+  "protocols": [ { "name": "board", "version": "1.0" }, { "name": "leaf", "version": "1.0" } ],
   "files": [
     { "sha256": "9f2c…", "size": 412233, "kind": "model", "mediaType": "model/gltf-binary",
       "for": "at://did:plc:…/nexus.cyberspace.world.place/reading-room" },
@@ -179,3 +179,14 @@ missing is wanted again. Settings `assets.boardFiles` (`totalBytes`,
 hub's terms (`boards` in `/.well-known/cyberspace`: its file limits, and
 whether it runs boards' programs) and a section of `/protocol` saying
 them. Nothing uses the store yet: the readers come with step 4. 8 tests.
+
+**Step 2** (2026-12-07): the lexicon, `nexus.cyberspace.leaf.manifest`
+(a draft in the vision repo, `lexicons/nexus/cyberspace/leaf/manifest.json`),
+with `protocols` a list of `{ name, version }` (a lexicon can't describe
+a map), at most 500 `files`, each `sha256`, `size`, `kind` (the store's
+kinds), and optionally `mediaType` and `for`. Added to the boards'
+permission set (`authBoard`), which takes effect when the lexicons are
+next published, a step the owner approves. Samples, good and bad, in the
+vision repo's check. The hub's copy (`scripts/sync_lexicons.sh` copies
+it), and a test that a manifest as the plan shapes it is the lexicon's
+and that the lexicon's kinds are the store's.

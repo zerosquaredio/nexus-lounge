@@ -14,7 +14,7 @@ vision="${VISION:-$here/../cyberspace-framework}"
 from="$vision/lexicons/nexus/cyberspace"
 to="$here/hub/control/lexicons/nexus/cyberspace"
 groups=(board node space)
-files=(leaf/getFile.json)
+files=(leaf/getFile.json leaf/manifest.json)
 
 if [ ! -d "$from" ]; then
     echo "No lexicons at $from (set VISION to the vision repo)" >&2

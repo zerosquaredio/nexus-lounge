@@ -73,3 +73,12 @@ export function checkSpace(text: string): void {
         checkDef(`nexus.cyberspace.space.defs#${e.type}`, e);
     }
 }
+
+//  A record, as its lexicon says
+export function checkRecord(nsid: string, value: unknown): void {
+    try {
+        lexicons.assertValidRecord(nsid, value);
+    } catch (e) {
+        assert.fail(`${nsid} record: ${message(e)}`);
+    }
+}

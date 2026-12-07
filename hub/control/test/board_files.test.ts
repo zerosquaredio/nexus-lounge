@@ -174,3 +174,20 @@ test('the hub tells boards its terms in its manifest and on /protocol', () => {
     assert.equal((manifest(granted) as { boards: { compute: string } }).boards.compute, 'approved programs, for boards the admin grants it');
     assert.match(protocolPage(granted), /for boards its admin grants it/);
 });
+
+test("a board's manifest, as the plan shapes it, is the lexicon's, and its kinds are the store's", async () => {
+    const { checkRecord, lexicons } = await import('./lexicon_check.ts');
+    const { FileKinds } = await import('../src/board_files.ts');
+    const a = file('a room model');
+    checkRecord('nexus.cyberspace.leaf.manifest', {
+        $type: 'nexus.cyberspace.leaf.manifest',
+        protocols: [{ name: 'board', version: '1.0' }],
+        files: [{ ...a.named, mediaType: 'model/gltf-binary', for: 'slot:door' }],
+        totalBytes: a.named.size,
+        updatedAt: '2026-12-07T12:00:00.000Z',
+    });
+    const def = lexicons.getDefOrThrow('nexus.cyberspace.leaf.manifest#file') as unknown as {
+        properties: { kind: { knownValues: string[] } };
+    };
+    assert.deepEqual(def.properties.kind.knownValues, [...FileKinds]);
+});

@@ -1,0 +1,117 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.leaf.manifest",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "literal:self",
+      "description": "What a board (or another leaf) needs a hub to set up by default: every file of its rooms, objects, art and looks, each by its hash, which the hub fetches from the leaf itself (nexus.cyberspace.leaf.getFile) and keeps under its own limits. Things added afterwards are their own records, naming their files the same way.",
+      "record": {
+        "type": "object",
+        "required": [
+          "files",
+          "updatedAt"
+        ],
+        "properties": {
+          "protocols": {
+            "type": "array",
+            "maxLength": 16,
+            "description": "The protocols the leaf speaks, each at its version.",
+            "items": {
+              "type": "ref",
+              "ref": "#protocol"
+            }
+          },
+          "files": {
+            "type": "array",
+            "maxLength": 500,
+            "items": {
+              "type": "ref",
+              "ref": "#file"
+            }
+          },
+          "totalBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The files' sizes added up, each file once."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    },
+    "protocol": {
+      "type": "object",
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": [
+            "leaf",
+            "board",
+            "node",
+            "mud",
+            "space",
+            "tunnel",
+            "program"
+          ]
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Major.minor, such as 1.0."
+        }
+      }
+    },
+    "file": {
+      "type": "object",
+      "required": [
+        "sha256",
+        "size",
+        "kind"
+      ],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "description": "A SHA-256, in lowercase hex."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Its size in bytes."
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": [
+            "model",
+            "sound",
+            "picture",
+            "ansi",
+            "program",
+            "source",
+            "type"
+          ],
+          "description": "What it is; each hub keeps files of each kind up to a size of its own."
+        },
+        "mediaType": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "for": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "What it's for: the at:// address of the record it belongs to, 'splash' or 'emblem', or a slot the hub defines, as slot:<name> (slot:door, slot:person)."
+        }
+      }
+    }
+  }
+}
