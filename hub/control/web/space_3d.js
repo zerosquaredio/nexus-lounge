@@ -253,8 +253,8 @@ class View3D {
         this.fullButton = button('Full screen', 'Full screen (F)', () => this.toggleFull());
         this.fpButton = button('First person', 'First person (V)', b => this.toggleFirstPerson(b));
         this.fpButton.setAttribute('aria-pressed', 'false');
-        button('−', 'Camera farther (-)', () => this.zoom(1));
-        button('+', 'Camera nearer (+)', () => this.zoom(-1));
+        //  nearer and farther: only behind oneself, so hidden in first person
+        this.zoomButtons = [button('−', 'Camera farther (-)', () => this.zoom(1)), button('+', 'Camera nearer (+)', () => this.zoom(-1))];
         this.canvas = document.createElement('canvas');
         this.canvas.tabIndex = 0;
         this.canvas.setAttribute('role', 'img');
@@ -424,6 +424,9 @@ class View3D {
     toggleFirstPerson(button) {
         this.firstPerson = !this.firstPerson;
         button.setAttribute('aria-pressed', this.firstPerson ? 'true' : 'false');
+        for (const b of this.zoomButtons) {
+            b.hidden = this.firstPerson;
+        }
         this.syncMovers();
     }
 

@@ -137,7 +137,8 @@ Changed:
   up and down are still the up and down keys.
 - **The stage and its buttons:** the view's buttons sit over it (Full
   screen, First person, - and +), each with a key: F full screen (Esc to
-  leave), V first person. Full screen is the browser's own, or the view
+  leave), V first person; - and + are hidden in first person, where
+  they do nothing. Full screen is the browser's own, or the view
   filling the window where the browser has none for part of a page (an
   iPhone); in full screen the "you're by" line is drawn over the view.
 
