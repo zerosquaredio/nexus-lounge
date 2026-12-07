@@ -3,7 +3,7 @@
 Status: drafted 2026-12-07 from the owner's idea and the discussion that
 day; **decisions 1 to 8 accepted** the same day (1 and 7 in the owner's shape), 9, 12
 and 13 the owner's own; 10 and 11 accepted too: all settled. **Step 1
-built** the same day (§5), **steps 2 and 3** too. Hub plan H34.
+built** the same day (§5), **steps 2 to 4** too. Hub plan H34.
 
 A board should be able to give the hub everything the hub needs to put it
 in the world (its rooms, portals, models, sounds, pictures and live
@@ -214,3 +214,22 @@ the two that list the permissions updated.
 **Before it can be seen live:** the boards' permission set must name the
 manifest, so the lexicons need publishing (H33's step 6, the owner's
 approval), and test2 updating to this fork.
+
+**Step 4** (2026-12-07): `board_manifests.ts` reads each active board's
+manifest (its account's `leaf.manifest`, key `self`) as the stream says it
+changed (the stream now follows the type) and hourly, names its files to
+the store, and fetches what's taken through the board's tunnel by
+`leaf.getFile` while it's connected: at once, then each minute; a file
+the board serves wrong (another hash or size) isn't kept and is left an
+hour; at most twice a board's `totalBytes` an hour. A board connected is
+**seen**, so its files are kept `keepDays` from then; one removed,
+suspended or refused is let go. Files newly kept have the board's art,
+models and objects read again. The readers of art, models and programs
+(their modules, sources and types) take a file from the store before its
+blob (`fileOrBlob()`), and check it exactly as before. The sysop's
+**Your systems** page shows, for each board, what was taken from its
+manifest, how much is fetched, and what was refused and why; the admin's
+guide has the settings. Not yet: refused files in the admin's notices
+(they're on the sysop's page), and `hubctl program check` still reads a
+program's sources from blobs. 6 tests of the reader, one of the page,
+and the stream's and names' tests updated.

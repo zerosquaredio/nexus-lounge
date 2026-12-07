@@ -32,6 +32,8 @@ export function collections(config: HubConfig) {
         object: names.object,
         //  boards' rooms (board_places.ts), followed when a board may add some
         place: names.place,
+        //  boards' manifests (board_manifests.ts): always followed
+        manifest: names.manifest,
     };
 }
 

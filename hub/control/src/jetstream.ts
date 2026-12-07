@@ -103,6 +103,7 @@ export function streamUrl(directory: Directory, cursor: string | null): string |
     url.searchParams.append('collections', names.listing);
     url.searchParams.append('collections', names.status);
     url.searchParams.append('collections', names.asset);
+    url.searchParams.append('collections', names.manifest);
     if (directory.config.compute.enabled) {
         url.searchParams.append('collections', names.object);
     }
@@ -159,7 +160,7 @@ export function accountsUrl(directory: Directory, dids: string[], cursor: number
 
 //  The kinds of a board's records the hub reads: assets (art, models,
 //  programs and types), live objects and rooms
-export type RecordKind = 'asset' | 'object' | 'place';
+export type RecordKind = 'asset' | 'object' | 'place' | 'manifest';
 
 //  The account whose assets, live objects or rooms an event changes, and
 //  which of them, if it is one
@@ -169,7 +170,7 @@ export function recordChange(directory: Directory, event: JetstreamEvent): { did
     }
     const names = collections(directory.config);
     const collection = String(event.commit?.collection ?? '');
-    const kind = (['asset', 'object', 'place'] as const).find(k => names[k] === collection);
+    const kind = (['asset', 'object', 'place', 'manifest'] as const).find(k => names[k] === collection);
     return kind ? { did: event.did, kind } : null;
 }
 

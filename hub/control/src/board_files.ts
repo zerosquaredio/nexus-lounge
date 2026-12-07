@@ -22,6 +22,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from 'node:path';
 import { FileKinds, type FileKind, type HubConfig } from './config.ts';
 import { isSha256 } from './input.ts';
+import type { AtClient } from './atproto.ts';
 
 export { FileKinds, type FileKind };
 
@@ -208,6 +209,19 @@ export class BoardFiles {
         return !!this.index.kept[sha256.toLowerCase()];
     }
 
+    //  The bytes of a file kept, or null
+    read(sha256: string): Buffer | null {
+        const path = this.path(sha256);
+        if (!path) {
+            return null;
+        }
+        try {
+            return readFileSync(path);
+        } catch {
+            return null;
+        }
+    }
+
     //  The path of a file kept, or null
     path(sha256: string): string | null {
         return this.has(sha256) ? this.filePath(sha256.toLowerCase()) : null;
@@ -256,4 +270,24 @@ export class BoardFiles {
             }
         }
     }
+}
+
+//  A file a record names, from the hub's store when it's kept there, else
+//  its blob from the board's account: for the readers of models, art and
+//  programs, so a board's files come from the board once it serves them
+export async function fileOrBlob(
+    files: BoardFiles | null | undefined,
+    at: AtClient,
+    did: string,
+    file: { sha256: string; cid?: string | null },
+    maxBytes: number
+): Promise<Buffer> {
+    const kept = files?.read(file.sha256);
+    if (kept && kept.length <= maxBytes) {
+        return kept;
+    }
+    if (!file.cid) {
+        throw new Error(`its file ${file.sha256.slice(0, 12)} isn't here yet, and has no blob`);
+    }
+    return at.getBlob(did, file.cid, maxBytes);
 }

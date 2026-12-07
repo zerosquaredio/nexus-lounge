@@ -19,6 +19,7 @@ import { readPsf, type Font } from './ansi_image.ts';
 import { AssetLibrary, type PublicItem } from './assets.ts';
 import { bakeOne, Prefix, type Library, type LibraryItem } from './bake.ts';
 import type { AtClient } from './atproto.ts';
+import { fileOrBlob, type BoardFiles } from './board_files.ts';
 import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
 import type { Granted } from './access.ts';
@@ -40,6 +41,9 @@ export const ArtKinds: ArtKind[] = ['splash', 'emblem'];
 const KindName: Record<ArtKind, string> = { splash: 'splash screen', emblem: 'emblem' };
 
 export interface BoardArtDeps {
+    //  boards' files kept by the hub (board_files.ts): taken from there
+    //  before any blob, once a board serves them itself
+    files?: BoardFiles | null;
     //  the time, for tests
     now?: () => number;
     config: HubConfig;
@@ -245,7 +249,7 @@ export class BoardArt {
     async takePiece(bbs: Bbs, piece: Piece, key: string): Promise<void> {
         //  an hour's fetching from one board: twice all it may publish
         this.follow.spend(bbs, piece.size, 2 * Math.max(1, this.deps.config.assets.boardPieces) * MaxAnsiBytes);
-        const body = await this.deps.at!.getBlob(bbs.bbsDid!, piece.cid, MaxAnsiBytes);
+        const body = await fileOrBlob(this.deps.files, this.deps.at!, bbs.bbsDid!, piece, MaxAnsiBytes);
         if (createHash('sha256').update(body).digest('hex') !== piece.sha256 || body.length !== piece.size) {
             throw new Error("the file isn't the one its record names");
         }

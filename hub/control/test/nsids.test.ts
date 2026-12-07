@@ -18,6 +18,7 @@ describe('record names', () => {
             catalogue: 'nexus.cyberspace.dev.asset.catalogue',
             object: 'nexus.cyberspace.dev.object',
             place: 'nexus.cyberspace.dev.world.place',
+            manifest: 'nexus.cyberspace.dev.leaf.manifest',
             space: 'nexus.cyberspace.dev.space',
         });
         assert.equal(recordNames('x.test').object, 'x.test.object');
@@ -29,6 +30,7 @@ describe('record names', () => {
         assert.equal(names.observedStatus, 'nexus.cyberspace.hub.observedStatus');
         assert.equal(names.object, 'nexus.cyberspace.world.object');
         assert.equal(names.place, 'nexus.cyberspace.world.place');
+        assert.equal(names.manifest, 'nexus.cyberspace.leaf.manifest');
         assert.equal(names.space, 'nexus.cyberspace.space');
         const config = makeConfig({ domain: 'hub.test', database: ':memory:', directory: { nsidPrefix: 'nexus.cyberspace' } });
         assert.equal(collections(config).object, 'nexus.cyberspace.world.object');

@@ -13,6 +13,7 @@ import { createSite, type SignInLike } from '../src/site.ts';
 import { HubAccount, HubAccountMetadataPath, HubAccountWebCallbackPath } from '../src/hub_account.ts';
 import { Profiles } from '../src/profiles.ts';
 import { MemberAssets } from '../src/member_assets.ts';
+import { BoardFiles } from '../src/board_files.ts';
 import { createHash } from 'node:crypto';
 import { AbuseReports } from '../src/abuse.ts';
 import type { AtClient } from '../src/atproto.ts';
@@ -1463,5 +1464,34 @@ describe("a resource node of one's own, on /me (build_resource_nodes.md)", () =>
         assert.equal(registry.getLeaf('anasnode')?.sysopDid, Ana.did);
         await call('POST', '/me/forget', { cookie });
         assert.equal(registry.getLeaf('anasnode'), null);
+    });
+});
+
+describe("the files the hub keeps of a sysop's boards (build_board_manifest.md)", () => {
+    it('shows what was taken from its manifest, how much is fetched, and what was refused and why', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'site-board-files-'));
+        try {
+            let files: BoardFiles | null = null;
+            await start(false, {}, null, null, {}, (_registry, config) => {
+                files = new BoardFiles(dir, () => config.assets.boardFiles);
+                return { boardFiles: files };
+            });
+            registry.add('coolbbs', SysopDid, null, {});
+            const cookie = await signedIn();
+            const before = await call('GET', '/bbs', { cookie });
+            assert.doesNotMatch(before.body, /Files the hub keeps/, 'nothing named yet');
+            const model = Buffer.from('a model');
+            files!.name('coolbbs', [
+                { sha256: createHash('sha256').update(model).digest('hex'), kind: 'model', size: model.length },
+                { sha256: 'a'.repeat(64), kind: 'sound', size: 50 * 1024 * 1024 },
+            ]);
+            const page = await call('GET', '/bbs', { cookie });
+            assert.match(page.body, /<h2>Files the hub keeps<\/h2>/);
+            assert.match(page.body, /1 file\(s\) taken from its manifest, 7 bytes of the 100\.0 MB/);
+            assert.match(page.body, /0 fetched from the board so far\. The rest come while it is connected\./);
+            assert.match(page.body, /<code>aaaaaaaaaaaa<\/code> \(sound\): it is 50\.0 MB, more than this hub keeps for a sound \(4\.0 MB\)/);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 });

@@ -347,6 +347,7 @@ describe('following the network', () => {
             ListingNsid,
             StatusNsid,
             'nexus.cyberspace.dev.asset.item',
+            'nexus.cyberspace.dev.leaf.manifest',
         ]);
         assert.equal(url.searchParams.has('dids'), false, 'every account');
         assert.equal(url.searchParams.get('cursor'), '28727421697');

@@ -727,6 +727,30 @@ refusing a member's DID, works as for pictures; refusing the board's
 account ends all its claims. The answer to a board's report says which
 claims were refused and why, so its sysop can see.
 
+**Boards' own files.** A board publishes a manifest (a small record on its
+account) naming every file of what it needs the hub to set up: its art,
+models and their pictures, programs and their sources. The hub fetches
+each file from the board itself, through its tunnel, while the board is
+connected, and keeps a copy in `board-files/` beside the database; the
+readers of art, models and programs take a file from there before
+looking for it on the board's account. How much it keeps is yours to
+set:
+
+```json
+"assets": { "boardFiles": { "totalBytes": 104857600, "maxFiles": 500, "keepDays": 30,
+                            "maxBytes": { "model": 8388608, "sound": 4194304 } } }
+```
+
+`totalBytes` (100 MB) and `maxFiles` (500) are for each board; a file two
+boards name is kept once and counted against each. `maxBytes` is the
+largest file of each kind (`model` 8 MB, `sound` 4 MB, `picture` 2 MB,
+`ansi` 64 KB, `program` 1 MB, `source` 256 KB, `type` 16 KB); name only
+the kinds you change. What's over a limit isn't fetched, and the board's
+sysop sees which and why under **Your systems**. A board's files go when
+it's removed, or `keepDays` after it was last connected. These limits are
+published on `/protocol` and in `/.well-known/cyberspace`, so a sysop can
+see them before registering. Raise them as boards bring larger models.
+
 ### Accounts that aren't active
 
 When a BBS's account (or anyone's whose art or picture the hub shows) is

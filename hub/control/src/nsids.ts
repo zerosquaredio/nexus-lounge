@@ -26,6 +26,8 @@ export interface RecordNames {
     //  a live object: in the world group once final
     object: string;
     place: string;
+    //  a board's manifest (build_board_manifest.md)
+    manifest: string;
     //  the live model's messages, which are no records (no Lexicon yet)
     space: string;
 }
@@ -39,6 +41,7 @@ export function recordNames(nsidPrefix: string): RecordNames {
         catalogue: named(nsidPrefix, 'asset.catalogue', 'asset.catalogue'),
         object: named(nsidPrefix, 'object', 'world.object'),
         place: named(nsidPrefix, 'world.place', 'world.place'),
+        manifest: named(nsidPrefix, 'leaf.manifest', 'leaf.manifest'),
         space: named(nsidPrefix, 'space', 'space'),
     };
 }

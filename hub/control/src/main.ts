@@ -18,6 +18,8 @@ import { Pictures } from './pictures.ts';
 import { MemberAssets } from './member_assets.ts';
 import { AssetLibrary } from './assets.ts';
 import { BoardArt } from './board_art.ts';
+import { BoardFiles } from './board_files.ts';
+import { BoardManifests } from './board_manifests.ts';
 import { BoardModels } from './board_models.ts';
 import { BoardObjects } from './board_objects.ts';
 import { BoardPlaces } from './board_places.ts';
@@ -209,6 +211,36 @@ setInterval(() => {
         log(`assets: ${assetBlocks.list().length} file(s) blocked`);
     }
 }, 30_000).unref();
+//  the files boards serve for the hub to keep (build_board_manifest.md):
+//  named in each board's manifest, fetched through its tunnel while it's
+//  connected, kept under assets.boardFiles' limits; the readers below take
+//  files from here before any blob
+const boardFiles = new BoardFiles(join(dirname(config.database), 'board-files'), () => config.assets.boardFiles);
+const boardManifests = new BoardManifests(
+    {
+        config,
+        list: () => registry.list(),
+        at: atClient(fetchPublicJson, config.directory.relay),
+        linked: bbs => !!directory?.shown(bbs),
+        refused: did => assetBlocks.refuses(did) || statuses.inactive(did),
+        //  files newly kept: the board's art, models and objects read again
+        onKept: bbs => {
+            if (bbs.bbsDid) {
+                recordsChanged(bbs.bbsDid, 'asset');
+            }
+        },
+        log,
+    },
+    boardFiles
+);
+{
+    const read = () => void boardManifests.refresh().catch(e => log(`board files: ${(e as Error).message}`));
+    setTimeout(read, 10_000).unref();
+    setInterval(read, 60 * 60_000).unref();
+    const take = () => void boardManifests.take().catch(e => log(`board files: ${(e as Error).message}`));
+    setInterval(take, 60_000).unref();
+    readers.push({ kinds: ['manifest'], changed: did => boardManifests.changed(did) });
+}
 //  art the hub offers (assets spec, a first slice): checked as it loads
 let art: AssetLibrary | null = null;
 if (config.assets.library) {
@@ -234,6 +266,7 @@ let boardArt: BoardArt | null = null;
                 blocked,
                 refused: did => assetBlocks.refuses(did) || statuses.inactive(did),
                 access,
+                files: boardFiles,
             },
             join(dirname(config.database), 'board-art')
         );
@@ -266,6 +299,7 @@ if (config.assets.models.enabled) {
                 refused: did => assetBlocks.refuses(did) || statuses.inactive(did),
                 log,
                 access,
+                files: boardFiles,
             },
             join(dirname(config.database), 'board-models')
         );
@@ -308,6 +342,7 @@ if (config.compute.enabled) {
                 log,
                 grants,
                 hubDid: `did:web:${config.domain}`,
+                files: boardFiles,
             },
             join(dirname(config.database), 'board-objects')
         );
@@ -459,6 +494,7 @@ const site = createSite({
     nodeFiles,
     pictures,
     memberAssets,
+    boardFiles,
     tunnels: () => tunnels,
     log,
 });

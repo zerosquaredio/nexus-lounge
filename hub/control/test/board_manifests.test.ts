@@ -1,0 +1,167 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { makeConfig } from '../src/config.ts';
+import { BoardFiles, fileOrBlob } from '../src/board_files.ts';
+import { BoardManifests, manifestFiles } from '../src/board_manifests.ts';
+import type { AtClient } from '../src/atproto.ts';
+import type { Bbs } from '../src/registry.ts';
+
+const hash = (body: Buffer) => createHash('sha256').update(body).digest('hex');
+const Model = Buffer.from('a room model');
+const Sound = Buffer.from('a hum');
+const Manifest = 'nexus.cyberspace.leaf.manifest';
+
+function setup(over: { connected?: boolean; files?: unknown[]; refused?: boolean } = {}) {
+    const dir = mkdtempSync(join(tmpdir(), 'board-manifests-'));
+    const config = makeConfig({ domain: 'hub.example', assets: { boardFiles: { maxBytes: { sound: 3 } } } });
+    const files = new BoardFiles(dir, () => config.assets.boardFiles);
+    const board = {
+        name: 'cool',
+        kind: 'bbs',
+        state: 'active',
+        bbsDid: 'did:plc:cool',
+        connected: over.connected ?? true,
+    } as Bbs;
+    const record = {
+        $type: Manifest,
+        files: over.files ?? [
+            { sha256: hash(Model), size: Model.length, kind: 'model', for: 'slot:door' },
+            { sha256: hash(Sound), size: Sound.length, kind: 'sound' },
+        ],
+        updatedAt: '2026-12-07T12:00:00.000Z',
+    };
+    const asked: string[] = [];
+    const at = {
+        getRecord: async (did: string, collection: string, rkey: string) => {
+            asked.push(`${did} ${collection} ${rkey}`);
+            return { cid: 'c', value: record };
+        },
+    } as unknown as AtClient;
+    const served = new Map([[hash(Model), Model], [hash(Sound), Sound]]);
+    const fetched: string[] = [];
+    let kept = 0;
+    const manifests = new BoardManifests(
+        {
+            config,
+            list: () => [board],
+            at,
+            linked: () => true,
+            refused: () => over.refused ?? false,
+            fetch: async (_b, sha256, max) => {
+                fetched.push(sha256);
+                const body = served.get(sha256);
+                if (!body || body.length > max) {
+                    throw new Error('the BBS answered 404');
+                }
+                return body;
+            },
+            onKept: () => void (kept += 1),
+        },
+        files
+    );
+    return { dir, files, board, manifests, asked, fetched, served, kept: () => kept, done: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+test('a manifest record read as the files it names; anything not a file left out', () => {
+    assert.deepEqual(manifestFiles({ files: [{ sha256: 'A'.repeat(64), size: 3, kind: 'model' }, 'junk', { size: 1 }] }), [
+        { sha256: 'a'.repeat(64), kind: 'model', size: 3 },
+    ]);
+    assert.deepEqual(manifestFiles(null), []);
+    assert.deepEqual(manifestFiles({ files: 'no' }), []);
+});
+
+test("a board's manifest read, what fits taken and fetched from the board, the rest refused", async () => {
+    const s = setup();
+    try {
+        await s.manifests.refresh();
+        assert.deepEqual(s.asked, [`did:plc:cool ${Manifest} self`]);
+        assert.deepEqual(s.fetched, [hash(Model)]);
+        assert.ok(s.files.has(hash(Model)));
+        assert.match(s.files.refused('cool')[0]!.reason, /more than this hub keeps for a sound/);
+        assert.equal(s.kept(), 1);
+        assert.deepEqual(s.files.read(hash(Model)), Model);
+    } finally {
+        s.done();
+    }
+});
+
+test('a board not connected: named now, fetched once it connects, and seen then', async () => {
+    const s = setup({ connected: false });
+    try {
+        await s.manifests.refresh();
+        assert.deepEqual(s.fetched, []);
+        assert.equal(s.files.wanted('cool').length, 1);
+        await s.manifests.take();
+        assert.deepEqual(s.fetched, []);
+        s.board.connected = true;
+        await s.manifests.take();
+        assert.deepEqual(s.fetched, [hash(Model)]);
+        assert.ok(s.files.has(hash(Model)));
+    } finally {
+        s.done();
+    }
+});
+
+test('a file the board serves wrong is not kept, and not asked again within the hour', async () => {
+    const s = setup();
+    try {
+        s.served.set(hash(Model), Buffer.from('another model'));
+        await s.manifests.refresh();
+        assert.ok(!s.files.has(hash(Model)));
+        await s.manifests.take();
+        assert.equal(s.fetched.length, 1);
+        assert.equal(s.kept(), 0);
+    } finally {
+        s.done();
+    }
+});
+
+test('a board whose files the hub refuses is not read; one no longer allowed is let go', async () => {
+    const s = setup({ refused: true });
+    try {
+        await s.manifests.refresh();
+        assert.deepEqual(s.asked, []);
+    } finally {
+        s.done();
+    }
+    const t = setup();
+    try {
+        await t.manifests.refresh();
+        assert.ok(t.files.has(hash(Model)));
+        t.board.state = 'suspended';
+        await t.manifests.take();
+        assert.ok(!t.files.has(hash(Model)));
+    } finally {
+        t.done();
+    }
+});
+
+test("readers take a file from the hub's store before its blob, and the blob when it isn't kept", async () => {
+    const s = setup();
+    try {
+        await s.manifests.refresh();
+        const blobs: string[] = [];
+        const at = {
+            getBlob: async (_did: string, cid: string) => {
+                blobs.push(cid);
+                return Buffer.from('from the blob');
+            },
+        } as unknown as AtClient;
+        assert.deepEqual(await fileOrBlob(s.files, at, 'did:plc:cool', { sha256: hash(Model), cid: 'cid1' }, 1000), Model);
+        assert.deepEqual(blobs, []);
+        assert.deepEqual(
+            await fileOrBlob(s.files, at, 'did:plc:cool', { sha256: 'b'.repeat(64), cid: 'cid2' }, 1000),
+            Buffer.from('from the blob')
+        );
+        assert.deepEqual(blobs, ['cid2']);
+        await assert.rejects(fileOrBlob(s.files, at, 'did:plc:cool', { sha256: 'c'.repeat(64) }, 1000), /isn't here yet, and has no blob/);
+        //  kept but larger than this reader takes: the blob, which the reader checks
+        assert.deepEqual(await fileOrBlob(s.files, at, 'did:plc:cool', { sha256: hash(Model), cid: 'cid3' }, 3), Buffer.from('from the blob'));
+    } finally {
+        s.done();
+    }
+});

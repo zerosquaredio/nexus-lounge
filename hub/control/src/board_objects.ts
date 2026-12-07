@@ -31,6 +31,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AtClient } from './atproto.ts';
+import { fileOrBlob, type BoardFiles } from './board_files.ts';
 import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
 import type { Build } from './source_check.ts';
@@ -75,6 +76,9 @@ const RecheckMs = 50 * 60 * 1000;
 const HostRe = /^(?=.{1,200}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/;
 
 export interface BoardObjectsDeps {
+    //  boards' files kept by the hub (board_files.ts): taken from there
+    //  before any blob, once a board serves them itself
+    files?: BoardFiles | null;
     config: HubConfig;
     list: () => Bbs[];
     at: AtClient | null;
@@ -939,7 +943,7 @@ export class BoardObjects {
             throw new Error('its type has no record the hub can read');
         }
         this.spend(bbs, record.file.size);
-        const body = await at.getBlob(did, record.file.cid, MaxTypeBytes);
+        const body = await fileOrBlob(this.deps.files, at, did, record.file, MaxTypeBytes);
         if (body.length !== record.file.size || sha256Of(body) !== sha256) {
             throw new Error("its type isn't the file its record names");
         }
@@ -1038,7 +1042,7 @@ export class BoardObjects {
         }
         const sourceBytes = record.sources.reduce((n, s) => n + s.size, 0);
         this.spend(bbs, record.module.size + sourceBytes);
-        const module = await at.getBlob(did, record.module.cid, MaxModuleBytes);
+        const module = await fileOrBlob(this.deps.files, at, did, record.module, MaxModuleBytes);
         if (module.length !== record.module.size || sha256Of(module) !== sha256) {
             throw new Error("the program isn't the module its record names");
         }
@@ -1048,7 +1052,7 @@ export class BoardObjects {
         });
         const sources: Buffer[] = [];
         for (const s of record.sources) {
-            const body = await at.getBlob(did, s.cid, MaxSourceBytes);
+            const body = await fileOrBlob(this.deps.files, at, did, s, MaxSourceBytes);
             if (body.length !== s.size || sha256Of(body) !== s.sha256) {
                 throw new Error(`the program's source file ${s.name} isn't the file its record names`);
             }

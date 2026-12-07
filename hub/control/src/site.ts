@@ -149,6 +149,7 @@ import { type View, viewById, viewCss, ViewCookie, ViewPath, viewPicker, Views }
 import type { AssetLibrary, PublicItem } from './assets.ts';
 import type { Pictures } from './pictures.ts';
 import { claimsOf, type MemberAssets } from './member_assets.ts';
+import { sizeText, type BoardFiles } from './board_files.ts';
 import type { ArtKind, BoardArt } from './board_art.ts';
 import { agentConfig, mudAgentConfig, nodeAgentConfig, tunnelName } from './generate.ts';
 import type { NodeFiles } from './node_files.ts';
@@ -259,6 +260,8 @@ export interface SiteDeps {
     pictures?: Pictures | null;
     //  portraits boards offer for their members (member_assets.ts)
     memberAssets?: MemberAssets | null;
+    //  the files boards serve for the hub to keep (board_files.ts)
+    boardFiles?: BoardFiles | null;
     //  what the control plane last heard from the tunnel server, for
     //  /status.json: "ok", "down", "error", or "unchecked"
     tunnels?: () => string;
@@ -1775,9 +1778,44 @@ straight away; its daily usage totals; and any abuse reports or moderation recor
         const add = canAdd ? '<p><a href="/register">Register another system</a></p>' : '';
         return page(
             'Your systems',
-            `${error ? `<p class="error">${esc(error)}</p>` : ''}${list}${entranceSection(mine)}${accessSection(who, accessNotice)}${mobsSection(who, mobsNotice)}${applicationList(who)}${add}${account(mine)}${remove}`,
+            `${error ? `<p class="error">${esc(error)}</p>` : ''}${list}${entranceSection(mine)}${filesSection(mine)}${accessSection(who, accessNotice)}${mobsSection(who, mobsNotice)}${applicationList(who)}${add}${account(mine)}${remove}`,
             who
         );
+    }
+
+    //  What the hub keeps of each of a sysop's boards' files, from its
+    //  manifest (build_board_manifest.md), and what it refused and why
+    function filesSection(mine: Bbs[]): string {
+        const files = deps.boardFiles;
+        if (!files) {
+            return '';
+        }
+        const limits = config.assets.boardFiles;
+        const parts = mine
+            .filter(b => 'bbs' === b.kind && 'active' === b.state)
+            .map(b => {
+                const u = files.usage(b.name);
+                const refused = files.refused(b.name);
+                if (!u.files && !refused.length) {
+                    return '';
+                }
+                const list = refused.length
+                    ? `<p>Not kept:</p><ul>${refused
+                          .slice(0, 50)
+                          .map(f => `<li><code>${esc(f.sha256.slice(0, 12))}</code> (${esc(String(f.kind))}): it ${esc(f.reason)}</li>`)
+                          .join('')}</ul>${refused.length > 50 ? `<p class="dim">And ${refused.length - 50} more.</p>` : ''}`
+                    : '';
+                return `<h3>${esc(b.name)}</h3>
+<p>${u.files} file(s) taken from its manifest, ${esc(sizeText(u.bytes))} of the ${esc(sizeText(limits.totalBytes))} this hub keeps for a board;
+${u.kept} fetched from the board so far.${u.kept < u.files ? ' The rest come while it is connected.' : ''}</p>
+${list}`;
+            })
+            .filter(Boolean);
+        return parts.length
+            ? `<h2>Files the hub keeps</h2>
+<p class="hint">Your board serves its own files (models, art, programs); the hub keeps copies, within the limits on <a href="/protocol">its protocol page</a>.</p>
+${parts.join('\n')}`
+            : '';
     }
 
     //  Each of a sysop's active MUDs' entrances (build_headed_leaves.md): its

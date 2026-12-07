@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join } from 'node:path';
 import { ShortIdLength } from './assets.ts';
 import type { AtClient } from './atproto.ts';
+import { fileOrBlob, type BoardFiles } from './board_files.ts';
 import type { HubConfig } from './config.ts';
 import { checkGlb, checkPreviewPng, LightBudget, type ModelFigures } from './gltf.ts';
 import type { Bbs } from './registry.ts';
@@ -40,6 +41,9 @@ export const ModelType = 'model/gltf-binary';
 //  records for new ones is then held to that, and told so in the log.
 
 export interface BoardModelsDeps {
+    //  boards' files kept by the hub (board_files.ts): taken from there
+    //  before any blob, once a board serves them itself
+    files?: BoardFiles | null;
     config: HubConfig;
     list: () => Bbs[];
     at: AtClient | null;
@@ -407,7 +411,7 @@ export class BoardModels {
             throw new Error(`no room: the hub keeps ${this.settings.totalBytes} bytes of models in all`);
         }
         this.spend(bbs, record.image.size);
-        const picture = await this.deps.at!.getBlob(bbs.bbsDid!, record.image.cid, MaxPreviewBytes);
+        const picture = await fileOrBlob(this.deps.files, this.deps.at!, bbs.bbsDid!, record.image, MaxPreviewBytes);
         if (picture.length !== record.image.size || sha256Of(picture) !== record.image.sha256) {
             throw new Error("the preview picture isn't the file its record names");
         }
@@ -426,7 +430,7 @@ export class BoardModels {
             throw new Error(`no room: the hub keeps ${this.settings.totalBytes} bytes of models in all`);
         }
         this.spend(bbs, record.model.size);
-        const body = await at.getBlob(bbs.bbsDid!, record.model.cid, this.settings.maxBytes);
+        const body = await fileOrBlob(this.deps.files, at, bbs.bbsDid!, record.model, this.settings.maxBytes);
         if (body.length !== record.model.size || sha256Of(body) !== record.model.sha256) {
             throw new Error("the model isn't the file its record names");
         }
