@@ -748,11 +748,20 @@ export const MapScript = String.raw`(function () {
                 textX = (left + emblem.width + 4 + c.x + half) / 2;
             }
             g.appendChild(el('text', { x: textX, y: c.y + 5, 'text-anchor': 'middle' }, label));
-            //  a dot for each person, around the place
+            //  a dot for each person: around a room; under a board's box, in
+            //  rows, clear of its badges along the top and above its names
+            var perRow = Math.max(1, Math.floor((2 * half) / 20)), rows = Math.ceil(people.length / perRow);
             people.forEach(function (person, i) {
-                var a = -Math.PI / 2 + (2 * Math.PI * i) / Math.max(people.length, 6);
-                var rx = room ? 58 : half + 16, ry = room ? 58 : 32;
-                var px = c.x + rx * Math.cos(a), py = c.y + ry * Math.sin(a);
+                var px, py;
+                if (room) {
+                    var a = -Math.PI / 2 + (2 * Math.PI * i) / Math.max(people.length, 6);
+                    px = c.x + 58 * Math.cos(a);
+                    py = c.y + 58 * Math.sin(a);
+                } else {
+                    var row = Math.floor(i / perRow), col = i % perRow, inRow = Math.min(perRow, people.length - row * perRow);
+                    px = c.x + (col - (inRow - 1) / 2) * 20;
+                    py = c.y + 32 + row * 20;
+                }
                 var mine = person.id === you ? ' you' : '';
                 //  their Bluesky picture (pictures.ts), round, else a dot
                 if (person.picture && /^\/pictures\/[0-9a-f]{64}$/.test(person.picture.url)) {
@@ -772,12 +781,12 @@ export const MapScript = String.raw`(function () {
                     g.appendChild(hit);
                 }
             });
-            var names = el('g', { class: 'names' });
+            var names = el('g', { class: 'names' }), namesY = c.y + (room ? 72 : 52 + Math.max(0, rows) * 20);
             people.slice(0, MaxNames).forEach(function (person, i) {
-                names.appendChild(el('text', { class: person.id === you ? 'you' : '', x: c.x, y: c.y + (room ? 72 : 52) + i * 15, 'text-anchor': 'middle' }, clip(person.label, 22)));
+                names.appendChild(el('text', { class: person.id === you ? 'you' : '', x: c.x, y: namesY + i * 15, 'text-anchor': 'middle' }, clip(person.label, 22)));
             });
             if (people.length > MaxNames) {
-                names.appendChild(el('text', { x: c.x, y: c.y + (room ? 72 : 52) + MaxNames * 15, 'text-anchor': 'middle' }, '+' + (people.length - MaxNames) + ' more'));
+                names.appendChild(el('text', { x: c.x, y: namesY + MaxNames * 15, 'text-anchor': 'middle' }, '+' + (people.length - MaxNames) + ' more'));
             }
             g.appendChild(names);
             //  its live objects: a badge each, along the top of its box
