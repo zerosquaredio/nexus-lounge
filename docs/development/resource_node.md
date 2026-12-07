@@ -275,9 +275,30 @@ one board program, and a MUD or any other leaf that speaks the hub's
 protocol is equally welcome.
 
 What follows from that:
-- **The interfaces are documented and versioned,** so a node written by
-  someone else keeps working as they change, and the hub refuses what
-  doesn't meet them.
+- **The interfaces are versioned and published, as the live model is**
+  (vision §8.3: a versioned core, named extensions and a manifest):
+  - **A core every hub serves,** defined by the framework, with Lexicon
+    schemas under the framework's names (vision §2.2). Within a major
+    version the core only grows. Old fields keep their meaning, and
+    unknown fields are ignored, never an error, so an older node keeps
+    working on a newer hub.
+  - **A hub's own additions are named extensions** under its admin's
+    own names (`org.somehub.…`), so hubs can add functionality without
+    breaking anyone's node. A node that doesn't know an extension just
+    doesn't use it. Extensions that catch on become core.
+  - **Each hub publishes a manifest:** the core versions it speaks, its
+    extensions, and where each one's schema and documentation are. It
+    is a public page anyone can read (a well-known address on the hub,
+    and in the hub's offer record, vision §4.1), and the schemas are
+    lexicons that AT can resolve, so a person writing a node can find
+    exactly what a given hub expects.
+  - **A node says which versions it speaks** when it connects, and the
+    hub answers with the version they'll use, the highest both know. A
+    hub keeps an older major version working for a stated time after a
+    new one, and says so in its manifest, so node programs have time to
+    catch up. A node it can't serve is refused with the reason and a link
+    to the manifest, never left half-working.
+  - **The hub refuses what doesn't meet the version in use.**
 - **The hub trusts no node to enforce the hub's rules.** A node's own
   permissions (§4) guard its owner's things, and a node that ignores
   them harms only its owner. But the hub's bans and blocks, a leaf's
