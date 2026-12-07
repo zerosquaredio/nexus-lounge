@@ -61,12 +61,10 @@ ${AnsiColours}
 <option value="pictures">pictures</option><option value="ansi">ANSI</option><option value="text">text</option>
 </select></label></span></p>
 <noscript><p class="error">Chat needs JavaScript.</p></noscript>
-${
-    wait
-        ? `<p id="chat-join" class="chat-join"><button type="button" id="chat-join-button">Join the chat</button>
-<span class="hint">Everyone in the room sees who is there.</span></p>`
-        : ''
-}
+<p id="chat-join" class="chat-join"${wait ? '' : ' hidden'}><button type="button" id="chat-join-button">Join the chat</button>
+<span class="hint">Everyone in the room sees who is there.</span></p>
+<p id="chat-leave" class="chat-join" hidden><button type="button" id="chat-leave-button">Leave the chat</button>
+<span class="hint">You step out of the world; boards you're on still show you there.</span></p>
 <div class="chat" id="chat-pane"${wait ? ' data-wait="1"' : ''}>
 <div>
 <div id="chat-log" class="chat-log" role="log" aria-label="Messages" tabindex="0"></div>
@@ -108,6 +106,8 @@ export const ChatScript = String.raw`(function () {
     var here = null, joined = {};
     var lookupTimer = null, peopleTimer = null, retryTimer = null, MaxLines = 500;
     var pane = byId('chat-pane'), join = byId('chat-join'), joinButton = byId('chat-join-button');
+    //  the way out again, where there is a way in (a page that waits to join)
+    var leaveP = byId('chat-leave'), leaveButton = byId('chat-leave-button');
     //  each time the chat is started; what an older start is still doing is dropped
     var run = 0, running = false, ended = false;
 
@@ -533,6 +533,7 @@ export const ChatScript = String.raw`(function () {
     function stop(text) {
         stopped = true;
         ended = true;
+        if (leaveP) { leaveP.hidden = true; }
         setOpen(false);
         setStatus(text);
     }
@@ -937,12 +938,14 @@ export const ChatScript = String.raw`(function () {
         retries = 0;
         run++;
         if (join) { join.hidden = true; }
+        if (leaveP) { leaveP.hidden = false; }
         setStatus('Connecting…');
         connect();
     }
     function leave() {
         if (!running) { return; }
         running = false;
+        if (leaveP) { leaveP.hidden = true; }
         stopped = true;
         run++;
         clearTimeout(retryTimer);
@@ -962,6 +965,12 @@ export const ChatScript = String.raw`(function () {
         if (!ended) { setStatus('Not in the room'); }
     }
     if (joinButton) { joinButton.addEventListener('click', start); }
+    if (leaveButton) {
+        leaveButton.addEventListener('click', function () {
+            leave();
+            if (join && !ended) { join.hidden = false; }
+        });
+    }
     window.hubPanes = window.hubPanes || {};
     window.hubPanes.chat = {
         start: start,

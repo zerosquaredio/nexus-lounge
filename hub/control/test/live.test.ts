@@ -802,6 +802,7 @@ describe('the live model on the site', () => {
             //  the chat waits to be joined
             assert.match(space.body, /id="chat-pane" data-wait="1"/);
             assert.match(space.body, /Join the chat/);
+            assert.match(space.body, /id="chat-leave-button">Leave the chat/, "and the way out again");
             assert.match(space.body, /href="\/space\/map" target="hub-map"/);
             assert.match(space.body, /href="\/space\/chat" target="hub-chat"/);
             const order = ['/space/who.js', '/space/map.js', '/space/chat.js', SpaceScriptPath].map(p =>
