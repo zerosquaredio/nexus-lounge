@@ -1,0 +1,74 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.board.reportPresence",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "A board's members, as it shows them to the hub: sent each minute and as they come and go. Each report replaces the last. Authorised by the board's tunnel token.",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "bbs",
+            "members"
+          ],
+          "properties": {
+            "bbs": {
+              "type": "string",
+              "maxLength": 63
+            },
+            "signOn": {
+              "type": "boolean",
+              "description": "Whether the board takes the hub's sign-on."
+            },
+            "members": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "nexus.cyberspace.board.defs#member"
+              },
+              "maxLength": 2000
+            }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "ok",
+            "members",
+            "active"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            },
+            "members": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many were taken."
+            },
+            "active": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "nexus.cyberspace.board.defs#activeMember"
+              }
+            },
+            "refused": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "nexus.cyberspace.board.defs#refusal"
+              },
+              "description": "Members or claims refused, each alone."
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.change",
+  "defs": {
+    "main": {
+      "type": "object",
+      "required": [
+        "version",
+        "seq",
+        "now",
+        "put",
+        "remove"
+      ],
+      "description": "What changed since the last message: what to put (new or changed, by id) and what to remove.",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1,
+          "description": "The live model's version."
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "now": {
+          "type": "string",
+          "format": "datetime"
+        },
+        "put": {
+          "type": "ref",
+          "ref": "nexus.cyberspace.space.defs#collections"
+        },
+        "remove": {
+          "type": "ref",
+          "ref": "nexus.cyberspace.space.defs#removed"
+        }
+      }
+    }
+  }
+}

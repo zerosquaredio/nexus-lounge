@@ -16,6 +16,7 @@
         "bake": "node src/bake.ts"
     },
     "devDependencies": {
+        "@atproto/lexicon": "0.7.22",
         "@types/node": "24.19.2",
         "typescript": "7.0.2"
     },

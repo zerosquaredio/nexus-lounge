@@ -16,6 +16,7 @@ import { SpaceScript, SpaceScriptPath } from '../src/space_page.ts';
 import { MaxClientFrame } from '../src/websocket.ts';
 import { World } from '../src/world.ts';
 import { OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
+import { checkInput, checkOutput, checkSpace } from './lexicon_check.ts';
 
 const Alice = SysopDid;
 const Bob = OtherSysopDid;
@@ -439,6 +440,9 @@ class Client {
             const payload = this.buffer.subarray(at, at + len);
             this.buffer = this.buffer.subarray(at + len);
             if (1 === op) {
+                //  every message the hub sends, as the space protocol's
+                //  lexicons say (build_versioned_interfaces.md decision 10)
+                checkSpace(payload.toString());
                 this.messages.push(JSON.parse(payload.toString()));
             } else if (8 === op) {
                 this.closeCode = payload.length >= 2 ? payload.readUInt16BE(0) : null;
@@ -1058,6 +1062,9 @@ describe('the live model on the site', () => {
             req.end();
         });
         assert.deepEqual(listed.body.mutes, [{ person: bobId, label: 'Bob via coolbbs' }]);
+        checkOutput('nexus.cyberspace.board.listMutes', listed.body);
+        checkInput('nexus.cyberspace.board.mute', { person: bobId });
+        checkInput('nexus.cyberspace.board.report', { person: `person:${Alice}`, note: 'Rude.' });
                 //  Bob hasn't confirmed coolbbs: coolbbs can't mute for him
         const bobDoor = `bbs=coolbbs&did=${encodeURIComponent(Bob)}`;
         assert.equal((await asBbs(`/api/bbs/mute?${bobDoor}`, { person: `person:${Alice}` })).status, 403);

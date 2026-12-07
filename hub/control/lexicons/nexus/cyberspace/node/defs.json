@@ -1,0 +1,220 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.node.defs",
+  "description": "Definitions the node protocol shares.",
+  "defs": {
+    "file": {
+      "type": "object",
+      "required": [
+        "path",
+        "sha256",
+        "size",
+        "type",
+        "for"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Where it is among the node's files."
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "description": "A SHA-256, in lowercase hex."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "type": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Its media type."
+        },
+        "for": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "did"
+          },
+          "description": "Whom it is for: its owner."
+        }
+      }
+    },
+    "site": {
+      "type": "object",
+      "required": [
+        "name",
+        "kind",
+        "url"
+      ],
+      "nullable": [
+        "fetchedAt",
+        "problem"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": [
+            "feed",
+            "picture"
+          ]
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 600
+        },
+        "description": {
+          "type": "string",
+          "maxGraphemes": 300,
+          "maxLength": 3000
+        },
+        "fetchedAt": {
+          "type": "string",
+          "format": "datetime"
+        },
+        "problem": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000
+        },
+        "title": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "ref",
+            "ref": "#siteItem"
+          },
+          "maxLength": 20
+        },
+        "picture": {
+          "type": "ref",
+          "ref": "#picture"
+        }
+      }
+    },
+    "picture": {
+      "type": "object",
+      "required": [
+        "sha256",
+        "size",
+        "type"
+      ],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "description": "A SHA-256, in lowercase hex."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ]
+        }
+      }
+    },
+    "siteItem": {
+      "type": "object",
+      "required": [
+        "title"
+      ],
+      "nullable": [
+        "link",
+        "date"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000
+        },
+        "link": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 600
+        },
+        "date": {
+          "type": "string",
+          "format": "datetime"
+        }
+      }
+    },
+    "account": {
+      "type": "object",
+      "required": [
+        "service",
+        "state"
+      ],
+      "nullable": [
+        "access",
+        "since",
+        "problem",
+        "syncedAt"
+      ],
+      "properties": {
+        "service": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": [
+            "dropbox"
+          ]
+        },
+        "access": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": [
+            "folder",
+            "full"
+          ]
+        },
+        "state": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": [
+            "ok",
+            "failing",
+            "withdrawn"
+          ]
+        },
+        "since": {
+          "type": "string",
+          "format": "datetime"
+        },
+        "problem": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000
+        },
+        "syncedAt": {
+          "type": "string",
+          "format": "datetime"
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

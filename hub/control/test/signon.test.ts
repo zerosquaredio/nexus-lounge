@@ -12,6 +12,7 @@ import { hashToken } from '../src/tokens.ts';
 import { createSite, type SignInLike } from '../src/site.ts';
 import { Profiles } from '../src/profiles.ts';
 import { OtherSysopDid, SysopDid } from './helpers.ts';
+import { checkInput, checkOutput } from './lexicon_check.ts';
 
 const Alice = 'did:plc:alicealicealicealicealic';
 
@@ -327,6 +328,8 @@ describe('sign-on through the site', () => {
         const ok = await redeem(t2);
         assert.equal(ok.status, 200);
         assert.deepEqual(JSON.parse(ok.body), { did: Alice, handle: 'alice.example' });
+        checkInput('nexus.cyberspace.board.signOn', { bbs: 'coolbbs', ticket: t2 });
+        checkOutput('nexus.cyberspace.board.signOn', JSON.parse(ok.body));
         assert.equal((await redeem(t2)).status, 404, 'used');
 
         //  a portal the map doesn't have (here, no map at all) isn't carried
@@ -355,6 +358,7 @@ describe('sign-on through the site', () => {
         for (let i = 0; i < 2; i++) {
             const back = await resume();
             assert.equal(back.status, 200);
+            checkOutput('nexus.cyberspace.board.signOn', JSON.parse(back.body));
             assert.deepEqual(JSON.parse(back.body), { did: Alice, handle: 'alice.example' });
         }
         assert.equal((await resume(otherToken)).status, 401, "another board's token");

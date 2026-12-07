@@ -1,0 +1,31 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.notice",
+  "defs": {
+    "main": {
+      "type": "object",
+      "required": [
+        "version",
+        "seq",
+        "text"
+      ],
+      "description": "A line for this viewer alone: why a move was refused, say.",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1,
+          "description": "The live model's version."
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "text": {
+          "type": "string",
+          "maxGraphemes": 500,
+          "maxLength": 5000
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.board.getChatTicket",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "A ticket for a member to join the hub's chat from the board's door.",
+      "parameters": {
+        "type": "params",
+        "required": [
+          "bbs"
+        ],
+        "properties": {
+          "bbs": {
+            "type": "string",
+            "maxLength": 63,
+            "description": "The board's name on the hub."
+          },
+          "did": {
+            "type": "string",
+            "format": "did",
+            "description": "The member, by their AT account. Either this or user."
+          },
+          "user": {
+            "type": "string",
+            "maxGraphemes": 64,
+            "maxLength": 640,
+            "description": "The member, by their name on the board, for one with no AT account. Either this or did."
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "token",
+            "did",
+            "nick",
+            "label",
+            "room",
+            "channels",
+            "path"
+          ],
+          "properties": {
+            "token": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "did": {
+              "type": "string",
+              "format": "did"
+            },
+            "nick": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "label": {
+              "type": "string",
+              "maxGraphemes": 200,
+              "maxLength": 2000
+            },
+            "room": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "The room of the place they arrive in."
+            },
+            "channels": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "description": "The global channels they may join."
+            },
+            "path": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "Where the chat's WebSocket is on the hub."
+            }
+          }
+        }
+      }
+    }
+  }
+}

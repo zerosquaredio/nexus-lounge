@@ -1,0 +1,22 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.approach",
+  "defs": {
+    "main": {
+      "type": "object",
+      "required": [
+        "near"
+      ],
+      "nullable": [
+        "near"
+      ],
+      "description": "Walk up to someone or something, or (null) to the place's entrance.",
+      "properties": {
+        "near": {
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    }
+  }
+}

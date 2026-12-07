@@ -76,9 +76,16 @@ interface MemberRow {
     online_since: string | null;
 }
 
-//  A BBS's report, checked: anything off and the whole report is refused,
-//  so a mistake never half-applies
-export function parseReport(body: unknown): ReportedMember[] {
+//  A member a report names that the hub couldn't take, and why
+export interface MemberRefusal {
+    member: string;
+    why: string;
+}
+
+//  A BBS's report, checked: a report that isn't one is refused whole; a
+//  member that's wrong is refused alone, and said so, and the rest taken
+//  (build_versioned_interfaces.md decision 8)
+export function parseReport(body: unknown): { members: ReportedMember[]; refused: MemberRefusal[] } {
     const fail = (why: string): never => {
         throw new HubError('bad-report', why);
     };
@@ -93,47 +100,68 @@ export function parseReport(body: unknown): ReportedMember[] {
         return fail(`A report has at most ${MaxReportMembers} members.`);
     }
     const seen = new Set<string>();
-    return members.map((m: unknown, i): ReportedMember => {
-        if (!m || 'object' !== typeof m || Array.isArray(m)) {
-            return fail(`members[${i}] is not an object.`);
-        }
-        const v = m as Record<string, unknown>;
-        const did = v.did;
-        const user = v.user;
-        if ((undefined === did) === (undefined === user)) {
-            return fail(`members[${i}] has either "did" or "user".`);
-        }
-        if (undefined !== did && ('string' !== typeof did || !isDid(did))) {
-            return fail(`members[${i}].did is not a did:plc or did:web.`);
-        }
-        const name = v.name;
-        for (const [what, value] of [
-            ['name', name],
-            ['user', user ?? 'x'],
-        ] as const) {
-            if ('string' !== typeof value || !value.trim() || value.length > MaxName || !NameRe.test(value)) {
-                return fail(`members[${i}].${what} is 1 to ${MaxName} printable characters.`);
+    const taken: ReportedMember[] = [];
+    const refused: MemberRefusal[] = [];
+    members.forEach((m: unknown, i) => {
+        //  who it is, as well as the report says
+        const v = (m && 'object' === typeof m && !Array.isArray(m) ? m : {}) as Record<string, unknown>;
+        const who = 'string' === typeof v.did ? v.did.slice(0, 300) : 'string' === typeof v.user ? v.user.slice(0, 64) : `members[${i}]`;
+        try {
+            taken.push(memberOf(m, i, seen));
+        } catch (e) {
+            if (!(e instanceof HubError)) {
+                throw e;
             }
+            refused.push({ member: who, why: e.message });
         }
-        const since = v.memberSince;
-        if ('string' !== typeof since || Number.isNaN(Date.parse(since))) {
-            return fail(`members[${i}].memberSince is a date and time.`);
-        }
-        if ('boolean' !== typeof v.online) {
-            return fail(`members[${i}].online is true or false.`);
-        }
-        const key = memberKey(did as string | undefined, user as string | undefined);
-        if (seen.has(key)) {
-            return fail(`members[${i}] appears twice.`);
-        }
-        seen.add(key);
-        return {
-            ...(undefined !== did ? { did: did as string } : { user: (user as string).trim() }),
-            name: (name as string).trim(),
-            memberSince: new Date(since).toISOString(),
-            online: v.online,
-        };
     });
+    return { members: taken, refused };
+}
+
+//  One member of a report, checked; |seen| the members before it
+function memberOf(m: unknown, i: number, seen: Set<string>): ReportedMember {
+    const fail = (why: string): never => {
+        throw new HubError('bad-report', why);
+    };
+    if (!m || 'object' !== typeof m || Array.isArray(m)) {
+        return fail(`members[${i}] is not an object.`);
+    }
+    const v = m as Record<string, unknown>;
+    const did = v.did;
+    const user = v.user;
+    if ((undefined === did) === (undefined === user)) {
+        return fail(`members[${i}] has either "did" or "user".`);
+    }
+    if (undefined !== did && ('string' !== typeof did || !isDid(did))) {
+        return fail(`members[${i}].did is not a did:plc or did:web.`);
+    }
+    const name = v.name;
+    for (const [what, value] of [
+        ['name', name],
+        ['user', user ?? 'x'],
+    ] as const) {
+        if ('string' !== typeof value || !value.trim() || value.length > MaxName || !NameRe.test(value)) {
+            return fail(`members[${i}].${what} is 1 to ${MaxName} printable characters.`);
+        }
+    }
+    const since = v.memberSince;
+    if ('string' !== typeof since || Number.isNaN(Date.parse(since))) {
+        return fail(`members[${i}].memberSince is a date and time.`);
+    }
+    if ('boolean' !== typeof v.online) {
+        return fail(`members[${i}].online is true or false.`);
+    }
+    const key = memberKey(did as string | undefined, user as string | undefined);
+    if (seen.has(key)) {
+        return fail(`members[${i}] appears twice.`);
+    }
+    seen.add(key);
+    return {
+        ...(undefined !== did ? { did: did as string } : { user: (user as string).trim() }),
+        name: (name as string).trim(),
+        memberSince: new Date(since).toISOString(),
+        online: v.online,
+    };
 }
 
 export function memberKey(did: string | undefined, user: string | undefined): string {

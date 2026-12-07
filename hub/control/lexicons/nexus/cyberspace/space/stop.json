@@ -1,0 +1,11 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.stop",
+  "defs": {
+    "main": {
+      "type": "object",
+      "description": "Stop moving.",
+      "properties": {}
+    }
+  }
+}

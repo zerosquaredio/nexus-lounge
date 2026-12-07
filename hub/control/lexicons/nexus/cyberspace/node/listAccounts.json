@@ -1,0 +1,40 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.node.listAccounts",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "The owner's accounts the node reads files from, and how they are. Nothing of their sign-in.",
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "accounts"
+          ],
+          "properties": {
+            "node": {
+              "type": "string",
+              "maxLength": 63,
+              "description": "The node's name on the hub."
+            },
+            "accounts": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "nexus.cyberspace.node.defs#account"
+              }
+            },
+            "for": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "did"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

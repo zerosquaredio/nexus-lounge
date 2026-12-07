@@ -15,6 +15,7 @@ import type { WebSession } from '../src/signin.ts';
 import { World } from '../src/world.ts';
 import { createSite, type SignInLike } from '../src/site.ts';
 import { SysopDid, OtherSysopDid } from './helpers.ts';
+import { checkOutput, checkParams } from './lexicon_check.ts';
 
 const Secret = 's'.repeat(MinChatSecret);
 const Key = 'dGhlIHNhbXBsZSBub25jZQ==';
@@ -697,6 +698,8 @@ describe('chat through the hub', () => {
         presence.answer(Member, 'coolbbs', 'confirmed');
         const ticket = await asBbs('POST', `/api/bbs/chat/token?${door}`);
         assert.equal(ticket.status, 200);
+        checkOutput('nexus.cyberspace.board.getChatTicket', ticket.body);
+        checkParams('nexus.cyberspace.board.getChatTicket', Object.fromEntries(new URLSearchParams(door)));
         assert.equal(ticket.body.path, '/api/bbs/chat');
         assert.equal(ticket.body.label, '@alice.bsky.social');
         assert.equal((await asBbs('POST', `/api/bbs/chat/token?${door}`, 'wrong')).status, 401);
@@ -716,6 +719,8 @@ describe('chat through the hub', () => {
         const people = await asBbs('GET', `/api/bbs/chat/people?${door}&label=${encodeURIComponent(Member)}`);
         assert.equal(people.status, 200);
         assert.deepEqual(people.body.here, [{ did: Member, label: '@alice.bsky.social' }]);
+        checkOutput('nexus.cyberspace.board.listChatPeople', people.body);
+        checkParams('nexus.cyberspace.board.listChatPeople', { ...Object.fromEntries(new URLSearchParams(door)), label: [Member] });
 
         //  the member takes it back at the hub: the BBS can't speak for them
         presence.answer(Member, 'coolbbs', 'denied');

@@ -1,0 +1,60 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.moved",
+  "defs": {
+    "main": {
+      "type": "object",
+      "required": [
+        "version",
+        "seq",
+        "moderated"
+      ],
+      "nullable": [
+        "from",
+        "to",
+        "exit"
+      ],
+      "description": "Someone (person) or a mob (object) went from one place to another.",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1,
+          "description": "The live model's version."
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "person": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "object": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "title": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000
+        },
+        "from": {
+          "type": "ref",
+          "ref": "nexus.cyberspace.space.defs#where"
+        },
+        "to": {
+          "type": "ref",
+          "ref": "nexus.cyberspace.space.defs#where"
+        },
+        "exit": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "moderated": {
+          "type": "boolean",
+          "description": "Moved by a moderator's hand."
+        }
+      }
+    }
+  }
+}

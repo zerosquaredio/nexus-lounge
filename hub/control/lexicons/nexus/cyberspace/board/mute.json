@@ -1,0 +1,68 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.board.mute",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "The member mutes or unmutes someone in the space.",
+      "parameters": {
+        "type": "params",
+        "required": [
+          "bbs"
+        ],
+        "properties": {
+          "bbs": {
+            "type": "string",
+            "maxLength": 63,
+            "description": "The board's name on the hub."
+          },
+          "did": {
+            "type": "string",
+            "format": "did",
+            "description": "The member, by their AT account. Either this or user."
+          },
+          "user": {
+            "type": "string",
+            "maxGraphemes": 64,
+            "maxLength": 640,
+            "description": "The member, by their name on the board, for one with no AT account. Either this or did."
+          }
+        }
+      },
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "person"
+          ],
+          "properties": {
+            "person": {
+              "type": "string",
+              "maxLength": 300,
+              "description": "The live model's id for them."
+            },
+            "mute": {
+              "type": "boolean",
+              "description": "False to unmute. Default true."
+            }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "ok"
+          ],
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    }
+  }
+}

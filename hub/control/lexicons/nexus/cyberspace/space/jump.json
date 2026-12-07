@@ -1,0 +1,11 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.jump",
+  "defs": {
+    "main": {
+      "type": "object",
+      "description": "Jump, straight up or a way. Also x, y and z, east, up and south, all or none: numbers with a fraction, which Lexicon has no type for.",
+      "properties": {}
+    }
+  }
+}

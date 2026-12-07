@@ -9,6 +9,7 @@ import { BbsDid, OtherSysopDid, SysopDid } from './helpers.ts';
 
 const Alice = 'did:plc:alicealicealicealicealic';
 const Bob = 'did:plc:bobbobbobbobbobbobbobbob';
+const Carol = 'did:plc:carolcarolcarolcarolcaro';
 const Long = '2026-01-01T00:00:00.000Z';
 
 let clock: number;
@@ -63,9 +64,9 @@ function labels(): string[] {
 }
 
 describe('presence reports', () => {
-    it('are checked whole', () => {
-        assert.deepEqual(parseReport({ members: [] }), []);
-        const ok = parseReport({
+    it('are checked member by member: one that is wrong is refused alone', () => {
+        assert.deepEqual(parseReport({ members: [] }), { members: [], refused: [] });
+        const { members: ok, refused: none } = parseReport({
             members: [
                 { did: Alice, name: ' alice ', memberSince: '2026-01-01T00:00:00Z', online: true },
                 { user: 'Bob', name: 'Bob', memberSince: Long, online: false },
@@ -73,11 +74,29 @@ describe('presence reports', () => {
         });
         assert.deepEqual(ok[0], { did: Alice, name: 'alice', memberSince: Long, online: true });
         assert.equal(ok[1]?.user, 'Bob');
+        assert.deepEqual(none, []);
 
-        const bad: unknown[] = [
+        //  not a report at all: refused whole
+        const notReports: unknown[] = [
             null,
             [],
             { members: 'x' },
+            {
+                members: Array.from({ length: 2001 }, (_, i) => ({
+                    user: `u${i}`,
+                    name: 'u',
+                    memberSince: Long,
+                    online: false,
+                })),
+            },
+        ];
+        for (const body of notReports) {
+            assert.throws(() => parseReport(body), /./, JSON.stringify(body)?.slice(0, 80));
+        }
+
+        //  a member that's wrong, beside one that's right: refused alone
+        const good = { did: Carol, name: 'carol', memberSince: Long, online: true };
+        const bad: unknown[] = [
             { members: [{ name: 'a', memberSince: Long, online: true }] },
             { members: [{ did: Alice, user: 'a', name: 'a', memberSince: Long, online: true }] },
             { members: [{ did: 'did:example:x', name: 'a', memberSince: Long, online: true }] },
@@ -92,18 +111,18 @@ describe('presence reports', () => {
                     { user: 'al', name: 'b', memberSince: Long, online: true },
                 ],
             },
-            {
-                members: Array.from({ length: 2001 }, (_, i) => ({
-                    user: `u${i}`,
-                    name: 'u',
-                    memberSince: Long,
-                    online: false,
-                })),
-            },
         ];
         for (const body of bad) {
-            assert.throws(() => parseReport(body), /./, JSON.stringify(body)?.slice(0, 80));
+            const members = [good, ...(body as { members: unknown[] }).members];
+            const r = parseReport({ members });
+            assert.equal(r.members[0]?.did, Carol, JSON.stringify(body).slice(0, 80));
+            assert.equal(r.refused.length, 1, JSON.stringify(body).slice(0, 80));
+            assert.ok(r.refused[0]!.why);
         }
+        //  the duplicate is the one refused, named as the report names it
+        const twice = parseReport({ members: [good, { user: 'Al', name: 'a', memberSince: Long, online: true }, { user: 'al', name: 'b', memberSince: Long, online: true }] });
+        assert.deepEqual(twice.members.map(m => m.user ?? m.did), [Carol, 'Al']);
+        assert.equal(twice.refused[0]!.member, 'al');
     });
 });
 

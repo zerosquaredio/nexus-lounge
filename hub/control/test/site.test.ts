@@ -20,6 +20,7 @@ import { AssetLibrary } from '../src/assets.ts';
 import { bake } from '../src/bake.ts';
 import { viewProblems, Views } from '../src/views.ts';
 import { OtherSysopDid, SysopDid, testConfig, testFont, testRegistry } from './helpers.ts';
+import { checkInput, checkOutput } from './lexicon_check.ts';
 
 //  the AT step stood in for: "start" goes to a fake account host, and
 //  "finish" reports whoever the test says signed in
@@ -777,8 +778,17 @@ describe('presence on the site', () => {
         const ok = await postReport(aliceOn(), token);
         assert.equal(ok.status, 200);
         assert.deepEqual(JSON.parse(ok.body), { ok: true, members: 1, active: [] });
+        checkInput('nexus.cyberspace.board.reportPresence', aliceOn());
+        checkOutput('nexus.cyberspace.board.reportPresence', JSON.parse(ok.body));
 
-        assert.equal((await postReport({ bbs: 'coolbbs', members: [{ did: 'nope' }] }, token)).status, 400);
+        //  a member that's wrong is refused alone, and said so
+        const one = await postReport({ bbs: 'coolbbs', members: [{ did: 'nope' }] }, token);
+        assert.equal(one.status, 200);
+        assert.equal(JSON.parse(one.body).members, 0);
+        assert.equal(JSON.parse(one.body).refused[0].member, 'nope');
+        checkOutput('nexus.cyberspace.board.reportPresence', JSON.parse(one.body));
+        //  what isn't a report is refused whole
+        assert.equal((await postReport({ bbs: 'coolbbs', members: 'x' }, token)).status, 400);
         registry.setState('coolbbs', 'suspended');
         assert.equal((await postReport(aliceOn(), token)).status, 401);
 

@@ -1,0 +1,71 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.snapshot",
+  "defs": {
+    "main": {
+      "type": "object",
+      "required": [
+        "version",
+        "seq",
+        "now",
+        "entities",
+        "presence",
+        "groups",
+        "links"
+      ],
+      "nullable": [
+        "you"
+      ],
+      "description": "The whole model, first on connecting.",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1,
+          "description": "The live model's version."
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "now": {
+          "type": "string",
+          "format": "datetime",
+          "description": "The hub's clock, so views draw walks and flights from the same moments."
+        },
+        "you": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Their own person, shown or not."
+        },
+        "entities": {
+          "type": "array",
+          "items": {
+            "type": "ref",
+            "ref": "nexus.cyberspace.space.defs#entity"
+          }
+        },
+        "presence": {
+          "type": "array",
+          "items": {
+            "type": "ref",
+            "ref": "nexus.cyberspace.space.defs#presence"
+          }
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "ref",
+            "ref": "nexus.cyberspace.space.defs#group"
+          }
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "ref",
+            "ref": "nexus.cyberspace.space.defs#link"
+          }
+        }
+      }
+    }
+  }
+}

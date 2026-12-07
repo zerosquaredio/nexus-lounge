@@ -1,0 +1,11 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.walk",
+  "defs": {
+    "main": {
+      "type": "object",
+      "description": "Walk to a point of the place. Also x and z, metres east and south of its middle, both required: numbers with a fraction, which Lexicon has no type for.",
+      "properties": {}
+    }
+  }
+}

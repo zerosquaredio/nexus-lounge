@@ -1,0 +1,227 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.board.defs",
+  "description": "Definitions the board protocol shares.",
+  "defs": {
+    "member": {
+      "type": "object",
+      "required": [
+        "name",
+        "memberSince",
+        "online"
+      ],
+      "description": "A member the board shows to the hub.",
+      "properties": {
+        "did": {
+          "type": "string",
+          "format": "did",
+          "description": "Their AT account. Either this or user."
+        },
+        "user": {
+          "type": "string",
+          "maxGraphemes": 64,
+          "maxLength": 640,
+          "description": "Their name on the board, for a member with no AT account (shown only where the hub takes such members). Either this or did."
+        },
+        "name": {
+          "type": "string",
+          "maxGraphemes": 64,
+          "maxLength": 640,
+          "description": "How the board shows them."
+        },
+        "memberSince": {
+          "type": "string",
+          "format": "datetime"
+        },
+        "online": {
+          "type": "boolean",
+          "description": "Whether they are on the board now."
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "type": "ref",
+            "ref": "#assetClaim"
+          },
+          "maxLength": 8,
+          "description": "What the board offers for them, a portrait for now; a claim the hub can't take is refused alone, in the answer's refused."
+        }
+      }
+    },
+    "assetClaim": {
+      "type": "object",
+      "required": [
+        "slot",
+        "versions"
+      ],
+      "properties": {
+        "slot": {
+          "type": "string",
+          "maxLength": 64,
+          "knownValues": [
+            "portrait"
+          ],
+          "description": "What it is for. A slot the hub doesn't take is passed over."
+        },
+        "available": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": [
+            "always",
+            "on-leaf",
+            "in-space"
+          ],
+          "description": "When the hub may show it. Default always."
+        },
+        "versions": {
+          "type": "array",
+          "items": {
+            "type": "ref",
+            "ref": "#assetVersion"
+          },
+          "minLength": 1,
+          "maxLength": 8
+        },
+        "description": {
+          "type": "ref",
+          "ref": "#description"
+        },
+        "credit": {
+          "type": "ref",
+          "ref": "#credit"
+        }
+      }
+    },
+    "assetVersion": {
+      "type": "object",
+      "required": [
+        "sha256",
+        "size",
+        "form"
+      ],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "description": "A SHA-256, in lowercase hex."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "In bytes."
+        },
+        "form": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": [
+            "ansi",
+            "image",
+            "icon"
+          ]
+        },
+        "mediaType": {
+          "type": "string",
+          "maxLength": 100
+        }
+      }
+    },
+    "description": {
+      "type": "object",
+      "properties": {
+        "short": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000
+        }
+      }
+    },
+    "credit": {
+      "type": "object",
+      "properties": {
+        "author": {
+          "type": "string",
+          "maxGraphemes": 80,
+          "maxLength": 800
+        },
+        "group": {
+          "type": "string",
+          "maxGraphemes": 80,
+          "maxLength": 800
+        }
+      }
+    },
+    "activeMember": {
+      "type": "object",
+      "required": [
+        "did",
+        "activeAt"
+      ],
+      "description": "A member busy on the hub (its map or its room), to keep their board awake.",
+      "properties": {
+        "did": {
+          "type": "string",
+          "format": "did"
+        },
+        "activeAt": {
+          "type": "string",
+          "format": "datetime"
+        }
+      }
+    },
+    "refusal": {
+      "type": "object",
+      "required": [
+        "member",
+        "why"
+      ],
+      "properties": {
+        "member": {
+          "type": "string",
+          "maxLength": 640
+        },
+        "why": {
+          "type": "string",
+          "maxGraphemes": 300,
+          "maxLength": 3000
+        }
+      }
+    },
+    "mute": {
+      "type": "object",
+      "required": [
+        "person",
+        "label"
+      ],
+      "properties": {
+        "person": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "label": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000
+        }
+      }
+    },
+    "chatPerson": {
+      "type": "object",
+      "required": [
+        "did",
+        "label"
+      ],
+      "properties": {
+        "did": {
+          "type": "string",
+          "format": "did"
+        },
+        "label": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000
+        }
+      }
+    }
+  }
+}

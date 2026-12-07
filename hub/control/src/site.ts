@@ -2237,14 +2237,15 @@ the name the system gives, never as your own account.</p>
         }
         signOn.reported(bbs.name, takes);
         try {
-            const members = parseReport(body);
+            //  a member that's wrong is refused alone, and said so
+            const { members, refused: notTaken } = parseReport(body);
             presence.report(bbs, members, takes);
             //  what it offers for its members (member_assets.ts): a claim
-            //  that's wrong is refused alone, and said so
-            let refused: { member: string; why: string }[] = [];
+            //  that's wrong is refused alone too
+            let refused: { member: string; why: string }[] = [...notTaken];
             if (deps.memberAssets) {
                 const claimed = claimsOf(body);
-                refused = deps.memberAssets.record(bbs, claimed.claims, claimed.refused);
+                refused = [...refused, ...deps.memberAssets.record(bbs, claimed.claims, claimed.refused)];
                 void deps.memberAssets.refresh().catch(e => log(`member assets: ${(e as Error).message}`));
             }
             live?.poke();

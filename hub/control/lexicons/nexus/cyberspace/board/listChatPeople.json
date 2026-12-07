@@ -1,0 +1,75 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.board.listChatPeople",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Who is in the hub's chat now, and how to show those asked about.",
+      "parameters": {
+        "type": "params",
+        "required": [
+          "bbs"
+        ],
+        "properties": {
+          "bbs": {
+            "type": "string",
+            "maxLength": 63,
+            "description": "The board's name on the hub."
+          },
+          "did": {
+            "type": "string",
+            "format": "did",
+            "description": "The member, by their AT account. Either this or user."
+          },
+          "user": {
+            "type": "string",
+            "maxGraphemes": 64,
+            "maxLength": 640,
+            "description": "The member, by their name on the board, for one with no AT account. Either this or did."
+          },
+          "label": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "did"
+            },
+            "maxLength": 50,
+            "description": "Accounts to say how to show."
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "here",
+            "labels",
+            "muted"
+          ],
+          "properties": {
+            "here": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "nexus.cyberspace.board.defs#chatPerson"
+              }
+            },
+            "labels": {
+              "type": "unknown",
+              "description": "How to show each account asked about: an object from DID to text."
+            },
+            "muted": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "did"
+              },
+              "description": "Those the member muted."
+            }
+          }
+        }
+      }
+    }
+  }
+}

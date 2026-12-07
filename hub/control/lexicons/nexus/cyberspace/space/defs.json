@@ -1,0 +1,682 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.defs",
+  "description": "Definitions the live model's messages share. Its messages are JSON over a WebSocket, each with its $type; fields a view doesn't know are ignored.",
+  "defs": {
+    "entity": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "description": "Anything in the model. Its type says which of the definitions below it also is; a type a view doesn't know is drawn as a plain entity.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "type": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": [
+            "person",
+            "leaf",
+            "room",
+            "zone",
+            "object",
+            "thing"
+          ]
+        }
+      }
+    },
+    "person": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "label",
+        "kind"
+      ],
+      "nullable": [
+        "did",
+        "picture"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "type": {
+          "type": "string",
+          "maxLength": 32,
+          "const": "person"
+        },
+        "label": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000
+        },
+        "did": {
+          "type": "string",
+          "format": "did"
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": [
+            "account",
+            "via",
+            "vouched"
+          ]
+        },
+        "picture": {
+          "type": "ref",
+          "ref": "#picture"
+        }
+      }
+    },
+    "leaf": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "name",
+        "url",
+        "online"
+      ],
+      "nullable": [
+        "title",
+        "terminal",
+        "emblem"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "type": {
+          "type": "string",
+          "maxLength": 32,
+          "const": "leaf"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 63
+        },
+        "title": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "terminal": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "emblem": {
+          "type": "ref",
+          "ref": "#emblem"
+        },
+        "zone": {
+          "type": "string",
+          "maxLength": 300
+        }
+      }
+    },
+    "room": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "type": {
+          "type": "string",
+          "maxLength": 32,
+          "const": "room"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "title": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000
+        }
+      }
+    },
+    "zone": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "name",
+        "title",
+        "open",
+        "exits",
+        "room",
+        "entry"
+      ],
+      "nullable": [
+        "owner"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "type": {
+          "type": "string",
+          "maxLength": 32,
+          "const": "zone"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "title": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000
+        },
+        "description": {
+          "type": "string",
+          "maxGraphemes": 2000,
+          "maxLength": 20000
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 63
+        },
+        "open": {
+          "type": "boolean"
+        },
+        "exits": {
+          "type": "array",
+          "items": {
+            "type": "ref",
+            "ref": "#exit"
+          }
+        },
+        "room": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "entry": {
+          "type": "boolean"
+        },
+        "layout": {
+          "type": "unknown",
+          "description": "Its size and where its doors, boards and portals are."
+        },
+        "physics": {
+          "type": "unknown",
+          "description": "How things move there: its mode and its numbers."
+        },
+        "gates": {
+          "type": "array",
+          "items": {
+            "type": "unknown",
+            "description": "A walk-through opening joined to another: its wall, its place along it, width and height in metres."
+          }
+        },
+        "portals": {
+          "type": "array",
+          "items": {
+            "type": "ref",
+            "ref": "#portal"
+          }
+        }
+      }
+    },
+    "object": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "owner",
+        "title",
+        "kind"
+      ],
+      "nullable": [
+        "zone",
+        "near",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "type": {
+          "type": "string",
+          "maxLength": 32,
+          "const": "object"
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 63
+        },
+        "title": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "zone": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "near": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "at": {
+          "type": "unknown",
+          "description": "Where a mob stands. A point {x, y, z} in metres from the place's middle, x east, y up, z south."
+        },
+        "values": {
+          "type": "unknown",
+          "description": "Its values, as its type says."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "datetime"
+        },
+        "stale": {
+          "type": "boolean"
+        },
+        "page": {
+          "type": "string",
+          "maxLength": 600
+        }
+      }
+    },
+    "thing": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "zone",
+        "look",
+        "since"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "type": {
+          "type": "string",
+          "maxLength": 32,
+          "const": "thing"
+        },
+        "zone": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "look": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "by": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "since": {
+          "type": "string",
+          "format": "datetime"
+        },
+        "from": {
+          "type": "unknown",
+          "description": "Where its flight began. A point {x, y, z} in metres from the place's middle, x east, y up, z south."
+        },
+        "at": {
+          "type": "unknown",
+          "description": "Where it rests. A point {x, y, z} in metres from the place's middle, x east, y up, z south."
+        },
+        "flight": {
+          "type": "array",
+          "items": {
+            "type": "unknown",
+            "description": "A piece of its flight, evaluated with its zone's physics."
+          }
+        }
+      }
+    },
+    "presence": {
+      "type": "object",
+      "required": [
+        "id",
+        "person",
+        "place",
+        "source"
+      ],
+      "nullable": [
+        "since",
+        "near",
+        "from",
+        "flight"
+      ],
+      "description": "Someone somewhere. Also speed, in metres a second: numbers with a fraction, which Lexicon has no type for.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "person": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "place": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "since": {
+          "type": "string",
+          "format": "datetime"
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": [
+            "bbs",
+            "hub",
+            "chat",
+            "world"
+          ]
+        },
+        "near": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "at": {
+          "type": "unknown",
+          "description": "Where they stand. A point {x, y, z} in metres from the place's middle, x east, y up, z south."
+        },
+        "from": {
+          "type": "unknown",
+          "description": "Where they walked from, since since. A point {x, y, z} in metres from the place's middle, x east, y up, z south."
+        },
+        "flight": {
+          "type": "array",
+          "items": {
+            "type": "unknown",
+            "description": "In the air: a piece of the flight from since."
+          }
+        },
+        "facing": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360,
+          "description": "Degrees clockwise from north."
+        }
+      }
+    },
+    "picture": {
+      "type": "object",
+      "required": [
+        "url",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "credit": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000
+        },
+        "description": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000
+        }
+      }
+    },
+    "emblem": {
+      "type": "object",
+      "required": [
+        "url",
+        "width",
+        "height",
+        "label"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "label": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000
+        }
+      }
+    },
+    "exit": {
+      "type": "object",
+      "required": [
+        "name",
+        "to"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "to": {
+          "type": "string",
+          "maxLength": 300
+        }
+      }
+    },
+    "portal": {
+      "type": "object",
+      "required": [
+        "name",
+        "title",
+        "board"
+      ],
+      "nullable": [
+        "terminal",
+        "mud"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "title": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000
+        },
+        "description": {
+          "type": "string",
+          "maxGraphemes": 2000,
+          "maxLength": 20000
+        },
+        "board": {
+          "type": "string",
+          "maxLength": 63
+        },
+        "terminal": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "mud": {
+          "type": "string",
+          "maxLength": 600
+        }
+      }
+    },
+    "group": {
+      "type": "object",
+      "required": [
+        "id",
+        "place",
+        "members"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "place": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      }
+    },
+    "link": {
+      "type": "object",
+      "required": [
+        "id",
+        "from",
+        "to",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "from": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "to": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    "where": {
+      "type": "object",
+      "required": [
+        "zone"
+      ],
+      "nullable": [
+        "near"
+      ],
+      "properties": {
+        "zone": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "near": {
+          "type": "string",
+          "maxLength": 300
+        }
+      }
+    },
+    "collections": {
+      "type": "object",
+      "properties": {
+        "entities": {
+          "type": "array",
+          "items": {
+            "type": "ref",
+            "ref": "#entity"
+          }
+        },
+        "presence": {
+          "type": "array",
+          "items": {
+            "type": "ref",
+            "ref": "#presence"
+          }
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "ref",
+            "ref": "#group"
+          }
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "ref",
+            "ref": "#link"
+          }
+        }
+      }
+    },
+    "removed": {
+      "type": "object",
+      "properties": {
+        "entities": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "presence": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      }
+    }
+  }
+}

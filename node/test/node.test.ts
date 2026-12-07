@@ -1,5 +1,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+//  what the node answers, checked against the hub's node protocol
+import { checkOutput } from '../../hub/control/test/lexicon_check.ts';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { request, type Server } from 'node:http';
@@ -92,6 +94,7 @@ describe("a node's files and what it serves", () => {
         const { status, body } = await get('/_node/files.json');
         assert.equal(status, 200);
         const list = JSON.parse(body.toString()) as { node: string; files: { path: string; sha256: string; type: string; for: string[] }[] };
+        checkOutput('nexus.cyberspace.node.listFiles', list);
         assert.equal(list.node, 'anasnode');
         assert.deepEqual(
             list.files.map(f => [f.path, f.type]),

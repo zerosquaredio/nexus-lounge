@@ -1,0 +1,63 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.board.signOn",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "Who a sign-on ticket or session is for: someone signed in at the hub, coming to the board from it. Authorised by the board's tunnel token.",
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "bbs"
+          ],
+          "properties": {
+            "bbs": {
+              "type": "string",
+              "maxLength": 63
+            },
+            "ticket": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "A ticket the hub gave, once. Either this or session."
+            },
+            "session": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "A sign-on session, to sign the same browser in again. Either this or ticket."
+            }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "did",
+            "handle"
+          ],
+          "nullable": [
+            "handle"
+          ],
+          "properties": {
+            "did": {
+              "type": "string",
+              "format": "did"
+            },
+            "handle": {
+              "type": "string",
+              "maxLength": 253
+            },
+            "portal": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "The portal on the hub's map they came through, if any."
+            }
+          }
+        }
+      }
+    }
+  }
+}

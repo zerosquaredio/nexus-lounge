@@ -1,0 +1,28 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.leaf.getFile",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "A file the program offers, by its hash: a board's splash screen, emblem or a member's portrait; a node's file. Asked by the hub, through the tunnel.",
+      "parameters": {
+        "type": "params",
+        "required": [
+          "sha256"
+        ],
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "description": "A SHA-256, in lowercase hex."
+          }
+        }
+      },
+      "output": {
+        "encoding": "*/*",
+        "description": "The file, whose SHA-256 is the one asked for."
+      }
+    }
+  }
+}

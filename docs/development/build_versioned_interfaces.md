@@ -124,6 +124,37 @@ program names its own protocol in the header (`board=1.0`), never `leaf`.
 - Not yet: the fork and the node sending the header (step 4), so both
   show `0.0` until then; retiring, which waits for an older major.
 
+**Step 2** (2026-12-07):
+- **The lexicons**, drafts in the vision repo (`lexicons/nexus/cyberspace/`,
+  made by its `tools/protocols.cjs` until published, checked by its
+  `npm run check` with AT's own library): `leaf.getFile`; `board.`
+  `reportPresence`, `signOn`, `getChatTicket`, `listChatPeople`,
+  `listMutes`, `mute`, `report` and `defs`; `node.` `listFiles`,
+  `listSites`, `listAccounts` and `defs`; `space.` `snapshot`, `change`,
+  `notice`, `acted`, `moved`, `go`, `approach`, `walk`, `head`, `stop`,
+  `jump`, `use`, `at` and `defs`.
+- **What Lexicon can't say:** numbers with a fraction (the live model's
+  positions, speeds and headings; Lexicon has whole numbers only, and its
+  `unknown` is always an object), left out of the properties and named
+  in the descriptions; and an object keyed by its data (`labels`). The
+  live model's entities are told apart by `type`, not `$type`, so each
+  is checked as `defs#entity` and as the definition its type names.
+- **The hub's copy** in `hub/control/lexicons/` (`scripts/sync_lexicons.sh`,
+  `--check` to compare; a test compares too when the vision repo is
+  beside this one), and `@atproto/lexicon` (0.7.22, as the vision repo's)
+  for the tests only.
+- **Checked against them:** every live message the hub's tests receive
+  (`live.test.ts`, `places_live.test.ts`); board calls' inputs, outputs
+  and parameters where the tests make them (presence, sign-on, the
+  chat ticket and people, mutes, mute, report); a report as the fork
+  makes it, with a portrait; what the map page says; and the node
+  program's own three lists in its tests, which found `scannedAt` null
+  before the first scan (now allowed).
+- **A member that's wrong is refused alone** (decision 8): the report's
+  answer lists it in `refused` with why, and the rest are taken; what
+  isn't a report is still refused whole. For step 4: the fork reads only
+  the status today, so it should log each refusal (once per member).
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the

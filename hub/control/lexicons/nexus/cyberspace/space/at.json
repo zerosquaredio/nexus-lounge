@@ -1,0 +1,22 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.at",
+  "defs": {
+    "main": {
+      "type": "object",
+      "required": [
+        "place"
+      ],
+      "nullable": [
+        "place"
+      ],
+      "description": "Which board the hub's own page has open, to show them there.",
+      "properties": {
+        "place": {
+          "type": "string",
+          "maxLength": 300
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.node.listFiles",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "The node's files, as it offers them: each fetched by its hash (nexus.cyberspace.leaf.getFile). Asked by the hub, through the tunnel.",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "max": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "The most of each form the hub takes, in kilobytes: \"image:N,text:N,ansi:N,model:N\"."
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "files"
+          ],
+          "nullable": [
+            "scannedAt"
+          ],
+          "properties": {
+            "node": {
+              "type": "string",
+              "maxLength": 63,
+              "description": "The node's name on the hub."
+            },
+            "scannedAt": {
+              "type": "string",
+              "format": "datetime"
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "nexus.cyberspace.node.defs#file"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

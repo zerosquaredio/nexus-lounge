@@ -1,0 +1,19 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.go",
+  "defs": {
+    "main": {
+      "type": "object",
+      "required": [
+        "exit"
+      ],
+      "description": "Go through a door or gate of the place one is in.",
+      "properties": {
+        "exit": {
+          "type": "string",
+          "maxLength": 40
+        }
+      }
+    }
+  }
+}

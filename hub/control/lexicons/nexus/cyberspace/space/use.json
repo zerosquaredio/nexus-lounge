@@ -1,0 +1,28 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.use",
+  "defs": {
+    "main": {
+      "type": "object",
+      "required": [
+        "object",
+        "action"
+      ],
+      "description": "Do one of an object's actions.",
+      "properties": {
+        "object": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "action": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "args": {
+          "type": "unknown",
+          "description": "As the action asks."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.head",
+  "defs": {
+    "main": {
+      "type": "object",
+      "description": "Keep moving one way, scaled by speed. Also x, y and z, a vector up to 1 long east, up and south, all required: numbers with a fraction, which Lexicon has no type for.",
+      "properties": {
+        "run": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

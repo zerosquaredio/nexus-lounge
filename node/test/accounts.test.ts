@@ -3,6 +3,8 @@
 
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+//  what the node answers, checked against the hub's node protocol
+import { checkOutput } from '../../hub/control/test/lexicon_check.ts';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
@@ -373,6 +375,7 @@ describe('Dropbox', () => {
             await dropbox.sync();
             assert.equal(dropbox.list().length, 0, 'the hub said text is at most 2 KB');
             const said = JSON.parse(await get('/_node/accounts.json')) as { accounts: Record<string, unknown>[]; for: string[] };
+            checkOutput('nexus.cyberspace.node.listAccounts', said);
             assert.deepEqual([said.accounts[0]!.service, said.accounts[0]!.state, said.accounts[0]!.access], ['dropbox', 'ok', 'folder']);
             assert.deepEqual(said.for, [Owner]);
         } finally {

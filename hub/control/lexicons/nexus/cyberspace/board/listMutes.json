@@ -1,0 +1,52 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.board.listMutes",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Whom the member muted, to unmute from inside the board.",
+      "parameters": {
+        "type": "params",
+        "required": [
+          "bbs"
+        ],
+        "properties": {
+          "bbs": {
+            "type": "string",
+            "maxLength": 63,
+            "description": "The board's name on the hub."
+          },
+          "did": {
+            "type": "string",
+            "format": "did",
+            "description": "The member, by their AT account. Either this or user."
+          },
+          "user": {
+            "type": "string",
+            "maxGraphemes": 64,
+            "maxLength": 640,
+            "description": "The member, by their name on the board, for one with no AT account. Either this or did."
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "mutes"
+          ],
+          "properties": {
+            "mutes": {
+              "type": "array",
+              "items": {
+                "type": "ref",
+                "ref": "nexus.cyberspace.board.defs#mute"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

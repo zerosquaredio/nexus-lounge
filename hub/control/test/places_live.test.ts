@@ -11,6 +11,7 @@ import { MobActions } from '../src/object_actions.ts';
 import { Moderation } from '../src/moderation.ts';
 import { createSite } from '../src/site.ts';
 import { OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
+import { checkSpace } from './lexicon_check.ts';
 
 const Ana = SysopDid;
 const Ben = OtherSysopDid;
@@ -59,6 +60,8 @@ function peer() {
         sent,
         open: true,
         send(text: string) {
+            //  as the space protocol's lexicons say
+            checkSpace(text);
             sent.push(JSON.parse(text) as Record<string, unknown>);
             return true;
         },

@@ -3,6 +3,8 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+//  what the node answers, checked against the hub's node protocol
+import { checkOutput } from '../../hub/control/test/lexicon_check.ts';
 import type { AddressInfo } from 'node:net';
 import { request } from 'node:http';
 import { makeConfig } from '../src/config.ts';
@@ -194,9 +196,11 @@ describe("a node's sites", () => {
             });
         try {
             const list = JSON.parse((await get('/_node/sites.json')).body.toString());
+            checkOutput('nexus.cyberspace.node.listSites', list);
             assert.equal(list.sites[0].name, 'cam');
             assert.deepEqual(list.for, [Owner]);
             const files = JSON.parse((await get('/_node/files.json')).body.toString());
+            checkOutput('nexus.cyberspace.node.listFiles', files);
             assert.equal(files.files[0].path, '@sites/cam.png');
             assert.deepEqual(files.files[0].for, [Owner]);
             const pic = await get(`/_node/files/${files.files[0].sha256}`);
