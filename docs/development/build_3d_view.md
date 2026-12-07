@@ -1,7 +1,8 @@
 # Build: the first 3D view (Doom-style)
 
 Status: drafted 2026-12-07; decisions 1 to 10 accepted by the owner the
-same day. **Built** the same day (below, "As built"); not yet deployed.
+same day. **Built** the same day (below, "As built"); deployed the same day
+(`f5fd5c0`); the walkthrough is to come.
 Hub plan H32.
 The first of the 3D views in [One World at Every Level](https://github.com/zerosquaredio/cyberspace-framework/blob/main/docs/world.md)
 §2.2: the **Doom-style** preset, simple 3D raised from each place's plan,
