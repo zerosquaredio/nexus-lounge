@@ -126,6 +126,30 @@ as for a name, so Node checks it as a name rather than an IP. Upstream's
 ActivityPub code, not the AT work; not looked into further. The other 55
 tests in the file pass.
 
+### The hub's reading of boards' art pieces lags the other kinds' checks
+
+*Found 2026-12-07, in a review of the hub's code for shared shapes.* Where
+the fix belongs: **the hub** (`board_art.ts`), best with the shared
+follower and record checks proposed for boards' records (art, models,
+objects, rooms), so the copies can't drift again.
+
+The art follower was the first of four that read what boards publish, and
+the later three gained checks it never got:
+- **A licence's address** is taken if it only starts with `https://`
+  (`board_art.ts:114`); models refuse spaces, quotes and angle brackets.
+- **Names and credits** are trimmed but not cleaned of control and
+  direction characters (`board_art.ts:72`), as models', objects' and
+  rooms' are. Pages escape them, so it's no way in, but a name can still
+  read oddly or reorder its line.
+- **A board's changes** are re-read after the settling time only, without
+  the minute's gap since the last read the others keep
+  (`board_art.ts:325`), and without an hourly allowance of bytes.
+- **A change to any of a board's records** (a room, say) re-reads its
+  art, models and objects too (`main.ts:241-365`), and art and models
+  each list the same collection.
+
+No harm seen: every board publishing is ours.
+
 ## Fixed
 
 ### Suspending a board forgot its rooms' approvals
