@@ -1,6 +1,7 @@
 # Build: versioned interfaces and a manifest
 
-Status: drafted 2026-12-07, for the owner's decisions. Hub plan H33; item
+Status: drafted 2026-12-07, for the owner's decisions; decisions 1 and 3
+reshaped the same day (protocols building on a `leaf` base). Hub plan H33; item
 10 of the list before public launch (hub_development_plan.md §5.2).
 
 Outside sysops may run board, node or MUD programs of their own, so what
@@ -44,16 +45,35 @@ refused whole.
 
 | # | Question | Recommended |
 |---|---|---|
-| 1 | **What gets a version** | Each interface above is a **protocol** with its own version: `leaf` (board calls, chat and board files), `space` (the live model), `node`, `tunnel`, `program` and `mud`. Records keep their lexicon names. One version for everything would make a change to nodes look like a change to boards |
+| 1 | **What gets a version** (the owner's shape, 2026-12-07) | Each interface is a **protocol** with its own version, and the leaves' protocols **build on a shared base**, as a node and a MUD are leaves of their own kinds: **`leaf`**, the base every connected program has (a file by its hash, which boards' `/assets/` and nodes' files both are; status; the tunnel's rules), then **`board`** (presence, sign-on, chat, mute, report), **`node`** (its files, sites and accounts listed) and **`mud`** (telnet through the gate), each including `leaf`. Beside them, on their own: **`space`** (the live model, used by views and doors as well as leaves), **`tunnel`** (the agent config) and **`program`** (live objects' WebAssembly). Records keep their lexicon names. A program follows its own protocol's version only; the manifest says which `leaf` it includes (§1.1) |
 | 2 | **What a version is** | **Major.minor** per protocol, starting at **1.0**. A minor adds (a new call, an optional field); a major is anything an older program would get wrong. Everything today becomes 1.0 as it is, so nothing connected breaks |
-| 3 | **How calls are named** | Board calls move to **XRPC**, AT's way of naming calls: `/xrpc/nexus.cyberspace.leaf.reportPresence`, `.signOn`, `.getChatTicket`, ... each with a **lexicon** of kind query or procedure, so the shapes are published and resolved as the records' are, and AT's tools can make a client from them. The old `/api/bbs/` paths keep working as version **0** until our boards have moved, then go. The node's files move the same way, on the node (`/xrpc/nexus.cyberspace.node.listFiles`, ...). The WebSockets keep their paths (XRPC's streams are binary), with their messages written as lexicon types |
-| 4 | **Saying the version** | A header on every call both ways, `Cyberspace-Protocol: leaf=1.0` (a program that speaks two majors sends both). The hub answers with the one it uses. On the WebSockets, on the request that opens them; on the tunnel, in the agent config the hub writes (a `protocol` line, which `oputil config hub` reads); a program declares it with an exported number (`cyberspace_abi`), none meaning 1 |
+| 3 | **How calls are named** | Calls move to **XRPC**, AT's way of naming calls, under their protocol's name: the base's under `nexus.cyberspace.leaf.*` (`leaf.getFile`, beside the `leaf.listing` and `leaf.status` records), a board's under `nexus.cyberspace.board.*` (`/xrpc/nexus.cyberspace.board.reportPresence`, `.signOn`, `.getChatTicket`, `.listChatPeople`, `.mute`, `.report`), a node's under `nexus.cyberspace.node.*` (`.listFiles`, `.listSites`, `.listAccounts`, served by the node). Each has a **lexicon** of kind query or procedure, so the shapes are published and resolved as the records' are, and AT's tools can make a client from them; what two protocols share (a file's entry, an error) is defined once and referred to. The old `/api/bbs/` and `/_node/` paths keep working as version **0** until our boards and node have moved, then go. The WebSockets keep their paths (XRPC's streams are binary), their messages written as lexicon types under `nexus.cyberspace.space.*`. New lexicon groups need a DNS record each (`_lexicon.board`, `_lexicon.node`, `_lexicon.space`), the owner's |
+| 4 | **Saying the version** | A header on every call both ways, `Cyberspace-Protocol: board=1.0` (a program that speaks two majors sends both). The hub answers with the one it uses. On the WebSockets, on the request that opens them; on the tunnel, in the agent config the hub writes (a `protocol` line, which `oputil config hub` reads); a program declares it with an exported number (`cyberspace_abi`), none meaning 1 |
 | 5 | **The manifest** | A public JSON at **`/.well-known/cyberspace`** on the hub, and a page for people at `/protocol` drawn from it: each protocol's versions spoken, the current one, any older major still served and **until when**, its lexicons and docs; the hub's extensions (none yet); the record types it reads. It goes into the hub's offer record when there is one (vision §4.1) |
 | 6 | **Old versions** | An older major is served for **six months** after a new one, the date in the manifest; the sysops whose boards use it are told on their page and by DM when the date is set and a month before |
 | 7 | **Refusing** | A version the hub doesn't speak is refused before anything else, with AT's error shape: HTTP 400, `{"error": "UnsupportedProtocol", "message": "...", "manifest": "https://hub.../.well-known/cyberspace"}`; a WebSocket refused at its opening the same way; frp's login refused with the reason and the address; a program refused when it's vetted, a node marked "needs an update" on its owner's panel |
 | 8 | **Unknown fields** | Ignored, never an error, in every protocol, as decided. The two safety checks stay (frp's proxy settings, a program's imports) and the manifest says so. A presence report with a bad member refuses that member, not the report |
 | 9 | **Core and extensions** | Everything the hub has today is **core**. A hub's additions go under its admin's own names (`org.somehub.…`) and are listed in the manifest; a program that doesn't know one doesn't use it. Nothing of ours is an extension yet |
-| 10 | **Keeping the schemas true** | The lexicons live in the vision repo with the records' (`lexicons/nexus/cyberspace/leaf/`, `node/`, `space/`), checked by its tool. The hub's tests check real requests and answers against them, so code and schema can't drift apart. Publishing them to the project account is a step the owner approves, as the records' were |
+| 10 | **Keeping the schemas true** | The lexicons live in the vision repo with the records' (`lexicons/nexus/cyberspace/leaf/`, `board/`, `node/`, `space/`), checked by its tool. The hub's tests check real requests and answers against them, so code and schema can't drift apart. Publishing them to the project account is a step the owner approves, as the records' were |
+
+### 1.1 How the protocols build on `leaf`
+
+The manifest says, for each protocol built on the base, which version of
+the base it includes:
+
+```json
+"leaf":  { "version": "1.0" },
+"board": { "version": "1.0", "includes": { "leaf": "1.0" } },
+"node":  { "version": "1.0", "includes": { "leaf": "1.0" } },
+"mud":   { "version": "1.0", "includes": { "leaf": "1.0" } }
+```
+
+The rule that keeps it honest: **a change to the base shows in every
+protocol built on it.** `leaf` gaining a call (1.0 to 1.1) gives each of
+`board`, `node` and `mud` a new minor that includes it; a breaking change
+to `leaf` is a new major for each. So a program only ever follows its own
+protocol's number, and the base never changes under it unannounced. A
+program names its own protocol in the header (`board=1.0`), never `leaf`.
 
 ## 2. Steps
 
@@ -91,7 +111,5 @@ refused whole.
 
 ## 4. Open questions
 
-- Whether the protocols should be named after the framework's words for
-  what connects (`leaf`, `node`) or for the calls (`board`, `files`).
 - Whether a hub should also answer a version it's dropping with a
   warning header for its last month, so a sysop's logs show it.
