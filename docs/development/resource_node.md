@@ -72,22 +72,76 @@ and asks "is it headed?" wherever it shows leaves to people.
 
 ### 1.2 The deck and the terminal
 
-(The owner's direction, 2026-12-05.) In the space, a person's node is
-their **cyberdeck**, as in cyberpunk fiction: their own way in to
-information outside the shared world (their files, accounts, feeds and
-cameras), and the device they use to read from and send to the world's
-places and objects. It is carried, not placed: it goes with its owner's
-avatar, as the map's mark beside them does now, and what it shows them
-(an article they opened, say) is on its own screen, seen by them alone
-unless they share it.
+(The owner's direction, 2026-12-05; the words settled 2026-12-06.)
 
-A **headed leaf's node** (a board's, above all) is its **terminal**, or
-port, or jack: fixed in the leaf's places, used there by its members and
-whoever else its rules let in. It is registered to the leaf (§2) and its
-rules start from the leaf's membership (§4).
+- A **node** is the program, on real hardware or a virtual machine. In
+  the space, it is the node as the world sees it.
+- A **terminal** is any object in the space through which someone uses a
+  node: its model and its interface. One node can have several terminals.
+  A board might have one in its lobby and one in a back room, each
+  showing different folders. A person can place one of their own node,
+  in their home, say.
+- A **deck** (cyberdeck, as in cyberpunk fiction) is a person's own
+  terminal to their own node, carried, not placed. It goes with its
+  owner's avatar, as the map's mark beside them does now. It is their
+  way in to information outside the shared world (their files, accounts,
+  feeds and cameras), and the device they use to read from and send to
+  the world's places and objects. What it shows them (an article they
+  opened, say) is on its own screen, seen by them alone unless they
+  share it.
 
-Both are the same program with the same rules; only their owner and
-their look differ. What they look like is the space's theme
+**Owner's rights come from who is signed in, not from the terminal.**
+Owning a node means controlling the permissions it grants everyone else
+(§4). A deck gives its owner that control because they own the node
+behind it. A sysop standing at their board's terminal has the same
+rights there. Everyone else gets what the node's rules allow, at any of
+its terminals.
+
+**A node acts in a room only through a terminal there** (the owner's
+direction, 2026-12-06):
+- **Nodes are virtual and unseen.** Nothing of a node is in any place
+  until a terminal of it is.
+- **Placing a terminal takes the room owner's permission,** as placing
+  any object does. Once it's placed, its owner can connect it to
+  objects in that room, and data runs both ways along those
+  connections: the node drives the object, and the object's actions
+  come back to the node.
+- **Every data-driven object in a room is connected to a terminal,** and
+  every terminal has a clear owner (several owners, later). So for
+  anything in a room that moves or changes, one can always answer
+  "whose is it, and what drives it?"
+- **The hub has terminals too,** for what the hub itself drives (live
+  objects running in its sandbox, its own places' objects), so the rule
+  has no exceptions.
+- **Seen in the netmap (the debug view):** each terminal, its owner, and
+  its connections to the room's objects, drawn as lines of data. In the
+  ordinary view a terminal can be hidden. In the netmap, a hidden one is
+  drawn as a default marker, a circle on the wall, say, that shows who
+  owns it and can be used like any terminal.
+
+**Terminals and nodes are many to many** (the owner's direction,
+2026-12-06; the details later):
+- **A deck can control several nodes** its owner has on different
+  machines, a home computer and a server, say.
+- **A terminal can give access to several nodes at once,** perhaps
+  merged into one view. How a merged view shows where each file lives,
+  and whose rules apply to it, is to be worked out.
+- **Several nodes can run on one computer,** each as its own program
+  under its own system account (§3), with its own owner, token and
+  tunnel, and its own terminal for that owner.
+
+A **headed leaf's node** (a board's, above all) has terminals fixed in
+the leaf's places, used there by its members and whoever else its rules
+let in. Its owner chooses whether to register it to the leaf or to
+themselves (§2). A board's node is likely to live on the board's own
+server, so it can serve the board's members in ways the board chooses.
+For storage, it might give each member a folder of their own
+(per-person storage, §5.1), for their own files or for things they
+offer for sale (§5.4). All of those folders can be reached from the
+world through the board's terminals, under the node's rules.
+
+Nodes are all the same program with the same rules, for people and
+boards alike; only their owner and their look differ. What they look like is the space's theme
 ([assets spec](assets.md); vision §7.3): a deck and a terminal by
 default, in the cyberpunk style the space starts with, and whatever a
 space of another style makes them, a scrying mirror or a library's desk.
@@ -123,6 +177,15 @@ it is open to and sending what its owner chooses (§5.5).
 
 ## 2. Identity and linking
 
+(The owner's direction, 2026-12-06.) **Every node is registered to an AT
+account the hub already knows:** a person's account in the space, or a
+board (or other leaf) registered with the hub. The hub registers no node
+for an account that is neither. **Once registered, a node doesn't
+depend on its owner being signed in.** It stays reachable while they are
+signed out, for as long as its owner, a person or a board, keeps it
+open under its rules (§4). It stops being reachable only when it goes
+offline, and if it stays offline long enough it **lapses** (§8).
+
 - **The node has its own AT account,** so anything it does is traceable
   to it and visibly not done by a person. Each agent can have one too
   (§7.1).
@@ -133,11 +196,18 @@ it is open to and sending what its owner chooses (§5.5).
   of kind `node`, naming its owner. The owner publishes a record naming the
   node. The link counts only when both records exist, as with a board
   linking to a hub. The owner cuts the node off by deleting their record.
-- **A leaf's own node** (its terminal, §1.2) is registered to the leaf,
-  not to a person: its owner is the leaf's DID (vision §6.1), and the
-  leaf's owner, its sysop for a board, registers it and answers for it.
-  It is a separate thing from a person's node linked to their board
-  (§5.3), which stays that person's.
+- **A leaf's node: registered to the leaf or to its sysop, the sysop's
+  choice.** Either way the sysop registers it, answers for it and has
+  the owner's rights over it.
+  - **Registered to the leaf,** its owner is the leaf's DID (vision
+    §6.1). Its files and rules belong to the board and go with it if the
+    board changes hands, as the board's gallery does. The board's
+    members are a group it has from the start (`members`, §4).
+  - **Registered to the sysop,** it is that person's node linked to their
+    board (§5.3), and it stays theirs if they leave the board. The
+    board's members are still a group they can allow, because the hub
+    knows they are its sysop (`members:<leaf>`, §4), but they add it
+    themselves.
 - **Leaving out the owner's real location.** The records link two
   accounts, never an address; the hub knows the node's IP address, as it
   knows a board's, and keeps it to itself.
@@ -180,7 +250,7 @@ set these, as sentences with presets, is [settings_ui.md](settings_ui.md).
 
 | Part | Is one of |
 |---|---|
-| Who | `owner`; a person by DID; a group the owner keeps; `members`, a leaf's members, for a leaf's own node (vision §6.4); an agent; a headed leaf the owner linked to the node (`leaf:<name>`, §5.3); `room` (whoever is present where the thing is shown); `anyone` |
+| Who | `owner`; a person by DID; a group the owner keeps; `members`, a leaf's members, for a node registered to the leaf (vision §6.4); `members:<leaf>`, the members of a leaf the owner is sysop of; an agent; a headed leaf the owner linked to the node (`leaf:<name>`, §5.3); `room` (whoever is present where the thing is shown); `anyone` |
 | Resource | a site; an account (a sign-in held on the node, §5.2); a folder; a workspace; a drive; compute; an agent |
 | Action | `read`, `write`, `fetch` (from a site), `send` (mail or messages), `run`, `show` (display in the space, for now), `publish` (into the space as an asset others can use) |
 
@@ -211,10 +281,12 @@ kept for 3 months by default, as the hub's logs are.
    nobody they shut out gets in, whatever a rule says.
 2. The node's own **deny list** (its block list): it always wins over an
    allow.
-3. The rules that allow, each for its resource. A person's node starts
-   with `owner` alone; a leaf's node starts with `members` (the leaf's
-   members) where its owner wants them, and adds allow lists (named
-   people, groups, other leaves' members) and deny lists to that.
+3. The rules that allow, each for its resource. Every node starts with
+   `owner` alone, a board's as well as a person's. For a board's node,
+   "let this board's members in" is offered as the first step, one
+   click, since nearly every sysop will want it. Allow lists (named
+   people, groups, other leaves' members) and deny lists are added on
+   top.
 
 So an allow list can never let in someone the leaf or the hub has shut
 out. Rules are per resource, a folder or drive at the finest, not per
@@ -490,7 +562,7 @@ as it suspends a board.
    ENiGMA½'s settings screen (F22).
 2. **The owner's own accounts and sites,** shown to the owner alone.
 3. **Sharing:** decks meeting decks and terminals, browsing and
-   sending (§5.5); a leaf's own node, its terminal, with its members and
+   sending (§5.5); a leaf's node and its terminals, with its members and
    allow and deny lists (§1.2, §2, §4); drives and per-person storage for
    others, groups, and showing to the room; the owner's headed leaves using its drives
    (§5.3): a BBS's file areas and the models it publishes; and an
@@ -523,6 +595,12 @@ type they build on.
 - Where an offered file waits until it's taken: on the sender's node
   (so nothing waits if it's off) or in the hub's cache, up to a limit.
 - How groups map onto a leaf's vouched membership (vision §6.4).
+- A terminal for several nodes (§1.2): whether it merges them into one
+  view or lists them side by side, and how a merged view shows which
+  node a file is on and whose rules apply.
+- Several nodes on one computer (§1.2): each needs its own loopback port
+  for its settings page and its own folders, and a board's sysop screen
+  must find the board's node, not another account's.
 - Agents' voices and looks: their own assets, marked as an agent's.
 - Which model providers to support first, and how spending limits work
   with each.
