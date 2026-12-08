@@ -150,6 +150,7 @@ import type { AssetLibrary, PublicItem } from './assets.ts';
 import type { Pictures } from './pictures.ts';
 import { claimsOf, type MemberAssets } from './member_assets.ts';
 import { sizeText, type BoardFiles } from './board_files.ts';
+import type { HubLooks } from './looks.ts';
 import type { ArtKind, BoardArt } from './board_art.ts';
 import { agentConfig, mudAgentConfig, nodeAgentConfig, tunnelName } from './generate.ts';
 import type { NodeFiles } from './node_files.ts';
@@ -262,6 +263,8 @@ export interface SiteDeps {
     memberAssets?: MemberAssets | null;
     //  the files boards serve for the hub to keep (board_files.ts)
     boardFiles?: BoardFiles | null;
+    //  the hub's own looks (looks.ts)
+    hubLooks?: HubLooks | null;
     //  what the control plane last heard from the tunnel server, for
     //  /status.json: "ok", "down", "error", or "unchecked"
     tunnels?: () => string;
@@ -3661,10 +3664,10 @@ ${footer()}`,
         //  the manifest (decision 5): for programs, and as a page for people
         if (('GET' === req.method || 'HEAD' === req.method) && '/.well-known/cyberspace' === path) {
             res.setHeader('Access-Control-Allow-Origin', '*');
-            return json(res, 200, manifest(config));
+            return json(res, 200, manifest(config, deps.hubLooks));
         }
         if (('GET' === req.method || 'HEAD' === req.method) && '/protocol' === path) {
-            return send(res, 200, page('Protocols', protocolPage(config), who ?? undefined));
+            return send(res, 200, page('Protocols', protocolPage(config, deps.hubLooks), who ?? undefined));
         }
         if ('POST' === req.method && '/api/bbs/signon' === path) {
             return signOnRedeem(req, res);
@@ -4584,7 +4587,7 @@ ${footer()}`,
         //  and never run as a page
         const asset = /^\/assets\/([0-9a-f]{64})$/.exec(path);
         //  a model and its picture: from disk, never held in memory
-        const onDisk = asset && !art?.file(asset[1]!) && !boardArt?.file(asset[1]!) ? boardModels?.file(asset[1]!) : null;
+        const onDisk = asset && !art?.file(asset[1]!) && !boardArt?.file(asset[1]!) ? (boardModels?.file(asset[1]!) ?? deps.hubLooks?.file(asset[1]!) ?? null) : null;
         if (onDisk) {
             let size: number;
             try {

@@ -8,7 +8,8 @@ import { CeilingLimits, DefaultLimits, LimitForms, nodeLimits, setNodeLimits, si
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { HubLooks, lookLimits, SlotNames } from './looks.ts';
 import { chatScopes, HubAccount, HubAccountCallbackPath } from './hub_account.ts';
 import { AdminNotices, hubChat } from './admin_notices.ts';
 import { isPublicClient } from './signin.ts';
@@ -134,6 +135,20 @@ Art (takes effect within half a minute)
                          of what was taken (its BBS's splash, emblem and
                          art; or, for a person, their picture on the map)
   asset accept DID       take its art again
+
+The hub's looks (build_board_manifest.md decision 12; takes effect within
+seconds, for people as they next arrive somewhere)
+  looks                  every slot and what fills it here, and the looks
+                         offered to people
+  look set SLOT FILE [--name TEXT]
+                         the hub's own look for a slot, in place of the
+                         built-in shape: a .glb model, or for floor and wall
+                         a PNG or JPEG, for sound an Ogg file; checked as
+                         boards' files are (a model by the model checker)
+  look clear SLOT        back to the built-in shape
+  look offer FILE --title TEXT
+                         a look (a .glb) people may choose for themselves
+  look withdraw SHA256   take an offered look back (its first 12 digits do)
 
 What boards may run (takes effect within half a minute; over hub.json's
 compute settings, which stay the base)
@@ -392,6 +407,11 @@ function signOnState(bbs: Bbs, config: HubConfig): string {
     return `${allowed ? `allowed by this hub${granted ? ' (granted on request)' : ''}` : 'not allowed by this hub (signOn.boards)'}; ${
         takes ? 'the board takes it' : "the board doesn't take it"
     } (its last report)${allowed && takes ? ': on' : ''}`;
+}
+
+//  The hub's own looks, as the hub keeps them (looks.ts)
+function hubLooksOf(config: HubConfig): HubLooks {
+    return new HubLooks(join(dirname(config.database), 'hub-looks'), () => lookLimits(config.assets.boardFiles.maxBytes));
 }
 
 function giveNodeAgentConfig(config: HubConfig, name: string, token: string, options: Record<string, string>): void {
@@ -939,6 +959,51 @@ export async function run(argv: string[]): Promise<void> {
                     return;
                 }
                 throw new HubError('usage', `Unknown asset command "${what}"\n\n${Usage}`);
+            }
+            case 'looks': {
+                const looks = hubLooksOf(config);
+                const set = looks.slots();
+                const extra = Object.keys(set).filter(s => !(SlotNames as string[]).includes(s));
+                for (const slot of [...SlotNames, ...extra.sort()]) {
+                    const f = set[slot];
+                    console.log(
+                        `${slot.padEnd(16)} ${f ? `${f.sha256.slice(0, 12)}  ${sizeText(f.size)}  ${plain(f.name)} (set ${f.setAt.slice(0, 10)})` : 'built in'}`
+                    );
+                }
+                const offered = looks.offered();
+                console.log(offered.length ? '\nOffered to people:' : '\nNo looks offered to people.');
+                for (const o of offered) {
+                    console.log(`${o.sha256.slice(0, 12)}  ${plain(o.title)}  ${sizeText(o.size)}  ${plain(o.name)}`);
+                }
+                return;
+            }
+            case 'look': {
+                const looks = hubLooksOf(config);
+                const what = need(positional, 1, 'set, clear, offer or withdraw');
+                if ('set' === what) {
+                    const slot = need(positional, 2, 'SLOT');
+                    const file = need(positional, 3, 'FILE');
+                    const f = looks.set(slot, readFileSync(file), options.name ?? basename(file));
+                    console.log(`The hub's ${slot} is now ${f.sha256.slice(0, 12)} (${sizeText(f.size)}).`);
+                    return;
+                }
+                if ('clear' === what) {
+                    const slot = need(positional, 2, 'SLOT');
+                    console.log(looks.clear(slot) ? `The hub's ${slot} is the built-in shape again.` : `The hub had no look of its own for ${slot}.`);
+                    return;
+                }
+                if ('offer' === what) {
+                    const file = need(positional, 2, 'FILE');
+                    const o = looks.offer(readFileSync(file), options.title ?? '', options.name ?? basename(file));
+                    console.log(`Offering "${o.title}" (${o.sha256.slice(0, 12)}, ${sizeText(o.size)}) to people.`);
+                    return;
+                }
+                if ('withdraw' === what) {
+                    const o = looks.withdraw(need(positional, 2, 'SHA256'));
+                    console.log(o ? `"${o.title}" isn't offered any more.` : 'No one offered look starts with that.');
+                    return;
+                }
+                throw new HubError('usage', `Unknown look command "${what}"\n\n${Usage}`);
             }
             case 'compute': {
                 const access = new Access(registry.db);

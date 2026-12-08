@@ -9,6 +9,7 @@ import type { HubConfig } from './config.ts';
 import { esc } from './html.ts';
 import { recordNames } from './nsids.ts';
 import { sizeText } from './board_files.ts';
+import { Slots, SlotNames, type HubLooks } from './looks.ts';
 
 export type ProtocolName = 'leaf' | 'board' | 'node' | 'mud' | 'space' | 'tunnel' | 'program';
 
@@ -168,7 +169,7 @@ export function versionRefusal(config: HubConfig, name: ProtocolName, versions: 
 export const answer = (name: ProtocolName, v: Spoken): string => `${name}=${versionText(v)}`;
 
 //  The manifest (decision 5): public, at /.well-known/cyberspace
-export function manifest(config: HubConfig): Record<string, unknown> {
+export function manifest(config: HubConfig, looks?: HubLooks | null): Record<string, unknown> {
     const records = recordNames(config.directory.nsidPrefix);
     return {
         hub: config.domain,
@@ -205,6 +206,10 @@ export function manifest(config: HubConfig): Record<string, unknown> {
         //  what a board is offered here, to see before registering
         //  (build_board_manifest.md decision 8)
         boards: boardTerms(config),
+        //  its default looks (build_board_manifest.md decision 12): every
+        //  slot, what the hub fills each with, and the looks it offers
+        //  people, so a board can see what it would be overriding
+        ...(looks ? { looks: looks.manifest() } : {}),
     };
 }
 
@@ -236,8 +241,25 @@ function termsSection(config: HubConfig): string {
 <p>${runs}</p>`;
 }
 
+//  The slots and the hub's looks for them, as a section of /protocol
+function looksSection(looks?: HubLooks | null): string {
+    const set = looks ? looks.slots() : {};
+    const rows = SlotNames.map(
+        s => `<tr><td><code>${esc(s)}</code></td><td>${esc(Slots[s].kind)}</td><td>${esc(Slots[s].about)}</td><td>${set[s] ? "the hub's own" : 'built in'}</td></tr>`
+    ).join('\n');
+    const objects = Object.keys(set).filter(s => s.startsWith('object:'));
+    const offered = looks ? looks.offered() : [];
+    return `<h2>Looks</h2>
+<p>Everything in the world is drawn from a slot. This hub fills each with its own look, or else a shape built into its 3D view; a board's manifest fills any it likes for its own rooms, its door and its members (<code>"for": "slot:door"</code>), and a record's own model goes over all of them.</p>
+<table>
+<tr><th>Slot</th><th>Kind</th><th>What it is</th><th>Here</th></tr>
+${rows}
+</table>
+<p>Objects of one type can have their own slot, <code>object:&lt;type&gt;</code>${objects.length ? `; this hub fills ${objects.map(o => `<code>${esc(o)}</code>`).join(', ')}` : ''}.${offered.length ? ` It offers people ${offered.length} look(s) to choose from.` : ''}</p>`;
+}
+
 //  The manifest as a page for people, at /protocol
-export function protocolPage(config: HubConfig): string {
+export function protocolPage(config: HubConfig, looks?: HubLooks | null): string {
     const m = manifest(config) as { protocols: Record<string, { version: string; serves: string[]; includes?: Record<string, string>; lexicons?: string; about: string }>; records: string[] };
     const rows = Object.entries(m.protocols)
         .map(
@@ -255,6 +277,7 @@ ${rows}
 </table>
 <p>Fields a program doesn't know are ignored, never an error, but for two checks made for safety: a tunnel setting the hub hasn't reviewed, and a program's import the hub doesn't provide, are refused.</p>
 ${termsSection(config)}
+${looksSection(looks)}
 <p>Records this hub reads: ${m.records.map(r => `<code>${esc(r)}</code>`).join(', ')}.</p>
 <p>The same, for programs: <a href="/.well-known/cyberspace"><code>/.well-known/cyberspace</code></a>.</p>`;
 }

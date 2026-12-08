@@ -234,3 +234,25 @@ guide has the settings. Not yet: refused files in the admin's notices
 program's sources from blobs. 6 tests of the reader, one of the page,
 and the stream's and names' tests updated. Live on the public hub
 (2026-12-08): test2's manifest named 29 files, all taken and kept.
+
+**Step 5, in three parts** (2026-12-08). The 3D view drew no models at
+all before this step, only its built-in shapes, so step 5 also teaches
+it to. **5a, the slots and the hub's defaults:** `looks.ts` holds the one
+list of slots (`room`, `floor`, `wall`, `door`, `gate`, `portal`,
+`board`, `person`, `mob`, `object` and `object:<type>`, `sound`), each a
+kind (model, picture or sound) and, for a model, the box it's fitted
+into, the size of the built-in shape it stands for. A file is checked
+for its slot as boards' files are, under the same `maxBytes`: a model
+by the model checker (its cleaned copy kept), a picture as PNG or JPEG
+of at most 2048 pixels a side, a sound as Ogg Vorbis or Opus. The
+hub's own looks are kept beside the database in `hub-looks/`
+(`looks.json`, and the files by hash), set with `hubctl looks`,
+`look set|clear`, and `look offer|withdraw` for the looks people may
+choose (at most 12); the running hub reads them again within two
+seconds of a change. Served at `/assets/<hash>` like boards' models,
+listed in `/.well-known/cyberspace` (`looks`: the slots, the hub's
+files in a manifest's shape with `for: slot:<name>`, and the looks
+offered) and on `/protocol`. **Starter looks** in `hub/looks/`: a door,
+a portal, a board's stand, an object's pedestal, a mob and three
+figures, made of boxes by `test/starter_looks.ts`; none are set until
+the admin sets them. 6 tests.

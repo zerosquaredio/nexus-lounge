@@ -134,6 +134,22 @@ Takes effect within half a minute.
 | `hubctl asset refuse DID [--reason TEXT]` | Take no art from that account at all, and let go of what was taken (a BBS's splash, emblem and art; a person's picture on the map). |
 | `hubctl asset accept DID` | Take its art again. |
 
+## The hub's looks
+
+Everything in the world is drawn from a slot (`door`, `portal`, `board`,
+`person`, `floor` and the rest; `hubctl looks` lists them). The hub's own
+look for a slot goes over the built-in shape, and boards' looks go over the
+hub's in their own rooms. Takes effect within seconds. Starter models are
+in `hub/looks/` (made by `hub/control/test/starter_looks.ts`).
+
+| Command | What it does |
+|---|---|
+| `hubctl looks` | Every slot and what fills it here, and the looks offered to people. |
+| `hubctl look set SLOT FILE [--name TEXT]` | The hub's own look for a slot: a `.glb` model, or for `floor` and `wall` a PNG or JPEG, for `sound` an Ogg file. Checked as boards' files are, under the same size limits (`assets.boardFiles.maxBytes`). |
+| `hubctl look clear SLOT` | Back to the built-in shape. |
+| `hubctl look offer FILE --title TEXT` | A look (a `.glb`) people may choose for themselves on `/me`. At most 12. |
+| `hubctl look withdraw SHA256` | Take an offered look back; its first 12 digits do. |
+
 ## What boards may run (live objects)
 
 Takes effect within half a minute; these settings sit over `hub.json`'s

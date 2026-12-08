@@ -19,6 +19,7 @@ import { MemberAssets } from './member_assets.ts';
 import { AssetLibrary } from './assets.ts';
 import { BoardArt } from './board_art.ts';
 import { BoardFiles } from './board_files.ts';
+import { HubLooks, lookLimits } from './looks.ts';
 import { BoardManifests } from './board_manifests.ts';
 import { BoardModels } from './board_models.ts';
 import { BoardObjects } from './board_objects.ts';
@@ -215,6 +216,9 @@ setInterval(() => {
 //  named in each board's manifest, fetched through its tunnel while it's
 //  connected, kept under assets.boardFiles' limits; the readers below take
 //  files from here before any blob
+//  the hub's own looks (looks.ts): its default for each slot, and the
+//  looks it offers people; set by its admin with hubctl
+const hubLooks = new HubLooks(join(dirname(config.database), 'hub-looks'), () => lookLimits(config.assets.boardFiles.maxBytes));
 const boardFiles = new BoardFiles(join(dirname(config.database), 'board-files'), () => config.assets.boardFiles);
 const boardManifests = new BoardManifests(
     {
@@ -495,6 +499,7 @@ const site = createSite({
     pictures,
     memberAssets,
     boardFiles,
+    hubLooks,
     tunnels: () => tunnels,
     log,
 });
