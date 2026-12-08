@@ -575,25 +575,43 @@ export class LiveObjects {
         const recordOf = (o: KeptObject) =>
             //  the hub's own have no record: hub.json gives them
             'hub' === o.bbs ? `hub.json: space.mobs ${o.rkey}` : `at://${o.did}/${recordNames(prefix).object}/${o.rkey}`;
-        const resting = (this.deps.objects.resting?.() ?? []).map(({ object: o, running }): ObjectEntity => ({
-            id: `object:${o.did}/${o.rkey}`,
-            type: 'object',
-            owner: 'hub' === o.bbs ? 'hub' : `leaf:${o.bbs}`,
-            title: o.title,
-            kind: this.deps.objects.programs.get(o.program)?.values ?? '',
-            kinds: [],
-            more: {},
-            zone: null,
-            look: { kind: 'badge', credit: [] },
-            actions: [],
-            values: {},
-            updatedAt: null,
-            stale: false,
-            runs: running.runs,
-            ...('hub' === running.runs ? {} : { note: running.note }),
-            page: '',
-            record: recordOf(o),
-        }));
+        const resting = (this.deps.objects.resting?.() ?? []).flatMap(({ object: o, running }): ObjectEntity[] => {
+            //  a mob stands where it would (at home, or where it was),
+            //  still: its model frozen (decision 9); out of the world, not
+            //  shown, as one that runs
+            const at = o.mob && this.mobs ? this.mobs.standing(o) : null;
+            if (o.mob && this.mobs && !at) {
+                return [];
+            }
+            return [
+                {
+                    id: `object:${o.did}/${o.rkey}`,
+                    type: 'object',
+                    owner: 'hub' === o.bbs ? 'hub' : `leaf:${o.bbs}`,
+                    title: o.title,
+                    kind: this.deps.objects.programs.get(o.program)?.values ?? '',
+                    kinds: [],
+                    more: {},
+                    zone: at ? `zone:${at.place}` : null,
+                    ...(at && o.mob
+                        ? {
+                              near: at.near,
+                              mob: { short: o.mob.short, long: o.mob.long, home: o.mob.home },
+                              ...(at.at ? { at: at.at, from: null, speed: 0, since: at.since } : {}),
+                          }
+                        : {}),
+                    look: { kind: 'badge', credit: [] },
+                    actions: [],
+                    values: {},
+                    updatedAt: null,
+                    stale: false,
+                    runs: running.runs,
+                    ...('hub' === running.runs ? {} : { note: running.note }),
+                    page: '',
+                    record: recordOf(o),
+                },
+            ];
+        });
         return this.deps.objects.objects().flatMap(o => {
             //  a mob out of the world (its home won't take it) isn't shown
             const at = o.mob && this.mobs ? this.mobs.standing(o) : null;

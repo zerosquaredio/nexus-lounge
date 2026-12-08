@@ -1,6 +1,6 @@
 //  The board manifest walkthrough's looks (build_board_manifest.md step 9):
 //  test2's own models, made from boxes as the starter looks are. Its
-//  Reading Room's shell (a floor, walls and shelves, 30 m by 20 m, the
+//  Reading Room's shell (a floor, walls and shelves, 18 m by 12 m, the
 //  room's size, drawn at its own size), its door where it stands in a hub
 //  place, and the look its members wear. Written to hub/looks/walkthrough/,
 //  to copy to test2's config and name in its atProto.publishing.
@@ -53,16 +53,16 @@ const Magenta = colour(0.75, 0.2, 0.55);
 const Skin = colour(0.85, 0.85, 0.82);
 
 function readingRoom(): Model {
-    //  the room's own size: 30 m across (x), 20 m deep (z), its floor's top
+    //  the room's own size: 18 m across (x), 12 m deep (z), its floor's top
     //  at 0; walls 3 m high; shelves of books along the back (north) wall
-    const w = 30;
-    const d = 20;
+    const w = 18;
+    const d = 12;
     const h = 3;
     const books: Part[] = [];
     const spines = [colour(0.55, 0.1, 0.1), colour(0.1, 0.3, 0.5), colour(0.15, 0.4, 0.2), colour(0.6, 0.5, 0.2)];
     for (let shelf = 0; shelf < 4; shelf++) {
-        for (let i = 0; i < 24; i++) {
-            const x = -11 + i * 0.95;
+        for (let i = 0; i < 15; i++) {
+            const x = -6.65 + i * 0.95;
             if (Math.abs(x) < 2) {
                 continue; //  a gap in the middle, by the exit
             }
@@ -83,15 +83,15 @@ function readingRoom(): Model {
             { shape: box(0.3, h, d), at: [-w / 2, h / 2, 0], material: 1 },
             { shape: box(0.3, h, d), at: [w / 2, h / 2, 0], material: 1 },
             //  the shelves' frame
-            { shape: box(24, 2.6, 0.1), at: [0, 1.3, -d / 2 + 0.25], material: 2 },
+            { shape: box(14, 2.6, 0.1), at: [0, 1.3, -d / 2 + 0.25], material: 2 },
             ...[0, 1, 2, 3, 4].map(s => ({
-                shape: box(24, 0.05, 0.5),
+                shape: box(14, 0.05, 0.5),
                 at: [0, 0.2 + s * 0.6, -d / 2 + 0.45] as Vec3,
                 material: 2,
             })),
             ...books,
             //  a rug and a reading table in the middle
-            { shape: box(8, 0.02, 5), at: [0, 0.01, 1], material: 4 },
+            { shape: box(6, 0.02, 4), at: [0, 0.01, 1], material: 4 },
             { shape: box(3, 0.08, 1.4), at: [0, 0.78, 1], material: 2 },
             ...[
                 [-1.3, 0.5],

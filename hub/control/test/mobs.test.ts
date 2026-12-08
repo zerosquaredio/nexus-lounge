@@ -509,6 +509,32 @@ describe('the robot dog (programs/pet)', () => {
 });
 
 describe('a mob run by the live objects', () => {
+    it('one not run here stands at home, still, saying why, with nothing to do', () => {
+        const clock = Date.UTC(2026, 11, 1, 12);
+        const config = configWith();
+        const d = dog({ program: 'f'.repeat(64) });
+        const objects = {
+            objects: () => [],
+            resting: () => [{ object: d, running: { runs: 'static', note: "its program isn't approved here" } }],
+            programs: new Map(),
+            typeAt: () => null,
+            typeOf: () => null,
+        } as unknown as BoardObjects;
+        const live = new LiveObjects({ config, objects, fetch: async () => { throw new Error('no'); }, now: () => clock }, mkdtempSync(join(tmpdir(), 'live-')));
+        const world = new World(config, () => clock);
+        live.mobs = new Mobs({ config, world, objects: () => [d], labelOf: () => null, things: () => [], keeperOf: () => Sysop, now: () => clock });
+        const [entity, ...more] = live.entities();
+        assert.equal(more.length, 0);
+        assert.equal(entity?.zone, 'zone:garden', 'at its home');
+        assert.ok(entity?.at, 'on a spot of its own');
+        assert.equal(entity?.speed, 0);
+        assert.equal(entity?.from, null);
+        assert.equal(entity?.mob?.short, 'A small robot dog is sniffing around here.');
+        assert.equal(entity?.runs, 'static');
+        assert.equal(entity?.note, "its program isn't approved here");
+        assert.deepEqual(entity?.actions, [], "not even the hub's own for its handlers");
+    });
+
     it("its program's moves and emotes go through the hub's checks", async () => {
         const Dir = new URL('../../../programs/pet/', import.meta.url);
         const wasm = readFileSync(new URL('pet.wasm', Dir));

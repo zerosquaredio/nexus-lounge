@@ -1096,17 +1096,18 @@ class View3D {
             }
             want.set(o.id, {
                 item: o,
-                key: JSON.stringify(['mob', o.title, lookUrl(o.model)]),
+                key: JSON.stringify(['mob', o.title, lookUrl(o.model), o.note || '']),
                 make: () => {
                     const group = new Group();
                     const cube = new Mesh(new BoxGeometry(0.6, 0.6, 0.6), new MeshLambertMaterial({ color: c.warn }));
                     cube.position.y = 0.3;
                     group.add(cube);
-                    const tag = label(o.title, c.fg, 0.24);
+                    //  one not run here (decision 9): said so, and still
+                    const tag = label(o.title + (o.note ? ' (' + ('waiting' === o.runs ? 'waiting' : 'static') + ')' : ''), o.note ? c.dim : c.fg, 0.24);
                     tag.position.y = 0.95;
                     group.add(tag);
                     group.userData = { kind: 'object', id: o.id };
-                    this.wear(group, o.model, SlotBoxes.mob, [cube], group.userData);
+                    this.wear(group, o.model, SlotBoxes.mob, [cube], group.userData, !!o.note);
                     return group;
                 },
             });
