@@ -3,7 +3,7 @@
 Status: drafted 2026-12-07 from the owner's idea and the discussion that
 day; **decisions 1 to 8 accepted** the same day (1 and 7 in the owner's shape), 9, 12
 and 13 the owner's own; 10 and 11 accepted too: all settled. **Step 1
-built** the same day (§5), **steps 2 to 4** too; **step 5** on 2026-12-08, and the code of **step 6** (our boards not yet switched).
+built** the same day (§5), **steps 2 to 4** too; **step 5** on 2026-12-08, and **step 6** the same day.
 Hub plan H34.
 
 A board should be able to give the hub everything the hub needs to put it
@@ -317,3 +317,13 @@ from the store before any blob. Tests: the lexicon's sample, two of the
 fork's (none by default; written again either way), and the hub's
 reading with no blob, waiting for a file, and checking a program from
 the store.
+
+**Step 6 live** (2026-12-08): the asset lexicon published; the hub on
+`736c9dd`, both test boards on fork `03cbb96d` with blobs off. test2
+wrote its 15 asset records again without blobs, and the hub read them
+all again from its store (its five models, six programs), fetching no
+blob. **Offline check:** test2 stopped for six minutes: its models stayed
+in the gallery and its files served, and its robot dog's program was
+checked from source; its rooms left the world, as `whileOffline: false`
+says for it. Started again, it published nothing new. test has no art,
+so nothing changed for it.
