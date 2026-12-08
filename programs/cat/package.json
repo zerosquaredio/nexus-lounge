@@ -1,0 +1,13 @@
+{
+    "name": "cyberspace-program-cat",
+    "version": "0.1.0",
+    "description": "A small robot cat: the robot dog's program with a cat's words, for the board manifest walkthrough",
+    "private": true,
+    "license": "BSD-2-Clause",
+    "scripts": {
+        "build": "asc cat.ts -O3 --runtime stub --use abort= --maximumMemory 16 --exportStart _initialize -o cat.wasm"
+    },
+    "devDependencies": {
+        "assemblyscript": "0.28.20"
+    }
+}

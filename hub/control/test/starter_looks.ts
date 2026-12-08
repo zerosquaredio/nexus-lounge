@@ -24,10 +24,10 @@ import {
     type Vec4,
 } from './glb.ts';
 
-type Part = { shape: Primitive; at: Vec3; material: number; turn?: Vec4 };
+export type Part = { shape: Primitive; at: Vec3; material: number; turn?: Vec4 };
 
 //  one mesh a material, each part a node of its own
-function model(name: string, materials: Material[], parts: Part[]): Model {
+export function model(name: string, materials: Material[], parts: Part[]): Model {
     const meshes = parts.map((p, i) => ({
         name: `${name}-${i}`,
         primitives: [{ ...p.shape, material: p.material }],
@@ -41,7 +41,7 @@ function model(name: string, materials: Material[], parts: Part[]): Model {
     return { generator: 'nexus-lounge starter looks', materials, meshes, nodes };
 }
 
-const colour = (r: number, g: number, b: number, a = 1): Material => ({
+export const colour = (r: number, g: number, b: number, a = 1): Material => ({
     colour: [r, g, b, a],
     doubleSided: true,
 });
