@@ -127,7 +127,9 @@ export function inside(size: { x: number; z: number }, p: Point): Point {
 //  A free spot to stand by |target| (null: the middle of the place): a step
 //  from it towards the middle, else round it, never closer than a little
 //  to anyone in |taken|; in front of a board (|board|), along it
-export function spotBy(size: { x: number; z: number }, target: Point | null, taken: Point[], board = false): Point {
+//  |from|, where the one going there comes from: the spot nearest it,
+//  on the straight way to the target (facing.md), else round from there
+export function spotBy(size: { x: number; z: number }, target: Point | null, taken: Point[], board = false, from: Point | null = null): Point {
     const free = (p: Point) => taken.every(t => Math.hypot(t.x - p.x, t.z - p.z) >= Apart);
     const within = (p: Point) => {
         const q = inside(size, p);
@@ -144,9 +146,11 @@ export function spotBy(size: { x: number; z: number }, target: Point | null, tak
         }
     } else {
         const at = target ?? point(0, 0);
-        //  towards the middle (from the middle itself: south, the way in)
-        const dx = -at.x;
-        const dz = -at.z;
+        //  towards whoever comes, if they come from somewhere a way off;
+        //  else towards the middle (from the middle itself: south, the way in)
+        const comes = !!target && !!from && Math.hypot(from.x - at.x, from.z - at.z) > 0.5;
+        const dx = comes ? from!.x - at.x : -at.x;
+        const dz = comes ? from!.z - at.z : -at.z;
         const d = Math.hypot(dx, dz);
         const start = d > 0.01 ? Math.atan2(dz, dx) : Math.PI / 2;
         const radii = target ? [Beside, 2, 2.8, 3.6] : [2.2, 3, 3.8, 4.6];

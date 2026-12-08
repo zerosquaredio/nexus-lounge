@@ -48,6 +48,10 @@ export function facingOf(x: number, z: number): number {
     return Math.round(((Math.atan2(x, -z) * 180) / Math.PI + 360) % 360) % 360;
 }
 
+//  how fast one turns before walking off another way, degrees a second
+//  (facing.md): about a third of a second to turn round
+export const TurnDegPerSecond = 540;
+
 //  the ways round one may face, when turning on the spot (facing.md)
 export const FaceSteps = 32;
 
@@ -647,7 +651,7 @@ export class World {
 
     //  A free spot in |placeId| by |near|, for |self| (an entity id), away
     //  from everyone else standing there
-    spotFor(placeId: string, near: string | null, self: string): Point {
+    spotFor(placeId: string, near: string | null, self: string, from: Point | null = null): Point {
         const place = this.byId.get(placeId)!;
         const taken: Point[] = [];
         for (const [did, s] of this.where) {
@@ -660,16 +664,24 @@ export class World {
                 taken.push(o.at);
             }
         }
-        return spotBy(place.size, this.anchor(placeId, near), taken, !!near?.startsWith('leaf:'));
+        return spotBy(place.size, this.anchor(placeId, near), taken, !!near?.startsWith('leaf:'), from);
     }
 
     //  Standing in |placeId| by |near|, at a free spot; walked from |was|
     //  when that is in the same place
     standingAt(placeId: string, near: string | null, self: string, was: Standing | null, speed = this.walkSpeed): Standing {
-        const at = this.spotFor(placeId, near, self);
         const from = was && was.place === placeId ? this.whereNow(was) : null;
+        const at = this.spotFor(placeId, near, self, from);
         const facing = this.facingFor(placeId, at, from, near, was);
-        return { place: placeId, near, since: this.stamp(), at, from, speed, ...(undefined !== facing ? { facing } : {}) };
+        return {
+            place: placeId,
+            near,
+            since: this.startsAt(was, from, at),
+            at,
+            from,
+            speed,
+            ...(undefined !== facing ? { facing } : {}),
+        };
     }
 
     //  Standing at |p| in |placeId| (kept inside its walls), by whatever
@@ -681,12 +693,24 @@ export class World {
         return {
             place: placeId,
             near: this.nearest(placeId, at, self),
-            since: this.stamp(),
+            since: this.startsAt(was, from, at),
             at,
             from,
             speed,
             ...(undefined !== facing ? { facing } : {}),
         };
+    }
+
+    //  When a walk from |from| to |at| starts (facing.md): once one has
+    //  turned from the way one faced to the way one goes, at TurnDegPerSecond;
+    //  at once when one doesn't walk, or didn't face a way
+    private startsAt(was: Standing | null, from: Point | null, at: Point): string {
+        if (!from || !was || undefined === was.facing || Math.hypot(at.x - from.x, at.z - from.z) <= 0.05) {
+            return this.stamp();
+        }
+        const goes = facingOf(at.x - from.x, at.z - from.z);
+        const turn = Math.abs(((goes - was.facing + 540) % 360) - 180);
+        return new Date(this.now() + Math.round((turn / TurnDegPerSecond) * 1000)).toISOString();
     }
 
     //  The way one faces at |at| (facing.md): toward |near| when one went

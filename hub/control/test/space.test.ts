@@ -80,6 +80,13 @@ describe('a place laid out (Minecraft frame: the middle 0,0, x east, z south, me
         //  by a board: in front of it, along it
         const board = point(0, -7);
         assert.deepEqual(spotBy(size, board, [], true), point(0, -5.4));
+        //  by someone, from where the one going comes from: on their side,
+        //  the nearest free spot on the straight way there (facing.md)
+        const ben = point(5, 0);
+        assert.deepEqual(spotBy(size, ben, [], false, point(-5, 0)), point(3.8, 0), 'from the west: west of him');
+        assert.deepEqual(spotBy(size, ben, [], false, point(5, 6)), point(5, 1.2), 'from the south: south of him');
+        const beside = spotBy(size, ben, [point(3.8, 0)], false, point(-5, 0));
+        assert.ok(distance(beside, ben) < 2.1 && beside.x < 5, 'that spot taken: the next round from it');
         assert.deepEqual(spotBy(size, board, [point(0, -5.4)], true), point(1.1, -5.4));
         assert.equal(walkMs(point(0, 0), point(3, 4), 2.5), 2000);
         assert.equal(walkMs(null, point(3, 4), 2.5), 0);

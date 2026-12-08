@@ -281,7 +281,7 @@ class View3D {
         const help = document.createElement('p');
         help.className = 'bar dim';
         help.textContent =
-            'Drag, or ← → and Page Up / Page Down, to look around; the wheel or - + to come nearer; V first person; F full screen; click the floor to walk there.';
+            'Drag, or ← → and Page Up / Page Down, to look around; the wheel or - + to come nearer; V first person; F full screen; shift-click (or tap) to walk to a spot, someone or something; click to open it, or face someone.';
         this.stage = document.createElement('div');
         this.stage.className = 'stage';
         const tools = document.createElement('div');
@@ -595,6 +595,10 @@ class View3D {
         this.raycaster.setFromCamera(at, this.camera);
         const hits = this.raycaster.intersectObjects(this.scene.children, true);
         const here = this.map.here();
+        //  as on the map (facing.md): shift-click (or a tap) moves one to
+        //  what one clicks; a plain click opens or uses it, or faces someone
+        const moves = this.map.moves ? this.map.moves(e) : true;
+        const shift = !!e.shiftKey;
         for (const hit of hits) {
             let o = hit.object;
             while (o && !o.userData.kind) {
@@ -615,20 +619,25 @@ class View3D {
                 continue;
             }
             if ('floor' === d.kind) {
-                if (here) {
+                if (here && moves) {
                     this.map.send('walk', { x: Math.round(hit.point.x * 10) / 10, z: Math.round(hit.point.z * 10) / 10 });
                 }
                 return;
             }
             if ('person' === d.kind) {
                 if (here) {
-                    this.map.send('approach', { near: d.id });
+                    this.map.send(moves ? 'approach' : 'face', moves ? { near: d.id } : { toward: d.id });
                 }
                 return;
             }
             if ('door' === d.kind || 'gate' === d.kind) {
                 if (here) {
-                    this.map.send('go', { exit: d.name });
+                    //  shift-click: up to it; else through it
+                    if (shift) {
+                        this.map.send('approach', { near: ('gate' === d.kind ? 'gate:' : 'exit:') + d.name });
+                    } else {
+                        this.map.send('go', { exit: d.name });
+                    }
                 }
                 return;
             }
@@ -637,12 +646,24 @@ class View3D {
                 return;
             }
             if ('board' === d.kind) {
-                this.map.openBoard(d.leaf);
+                if (shift) {
+                    if (here) {
+                        this.map.send('approach', { near: d.leaf.id });
+                    }
+                } else {
+                    this.map.openBoard(d.leaf);
+                }
                 return;
             }
             if ('object' === d.kind) {
-                this.map.openObject(d.id);
-                this.tell(d.id);
+                if (shift) {
+                    if (here) {
+                        this.map.send('approach', { near: d.id });
+                    }
+                } else {
+                    this.map.openObject(d.id);
+                    this.tell(d.id);
+                }
                 return;
             }
         }

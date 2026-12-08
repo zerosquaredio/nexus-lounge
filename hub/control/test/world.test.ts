@@ -83,6 +83,41 @@ describe('who stands where', () => {
         return { w, moves, later: (ms: number) => (clock += ms) };
     }
 
+    it('turns before walking off another way, then walks straight to the near side of whom they go to (facing.md)', () => {
+        const { w, later } = world();
+        w.enter(Ana);
+        w.enter(Ben);
+        later(1000);
+        //  Ben well east of her, Ana facing north
+        w.walk(Ben, 8, 0);
+        later(10_000);
+        w.walk(Ana, -8, 0);
+        later(10_000);
+        w.face(Ana, 0);
+        later(1000);
+        const before = w.where.get(Ana)!;
+        assert.equal(before.facing, 0);
+        assert.equal(w.approach(Ana, `person:${Ben}`, new Set([`person:${Ben}`])), null);
+        const s = w.where.get(Ana)!;
+        //  a quarter turn, at 540 degrees a second: the walk starts 167 ms on
+        assert.equal(Date.parse(s.since) - w.now(), 167);
+        assert.deepEqual(w.whereNow(s), before.at, 'still where she was while she turns');
+        assert.equal(s.facing, 90, 'facing him: east');
+        //  the near side of him, on the straight way
+        const him = w.where.get(Ben)!.at;
+        assert.ok(s.at.x < him.x && Math.abs(s.at.z - him.z) < 0.01, JSON.stringify(s.at));
+        later(167 + 100);
+        assert.ok(w.whereNow(s).x > before.at.x, 'walking once turned');
+        //  facing the way already: off at once
+        later(10_000);
+        w.walk(Ana, s.at.x - 3, s.at.z);
+        later(10_000);
+        w.face(Ana, 90);
+        later(1000);
+        w.approach(Ana, `person:${Ben}`, new Set([`person:${Ben}`]));
+        assert.equal(Date.parse(w.where.get(Ana)!.since), w.now());
+    });
+
     it('brings people in at the entryway, and moves them by exits to stand by the way back', () => {
         const { w, moves } = world();
         const t = '2026-11-29T12:00:00.000Z';

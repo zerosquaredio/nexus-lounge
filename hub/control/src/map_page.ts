@@ -154,7 +154,7 @@ export function mapPane(listHtml: string): string {
 export const MapHint = `<p class="hint">Only people who chose to be shown appear here. Open a system from this page and, with being
 shown on, others see you there while its window and this page stay open.</p>
 <p class="hint">In the world, click the map, then move with W A S D or the arrows (or a game controller), Space to
-jump (or go up, where you can fly), C to go down, E to go through a door or gate; shift-click to walk to a spot. Change
+jump (or go up, where you can fly), C to go down, E to go through a door or gate, Q and R to turn. Shift-click walks you to a spot, someone or something; a plain click opens it, or turns you to face someone. Change
 them in <a href="/me/controls">Controls</a>.</p>`;
 
 //  The map on its own page. panel: muting and reporting someone
@@ -805,8 +805,8 @@ export const MapScript = String.raw`(function () {
                 }
                 if ('zone' === place.type && here && !mine) {
                     var hit = el('circle', { class: 'step', cx: px, cy: py, r: 10, fill: 'transparent' });
-                    hit.appendChild(el('title', {}, 'Walk up to ' + person.label));
-                    hit.addEventListener('click', function (e) { e.stopPropagation(); send('approach', { near: person.id }); });
+                    hit.appendChild(el('title', {}, 'Click to face ' + person.label + ', shift-click to walk up to them'));
+                    hit.addEventListener('click', function (e) { clickPerson(e, person.id); });
                     g.appendChild(hit);
                 }
             });
@@ -868,9 +868,14 @@ export const MapScript = String.raw`(function () {
                 g.setAttribute('aria-label', 'Open ' + nameOf(place));
                 //  a board is a text world too: it opens, and someone in the
                 //  world walks up to it, to stand by it while away
-                var enter = function () {
-                    openBoard(place);
+                var enter = function (e) {
                     var me = standing();
+                    //  shift-click: only walked up to
+                    if (moves(e) && e.shiftKey) {
+                        if (me && zone && me.place === zone.id && place.zone === zone.id) { send('approach', { near: place.id }); }
+                        return;
+                    }
+                    openBoard(place);
                     if (me && zone && me.place === zone.id && place.zone === zone.id) { send('approach', { near: place.id }); }
                 };
                 g.addEventListener('click', enter);
@@ -1456,6 +1461,15 @@ export const MapScript = String.raw`(function () {
     }
     //  A spot in a place (metres from its middle, x east, z south) on the
     //  map: the place fills it, the same scale both ways
+    //  Clicks (facing.md): shift-click moves one to what one clicks; a
+    //  plain click opens or uses it, and on someone (who has nothing to
+    //  open) turns one to face them. A tap (touch, pen) moves, as there's
+    //  no shift to hold
+    function moves(e) { return !!e && (e.shiftKey || 'touch' === e.pointerType || 'pen' === e.pointerType); }
+    function clickPerson(e, id) {
+        if (e) { e.stopPropagation(); }
+        if (moves(e)) { send('approach', { near: id }); } else { send('face', { toward: id }); }
+    }
     //  A small point at the edge of a marker (|r| from its middle), the way
     //  it faces (facing.md): degrees clockwise from north, north up
     function pointer(q, r, facing, cls) {
@@ -1598,12 +1612,20 @@ export const MapScript = String.raw`(function () {
             m.appendChild(el('rect', { x: q.x - 6 * big, y: q.y - 6 * big, width: 12 * big, height: 12 * big, rx: 3 }));
             if ('number' === typeof o.facing) { m.appendChild(pointer(q, 7 * big, o.facing, '')); }
             m.appendChild(el('text', { x: q.x + 10, y: q.y + 4 }, clip(o.title, 18) + still(o) + heightText(q.y3)));
-            //  one not run here has nothing to do, but a tap says why
-            if ((o.actions || []).length || o.note) {
+            //  one not run here has nothing to do, but a tap says why;
+            //  shift-click walks up to it, and a plain click on one with
+            //  nothing to open faces it
+            var opens = (o.actions || []).length || o.note;
+            if (opens || here) {
                 m.setAttribute('tabindex', '0');
                 m.setAttribute('role', 'button');
                 m.setAttribute('aria-label', o.title);
-                m.addEventListener('click', function (e) { e.stopPropagation(); openObject(o.id); });
+                m.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    if (here && e.shiftKey) { send('approach', { near: o.id }); }
+                    else if (opens) { openObject(o.id); }
+                    else if (here) { send(moves(e) ? 'approach' : 'face', moves(e) ? { near: o.id } : { toward: o.id }); }
+                });
                 m.addEventListener('keydown', function (e) {
                     if ('Enter' === e.key || ' ' === e.key) { e.preventDefault(); e.stopPropagation(); openObject(o.id); }
                 });
@@ -1638,8 +1660,8 @@ export const MapScript = String.raw`(function () {
             }
             if (here && !you_) {
                 var hit = el('circle', { class: 'step', cx: q.x, cy: q.y, r: 10, fill: 'transparent' });
-                hit.appendChild(el('title', {}, 'Walk up to ' + person.label));
-                hit.addEventListener('click', function (e) { e.stopPropagation(); send('approach', { near: person.id }); });
+                hit.appendChild(el('title', {}, 'Click to face ' + person.label + ', shift-click to walk up to them'));
+                hit.addEventListener('click', function (e) { clickPerson(e, person.id); });
                 g.appendChild(hit);
             }
             g.appendChild(el('text', { class: you_ ? 'you' : '', x: q.x + 12, y: q.y + 4 }, clip(person.label, 18) + heightText(q.y3)));
@@ -1745,12 +1767,20 @@ export const MapScript = String.raw`(function () {
             m.appendChild(el('title', {}, o.note ? describe(o) : o.title + ': ' + o.mob.short));
             m.appendChild(el('rect', { x: px - 6, y: py - 6, width: 12, height: 12, rx: 3 }));
             m.appendChild(el('text', { x: px + 10, y: py + 4 }, clip(o.title, 18) + still(o)));
-            //  one not run here has nothing to do, but a tap says why
-            if ((o.actions || []).length || o.note) {
+            //  one not run here has nothing to do, but a tap says why;
+            //  shift-click walks up to it, and a plain click on one with
+            //  nothing to open faces it
+            var opens = (o.actions || []).length || o.note;
+            if (opens || here) {
                 m.setAttribute('tabindex', '0');
                 m.setAttribute('role', 'button');
                 m.setAttribute('aria-label', o.title);
-                m.addEventListener('click', function (e) { e.stopPropagation(); openObject(o.id); });
+                m.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    if (here && e.shiftKey) { send('approach', { near: o.id }); }
+                    else if (opens) { openObject(o.id); }
+                    else if (here) { send(moves(e) ? 'approach' : 'face', moves(e) ? { near: o.id } : { toward: o.id }); }
+                });
                 m.addEventListener('keydown', function (e) {
                     if ('Enter' === e.key || ' ' === e.key) { e.preventDefault(); e.stopPropagation(); openObject(o.id); }
                 });
@@ -1793,7 +1823,7 @@ export const MapScript = String.raw`(function () {
             var dot = el('circle', { class: 'dot' + mine + (here && !mine ? ' step' : ''), cx: px, cy: py, r: 5 });
             var target = state.entities.get(near);
             dot.appendChild(el('title', {}, person.label + ', by ' + (/^exit:/.test(near) ? 'the way ' + near.slice(5) : target ? (target.label || target.title || nameOf(target)) : 'something')));
-            if (here && !mine) { dot.addEventListener('click', function () { send('approach', { near: person.id }); }); }
+            if (here && !mine) { dot.addEventListener('click', function (e) { clickPerson(e, person.id); }); }
             g.appendChild(dot);
             g.appendChild(el('text', { class: mine ? 'you' : '', x: px + 8, y: py + 4 }, clip(person.label, 18)));
         };
@@ -2250,6 +2280,8 @@ export const MapScript = String.raw`(function () {
         onDraw: function (fn) { drawn.push(fn); },
         setYaw: function (r) { viewYaw = r; steer(); },
         keysOn: keysOn,
+        //  whether a click moves one (shift, or a tap)
+        moves: moves,
         //  the turn keys, for the 3D view's own turning (facing.md)
         keyTurn: keyTurn,
         controls: function () { return controls; },

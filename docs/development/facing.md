@@ -64,7 +64,28 @@ Tests: the live stream's turning, strafing and approaching
 facing into the room (world, mobs), saved controls without the turn
 keys (controls).
 
+## Turning first, walking straight, and clicks (2026-12-08, later)
+
+From the owner, after the first build:
+
+- **Turn, then go.** A walk that sets off another way than one faces
+  starts once one has turned, at 540 degrees a second (a third of a
+  second to turn round): its `since` is that much later, and every view
+  already holds a walker at its start until `since`.
+- **Straight to the near side.** Walking up to someone or something,
+  one stands at the nearest free spot on the straight way from where one
+  was (`spotBy`'s `from`), not on the side toward the room's middle. Going
+  round what's in the way (routing) is for later.
+- **Clicks, the same in 2D and 3D:** shift-click moves one to what one
+  clicks (a spot, someone, a mob, a board, a door); a plain click opens or
+  uses it (a mob's panel, a board, through a door), and on someone, who
+  has nothing to open, turns one to face them. A tap moves, as there's no
+  shift on a phone. In 3D a plain click on the floor no longer walks.
+
 ## Open
+
+- **Routing.** One walks in a straight line, through whatever stands
+  between; going round people, objects and walls comes later.
 
 - **Mobs' sight.** A mob's program is told everything in its room:
   each person, mob, object and thing, where it stands and which way it
