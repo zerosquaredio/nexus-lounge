@@ -121,7 +121,14 @@ export interface ObjectRecord {
     //  who may use each of its actions, as sets of people, where its record
     //  says (build_groups.md stage 3), in place of its program's level
     who?: Record<string, string[]>;
+    //  where it may run, in order (build_board_manifest.md decision 10):
+    //  "own", its board's own compute (a node), and "hub", this hub; none
+    //  given is ["hub"], and none this hub knows is [], nowhere here
+    run?: RunPlace[];
 }
+
+export type RunPlace = 'own' | 'hub';
+const RunPlaces: readonly string[] = ['own', 'hub'];
 
 //  How an object is drawn: a badge, or a grid (build_object_actions.md
 //  §6.3), a board drawn from its values, for a type that has one (chess);
@@ -185,6 +192,13 @@ export function objectRecordOf(
             who[name] = checked;
         }
     }
+    let run: RunPlace[] | undefined;
+    if (undefined !== v.run) {
+        if (!Array.isArray(v.run) || v.run.length > 4) {
+            return null;
+        }
+        run = [...new Set(v.run.filter((p): p is RunPlace => 'string' === typeof p && RunPlaces.includes(p)))];
+    }
     const asked = Number.isInteger(v.interval) ? (v.interval as number) : minInterval;
     return {
         title: str(v.title, 60) ?? 'A live object',
@@ -195,6 +209,7 @@ export function objectRecordOf(
         look: 'grid' === obj(v.look).kind ? 'grid' : 'badge',
         ...(mob ? { mob } : {}),
         ...(who && Object.keys(who).length ? { who } : {}),
+        ...(run ? { run } : {}),
     };
 }
 
@@ -445,7 +460,14 @@ export interface KeptObject {
     look: Look;
     mob?: MobRecord;
     who?: Record<string, string[]>;
+    //  as its record says (ObjectRecord.run); none: ["hub"]
+    run?: RunPlace[];
 }
+
+//  Where an object runs now, and why not when it doesn't (decisions 9
+//  and 10): on this hub; static, its look frozen; or waiting for its
+//  board's own compute
+export type Running = { runs: 'hub' } | { runs: 'static' | 'waiting'; note: string };
 
 export class BoardObjects {
     deps: BoardObjectsDeps;
@@ -604,7 +626,7 @@ export class BoardObjects {
             .filter(o => {
                 const bbs = bbses.get(o.bbs);
                 const linked = !!bbs && (HubKeeper === bbs.name || this.deps.linked(bbs));
-                if (!bbs || !this.allowed(bbs) || !linked || !this.runnable(o.program)) {
+                if (!bbs || !this.allowed(bbs) || !linked || !this.runnable(o.program) || !(o.run ?? ['hub']).includes('hub')) {
                     return false;
                 }
                 const addresses = this.boardAddresses(o.program);
@@ -624,6 +646,50 @@ export class BoardObjects {
                 return true;
             })
             .slice(0, this.settings.maxObjects);
+    }
+
+    //  Where |o| runs, from its record's "run" and the hub's say (decisions
+    //  9 and 10): on the hub when it asks for the hub and the hub runs it
+    //  (objects()); else, when it asks for its board's own compute, waiting
+    //  for that, which boards can't offer yet (nodes' compute, H24); else
+    //  static, saying why
+    running(o: KeptObject, runs: ReadonlySet<KeptObject> = new Set(this.objects())): Running {
+        if (runs.has(o)) {
+            return { runs: 'hub' };
+        }
+        const run = o.run ?? ['hub'];
+        if (run.includes('own')) {
+            return { runs: 'waiting', note: "waiting for its board's compute" };
+        }
+        if (!run.includes('hub')) {
+            return { runs: 'static', note: 'it runs nowhere this hub knows of' };
+        }
+        const p = this.programs.get(o.program);
+        if (!this.grants.programApproved(o.program)) {
+            return { runs: 'static', note: "its program isn't approved here" };
+        }
+        if (!p) {
+            return { runs: 'static', note: "its program isn't here yet" };
+        }
+        if (!this.runnable(o.program)) {
+            return { runs: 'static', note: 'its program is blocked here' };
+        }
+        return { runs: 'static', note: "this hub doesn't run it: its type isn't allowed, or the hub runs as many as it will" };
+    }
+
+    //  The objects shown but not run here (static, or waiting for their
+    //  board's compute), with why: their board's objects taken here and
+    //  linked, and their program not blocked
+    resting(): { object: KeptObject; running: Running }[] {
+        const bbses = new Map(this.deps.list().map(bbs => [bbs.name, bbs]));
+        const runs = new Set(this.objects());
+        return [...this.kept.values()].flatMap(o => {
+            const bbs = bbses.get(o.bbs);
+            if (runs.has(o) || !bbs || !this.allowed(bbs) || !this.deps.linked(bbs) || this.isBlocked(o.program)) {
+                return [];
+            }
+            return [{ object: o, running: this.running(o, runs) }];
+        });
     }
 
     //  A program's module, checked and metered for running (kept checked
@@ -782,6 +848,32 @@ export class BoardObjects {
     ): Promise<void> {
         for (const [key, { record, rkey, cid }] of published) {
             const sha = record.program.sha256;
+            //  the object is kept whatever becomes of its program: one that
+            //  doesn't run here is shown static, with why (decision 9)
+            const kept = this.kept.get(key);
+            if (kept?.cid !== cid) {
+                this.kept.set(key, {
+                    bbs: bbs.name,
+                    did: bbs.bbsDid ?? '',
+                    rkey,
+                    cid,
+                    title: record.title,
+                    program: sha,
+                    input: record.input,
+                    interval: record.interval,
+                    ...(record.timed ? {} : { timed: false }),
+                    look: record.look,
+                    ...(record.mob ? { mob: record.mob } : {}),
+                    ...(record.who ? { who: record.who } : {}),
+                    ...(record.run ? { run: record.run } : {}),
+                });
+                this.save();
+                this.log(`board objects: ${kept ? 'read again' : 'took'} ${bbs.name}'s ${record.title}`);
+            }
+            //  its program only where it would run on this hub
+            if (record.run && !record.run.includes('hub')) {
+                continue;
+            }
             try {
                 if (!this.programs.has(sha)) {
                     if (this.follow.failedLately(sha)) {
@@ -807,32 +899,13 @@ export class BoardObjects {
                 } else if (this.now() - (this.programRead.get(sha) ?? -Infinity) >= RecheckMs) {
                     await this.recheckProgram(bbs, sha);
                 }
-                const kept = this.kept.get(key);
-                if (kept?.cid !== cid) {
-                    this.kept.set(key, {
-                        bbs: bbs.name,
-                        did: bbs.bbsDid ?? '',
-                        rkey,
-                        cid,
-                        title: record.title,
-                        program: sha,
-                        input: record.input,
-                        interval: record.interval,
-                        ...(record.timed ? {} : { timed: false }),
-                        look: record.look,
-                        ...(record.mob ? { mob: record.mob } : {}),
-                        ...(record.who ? { who: record.who } : {}),
-                    });
-                    this.save();
-                    this.log(`board objects: ${kept ? 'read again' : 'took'} ${bbs.name}'s ${record.title}`);
-                }
             } catch (e) {
                 if (e instanceof NotKeptYet) {
                     //  read again once the board's file is kept
                     continue;
                 }
                 this.follow.fail(sha);
-                this.log(`board objects: ${bbs.name}'s ${record.title} not taken: ${(e as Error).message}`);
+                this.log(`board objects: ${bbs.name}'s ${record.title}: its program not taken: ${(e as Error).message}`);
             }
         }
     }

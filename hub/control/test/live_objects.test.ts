@@ -200,6 +200,23 @@ describe('running live objects', () => {
         assert.equal(changes, 1);
     });
 
+    it('shows an object it no longer runs frozen, saying why, with no page and nothing to do', async () => {
+        await running.tick();
+        assert.equal(running.entities()[0]!.runs, 'hub');
+        assert.equal(running.entities()[0]!.note, undefined);
+        //  its program no longer approved
+        objects.deps.config.compute.programs = [];
+        const [e, ...more] = running.entities();
+        assert.equal(more.length, 0);
+        assert.equal(e!.id, `object:${Did}/berlin`);
+        assert.equal(e!.runs, 'static');
+        assert.equal(e!.note, "its program isn't approved here");
+        assert.deepEqual(e!.values, {});
+        assert.deepEqual(e!.actions, []);
+        assert.equal(e!.page, '');
+        assert.equal(e!.kind, 'weather', 'its type, from the program kept');
+    });
+
     it('updates at its interval, not before, and remembers the place across a restart', async () => {
         await running.tick();
         fetched = [];

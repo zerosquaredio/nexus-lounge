@@ -122,7 +122,12 @@ export interface ObjectEntity {
     values: Values;
     updatedAt: string | null;
     stale: boolean;
-    //  its page on the hub, and its record
+    //  where it runs (build_board_manifest.md decisions 9 and 10): on this
+    //  hub; or not here, shown frozen, static or waiting for its board's
+    //  own compute, with |note| saying why
+    runs: 'hub' | 'static' | 'waiting';
+    note?: string;
+    //  its page on the hub ('' for one not run here), and its record
     page: string;
     record: string;
 }
@@ -563,9 +568,32 @@ export class LiveObjects {
         return s ? { lastError: s.lastError, log: s.log, fuel: s.fuel } : null;
     }
 
-    //  The objects, as the live model carries them
+    //  The objects, as the live model carries them: those run here, then
+    //  those shown frozen, with why (BoardObjects.resting)
     entities(): ObjectEntity[] {
         const prefix = this.deps.config.directory.nsidPrefix;
+        const recordOf = (o: KeptObject) =>
+            //  the hub's own have no record: hub.json gives them
+            'hub' === o.bbs ? `hub.json: space.mobs ${o.rkey}` : `at://${o.did}/${recordNames(prefix).object}/${o.rkey}`;
+        const resting = (this.deps.objects.resting?.() ?? []).map(({ object: o, running }): ObjectEntity => ({
+            id: `object:${o.did}/${o.rkey}`,
+            type: 'object',
+            owner: 'hub' === o.bbs ? 'hub' : `leaf:${o.bbs}`,
+            title: o.title,
+            kind: this.deps.objects.programs.get(o.program)?.values ?? '',
+            kinds: [],
+            more: {},
+            zone: null,
+            look: { kind: 'badge', credit: [] },
+            actions: [],
+            values: {},
+            updatedAt: null,
+            stale: false,
+            runs: running.runs,
+            ...('hub' === running.runs ? {} : { note: running.note }),
+            page: '',
+            record: recordOf(o),
+        }));
         return this.deps.objects.objects().flatMap(o => {
             //  a mob out of the world (its home won't take it) isn't shown
             const at = o.mob && this.mobs ? this.mobs.standing(o) : null;
@@ -639,12 +667,12 @@ export class LiveObjects {
                 values: s?.values ?? {},
                 updatedAt: s?.updatedAt ? new Date(s.updatedAt).toISOString() : null,
                 stale: this.stale(o),
+                runs: 'hub',
                 page: pageOf(o),
-                //  the hub's own have no record: hub.json gives them
-                record: 'hub' === o.bbs ? `hub.json: space.mobs ${o.rkey}` : `at://${o.did}/${recordNames(prefix).object}/${o.rkey}`,
+                record: recordOf(o),
             };
             return [entity];
-        });
+        }).concat(resting);
     }
 
     private save(): void {

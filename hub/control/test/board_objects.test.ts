@@ -88,6 +88,16 @@ function objectRecord(extra: Record<string, unknown> = {}, program = Program, di
 }
 
 describe('object and program records, as the hub reads them', () => {
+    it('reads where an object may run: the places it knows, in order, once each', () => {
+        const run = (v: unknown) => objectRecordOf(objectRecord({ run: v }), Prefix, 600)?.run;
+        assert.equal(objectRecordOf(objectRecord(), Prefix, 600)!.run, undefined, 'none given: the hub');
+        assert.deepEqual(run(['own', 'hub']), ['own', 'hub']);
+        assert.deepEqual(run(['hub', 'moon', 'hub']), ['hub']);
+        assert.deepEqual(run(['moon']), [], 'nowhere this hub knows');
+        assert.equal(objectRecordOf(objectRecord({ run: 'hub' }), Prefix, 600), null);
+        assert.equal(objectRecordOf(objectRecord({ run: ['a', 'b', 'c', 'd', 'e'] }), Prefix, 600), null);
+    });
+
     it('reads an object: its program, input, interval and title', () => {
         const o = objectRecordOf(objectRecord(), Prefix, 600)!;
         assert.deepEqual(o.program, { sha256: Program, did: Author, rkey: Program });
@@ -366,6 +376,49 @@ describe('the objects BBSes publish', () => {
         assert.deepEqual(o.objects(), []);
         assert.deepEqual(fetched, []);
         assert.ok(logs.some(l => /hasn't vetted/.test(l)));
+    });
+
+    it('keeps an object whose program it may not run, shown static with why, and runs it once approved', async () => {
+        const o = make({ programs: [] });
+        await o.refresh();
+        assert.deepEqual(o.objects(), []);
+        const [rest, ...more] = o.resting();
+        assert.equal(more.length, 0);
+        assert.equal(rest!.object.rkey, 'berlin');
+        assert.deepEqual(rest!.running, { runs: 'static', note: "its program isn't approved here" });
+        //  approved: taken and run
+        const approved = make();
+        await approved.refresh();
+        assert.equal(approved.objects().length, 1);
+        assert.deepEqual(approved.resting(), []);
+        assert.deepEqual(approved.running(approved.objects()[0]!), { runs: 'hub' });
+    });
+
+    it("runs an object that asks for its board's own compute nowhere yet, and one that falls back on the hub here", async () => {
+        objects = [
+            { rkey: 'own', cid: 'b1', value: objectRecord({ run: ['own'] }) },
+            { rkey: 'either', cid: 'b2', value: objectRecord({ run: ['own', 'hub'] }) },
+            { rkey: 'nowhere', cid: 'b3', value: objectRecord({ run: ['moon'] }) },
+        ];
+        const o = make();
+        await o.refresh();
+        assert.deepEqual(o.objects().map(x => x.rkey), ['either']);
+        assert.deepEqual(
+            o.resting().map(x => [x.object.rkey, x.running]),
+            [
+                ['own', { runs: 'waiting', note: "waiting for its board's compute" }],
+                ['nowhere', { runs: 'static', note: 'it runs nowhere this hub knows of' }],
+            ]
+        );
+        //  a program asked for by no object that runs here isn't fetched
+        fetched.length = 0;
+        rmSync(dir, { recursive: true, force: true });
+        dir = mkdtempSync(join(tmpdir(), 'objects-'));
+        const own = make();
+        objects = [objects[0]!];
+        await own.refresh();
+        assert.deepEqual(fetched, []);
+        assert.equal(own.programs.size, 0);
     });
 
     it("stops running a program blocked by its hash, or its source's, or its publisher refused", async () => {

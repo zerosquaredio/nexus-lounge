@@ -276,6 +276,9 @@ export const MapScript = String.raw`(function () {
     //  An object's values as a sentence, for its badge's title and the list:
     //  each of its types, the first first
     function describe(o) {
+        //  one not run here (static, or waiting for its board's compute):
+        //  why, in place of its values
+        if (o.note) { return o.title + ': ' + o.note; }
         var parts = o.boardType ? boardWords(o.boardType, o.values || {}) : words(o.kind, o.values || {});
         var others = o.boardTypes || {};
         //  a shared type a board type shows as is said in the board type's
@@ -295,6 +298,7 @@ export const MapScript = String.raw`(function () {
     //  its text (its class giving a status's colour), the text, and a
     //  gauge's bar
     function badgeParts(o) {
+        if (o.note) { return { symbol: '', text: 'waiting' === o.runs ? 'Waiting' : 'Static' }; }
         var v = o.values || {};
         //  a board type that shows as a shared type has that type's badge
         var as = o.boardType && o.boardType.showsAs;
@@ -811,7 +815,7 @@ export const MapScript = String.raw`(function () {
             //  its live objects: a badge each, along the top of its box
             objectsOf(place.id).slice(0, 3).forEach(function (o, i) {
                 var page = pageOf(o), bw = 88, bh = 40, bx = c.x + half - bw - i * (bw + 4), by = c.y - 24 - bh;
-                var badge = el(page ? 'a' : 'g', { class: 'badge' + (o.stale ? ' stale' : '') });
+                var badge = el(page ? 'a' : 'g', { class: 'badge' + (o.stale || o.note ? ' stale' : '') });
                 if (page) {
                     badge.setAttribute('href', page);
                     badge.setAttribute('aria-label', describe(o));
@@ -1870,7 +1874,7 @@ export const MapScript = String.raw`(function () {
                 objects.forEach(function (o, i) {
                     if (i) { ol.appendChild(document.createTextNode(' · ')); }
                     var page = pageOf(o);
-                    var a = html(page ? 'a' : 'span', describe(o), o.stale ? 'dim' : '');
+                    var a = html(page ? 'a' : 'span', describe(o), o.stale || o.note ? 'dim' : '');
                     if (page) { a.href = page; }
                     ol.appendChild(a);
                 });

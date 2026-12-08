@@ -339,6 +339,7 @@ describe("the admin's moves", () => {
             values: {},
             updatedAt: null,
             stale: false,
+            runs: 'hub' as const,
             page: '/objects/coolbbs/dog',
             record: 'at://did:plc:board/x/dog',
             ...(mob ? { mob: { short: 'A robot dog is here.', long: 'Felt ears.', home: 'garden' } } : {}),

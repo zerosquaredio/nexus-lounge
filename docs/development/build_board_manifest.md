@@ -3,7 +3,7 @@
 Status: drafted 2026-12-07 from the owner's idea and the discussion that
 day; **decisions 1 to 8 accepted** the same day (1 and 7 in the owner's shape), 9, 12
 and 13 the owner's own; 10 and 11 accepted too: all settled. **Step 1
-built** the same day (§5), **steps 2 to 4** too; **step 5** on 2026-12-08, and **steps 6 and 7** the same day.
+built** the same day (§5), **steps 2 to 4** too; **step 5** on 2026-12-08, and **steps 6 to 8** the same day.
 Hub plan H34.
 
 A board should be able to give the hub everything the hub needs to put it
@@ -356,3 +356,28 @@ three of the fork's rooms and one of its manifest, and the hub's reading,
 layering and sound length. **Not yet:** a board publishing a sound as
 an `audio` asset (the form is in the lexicon only), sound on the 2D map,
 and `oputil` reporting rooms.
+
+**Step 8** (2026-12-08): **the lexicon** (vision repo `b16e487`): an
+object's `run`, places to try in order, `own` and `hub`. **The fork**
+(`1a76d835`): an object in `atProto.publishing.objects` may give
+`run` (`["own", "hub"]`, `["own"]` or `["hub"]`), published in its
+record. **The hub** reads `run` (places it doesn't know left out; none
+it knows, nowhere here) and now **keeps a board's objects whatever
+becomes of their programs**, fetching a program only for an object that
+asks for the hub. `BoardObjects.running` says where each runs: on the
+hub (`objects()`, which now also leaves out an object not asking for
+the hub); else **waiting** for its board's compute where it asks for
+`own` (boards can't offer it until nodes report compute, H24); else
+**static**, with why: its program isn't approved here, isn't here yet,
+is blocked, or the hub won't run it (its type, or the hub's count).
+`resting()` lists those shown but not run, from boards whose objects
+the hub takes and that are linked. The live stream gives every object
+`runs` (`hub`, `static` or `waiting`) and, when not run, a `note`;
+one not run has no values, nothing to use and no page. The map says
+its note in place of a reading, its badge "Static" or "Waiting",
+dimmed; the 3D view's screen says it too, and its model is frozen (no
+animation). Tests: the lexicon's samples, one of the fork's, and the
+hub's reading of `run`, static and waiting objects, and the live
+stream. **Not yet:** `own` honoured (with nodes' compute, H24); a
+board not let run objects here still has none shown (the hub reads
+objects only from boards in `compute.owners`).

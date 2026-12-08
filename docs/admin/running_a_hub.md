@@ -941,6 +941,19 @@ the hub doesn't fetch it, and logs once an hour:
 board objects: test2's Weather in Berlin runs a program the hub hasn't vetted (<hash>)
 ```
 
+The object is still shown, **static**: its look frozen, with no reading,
+nothing to use, and a note saying why ("its program isn't approved
+here"). Once you vet the program, it runs.
+
+**Where an object runs.** A board's object may say where its program
+should run, in order (its record's `run`): `own`, the board's own
+compute (a node), and `hub`, this hub. With `["own", "hub"]` it runs on
+its board's node, falling back to this hub if you've vetted the program;
+with `["own"]` it never runs here; with none given it runs here, as
+before. Boards can't offer their own compute yet, so an object asking
+only for `own` is shown "waiting for its board's compute", and one
+asking for both runs here if it may.
+
 To vet it:
 
 1. **Check that its source builds into it:**
