@@ -138,14 +138,18 @@ walk-through openings joined in pairs, the first of §6.5's portals.
     holds to the speed limit and the bounds. Every view draws a heading
     from the same start and time, as decision 5 has. One's own avatar
     moves at once and is corrected by the hub's echo. People **face**
-    where they last moved. **Walking into a door or a gate takes one
+    where they last moved. *Since 2026-12-08 ([facing.md](facing.md)): keys move one
+    without turning one; one turns by looking (3D), Q and R, or the right
+    stick, and faces what one walks up to.* **Walking into a door or a gate takes one
     through**, as in a game, so keys alone go anywhere. Controllers are
     read with the browser's Gamepad API (no permission asked).
     - **On the map:** keys move one while the map has focus (never while
       typing in the chat); **shift-click** walks (or flies) to a spot, as a
       plain click does now; a plain click focuses the map and still opens
       people and objects. On a phone, with neither keys nor Shift, a tap
-      still walks; an on-screen stick later.
+      still walks; an on-screen stick later. *Replaced 2026-12-08 ([facing.md](facing.md),
+      "Go and use"): a quick click or tap walks to what it's on, a held
+      click or finger, right-click or E uses it; no shift-click.*
     - **Controls**, a section of View settings: the bindings of decision
       13, kept on the hub's profile with the other view settings, so they
       follow one to another device.

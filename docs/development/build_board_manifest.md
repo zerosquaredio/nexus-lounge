@@ -426,7 +426,8 @@ lists each board's files and what wasn't kept; **objects of boards not
 let run any here** are taken and shown static ("its board doesn't run
 objects on this hub"), their programs neither fetched nor put to the
 admin; **figures turn** to face the way they walk in the 3D view (looks
-face +z), not on a jump across the room; and the fork's
+face +z), not on a jump across the room (since then, the way the hub
+says they face: [facing.md](facing.md)); and the fork's
 `oputil.js atproto rooms` shows each listed room's own files checked,
 their credits, and whether what's published says the same. Still not:
 sound on the 2D map (the viewer's rules allow one `Audio`, the 3D

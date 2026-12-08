@@ -33,7 +33,7 @@ second (`MaxMovesPerSecond`).
 **Strafing.** `space.head` gains an optional `facing`: a view with a
 forward of its own (the 3D view) sends it, so moving sideways or backing
 up keeps one facing forward. Without it (the 2D map, whose keys are the
-compass's), one faces the way one goes.
+compass's), one faces the way one goes. *Changed the same day: keys never turn one (see "Go and use" below).*
 
 **The views.**
 - **3D:** one's own figure turns with the camera at once; others' and
@@ -76,7 +76,7 @@ From the owner, after the first build:
   one stands at the nearest free spot on the straight way from where one
   was (`spotBy`'s `from`), not on the side toward the room's middle. Going
   round what's in the way (routing) is for later.
-- **Clicks, the same in 2D and 3D:** shift-click moves one to what one
+- **Clicks, the same in 2D and 3D** (*replaced the same day by "Go and use" below*): shift-click moves one to what one
   clicks (a spot, someone, a mob, a board, a door); a plain click opens or
   uses it (a mob's panel, a board, through a door), and on someone, who
   has nothing to open, turns one to face them. On a phone or with a pen

@@ -45,7 +45,7 @@ name.
 |---|---|---|
 | 1 | **Where the view lives** | A **2D / 3D** switch on the map's pane in `/space` (and on `/space/map`), the 2D view (the map) the default. Choosing 3D stops the map's stream and starts the 3D view's in the same place, beside the chat; the choice is remembered in the browser. The 3D view loads three.js only when chosen. Leaving 3D brings the map back |
 | 2 | **The camera** | **Behind and above oneself** (third person), so one sees one's own icon and what is around it, turned with the mouse (drag), the arrow keys' left and right or a controller's right stick. A **first-person** toggle (eye height, Doom's view). Someone not in the world gets a camera that orbits the place, as the model viewer's does |
-| 3 | **Moving in 3D** | Relative to the camera: forward is where the camera looks, not north. The page turns the camera's way into the `head` vector it sends, so the **hub doesn't change**: the map keeps north-up keys. Click (tap) the floor to walk there, a person to walk up to them, a door, gate or portal to go through: the same messages as the map's clicks |
+| 3 | **Moving in 3D** | Relative to the camera: forward is where the camera looks, not north. The page turns the camera's way into the `head` vector it sends, so the **hub doesn't change**: the map keeps north-up keys. Click (tap) the floor to walk there, a person to walk up to them, a door, gate or portal to go through: the same messages as the map's clicks. *Clicks since 2026-12-08: go and use ([facing.md](facing.md))* |
 | 4 | **The room** | The place's floor as a **neon grid** (the grid style, world.md §8.1), its walls as low translucent panes with the grid on them, open above (the Void's height shown by a faint top grid), so the camera never hides behind a wall. Doors as lit frames in the wall with the way's name; gates as glowing rings at their height and width, so where to stand shows; portals as pillars of light with their title |
 | 5 | **Boards and objects** | A board as a **box** where the map draws it, its emblem on the front (the emblem picture the map already uses), its name above, its people standing in a row in front. A live object as a **small screen** on a post beside its board, its value drawn on it (as the map's badge) |
 | 6 | **People** | **Sprites facing the viewer** (Doom's way): one's picture or portrait, round, on a simple glowing post at standing height, the name above it, a dot of colour for those with no picture. One's own in the accent colour. Height off the floor as it is, with a shadow below. Full avatars (the `avatar` slot) come with H22's later parts |
@@ -113,7 +113,11 @@ name.
   The camera stays inside the walls, nearer where there isn't room.
 - **Clicks and taps** that don't drag: the floor walks there, a person
   approaches, a door or gate goes through, a portal enters, a board
-  opens, an object opens its panel.
+  opens, an object opens its panel. *Since 2026-12-08 ([facing.md](facing.md), "Go and
+  use"): a quick click or tap goes (turns one to what it's on and walks
+  there; through a door); a held click or finger, a right-click or E uses
+  it (a board, a mob's panel, a portal, facing someone). One's facing is
+  where the camera looks, and the camera turns with the hub's facing.*
 - Tested: the switch and the scripts served (live.test.ts); the viewer
   files' rules. Tried in a browser on a stand-in page (a garden with a
   board, a portal, the ring, two people, the dog and the ball): drawn,
