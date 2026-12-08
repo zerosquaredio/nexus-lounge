@@ -372,6 +372,13 @@ export class Presence {
         return 1 === row?.online;
     }
 
+    //  The boards someone confirmed they are a member of, by name
+    confirmedBoards(did: string): string[] {
+        return (
+            this.db.prepare("SELECT bbs FROM profile_bbs WHERE did = ? AND answer = 'confirmed' ORDER BY bbs").all(did) as { bbs: string }[]
+        ).map(r => r.bbs);
+    }
+
     //  The answer someone gave about a BBS, if any
     answerOf(did: string, bbs: string): 'confirmed' | 'denied' | null {
         const row = this.db.prepare('SELECT answer FROM profile_bbs WHERE did = ? AND bbs = ?').get(did, bbs) as

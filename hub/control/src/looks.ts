@@ -524,6 +524,37 @@ export class WorldLooks {
         return null;
     }
 
+    //  A look the hub offers people, by its hash
+    offeredLook(sha256: string): LookRef | null {
+        const f = this.deps.hub?.offered().find(o => o.sha256 === sha256);
+        return f && !this.deps.blocked?.(f.sha256) ? { url: assetUrl(f.sha256), sha256: f.sha256 } : null;
+    }
+
+    //  What someone wears (decision 13), by their choice (Profile.lookFrom)
+    //  and the boards they confirmed: a board's person look, while they
+    //  still confirm it and it offers one; one the hub offers, while it
+    //  does; with no choice, their first confirmed board's that has one.
+    //  Otherwise, or if what they chose has gone, the hub's default (null:
+    //  the view's built-in figure). Their own node's look comes later.
+    person(choice: string | null, boards: readonly string[]): LookRef | null {
+        if (choice?.startsWith('offer:')) {
+            return this.offeredLook(choice.slice(6)) ?? this.pick(null, ['person']);
+        }
+        if (choice?.startsWith('board:')) {
+            const board = choice.slice(6);
+            return (boards.includes(board) ? this.boardLook(board, 'person') : null) ?? this.pick(null, ['person']);
+        }
+        if (null === choice) {
+            for (const board of boards) {
+                const r = this.boardLook(board, 'person');
+                if (r) {
+                    return r;
+                }
+            }
+        }
+        return this.pick(null, ['person']);
+    }
+
     //  A place's own looks: its owner board's (a board's room) over the hub's
     place(owner: string | null): Record<string, LookRef> {
         const out: Record<string, LookRef> = {};

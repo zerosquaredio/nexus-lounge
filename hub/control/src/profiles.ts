@@ -17,6 +17,10 @@ export interface Profile {
     //  the board whose portrait they chose for the map instead
     //  (member_assets.ts), or null
     portraitFrom: string | null;
+    //  the look they wear in 3D (looks.ts personLook): "hub" (the hub's
+    //  default), "board:<name>", "offer:<sha256>" (one the hub offers), or
+    //  null: their first confirmed board's, else the hub's
+    lookFrom: string | null;
     //  whether opening a board from the hub signs them in there (signon.ts)
     signOn: boolean;
 }
@@ -29,6 +33,7 @@ interface ProfileRow {
     presence: number;
     picture: number;
     portrait_from: string | null;
+    look_from?: string | null;
     sign_on: number;
 }
 
@@ -41,6 +46,7 @@ function toProfile(row: ProfileRow): Profile {
         presence: 1 === row.presence,
         picture: 0 !== row.picture,
         portraitFrom: row.portrait_from ?? null,
+        lookFrom: row.look_from ?? null,
         signOn: 0 !== row.sign_on,
     };
 }
@@ -114,6 +120,12 @@ export class Profiles {
     //  not drawn with the picture they chose against
     setPortraitFrom(did: string, bbs: string): Profile | null {
         this.db.prepare('UPDATE profile SET picture = 0, portrait_from = ? WHERE did = ?').run(bbs, did);
+        return this.get(did);
+    }
+
+    //  The look they wear in 3D (null: chosen for them)
+    setLookFrom(did: string, from: string | null): Profile | null {
+        this.db.prepare('UPDATE profile SET look_from = ? WHERE did = ?').run(from, did);
         return this.get(did);
     }
 

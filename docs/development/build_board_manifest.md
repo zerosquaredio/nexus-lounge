@@ -3,7 +3,8 @@
 Status: drafted 2026-12-07 from the owner's idea and the discussion that
 day; **decisions 1 to 8 accepted** the same day (1 and 7 in the owner's shape), 9, 12
 and 13 the owner's own; 10 and 11 accepted too: all settled. **Step 1
-built** the same day (§5), **steps 2 to 4** too. Hub plan H34.
+built** the same day (§5), **steps 2 to 4** too; **step 5** on 2026-12-08.
+Hub plan H34.
 
 A board should be able to give the hub everything the hub needs to put it
 in the world (its rooms, portals, models, sounds, pictures and live
@@ -281,3 +282,20 @@ pictures are tiled a metre a tile. The map page's policy gains
 starter looks. Not yet: the 2D map is unchanged, and the `sound` slot is
 played from step 7. 4 tests, and the viewer's source checks moved with
 the loading.
+
+**5c, a person's look** (decision 13): a profile keeps their choice
+(`look_from`, schema 34): `hub`, `board:<name>`, `offer:<hash>`, or
+none. `WorldLooks.person` gives a board's look while they still
+confirm that board and it offers one, an offered look while the hub
+offers it, and with no choice the first of their confirmed boards
+(by name) that has one; otherwise, or if what they chose has gone, the
+hub's default, else the built-in figure. Someone shown on a board's
+word (not signed in) wears that board's look. `/me` has "Your look in
+3D", with the choices it may take (a board only once confirmed); a
+choice takes effect at the live model's next tick. The 3D view puts
+the figure in place of the post and picture, the name kept above. The
+space lexicon's person has `model`. **Not yet:** a look of their own
+from their node (members' assets §4, item 3), which waits for nodes to
+serve one; a picture of each choice on `/me`; figures turning to face
+the way their person heads (the pictures always faced the camera); and
+the 2D map, unchanged. A test of the choices, and one of the page.

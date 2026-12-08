@@ -310,3 +310,33 @@ test('the live model carries the looks: a place its own, a board its stand', () 
         s.done();
     }
 });
+
+test("what someone wears: their choice while it's offered, else their first board's, else the hub's", () => {
+    const s = layers();
+    try {
+        //  cool offers its door model as its members' look, for the test
+        s.slots.cool!.person = s.slots.cool!.door!;
+        const theirs = s.world.boardLook('cool', 'person')!;
+        assert.equal(s.world.person(null, []), null, 'nothing anywhere: the built-in figure');
+        const hubFigure = s.looks.set('person', figure(), 'figure.glb');
+        const offer = s.looks.offer(door(), 'Door person', 'door.glb');
+        assert.equal(s.world.person(null, [])!.sha256, hubFigure.sha256);
+        assert.equal(
+            s.world.person(null, ['aaa', 'cool'])!.sha256,
+            theirs.sha256,
+            'the first board of theirs with one'
+        );
+        assert.equal(s.world.person('hub', ['cool'])!.sha256, hubFigure.sha256);
+        assert.equal(s.world.person('board:cool', ['cool'])!.sha256, theirs.sha256);
+        assert.equal(s.world.person('board:cool', [])!.sha256, hubFigure.sha256, 'no longer confirmed');
+        assert.equal(s.world.person(`offer:${offer.sha256}`, [])!.sha256, offer.sha256);
+        s.looks.withdraw(offer.sha256);
+        assert.equal(
+            s.world.person(`offer:${offer.sha256}`, ['cool'])!.sha256,
+            hubFigure.sha256,
+            'withdrawn: the hub default'
+        );
+    } finally {
+        s.done();
+    }
+});

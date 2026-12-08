@@ -1004,6 +1004,8 @@ class View3D {
         tag.position.y = 1.95;
         group.add(tag);
         group.userData = { kind: 'person', id: person.id };
+        //  their look, in place of the post and the picture; the name stays
+        this.wear(group, person.model, SlotBoxes.person, [post, face], group.userData);
         return group;
     }
 
@@ -1032,7 +1034,7 @@ class View3D {
             }
             want.set(p.person, {
                 item: p,
-                key: JSON.stringify(['person', person.label, person.picture && person.picture.url, mine]),
+                key: JSON.stringify(['person', person.label, person.picture && person.picture.url, lookUrl(person.model), mine]),
                 make: () => this.personSprite(person),
             });
         });

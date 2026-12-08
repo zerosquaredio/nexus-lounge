@@ -86,6 +86,8 @@ export interface PersonEntity {
     //  portrait a BBS offers for them (member_assets.ts), with its credit
     //  and description
     picture: { url: string; width: number; height: number; credit?: string; description?: string } | null;
+    //  the model they wear in 3D (looks.ts), where there is one
+    model?: LookRef;
 }
 
 export interface LeafEntity {
@@ -266,6 +268,8 @@ export interface LiveSources {
     mudClients?: (bbs: string, portal: string) => boolean;
     //  which look each slot gets (looks.ts)
     looks?: WorldLooks | null;
+    //  the look someone signed in wears, as they chose it (looks.ts)
+    personLookOf?: (did: string) => LookRef | null;
 }
 
 //  The web terminal for a BBS, through the hub's sign-on where the board
@@ -340,6 +344,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 did,
                 kind: 'account',
                 picture: s.pictureOf?.(did) ?? null,
+                ...modelOf(s.personLookOf?.(did)),
             });
         }
         return id;
@@ -380,6 +385,8 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                     'account' === p.kind && p.did
                         ? (s.pictureOf?.(p.did) ?? null)
                         : (s.portraitOf?.(p.bbs, p.member) ?? null),
+                //  someone shown on a board's word wears its look for its members
+                ...modelOf('account' === p.kind && p.did ? s.personLookOf?.(p.did) : s.looks?.pick(p.bbs, ['person'])),
             });
         }
         presence.push({

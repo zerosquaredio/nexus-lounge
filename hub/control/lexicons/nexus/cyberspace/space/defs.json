@@ -72,6 +72,11 @@
         "picture": {
           "type": "ref",
           "ref": "#picture"
+        },
+        "model": {
+          "type": "ref",
+          "ref": "#look",
+          "description": "The model they wear in 3D: the look they chose (a board's they confirmed, or one the hub offers), else their first confirmed board's, else the hub's. Someone shown on a board's word wears that board's."
         }
       }
     },

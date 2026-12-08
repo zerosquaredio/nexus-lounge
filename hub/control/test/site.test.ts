@@ -14,6 +14,8 @@ import { HubAccount, HubAccountMetadataPath, HubAccountWebCallbackPath } from '.
 import { Profiles } from '../src/profiles.ts';
 import { MemberAssets } from '../src/member_assets.ts';
 import { BoardFiles } from '../src/board_files.ts';
+import { HubLooks, lookLimits, WorldLooks } from '../src/looks.ts';
+import { box, buildGlb } from './glb.ts';
 import { createHash } from 'node:crypto';
 import { AbuseReports } from '../src/abuse.ts';
 import type { AtClient } from '../src/atproto.ts';
@@ -1490,6 +1492,61 @@ describe("the files the hub keeps of a sysop's boards (build_board_manifest.md)"
             assert.match(page.body, /1 file\(s\) taken from its manifest, 7 bytes of the 100\.0 MB/);
             assert.match(page.body, /0 fetched from the board so far\. The rest come while it is connected\./);
             assert.match(page.body, /<code>aaaaaaaaaaaa<\/code> \(sound\): it is 50\.0 MB, more than this hub keeps for a sound \(4\.0 MB\)/);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+});
+
+describe('the look someone wears in 3D, chosen on /me (build_board_manifest.md decision 13)', () => {
+    const Alice = 'did:plc:alicealicealicealicealic';
+    it("offers their confirmed boards' looks and the hub's, and keeps the choice", async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'site-looks-'));
+        try {
+            const figure = buildGlb({ meshes: [{ primitives: [box(0.5, 1.8, 0.3)] }], nodes: [{ mesh: 0 }] });
+            const other = buildGlb({ meshes: [{ primitives: [box(0.4, 1.7, 0.3)] }], nodes: [{ mesh: 0 }] });
+            const sha = createHash('sha256').update(figure).digest('hex');
+            let hub: HubLooks | null = null;
+            await start(false, {}, null, null, { space: { enabled: true, live: { enabled: true } } }, (_registry, config) => {
+                const limits = () => lookLimits(config.assets.boardFiles.maxBytes);
+                const files = new BoardFiles(join(dir, 'files'), () => config.assets.boardFiles);
+                files.name('coolbbs', [{ sha256: sha, kind: 'model', size: figure.length }]);
+                files.put(sha, figure);
+                hub = new HubLooks(join(dir, 'hub'), limits);
+                const worldLooks = new WorldLooks(
+                    {
+                        hub,
+                        files,
+                        slotsOf: (b): Record<string, { sha256: string; kind: 'model' }> => ('coolbbs' === b ? { person: { sha256: sha, kind: 'model' } } : {}),
+                        maxBytes: limits,
+                    },
+                    join(dir, 'board-looks')
+                );
+                return { hubLooks: hub, worldLooks };
+            });
+            registry.add('coolbbs', SysopDid, null, {});
+            const offer = hub!.offer(other, 'Plain figure', 'other.glb');
+            const cookie = await signedIn({ did: Alice, handle: 'alice.example' }, '/me');
+
+            let me = (await call('GET', '/me', { cookie })).body;
+            assert.match(me, /<h2>Your look in 3D<\/h2>/);
+            assert.match(me, /Choose for me \(wearing\)/);
+            assert.doesNotMatch(me, /coolbbs's look/, 'not confirmed: not offered');
+            assert.equal((await call('POST', '/me/look', { cookie, form: { look: 'board:coolbbs' } })).status, 400);
+
+            //  they confirm they're its member (as /me/bbs does, once it reports them)
+            registry.db
+                .prepare("INSERT INTO profile_bbs (did, bbs, answer, answered_at) VALUES (?, 'coolbbs', 'confirmed', '2026-12-08T00:00:00.000Z')")
+                .run(Alice);
+            me = (await call('GET', '/me', { cookie })).body;
+            assert.match(me, /the look of coolbbs, the first of your boards that offers one/);
+            assert.equal((await call('POST', '/me/look', { cookie, form: { look: `offer:${offer.sha256}` } })).location, '/me');
+            assert.equal(new Profiles(registry.db).get(Alice)?.lookFrom, `offer:${offer.sha256}`);
+            assert.match((await call('GET', '/me', { cookie })).body, /<strong>Plain figure,<\/strong> a look this hub offers/);
+            await call('POST', '/me/look', { cookie, form: { look: 'auto' } });
+            assert.equal(new Profiles(registry.db).get(Alice)?.lookFrom, null);
+            assert.equal((await call('POST', '/me/look', { cookie, form: { look: 'offer:nope' } })).status, 400);
+            assert.equal((await call('POST', '/me/look', { cookie, form: { look: 'board:otherbbs' } })).status, 400);
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }

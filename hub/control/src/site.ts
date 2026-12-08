@@ -150,7 +150,7 @@ import type { AssetLibrary, PublicItem } from './assets.ts';
 import type { Pictures } from './pictures.ts';
 import { claimsOf, type MemberAssets } from './member_assets.ts';
 import { sizeText, type BoardFiles } from './board_files.ts';
-import type { HubLooks, WorldLooks } from './looks.ts';
+import type { HubLooks, LookRef, WorldLooks } from './looks.ts';
 import type { ArtKind, BoardArt } from './board_art.ts';
 import { agentConfig, mudAgentConfig, nodeAgentConfig, tunnelName } from './generate.ts';
 import type { NodeFiles } from './node_files.ts';
@@ -737,6 +737,7 @@ export function createSite(deps: SiteDeps): Site {
                       signOn: bbs => signOn.offers(bbs),
                       mudClients: (bbs, portal) => takesMud(bbs) && registry.mudRoutes(bbs).includes(portal),
                       looks: deps.worldLooks ?? null,
+                      personLookOf: did => lookOf(did),
                       emblemOf: bbs => {
                           const emblem = emblemOf(bbs);
                           return emblem
@@ -1952,6 +1953,59 @@ ${nodeAskForm(nodeError)}`,
         return deps.pictures && profile.picture ? deps.pictures.pictureOf(did) : null;
     }
 
+    //  The look someone wears in 3D, as they chose it (looks.ts)
+    function lookOf(did: string): LookRef | null {
+        const looks = deps.worldLooks;
+        if (!looks) {
+            return null;
+        }
+        return looks.person(profiles?.get(did)?.lookFrom ?? null, presence?.confirmedBoards(did) ?? []);
+    }
+
+    //  /me: the look they wear in 3D, and the choices
+    function lookSection(profile: Profile): string {
+        const looks = deps.worldLooks;
+        if (!looks || !live) {
+            return '';
+        }
+        const boards = (presence?.confirmedBoards(profile.did) ?? []).filter(b => looks.boardLook(b, 'person'));
+        const offered = deps.hubLooks?.offered() ?? [];
+        const hubDefault = !!looks.pick(null, ['person']);
+        if (!boards.length && !offered.length && !hubDefault) {
+            return '';
+        }
+        const from = profile.lookFrom;
+        const wearing = looks.person(from, presence?.confirmedBoards(profile.did) ?? []);
+        const offer = from?.startsWith('offer:') ? offered.find(o => `offer:${o.sha256}` === from) : null;
+        const now = from?.startsWith('board:')
+            ? boards.includes(from.slice(6))
+                ? `<p><strong>${esc(from.slice(6))}'s look,</strong> the one it offers its members.</p>`
+                : `<p><strong>${esc(from.slice(6))}'s look,</strong> which it doesn't offer you now: you wear the hub's until it does.</p>`
+            : offer
+              ? `<p><strong>${esc(offer.title)},</strong> a look this hub offers.</p>`
+              : 'hub' === from || from
+                ? `<p><strong>The hub's look${hubDefault ? '' : ' (a plain figure)'}.</strong></p>`
+                : `<p><strong>Chosen for you:</strong> ${
+                      wearing && boards.length ? `the look of ${esc(boards[0]!)}, the first of your boards that offers one` : "the hub's look"
+                  }.</p>`;
+        const choose = (value: string, label: string, current: boolean) =>
+            current
+                ? `<strong>${esc(label)} (wearing)</strong>`
+                : `<form class="inline" method="post" action="/me/look"><input type="hidden" name="look" value="${esc(value)}"><button>${esc(label)}</button></form>`;
+        const items = [
+            choose('auto', 'Choose for me', null === from),
+            choose('hub', "The hub's look", 'hub' === from),
+            ...boards.map(b => choose(`board:${b}`, `${b}'s look`, from === `board:${b}`)),
+            ...offered.map(o => choose(`offer:${o.sha256}`, o.title, from === `offer:${o.sha256}`)),
+        ];
+        return `<h2>Your look in 3D</h2>
+${now}
+<p>What others see you as in the 3D view. Your boards may offer a look for their members (you can wear one of a board you've confirmed, below), and the hub offers its own.</p>
+<ul>
+${items.map(i => `<li>${i}</li>`).join('\n')}
+</ul>`;
+    }
+
     //  /me: the picture the map draws them with, and the choices
     function pictureSection(profile: Profile): string {
         const offers = (deps.memberAssets?.forDid(profile.did) ?? []).map(c => ({
@@ -2014,7 +2068,7 @@ system you are on.</p>
 <form method="post" action="/me/presence"><input type="hidden" name="presence" value="off"><button>Stop showing me</button></form>`
             : `<p><strong>Off:</strong> nobody in the common space sees you, whatever system you are on.</p>
 <form method="post" action="/me/presence"><input type="hidden" name="presence" value="on"><button>Show me</button></form>`;
-        const picture = deps.pictures || deps.memberAssets ? pictureSection(profile) : '';
+        const picture = (deps.pictures || deps.memberAssets ? pictureSection(profile) : '') + lookSection(profile);
         const signOnSection = config.signOn.enabled
             ? `<h2>Signing in to boards</h2>
 ${
@@ -4138,6 +4192,26 @@ ${footer()}`,
                 if ('off' === value) {
                     deps.pictures?.forget(who.did);
                 }
+                live?.tick();
+                return redirect(res, '/me');
+            }
+
+            if (profiles && '/me/look' === path) {
+                const value = form.get('look') ?? '';
+                const ok =
+                    'auto' === value ||
+                    'hub' === value ||
+                    (value.startsWith('board:') && !!deps.worldLooks?.boardLook(value.slice(6), 'person') &&
+                        'confirmed' === presence?.answerOf(who.did, value.slice(6))) ||
+                    (value.startsWith('offer:') && !!deps.worldLooks?.offeredLook(value.slice(6)));
+                if (!ok) {
+                    return send(res, 400, page('Not offered', "<p>That look isn't offered to you here.</p>", who));
+                }
+                if (!changeLimit.allow(who.did)) {
+                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
+                }
+                profiles.get(who.did) ?? profiles.signedIn(who);
+                profiles.setLookFrom(who.did, 'auto' === value ? null : value);
                 live?.tick();
                 return redirect(res, '/me');
             }
