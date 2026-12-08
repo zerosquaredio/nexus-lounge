@@ -202,7 +202,7 @@ describe('places in the live model', () => {
         assert.equal(flying?.flight?.[0]?.kind, 'arc');
         //  keys and controllers (decision 11): a heading, then a stop
         world.where.set(Ana, { ...world.where.get(Ana)!, flight: null });
-        say({ $type: 'nexus.cyberspace.dev.space.head', x: 1, z: 0 });
+        say({ $type: 'nexus.cyberspace.dev.space.head', x: 1, z: 0, facing: 90 });
         assert.equal(world.where.get(Ana)?.facing, 90);
         say({ $type: 'nexus.cyberspace.dev.space.head', x: 'east' });
         assert.equal(world.where.get(Ana)?.facing, 90, 'not a way: ignored');
@@ -268,8 +268,8 @@ describe('places in the live model', () => {
         assert.deepEqual(world.where.get(Ana)!.at, a);
         const shown = buildState(sources).presence.find(p => p.person === `person:${Ana}` && 'world' === p.source);
         assert.equal(shown?.facing, facing());
-        //  going east, facing north (strafing): she faces north; without a
-        //  facing, the way she goes
+        //  going east, facing north (strafing): she faces north; keys alone
+        //  (no facing) never turn her
         say({ $type: 'nexus.cyberspace.dev.space.head', x: 1, z: 0, facing: 0 });
         assert.equal(facing(), 0);
         assert.ok(world.where.get(Ana)!.at.x > a.x, 'going east');
@@ -278,6 +278,8 @@ describe('places in the live model', () => {
         say({ $type: 'nexus.cyberspace.dev.space.stop' });
         assert.equal(facing(), 0, 'stopped, as she faced');
         say({ $type: 'nexus.cyberspace.dev.space.head', x: 1, z: 0 });
+        assert.equal(facing(), 0, 'keys alone: still north');
+        say({ $type: 'nexus.cyberspace.dev.space.head', x: 1, z: 0, facing: 90 });
         assert.equal(facing(), 90);
         say({ $type: 'nexus.cyberspace.dev.space.head', x: 1, z: 0, facing: 'up' });
         assert.equal(facing(), 90, 'a facing not a number: ignored');
@@ -302,7 +304,7 @@ describe('places in the live model', () => {
         live.viewers.add(va as never);
         world.enter(Ana);
         const say = (text: unknown) => live.hear(va as never, JSON.stringify(text));
-        const head = (x: number) => say({ $type: 'nexus.cyberspace.dev.space.head', x, z: 0 });
+        const head = (x: number) => say({ $type: 'nexus.cyberspace.dev.space.head', x, z: 0, facing: x > 0 ? 90 : 270 });
 
         //  41 changes of way over 4 seconds, twice the old minute's worth:
         //  every one taken, the last included (under the old 20 a minute,

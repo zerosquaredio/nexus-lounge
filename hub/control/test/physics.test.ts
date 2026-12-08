@@ -272,9 +272,11 @@ describe('headings: moving one way, with keys or a controller', () => {
     }
     const Ana = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 
-    it('walks to the wall that way until stopped, facing it', async () => {
+    it('walks to the wall that way until stopped, keys not turning one (facing.md)', async () => {
         const { w, tick } = await world();
         w.enter(Ana);
+        w.face(Ana, 90);
+        tick(200);
         assert.equal(w.head(Ana, { x: 1, y: 0, z: 0 }), null);
         const s = w.where.get(Ana)!;
         assert.equal(s.at.x, 15, 'out to the east wall');
@@ -286,7 +288,15 @@ describe('headings: moving one way, with keys or a controller', () => {
         const stopped = w.where.get(Ana)!;
         near(stopped.at.x, 4);
         assert.equal(stopped.from, null);
-        assert.equal(stopped.facing, 90, 'still facing the way they went');
+        assert.equal(stopped.facing, 90, 'still facing as they did');
+        //  going west, still facing east: backing; a view that looks
+        //  (the 3D view) turns one with its heading's facing
+        tick(200);
+        w.head(Ana, { x: -1, y: 0, z: 0 });
+        assert.equal(w.where.get(Ana)!.facing, 90, 'keys alone: not turned');
+        tick(200);
+        w.head(Ana, { x: -1, y: 0, z: 0 }, false, 270);
+        assert.equal(w.where.get(Ana)!.facing, 270, 'looking west');
     });
 
     it('takes the share of a stick pushed part way, and runs at twice the speed', async () => {
@@ -294,7 +304,7 @@ describe('headings: moving one way, with keys or a controller', () => {
         w.enter(Ana);
         w.head(Ana, { x: 0, y: 0, z: -0.4 });
         assert.equal(w.where.get(Ana)!.speed, 2, 'rounded up to half');
-        assert.equal(w.where.get(Ana)!.facing, 0, 'north');
+        assert.equal(w.where.get(Ana)!.at.z, -10, 'north, to the wall');
         tick(200);
         w.head(Ana, { x: 0, y: 0, z: -1 }, true);
         assert.equal(w.where.get(Ana)!.speed, 8);

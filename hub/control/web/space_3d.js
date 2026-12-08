@@ -95,6 +95,9 @@ const TurnSpeed = 2.2;
 //  how quickly figures turn to the way they walk (a share of what's left
 //  a second: most of a turn in a quarter of a second)
 const FaceSpeed = 10;
+//  the camera turning with one when the hub turns one: as fast as the hub
+//  turns one before a walk (world.ts TurnDegPerSecond, 540 degrees a second)
+const FollowRadPerSecond = (540 * Math.PI) / 180;
 //  looking up and down: radians a second (Page Up, Page Down, the right
 //  stick), and as far as one may look either way
 const PitchSpeed = 1.4;
@@ -281,7 +284,7 @@ class View3D {
         const help = document.createElement('p');
         help.className = 'bar dim';
         help.textContent =
-            'Drag, or ← → and Page Up / Page Down, to look around; the wheel or - + to come nearer; V first person; F full screen; shift-click (on a phone, hold) to walk to a spot, someone or something; click (tap) to open it, or face someone.';
+            'Drag, or ← → and Page Up / Page Down, to look around; the wheel or - + to come nearer; V first person; F full screen; Q R or the arrows to turn; click or tap to turn and walk to a spot, someone or something; hold, right-click or E to use it (open it, go through, face someone).';
         this.stage = document.createElement('div');
         this.stage.className = 'stage';
         const tools = document.createElement('div');
@@ -406,8 +409,11 @@ class View3D {
 
         //  start facing the way one faces
         const mine = map.standing();
+        this.yawTarget = null;
+        this.facingSeen = null;
         if (mine && 'number' === typeof mine.facing) {
             this.yaw = (mine.facing * Math.PI) / 180;
+            this.facingSeen = mine.facing;
         }
         map.setYaw(this.yaw);
         map.onDraw(() => this.sync());
@@ -551,14 +557,20 @@ class View3D {
         this.pitch = Math.min(MaxPitch, Math.max(-MaxPitch, pitch));
     }
 
-    //  Drag to turn; a click or tap that didn't drag walks, approaches or
-    //  goes through what it hits
+    //  Drag to look round; a click or tap that didn't drag goes to what it
+    //  hits, and one held (the map's holdMs) or a right-click uses it
+    //  (facing.md, after Minecraft's go and use)
     pointer() {
         let down = null;
         this.on(this.canvas, 'pointerdown', e => {
+            this.canvas.focus();
+            //  the main button, a finger or a pen: a right-click is the
+            //  menu's (use), not a drag
+            if ('mouse' === e.pointerType && 0 !== e.button) {
+                return;
+            }
             down = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, moved: false, at: performance.now() };
             this.canvas.setPointerCapture?.(e.pointerId);
-            this.canvas.focus();
         });
         this.on(this.canvas, 'pointermove', e => {
             if (!down) {
@@ -570,37 +582,80 @@ class View3D {
                 down.moved = true;
             }
             if (down.moved) {
+                this.yawTarget = null;
                 this.setYaw(down.yaw + dx * 0.006);
                 this.setPitch(down.pitch - dy * 0.005);
             }
         });
+        const hold = this.map.holdMs || 450;
         this.on(this.canvas, 'pointerup', e => {
             const was = down;
             down = null;
-            if (was && !was.moved) {
-                this.click(e, performance.now() - was.at);
+            if (was && !was.moved && !was.used) {
+                this.click(e, performance.now() - was.at >= hold ? 'use' : 'go');
             }
         });
-        //  a held finger moves one (facing.md), not the browser's menu
-        this.on(this.canvas, 'contextmenu', e => e.preventDefault());
-        this.on(this.canvas, 'pointercancel', () => (down = null));
+        //  a right-click uses; a held finger's menu is the browser's, kept
+        //  away (used when it lifts, or here if the browser takes the touch)
+        this.on(this.canvas, 'contextmenu', e => {
+            e.preventDefault();
+            if ('mouse' === e.pointerType || !e.pointerType) {
+                this.click(e, 'use');
+            }
+        });
+        this.on(this.canvas, 'pointercancel', e => {
+            const was = down;
+            down = null;
+            if (was && !was.moved && performance.now() - was.at >= hold) {
+                this.click({ clientX: was.x, clientY: was.y, pointerType: e.pointerType }, 'use');
+            }
+        });
     }
 
-    setYaw(yaw) {
+    setYaw(yaw, quiet = false) {
         this.yaw = ((yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-        this.map.setYaw(this.yaw);
+        this.map.setYaw(this.yaw, quiet);
     }
 
-    click(e, held = 0) {
+    //  One's facing is where one looks (facing.md). When the hub turns one
+    //  (walking up to someone, a door), the camera turns with it, as fast
+    //  as the hub turns one, saying nothing back meanwhile
+    followFacing() {
+        const mine = this.map.standing();
+        const f = mine && 'number' === typeof mine.facing ? mine.facing : null;
+        if (null === f || f === this.facingSeen) {
+            return;
+        }
+        this.facingSeen = f;
+        const looking = (this.yaw * 180) / Math.PI;
+        if (Math.abs((((f - looking + 540) % 360) + 360) % 360 - 180) > 12) {
+            this.yawTarget = (f * Math.PI) / 180;
+        }
+    }
+
+    turnToTarget(dt) {
+        if (null === this.yawTarget || undefined === this.yawTarget) {
+            return;
+        }
+        const by = Math.atan2(Math.sin(this.yawTarget - this.yaw), Math.cos(this.yawTarget - this.yaw));
+        const step = FollowRadPerSecond * dt;
+        if (Math.abs(by) <= step || this.still) {
+            this.setYaw(this.yawTarget, true);
+            this.yawTarget = null;
+            return;
+        }
+        this.setYaw(this.yaw + Math.sign(by) * step, true);
+    }
+
+    //  What a click at |e| is on, and |how|: 'go' (turn and walk there, or
+    //  through a door) or 'use' (open it, enter it, or face someone)
+    click(e, how) {
         const r = this.canvas.getBoundingClientRect();
         const at = new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
         this.raycaster.setFromCamera(at, this.camera);
         const hits = this.raycaster.intersectObjects(this.scene.children, true);
         const here = this.map.here();
-        //  as on the map (facing.md): shift-click (or a held finger) moves one to
-        //  what one clicks; a plain click opens or uses it, or faces someone
-        const moves = this.map.moves ? this.map.moves(e, held) : true;
-        const finger = this.map.touchy ? this.map.touchy(e) : false;
+        const go = 'go' === how;
         for (const hit of hits) {
             let o = hit.object;
             while (o && !o.userData.kind) {
@@ -621,48 +676,48 @@ class View3D {
                 continue;
             }
             if ('floor' === d.kind) {
-                //  nothing to open: any tap walks
-                if (here && (moves || finger)) {
+                //  nothing to use: either walks
+                if (here) {
                     this.map.send('walk', { x: Math.round(hit.point.x * 10) / 10, z: Math.round(hit.point.z * 10) / 10 });
                 }
                 return;
             }
             if ('person' === d.kind) {
                 if (here) {
-                    this.map.send(moves ? 'approach' : 'face', moves ? { near: d.id } : { toward: d.id });
+                    this.map.send(go ? 'approach' : 'face', go ? { near: d.id } : { toward: d.id });
                 }
                 return;
             }
             if ('door' === d.kind || 'gate' === d.kind) {
+                //  either: up to it and through
                 if (here) {
-                    //  shift-click (or held): up to it; else through it
-                    if (moves) {
-                        this.map.send('approach', { near: ('gate' === d.kind ? 'gate:' : 'exit:') + d.name });
-                    } else {
-                        this.map.send('go', { exit: d.name });
-                    }
+                    this.map.send('go', { exit: d.name });
                 }
                 return;
             }
             if ('portal' === d.kind) {
-                this.map.enterPortal(d.name);
+                if (go && here) {
+                    this.map.send('approach', { near: 'portal:' + d.name });
+                } else {
+                    this.map.enterPortal(d.name);
+                }
                 return;
             }
             if ('board' === d.kind) {
-                if (moves) {
+                if (go && here) {
+                    this.map.send('approach', { near: d.leaf.id });
+                } else {
+                    this.map.openBoard(d.leaf);
                     if (here) {
                         this.map.send('approach', { near: d.leaf.id });
                     }
-                } else {
-                    this.map.openBoard(d.leaf);
                 }
                 return;
             }
             if ('object' === d.kind) {
-                if (moves) {
-                    if (here) {
-                        this.map.send('approach', { near: d.id });
-                    }
+                const mob = here && this.map.mobsAt(this.map.zone().id).some(m => m.id === d.id);
+                if (go && mob) {
+                    this.map.send('approach', { near: d.id });
                 } else {
                     this.map.openObject(d.id);
                     this.tell(d.id);
@@ -1230,7 +1285,11 @@ class View3D {
             }
         }
         if (turn) {
+            this.yawTarget = null;
             this.setYaw(this.yaw + turn * TurnSpeed * dt);
+        } else {
+            this.followFacing();
+            this.turnToTarget(dt);
         }
         if (look) {
             this.setPitch(this.pitch + look * PitchSpeed * dt);

@@ -900,7 +900,9 @@ export class World {
             return this.stopNow(did, turn);
         }
         const at = point(from.x + u.x * t, from.z + u.z * t, from.y + u.y * t);
-        const facing = null !== turn ? turn : across >= 1e-9 ? facingOf(u.x, u.z) : s.facing;
+        //  keys move one without turning one (facing.md, as Minecraft): one turns
+        //  by looking (the 3D view sends it as |turn|) or on the spot
+        const facing = null !== turn ? turn : s.facing;
         const to: Standing = {
             place: s.place,
             near: this.nearest(s.place, at, `person:${did}`),

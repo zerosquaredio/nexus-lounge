@@ -86,6 +86,32 @@ From the owner, after the first build:
   are turned off on the map and the 3D view. In 3D a plain click on the
   floor no longer walks.
 
+## Go and use, after Minecraft (2026-12-08, the scheme now)
+
+Tried on the owner's phone, shift-click and hold-to-move didn't work out:
+the 3D view sent the camera's direction as one's facing at every turn and
+stop, undoing what the hub set (a tap to face someone, or walking up to
+them). The owner chose instead (the clicks above are replaced):
+
+- **One faces where one looks.** In 3D the camera's direction is one's
+  facing (as in Minecraft). When the hub turns one (walking up to
+  someone, a door), the camera turns with it, at the hub's 540 degrees a
+  second, sending nothing back meanwhile (`followFacing`).
+- **Keys and the left stick move one without turning one:** in 3D
+  relative to where one looks (A and D strafe), on the map by the
+  compass. `space.head` without a `facing` keeps one's facing (before,
+  it faced one the way one went). One turns by looking (dragging, the
+  arrows in 3D), with Q and R, or the right stick (the map's `turn` axis).
+- **A quick click or tap goes:** one turns to what it's on and walks
+  there: a spot, someone, a mob, a board, a portal; a door or gate is
+  walked to and gone through.
+- **Using:** a click or finger held 450 ms (acted on when it lifts, so a
+  board's window may open on a phone), a right-click, or Enter on what
+  has focus, uses what it's on: a mob's panel, a board opened (and walked
+  up to), a portal entered, a door gone through, someone faced. **E**, or
+  a controller's use button, uses what one stands by (a door, gate or
+  portal as before; now a board or a mob too).
+
 ## Open
 
 - **Routing.** One walks in a straight line, through whatever stands
