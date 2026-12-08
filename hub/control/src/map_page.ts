@@ -298,6 +298,8 @@ export const MapScript = String.raw`(function () {
     //  An object's badge, for its first type: a symbol, twice the size of
     //  its text (its class giving a status's colour), the text, and a
     //  gauge's bar
+    //  a mob not run here, said so after its name
+    function still(o) { return o.note ? ('waiting' === o.runs ? ' (waiting)' : ' (static)') : ''; }
     function badgeParts(o) {
         if (o.note) { return { symbol: '', text: 'waiting' === o.runs ? 'Waiting' : 'Static' }; }
         var v = o.values || {};
@@ -1580,10 +1582,11 @@ export const MapScript = String.raw`(function () {
             if (!o.at) { return; }
             var q = where(o, o.title), m = el('g', { class: 'mob' });
             var big = lift(m, q, q.y3, zone);
-            m.appendChild(el('title', {}, o.title + ': ' + o.mob.short));
+            m.appendChild(el('title', {}, o.note ? describe(o) : o.title + ': ' + o.mob.short));
             m.appendChild(el('rect', { x: q.x - 6 * big, y: q.y - 6 * big, width: 12 * big, height: 12 * big, rx: 3 }));
-            m.appendChild(el('text', { x: q.x + 10, y: q.y + 4 }, clip(o.title, 18) + heightText(q.y3)));
-            if ((o.actions || []).length) {
+            m.appendChild(el('text', { x: q.x + 10, y: q.y + 4 }, clip(o.title, 18) + still(o) + heightText(q.y3)));
+            //  one not run here has nothing to do, but a tap says why
+            if ((o.actions || []).length || o.note) {
                 m.setAttribute('tabindex', '0');
                 m.setAttribute('role', 'button');
                 m.setAttribute('aria-label', o.title);
@@ -1722,10 +1725,11 @@ export const MapScript = String.raw`(function () {
             py = kept.y;
             placed[o.id] = { x: px, y: py };
             var m = el('g', { class: 'mob' });
-            m.appendChild(el('title', {}, o.title + ': ' + o.mob.short));
+            m.appendChild(el('title', {}, o.note ? describe(o) : o.title + ': ' + o.mob.short));
             m.appendChild(el('rect', { x: px - 6, y: py - 6, width: 12, height: 12, rx: 3 }));
-            m.appendChild(el('text', { x: px + 10, y: py + 4 }, clip(o.title, 18)));
-            if ((o.actions || []).length) {
+            m.appendChild(el('text', { x: px + 10, y: py + 4 }, clip(o.title, 18) + still(o)));
+            //  one not run here has nothing to do, but a tap says why
+            if ((o.actions || []).length || o.note) {
                 m.setAttribute('tabindex', '0');
                 m.setAttribute('role', 'button');
                 m.setAttribute('aria-label', o.title);
