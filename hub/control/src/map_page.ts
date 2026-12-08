@@ -19,7 +19,7 @@ export const MapScriptPath = '/space/map.js';
 //  listHtml: who is around, from the server, for when the script can't run
 export function mapPane(listHtml: string): string {
     return `<style>
-.map { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 4px; }
+.map { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 4px; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .map text { fill: var(--fg); font: 13px ui-monospace, Consolas, monospace; }
 .map .place rect, .map .place circle.hub { fill: var(--bg); stroke: var(--accent); stroke-width: 1.5; }
 .map .place.off rect { stroke: var(--line); stroke-dasharray: 4 3; }
@@ -123,7 +123,7 @@ export function mapPane(listHtml: string): string {
 .space-3d .stage { position: relative; background: var(--bg); }
 .space-3d .stage.full { position: fixed; inset: 0; z-index: 50; }
 .space-3d .stage:fullscreen, .space-3d .stage.full { width: 100%; height: 100%; }
-.space-3d canvas { display: block; width: 100%; touch-action: none; border: 1px solid var(--line); }
+.space-3d canvas { display: block; width: 100%; touch-action: none; border: 1px solid var(--line); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .space-3d canvas:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
 .space-3d .tools { position: absolute; top: .3rem; left: .3rem; display: flex; gap: .25rem; }
 .space-3d .tools button { padding: .1rem .5rem; font-size: .8rem; opacity: .85; }
@@ -154,7 +154,7 @@ export function mapPane(listHtml: string): string {
 export const MapHint = `<p class="hint">Only people who chose to be shown appear here. Open a system from this page and, with being
 shown on, others see you there while its window and this page stay open.</p>
 <p class="hint">In the world, click the map, then move with W A S D or the arrows (or a game controller), Space to
-jump (or go up, where you can fly), C to go down, E to go through a door or gate, Q and R to turn. Shift-click walks you to a spot, someone or something; a plain click opens it, or turns you to face someone. Change
+jump (or go up, where you can fly), C to go down, E to go through a door or gate, Q and R to turn. Shift-click walks you to a spot, someone or something; a plain click opens it, or turns you to face someone (on a phone: hold your finger down to walk, tap to open). Change
 them in <a href="/me/controls">Controls</a>.</p>`;
 
 //  The map on its own page. panel: muting and reporting someone
@@ -871,7 +871,7 @@ export const MapScript = String.raw`(function () {
                 var enter = function (e) {
                     var me = standing();
                     //  shift-click: only walked up to
-                    if (moves(e) && e.shiftKey) {
+                    if (moves(e)) {
                         if (me && zone && me.place === zone.id && place.zone === zone.id) { send('approach', { near: place.id }); }
                         return;
                     }
@@ -1463,9 +1463,21 @@ export const MapScript = String.raw`(function () {
     //  map: the place fills it, the same scale both ways
     //  Clicks (facing.md): shift-click moves one to what one clicks; a
     //  plain click opens or uses it, and on someone (who has nothing to
-    //  open) turns one to face them. A tap (touch, pen) moves, as there's
-    //  no shift to hold
-    function moves(e) { return !!e && (e.shiftKey || 'touch' === e.pointerType || 'pen' === e.pointerType); }
+    //  open) turns one to face them. On a phone, with no shift to hold,
+    //  holding a finger down (HoldMs) moves and a quick tap opens; the
+    //  floor, with nothing to open, walks on any tap. |held|: how long it
+    //  was pressed, from a view that knows (the 3D view)
+    var HoldMs = 450, pressedAt = 0;
+    function touchy(e) { return !!e && ('touch' === e.pointerType || 'pen' === e.pointerType); }
+    function moves(e, held) {
+        if (!e) { return false; }
+        if (e.shiftKey) { return true; }
+        if (!touchy(e)) { return false; }
+        return ('number' === typeof held ? held : Date.now() - pressedAt) >= HoldMs;
+    }
+    svg.addEventListener('pointerdown', function () { pressedAt = Date.now(); }, true);
+    //  a held finger moves one, not the browser's menu
+    svg.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     function clickPerson(e, id) {
         if (e) { e.stopPropagation(); }
         if (moves(e)) { send('approach', { near: id }); } else { send('face', { toward: id }); }
@@ -1622,7 +1634,7 @@ export const MapScript = String.raw`(function () {
                 m.setAttribute('aria-label', o.title);
                 m.addEventListener('click', function (e) {
                     e.stopPropagation();
-                    if (here && e.shiftKey) { send('approach', { near: o.id }); }
+                    if (here && moves(e)) { send('approach', { near: o.id }); }
                     else if (opens) { openObject(o.id); }
                     else if (here) { send(moves(e) ? 'approach' : 'face', moves(e) ? { near: o.id } : { toward: o.id }); }
                 });
@@ -1777,7 +1789,7 @@ export const MapScript = String.raw`(function () {
                 m.setAttribute('aria-label', o.title);
                 m.addEventListener('click', function (e) {
                     e.stopPropagation();
-                    if (here && e.shiftKey) { send('approach', { near: o.id }); }
+                    if (here && moves(e)) { send('approach', { near: o.id }); }
                     else if (opens) { openObject(o.id); }
                     else if (here) { send(moves(e) ? 'approach' : 'face', moves(e) ? { near: o.id } : { toward: o.id }); }
                 });
@@ -2280,8 +2292,10 @@ export const MapScript = String.raw`(function () {
         onDraw: function (fn) { drawn.push(fn); },
         setYaw: function (r) { viewYaw = r; steer(); },
         keysOn: keysOn,
-        //  whether a click moves one (shift, or a tap)
+        //  whether a click moves one (shift, or a finger held down), and
+        //  whether it came from a finger or pen
         moves: moves,
+        touchy: touchy,
         //  the turn keys, for the 3D view's own turning (facing.md)
         keyTurn: keyTurn,
         controls: function () { return controls; },

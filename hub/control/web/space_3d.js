@@ -281,7 +281,7 @@ class View3D {
         const help = document.createElement('p');
         help.className = 'bar dim';
         help.textContent =
-            'Drag, or ← → and Page Up / Page Down, to look around; the wheel or - + to come nearer; V first person; F full screen; shift-click (or tap) to walk to a spot, someone or something; click to open it, or face someone.';
+            'Drag, or ← → and Page Up / Page Down, to look around; the wheel or - + to come nearer; V first person; F full screen; shift-click (on a phone, hold) to walk to a spot, someone or something; click (tap) to open it, or face someone.';
         this.stage = document.createElement('div');
         this.stage.className = 'stage';
         const tools = document.createElement('div');
@@ -556,7 +556,7 @@ class View3D {
     pointer() {
         let down = null;
         this.on(this.canvas, 'pointerdown', e => {
-            down = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, moved: false };
+            down = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, moved: false, at: performance.now() };
             this.canvas.setPointerCapture?.(e.pointerId);
             this.canvas.focus();
         });
@@ -578,9 +578,11 @@ class View3D {
             const was = down;
             down = null;
             if (was && !was.moved) {
-                this.click(e);
+                this.click(e, performance.now() - was.at);
             }
         });
+        //  a held finger moves one (facing.md), not the browser's menu
+        this.on(this.canvas, 'contextmenu', e => e.preventDefault());
         this.on(this.canvas, 'pointercancel', () => (down = null));
     }
 
@@ -589,16 +591,16 @@ class View3D {
         this.map.setYaw(this.yaw);
     }
 
-    click(e) {
+    click(e, held = 0) {
         const r = this.canvas.getBoundingClientRect();
         const at = new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
         this.raycaster.setFromCamera(at, this.camera);
         const hits = this.raycaster.intersectObjects(this.scene.children, true);
         const here = this.map.here();
-        //  as on the map (facing.md): shift-click (or a tap) moves one to
+        //  as on the map (facing.md): shift-click (or a held finger) moves one to
         //  what one clicks; a plain click opens or uses it, or faces someone
-        const moves = this.map.moves ? this.map.moves(e) : true;
-        const shift = !!e.shiftKey;
+        const moves = this.map.moves ? this.map.moves(e, held) : true;
+        const finger = this.map.touchy ? this.map.touchy(e) : false;
         for (const hit of hits) {
             let o = hit.object;
             while (o && !o.userData.kind) {
@@ -619,7 +621,8 @@ class View3D {
                 continue;
             }
             if ('floor' === d.kind) {
-                if (here && moves) {
+                //  nothing to open: any tap walks
+                if (here && (moves || finger)) {
                     this.map.send('walk', { x: Math.round(hit.point.x * 10) / 10, z: Math.round(hit.point.z * 10) / 10 });
                 }
                 return;
@@ -632,8 +635,8 @@ class View3D {
             }
             if ('door' === d.kind || 'gate' === d.kind) {
                 if (here) {
-                    //  shift-click: up to it; else through it
-                    if (shift) {
+                    //  shift-click (or held): up to it; else through it
+                    if (moves) {
                         this.map.send('approach', { near: ('gate' === d.kind ? 'gate:' : 'exit:') + d.name });
                     } else {
                         this.map.send('go', { exit: d.name });
@@ -646,7 +649,7 @@ class View3D {
                 return;
             }
             if ('board' === d.kind) {
-                if (shift) {
+                if (moves) {
                     if (here) {
                         this.map.send('approach', { near: d.leaf.id });
                     }
@@ -656,7 +659,7 @@ class View3D {
                 return;
             }
             if ('object' === d.kind) {
-                if (shift) {
+                if (moves) {
                     if (here) {
                         this.map.send('approach', { near: d.id });
                     }

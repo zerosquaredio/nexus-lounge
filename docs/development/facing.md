@@ -79,8 +79,12 @@ From the owner, after the first build:
 - **Clicks, the same in 2D and 3D:** shift-click moves one to what one
   clicks (a spot, someone, a mob, a board, a door); a plain click opens or
   uses it (a mob's panel, a board, through a door), and on someone, who
-  has nothing to open, turns one to face them. A tap moves, as there's no
-  shift on a phone. In 3D a plain click on the floor no longer walks.
+  has nothing to open, turns one to face them. On a phone or with a pen
+  (no shift to hold; the owner's idea), **holding the finger down** for
+  450 ms moves, and a quick tap opens or faces; the floor, with nothing
+  to open, walks on any tap. The long press's menu and text selection
+  are turned off on the map and the 3D view. In 3D a plain click on the
+  floor no longer walks.
 
 ## Open
 
