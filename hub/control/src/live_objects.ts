@@ -106,6 +106,8 @@ export interface ObjectEntity {
     from?: Point | null;
     speed?: number;
     since?: string;
+    //  the way it faces, degrees clockwise from north (facing.md)
+    facing?: number;
     //  how to draw it: a badge, or a grid (a board drawn from its values),
     //  when its record asks for one and its first type has one
     look: { kind: Look; credit: { text: string; url: string }[] };
@@ -597,7 +599,7 @@ export class LiveObjects {
                         ? {
                               near: at.near,
                               mob: { short: o.mob.short, long: o.mob.long, home: o.mob.home },
-                              ...(at.at ? { at: at.at, from: null, speed: 0, since: at.since } : {}),
+                              ...(at.at ? { at: at.at, from: null, speed: 0, since: at.since, ...(undefined !== at.facing ? { facing: at.facing } : {}) } : {}),
                           }
                         : {}),
                     look: { kind: 'badge', credit: [] },
@@ -672,7 +674,7 @@ export class LiveObjects {
                     ? {
                           near: at.near,
                           mob: { short: o.mob.short, long: o.mob.long, home: o.mob.home },
-                          ...(at.at ? { at: at.at, from: at.from ?? null, speed: at.speed, since: at.since } : {}),
+                          ...(at.at ? { at: at.at, from: at.from ?? null, speed: at.speed, since: at.since, ...(undefined !== at.facing ? { facing: at.facing } : {}) } : {}),
                       }
                     : {}),
                 look: {

@@ -1,0 +1,22 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.face",
+  "defs": {
+    "main": {
+      "type": "object",
+      "description": "Turn where one stands: to facing, or toward someone or something here (toward), one of the two.",
+      "properties": {
+        "facing": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360,
+          "description": "Degrees clockwise from north."
+        },
+        "toward": {
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    }
+  }
+}

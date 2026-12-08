@@ -154,10 +154,11 @@ describe('DMs to the admin', () => {
             clock += NoticeWindowMs;
             files.name('test2', [{ sha256: B, kind: 'sound', size: 11 }]);
             assert.equal(await n.tick(), 'nothing');
-            n.deps.files = new BoardFiles(dir, () => config.assets.boardFiles, () => clock);
+            const restarted = new BoardFiles(dir, () => config.assets.boardFiles, () => clock);
+            n.deps.files = restarted;
             assert.equal(await n.tick(), 'nothing');
             //  refused for another reason: told
-            n.deps.files.name('test2', [{ sha256: B, kind: 'sound', size: 12 }]);
+            restarted.name('test2', [{ sha256: B, kind: 'sound', size: 12 }]);
             assert.equal(await n.tick(), 'sent');
             assert.match(sent[1]!.text, /is 12 bytes/);
         } finally {

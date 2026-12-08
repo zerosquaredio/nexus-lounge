@@ -888,7 +888,7 @@ export class Live {
             message = {};
         }
         if (
-            [`${this.nsid}.go`, `${this.nsid}.approach`, `${this.nsid}.walk`, `${this.nsid}.jump`, `${this.nsid}.head`, `${this.nsid}.stop`].includes(
+            [`${this.nsid}.go`, `${this.nsid}.approach`, `${this.nsid}.walk`, `${this.nsid}.jump`, `${this.nsid}.head`, `${this.nsid}.stop`, `${this.nsid}.face`].includes(
                 message?.$type as string
             )
         ) {
@@ -958,7 +958,28 @@ export class Live {
             if (!['x', 'y', 'z'].every(k => 'number' === typeof n(k))) {
                 return;
             }
-            refused = world.head(v.actor, { x: n('x') as number, y: n('y') as number, z: n('z') as number }, true === m.run);
+            //  and "facing", the way one faces meanwhile (facing.md)
+            if (undefined !== m.facing && 'number' !== typeof m.facing) {
+                return;
+            }
+            refused = world.head(
+                v.actor,
+                { x: n('x') as number, y: n('y') as number, z: n('z') as number },
+                true === m.run,
+                'number' === typeof m.facing ? m.facing : null
+            );
+        } else if (`${this.nsid}.face` === message.$type) {
+            //  { "$type": "<nsid>.face", "facing": <degrees> } or { "toward": "<id>" }
+            const m = message as Record<string, unknown>;
+            if ('number' === typeof m.facing) {
+                refused = world.face(v.actor, m.facing);
+            } else if ('string' === typeof m.toward && m.toward.length <= 200 && this.presentWith(v.actor, v.muter).has(m.toward)) {
+                refused = world.face(v.actor, null, m.toward);
+            } else if ('string' === typeof m.toward && /^(exit|gate|portal|leaf):/.test(m.toward) && m.toward.length <= 200) {
+                refused = world.face(v.actor, null, m.toward);
+            } else {
+                refused = "That isn't here.";
+            }
         } else if (`${this.nsid}.stop` === message.$type) {
             refused = world.stop(v.actor);
         } else if (`${this.nsid}.jump` === message.$type) {

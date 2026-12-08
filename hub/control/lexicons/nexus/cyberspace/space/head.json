@@ -8,6 +8,12 @@
       "properties": {
         "run": {
           "type": "boolean"
+        },
+        "facing": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360,
+          "description": "The way one faces meanwhile (a view with a forward of its own: strafing, backing), degrees clockwise from north; without it, one faces the way one goes."
         }
       }
     }

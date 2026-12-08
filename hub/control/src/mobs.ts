@@ -20,7 +20,7 @@ import type { HubConfig } from './config.ts';
 import { parseSet } from './groups.ts';
 import { plainText } from './object_actions.ts';
 import { inside, pairOf, point, type Point } from './space.ts';
-import { findExit, findGate, HandHeight, PlaceIdRe, type Gate, type Place, type Standing, type World } from './world.ts';
+import { facingOf, findExit, findGate, HandHeight, roundFacing, PlaceIdRe, type Gate, type Place, type Standing, type World } from './world.ts';
 import { obj } from './input.ts';
 
 export const MaxShort = 100;
@@ -149,9 +149,18 @@ export interface WorldView {
     near: string | null;
     //  where it stands, [x, z]: metres from the middle, east and south
     at: [number, number];
-    //  each with where it stands, if it stands somewhere
+    //  the way it faces, degrees clockwise from north (facing.md)
+    facing?: number;
+    //  each with where it stands, if it stands somewhere, and the way it
+    //  faces, if it faces one (people and mobs);
     //  things (build_places_physics.md): where each lies, or will land
-    here: { id: string; kind: 'person' | 'object' | 'mob' | 'leaf' | 'thing'; name: string; at?: [number, number] }[];
+    here: {
+        id: string;
+        kind: 'person' | 'object' | 'mob' | 'leaf' | 'thing';
+        name: string;
+        at?: [number, number];
+        facing?: number;
+    }[];
     lately: string[];
     keeper?: { place: string | null };
 }
@@ -163,6 +172,10 @@ export type MobAsk =
     | { to: [number, number]; pace?: 'walk' | 'run' }
     | { home: true }
     | { follow: boolean }
+    //  turn where it stands (facing.md): to degrees clockwise from north,
+    //  or toward someone or something here, by its id. It faces the way it
+    //  walks otherwise, and what it walked up to; this holds until it moves
+    | { face: number | string }
     //  throw a ball (build_places_physics.md, decision 4): from |from| (a
     //  person here, or itself), to come to rest at |to|; with |fetch|, it
     //  runs after it and picks it up
@@ -186,6 +199,9 @@ export function mobAskOf(value: unknown): MobAsk | null {
     }
     if ('boolean' === typeof m.follow) {
         return { follow: m.follow };
+    }
+    if (('number' === typeof m.face && Number.isFinite(m.face)) || ('string' === typeof m.face && m.face.length <= 300)) {
+        return { face: m.face as number | string };
     }
     const t = obj(m.throw);
     const target = pairOf(t.to);
@@ -457,13 +473,14 @@ export class Mobs {
         for (const [did, s] of this.deps.world.where) {
             const name = s.place === place.id ? this.deps.labelOf(did) : null;
             if (name) {
-                here.push({ id: `person:${did}`, kind: 'person', name });
+                here.push({ id: `person:${did}`, kind: 'person', name, ...(undefined !== s.facing ? { facing: s.facing } : {}) });
             }
         }
         here.push(...this.deps.things(place.id).filter(t => t.id !== id));
         for (const m of this.mobs()) {
-            if (m !== o && this.kept.get(mobId(m))?.at?.place === place.id) {
-                here.push({ id: mobId(m), kind: 'mob', name: m.title });
+            const there = this.kept.get(mobId(m))?.at;
+            if (m !== o && there?.place === place.id) {
+                here.push({ id: mobId(m), kind: 'mob', name: m.title, ...(undefined !== there.facing ? { facing: there.facing } : {}) });
             }
         }
         const xz = (p: Point | null | undefined): [number, number] | undefined => (p ? [p.x, p.z] : undefined);
@@ -485,6 +502,7 @@ export class Mobs {
             },
             near: at.near,
             at: xz(at.at)!,
+            ...(undefined !== at.facing ? { facing: at.facing } : {}),
             here,
             lately: [...(this.lately.get(place.id) ?? [])],
         };
@@ -530,6 +548,31 @@ export class Mobs {
         const world = this.deps.world;
         const place = world.place(at.place)!;
         const k = this.kept.get(id)!;
+        if ('face' in ask) {
+            let facing: number;
+            if ('number' === typeof ask.face) {
+                facing = roundFacing(ask.face);
+            } else {
+                if (!this.view(o)!.here.some(h => h.id === ask.face) && !/^(exit|gate|portal|leaf):/.test(ask.face)) {
+                    return "that isn't here";
+                }
+                const toward = world.anchor(at.place, ask.face);
+                const p = world.whereNow(at);
+                if (!toward || Math.hypot(toward.x - p.x, toward.z - p.z) < 0.05) {
+                    return "that isn't here";
+                }
+                facing = facingOf(toward.x - p.x, toward.z - p.z);
+            }
+            if (at.facing === facing) {
+                return null;
+            }
+            //  the same walk, only turned
+            const to: MobStanding = { ...at, facing };
+            k.at = to;
+            this.tell({ id, title: o.title, from: at, to, exit: null, by: null });
+            this.save();
+            return null;
+        }
         if ('go' in ask) {
             const exit = findExit(place, ask.go);
             const gate = exit ? null : findGate(place, ask.go);

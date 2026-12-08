@@ -7,10 +7,10 @@
 import { HubError } from './errors.ts';
 import { objOrNull as obj } from './input.ts';
 
-export const KeyActions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use'] as const;
+export const KeyActions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'turnLeft', 'turnRight'] as const;
 //  a controller's: its stick (or a flight stick's roll and pitch) and
 //  throttle as axes, and the rest as buttons (or an axis past half way)
-export const PadActions = ['moveX', 'moveY', 'throttle', 'up', 'down', 'run', 'jump', 'use'] as const;
+export const PadActions = ['moveX', 'moveY', 'turn', 'throttle', 'up', 'down', 'run', 'jump', 'use'] as const;
 export const Presets = ['controller', 'flight'] as const;
 
 export interface PadBinding {
@@ -41,6 +41,9 @@ export const DefaultControls: Readonly<Controls> = {
         run: ['ShiftLeft', 'ShiftRight'],
         jump: ['Space'],
         use: ['KeyE'],
+        //  turning on the spot (facing.md)
+        turnLeft: ['KeyQ'],
+        turnRight: ['KeyR'],
     },
     pads: {},
     preset: 'controller',
@@ -81,7 +84,8 @@ export function controlsOf(raw: string): Controls {
     for (const action of KeyActions) {
         const list = keysIn[action];
         if (undefined === list) {
-            keys[action] = [];
+            //  an action added since they were saved: its default keys
+            keys[action] = [...(DefaultControls.keys[action] ?? [])];
             continue;
         }
         if (!Array.isArray(list) || list.length > MaxKeys || !list.every(k => 'string' === typeof k && CodeRe.test(k))) {

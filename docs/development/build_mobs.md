@@ -127,6 +127,15 @@ name as an exit's.
 once there (since 2026-12-02); `to` walks it to a spot, kept inside the
 walls; `pace` is `walk` (the default) or `run`.
 
+**Facing** (since 2026-12-08, [facing.md](facing.md)): a mob faces the
+way it walks, what it walked up to, and into the room when it comes in
+by a door. Its program may turn it where it stands with
+`"move": { "face": 90 }` (degrees clockwise from north, rounded to one
+of 32 ways) or `{ "face": "person:did:plc:…" }` (toward someone or
+something here, a door, gate or portal); that holds until it next moves.
+Its view gains `facing`, its own, and each person's and mob's in `here`
+that faces a way.
+
 ## 4. In the live model and the views
 
 - An object gains `near`, as a person in the world has; its `zone`

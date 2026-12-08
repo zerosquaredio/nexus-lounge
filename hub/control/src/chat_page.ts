@@ -854,7 +854,7 @@ export const ChatScript = String.raw`(function () {
         if ('near' === action.who && mine && mine.near !== found.id && found.zone === mine.place) { liveSend('approach', { near: found.id }); }
         liveSend('use', { object: found.id, action: action.name, args: args });
     }
-    var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /jump (or /jump north, up...), /enter SYSTEM, /who, ' +
+    var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /face NAME (or /face north...), /jump (or /jump north, up...), /enter SYSTEM, /who, ' +
         '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME.';
     //  The world's commands; true if it was one
     function command(text) {
@@ -887,6 +887,16 @@ export const ChatScript = String.raw`(function () {
                 if (!arg) { liveSend('approach', { near: null }); return true; }
                 var found = findHere(arg);
                 if (found) { liveSend('approach', { near: found }); } else { system('Nothing here called ' + arg + '.'); }
+                return true;
+            }
+            case 'face': case 'turn': {
+                //  facing.md: toward someone or something here, or a way
+                var compass = { north: 0, northeast: 45, east: 90, southeast: 135, south: 180, southwest: 225, west: 270, northwest: 315 };
+                if (!arg) { system('Face whom or which way? /face NAME, or /face north, east...'); return true; }
+                var deg = compass[arg.toLowerCase().replace(/[\s-]/g, '')];
+                if ('number' === typeof deg) { liveSend('face', { facing: deg }); return true; }
+                var toward = findHere(arg);
+                if (toward) { liveSend('face', { toward: toward }); } else { system('Nothing here called ' + arg + '.'); }
                 return true;
             }
             case 'channels':

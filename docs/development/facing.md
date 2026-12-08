@@ -1,0 +1,78 @@
+# Facing
+
+Which way people and mobs face, in the live model and every view that can
+show it. From the owner (2026-12-08): people should be able to face each
+other while talking, turn on the spot in 2D as in 3D, and strafe; mobs
+face where they move by default, and their programs may turn them.
+
+## What other worlds do
+
+Facing is ordinary in social 3D: in VRChat, Second Life and Rec Room an
+avatar turns as its person turns (in VR its head follows where they
+look), and 2D spaces show which way a sprite faces. Text views (the door,
+MUD clients) don't show it.
+
+## As built (2026-12-08)
+
+**The live model.** A standing's `facing` (degrees clockwise from north,
+whole degrees) was set only from the way someone headed with keys. Now
+every walk sets it (`World.facingFor`): walking up to someone or
+something (a click on them, `approach`), one faces them once there;
+otherwise the way one walked; coming in by a door, gate or portal, into
+the room; standing still, as one faced, in the same place. This is the
+same for people and mobs, since both walk through `standingAt` and
+`standingOn`.
+
+**Turning on the spot.** A new message, `space.face`, with `facing`
+(degrees) or `toward` (someone or something here, or a door, gate or
+portal), turns a person where they stand, as the same walk with a new
+facing; rounded to one of 32 ways (`FaceSteps`, 11.25 degrees), at most
+one every 100 ms per person as headings are, and within the moves a
+second (`MaxMovesPerSecond`).
+
+**Strafing.** `space.head` gains an optional `facing`: a view with a
+forward of its own (the 3D view) sends it, so moving sideways or backing
+up keeps one facing forward. Without it (the 2D map, whose keys are the
+compass's), one faces the way one goes.
+
+**The views.**
+- **3D:** one's own figure turns with the camera at once; others' and
+  mobs' turn smoothly to the facing the hub gives; anything with none,
+  the way it walks. The 3D view sends one's facing as one turns (only
+  when it changes by a step) and with each heading. Q and R turn, as the
+  arrows do.
+- **2D map:** a small point at the edge of each person's and mob's
+  marker shows the way they face. Q and R turn on the spot (and a
+  controller's turn axis, its right stick by default), at about a third
+  of a turn a second.
+- **Controls:** `turnLeft` and `turnRight` among the keys, `turn` among
+  a controller's axes; controls saved before them get their defaults.
+- **Text:** the chat page's `/face NAME` or `/face north` (`/turn`
+  too). The door and MUD clients don't show facing.
+
+**Mobs.** Their program may ask `{ "face": <degrees> }` or
+`{ "face": "<id>" }`, turning it where it stands until its next move;
+its view gains its own `facing` and that of each person and mob here
+([build_mobs.md](build_mobs.md) §3). The live stream's mob entities carry
+`facing`.
+
+**Lexicons** (vision repo, protocol drafts): `space.face`; `facing` on
+`space.head` and on the object entity in `space.defs`.
+
+Tests: the live stream's turning, strafing and approaching
+(places_live), mobs' facing and their program's turning (mobs), arrivals
+facing into the room (world, mobs), saved controls without the turn
+keys (controls).
+
+## Open
+
+- **Mobs' sight.** A mob's program is told everything in its room:
+  each person, mob, object and thing, where it stands and which way it
+  faces. Nothing limits that yet: no field of view, distance, walls or
+  things hidden from it. How a mob "sees" (and whether it may know who is
+  behind it) is to be designed, with what its program is told and how
+  often.
+- **Heads.** A figure turns whole; a head that turns before the body, or
+  looks up and down, waits for looks with heads (and for VR).
+- **The robot dog and cat** could turn toward whoever pets them; that's
+  a new version of each program, approved again.

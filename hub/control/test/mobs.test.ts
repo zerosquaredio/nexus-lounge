@@ -18,7 +18,7 @@ import { checkValues } from '../src/object_types.ts';
 import { runStep, type StepResult } from '../src/program.ts';
 import { buildSource } from '../src/source_check.ts';
 import { checkProgram } from '../src/wasm_meter.ts';
-import { World } from '../src/world.ts';
+import { facingOf, World } from '../src/world.ts';
 
 const Board = 'did:plc:coolcoolcoolcoolcoolcool';
 const Ana = 'did:plc:anaanaanaanaanaanaanaana';
@@ -126,7 +126,9 @@ describe("a record's mob", () => {
         assert.deepEqual(mobAskOf({ approach: 'exit:north', pace: 'run' }), { approach: 'exit:north', pace: 'run' });
         assert.deepEqual(mobAskOf({ home: true }), { home: true });
         assert.deepEqual(mobAskOf({ follow: false }), { follow: false });
-        for (const bad of [null, {}, { go: 3 }, { home: 'yes' }, { teleport: 'cellar' }, { go: 'x'.repeat(41) }]) {
+        assert.deepEqual(mobAskOf({ face: 90 }), { face: 90 });
+        assert.deepEqual(mobAskOf({ face: 'person:did:plc:a' }), { face: 'person:did:plc:a' });
+        for (const bad of [null, {}, { go: 3 }, { home: 'yes' }, { teleport: 'cellar' }, { go: 'x'.repeat(41) }, { face: true }, { face: 'x'.repeat(301) }]) {
             assert.equal(mobAskOf(bad), null);
         }
     });
@@ -209,6 +211,8 @@ describe('mobs in the places', () => {
             at: { x: 0, y: 0, z: -7.8 },
             from: null,
             speed: 1.4,
+            //  facing into the room
+            facing: 180,
         });
         assert.equal(moves.at(-1)?.exit, 'south');
         //  too soon
@@ -306,6 +310,41 @@ describe('mobs in the places', () => {
         assert.equal(mobs.ask(d, { to: [0, 0] }, null), null);
         queued.shift()!();
         assert.equal(mobs.standing(d)?.place, 'entry');
+    });
+
+    it('faces the way it walks and what it walks up to, or as its program turns it, and sees which way others face (facing.md)', () => {
+        const d = objects[0]!;
+        world.enter(Ana);
+        world.move(Ana, 'garden', null, 'test');
+        const at = () => mobs.standing(d)!;
+        //  walked to a spot: facing the way it went
+        const from = at().at;
+        assert.equal(mobs.ask(d, { to: [from.x + 3, from.z] }, null), null);
+        assert.equal(at().facing, 90, 'east');
+        //  up to her (from away from her): facing her
+        assert.equal(mobs.ask(d, { approach: 'exit:down' }, null), null);
+        assert.equal(mobs.ask(d, { approach: `person:${Ana}` }, null), null);
+        assert.equal(at().near, `person:${Ana}`);
+        const her = world.anchor('garden', `person:${Ana}`)!;
+        assert.equal(at().facing, facingOf(her.x - at().at.x, her.z - at().at.z));
+        //  its program turns it: by degrees (to one of 32 ways), or toward
+        //  something here; where it stands, told as a move
+        const told = moves.length;
+        assert.equal(mobs.ask(d, { face: 200 }, null), null);
+        assert.equal(at().facing, 203);
+        assert.equal(moves.length, told + 1);
+        assert.deepEqual(at().at, mobs.standing(d)!.at);
+        assert.equal(mobs.ask(d, { face: 'exit:down' }, null), null);
+        //  from where it is now, along its walk
+        const door = world.anchor('garden', 'exit:down')!;
+        const now = world.whereNow(at());
+        assert.equal(at().facing, facingOf(door.x - now.x, door.z - now.z));
+        assert.match(mobs.ask(d, { face: `person:${Bo}` }, null) ?? '', /isn't here/);
+        //  what its program is told: its own facing, and hers once she has one
+        world.face(Ana, 45);
+        const view = mobs.view(d)!;
+        assert.equal(view.facing, at().facing);
+        assert.equal(view.here.find(h => h.id === `person:${Ana}`)?.facing, 45);
     });
 
     it('is told what anyone there sees; its keeper only while following, set only by its keeper', () => {

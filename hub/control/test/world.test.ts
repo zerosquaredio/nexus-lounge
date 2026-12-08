@@ -91,7 +91,7 @@ describe('who stands where', () => {
         assert.deepEqual(w.roomsFor(Ana), ['#space', '#trade']);
         assert.equal(w.go(Ana, 'n'), null);
         //  a step in from the south door; from another place, so no walk
-        assert.deepEqual(w.where.get(Ana), { place: 'garden', near: 'exit:south', since: t, at: { x: 0, y: 0, z: 7.8 }, from: null, speed: 4 });
+        assert.deepEqual(w.where.get(Ana), { place: 'garden', near: 'exit:south', since: t, at: { x: 0, y: 0, z: 7.8 }, from: null, speed: 4, facing: 0 });
         assert.equal(w.roomOf(Ana), '#p-garden');
         assert.deepEqual(
             moves.map(m => [m.from?.place ?? null, m.to?.place ?? null, m.exit]),

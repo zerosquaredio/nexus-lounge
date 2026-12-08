@@ -32,6 +32,8 @@ export function mapPane(listHtml: string): string {
 .map circle.dot { fill: var(--accent); }
 .map circle.dot.you { stroke: var(--fg); stroke-width: 2; }
 .map .mob rect { fill: var(--bg); stroke: var(--accent); stroke-width: 1.5; }
+.map polygon.facing { fill: var(--accent); }
+.map polygon.facing.you { fill: var(--fg); }
 .map ellipse.shadow { fill: var(--fg); opacity: 0.18; }
 .map .gate line { stroke: var(--accent); stroke-width: 6; stroke-linecap: round; cursor: pointer; }
 .map .gate line.pair { stroke-width: 1.5; stroke-dasharray: 2 5; }
@@ -1454,6 +1456,15 @@ export const MapScript = String.raw`(function () {
     }
     //  A spot in a place (metres from its middle, x east, z south) on the
     //  map: the place fills it, the same scale both ways
+    //  A small point at the edge of a marker (|r| from its middle), the way
+    //  it faces (facing.md): degrees clockwise from north, north up
+    function pointer(q, r, facing, cls) {
+        var a = facing * Math.PI / 180, sx = Math.sin(a), sy = -Math.cos(a);
+        var tip = { x: q.x + sx * (r + 6), y: q.y + sy * (r + 6) };
+        var bx = q.x + sx * (r + 1), by = q.y + sy * (r + 1);
+        var pts = [tip.x, tip.y, bx - sy * 4, by + sx * 4, bx + sy * 4, by - sx * 4].map(function (n) { return Math.round(n * 10) / 10; });
+        return el('polygon', { class: 'facing' + (cls || ''), points: pts.slice(0, 2).join(',') + ' ' + pts.slice(2, 4).join(',') + ' ' + pts.slice(4).join(',') });
+    }
     function project(zone, p) {
         var l = zone.layout, s = Math.min(W / l.size.x, H / l.size.z);
         return { x: W / 2 + p.x * s, y: H / 2 + p.z * s };
@@ -1585,6 +1596,7 @@ export const MapScript = String.raw`(function () {
             var big = lift(m, q, q.y3, zone);
             m.appendChild(el('title', {}, o.note ? describe(o) : o.title + ': ' + o.mob.short));
             m.appendChild(el('rect', { x: q.x - 6 * big, y: q.y - 6 * big, width: 12 * big, height: 12 * big, rx: 3 }));
+            if ('number' === typeof o.facing) { m.appendChild(pointer(q, 7 * big, o.facing, '')); }
             m.appendChild(el('text', { x: q.x + 10, y: q.y + 4 }, clip(o.title, 18) + still(o) + heightText(q.y3)));
             //  one not run here has nothing to do, but a tap says why
             if ((o.actions || []).length || o.note) {
@@ -1619,6 +1631,10 @@ export const MapScript = String.raw`(function () {
                 var dot = el('circle', { class: 'dot' + you_, cx: q.x, cy: q.y, r: 5 * big });
                 dot.appendChild(el('title', {}, says));
                 g.appendChild(dot);
+            }
+            if ('number' === typeof item.facing) {
+                var hasFace = person.picture && /^\/pictures\/[0-9a-f]{64}$/.test(person.picture.url);
+                g.appendChild(pointer(q, (hasFace ? 9 : 5) * big, item.facing, you_));
             }
             if (here && !you_) {
                 var hit = el('circle', { class: 'step', cx: q.x, cy: q.y, r: 10, fill: 'transparent' });
@@ -1924,12 +1940,12 @@ export const MapScript = String.raw`(function () {
     //  of actions, bound from keys and any controller or joystick, several
     //  at once. Keys move one while the map has focus; a change of way or
     //  speed is one message, holding sends nothing more
-    var Actions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use'];
+    var Actions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'turnLeft', 'turnRight'];
     var KeyDefaults = { forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-        up: ['Space'], down: ['KeyC'], run: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], use: ['KeyE'] };
+        up: ['Space'], down: ['KeyC'], run: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], use: ['KeyE'], turnLeft: ['KeyQ'], turnRight: ['KeyR'] };
     var Presets = {
         //  a standard controller (Xbox, PlayStation): the browser's own layout
-        controller: { moveX: { axis: 0 }, moveY: { axis: 1 }, up: { button: 7 }, down: { button: 6 }, jump: { button: 0 }, use: { button: 2 }, run: { button: 10 } },
+        controller: { moveX: { axis: 0 }, moveY: { axis: 1 }, turn: { axis: 2 }, up: { button: 7 }, down: { button: 6 }, jump: { button: 0 }, use: { button: 2 }, run: { button: 10 } },
         //  a flight stick: roll and pitch move, the throttle sets the speed
         flight: { moveX: { axis: 0 }, moveY: { axis: 1 }, throttle: { axis: 2, invert: true }, up: { button: 4 }, down: { button: 5 }, jump: { button: 1 }, use: { button: 2 } }
     };
@@ -1940,7 +1956,9 @@ export const MapScript = String.raw`(function () {
         }).catch(function () {});
     } catch (err) { /* no controls saved: the defaults */ }
     var pressed = {}, padWas = {}, sentKey = 'stop';
-    function bound(action, code) { return (controls.keys[action] || []).indexOf(code) >= 0; }
+    //  an action saved controls don't name yet (turning, added later) has
+    //  its default keys
+    function bound(action, code) { return (controls.keys[action] || KeyDefaults[action] || []).indexOf(code) >= 0; }
     function keyAction(code) {
         for (var i = 0; i < Actions.length; i++) { if (bound(Actions[i], code)) { return true; } }
         return false;
@@ -2011,14 +2029,78 @@ export const MapScript = String.raw`(function () {
             return;
         }
         var v = turned(wanted()), q = function (n) { return Math.round(n * 4) / 4; };
-        var key = Math.abs(v.x) + Math.abs(v.y) + Math.abs(v.z) < 0.1 ? 'stop' : [q(v.x), q(v.y), q(v.z), v.run].join(',');
-        if (key === sentKey) { return; }
+        //  the 3D view has a forward of its own: one faces it while moving
+        //  any way (strafing, backing) (facing.md)
+        var facing = null === viewYaw ? null : roundFace(viewYaw * 180 / Math.PI);
+        var moving = Math.abs(v.x) + Math.abs(v.y) + Math.abs(v.z) >= 0.1;
+        var key = moving ? [q(v.x), q(v.y), q(v.z), v.run, facing].join(',') : 'stop';
+        if (key === sentKey) {
+            if (!moving && null !== facing) { sendFace(facing); }
+            return;
+        }
         //  not connected just now: nothing is sent, so nothing is marked sent
         if (!ws || 1 !== ws.readyState) { return; }
         sentKey = key;
         steerAt = Date.now();
-        if ('stop' === key) { send('stop', {}); } else { send('head', { x: q(v.x), y: q(v.y), z: q(v.z), run: v.run }); }
+        if (!moving) {
+            send('stop', {});
+            if (null !== facing) { sendFace(facing); }
+            return;
+        }
+        var head = { x: q(v.x), y: q(v.y), z: q(v.z), run: v.run };
+        if (null !== facing) { head.facing = facing; faceSent = facing; }
+        send('head', head);
     }
+
+    //  ── Facing (facing.md): the way one faces, turned on the spot with
+    //  the turn keys or a controller's turn axis (on the map), or by the 3D
+    //  view's own turning; sent as one of FaceSteps ways, only when that
+    //  changes, at most one in SteerMs (the latest kept)
+    var FaceSteps = 32, TurnDegPerSecond = 126;
+    var faceSent = null, faceAt = 0, faceTimer = null, faceWant = null, turnLoop = 0, turnLast = 0, mapFacing = null;
+    function roundFace(d) { var s = 360 / FaceSteps; return Math.round(Math.round((((d % 360) + 360) % 360) / s) * s) % 360; }
+    function sendFace(deg) {
+        if (!inWorld()) { return; }
+        var f = roundFace(deg), mine = standing();
+        faceWant = f;
+        if (mine && mine.facing === f) { faceSent = f; return; }
+        if (f === faceSent && Date.now() - faceAt < 1000) { return; }
+        var wait = faceAt + SteerMs - Date.now();
+        if (wait > 0) {
+            if (!faceTimer) { faceTimer = setTimeout(function () { faceTimer = null; if (null !== faceWant) { sendFace(faceWant); } }, wait); }
+            return;
+        }
+        if (!ws || 1 !== ws.readyState) { return; }
+        faceSent = f;
+        faceAt = Date.now();
+        send('face', { facing: f });
+    }
+    //  how hard one turns now, right positive: the turn keys, and (on the
+    //  map; the 3D view reads its own stick) a controller's turn axis
+    function keyTurn() {
+        var k = function (a) { return Object.keys(pressed).some(function (c) { return pressed[c] && bound(a, c); }) ? 1 : 0; };
+        return k('turnRight') - k('turnLeft');
+    }
+    function turnNow() {
+        var t = keyTurn();
+        if (null === viewYaw) {
+            pads().forEach(function (pad) { t += axisOf(pad, padBinding(pad, 'turn')); });
+        }
+        return Math.max(-1, Math.min(1, t));
+    }
+    //  on the map: turning while a turn key or the axis is held, each frame
+    function turnFrame(now) {
+        turnLoop = 0;
+        var t = null === viewYaw ? turnNow() : 0;
+        if (!t || !inWorld()) { mapFacing = null; return; }
+        var mine = standing();
+        if (null === mapFacing) { mapFacing = mine && 'number' === typeof mine.facing ? mine.facing : 0; turnLast = now; }
+        mapFacing = (mapFacing + t * TurnDegPerSecond * Math.min(0.1, (now - turnLast) / 1000) + 360) % 360;
+        turnLast = now;
+        sendFace(mapFacing);
+        turnLoop = requestAnimationFrame(turnFrame);
+    }
+    function turnStart() { if (!turnLoop && null === viewYaw) { turnLoop = requestAnimationFrame(turnFrame); } }
     function act(action) {
         if (!inWorld()) { return; }
         if ('jump' === action) {
@@ -2037,7 +2119,7 @@ export const MapScript = String.raw`(function () {
         }
     }
     svg.setAttribute('tabindex', '0');
-    svg.setAttribute('aria-label', 'The map. While it has focus, move with the keys you chose in Controls (W A S D or the arrows by default), Space to jump, E to go through a door or gate.');
+    svg.setAttribute('aria-label', 'The map. While it has focus, move with the keys you chose in Controls (W A S D or the arrows by default), Q and R to turn where you stand, Space to jump, E to go through a door or gate.');
     function keyDown(e) {
         if (!inWorld() || e.ctrlKey || e.metaKey || e.altKey || !keyAction(e.code)) { return; }
         e.preventDefault();
@@ -2048,6 +2130,7 @@ export const MapScript = String.raw`(function () {
         }
         pressed[e.code] = true;
         steer();
+        if (keyTurn()) { turnStart(); }
     }
     //  the keys on |el| while it has focus, but those |skip| says (the 3D
     //  view turns with the arrows)
@@ -2073,6 +2156,7 @@ export const MapScript = String.raw`(function () {
             });
         });
         steer();
+        if (turnNow()) { turnStart(); }
         padLoop = requestAnimationFrame(padFrame);
     }
     function padStart() { if (!padLoop) { padLoop = requestAnimationFrame(padFrame); } }
@@ -2166,6 +2250,8 @@ export const MapScript = String.raw`(function () {
         onDraw: function (fn) { drawn.push(fn); },
         setYaw: function (r) { viewYaw = r; steer(); },
         keysOn: keysOn,
+        //  the turn keys, for the 3D view's own turning (facing.md)
+        keyTurn: keyTurn,
         controls: function () { return controls; },
         inWorld: inWorld,
     };

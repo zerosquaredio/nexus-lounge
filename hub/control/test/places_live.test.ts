@@ -5,7 +5,7 @@ import { buildState, Live, type LiveState } from '../src/live.ts';
 import { Presence } from '../src/presence.ts';
 import { Profiles } from '../src/profiles.ts';
 import { Registry } from '../src/registry.ts';
-import { World } from '../src/world.ts';
+import { facingOf, World } from '../src/world.ts';
 import { Mobs } from '../src/mobs.ts';
 import { MobActions } from '../src/object_actions.ts';
 import { Moderation } from '../src/moderation.ts';
@@ -228,6 +228,64 @@ describe('places in the live model', () => {
 
         world.move(Ana, 'entry', null, 'admin');
         assert.match(String(ana.sent.find(m => /moderator moved you to The Entryway/.test(String(m.text)))?.text), /moved you/);
+    });
+
+    it('turns people (facing.md): on the spot, toward someone, and keeping their facing while they strafe', () => {
+        const { world, sources } = setup();
+        world.later = (_ms, fn) => fn();
+        let t = 1_000_000;
+        const live = new Live(sources, { sessionValid: () => true }, () => {}, () => t);
+        const ana = peer();
+        const va = {
+            you: `person:${Ana}`, did: Ana, bbs: null, actor: Ana, allowed: () => true, why: () => '', muter: Ana,
+            view: { entities: [], presence: [], groups: [], links: [] } as LiveState,
+            peer: ana, at: null as string | null, atSince: '', acted: 0, said: [] as number[],
+        };
+        live.viewers.add(va as never);
+        world.enter(Ana);
+        world.enter(Ben);
+        const say = (text: unknown) => {
+            t += 200;
+            live.hear(va as never, JSON.stringify(text));
+        };
+        const facing = () => world.where.get(Ana)?.facing;
+        //  on the spot, rounded to one of 32 ways, in whole degrees
+        say({ $type: 'nexus.cyberspace.dev.space.face', facing: 100 });
+        assert.equal(facing(), 101);
+        say({ $type: 'nexus.cyberspace.dev.space.face', facing: -90 });
+        assert.equal(facing(), 270);
+        say({ $type: 'nexus.cyberspace.dev.space.face', facing: 'north' });
+        assert.match(String(ana.sent.at(-1)?.text), /isn't here/);
+        assert.equal(facing(), 270, 'not a way: unchanged');
+        //  toward someone here: the way from her to him
+        const a = world.where.get(Ana)!.at;
+        const b = world.where.get(Ben)!.at;
+        say({ $type: 'nexus.cyberspace.dev.space.face', toward: `person:${Ben}` });
+        assert.equal(facing(), facingOf(b.x - a.x, b.z - a.z));
+        say({ $type: 'nexus.cyberspace.dev.space.face', toward: 'person:did:plc:nobody' });
+        assert.match(String(ana.sent.at(-1)?.text), /isn't here/);
+        //  turning keeps her where she is, and on the live stream
+        assert.deepEqual(world.where.get(Ana)!.at, a);
+        const shown = buildState(sources).presence.find(p => p.person === `person:${Ana}` && 'world' === p.source);
+        assert.equal(shown?.facing, facing());
+        //  going east, facing north (strafing): she faces north; without a
+        //  facing, the way she goes
+        say({ $type: 'nexus.cyberspace.dev.space.head', x: 1, z: 0, facing: 0 });
+        assert.equal(facing(), 0);
+        assert.ok(world.where.get(Ana)!.at.x > a.x, 'going east');
+        say({ $type: 'nexus.cyberspace.dev.space.head', x: 0, z: 1, facing: 0 });
+        assert.equal(facing(), 0, 'backing up');
+        say({ $type: 'nexus.cyberspace.dev.space.stop' });
+        assert.equal(facing(), 0, 'stopped, as she faced');
+        say({ $type: 'nexus.cyberspace.dev.space.head', x: 1, z: 0 });
+        assert.equal(facing(), 90);
+        say({ $type: 'nexus.cyberspace.dev.space.head', x: 1, z: 0, facing: 'up' });
+        assert.equal(facing(), 90, 'a facing not a number: ignored');
+        //  walking up to him: facing him once there
+        say({ $type: 'nexus.cyberspace.dev.space.approach', near: `person:${Ben}` });
+        const s = world.where.get(Ana)!;
+        const him = world.anchor(s.place, `person:${Ben}`)!;
+        assert.equal(facing(), facingOf(him.x - s.at.x, him.z - s.at.z));
     });
 
     it('takes steering by keys for as long as it goes on, apart from what else a viewer says', () => {

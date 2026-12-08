@@ -304,6 +304,12 @@
           "type": "unknown",
           "description": "Where a mob stands. A point {x, y, z} in metres from the place's middle, x east, y up, z south."
         },
+        "facing": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360,
+          "description": "The way a mob faces: degrees clockwise from north."
+        },
         "values": {
           "type": "unknown",
           "description": "Its values, as its type says."

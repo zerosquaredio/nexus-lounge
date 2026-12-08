@@ -45,7 +45,16 @@ export const DoorReach = 1.5;
 
 //  Degrees clockwise from north, of a way east |x| and south |z|
 export function facingOf(x: number, z: number): number {
-    return Math.round(((Math.atan2(x, -z) * 180) / Math.PI + 360) % 360);
+    return Math.round(((Math.atan2(x, -z) * 180) / Math.PI + 360) % 360) % 360;
+}
+
+//  the ways round one may face, when turning on the spot (facing.md)
+export const FaceSteps = 32;
+
+//  |deg| as one of FaceSteps ways, in whole degrees, 0 to 359
+export function roundFacing(deg: number): number {
+    const step = 360 / FaceSteps;
+    return Math.round(Math.round((((deg % 360) + 360) % 360) / step) * step) % 360;
 }
 
 //  how long a thing lies once it lands, unless picked up
@@ -659,7 +668,8 @@ export class World {
     standingAt(placeId: string, near: string | null, self: string, was: Standing | null, speed = this.walkSpeed): Standing {
         const at = this.spotFor(placeId, near, self);
         const from = was && was.place === placeId ? this.whereNow(was) : null;
-        return { place: placeId, near, since: this.stamp(), at, from, speed };
+        const facing = this.facingFor(placeId, at, from, near, was);
+        return { place: placeId, near, since: this.stamp(), at, from, speed, ...(undefined !== facing ? { facing } : {}) };
     }
 
     //  Standing at |p| in |placeId| (kept inside its walls), by whatever
@@ -667,7 +677,72 @@ export class World {
     standingOn(placeId: string, p: Point, self: string, was: Standing | null, speed = this.walkSpeed): Standing {
         const at = inside(this.byId.get(placeId)!.size, p);
         const from = was && was.place === placeId ? this.whereNow(was) : null;
-        return { place: placeId, near: this.nearest(placeId, at, self), since: this.stamp(), at, from, speed };
+        const facing = this.facingFor(placeId, at, from, null, was);
+        return {
+            place: placeId,
+            near: this.nearest(placeId, at, self),
+            since: this.stamp(),
+            at,
+            from,
+            speed,
+            ...(undefined !== facing ? { facing } : {}),
+        };
+    }
+
+    //  The way one faces at |at| (facing.md): toward |near| when one went
+    //  up to it (someone, or something, clicked on or approached), else
+    //  the way one walked from |from|; come in by a door, gate or portal,
+    //  into the room; else as one faced before, in the same place
+    private facingFor(placeId: string, at: Point, from: Point | null, near: string | null, was: Standing | null): number | undefined {
+        const way = !!near && /^(exit|gate|portal):/.test(near);
+        const toward = near && !way ? this.anchor(placeId, near) : null;
+        if (toward && Math.hypot(toward.x - at.x, toward.z - at.z) > 0.05) {
+            return facingOf(toward.x - at.x, toward.z - at.z);
+        }
+        if (from && Math.hypot(at.x - from.x, at.z - from.z) > 0.05) {
+            return facingOf(at.x - from.x, at.z - from.z);
+        }
+        if (way && !from && Math.hypot(at.x, at.z) > 0.05) {
+            return facingOf(-at.x, -at.z);
+        }
+        return was && was.place === placeId ? was.facing : undefined;
+    }
+
+    //  Turn |did| where they stand: to |facing| (degrees clockwise from
+    //  north), or toward |target| (someone or something here, a door).
+    //  Rounded to FaceSteps ways; at most one a HeadMinMs, as headings.
+    //  Returns what to tell them
+    face(did: string, facing: number | null, target: string | null = null): string | null {
+        const s = this.where.get(did);
+        if (!s) {
+            return "You're not in the world: open the chat to step in.";
+        }
+        let turn: number;
+        if (null !== target) {
+            const toward = this.anchor(s.place, target);
+            const p = this.whereNow(s);
+            if (!toward || Math.hypot(toward.x - p.x, toward.z - p.z) < 0.05) {
+                return "That isn't here.";
+            }
+            turn = facingOf(toward.x - p.x, toward.z - p.z);
+        } else if (null !== facing && Number.isFinite(facing)) {
+            turn = roundFacing(facing);
+        } else {
+            return 'Which way?';
+        }
+        this.throttled(did, () => this.faceNow(did, turn));
+        return null;
+    }
+
+    private faceNow(did: string, facing: number): void {
+        const s = this.where.get(did);
+        if (!s || s.facing === facing) {
+            return;
+        }
+        //  the same walk or flight, only turned
+        const to: Standing = { ...s, facing };
+        this.where.set(did, to);
+        this.tell({ did, from: s, to, exit: null, by: null });
     }
 
     //  A place's physics and its box (physics.ts)
@@ -736,15 +811,18 @@ export class World {
     //  Move |did| along |dir| (x east, y up, z south; its length, up to 1,
     //  the share of walking speed: a stick pushed half way), twice as fast
     //  when |run|. Up and down only where one may fly. Rounded to
-    //  HeadSteps ways and quarter speeds. Returns what to tell them
-    head(did: string, dir: { x: number; y: number; z: number }, run = false): string | null {
+    //  HeadSteps ways and quarter speeds. With |facing| (degrees, a view
+    //  with a forward of its own: strafing, backing), one faces that way,
+    //  not the way one goes (facing.md). Returns what to tell them
+    head(did: string, dir: { x: number; y: number; z: number }, run = false, facing: number | null = null): string | null {
         if (!this.where.has(did)) {
             return "You're not in the world: open the chat to step in.";
         }
         if (![dir.x, dir.y, dir.z].every(n => Number.isFinite(n))) {
             return 'Which way?';
         }
-        this.throttled(did, () => this.headNow(did, dir, run));
+        const turn = null !== facing && Number.isFinite(facing) ? roundFacing(facing) : null;
+        this.throttled(did, () => this.headNow(did, dir, run, turn));
         return null;
     }
 
@@ -762,7 +840,7 @@ export class World {
         return 'weightless' === physics.mode || physics.fly;
     }
 
-    private headNow(did: string, dir: { x: number; y: number; z: number }, run: boolean): void {
+    private headNow(did: string, dir: { x: number; y: number; z: number }, run: boolean, turn: number | null = null): void {
         const s = this.where.get(did);
         if (!s || (s.flight?.length && this.arrivesAt(s) > this.now())) {
             return;
@@ -771,7 +849,7 @@ export class World {
         const y = fly ? dir.y : 0;
         const amount = Math.min(1, Math.hypot(dir.x, y, dir.z));
         if (amount < 0.1) {
-            return this.stopNow(did);
+            return this.stopNow(did, turn);
         }
         //  a quarter of walking speed at a time; HeadSteps ways round, and
         //  as many up and down
@@ -795,10 +873,10 @@ export class World {
             Math.min(until(from.x, u.x, -box.hx, box.hx), until(from.y, u.y, 0, box.height), until(from.z, u.z, -box.hz, box.hz))
         );
         if (!Number.isFinite(t) || t < 0.01) {
-            return this.stopNow(did);
+            return this.stopNow(did, turn);
         }
         const at = point(from.x + u.x * t, from.z + u.z * t, from.y + u.y * t);
-        const facing = across >= 1e-9 ? facingOf(u.x, u.z) : s.facing;
+        const facing = null !== turn ? turn : across >= 1e-9 ? facingOf(u.x, u.z) : s.facing;
         const to: Standing = {
             place: s.place,
             near: this.nearest(s.place, at, `person:${did}`),
@@ -848,7 +926,7 @@ export class World {
         return best;
     }
 
-    private stopNow(did: string): void {
+    private stopNow(did: string, turn: number | null = null): void {
         const s = this.where.get(did);
         if (!s || (s.flight?.length && this.arrivesAt(s) > this.now())) {
             return;
@@ -864,7 +942,9 @@ export class World {
         } else {
             to = { place: s.place, near: this.nearest(s.place, p, `person:${did}`), since: this.stamp(), at: p, from: null, speed: this.walkSpeed };
         }
-        if (undefined !== s.facing) {
+        if (null !== turn) {
+            to.facing = turn;
+        } else if (undefined !== s.facing) {
             to.facing = s.facing;
         }
         this.where.set(did, to);

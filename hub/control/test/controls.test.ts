@@ -13,7 +13,7 @@ describe("a person's controls", () => {
     it('are checked whole: keys, controllers by name, the preset and dead zone', () => {
         const c = controlsOf(
             JSON.stringify({
-                keys: { forward: ['KeyI', 'KeyI'], jump: ['Space'] },
+                keys: { forward: ['KeyI', 'KeyI'], back: [], jump: ['Space'] },
                 pads: { 'Thrustmaster T.16000M': { moveX: { axis: 0 }, throttle: { axis: 3, invert: true, dead: 0.05 }, jump: { button: 1 } } },
                 preset: 'flight',
                 dead: 0.2,
@@ -21,6 +21,9 @@ describe("a person's controls", () => {
         );
         assert.deepEqual(c.keys.forward, ['KeyI'], 'once each');
         assert.deepEqual(c.keys.back, [], 'unbound');
+        //  an action they were saved without (added since): its defaults
+        assert.deepEqual(c.keys.turnLeft, ['KeyQ']);
+        assert.deepEqual(c.keys.right, ['KeyD', 'ArrowRight']);
         assert.deepEqual(c.pads['Thrustmaster T.16000M']!.throttle, { axis: 3, invert: true, dead: 0.05 });
         assert.equal(c.preset, 'flight');
         const bad = (v: unknown) => assert.throws(() => controlsOf(JSON.stringify(v)), { code: 'bad-controls' });

@@ -1188,7 +1188,8 @@ class View3D {
 
         //  turning and looking up and down: the keys, or a standard
         //  controller's right stick (pushed up, one looks up)
-        let turn = (this.turning.right ? 1 : 0) - (this.turning.left ? 1 : 0);
+        //  and the map's turn keys (Q and R by default; facing.md)
+        let turn = (this.turning.right ? 1 : 0) - (this.turning.left ? 1 : 0) + (this.map.keyTurn ? this.map.keyTurn() : 0);
         let look = (this.turning.up ? 1 : 0) - (this.turning.down ? 1 : 0);
         if (document.hasFocus() && navigator.getGamepads) {
             for (const pad of navigator.getGamepads()) {
@@ -1216,7 +1217,7 @@ class View3D {
         if (zone && zone.layout) {
             for (const [id, m] of this.movers) {
                 const p = this.map.posAt(m.item, zone);
-                this.face(m, p, dt);
+                this.face(m, p, dt, id === this.map.you());
                 m.group.position.set(p.x, p.y || 0, p.z);
                 m.shadow.visible = (p.y || 0) > 0.05;
                 m.shadow.position.set(p.x, 0.02, p.z);
@@ -1246,25 +1247,33 @@ class View3D {
         }
     }
 
-    //  a figure turns, not at once, to face the way it walks (looks face
-    //  +z); standing, it keeps the way it last faced
-    face(m, p, dt) {
+    //  A figure turns, not at once, to the way it faces (facing.md): one's
+    //  own, the way one looks; others' as the hub says (degrees clockwise
+    //  from north); something the hub gives no facing, the way it walks,
+    //  keeping the way it last faced when it stands. Looks face +z.
+    face(m, p, dt, mine) {
         const was = m.was;
         m.was = { x: p.x, z: p.z };
-        if (!was) {
-            return;
-        }
-        const dx = p.x - was.x;
-        const dz = p.z - was.z;
-        //  slower than 20 cm a second is standing (and a jump on the spot
-        //  doesn't turn one); more than a metre at once is being put
-        //  somewhere, not walking
-        const d2 = dx * dx + dz * dz;
-        if (!dt || d2 < 0.04 * dt * dt || d2 > 1) {
-            return;
-        }
-        const want = Math.atan2(dx, dz);
         const r = m.group.rotation;
+        let want = null;
+        if (mine) {
+            want = Math.PI - this.yaw;
+        } else if ('number' === typeof m.item.facing) {
+            want = Math.PI - (m.item.facing * Math.PI) / 180;
+        } else if (was) {
+            const dx = p.x - was.x;
+            const dz = p.z - was.z;
+            //  slower than 20 cm a second is standing (and a jump on the
+            //  spot doesn't turn one); more than a metre at once is being
+            //  put somewhere, not walking
+            const d2 = dx * dx + dz * dz;
+            if (dt && d2 >= 0.04 * dt * dt && d2 <= 1) {
+                want = Math.atan2(dx, dz);
+            }
+        }
+        if (null === want) {
+            return;
+        }
         //  the short way round
         const by = Math.atan2(Math.sin(want - r.y), Math.cos(want - r.y));
         if (this.still) {
