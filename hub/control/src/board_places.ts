@@ -26,6 +26,7 @@ import { isFinal, recordNames } from './nsids.ts';
 import { placeFromFinal } from './final_shapes.ts';
 import { BoardFollower } from './follower.ts';
 import { fits, obj, Sha256Re } from './input.ts';
+import type { FileCredit } from './looks.ts';
 
 export type RoomStatus = 'open' | 'waiting' | 'suspended' | 'refused';
 
@@ -54,10 +55,36 @@ export interface BoardRoom {
     own?: RoomOwn;
 }
 
-//  A room's own looks by slot: its model fills "room", its sound "sound"
+//  A room's own looks by slot: its model fills "room", its sound "sound",
+//  each with its credit where the record gives one
 export interface RoomOwn {
     room?: string;
     sound?: string;
+    credits?: { room?: FileCredit; sound?: FileCredit };
+}
+
+const HttpsRe = /^https:\/\/[^\s"'<>]+$/;
+
+//  A file's credit as a record gives it (world.place#fileCredit): its text,
+//  and links only when https; undefined when not given, null when it isn't
+//  one
+function creditOf(value: unknown): FileCredit | null | undefined {
+    if (undefined === value) {
+        return undefined;
+    }
+    const c = obj(value);
+    const t = text(c.text, 200);
+    if (value !== c || !t) {
+        return null;
+    }
+    const link = (v: unknown) => {
+        const u = text(v, 512);
+        return u && HttpsRe.test(u) ? u : undefined;
+    };
+    const url = link(c.url);
+    const licence = text(c.licence, 64) ?? undefined;
+    const licenceUrl = link(c.licenceUrl);
+    return { text: t, ...(url ? { url } : {}), ...(licence ? { licence } : {}), ...(licenceUrl ? { licenceUrl } : {}) };
 }
 
 //  A file a record names (nexus.cyberspace.defs#fileRef) of |mediaType|:
@@ -184,9 +211,16 @@ export function roomRecordOf(
     }
     const model = fileRefOf(v.model, 'model/gltf-binary');
     const sound = fileRefOf(v.sound, 'audio/ogg');
-    if (null === model || null === sound) {
+    const modelCredit = creditOf(v.modelCredit);
+    const soundCredit = creditOf(v.soundCredit);
+    if (null === model || null === sound || null === modelCredit || null === soundCredit) {
         return null;
     }
+    //  a credit only with its file
+    const credits = {
+        ...(model && modelCredit ? { room: modelCredit } : {}),
+        ...(sound && soundCredit ? { sound: soundCredit } : {}),
+    };
     const door = undefined === v.door ? null : name(obj(v.door).name);
     if (undefined !== v.door && !door) {
         return null;
@@ -217,7 +251,15 @@ export function roomRecordOf(
         door,
         ...(enter?.length ? { enter } : {}),
         ...(portals.length ? { portals } : {}),
-        ...(model || sound ? { own: { ...(model ? { room: model } : {}), ...(sound ? { sound } : {}) } } : {}),
+        ...(model || sound
+            ? {
+                  own: {
+                      ...(model ? { room: model } : {}),
+                      ...(sound ? { sound } : {}),
+                      ...(Object.keys(credits).length ? { credits } : {}),
+                  },
+              }
+            : {}),
     };
 }
 

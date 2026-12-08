@@ -292,6 +292,10 @@ test("a board's room wears its own model and sound over its board's and the hub'
         assert.notEqual(looks.room!.sha256, hubShell.sha256, 'its own, cleaned');
         assert.ok(s.world.file(looks.room!.sha256));
         assert.equal(looks.sound!.sha256, own.sound, 'a sound as it is');
+        assert.equal(looks.sound!.credit, undefined);
+        const credit = { text: 'Drips by Ana', licence: 'CC-BY-4.0' };
+        assert.deepEqual(s.world.place('cool', { ...own, credits: { sound: credit } }).sound!.credit, credit);
+        assert.equal(s.world.place('cool', { ...own, credits: { sound: credit } }).room!.credit, undefined);
         assert.equal(s.world.file(own.sound)!.type, 'audio/ogg');
         //  a hub place names none of its own
         assert.equal(s.world.place(null, own).room!.sha256, hubShell.sha256);

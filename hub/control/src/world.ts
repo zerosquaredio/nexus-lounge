@@ -20,6 +20,7 @@
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import { settingSets } from './groups.ts';
+import type { RoomOwn } from './board_places.ts';
 import {
     DefaultHeight,
     DefaultPhysics,
@@ -143,7 +144,7 @@ export interface Place {
     portals?: Portal[];
     //  a board's room's own looks by slot (its record's model and sound),
     //  by hash, over its board's (looks.ts WorldLooks.place)
-    own?: { room?: string; sound?: string };
+    own?: RoomOwn;
 }
 
 export interface Portal {

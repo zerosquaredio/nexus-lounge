@@ -128,6 +128,7 @@ export function mapPane(listHtml: string): string {
 .space-3d .tools button[aria-pressed="true"] { font-weight: bold; }
 .space-3d .fps { position: absolute; top: .3rem; right: .5rem; font-size: .75rem; color: var(--dim); }
 .space-3d .by { position: absolute; left: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .85rem; background: var(--bg); opacity: .85; }
+.space-3d .credit { position: absolute; right: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .75rem; color: var(--dim); background: var(--bg); opacity: .85; }
 .space-3d .bar { margin: .2rem 0; font-size: .85rem; }
 .space-list h3 { margin: .2rem 0; font-size: 1rem; }
 .space-list h3 button { margin: 0 0 0 .5rem; padding: .1rem .6rem; font-size: .85rem; }
@@ -1811,6 +1812,27 @@ export const MapScript = String.raw`(function () {
         var zone = p.rooms.filter(function (r) { return 'zone' === r.type; })[0];
         if (zone) {
             if (zone.description) { list.appendChild(html('p', zone.description)); }
+            //  the room's own model's and sound's credits, as their licences
+            //  ask: the work and its licence linked, https only
+            [['room', 'Room model'], ['sound', 'Sound']].forEach(function (k) {
+                var c = zone.looks && zone.looks[k[0]] && zone.looks[k[0]].credit;
+                if (!c || 'string' !== typeof c.text) { return; }
+                var line = html('p', '', 'dim');
+                line.appendChild(document.createTextNode(k[1] + ': '));
+                var link = function (text, url) {
+                    if ('string' !== typeof url || !/^https:\/\//.test(url)) { return html('span', text); }
+                    var a = html('a', text);
+                    a.href = url;
+                    a.rel = 'noopener nofollow ugc';
+                    return a;
+                };
+                line.appendChild(link(c.text, c.url));
+                if ('string' === typeof c.licence) {
+                    line.appendChild(document.createTextNode(', '));
+                    line.appendChild(link(c.licence, c.licenceUrl));
+                }
+                list.appendChild(line);
+            });
             if (zone.exits.length) {
                 list.appendChild(html('p', 'Ways out: ' + zone.exits.map(function (x) {
                     var to = state.entities.get(x.to);

@@ -78,6 +78,24 @@ describe("a board's room records", () => {
         assert.deepEqual(place!.own, { room: m, sound: o });
     });
 
+    it("takes a credit with its file, its links https only, and refuses one with no text", () => {
+        const o = 'b'.repeat(64);
+        const sound = { sha256: o, size: 50, mediaType: 'audio/ogg' };
+        const credit = {
+            text: 'Ambient Wave 34 by Erokia',
+            url: 'https://freesound.org/s/422094/',
+            licence: 'CC-BY-4.0',
+            licenceUrl: 'javascript:alert(1)',
+        };
+        const r = roomRecordOf('coolbbs', 'reading', { ...reading, sound, soundCredit: credit, modelCredit: credit }, Limits)!;
+        assert.deepEqual(r.own, {
+            sound: o,
+            credits: { sound: { text: credit.text, url: credit.url, licence: 'CC-BY-4.0' } },
+        }, 'no model: its credit left out, and the licence link not https');
+        assert.equal(roomRecordOf('coolbbs', 'reading', { ...reading, sound, soundCredit: { licence: 'CC0-1.0' } }, Limits), null);
+        assert.equal(roomRecordOf('coolbbs', 'reading', { ...reading, sound, soundCredit: 'Erokia' }, Limits), null);
+    });
+
     it('keeps one way in, the rooms reached from it, and exits only to those', () => {
         const of = (id: string, v: object) => roomRecordOf('coolbbs', id, v, Limits)!;
         const rooms = roomsOf(

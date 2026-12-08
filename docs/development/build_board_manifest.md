@@ -381,3 +381,13 @@ hub's reading of `run`, static and waiting objects, and the live
 stream. **Not yet:** `own` honoured (with nodes' compute, H24); a
 board not let run objects here still has none shown (the hub reads
 objects only from boards in `compute.owners`).
+
+**Credits for a room's files** (2026-12-08, before step 9; the owner's
+choice when the walkthrough's sound turned out to be CC BY 4.0): the
+place record gains `modelCredit` and `soundCredit` (vision repo
+`3c8a0e4`), each text, and links to the work and its licence, with the
+licence's id. The fork (`1252559d`) publishes each only beside its file; the
+hub reads it (links https only; one with no text refuses the record),
+and carries it with the room's look (`LookRef.credit`). The 3D view
+says the sound's credit while it plays; the map's text of the room says
+both, linked.

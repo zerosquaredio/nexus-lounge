@@ -1114,7 +1114,7 @@ first time it's worn: a model within the 3D budget (its cleaned copy
 kept), a sound Ogg Vorbis or Opus of at most ten minutes. A room's own
 model is drawn at its own size in place of the floor and walls, over
 the board's and the hub's `room` look; its sound plays, quietly and
-looped, for those who turn sound on in the 3D view. One that fails is
+looped, for those who turn sound on in the 3D view. A credit the board gives for either (as a licence such as CC BY asks) is shown with the room's description, linked, and in the 3D view while the sound plays. One that fails is
 logged, and the board's or hub's look is used. A room given a new model
 or sound is a changed room: with `approve`, it waits for you again.
 

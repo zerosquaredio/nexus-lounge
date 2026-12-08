@@ -19,6 +19,7 @@ import { checkGlb, LightBudget } from './gltf.ts';
 import { pictureSize, PictureTypes } from './pictures.ts';
 import type { FileKind } from './config.ts';
 import type { BoardFiles } from './board_files.ts';
+import type { RoomOwn } from './board_places.ts';
 
 export type SlotKind = 'model' | 'picture' | 'sound';
 
@@ -457,6 +458,18 @@ export function lookLimits(maxBytes: Record<FileKind, number>): Record<SlotKind,
 export interface LookRef {
     url: string;
     sha256: string;
+    //  who made it, for a room's own model or sound that says (its
+    //  record's modelCredit or soundCredit)
+    credit?: FileCredit;
+}
+
+//  Credit for a file a room uses (world.place#fileCredit): the words
+//  shown, and https links to the work and its licence
+export interface FileCredit {
+    text: string;
+    url?: string;
+    licence?: string;
+    licenceUrl?: string;
 }
 
 //  The slots a place is drawn with, its own look for each; the rest
@@ -600,13 +613,13 @@ export class WorldLooks {
     //  A place's own looks: a board's room's own model and sound (|own|, by
     //  hash, from its record: decision 11), over its owner board's, over
     //  the hub's
-    place(owner: string | null, own?: { room?: string; sound?: string }): Record<string, LookRef> {
+    place(owner: string | null, own?: RoomOwn): Record<string, LookRef> {
         const out: Record<string, LookRef> = {};
         for (const slot of PlaceSlots) {
             const mine = owner && own && ('room' === slot || 'sound' === slot) ? own[slot] : undefined;
-            const r =
-                (mine ? this.checkedLook(owner!, slot, { kind: slotInfo(slot)!.kind, sha256: mine }) : null) ??
-                this.pick(owner, [slot]);
+            const theirs = mine ? this.checkedLook(owner!, slot, { kind: slotInfo(slot)!.kind, sha256: mine }) : null;
+            const credit = 'room' === slot || 'sound' === slot ? own?.credits?.[slot] : undefined;
+            const r = (theirs && credit ? { ...theirs, credit } : theirs) ?? this.pick(owner, [slot]);
             if (r) {
                 out[slot] = r;
             }

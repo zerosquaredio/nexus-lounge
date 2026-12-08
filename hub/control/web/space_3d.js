@@ -314,7 +314,12 @@ class View3D {
         this.fps.className = 'fps';
         this.by = document.createElement('p');
         this.by.className = 'by';
-        this.stage.append(this.canvas, tools, this.fps, this.by);
+        //  the playing sound's credit, as its licence asks (the map's text
+        //  beside has its links)
+        this.soundCredit = document.createElement('p');
+        this.soundCredit.className = 'credit';
+        this.soundCredit.hidden = true;
+        this.stage.append(this.canvas, tools, this.fps, this.by, this.soundCredit);
         box.append(help, this.stage);
 
         try {
@@ -485,6 +490,11 @@ class View3D {
         //  only ever the hub's own /assets/<hash> (isLook), which the
         //  page's policy (media-src 'self') holds it to as well
         const url = this.soundOn && !this.stopped && !document.hidden && isLook(look) ? look.url : null;
+        const credit = url && look.credit && 'string' === typeof look.credit.text ? look.credit : null;
+        this.soundCredit.textContent = credit
+            ? 'Sound: ' + credit.text + ('string' === typeof credit.licence ? ' (' + credit.licence + ')' : '')
+            : '';
+        this.soundCredit.hidden = !credit;
         if (!url) {
             this.audio?.pause();
             return;
@@ -685,8 +695,10 @@ class View3D {
 
     //  |look|'s model put in |group| once read, fitted into |size| (or at
     //  its own size, without), clicked as |clickAs|; the built-in parts
-    //  |hide| hidden then. Until it comes, or if it can't, they stay
-    wear(group, look, size, hide = [], clickAs = null) {
+    //  |hide| hidden then. Until it comes, or if it can't, they stay. Its
+    //  idle animation plays unless the viewer asked for less motion, or it
+    //  is |frozen| (an object not run here: decision 9)
+    wear(group, look, size, hide = [], clickAs = null, frozen = false) {
         const url = lookUrl(look);
         if (!url) {
             return;
@@ -712,7 +724,7 @@ class View3D {
                 h.visible = false;
             }
             const clips = gltf.animations || [];
-            if (clips.length && !this.still) {
+            if (clips.length && !this.still && !frozen) {
                 const mixer = new AnimationMixer(model);
                 const idle = clips.find(c => 'idle' === c.name) || clips[0];
                 mixer.clipAction(idle).play();
@@ -1010,7 +1022,7 @@ class View3D {
                 screen.position.y = 1.45;
                 screen.userData = { kind: 'object', id: o.id };
                 post.add(screen);
-                this.wear(post, o.model, SlotBoxes.object, [stick], { kind: 'object', id: o.id });
+                this.wear(post, o.model, SlotBoxes.object, [stick], { kind: 'object', id: o.id }, !!o.note);
                 group.add(post);
             });
             this.scene.add(group);
