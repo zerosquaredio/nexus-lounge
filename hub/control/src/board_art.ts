@@ -19,7 +19,7 @@ import { readPsf, type Font } from './ansi_image.ts';
 import { AssetLibrary, type PublicItem } from './assets.ts';
 import { bakeOne, Prefix, type Library, type LibraryItem } from './bake.ts';
 import type { AtClient } from './atproto.ts';
-import { fileOrBlob, type BoardFiles } from './board_files.ts';
+import { fileOrBlob, NotKeptYet, type BoardFiles } from './board_files.ts';
 import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
 import type { Granted } from './access.ts';
@@ -71,7 +71,8 @@ export interface BoardArtDeps {
 export interface Piece {
     sha256: string;
     size: number;
-    cid: string;
+    //  its blob, when the record has one
+    cid: string | null;
     name: string;
     rating: string;
     licence: { id: string; url?: string; text?: string };
@@ -225,6 +226,10 @@ export class BoardArt {
                     try {
                         await this.takePiece(bbs, piece, key);
                     } catch (e) {
+                        if (e instanceof NotKeptYet) {
+                            //  read again once the board's file is kept
+                            continue;
+                        }
                         this.follow.fail(key);
                         this.log(`board art: ${bbs.name}'s ${piece.name || 'piece'} not taken: ${(e as Error).message}`);
                         continue;

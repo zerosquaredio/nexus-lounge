@@ -272,6 +272,12 @@ export class BoardFiles {
     }
 }
 
+//  A file a record names that the hub hasn't fetched from its board yet,
+//  and the record gives no blob for: not a failure, since the board's
+//  manifest has it fetched soon, and the board's records are read again
+//  once it's kept (board_manifests.ts, onKept)
+export class NotKeptYet extends Error {}
+
 //  A file a record names, from the hub's store when it's kept there, else
 //  its blob from the board's account: for the readers of models, art and
 //  programs, so a board's files come from the board once it serves them
@@ -287,7 +293,7 @@ export async function fileOrBlob(
         return kept;
     }
     if (!file.cid) {
-        throw new Error(`its file ${file.sha256.slice(0, 12)} isn't here yet, and has no blob`);
+        throw new NotKeptYet(`its file ${file.sha256.slice(0, 12)} isn't here yet, and has no blob`);
     }
     return at.getBlob(did, file.cid, maxBytes);
 }

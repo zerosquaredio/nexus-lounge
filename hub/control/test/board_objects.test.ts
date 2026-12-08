@@ -542,6 +542,16 @@ describe('the objects BBSes publish', () => {
             assert.ok(!existsSync(join(dir, 'programs.json')), 'nothing kept');
             blobs.set(`cid-${sha(json).slice(0, 16)}`, Buffer.from('not it'));
             await assert.rejects(fetchProgramSource(at as never, Prefix, Author, Program), /json\.ts isn't the file its record names/);
+            //  the files kept from the board first, before any blob
+            const kept = new Map([
+                [sha(source), source],
+                [sha(json), json],
+            ]);
+            const store = { read: (hash: string) => kept.get(hash) ?? null };
+            fetched.length = 0;
+            const fromStore = await fetchProgramSource(at as never, Prefix, Author, Program, store as never);
+            assert.equal(fromStore.files[1]!.text, json.toString('utf8'));
+            assert.deepEqual(fetched, [], 'no blob asked for');
         });
 
         it('reads programs kept before files were named', () => {

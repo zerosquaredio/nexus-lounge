@@ -31,7 +31,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AtClient } from './atproto.ts';
-import { fileOrBlob, type BoardFiles } from './board_files.ts';
+import { fileOrBlob, NotKeptYet, type BoardFiles } from './board_files.ts';
 import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
 import type { Build } from './source_check.ts';
@@ -827,6 +827,10 @@ export class BoardObjects {
                     this.log(`board objects: ${kept ? 'read again' : 'took'} ${bbs.name}'s ${record.title}`);
                 }
             } catch (e) {
+                if (e instanceof NotKeptYet) {
+                    //  read again once the board's file is kept
+                    continue;
+                }
                 this.follow.fail(sha);
                 this.log(`board objects: ${bbs.name}'s ${record.title} not taken: ${(e as Error).message}`);
             }
@@ -1178,34 +1182,36 @@ export async function findProgram(
     return null;
 }
 
-//  A program's record and its source's files, fetched and checked by hash,
-//  but not kept: for checking its source. The module isn't fetched: a
-//  build is compared with the hash the record is keyed by, which the hub
-//  checks the module against when it takes it.
+//  A program's record and its source's files, checked by hash but not
+//  kept: for checking its source. Each file comes from the hub's store of
+//  boards' files (|files|) when it's kept there, else its blob. The module
+//  isn't fetched: a build is compared with the hash the record is keyed
+//  by, which the hub checks the module against when it takes it.
 export async function fetchProgramSource(
     at: AtClient,
     prefix: string,
     did: string,
-    sha256: string
+    sha256: string,
+    files?: BoardFiles | null
 ): Promise<{ record: ProgramRecord; files: { name: string; text: string }[] }> {
     const entry = await at.getRecord(did, recordNames(prefix).asset, sha256);
     const record = entry ? programRecordOf(sha256, entry.value) : null;
     if (!record) {
         throw new Error('the program has no record the hub can read');
     }
-    const files: { name: string; text: string }[] = [];
+    const out: { name: string; text: string }[] = [];
     for (const s of record.sources) {
-        const body = await at.getBlob(did, s.cid, MaxSourceBytes);
+        const body = await fileOrBlob(files, at, did, s, MaxSourceBytes);
         if (body.length !== s.size || sha256Of(body) !== s.sha256) {
             throw new Error(`its source file ${s.name} isn't the file its record names`);
         }
         try {
-            files.push({ name: s.name, text: new TextDecoder('utf-8', { fatal: true }).decode(body) });
+            out.push({ name: s.name, text: new TextDecoder('utf-8', { fatal: true }).decode(body) });
         } catch {
             throw new Error(`its source file ${s.name} is not UTF-8 text`);
         }
     }
-    return { record, files };
+    return { record, files: out };
 }
 
 const keyOf = (bbs: string, rkey: string) => `${bbs}:${rkey}`;

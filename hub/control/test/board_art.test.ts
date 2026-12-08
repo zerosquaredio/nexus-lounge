@@ -521,7 +521,7 @@ describe('the art BBSes publish from their accounts', () => {
         assert.equal(hub.splashFor(board())!.licence.id, 'CC-BY-4.0', 'one copy, as its record says');
     });
 
-    it('reads only records that are ANSI art keyed by their file, small enough, with a blob', () => {
+    it('reads only records that are ANSI art keyed by their file, small enough, a blob whole when there is one', () => {
         const ok = record(art('SKULL'));
         assert.ok(pieceOf(ok.rkey, ok.value));
         assert.equal(pieceOf('other-key', ok.value), null, 'keyed by its hash');
@@ -529,6 +529,8 @@ describe('the art BBSes publish from their accounts', () => {
         const versions = v.versions as Record<string, unknown>[];
         assert.equal(pieceOf(ok.rkey, { ...v, versions: [{ ...versions[0], form: 'image' }] }), null);
         assert.equal(pieceOf(ok.rkey, { ...v, versions: [{ ...versions[0], blob: {} }] }), null);
+        const { blob: _b, ...bare } = versions[0]!;
+        assert.equal(pieceOf(ok.rkey, { ...v, versions: [bare] })!.cid, null, 'no blob: from the board');
         const big = { ...versions[0], file: { ...(versions[0]!.file as object), size: 100 * 1024 } };
         assert.equal(pieceOf(ok.rkey, { ...v, versions: [big] }), null);
         const odd = pieceOf(ok.rkey, { ...v, rating: 'spicy', licence: { url: 'javascript:alert(1)' } })!;

@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join } from 'node:path';
 import { ShortIdLength } from './assets.ts';
 import type { AtClient } from './atproto.ts';
-import { fileOrBlob, type BoardFiles } from './board_files.ts';
+import { fileOrBlob, NotKeptYet, type BoardFiles } from './board_files.ts';
 import type { HubConfig } from './config.ts';
 import { checkGlb, checkPreviewPng, LightBudget, type ModelFigures } from './gltf.ts';
 import type { Bbs } from './registry.ts';
@@ -352,6 +352,10 @@ export class BoardModels {
                     await this.take(bbs, record, cid);
                 }
             } catch (e) {
+                if (e instanceof NotKeptYet) {
+                    //  read again once the board's file is kept
+                    continue;
+                }
                 this.follow.fail(key);
                 this.log(`board models: ${bbs.name}'s ${record.name || 'model'} not taken: ${(e as Error).message}`);
             }

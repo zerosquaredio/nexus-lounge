@@ -3,7 +3,7 @@
 Status: drafted 2026-12-07 from the owner's idea and the discussion that
 day; **decisions 1 to 8 accepted** the same day (1 and 7 in the owner's shape), 9, 12
 and 13 the owner's own; 10 and 11 accepted too: all settled. **Step 1
-built** the same day (§5), **steps 2 to 4** too; **step 5** on 2026-12-08.
+built** the same day (§5), **steps 2 to 4** too; **step 5** on 2026-12-08, and the code of **step 6** (our boards not yet switched).
 Hub plan H34.
 
 A board should be able to give the hub everything the hub needs to put it
@@ -299,3 +299,21 @@ from their node (members' assets §4, item 3), which waits for nodes to
 serve one; a picture of each choice on `/me`; figures turning to face
 the way their person heads (the pictures always faced the camera); and
 the 2D map, unchanged. A test of the choices, and one of the page.
+
+**Step 6, the code** (2026-12-08). The asset lexicon's `blob` is
+optional (vision repo `f6bfd0a`; a sample with none in its check), so a
+record may name its files by hash alone, the board serving them. **The
+fork** (`atProto.publishing.blobs`, off by default) uploads no blobs:
+each version names its file, and the manifest lists it. A published
+record whose blobs aren't as the setting asks is written again, so
+turning blobs off takes them out of what's already published and the
+account's host can let them go; turning them on puts them back. **The
+hub** reads a version with no blob (`namedFile`: its `cid` null; a blob
+that's there must still be whole), and takes its file from the store
+alone. A file the board hasn't served the hub yet isn't a failure
+(`NotKeptYet`): the record is left, and read again when the file is
+kept, not an hour on. `hubctl program check` reads a program's sources
+from the store before any blob. Tests: the lexicon's sample, two of the
+fork's (none by default; written again either way), and the hub's
+reading with no blob, waiting for a file, and checking a program from
+the store.

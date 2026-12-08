@@ -1,16 +1,18 @@
 //  The parts every asset record shares (assets.md §3: art, models, live
-//  objects' programs and types): files named by their hash with a blob to
-//  fetch, a licence and a credit. Each kind's reader takes these from here
+//  objects' programs and types): files named by their hash, with a blob to
+//  fetch when the board attached one, a licence and a credit. Each kind's reader takes these from here
 //  and adds only its own fields, so a check made for one kind is made for
 //  all of them.
 
 import { clean, obj, Sha256Re, type Json } from './input.ts';
 
 //  A file a record names: its hash and size, and the blob to fetch it by
+//  when the record has one (a board's files come from the board, so a
+//  blob is optional: board manifest decision 4)
 export interface NamedFile {
     sha256: string;
     size: number;
-    cid: string;
+    cid: string | null;
 }
 
 export interface Licence {
@@ -31,10 +33,11 @@ const MaxCidLength = 200;
 const LicenceUrlRe = /^https:\/\/[^\s"'<>]+$/;
 
 //  The file one of a record's versions names, if it is a whole one no
-//  larger than |maxBytes| (and of |mediaType|, when one is required)
+//  larger than |maxBytes| (and of |mediaType|, when one is required). A
+//  blob, when the version has one, must be a whole one too
 export function namedFile(version: Json, maxBytes: number, mediaType?: string): NamedFile | null {
     const file = obj(version.file);
-    const ref = obj(obj(version.blob).ref);
+    const blob = undefined === version.blob ? null : obj(obj(version.blob).ref);
     const size = file.size;
     if (
         'string' !== typeof file.sha256 ||
@@ -43,12 +46,11 @@ export function namedFile(version: Json, maxBytes: number, mediaType?: string): 
         !Number.isInteger(size) ||
         (size as number) < 1 ||
         (size as number) > maxBytes ||
-        'string' !== typeof ref.$link ||
-        ref.$link.length > MaxCidLength
+        (null !== blob && ('string' !== typeof blob.$link || blob.$link.length > MaxCidLength))
     ) {
         return null;
     }
-    return { sha256: file.sha256, size: size as number, cid: ref.$link };
+    return { sha256: file.sha256, size: size as number, cid: null === blob ? null : (blob.$link as string) };
 }
 
 //  A record's licence: its id ("custom" when none), an https address, and

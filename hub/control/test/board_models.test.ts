@@ -210,6 +210,26 @@ describe('the models BBSes publish', () => {
         assert.equal(make().items()[0]?.id, item!.id);
     });
 
+    it('takes a model whose record has no blobs from the files kept from its board, waiting for one not kept yet', async () => {
+        const kept = new Map<string, Buffer>([[sha(animatedPng), animatedPng]]);
+        const files = { read: (hash: string) => kept.get(hash) ?? null };
+        const models = new BoardModels({ ...make().deps, files: files as never }, join(dir, 'board-models'));
+        const r = record(animated, animatedPng);
+        for (const v of r.value.versions as Record<string, unknown>[]) {
+            delete v.blob;
+        }
+        records.push(r);
+        await models.refresh();
+        assert.deepEqual(models.items(), [], 'the model not kept yet');
+        assert.deepEqual(logs, [], 'not a failure');
+        assert.deepEqual(fetched, [], 'no blob asked for');
+
+        kept.set(sha(animated), animated);
+        await models.refresh();
+        assert.equal(models.items()[0]?.id, checkGlb(animated).sha256, 'taken at the next reading, not an hour on');
+        assert.deepEqual(fetched, []);
+    });
+
     it('withdraws a model whose record is gone, and deletes its files', async () => {
         const models = make();
         publish(animated, animatedPng);

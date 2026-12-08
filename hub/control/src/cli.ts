@@ -10,6 +10,7 @@ import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { basename, dirname, join } from 'node:path';
 import { HubLooks, lookLimits, SlotNames } from './looks.ts';
+import { BoardFiles } from './board_files.ts';
 import { chatScopes, HubAccount, HubAccountCallbackPath } from './hub_account.ts';
 import { AdminNotices, hubChat } from './admin_notices.ts';
 import { isPublicClient } from './signin.ts';
@@ -407,6 +408,11 @@ function signOnState(bbs: Bbs, config: HubConfig): string {
     return `${allowed ? `allowed by this hub${granted ? ' (granted on request)' : ''}` : 'not allowed by this hub (signOn.boards)'}; ${
         takes ? 'the board takes it' : "the board doesn't take it"
     } (its last report)${allowed && takes ? ': on' : ''}`;
+}
+
+//  The boards' files the hub keeps (board_files.ts), to read from
+function boardFilesOf(config: HubConfig): BoardFiles {
+    return new BoardFiles(join(dirname(config.database), 'board-files'), () => config.assets.boardFiles);
 }
 
 //  The hub's own looks, as the hub keeps them (looks.ts)
@@ -1394,7 +1400,7 @@ ${Usage}`);
                         if (!found) {
                             throw new Error(`none of ${bbs.name}'s objects names a program whose hash starts ${given}`);
                         }
-                        const fetched = await fetchProgramSource(at, prefix, found.did, found.sha256);
+                        const fetched = await fetchProgramSource(at, prefix, found.did, found.sha256, boardFilesOf(config));
                         files = fetched.files;
                         p = {
                             sha256: found.sha256,

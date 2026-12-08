@@ -19,6 +19,13 @@ test('namedFile: a whole file within its size, of its type when asked', () => {
     assert.ok(namedFile(version(), 100, 'text/x-ansi'));
 });
 
+test('namedFile: a blob is optional, but a broken one is refused', () => {
+    const { blob: _b, ...bare } = version();
+    assert.deepEqual(namedFile(bare, 100), { sha256: hash, size: 100, cid: null });
+    assert.equal(namedFile(version({ blob: {} }), 100), null);
+    assert.equal(namedFile(version({ blob: null }), 100), null);
+});
+
 test('licenceOf and creditOf: cleaned, an https address with nothing to end it early', () => {
     assert.deepEqual(licenceOf({ licence: { id: 'CC-BY-4.0', url: 'https://example.com/"x', text: 'Mine\u202e' } }), {
         id: 'CC-BY-4.0',
