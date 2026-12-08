@@ -746,7 +746,9 @@ boards name is kept once and counted against each. `maxBytes` is the
 largest file of each kind (`model` 8 MB, `sound` 4 MB, `picture` 2 MB,
 `ansi` 64 KB, `program` 1 MB, `source` 256 KB, `type` 16 KB); name only
 the kinds you change. What's over a limit isn't fetched, and the board's
-sysop sees which and why under **Your systems**. A board's files go when
+sysop sees which and why under **Your systems**; you see it with
+`sudo hubctl files [NAME]`, and in the DMs below (once for each file and
+reason). A board's files go when
 it's removed, or `keepDays` after it was last connected. These limits are
 published on `/protocol` and in `/.well-known/cyberspace`, so a sysop can
 see them before registering. Raise them as boards bring larger models.
@@ -849,7 +851,7 @@ with one, `notices.dmTo` only says who gets the DMs below.
 
 **A DM when something waits.** List the admins' handles in `hub.json` and
 the hub sends each a Bluesky direct message, from its own account, when a
-program or type newly waits: once per item, at most one message every 10
+program or type newly waits, or a board's file is over the limits above: once per item, at most one message every 10
 minutes, with no links (approving stays `hubctl`)
 ([build_admin_notices.md](../development/build_admin_notices.md)).
 Someone who should only hear of it, not approve, can be listed without

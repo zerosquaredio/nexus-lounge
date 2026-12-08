@@ -38,6 +38,15 @@ export interface NamedFile {
 
 export interface RefusedFile extends NamedFile {
     reason: string;
+    //  the admin told of it (admin_notices.ts); a file refused again for
+    //  the same reason isn't told again
+    told?: boolean;
+}
+
+//  A refused file, with its board, for the admin's notices
+export interface RefusedNotice {
+    board: string;
+    file: RefusedFile;
 }
 
 //  What a board has named: what was taken and what refused, and when the
@@ -117,6 +126,10 @@ export class BoardFiles {
         const taken: NamedFile[] = [];
         const refused: RefusedFile[] = [];
         const seen = new Set<string>();
+        //  what the admin was told of before
+        const before = new Set(
+            (this.index.boards[board]?.refused ?? []).filter(f => f.told).map(f => `${f.sha256} ${f.reason}`)
+        );
         let bytes = 0;
         for (const file of files) {
             const sha256 = String(file.sha256 ?? '').toLowerCase();
@@ -141,7 +154,8 @@ export class BoardFiles {
                 reason = `would take the board past the ${sizeText(limits.totalBytes)} this hub keeps for it`;
             }
             if (reason) {
-                refused.push({ ...named, reason });
+                const told = before.has(`${sha256} ${reason}`);
+                refused.push({ ...named, reason, ...(told ? { told } : {}) });
                 continue;
             }
             taken.push(named);
@@ -170,6 +184,33 @@ export class BoardFiles {
     //  The files refused for |board|, with why, for its page
     refused(board: string): RefusedFile[] {
         return this.index.boards[board]?.refused ?? [];
+    }
+
+    //  The boards that have named files here
+    boards(): string[] {
+        return Object.keys(this.index.boards).sort();
+    }
+
+    //  Refused files the admin hasn't been told of (admin_notices.ts)
+    unnoticed(): RefusedNotice[] {
+        return Object.entries(this.index.boards).flatMap(([board, entry]) =>
+            entry.refused.filter(f => !f.told).map(file => ({ board, file }))
+        );
+    }
+
+    //  The admin told of |items|
+    markNoticed(items: RefusedNotice[]): void {
+        let changed = false;
+        for (const { board, file } of items) {
+            const f = this.index.boards[board]?.refused.find(r => r.sha256 === file.sha256 && r.reason === file.reason);
+            if (f && !f.told) {
+                f.told = true;
+                changed = true;
+            }
+        }
+        if (changed) {
+            this.save();
+        }
     }
 
     //  What |board|'s taken files come to, kept or not

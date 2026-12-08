@@ -335,10 +335,12 @@ let liveObjects: LiveObjects | null = null;
 //  a board's objects to read again, when its grants change
 let objectsChanged: () => void = () => {};
 //  a DM to the admins about what newly waits: programs and types boards'
-//  objects name (where compute is on), and boards' requests
+//  objects name (where compute is on), boards' requests, and boards' files
+//  the hub won't keep
 const notices = new AdminNotices({
     config,
     requests: access,
+    files: boardFiles,
     chat: hubChat(account),
     resolveHandle: h => at.resolveHandle(h),
     log,

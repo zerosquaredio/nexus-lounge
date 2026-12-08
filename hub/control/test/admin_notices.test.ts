@@ -5,7 +5,11 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { AdminNotices, NoticeWindowMs, noticeText } from '../src/admin_notices.ts';
+import { BoardFiles } from '../src/board_files.ts';
 import { ComputeGrants } from '../src/compute_grants.ts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { makeConfig } from '../src/config.ts';
 import { hubAccountScope } from '../src/hub_account.ts';
 import { Registry } from '../src/registry.ts';
@@ -123,6 +127,42 @@ describe('DMs to the admin', () => {
             (await n.test()).map(f => f.to),
             ['did:plc:second']
         );
+    });
+
+    it("tells of boards' files the hub won't keep, once each, beside what waits", async () => {
+        const { n } = notices();
+        const dir = mkdtempSync(join(tmpdir(), 'notice-files-'));
+        try {
+            const config = makeConfig({ domain: 'hub.example', assets: { boardFiles: { maxBytes: { sound: 10 } } } });
+            const files = new BoardFiles(dir, () => config.assets.boardFiles, () => clock);
+            n.deps.files = files;
+            files.name('test2', [
+                { sha256: A, kind: 'model', size: 100 },
+                { sha256: B, kind: 'sound', size: 11 },
+            ]);
+            assert.equal(await n.tick(), 'sent');
+            assert.equal(
+                sent[0]!.text,
+                [
+                    'hub.example: 1 board file(s) not kept.',
+                    `not kept: test2's sound ${B.slice(0, 12)}, which is 11 bytes, more than this hub keeps for a sound (10 bytes)`,
+                    "Boards' files with: hubctl files (raise assets.boardFiles' limits in hub.json to keep more)",
+                ].join('\n')
+            );
+            //  named again, refused for the same reason: not told again,
+            //  after a restart too
+            clock += NoticeWindowMs;
+            files.name('test2', [{ sha256: B, kind: 'sound', size: 11 }]);
+            assert.equal(await n.tick(), 'nothing');
+            n.deps.files = new BoardFiles(dir, () => config.assets.boardFiles, () => clock);
+            assert.equal(await n.tick(), 'nothing');
+            //  refused for another reason: told
+            n.deps.files.name('test2', [{ sha256: B, kind: 'sound', size: 12 }]);
+            assert.equal(await n.tick(), 'sent');
+            assert.match(sent[1]!.text, /is 12 bytes/);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 
     it('sends nothing when off', async () => {

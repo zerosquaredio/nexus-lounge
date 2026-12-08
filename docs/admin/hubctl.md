@@ -133,6 +133,7 @@ Takes effect within half a minute.
 | `hubctl asset unblock SHA256` | Lift that. |
 | `hubctl asset refuse DID [--reason TEXT]` | Take no art from that account at all, and let go of what was taken (a BBS's splash, emblem and art; a person's picture on the map). |
 | `hubctl asset accept DID` | Take its art again. |
+| `hubctl files [NAME]` | Boards' files the hub keeps from their manifests: how many and how much each, and what it won't keep and why. |
 
 ## The hub's looks
 

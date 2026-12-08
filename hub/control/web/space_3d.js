@@ -92,6 +92,9 @@ const Over = 0.38;
 const EyeHeight = 1.6;
 //  turning, radians a second, by the arrows or a controller's right stick
 const TurnSpeed = 2.2;
+//  how quickly figures turn to the way they walk (a share of what's left
+//  a second: most of a turn in a quarter of a second)
+const FaceSpeed = 10;
 //  looking up and down: radians a second (Page Up, Page Down, the right
 //  stick), and as far as one may look either way
 const PitchSpeed = 1.4;
@@ -1213,6 +1216,7 @@ class View3D {
         if (zone && zone.layout) {
             for (const [id, m] of this.movers) {
                 const p = this.map.posAt(m.item, zone);
+                this.face(m, p, dt);
                 m.group.position.set(p.x, p.y || 0, p.z);
                 m.shadow.visible = (p.y || 0) > 0.05;
                 m.shadow.position.set(p.x, 0.02, p.z);
@@ -1240,6 +1244,34 @@ class View3D {
             this.frames = 0;
             this.fpsAt = now;
         }
+    }
+
+    //  a figure turns, not at once, to face the way it walks (looks face
+    //  +z); standing, it keeps the way it last faced
+    face(m, p, dt) {
+        const was = m.was;
+        m.was = { x: p.x, z: p.z };
+        if (!was) {
+            return;
+        }
+        const dx = p.x - was.x;
+        const dz = p.z - was.z;
+        //  slower than 20 cm a second is standing (and a jump on the spot
+        //  doesn't turn one); more than a metre at once is being put
+        //  somewhere, not walking
+        const d2 = dx * dx + dz * dz;
+        if (!dt || d2 < 0.04 * dt * dt || d2 > 1) {
+            return;
+        }
+        const want = Math.atan2(dx, dz);
+        const r = m.group.rotation;
+        //  the short way round
+        const by = Math.atan2(Math.sin(want - r.y), Math.cos(want - r.y));
+        if (this.still) {
+            r.y = want;
+            return;
+        }
+        r.y += by * Math.min(1, dt * FaceSpeed);
     }
 
     placeCamera(zone, me, dt) {

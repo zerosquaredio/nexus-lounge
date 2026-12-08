@@ -7,8 +7,10 @@
 //  (build spec of the source check, decision 1), and its manifest beside
 //  them.
 //
-//  The hub reads objects from the BBSes compute.owners names, linked to
-//  their accounts here; fetches each program they name from its own
+//  The hub reads objects from every active BBS linked to its account here,
+//  showing those of BBSes compute.owners doesn't name (nor a grant) static
+//  (build_board_manifest.md, decision 9); for the rest, fetches each
+//  program they name from its own
 //  account, wherever that is, checking it by hash; and keeps the module
 //  and its source on disk. Only programs on the admin's vetted list
 //  (compute.programs) are run, so a program found elsewhere is only ever
@@ -548,17 +550,19 @@ export class BoardObjects {
         };
     }
 
-    //  whether the hub takes objects from this BBS at all
-    allowed(bbs: Bbs): boolean {
+    //  whether the hub takes objects from this BBS at all, to show: every
+    //  active board's, those of boards not let run any here shown static
+    //  (decision 9)
+    taken(bbs: Bbs): boolean {
         if (HubKeeper === bbs.name) {
             return this.settings.enabled;
         }
-        return (
-            this.settings.enabled &&
-            'active' === bbs.state &&
-            this.grants.objectsFor(bbs.name) &&
-            !(bbs.bbsDid && (this.deps.refused?.(bbs.bbsDid) ?? false))
-        );
+        return this.settings.enabled && 'active' === bbs.state && !(bbs.bbsDid && (this.deps.refused?.(bbs.bbsDid) ?? false));
+    }
+
+    //  whether the hub runs objects of this BBS (compute.owners, or a grant)
+    allowed(bbs: Bbs): boolean {
+        return this.taken(bbs) && (HubKeeper === bbs.name || this.grants.objectsFor(bbs.name));
     }
 
     isBlocked(sha256: string): boolean {
@@ -664,6 +668,9 @@ export class BoardObjects {
         if (!run.includes('hub')) {
             return { runs: 'static', note: 'it runs nowhere this hub knows of' };
         }
+        if (HubKeeper !== o.bbs && !this.grants.objectsFor(o.bbs)) {
+            return { runs: 'static', note: "its board doesn't run objects on this hub" };
+        }
         const p = this.programs.get(o.program);
         if (!this.grants.programApproved(o.program)) {
             return { runs: 'static', note: "its program isn't approved here" };
@@ -685,7 +692,7 @@ export class BoardObjects {
         const runs = new Set(this.objects());
         return [...this.kept.values()].flatMap(o => {
             const bbs = bbses.get(o.bbs);
-            if (runs.has(o) || !bbs || !this.allowed(bbs) || !this.deps.linked(bbs) || this.isBlocked(o.program)) {
+            if (runs.has(o) || !bbs || !this.taken(bbs) || !this.deps.linked(bbs) || this.isBlocked(o.program)) {
                 return [];
             }
             return [{ object: o, running: this.running(o, runs) }];
@@ -757,7 +764,7 @@ export class BoardObjects {
     }
 
     private async readOne(bbs: Bbs): Promise<void> {
-        if (!this.allowed(bbs)) {
+        if (!this.taken(bbs)) {
             this.drop(o => o.bbs === bbs.name);
             return;
         }
@@ -870,8 +877,9 @@ export class BoardObjects {
                 this.save();
                 this.log(`board objects: ${kept ? 'read again' : 'took'} ${bbs.name}'s ${record.title}`);
             }
-            //  its program only where it would run on this hub
-            if (record.run && !record.run.includes('hub')) {
+            //  its program only where it would run on this hub: asked for
+            //  here, by a board let run objects here
+            if ((record.run && !record.run.includes('hub')) || !this.allowed(bbs)) {
                 continue;
             }
             try {

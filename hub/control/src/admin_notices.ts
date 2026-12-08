@@ -1,6 +1,8 @@
 //  A direct message to the admin when something waits for their say
 //  (build_admin_notices.md): a program or type boards' objects name that
-//  the hub hasn't approved, or a board asking for something (access.ts). Sent from the hub's own AT account, over
+//  the hub hasn't approved, a board asking for something (access.ts), or
+//  a file a board's manifest names that the hub won't keep (board_files.ts:
+//  over its limits; only told). Sent from the hub's own AT account, over
 //  Bluesky chat, to each admin hub.json's notices.dmTo names.
 //
 //  The message only tells: what waits, and the command to look at it. It
@@ -11,6 +13,7 @@ import type { HubConfig } from './config.ts';
 import type { Waiting } from './compute_grants.ts';
 import { askText, type AccessRequest } from './access.ts';
 import type { HubAccount } from './hub_account.ts';
+import type { RefusedNotice } from './board_files.ts';
 import { ChatService } from './hub_account.ts';
 import { plainText } from './object_actions.ts';
 
@@ -49,14 +52,26 @@ export function hubChat(account: HubAccount): ChatSender {
 }
 
 //  The message: plain words, a board's own words quoted and marked as its
-export function noticeText(domain: string, items: Waiting[], adminPage = false, asks: AccessRequest[] = []): string {
-    const lines = [`${domain}: ${items.length + asks.length} waiting for you.`];
+export function noticeText(
+    domain: string,
+    items: Waiting[],
+    adminPage = false,
+    asks: AccessRequest[] = [],
+    files: RefusedNotice[] = []
+): string {
+    const waiting = items.length + asks.length;
+    const lines = [
+        waiting
+            ? `${domain}: ${waiting} waiting for you.`
+            : `${domain}: ${files.length} board file(s) not kept.`,
+    ];
     const listed = [
         ...asks.map(r => askText(r)),
         ...items.map(w => {
             const name = plainText(w.name, MaxName);
             return `${w.kind} ${w.sha256.slice(0, 12)} named by ${w.bbs}${name ? ` ("${name}")` : ''}`;
         }),
+        ...files.map(f => `not kept: ${f.board}'s ${f.file.kind} ${f.file.sha256.slice(0, 12)}, which ${plainText(f.file.reason, 120)}`),
     ];
     lines.push(...listed.slice(0, MaxListed));
     if (listed.length > MaxListed) {
@@ -68,7 +83,10 @@ export function noticeText(domain: string, items: Waiting[], adminPage = false, 
     if (items.length) {
         lines.push('See them with: hubctl compute waiting');
     }
-    if (adminPage) {
+    if (files.length) {
+        lines.push("Boards' files with: hubctl files (raise assets.boardFiles' limits in hub.json to keep more)");
+    }
+    if (adminPage && waiting) {
         //  no link: a lookalike message mustn't lead to a lookalike page
         lines.push("Or on your hub's admin page.");
     }
@@ -81,6 +99,8 @@ export interface NoticeDeps {
     grants?: { unnoticed(): Waiting[]; markNoticed(items: Waiting[]): void } | null;
     //  boards' requests (access.ts)
     requests?: { unnoticed(): AccessRequest[]; markNoticed(items: AccessRequest[]): void } | null;
+    //  boards' files the hub won't keep (board_files.ts)
+    files?: { unnoticed(): RefusedNotice[]; markNoticed(items: RefusedNotice[]): void } | null;
     chat: ChatSender;
     resolveHandle: (handle: string) => Promise<string>;
     log?: (line: string) => void;
@@ -146,7 +166,8 @@ export class AdminNotices {
         }
         const items = this.deps.grants?.unnoticed() ?? [];
         const asks = this.deps.requests?.unnoticed() ?? [];
-        if (!items.length && !asks.length) {
+        const files = this.deps.files?.unnoticed() ?? [];
+        if (!items.length && !asks.length && !files.length) {
             return 'nothing';
         }
         if (this.now() - this.lastTry < NoticeWindowMs) {
@@ -156,7 +177,7 @@ export class AdminNotices {
         this.busy = true;
         try {
             const failed = await this.sendAll(
-                noticeText(this.deps.config.domain, items, !!this.deps.config.admins?.page, asks)
+                noticeText(this.deps.config.domain, items, !!this.deps.config.admins?.page, asks, files)
             );
             for (const to of this.deps.config.notices.dmTo) {
                 const f = failed.find(x => x.to === to);
@@ -173,6 +194,7 @@ export class AdminNotices {
             }
             this.deps.grants?.markNoticed(items);
             this.deps.requests?.markNoticed(asks);
+            this.deps.files?.markNoticed(files);
             return 'sent';
         } finally {
             this.busy = false;

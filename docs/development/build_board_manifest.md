@@ -417,3 +417,19 @@ model standing it again in the map being walked, for good: rolled back,
 fixed in `929e031` with a test that hung before); the 2D map's mobs could
 be tapped only when they had actions; the 3D view's panel can't be seen
 in full screen.
+
+**After the walkthrough** (2026-12-08), some of the "not yet"s above:
+**refused files in the admin's notices**: a file a board's manifest
+names that's over the limits is told once (for each file and reason,
+kept across restarts) in the admins' DMs, and `hubctl files [NAME]`
+lists each board's files and what wasn't kept; **objects of boards not
+let run any here** are taken and shown static ("its board doesn't run
+objects on this hub"), their programs neither fetched nor put to the
+admin; **figures turn** to face the way they walk in the 3D view (looks
+face +z), not on a jump across the room; and the fork's
+`oputil.js atproto rooms` shows each listed room's own files checked,
+their credits, and whether what's published says the same. Still not:
+sound on the 2D map (the viewer's rules allow one `Audio`, the 3D
+view's), `audio` assets (nothing on the hub shows them yet), and files
+the readers refuse on a closer check (a model's, a sound's length) are
+only logged.

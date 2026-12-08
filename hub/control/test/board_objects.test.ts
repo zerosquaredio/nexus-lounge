@@ -437,15 +437,23 @@ describe('the objects BBSes publish', () => {
         assert.equal(o.objects().length, 1);
     });
 
-    it('takes nothing from a refused BBS, one not in compute.owners, or with compute off', async () => {
+    it('takes nothing from a refused BBS or with compute off, and shows one not in compute.owners static, its program not fetched', async () => {
         refused.add(Did);
         const o = make();
         await o.refresh();
         assert.deepEqual(o.objects(), []);
+        assert.deepEqual(o.resting(), []);
         refused.clear();
         const notOwner = make({ owners: ['other'] });
         await notOwner.refresh();
         assert.deepEqual(notOwner.objects(), []);
+        assert.deepEqual(
+            notOwner.resting().map(x => [x.object.rkey, x.running]),
+            [['berlin', { runs: 'static', note: "its board doesn't run objects on this hub" }]]
+        );
+        assert.deepEqual(fetched, []);
+        assert.equal(notOwner.programs.size, 0);
+        assert.ok(!logs.some(l => /hasn't vetted/.test(l)), 'not noted for the admin either');
         const off = make({ enabled: false });
         await off.refresh();
         assert.deepEqual(off.objects(), []);

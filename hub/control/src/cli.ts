@@ -136,6 +136,9 @@ Art (takes effect within half a minute)
                          of what was taken (its BBS's splash, emblem and
                          art; or, for a person, their picture on the map)
   asset accept DID       take its art again
+  files [NAME]           boards' files the hub keeps (from their manifests):
+                         how many and how much each, and what it won't
+                         keep and why
 
 The hub's looks (build_board_manifest.md decision 12; takes effect within
 seconds, for people as they next arrive somewhere)
@@ -965,6 +968,24 @@ export async function run(argv: string[]): Promise<void> {
                     return;
                 }
                 throw new HubError('usage', `Unknown asset command "${what}"\n\n${Usage}`);
+            }
+            case 'files': {
+                const files = boardFilesOf(config);
+                const limits = config.assets.boardFiles;
+                const only = positional[1];
+                const boards = files.boards().filter(b => !only || b === only);
+                if (!boards.length) {
+                    console.log(only ? `${only} names no files here.` : 'No board names files here.');
+                }
+                for (const b of boards) {
+                    const u = files.usage(b);
+                    console.log(`${b}  ${u.files} file(s), ${sizeText(u.bytes)} of ${sizeText(limits.totalBytes)}, ${u.kept} kept`);
+                    for (const f of files.refused(b)) {
+                        console.log(`  not kept: ${plain(String(f.kind))} ${f.sha256.slice(0, 12)}, which ${plain(f.reason)}`);
+                    }
+                }
+                console.log(`\nAll boards: ${sizeText(files.totalKept())} kept on disk.`);
+                return;
             }
             case 'looks': {
                 const looks = hubLooksOf(config);
