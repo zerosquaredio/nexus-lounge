@@ -3,7 +3,7 @@
 Status: drafted 2026-12-07 from the owner's idea and the discussion that
 day; **decisions 1 to 8 accepted** the same day (1 and 7 in the owner's shape), 9, 12
 and 13 the owner's own; 10 and 11 accepted too: all settled. **Step 1
-built** the same day (§5), **steps 2 to 4** too; **step 5** on 2026-12-08, and **steps 6 to 8** the same day.
+built** the same day (§5), **steps 2 to 4** too; **step 5** on 2026-12-08, and **steps 6 to 9** the same day: all built, and walked through on the public hub.
 Hub plan H34.
 
 A board should be able to give the hub everything the hub needs to put it
@@ -391,3 +391,29 @@ hub reads it (links https only; one with no text refuses the record),
 and carries it with the room's look (`LookRef.credit`). The 3D view
 says the sound's credit while it plays; the map's text of the room says
 both, linked.
+
+**Step 9, the walkthrough** (2026-12-08, on the public hub, the owner
+looking on a computer and a phone). Made for it: test2's own looks from
+boxes (`hub/control/test/walkthrough_looks.ts`, in `hub/looks/walkthrough/`:
+the Reading Room's shell at the room's own 18 m by 12 m, a door, and a
+member figure), the fork's `atProto.publishing.looks` (a board's looks by
+slot, listed in its manifest for `slot:<name>`; the fork had none), a
+room's `modelCredit` and `soundCredit` (the sound chosen, Erokia's
+"Ambient Wave 34", is CC BY 4.0), and a robot cat (`programs/cat`: the
+dog's program with a cat's words, so a program of its own). test2's
+config named them; seen: **the Reading Room** drawn as its model, after
+the admin approved it again (a changed room); **its sound** looping
+when Sound is on, on a phone too, its credit shown in the 3D view and,
+linked, in the room's text; **test2's door** in the entryway; **the
+owner wearing test2's look**; **the robot cat static** in the garden,
+standing still in its look, "(static)", its note "its program isn't
+approved here" (in the panel, and, after two fixes, by a tap on the 2D
+map and over the view in full screen); then **its program approved**
+(`compute.programs`) and run: it wants to wander, and the entryway
+keeps it out until its keeper asks and the admin grants it, as for the
+dog (test2's mobs are an untrusted board's). Found on the way: showing
+a static mob first hung the hub (`Mobs.prune` letting it go, the live
+model standing it again in the map being walked, for good: rolled back,
+fixed in `929e031` with a test that hung before); the 2D map's mobs could
+be tapped only when they had actions; the 3D view's panel can't be seen
+in full screen.
