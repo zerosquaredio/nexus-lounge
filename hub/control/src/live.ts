@@ -428,7 +428,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 owner: p.owner ? `leaf:${p.owner}` : null,
                 open: world.isOpen(p.id),
                 exits: p.exits.map(e => ({ name: e.name, to: zoneId(e.to), ...modelOf(e.board ? s.looks?.boardLook(e.board, 'door') : null) })),
-                ...lookMap(s.looks?.place(p.owner ?? null)),
+                ...lookMap(s.looks?.place(p.owner ?? null, p.own)),
                 room: p.room,
                 entry: p.entry,
                 layout: world.layout(p.id)!,

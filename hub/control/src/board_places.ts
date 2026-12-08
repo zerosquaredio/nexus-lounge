@@ -25,7 +25,7 @@ import { roomSettingOf, type Granted } from './access.ts';
 import { isFinal, recordNames } from './nsids.ts';
 import { placeFromFinal } from './final_shapes.ts';
 import { BoardFollower } from './follower.ts';
-import { fits, obj } from './input.ts';
+import { fits, obj, Sha256Re } from './input.ts';
 
 export type RoomStatus = 'open' | 'waiting' | 'suspended' | 'refused';
 
@@ -48,6 +48,32 @@ export interface BoardRoom {
     //  outsiders: someone the room keeps out is shown the board's front
     //  door ('join'), or only told no (unset, the record's 'refuse')
     portals?: { name: string; title: string; description: string; outsiders?: 'join' }[];
+    //  its own model and sound (build_board_manifest.md decision 11), by
+    //  hash: files the board serves, listed in its manifest, checked when
+    //  they're first worn (looks.ts)
+    own?: RoomOwn;
+}
+
+//  A room's own looks by slot: its model fills "room", its sound "sound"
+export interface RoomOwn {
+    room?: string;
+    sound?: string;
+}
+
+//  A file a record names (nexus.cyberspace.defs#fileRef) of |mediaType|:
+//  its hash; undefined when not given, null when it isn't one
+function fileRefOf(value: unknown, mediaType: string): string | null | undefined {
+    if (undefined === value) {
+        return undefined;
+    }
+    const f = obj(value);
+    return 'string' === typeof f.sha256 &&
+        Sha256Re.test(f.sha256) &&
+        Number.isInteger(f.size) &&
+        (f.size as number) > 0 &&
+        mediaType === f.mediaType
+        ? f.sha256
+        : null;
 }
 
 interface Saved {
@@ -156,6 +182,11 @@ export function roomRecordOf(
         }
         exits.push({ name: n, to });
     }
+    const model = fileRefOf(v.model, 'model/gltf-binary');
+    const sound = fileRefOf(v.sound, 'audio/ogg');
+    if (null === model || null === sound) {
+        return null;
+    }
     const door = undefined === v.door ? null : name(obj(v.door).name);
     if (undefined !== v.door && !door) {
         return null;
@@ -186,6 +217,7 @@ export function roomRecordOf(
         door,
         ...(enter?.length ? { enter } : {}),
         ...(portals.length ? { portals } : {}),
+        ...(model || sound ? { own: { ...(model ? { room: model } : {}), ...(sound ? { sound } : {}) } } : {}),
     };
 }
 
@@ -240,6 +272,7 @@ export function placesOf(rooms: BoardRoom[], host: string): Place[] {
             spots: r.spots,
             owner: r.bbs,
             ...(r.portals ? { portals: r.portals.map(p => ({ ...p, board: r.bbs })) } : {}),
+            ...(r.own ? { own: r.own } : {}),
         };
     });
 }

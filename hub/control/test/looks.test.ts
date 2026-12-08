@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkLook, HubLooks, isOggAudio, slotInfo, slotOfFor, SlotNames, WorldLooks } from '../src/looks.ts';
+import { checkLook, HubLooks, isOggAudio, MaxSoundSeconds, oggSeconds, slotInfo, slotOfFor, SlotNames, WorldLooks } from '../src/looks.ts';
 import { BoardFiles } from '../src/board_files.ts';
 import { manifestSlots } from '../src/board_manifests.ts';
 import type { Chat } from '../src/chat.ts';
@@ -22,13 +22,28 @@ const Limits = { model: 1024 * 1024, picture: 64 * 1024, sound: 64 * 1024 };
 const door = () => buildGlb({ meshes: [{ primitives: [box(1.4, 2.3, 0.2)] }], nodes: [{ mesh: 0 }] });
 const figure = () => buildGlb({ meshes: [{ primitives: [box(0.5, 1.8, 0.3)] }], nodes: [{ mesh: 0 }] });
 
-//  the first page of an Ogg Opus stream: header, one segment, OpusHead
-function ogg(codec = 'OpusHead'): Buffer {
+//  an Ogg stream's first page (header, one segment, the codec's header:
+//  Opus at 48 kHz, Vorbis at |rate|), and with |granule|, a last page
+//  saying how many samples it plays
+function ogg(codec = 'OpusHead', granule?: bigint, rate = 44_100): Buffer {
     const head = Buffer.alloc(28);
     head.write('OggS', 0, 'latin1');
     head[26] = 1;
     head[27] = 19;
-    return Buffer.concat([head, Buffer.from(codec, 'latin1'), Buffer.alloc(19)]);
+    const id = Buffer.alloc(19);
+    if ('vorbis' === codec) {
+        id.writeUInt32LE(rate, 5);
+    }
+    const first = Buffer.concat([head, Buffer.from(codec, 'latin1'), id]);
+    if (undefined === granule) {
+        return first;
+    }
+    const last = Buffer.alloc(28);
+    last.write('OggS', 0, 'latin1');
+    last.writeBigInt64LE(granule, 6);
+    last[26] = 1;
+    last[27] = 0;
+    return Buffer.concat([first, last]);
 }
 
 function setup(now = { t: 0 }) {
@@ -40,6 +55,16 @@ function setup(now = { t: 0 }) {
     );
     return { dir, looks, now, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
+
+test('a sound: how long it plays, from its last page, and no longer than a sound may', () => {
+    assert.equal(oggSeconds(ogg('OpusHead', 30n * 48_000n)), 30);
+    assert.equal(oggSeconds(ogg('vorbis', 90n * 22_050n, 22_050)), 90);
+    assert.equal(oggSeconds(ogg('vorbis', 10n, 0)), null, 'no rate');
+    assert.equal(oggSeconds(ogg('FLAC')), null);
+    assert.equal(checkLook('sound', ogg('OpusHead', 30n * 48_000n), Limits.sound).mediaType, 'audio/ogg');
+    const long = ogg('OpusHead', BigInt(MaxSoundSeconds + 1) * 48_000n);
+    assert.throws(() => checkLook('sound', long, Limits.sound), /more than the 600 a sound may/);
+});
 
 test('slots: the list, object:<type>, and what a manifest file fills', () => {
     assert.ok(SlotNames.includes('door'));
@@ -242,6 +267,37 @@ test("looks by layer: a board's own over the hub's, the hub's over the built-in 
         s.slots.cool!.object = s.slots.cool!.door!;
         assert.equal(s.world.pick('cool', ['object:cat', 'object'])!.sha256, theirs.sha256);
         assert.notEqual(s.world.pick(null, ['object:cat', 'object']), null);
+    } finally {
+        s.done();
+    }
+});
+
+test("a board's room wears its own model and sound over its board's and the hub's, once they're kept and pass", () => {
+    const s = layers();
+    try {
+        const shell = buildGlb({ meshes: [{ primitives: [box(10, 3, 8)] }], nodes: [{ mesh: 0 }] });
+        const drip = ogg('OpusHead', 20n * 48_000n);
+        const hubShell = s.looks.set('room', door(), 'room.glb');
+        const own = { room: sha(shell), sound: sha(drip) };
+        //  not kept yet: the hub's
+        assert.equal(s.world.place('cool', own).room!.sha256, hubShell.sha256);
+        assert.equal(s.world.place('cool', own).sound, undefined);
+        s.files.name('cool', [
+            { sha256: own.room, size: shell.length, kind: 'model' },
+            { sha256: own.sound, size: drip.length, kind: 'sound' },
+        ]);
+        s.files.put(own.room, shell);
+        s.files.put(own.sound, drip);
+        const looks = s.world.place('cool', own);
+        assert.notEqual(looks.room!.sha256, hubShell.sha256, 'its own, cleaned');
+        assert.ok(s.world.file(looks.room!.sha256));
+        assert.equal(looks.sound!.sha256, own.sound, 'a sound as it is');
+        assert.equal(s.world.file(own.sound)!.type, 'audio/ogg');
+        //  a hub place names none of its own
+        assert.equal(s.world.place(null, own).room!.sha256, hubShell.sha256);
+        //  blocked: the hub's again
+        s.blocked.add(looks.room!.sha256);
+        assert.equal(s.world.place('cool', own).room!.sha256, hubShell.sha256);
     } finally {
         s.done();
     }

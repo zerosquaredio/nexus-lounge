@@ -1094,6 +1094,17 @@ and its mobs may live there.
 - `max` (optional): its own number of rooms, in place of
   `boardPlaceLimits.rooms`.
 
+A room may have its own **model** and **sound**, files the board serves
+and lists in its manifest, kept under the board's file limits
+(`assets.boardFiles`). Each is checked as the hub's own looks are, the
+first time it's worn: a model within the 3D budget (its cleaned copy
+kept), a sound Ogg Vorbis or Opus of at most ten minutes. A room's own
+model is drawn at its own size in place of the floor and walls, over
+the board's and the hub's `room` look; its sound plays, quietly and
+looped, for those who turn sound on in the 3D view. One that fails is
+logged, and the board's or hub's look is used. A room given a new model
+or sound is a changed room: with `approve`, it waits for you again.
+
 A room waiting, or suspended, is open to the hub's admins alone (those
 in `admins`, above): go through its door from the map or chat to look
 round before you approve it. Everyone else sees neither its door, its

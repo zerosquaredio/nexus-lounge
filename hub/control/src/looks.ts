@@ -103,6 +103,31 @@ export interface CheckedLook {
 
 const sha = (body: Buffer): string => createHash('sha256').update(body).digest('hex');
 
+//  the longest a room's sound may play before it loops (decision 11)
+export const MaxSoundSeconds = 600;
+
+//  How long an Ogg Vorbis or Opus stream plays, in seconds, from its last
+//  page's granule position and the rate its first page gives; null if it
+//  can't be told
+export function oggSeconds(body: Buffer): number | null {
+    if (!isOggAudio(body)) {
+        return null;
+    }
+    const at = 27 + body[26]!;
+    const opus = 'OpusHead' === body.toString('latin1', at, at + 8);
+    const rate = opus ? 48_000 : body.length >= at + 16 ? body.readUInt32LE(at + 12) : 0;
+    const skip = opus && body.length >= at + 12 ? body.readUInt16LE(at + 10) : 0;
+    const last = body.lastIndexOf('OggS', body.length - 27, 'latin1');
+    if (rate < 1 || last < 0) {
+        return null;
+    }
+    const granule = body.readBigInt64LE(last + 6);
+    if (granule < 0n) {
+        return null;
+    }
+    return Math.max(0, Number(granule) - skip) / rate;
+}
+
 //  An Ogg stream holding Vorbis or Opus, judged by its first page
 export function isOggAudio(body: Buffer): boolean {
     if (body.length < 47 || 'OggS' !== body.toString('latin1', 0, 4)) {
@@ -147,6 +172,16 @@ export function checkLook(kind: SlotKind, body: Buffer, maxBytes: number): Check
     }
     if (!isOggAudio(body)) {
         throw new HubError('bad_sound', 'A sound here is Ogg Vorbis or Ogg Opus.');
+    }
+    const seconds = oggSeconds(body);
+    if (null === seconds) {
+        throw new HubError('bad_sound', "A sound here says how long it plays, and this one doesn't.");
+    }
+    if (seconds > MaxSoundSeconds) {
+        throw new HubError(
+            'bad_sound',
+            `It plays ${Math.round(seconds)} seconds, more than the ${MaxSoundSeconds} a sound may here.`
+        );
     }
     return { body, sha256: sha(body), mediaType: 'audio/ogg' };
 }
@@ -467,8 +502,15 @@ export class WorldLooks {
     //  |board|'s own look for |slot|, if its file is kept and passed
     boardLook(board: string, slot: string): LookRef | null {
         const f = this.deps.slotsOf(board)[slot];
+        return f ? this.checkedLook(board, slot, f) : null;
+    }
+
+    //  A board's file |f| as a look for |slot|: checked for its kind the
+    //  first time it's wanted, once kept (the check's outcome kept, and a
+    //  model's cleaned copy); null until it's kept, or if it failed
+    private checkedLook(board: string, slot: string, f: { kind: SlotKind; sha256: string }): LookRef | null {
         const files = this.deps.files;
-        if (!f || !files || this.deps.blocked?.(f.sha256)) {
+        if (!files || this.deps.blocked?.(f.sha256)) {
             return null;
         }
         const key = `${f.kind}:${f.sha256}`;
@@ -555,11 +597,16 @@ export class WorldLooks {
         return this.pick(null, ['person']);
     }
 
-    //  A place's own looks: its owner board's (a board's room) over the hub's
-    place(owner: string | null): Record<string, LookRef> {
+    //  A place's own looks: a board's room's own model and sound (|own|, by
+    //  hash, from its record: decision 11), over its owner board's, over
+    //  the hub's
+    place(owner: string | null, own?: { room?: string; sound?: string }): Record<string, LookRef> {
         const out: Record<string, LookRef> = {};
         for (const slot of PlaceSlots) {
-            const r = this.pick(owner, [slot]);
+            const mine = owner && own && ('room' === slot || 'sound' === slot) ? own[slot] : undefined;
+            const r =
+                (mine ? this.checkedLook(owner!, slot, { kind: slotInfo(slot)!.kind, sha256: mine }) : null) ??
+                this.pick(owner, [slot]);
             if (r) {
                 out[slot] = r;
             }

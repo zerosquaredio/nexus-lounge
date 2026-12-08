@@ -260,6 +260,11 @@ class View3D {
         //  model, null if it couldn't be), and those playing
         this.models = new Map();
         this.mixers = new Set();
+        //  the room's sound (its "sound" look, decision 11): played, quietly
+        //  and looped, only once the viewer turns sound on; off again on
+        //  the next visit, since nothing is kept about the person
+        this.audio = null;
+        this.soundOn = false;
         this.stopped = false;
         this.frames = 0;
         this.fpsAt = performance.now();
@@ -296,6 +301,8 @@ class View3D {
         this.fpButton.setAttribute('aria-pressed', 'false');
         //  nearer and farther: only behind oneself, so hidden in first person
         this.zoomButtons = [button('−', 'Camera farther (-)', () => this.zoom(1)), button('+', 'Camera nearer (+)', () => this.zoom(-1))];
+        this.soundButton = button('Sound', "Play the room's sound, if it has one", () => this.toggleSound());
+        this.soundButton.setAttribute('aria-pressed', this.soundOn ? 'true' : 'false');
         this.canvas = document.createElement('canvas');
         this.canvas.tabIndex = 0;
         this.canvas.setAttribute('role', 'img');
@@ -330,6 +337,8 @@ class View3D {
         this.resizer.observe(box);
         this.resizer.observe(this.stage);
         this.on(document, 'fullscreenchange', () => this.fullChanged());
+        //  no sound from a tab out of sight
+        this.on(document, 'visibilitychange', () => this.playSound());
 
         //  moving: the map's keys on the canvas, but the arrows left and
         //  right turn, Page Up and Page Down look up and down
@@ -460,6 +469,36 @@ class View3D {
             this.by.textContent = text;
         }
         this.by.hidden = !text;
+    }
+
+    toggleSound() {
+        this.soundOn = !this.soundOn;
+        this.soundButton.setAttribute('aria-pressed', this.soundOn ? 'true' : 'false');
+        this.playSound();
+    }
+
+    //  The room's sound playing, or not: while sound is on, the tab is in
+    //  sight and the room has one; looped, and quiet
+    playSound() {
+        const zone = this.map.zone();
+        const look = zone && zone.looks && zone.looks.sound;
+        //  only ever the hub's own /assets/<hash> (isLook), which the
+        //  page's policy (media-src 'self') holds it to as well
+        const url = this.soundOn && !this.stopped && !document.hidden && isLook(look) ? look.url : null;
+        if (!url) {
+            this.audio?.pause();
+            return;
+        }
+        if (!this.audio || this.audio.dataset.url !== url) {
+            this.audio?.pause();
+            this.audio = new Audio(url);
+            this.audio.dataset.url = url;
+            this.audio.loop = true;
+            this.audio.volume = 0.3;
+        }
+        //  a browser that won't play before a click on the page: the button
+        //  is one, so it plays when turned on
+        this.audio.play().catch(() => {});
     }
 
     toggleFirstPerson(button) {
@@ -600,6 +639,7 @@ class View3D {
         const key =zone && zone.layout ? JSON.stringify([zone.id, zone.layout, zone.gates, zone.exits, zone.portals, zone.physics, zone.looks]) : '';
         if (key !== this.roomKey) {
             this.roomKey = key;
+            this.playSound();
             if (this.room) {
                 this.scene.remove(this.room);
                 this.dispose(this.room);
@@ -1237,6 +1277,11 @@ class View3D {
     stop() {
         this.stopped = true;
         cancelAnimationFrame(this.frame);
+        if (this.audio) {
+            this.audio.pause();
+            this.audio.removeAttribute('src');
+            this.audio = null;
+        }
         if (document.fullscreenElement === this.stage) {
             document.exitFullscreen?.();
         }

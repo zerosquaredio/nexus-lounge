@@ -56,6 +56,28 @@ describe("a board's room records", () => {
         assert.ok(roomRecordOf('coolbbs', 'reading', { ...reading, spots: { 'exit:out': [0, 6], 'exit:east': [9, 0] } }, Limits));
     });
 
+    it("takes a room's own model and sound by hash, and carries them to its place", () => {
+        const m = 'a'.repeat(64);
+        const o = 'b'.repeat(64);
+        const model = { sha256: m, size: 100, mediaType: 'model/gltf-binary' };
+        const sound = { sha256: o, size: 50, mediaType: 'audio/ogg' };
+        const r = roomRecordOf('coolbbs', 'reading', { ...reading, model, sound }, Limits)!;
+        assert.deepEqual(r.own, { room: m, sound: o });
+        assert.deepEqual(roomRecordOf('coolbbs', 'reading', { ...reading, sound }, Limits)!.own, { sound: o });
+        assert.equal(roomRecordOf('coolbbs', 'reading', reading, Limits)!.own, undefined);
+        for (const bad of [
+            { model: { ...model, sha256: 'short' } },
+            { model: { ...model, mediaType: 'image/png' } },
+            { sound: { ...sound, mediaType: 'audio/mpeg' } },
+            { sound: { ...sound, size: 0 } },
+            { model: 'a'.repeat(64) },
+        ]) {
+            assert.equal(roomRecordOf('coolbbs', 'reading', { ...reading, ...bad }, Limits), null, JSON.stringify(bad));
+        }
+        const [place] = placesOf([{ ...r, exits: [] }], 'entry');
+        assert.deepEqual(place!.own, { room: m, sound: o });
+    });
+
     it('keeps one way in, the rooms reached from it, and exits only to those', () => {
         const of = (id: string, v: object) => roomRecordOf('coolbbs', id, v, Limits)!;
         const rooms = roomsOf(

@@ -141,6 +141,9 @@ export interface Place {
     //  ways into text worlds (build_places.md §5, stage 3): going through
     //  one opens its board's terminal; stood by as "portal:<name>"
     portals?: Portal[];
+    //  a board's room's own looks by slot (its record's model and sound),
+    //  by hash, over its board's (looks.ts WorldLooks.place)
+    own?: { room?: string; sound?: string };
 }
 
 export interface Portal {

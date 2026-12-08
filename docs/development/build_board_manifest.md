@@ -3,7 +3,7 @@
 Status: drafted 2026-12-07 from the owner's idea and the discussion that
 day; **decisions 1 to 8 accepted** the same day (1 and 7 in the owner's shape), 9, 12
 and 13 the owner's own; 10 and 11 accepted too: all settled. **Step 1
-built** the same day (§5), **steps 2 to 4** too; **step 5** on 2026-12-08, and **step 6** the same day.
+built** the same day (§5), **steps 2 to 4** too; **step 5** on 2026-12-08, and **steps 6 and 7** the same day.
 Hub plan H34.
 
 A board should be able to give the hub everything the hub needs to put it
@@ -327,3 +327,32 @@ in the gallery and its files served, and its robot dog's program was
 checked from source; its rooms left the world, as `whileOffline: false`
 says for it. Started again, it published nothing new. test has no art,
 so nothing changed for it.
+
+**Step 7** (2026-12-08): **the lexicon** (vision repo): the place record
+gains `model` and `sound`, each a file by hash (`defs#fileRef`), and the
+asset record's forms gain `audio`; samples good and bad in its check.
+**The fork** (`41bdfd43`): a room in `atProto.publishing.places` may
+name `model` (a `.glb` path, checked as a piece's model is) and `sound`
+(an Ogg Vorbis or Opus path, at most 4 MB, by its header); each is named
+in the room's record and listed in the manifest `for` that record, and
+served while listed. A file that can't be read or fails leaves a new
+room published without it, and a published one as it was (`held`), so
+a file being copied doesn't take a room's look away. **The hub** reads
+a room's `model` and `sound` (a malformed one refuses the record, as
+any malformed field does) and carries them to its place (`own`);
+`WorldLooks.place` wears them over its board's `room` and `sound` looks
+and the hub's, each checked the first time it's worn, as boards' slot
+files are. A sound is now also checked for how long it plays (from its
+last Ogg page and its rate): at most ten minutes (`MaxSoundSeconds`).
+A room given a new model or sound is a changed room, so it waits for the
+admin again where rooms need approval. **The 3D view** has a Sound
+button, off on every visit (the viewer's rules keep nothing about the
+person in the browser): on, the room's sound loops quietly (a third of
+full volume), and stops when the room has none or the tab is out of
+sight. The map page's policy gains `media-src 'self'`; the viewer's
+rules allow one `Audio`, in the 3D view, made only from an address
+checked to be the hub's `/assets/<hash>`. Tests: the lexicon's samples,
+three of the fork's rooms and one of its manifest, and the hub's reading,
+layering and sound length. **Not yet:** a board publishing a sound as
+an `audio` asset (the form is in the lexicon only), sound on the 2D map,
+and `oputil` reporting rooms.

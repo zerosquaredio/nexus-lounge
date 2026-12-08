@@ -252,6 +252,17 @@ describe('the viewer', () => {
         for (const [pattern, what] of forbidden) {
             assert.doesNotMatch(code, pattern, `the viewer uses ${what}`);
         }
+        //  one sound, the room's, in the 3D view of the world alone: made
+        //  from an address checked to be the hub's own /assets/<hash>
+        const others = viewerPaths
+            .filter(p => p !== 'web/space_3d.js')
+            .map(p => codeOf(p).join('\n'))
+            .join('\n');
+        assert.doesNotMatch(others, /\bAudio\s*\(/, 'a sound outside the 3D view');
+        const world = codeOf('web/space_3d.js').join('\n');
+        assert.equal([...world.matchAll(/\bAudio\s*\(/g)].length, 1);
+        assert.match(world, /new Audio\(url\)/);
+        assert.match(world, /const url = [^;]*isLook\(look\) \? look\.url : null;/);
     });
 
     it('fetches once, the model, and lets the loader open only what is inside the file', () => {
