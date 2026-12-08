@@ -127,3 +127,12 @@ them). The owner chose instead (the clicks above are replaced):
   looks up and down, waits for looks with heads (and for VR).
 - **The robot dog and cat** could turn toward whoever pets them; that's
   a new version of each program, approved again.
+
+## Walkthrough
+
+**2026-12-08, on the owner's phone** (hub `358510b`), in its browsers, on
+the 2D map and in 3D: go and use working as above (a quick tap turns and
+walks, through a door; a held finger opens a board or the dog's panel,
+or faces someone; the 3D camera turning with one). Still to see: two
+accounts facing each other from two browsers, and the keys and
+right-click on a computer.
