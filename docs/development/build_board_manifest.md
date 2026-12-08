@@ -256,3 +256,28 @@ offered) and on `/protocol`. **Starter looks** in `hub/looks/`: a door,
 a portal, a board's stand, an object's pedestal, a mob and three
 figures, made of boxes by `test/starter_looks.ts`; none are set until
 the admin sets them. 6 tests.
+
+**5b, the layers and the 3D view:** the manifest reader keeps which of a
+board's taken files fill which slots (`manifestSlots`: each slot once,
+by the first file of the kind it takes). `WorldLooks` picks a look:
+the board's layer before the hub's, a slot at a time (so a board's
+`object` is worn by its objects before the hub's `object:<type>`). A
+board's file is checked for its slot the first time it's wanted, once
+kept, and a model's cleaned copy kept in `board-looks/` and served at
+`/assets/<hash>`; one that fails is logged once and the hub's look used.
+The live stream carries them: a place its `looks` (`room`, `floor`,
+`wall`, `door`, `gate`, `portal`, `sound`, its board's over the hub's),
+a board's door into its rooms and its portals their `model` where the
+board has its own, a board's stand its `model`, an object or mob its
+`model` (the space lexicon describes the fields, and a `look`). The
+3D view reads a model once however many wear it (`web/model_load.js`,
+the model page's checks moved there to be shared), fits it into its
+slot's box, hides the built-in parts it replaces and plays its `idle`
+animation, or its first, unless the viewer asked for less motion; a
+room's model is drawn at its own size in place of the floor and walls
+(the floor, hidden, still takes clicks to walk); floor and wall
+pictures are tiled a metre a tile. The map page's policy gains
+`img-src blob:`, for pictures inside models. Seen in a browser with the
+starter looks. Not yet: the 2D map is unchanged, and the `sound` slot is
+played from step 7. 4 tests, and the viewer's source checks moved with
+the loading.

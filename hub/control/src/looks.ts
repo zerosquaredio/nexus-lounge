@@ -12,12 +12,13 @@
 //  whose cleaned copy is what's kept).
 
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { HubError } from './errors.ts';
 import { checkGlb, LightBudget } from './gltf.ts';
 import { pictureSize, PictureTypes } from './pictures.ts';
 import type { FileKind } from './config.ts';
+import type { BoardFiles } from './board_files.ts';
 
 export type SlotKind = 'model' | 'picture' | 'sound';
 
@@ -413,4 +414,160 @@ export class HubLooks {
 //  admin sets in hub.json
 export function lookLimits(maxBytes: Record<FileKind, number>): Record<SlotKind, number> {
     return { model: maxBytes.model, picture: maxBytes.picture, sound: maxBytes.sound };
+}
+
+//  ---- the layers, as the world draws them ----
+
+//  A look as the world is told it: where the hub serves its file
+export interface LookRef {
+    url: string;
+    sha256: string;
+}
+
+//  The slots a place is drawn with, its own look for each; the rest
+//  (people, boards' stands, objects and mobs) go with what they are
+export const PlaceSlots = ['room', 'floor', 'wall', 'door', 'gate', 'portal', 'sound'] as const;
+
+export interface WorldLooksDeps {
+    hub: HubLooks | null;
+    files: BoardFiles | null;
+    //  the slots a board's manifest fills with files the hub took
+    slotsOf: (board: string) => Record<string, { sha256: string; kind: SlotKind }>;
+    //  a file the admin blocked (asset_blocks.ts), by the hash it was
+    //  offered by or the one it's served by
+    blocked?: (sha256: string) => boolean;
+    maxBytes: () => Record<SlotKind, number>;
+    log?: (line: string) => void;
+}
+
+type Checked = { sha256: string; mediaType: string; path: string } | { failed: string };
+
+//  Which look each slot gets (decision 12): a board's own, in its rooms and
+//  for what is its (its door and portals where they stand in a hub place,
+//  its stand, its objects and mobs), over the hub's, over the built-in
+//  shape (null here: the view draws its own). A board's file is checked for
+//  its slot the first time it's wanted, once kept, as the hub's own were
+//  when set; a model's cleaned copy is kept in |dir| and served from there.
+export class WorldLooks {
+    private readonly deps: WorldLooksDeps;
+    private readonly dir: string;
+    //  by the kind and the hash a board named it by
+    private checked = new Map<string, Checked>();
+
+    constructor(deps: WorldLooksDeps, dir: string) {
+        this.deps = deps;
+        this.dir = dir;
+    }
+
+    private hubLook(slot: string): LookRef | null {
+        const f = this.deps.hub?.slots()[slot];
+        return f && !this.deps.blocked?.(f.sha256) ? { url: assetUrl(f.sha256), sha256: f.sha256 } : null;
+    }
+
+    //  |board|'s own look for |slot|, if its file is kept and passed
+    boardLook(board: string, slot: string): LookRef | null {
+        const f = this.deps.slotsOf(board)[slot];
+        const files = this.deps.files;
+        if (!f || !files || this.deps.blocked?.(f.sha256)) {
+            return null;
+        }
+        const key = `${f.kind}:${f.sha256}`;
+        let c = this.checked.get(key);
+        if (!c) {
+            const body = files.read(f.sha256);
+            if (!body) {
+                return null; //  not kept yet: asked again next time
+            }
+            try {
+                const look = checkLook(f.kind, body, this.deps.maxBytes()[f.kind]);
+                let path = files.path(f.sha256) ?? '';
+                if ('model' === f.kind) {
+                    //  the cleaned model, which is what's served
+                    mkdirSync(this.dir, { recursive: true });
+                    path = join(this.dir, look.sha256);
+                    if (!existsSync(path)) {
+                        writeFileSync(`${path}.tmp`, look.body);
+                        renameSync(`${path}.tmp`, path);
+                    }
+                }
+                c = { sha256: look.sha256, mediaType: look.mediaType, path };
+            } catch (e) {
+                c = { failed: (e as Error).message };
+                this.deps.log?.(`looks: ${board}'s ${slot} (${f.sha256.slice(0, 12)}) isn't used: ${c.failed}`);
+            }
+            this.checked.set(key, c);
+        }
+        if ('failed' in c || this.deps.blocked?.(c.sha256)) {
+            return null;
+        }
+        return { url: assetUrl(c.sha256), sha256: c.sha256 };
+    }
+
+    //  The look for the first of |slots| filled, the board's layer before
+    //  the hub's: so a board's "object" is worn before the hub's
+    //  "object:<type>" by that board's objects
+    pick(board: string | null, slots: string[]): LookRef | null {
+        if (board) {
+            for (const slot of slots) {
+                const r = this.boardLook(board, slot);
+                if (r) {
+                    return r;
+                }
+            }
+        }
+        for (const slot of slots) {
+            const r = this.hubLook(slot);
+            if (r) {
+                return r;
+            }
+        }
+        return null;
+    }
+
+    //  A place's own looks: its owner board's (a board's room) over the hub's
+    place(owner: string | null): Record<string, LookRef> {
+        const out: Record<string, LookRef> = {};
+        for (const slot of PlaceSlots) {
+            const r = this.pick(owner, [slot]);
+            if (r) {
+                out[slot] = r;
+            }
+        }
+        return out;
+    }
+
+    //  A checked board look's file, to serve; null if it isn't one
+    file(sha256: string): { path: string; type: string } | null {
+        for (const c of this.checked.values()) {
+            if (!('failed' in c) && c.sha256 === sha256 && c.path && !this.deps.blocked?.(sha256)) {
+                return { path: c.path, type: c.mediaType };
+            }
+        }
+        return null;
+    }
+
+    //  Cleaned models whose board files are gone, let go
+    prune(): void {
+        const files = this.deps.files;
+        const live = new Set<string>();
+        for (const [key, c] of this.checked) {
+            const raw = key.slice(key.indexOf(':') + 1);
+            if (!files?.has(raw)) {
+                this.checked.delete(key);
+            } else if (!('failed' in c)) {
+                live.add(c.sha256);
+            }
+        }
+        let kept: string[] = [];
+        try {
+            kept = readdirSync(this.dir);
+        } catch {
+            return;
+        }
+        for (const f of kept) {
+            if (/^[0-9a-f]{64}$/.test(f) && !live.has(f)) {
+                rmSync(join(this.dir, f), { force: true });
+            }
+        }
+    }
 }

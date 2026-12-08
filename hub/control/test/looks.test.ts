@@ -1,9 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkLook, HubLooks, isOggAudio, slotInfo, slotOfFor, SlotNames } from '../src/looks.ts';
+import { checkLook, HubLooks, isOggAudio, slotInfo, slotOfFor, SlotNames, WorldLooks } from '../src/looks.ts';
+import { BoardFiles } from '../src/board_files.ts';
+import { manifestSlots } from '../src/board_manifests.ts';
+import type { Chat } from '../src/chat.ts';
+import { buildState } from '../src/live.ts';
+import { Presence } from '../src/presence.ts';
+import { Profiles } from '../src/profiles.ts';
+import { Registry } from '../src/registry.ts';
+import { World } from '../src/world.ts';
+import { draftConfig, SysopDid } from './helpers.ts';
 import { makeConfig } from '../src/config.ts';
 import { manifest, protocolPage } from '../src/protocols.ts';
 import { box, buildGlb, makePng } from './glb.ts';
@@ -144,6 +154,158 @@ test("the hub's public manifest and /protocol say its looks", () => {
         assert.match(page, /<h2>Looks<\/h2>/);
         assert.match(page, /<code>door<\/code><\/td><td>model<\/td><td>[^<]*<\/td><td>the hub's own/);
         assert.match(page, /<code>floor<\/code><\/td><td>picture<\/td><td>[^<]*<\/td><td>built in/);
+    } finally {
+        s.done();
+    }
+});
+
+//  ---- the layers (step 5b) ----
+
+test("a manifest's slots: each once, by the first file of the kind it takes", () => {
+    const a = 'a'.repeat(64);
+    const b = 'b'.repeat(64);
+    assert.deepEqual(
+        manifestSlots({
+            files: [
+                { sha256: a, size: 1, kind: 'picture', for: 'slot:door' },
+                { sha256: b.toUpperCase(), size: 1, kind: 'model', for: 'slot:door' },
+                { sha256: a, size: 1, kind: 'model', for: 'slot:door' },
+                { sha256: a, size: 1, kind: 'picture', for: 'slot:floor' },
+                { sha256: a, size: 1, kind: 'model', for: 'slot:roof' },
+                { sha256: a, size: 1, kind: 'model', for: 'splash' },
+                { sha256: 'short', size: 1, kind: 'model', for: 'slot:mob' },
+            ],
+        }),
+        { door: { sha256: b, kind: 'model' }, floor: { sha256: a, kind: 'picture' } }
+    );
+    assert.deepEqual(manifestSlots(null), {});
+});
+
+function layers() {
+    const s = setup();
+    const files = new BoardFiles(
+        join(s.dir, 'board-files'),
+        () => makeConfig({ domain: 'hub.example' }).assets.boardFiles
+    );
+    const boardDoor = buildGlb({ meshes: [{ primitives: [box(1, 2, 0.1)] }], nodes: [{ mesh: 0 }] });
+    const named = [
+        { sha256: sha(boardDoor), size: boardDoor.length, kind: 'model' as const },
+        { sha256: sha(Junk), size: Junk.length, kind: 'model' as const },
+    ];
+    files.name('cool', named);
+    files.put(named[0]!.sha256, boardDoor);
+    files.put(named[1]!.sha256, Junk);
+    const slots: Record<string, Record<string, { sha256: string; kind: 'model' }>> = {
+        cool: {
+            door: { sha256: named[0]!.sha256, kind: 'model' },
+            mob: { sha256: named[1]!.sha256, kind: 'model' },
+        },
+    };
+    const blocked = new Set<string>();
+    const logged: string[] = [];
+    const world = new WorldLooks(
+        {
+            hub: s.looks,
+            files,
+            slotsOf: b => slots[b] ?? {},
+            blocked: h => blocked.has(h),
+            maxBytes: () => Limits,
+            log: l => logged.push(l),
+        },
+        join(s.dir, 'board-looks')
+    );
+    return { ...s, files, world, slots, blocked, logged };
+}
+const Junk = Buffer.from('not a model at all');
+const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+
+test("looks by layer: a board's own over the hub's, the hub's over the built-in shape", () => {
+    const s = layers();
+    try {
+        assert.equal(s.world.pick(null, ['door']), null, 'nothing set: the built-in shape');
+        const hubDoor = s.looks.set('door', door(), 'door.glb');
+        assert.equal(s.world.pick(null, ['door'])!.sha256, hubDoor.sha256);
+        const theirs = s.world.pick('cool', ['door'])!;
+        assert.notEqual(theirs.sha256, hubDoor.sha256);
+        assert.equal(theirs.url, `/assets/${theirs.sha256}`);
+        //  served: the cleaned copy
+        assert.ok(existsSync(s.world.file(theirs.sha256)!.path));
+        assert.equal(s.world.file(theirs.sha256)!.type, 'model/gltf-binary');
+        //  in another board's rooms, and the hub's, the hub's
+        assert.equal(s.world.pick('other', ['door'])!.sha256, hubDoor.sha256);
+        assert.deepEqual(Object.keys(s.world.place('cool')), ['door']);
+        assert.equal(s.world.place('cool').door!.sha256, theirs.sha256);
+        assert.equal(s.world.place(null).door!.sha256, hubDoor.sha256);
+        //  the board's layer first, whatever the slot: its "object" before
+        //  the hub's "object:cat"
+        s.looks.set('object:cat', door(), 'cat.glb');
+        s.slots.cool!.object = s.slots.cool!.door!;
+        assert.equal(s.world.pick('cool', ['object:cat', 'object'])!.sha256, theirs.sha256);
+        assert.notEqual(s.world.pick(null, ['object:cat', 'object']), null);
+    } finally {
+        s.done();
+    }
+});
+
+test("a board's look that fails its check, or is blocked, isn't used: the hub's is", () => {
+    const s = layers();
+    try {
+        assert.equal(s.world.pick('cool', ['mob']), null);
+        assert.match(s.logged[0]!, /cool's mob .* isn't used/);
+        s.world.pick('cool', ['mob']);
+        assert.equal(s.logged.length, 1, 'checked once');
+        const theirs = s.world.pick('cool', ['door'])!;
+        s.blocked.add(theirs.sha256);
+        assert.equal(s.world.pick('cool', ['door']), null);
+        assert.equal(s.world.file(theirs.sha256), null);
+        s.blocked.clear();
+        //  the board's files let go: its cleaned copies too
+        s.files.sweep([]);
+        s.world.prune();
+        assert.equal(s.world.pick('cool', ['door']), null);
+        assert.deepEqual(readdirSync(join(s.dir, 'board-looks')), []);
+    } finally {
+        s.done();
+    }
+});
+
+test('the live model carries the looks: a place its own, a board its stand', () => {
+    const s = layers();
+    try {
+        const config = draftConfig({
+            domain: 'hub.test',
+            database: ':memory:',
+            site: { publicUrl: 'https://hub.test' },
+            space: {
+                enabled: true,
+                join: 'anyone',
+                chat: { enabled: true },
+                live: { enabled: true },
+                places: [{ id: 'entry', title: 'The Entryway' }],
+            },
+        });
+        const registry = new Registry(':memory:', config.registration);
+        registry.add('cool', SysopDid, null, { web: 8080, ws: 8810 });
+        const profiles = new Profiles(registry.db);
+        const presence = new Presence(registry, config, profiles);
+        const chat = { present: () => [] } as unknown as Chat;
+        const world = new World(config);
+        const hubDoor = s.looks.set('door', door(), 'door.glb');
+        const stand = s.looks.set('board', door(), 'stand.glb');
+        const state = buildState({ config, registry, presence, profiles, chat, world, looks: s.world });
+        const zone = state.entities.find(e => 'zone:entry' === e.id) as {
+            looks?: Record<string, { sha256: string }>;
+        };
+        assert.deepEqual(Object.keys(zone.looks!), ['door']);
+        assert.equal(zone.looks!.door!.sha256, hubDoor.sha256);
+        const leaf = state.entities.find(e => 'leaf:cool' === e.id) as { model?: { sha256: string } };
+        assert.equal(leaf.model!.sha256, stand.sha256);
+        //  none set: no field at all
+        const plain = buildState({ config, registry, presence, profiles, chat, world });
+        assert.equal(
+            (plain.entities.find(e => 'zone:entry' === e.id) as { looks?: unknown }).looks,
+            undefined
+        );
     } finally {
         s.done();
     }

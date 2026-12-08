@@ -109,6 +109,9 @@ export interface ObjectEntity {
     //  how to draw it: a badge, or a grid (a board drawn from its values),
     //  when its record asks for one and its first type has one
     look: { kind: Look; credit: { text: string; url: string }[] };
+    //  the model it's drawn as in 3D (looks.ts): its board's look for a mob
+    //  or its type, else the hub's; none, the view's built-in post
+    model?: { url: string; sha256: string };
     //  what people may do with it (build_object_actions.md §2)
     actions: ActionSpec[];
     //  when its first type is its board's own (build_board_types.md §4),

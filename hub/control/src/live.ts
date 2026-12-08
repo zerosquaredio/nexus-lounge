@@ -48,6 +48,7 @@ import type { Move, Place, World } from './world.ts';
 import { DefaultHeight, DefaultPhysics, type Physics, type Piece } from './physics.ts';
 import type { MobMove, Mobs } from './mobs.ts';
 import { recordNames } from './nsids.ts';
+import type { LookRef, WorldLooks } from './looks.ts';
 export type { ObjectEntity };
 
 export const LivePath = '/space/live';
@@ -100,6 +101,9 @@ export interface LeafEntity {
     emblem: { url: string; width: number; height: number; label: string } | null;
     //  the place it is in (H23: the entryway), where the hub has places
     zone?: string;
+    //  the model it stands as in a hub place (looks.ts: its own, else the
+    //  hub's), where either has one
+    model?: LookRef;
 }
 
 //  The chat room, where the hub has no places; or a global channel
@@ -120,7 +124,11 @@ export interface ZoneEntity {
     //  null: the hub's own
     owner: string | null;
     open: boolean;
-    exits: { name: string; to: string }[];
+    //  model: a board's own door, where it leads into its rooms
+    exits: { name: string; to: string; model?: LookRef }[];
+    //  its looks by slot (looks.ts PlaceSlots): its board's over the
+    //  hub's; a slot left out is the view's built-in shape
+    looks?: Record<string, LookRef>;
     room: string;
     entry: boolean;
     //  its size and where its doors and boards are, in metres from its
@@ -145,6 +153,8 @@ export interface ZoneEntity {
         board: string;
         terminal: string | null;
         mud: string | null;
+        //  its board's own portal, if it has one
+        model?: LookRef;
     }[];
 }
 
@@ -254,6 +264,8 @@ export interface LiveSources {
     //  whether a board's MUD through |portal| takes MUD clients now: the
     //  hub lets it, and its MUD proxy is up (build_mud_clients.md)
     mudClients?: (bbs: string, portal: string) => boolean;
+    //  which look each slot gets (looks.ts)
+    looks?: WorldLooks | null;
 }
 
 //  The web terminal for a BBS, through the hub's sign-on where the board
@@ -271,6 +283,10 @@ export function terminalOf(s: LiveSources, bbs: string, portal?: string): string
 }
 
 export const zoneId = (place: string) => `zone:${place}`;
+
+//  a look as an entity's field, only where there is one
+const modelOf = (m: LookRef | null | undefined): { model?: LookRef } => (m ? { model: m } : {});
+const lookMap = (m: Record<string, LookRef> | undefined): { looks?: Record<string, LookRef> } => (m && Object.keys(m).length ? { looks: m } : {});
 
 export interface ZonePhysics extends Physics {
     level: 1;
@@ -347,6 +363,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
             terminal: terminalOf(s, bbs.name),
             emblem: s.emblemOf?.(bbs) ?? null,
             ...(entryZone ? { zone: entryZone } : {}),
+            ...modelOf(s.looks?.pick(bbs.name, ['board'])),
         });
     }
 
@@ -403,7 +420,8 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 description: p.description,
                 owner: p.owner ? `leaf:${p.owner}` : null,
                 open: world.isOpen(p.id),
-                exits: p.exits.map(e => ({ name: e.name, to: zoneId(e.to) })),
+                exits: p.exits.map(e => ({ name: e.name, to: zoneId(e.to), ...modelOf(e.board ? s.looks?.boardLook(e.board, 'door') : null) })),
+                ...lookMap(s.looks?.place(p.owner ?? null)),
                 room: p.room,
                 entry: p.entry,
                 layout: world.layout(p.id)!,
@@ -430,6 +448,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                               const bbs = s.registry.system(x.board);
                               return {
                                   ...x,
+                                  ...modelOf(s.looks?.boardLook(x.board, 'portal')),
                                   terminal: !bbs?.connected
                                       ? null
                                       : 'mud' === bbs.kind
@@ -509,7 +528,13 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
     const objects = (s.objects?.() ?? [])
         .filter(o => shown.has(o.owner) || 'hub' === o.owner)
         //  a mob is in its own place; other objects where their boards are
-        .map(o => (entryZone && !o.mob ? { ...o, zone: entryZone } : o));
+        .map(o => (entryZone && !o.mob ? { ...o, zone: entryZone } : o))
+        //  its look: its board's, else the hub's, for a mob or its type
+        .map(o => {
+            const board = o.owner.startsWith('leaf:') ? o.owner.slice(5) : null;
+            const m = s.looks?.pick(board, o.mob ? ['mob'] : [`object:${o.kind}`, 'object']);
+            return m ? { ...o, model: m } : o;
+        });
 
     const byId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     return {

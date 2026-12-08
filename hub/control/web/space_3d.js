@@ -17,6 +17,7 @@
 //  Use:  const view = start(container, window.hubMap);  ...  view.stop();
 
 import {
+    AnimationMixer,
     Box3,
     BoxGeometry,
     BufferGeometry,
@@ -37,6 +38,7 @@ import {
     PerspectiveCamera,
     PlaneGeometry,
     Raycaster,
+    RepeatWrapping,
     Scene,
     SphereGeometry,
     Sprite,
@@ -47,6 +49,38 @@ import {
     Vector3,
     WebGLRenderer,
 } from '../vendor/three/build/three.module.js';
+import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
+import { fetchGlb, freeModel } from './model_load.js';
+
+//  Looks (looks.ts, build_board_manifest.md decision 12): what the hub
+//  says to draw for a slot, in place of the shape built in here. A model is
+//  fitted into its slot's box (width, height, depth in metres), keeping its
+//  proportions, standing on the floor; a room's is drawn at its own size
+const SlotBoxes = {
+    door: [1.4, 2.3, 0.4],
+    portal: [1.2, 3, 1.2],
+    board: [2.4, 1.6, 0.4],
+    person: [0.8, 1.8, 0.8],
+    mob: [1, 1.8, 1],
+    object: [0.6, 1.2, 0.6],
+};
+//  only the hub's own files, by hash
+const isLook = look => !!look && 'string' === typeof look.url && /^\/assets\/[0-9a-f]{64}$/.test(look.url);
+const lookUrl = look => (isLook(look) ? look.url : null);
+
+//  |model| scaled to fit in a box of |w| by |h| by |d|, on the floor, in
+//  the middle
+function fit(model, [w, h, d]) {
+    const box = new Box3().setFromObject(model);
+    const size = box.getSize(new Vector3());
+    const scale = Math.min(w / (size.x || 1), h / (size.y || 1), d / (size.z || 1));
+    model.scale.multiplyScalar(scale);
+    const fitted = new Box3().setFromObject(model);
+    const middle = fitted.getCenter(new Vector3());
+    model.position.x -= middle.x;
+    model.position.z -= middle.z;
+    model.position.y -= fitted.min.y;
+}
 
 //  how far the camera sits behind someone, in metres: from the start, and
 //  as near or as far as the wheel and - + take it
@@ -222,6 +256,10 @@ class View3D {
         this.roomKey = '';
         this.movers = new Map();
         this.boards = new Map();
+        //  looks' models by address, each read once (a promise of the
+        //  model, null if it couldn't be), and those playing
+        this.models = new Map();
+        this.mixers = new Set();
         this.stopped = false;
         this.frames = 0;
         this.fpsAt = performance.now();
@@ -559,7 +597,7 @@ class View3D {
         }
         this.showBy();
         const zone = this.map.zone();
-        const key =zone && zone.layout ? JSON.stringify([zone.id, zone.layout, zone.gates, zone.exits, zone.portals, zone.physics]) : '';
+        const key =zone && zone.layout ? JSON.stringify([zone.id, zone.layout, zone.gates, zone.exits, zone.portals, zone.physics, zone.looks]) : '';
         if (key !== this.roomKey) {
             this.roomKey = key;
             if (this.room) {
@@ -587,8 +625,92 @@ class View3D {
         }
     }
 
+    //  ── Looks ─────────────────────────────────────────────────────────
+
+    //  A look's model, read once however many wear it
+    loadModel(url) {
+        let p = this.models.get(url);
+        if (!p) {
+            p = fetchGlb(url).then(
+                r => r.gltf,
+                e => {
+                    console.warn(`3D view: the look ${url} couldn't be shown: ${e.message}`);
+                    return null;
+                }
+            );
+            this.models.set(url, p);
+        }
+        return p;
+    }
+
+    //  |look|'s model put in |group| once read, fitted into |size| (or at
+    //  its own size, without), clicked as |clickAs|; the built-in parts
+    //  |hide| hidden then. Until it comes, or if it can't, they stay
+    wear(group, look, size, hide = [], clickAs = null) {
+        const url = lookUrl(look);
+        if (!url) {
+            return;
+        }
+        this.loadModel(url).then(gltf => {
+            if (!gltf || !gltf.scene || this.stopped || group.userData.gone) {
+                return;
+            }
+            const model = cloneModel(gltf.scene);
+            //  its geometry and materials are the read model's, shared:
+            //  given back when the view stops, not when this is taken away
+            model.traverse(o => {
+                o.userData.shared = true;
+            });
+            if (size) {
+                fit(model, size);
+            }
+            if (clickAs) {
+                model.userData = { ...clickAs, shared: true };
+            }
+            group.add(model);
+            for (const h of hide) {
+                h.visible = false;
+            }
+            const clips = gltf.animations || [];
+            if (clips.length && !this.still) {
+                const mixer = new AnimationMixer(model);
+                const idle = clips.find(c => 'idle' === c.name) || clips[0];
+                mixer.clipAction(idle).play();
+                model.userData.mixer = mixer;
+                this.mixers.add(mixer);
+            }
+        });
+    }
+
+    //  |look|'s picture tiled over |mesh|, |across| by |up| tiles (a metre
+    //  a tile)
+    tile(mesh, look, across, up) {
+        const url = lookUrl(look);
+        if (!url) {
+            return;
+        }
+        const material = new MeshBasicMaterial({ side: DoubleSide });
+        this.textures.load(url, t => {
+            if (mesh.userData.gone) {
+                t.dispose();
+                return;
+            }
+            t.colorSpace = SRGBColorSpace;
+            t.wrapS = RepeatWrapping;
+            t.wrapT = RepeatWrapping;
+            t.repeat.set(across, up);
+            material.map = t;
+            material.needsUpdate = true;
+            mesh.material.dispose();
+            mesh.material = material;
+        });
+    }
+
     buildRoom(zone) {
         const c = this.colours;
+        const looks = zone.looks || {};
+        //  the built-in floor and walls: hidden under a room's own model
+        const shell = [];
         const room = new Group();
         const { x: sx, z: sz } = zone.layout.size;
         const hx = sx / 2;
@@ -603,6 +725,8 @@ class View3D {
         floor.rotation.x = -Math.PI / 2;
         floor.userData.kind = 'floor';
         room.add(floor);
+        shell.push(floor);
+        this.tile(floor, looks.floor, sx, sz);
         const grid = [];
         for (let x = -hx; x <= hx + 1e-6; x += 1) {
             grid.push(x, 0.01, -hz, x, 0.01, hz);
@@ -610,7 +734,11 @@ class View3D {
         for (let z = -hz; z <= hz + 1e-6; z += 1) {
             grid.push(-hx, 0.01, z, hx, 0.01, z);
         }
-        room.add(lines(grid, c.accent, 0.35));
+        const gridLines = lines(grid, c.accent, 0.35);
+        //  a floor of its own has no grid drawn over it
+        gridLines.visible = !isLook(looks.floor);
+        room.add(gridLines);
+        shell.push(gridLines);
 
         //  the walls: low panes one can see through, with the grid's lines
         const pane = new MeshBasicMaterial({ color: c.accent, transparent: true, opacity: 0.06, side: DoubleSide, depthWrite: false });
@@ -622,10 +750,12 @@ class View3D {
         ];
         const edges = [];
         for (const [w, x, z, turn] of walls) {
-            const m = new Mesh(new PlaneGeometry(w, wall), pane);
+            const m = new Mesh(new PlaneGeometry(w, wall), isLook(looks.wall) ? pane.clone() : pane);
             m.position.set(x, wall / 2, z);
             m.rotation.y = turn;
             room.add(m);
+            shell.push(m);
+            this.tile(m, looks.wall, w, wall);
         }
         for (const y of [wall]) {
             edges.push(-hx, y, -hz, hx, y, -hz, hx, y, -hz, hx, y, hz, hx, y, hz, -hx, y, hz, -hx, y, hz, -hx, y, -hz);
@@ -636,7 +766,12 @@ class View3D {
         for (let z = -hz; z <= hz + 1e-6; z += 2) {
             edges.push(-hx, 0, z, -hx, wall, z, hx, 0, z, hx, wall, z);
         }
-        room.add(lines(edges, c.accent, 0.5));
+        const edgeLines = lines(edges, c.accent, 0.5);
+        room.add(edgeLines);
+        shell.push(edgeLines);
+        //  a room's own shell, at its own size, in place of all of that
+        //  (the floor, hidden, is still where one clicks to walk)
+        this.wear(room, looks.room, null, shell);
 
         //  where one may fly, the top of the place, faintly
         if ('weightless' === ph.mode || ph.fly) {
@@ -685,6 +820,8 @@ class View3D {
             door.add(tag);
             door.userData = { kind: 'door', name: exit.name };
             room.add(door);
+            //  a board's own door where it leads into its rooms, else the place's
+            this.wear(door, exit.model || looks.door, SlotBoxes.door, [frame, fill], door.userData);
         }
 
         //  gates: a glowing ring, as wide and as high as the opening
@@ -701,7 +838,8 @@ class View3D {
             }
             const geometry = new BufferGeometry();
             geometry.setAttribute('position', new Float32BufferAttribute(ring, 3));
-            gate.add(new LineLoop(geometry, new LineBasicMaterial({ color: c.accent })));
+            const loop = new LineLoop(geometry, new LineBasicMaterial({ color: c.accent }));
+            gate.add(loop);
             const disc = new Mesh(new CircleGeometry(0.5, 40), new MeshBasicMaterial({ color: c.accent, transparent: true, opacity: 0.22, side: DoubleSide, depthWrite: false }));
             disc.scale.set(g.width, g.height, 1);
             disc.position.y = g.height / 2;
@@ -712,6 +850,7 @@ class View3D {
             gate.add(tag);
             gate.userData = { kind: 'gate', name: g.name };
             room.add(gate);
+            this.wear(gate, looks.gate, [g.width, g.height, 0.4], [loop, disc], gate.userData);
         }
 
         //  portals: a pillar of light, its title above
@@ -733,6 +872,7 @@ class View3D {
             portal.add(tag);
             portal.userData = { kind: 'portal', name: p.name };
             room.add(portal);
+            this.wear(portal, p.model || looks.portal, SlotBoxes.portal, [pillar], portal.userData);
         }
         return room;
     }
@@ -762,8 +902,9 @@ class View3D {
                 this.map.nameOf(leaf),
                 leaf.online,
                 emblem && emblem.url,
-                people.map(p => [p.id, p.picture && p.picture.url, p.label]),
-                objects.map(o => this.map.describe(o)),
+                lookUrl(leaf.model),
+                people.map(p => [p.id, p.picture && p.picture.url, p.label, lookUrl(p.model)]),
+                objects.map(o => [this.map.describe(o), lookUrl(o.model)]),
             ]);
             const had = this.boards.get(leaf.id);
             if (had && had.key === key) {
@@ -785,13 +926,14 @@ class View3D {
             box.userData = { kind: 'board', leaf };
             group.add(box);
             //  its edge, lit
-            group.add(
-                lines(
+            const edge = lines(
                     [-1.2, 0.2, 0.21, 1.2, 0.2, 0.21, 1.2, 0.2, 0.21, 1.2, 1.6, 0.21, 1.2, 1.6, 0.21, -1.2, 1.6, 0.21, -1.2, 1.6, 0.21, -1.2, 0.2, 0.21],
                     leaf.online ? c.accent : c.dim,
                     1
-                )
-            );
+                );
+            group.add(edge);
+            //  the board's own stand, else the hub's
+            this.wear(group, leaf.model, SlotBoxes.board, [box, edge], { kind: 'board', leaf });
             if (emblem) {
                 const w = Math.min(2, (1.0 * emblem.width) / emblem.height);
                 const face = new Mesh(new PlaneGeometry(w, 1.0), new MeshBasicMaterial({ transparent: true }));
@@ -828,6 +970,7 @@ class View3D {
                 screen.position.y = 1.45;
                 screen.userData = { kind: 'object', id: o.id };
                 post.add(screen);
+                this.wear(post, o.model, SlotBoxes.object, [stick], { kind: 'object', id: o.id });
                 group.add(post);
             });
             this.scene.add(group);
@@ -899,7 +1042,7 @@ class View3D {
             }
             want.set(o.id, {
                 item: o,
-                key: JSON.stringify(['mob', o.title]),
+                key: JSON.stringify(['mob', o.title, lookUrl(o.model)]),
                 make: () => {
                     const group = new Group();
                     const cube = new Mesh(new BoxGeometry(0.6, 0.6, 0.6), new MeshLambertMaterial({ color: c.warn }));
@@ -909,6 +1052,7 @@ class View3D {
                     tag.position.y = 0.95;
                     group.add(tag);
                     group.userData = { kind: 'object', id: o.id };
+                    this.wear(group, o.model, SlotBoxes.mob, [cube], group.userData);
                     return group;
                 },
             });
@@ -1009,6 +1153,9 @@ class View3D {
             }
         }
         this.me = me;
+        for (const mixer of this.mixers) {
+            mixer.update(dt);
+        }
         this.placeCamera(zone, me, dt);
         this.renderer.render(this.scene, this.camera);
 
@@ -1064,6 +1211,15 @@ class View3D {
 
     dispose(group) {
         group.traverse(o => {
+            //  a look being read for it is not put on when it comes
+            o.userData.gone = true;
+            if (o.userData.mixer) {
+                this.mixers.delete(o.userData.mixer);
+            }
+            //  a look's model: the read model's own, kept for others
+            if (o.userData.shared) {
+                return;
+            }
             o.geometry?.dispose?.();
             const m = o.material;
             if (m) {
@@ -1091,6 +1247,12 @@ class View3D {
                 this.dispose(child);
             }
         }
+        //  the looks' models, read once and shared
+        this.mixers.clear();
+        for (const p of this.models.values()) {
+            p.then(gltf => gltf && gltf.scene && freeModel(gltf.scene));
+        }
+        this.models.clear();
         this.renderer?.dispose();
         this.box.textContent = '';
     }

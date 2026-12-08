@@ -150,7 +150,7 @@ import type { AssetLibrary, PublicItem } from './assets.ts';
 import type { Pictures } from './pictures.ts';
 import { claimsOf, type MemberAssets } from './member_assets.ts';
 import { sizeText, type BoardFiles } from './board_files.ts';
-import type { HubLooks } from './looks.ts';
+import type { HubLooks, WorldLooks } from './looks.ts';
 import type { ArtKind, BoardArt } from './board_art.ts';
 import { agentConfig, mudAgentConfig, nodeAgentConfig, tunnelName } from './generate.ts';
 import type { NodeFiles } from './node_files.ts';
@@ -265,6 +265,8 @@ export interface SiteDeps {
     boardFiles?: BoardFiles | null;
     //  the hub's own looks (looks.ts)
     hubLooks?: HubLooks | null;
+    //  which look each slot gets in the world (looks.ts)
+    worldLooks?: WorldLooks | null;
     //  what the control plane last heard from the tunnel server, for
     //  /status.json: "ok", "down", "error", or "unchecked"
     tunnels?: () => string;
@@ -734,6 +736,7 @@ export function createSite(deps: SiteDeps): Site {
                       webterm: !!deps.webterm,
                       signOn: bbs => signOn.offers(bbs),
                       mudClients: (bbs, portal) => takesMud(bbs) && registry.mudRoutes(bbs).includes(portal),
+                      looks: deps.worldLooks ?? null,
                       emblemOf: bbs => {
                           const emblem = emblemOf(bbs);
                           return emblem
@@ -2188,7 +2191,7 @@ the name the system gives, never as your own account.</p>
         }
         const socket = config.site.publicUrl.replace(/^http/, 'ws');
         return {
-            'Content-Security-Policy': `default-src 'none'; script-src 'self'; connect-src 'self' ${socket}; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
+            'Content-Security-Policy': `default-src 'none'; script-src 'self'; connect-src 'self' ${socket}; style-src 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
         };
     }
 
@@ -4587,7 +4590,7 @@ ${footer()}`,
         //  and never run as a page
         const asset = /^\/assets\/([0-9a-f]{64})$/.exec(path);
         //  a model and its picture: from disk, never held in memory
-        const onDisk = asset && !art?.file(asset[1]!) && !boardArt?.file(asset[1]!) ? (boardModels?.file(asset[1]!) ?? deps.hubLooks?.file(asset[1]!) ?? null) : null;
+        const onDisk = asset && !art?.file(asset[1]!) && !boardArt?.file(asset[1]!) ? (boardModels?.file(asset[1]!) ?? deps.hubLooks?.file(asset[1]!) ?? deps.worldLooks?.file(asset[1]!) ?? null) : null;
         if (onDisk) {
             let size: number;
             try {

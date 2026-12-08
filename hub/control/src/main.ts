@@ -19,7 +19,7 @@ import { MemberAssets } from './member_assets.ts';
 import { AssetLibrary } from './assets.ts';
 import { BoardArt } from './board_art.ts';
 import { BoardFiles } from './board_files.ts';
-import { HubLooks, lookLimits } from './looks.ts';
+import { HubLooks, lookLimits, WorldLooks } from './looks.ts';
 import { BoardManifests } from './board_manifests.ts';
 import { BoardModels } from './board_models.ts';
 import { BoardObjects } from './board_objects.ts';
@@ -245,6 +245,20 @@ const boardManifests = new BoardManifests(
     setInterval(take, 60_000).unref();
     readers.push({ kinds: ['manifest'], changed: did => boardManifests.changed(did) });
 }
+//  which look each slot gets in the world: boards' own (from their
+//  manifests, checked when first wanted) over the hub's
+const worldLooks = new WorldLooks(
+    {
+        hub: hubLooks,
+        files: boardFiles,
+        slotsOf: board => boardManifests.slotFiles(board),
+        blocked,
+        maxBytes: () => lookLimits(config.assets.boardFiles.maxBytes),
+        log,
+    },
+    join(dirname(config.database), 'board-looks')
+);
+setInterval(() => worldLooks.prune(), 60 * 60_000).unref();
 //  art the hub offers (assets spec, a first slice): checked as it loads
 let art: AssetLibrary | null = null;
 if (config.assets.library) {
@@ -500,6 +514,7 @@ const site = createSite({
     memberAssets,
     boardFiles,
     hubLooks,
+    worldLooks,
     tunnels: () => tunnels,
     log,
 });

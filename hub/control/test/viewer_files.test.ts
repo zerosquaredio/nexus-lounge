@@ -207,6 +207,8 @@ describe('the viewer', () => {
     //  both of its scripts, as one text
     const code = viewerPaths.map(script => codeOf(script).join('\n')).join('\n');
     const viewer = codeOf(viewerPath).join('\n');
+    //  where a model is read, for the viewer and the 3D view of the world
+    const loading = codeOf('web/model_load.js').join('\n');
 
     it('is the scripts the harness serves, no more and no fewer', () => {
         assert.deepEqual(filesUnder(join(control, 'web')), [...ViewerScripts].sort());
@@ -255,23 +257,26 @@ describe('the viewer', () => {
     it('fetches once, the model, and lets the loader open only what is inside the file', () => {
         assert.equal([...code.matchAll(/\bfetch\s*\(/g)].length, 1);
         assert.match(viewer, /view\.fetch\(url,/);
+        assert.match(viewer, /gltf = await parseGlb\(data\);/);
         //  the loader's rule, exactly as written: blob: addresses and no others
         assert.match(
-            viewer,
+            loading,
             /setURLModifier\(address => \{\s*if \(typeof address === 'string' && address\.startsWith\('blob:'\)\) \{\s*return address;\s*\}\s*outside = outside \|\| new Error\([^)]*\);\s*throw outside;\s*\}\);/
         );
-        assert.equal([...viewer.matchAll(/startsWith\(/g)].length, 1);
+        assert.equal([...loading.matchAll(/startsWith\(/g)].length, 1);
+        assert.equal([...viewer.matchAll(/startsWith\(/g)].length, 0);
     });
 
     it("reads the model's own description for addresses before the loader is given it", () => {
-        const check = viewer.indexOf('const named = addressesNamed(modelJson(data));');
-        const refusal = viewer.indexOf('if (named.length > 0) {\n                throw new Error(');
-        const loader = viewer.indexOf('new GLTFLoader(');
-        const parse = viewer.indexOf('.parseAsync(data,');
+        const check = loading.indexOf('const named = addressesNamed(modelJson(data));');
+        const refusal = loading.indexOf('if (named.length > 0) {\n        throw new Error(');
+        const loader = loading.indexOf('new GLTFLoader(');
+        const parse = loading.indexOf('.parseAsync(data,');
         assert.ok(check !== -1, 'the viewer does not read the description');
         assert.ok(refusal > check, 'the viewer does not refuse what the description names');
         assert.ok(loader > refusal && parse > loader, 'the loader is given the model before the check');
-        assert.equal([...viewer.matchAll(/parseAsync\(|\.parse\(|\.load\(|\.loadAsync\(/g)].length, 1);
+        assert.equal([...loading.matchAll(/parseAsync\(|\.parse\(|\.load\(|\.loadAsync\(/g)].length, 1);
+        assert.equal([...viewer.matchAll(/parseAsync\(|\.parse\(|\.load\(|\.loadAsync\(/g)].length, 0);
     });
 
     it('sets the model up inside a try, so a fault there ends in the plain message', () => {

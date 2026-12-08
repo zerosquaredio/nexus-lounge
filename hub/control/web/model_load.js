@@ -1,0 +1,95 @@
+//  Reading a .glb model in the page, safely, for the model viewer
+//  (model_viewer.js) and the 3D view of the world (space_3d.js). A plain
+//  module the browser runs as it is.
+//
+//  A model is one file, with everything inside it. The hub's checker
+//  refuses any model that names an address; this holds the same rule again
+//  in the page, two ways: from the file's own description before the loader
+//  sees it, and in the loader, which may open only the blob: addresses it
+//  makes itself for the pictures inside. A model that asks for anything else
+//  is not shown at all.
+//
+//  What it asks of the page's Content-Security-Policy: connect-src 'self'
+//  (the fetch of the model) and img-src blob: (its pictures, through <img>
+//  and not fetch(), which would need connect-src blob:).
+
+import { LoadingManager, TextureLoader } from '../vendor/three/build/three.module.js';
+import { GLTFLoader } from '../vendor/three/examples/jsm/loaders/GLTFLoader.js';
+import { addressesNamed, modelJson } from './model_file.js';
+
+//  the loader's plugin hook, used for one thing: pictures inside the model go
+//  through <img> (img-src blob:) and not fetch() (which would need
+//  connect-src blob:)
+function useImageElements(parser) {
+    parser.textureLoader = new TextureLoader(parser.options.manager);
+    return { name: 'HUB_image_elements' };
+}
+
+function freeMaterial(material) {
+    for (const value of Object.values(material)) {
+        if (value && value.isTexture) {
+            const image = value.image;
+            value.dispose();
+            if (image && typeof image.close === 'function') {
+                image.close();
+            }
+        }
+    }
+    material.dispose();
+}
+
+//  hands back everything a loaded model holds on the graphics card
+export function freeModel(root) {
+    root.traverse(object => {
+        if (object.geometry) {
+            object.geometry.dispose();
+        }
+        if (object.skeleton) {
+            object.skeleton.dispose();
+        }
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of materials) {
+            if (material) {
+                freeMaterial(material);
+            }
+        }
+    });
+}
+
+//  A model's bytes read into three.js's form ({ scene, animations }), or an
+//  error if it names anything outside itself
+export async function parseGlb(data) {
+    const named = addressesNamed(modelJson(data));
+    if (named.length > 0) {
+        throw new Error(`the model names an address outside its own file (${named.join(', ')})`);
+    }
+    let outside = null;
+    const manager = new LoadingManager();
+    manager.setURLModifier(address => {
+        if (typeof address === 'string' && address.startsWith('blob:')) {
+            return address;
+        }
+        outside = outside || new Error('the model names an address outside its own file');
+        throw outside;
+    });
+    const loader = new GLTFLoader(manager);
+    loader.register(useImageElements);
+    const gltf = await loader.parseAsync(data, '');
+    if (outside) {
+        if (gltf.scene) {
+            freeModel(gltf.scene);
+        }
+        throw outside;
+    }
+    return gltf;
+}
+
+//  A model fetched from the hub and read; |signal| stops it
+export async function fetchGlb(url, signal, fetcher = globalThis.fetch.bind(globalThis)) {
+    const response = await fetcher(url, { signal, credentials: 'same-origin', redirect: 'error' });
+    if (!response.ok) {
+        throw new Error(`the model's address answered ${response.status}`);
+    }
+    const data = await response.arrayBuffer();
+    return { gltf: await parseGlb(data), bytes: data.byteLength };
+}

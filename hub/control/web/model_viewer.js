@@ -59,19 +59,17 @@ import {
     Box3,
     DirectionalLight,
     HemisphereLight,
-    LoadingManager,
     LoopRepeat,
     PerspectiveCamera,
     Scene,
     Sphere,
     Spherical,
-    TextureLoader,
     Vector3,
     WebGLRenderer,
 } from '../vendor/three/build/three.module.js';
-import { GLTFLoader } from '../vendor/three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from '../vendor/three/examples/jsm/controls/OrbitControls.js';
-import { addressesNamed, animationLabel, modelJson } from './model_file.js';
+import { animationLabel } from './model_file.js';
+import { freeModel, parseGlb } from './model_load.js';
 
 //  the camera's angle of view, top to bottom, in degrees
 const FieldOfView = 40;
@@ -101,45 +99,6 @@ const Messages = {
 
 //  each viewer's line of key help needs an id of its own in the page
 let viewersMade = 0;
-
-//  the loader's plugin hook, used for one thing: pictures inside the model go
-//  through <img> (img-src blob:) and not fetch() (which would need
-//  connect-src blob:)
-function useImageElements(parser) {
-    parser.textureLoader = new TextureLoader(parser.options.manager);
-    return { name: 'HUB_image_elements' };
-}
-
-function freeMaterial(material) {
-    for (const value of Object.values(material)) {
-        if (value && value.isTexture) {
-            const image = value.image;
-            value.dispose();
-            if (image && typeof image.close === 'function') {
-                image.close();
-            }
-        }
-    }
-    material.dispose();
-}
-
-//  hands back everything a loaded model holds on the graphics card
-function freeModel(root) {
-    root.traverse(object => {
-        if (object.geometry) {
-            object.geometry.dispose();
-        }
-        if (object.skeleton) {
-            object.skeleton.dispose();
-        }
-        const materials = Array.isArray(object.material) ? object.material : [object.material];
-        for (const material of materials) {
-            if (material) {
-                freeMaterial(material);
-            }
-        }
-    });
-}
 
 export function createModelViewer(container, url, options = {}) {
     const statsElement = options.stats || null;
@@ -691,37 +650,8 @@ export function createModelViewer(container, url, options = {}) {
             }
             const data = await response.arrayBuffer();
             bytes = data.byteLength;
-            //  a model is one file, with everything inside it. The hub's
-            //  checker refuses any model that names an address; this is the
-            //  same rule held again in the page, two ways. First from the
-            //  file's own description, before the loader sees it: a buffer
-            //  or picture with a uri of any kind, and the model is not shown
-            const named = addressesNamed(modelJson(data));
-            if (named.length > 0) {
-                throw new Error(`the model names an address outside its own file (${named.join(', ')})`);
-            }
-            //  and then in the loader, which may open only the blob:
-            //  addresses it makes itself. A model that asks for anything
-            //  else is not shown at all (left alone, the loader would show
-            //  it without the picture it could not get)
-            let outside = null;
-            const manager = new LoadingManager();
-            manager.setURLModifier(address => {
-                if (typeof address === 'string' && address.startsWith('blob:')) {
-                    return address;
-                }
-                outside = outside || new Error('the model names an address outside its own file');
-                throw outside;
-            });
-            const loader = new GLTFLoader(manager);
-            loader.register(useImageElements);
-            gltf = await loader.parseAsync(data, '');
-            if (outside) {
-                if (gltf.scene) {
-                    freeModel(gltf.scene);
-                }
-                throw outside;
-            }
+            //  checked for addresses outside the file, twice (model_load.js)
+            gltf = await parseGlb(data);
         } catch (error) {
             if (signal.aborted) {
                 return;

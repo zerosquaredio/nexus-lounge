@@ -19,6 +19,7 @@ import { BoardFollower } from './follower.ts';
 import { obj } from './input.ts';
 import { recordNames } from './nsids.ts';
 import type { Bbs } from './registry.ts';
+import { slotInfo, slotOfFor, SlotFileKinds, type SlotKind } from './looks.ts';
 
 export interface BoardManifestsDeps {
     config: HubConfig;
@@ -58,12 +59,37 @@ export function manifestFiles(value: unknown): NamedFile[] {
     return out;
 }
 
+//  The slots a manifest's files fill (build_board_manifest.md decision 12):
+//  each slot once, by the first file for it of the kind the slot takes
+export function manifestSlots(value: unknown): Record<string, { sha256: string; kind: SlotKind }> {
+    const files = obj(value)?.files;
+    const out: Record<string, { sha256: string; kind: SlotKind }> = {};
+    if (!Array.isArray(files)) {
+        return out;
+    }
+    for (const f of files.slice(0, 10_000)) {
+        const e = obj(f);
+        const slot = slotOfFor(e?.for);
+        if (!e || !slot || out[slot] || 'string' !== typeof e.sha256 || !/^[0-9a-fA-F]{64}$/.test(e.sha256)) {
+            continue;
+        }
+        const kind = slotInfo(slot)!.kind;
+        if (SlotFileKinds[kind] === e.kind) {
+            out[slot] = { sha256: e.sha256.toLowerCase(), kind };
+        }
+    }
+    return out;
+}
+
 export class BoardManifests {
     deps: BoardManifestsDeps;
     files: BoardFiles;
     follow: BoardFollower;
     log: (line: string) => void;
     now: () => number;
+    //  each board's slots, from its manifest as last read, of the files it
+    //  took
+    private slots = new Map<string, Record<string, { sha256: string; kind: SlotKind }>>();
 
     constructor(deps: BoardManifestsDeps, files: BoardFiles) {
         this.deps = deps;
@@ -84,6 +110,11 @@ export class BoardManifests {
     }
 
     //  Read each board's manifest (or only those named), then fetch
+    //  The slots |board|'s manifest fills with files the hub took
+    slotFiles(board: string): Record<string, { sha256: string; kind: SlotKind }> {
+        return this.slots.get(board) ?? {};
+    }
+
     refresh(only?: string[]): Promise<void> {
         return this.follow.run(() => this.read(only));
     }
@@ -99,6 +130,9 @@ export class BoardManifests {
         return this.follow.run(async () => {
             const bbses = this.deps.list();
             const gone = this.files.sweep(bbses.filter(b => this.allowed(b)).map(b => b.name));
+            for (const g of gone) {
+                this.slots.delete(g);
+            }
             if (gone.length) {
                 this.log(`board files: let go of ${gone.join(', ')}'s files`);
             }
@@ -115,6 +149,7 @@ export class BoardManifests {
         const name = recordNames(this.deps.config.directory.nsidPrefix).manifest;
         for (const bbs of this.deps.list().filter(b => !only || only.includes(b.name))) {
             if (!this.allowed(bbs)) {
+                this.slots.delete(bbs.name);
                 continue;
             }
             //  not linked to its account just now: what it named stays,
@@ -131,6 +166,13 @@ export class BoardManifests {
                 continue;
             }
             const { taken, refused } = this.files.name(bbs.name, record ? manifestFiles(record.value) : []);
+            const took = new Set(taken.map(t => t.sha256));
+            const slots = Object.entries(record ? manifestSlots(record.value) : {}).filter(([, v]) => took.has(v.sha256));
+            if (slots.length) {
+                this.slots.set(bbs.name, Object.fromEntries(slots));
+            } else {
+                this.slots.delete(bbs.name);
+            }
             if (record) {
                 this.log(
                     `board files: ${bbs.name}'s manifest names ${taken.length + refused.length} file(s), ${taken.length} taken${
