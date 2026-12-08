@@ -202,6 +202,10 @@ export interface MobsDeps {
     world: World;
     //  the live objects the hub runs now (board_objects.ts)
     objects: () => KeptObject[];
+    //  those it shows but doesn't run (static, or waiting for their
+    //  board's compute: BoardObjects.resting): a mob of these stands still
+    //  where it is, and isn't let go
+    still?: () => KeptObject[];
     //  how someone in the world is shown, or null when they aren't (their
     //  own setting off, not allowed to talk)
     labelOf: (did: string) => string | null;
@@ -782,12 +786,13 @@ export class Mobs {
         }
     }
 
-    //  The mobs gone from the hub (their records withdrawn, their program
-    //  no longer run): let go, said as leaving
+    //  The mobs gone from the hub (their records withdrawn, or neither run
+    //  nor shown still): let go, said as leaving. Over a copy, as telling of
+    //  one leaving rebuilds the live model, which may stand a mob again
     prune(): void {
-        const present = new Set(this.mobs().map(mobId));
+        const present = new Set([...this.mobs(), ...(this.deps.still?.() ?? []).filter(o => !!o.mob)].map(mobId));
         let changed = false;
-        for (const [id, k] of this.kept) {
+        for (const [id, k] of [...this.kept]) {
             if (!present.has(id)) {
                 this.kept.delete(id);
                 changed = true;

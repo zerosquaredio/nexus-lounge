@@ -535,6 +535,32 @@ describe('a mob run by the live objects', () => {
         assert.deepEqual(entity?.actions, [], "not even the hub's own for its handlers");
     });
 
+    it("isn't let go while shown still, and letting one go ends though the live model stands it again", () => {
+        const clock = Date.UTC(2026, 11, 1, 12);
+        const config = configWith();
+        const d = dog({ program: 'f'.repeat(64) });
+        let still: typeof d[] = [d];
+        const world = new World(config, () => clock);
+        const mobs = new Mobs({ config, world, objects: () => [], still: () => still, labelOf: () => null, things: () => [], keeperOf: () => Sysop, now: () => clock });
+        const moves: string[] = [];
+        //  as the live model does: told of a move, it builds the state
+        //  again, which stands every mob it shows (here, still the dog)
+        mobs.onMove(m => {
+            moves.push(m.to ? 'to' : 'gone');
+            mobs.standing(d);
+        });
+        assert.equal(mobs.standing(d)?.place, 'garden');
+        moves.length = 0;
+        mobs.prune();
+        assert.deepEqual(moves, [], 'shown still: kept where it stands');
+        //  no longer shown: let go once, and done, though the listener
+        //  stands it again (it looped for good when this walked the map
+        //  being added to)
+        still = [];
+        mobs.prune();
+        assert.deepEqual(moves, ['gone', 'to']);
+    });
+
     it("its program's moves and emotes go through the hub's checks", async () => {
         const Dir = new URL('../../../programs/pet/', import.meta.url);
         const wasm = readFileSync(new URL('pet.wasm', Dir));

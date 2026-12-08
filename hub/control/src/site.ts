@@ -481,6 +481,7 @@ export function createSite(deps: SiteDeps): Site {
                   config,
                   world,
                   objects: () => liveObjects.deps.objects.objects(),
+                  still: () => liveObjects.deps.objects.resting().map(r => r.object),
                   labelOf: shownAs,
                   things: place => {
                       if (place !== world.entry.id) {
