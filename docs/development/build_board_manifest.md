@@ -211,9 +211,9 @@ stop in step 6, once the lexicon makes them optional and the hub reads
 from boards (step 4). Six tests (`test/atproto_manifest.test.js`), and
 the two that list the permissions updated.
 
-**Before it can be seen live:** the boards' permission set must name the
-manifest, so the lexicons need publishing (H33's step 6, the owner's
-approval), and test2 updating to this fork.
+**Live** (2026-12-08): the lexicons published (the manifest, and the
+permission set naming it); test2 on this fork published its manifest on
+its next start, without signing in again.
 
 **Step 4** (2026-12-07): `board_manifests.ts` reads each active board's
 manifest (its account's `leaf.manifest`, key `self`) as the stream says it
@@ -232,4 +232,5 @@ manifest, how much is fetched, and what was refused and why; the admin's
 guide has the settings. Not yet: refused files in the admin's notices
 (they're on the sysop's page), and `hubctl program check` still reads a
 program's sources from blobs. 6 tests of the reader, one of the page,
-and the stream's and names' tests updated.
+and the stream's and names' tests updated. Live on the public hub
+(2026-12-08): test2's manifest named 29 files, all taken and kept.
