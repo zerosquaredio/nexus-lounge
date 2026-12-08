@@ -128,6 +128,7 @@ export function mapPane(listHtml: string): string {
 .space-3d .tools button[aria-pressed="true"] { font-weight: bold; }
 .space-3d .fps { position: absolute; top: .3rem; right: .5rem; font-size: .75rem; color: var(--dim); }
 .space-3d .by { position: absolute; left: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .85rem; background: var(--bg); opacity: .85; }
+.space-3d .told { position: absolute; top: 2.2rem; left: 50%; transform: translateX(-50%); max-width: 80%; margin: 0; padding: .3rem .6rem; font-size: .9rem; background: var(--bg); opacity: .9; border-radius: 4px; }
 .space-3d .credit { position: absolute; right: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .75rem; color: var(--dim); background: var(--bg); opacity: .85; }
 .space-3d .bar { margin: .2rem 0; font-size: .85rem; }
 .space-list h3 { margin: .2rem 0; font-size: 1rem; }

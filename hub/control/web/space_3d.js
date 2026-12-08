@@ -319,7 +319,13 @@ class View3D {
         this.soundCredit = document.createElement('p');
         this.soundCredit.className = 'credit';
         this.soundCredit.hidden = true;
-        this.stage.append(this.canvas, tools, this.fps, this.by, this.soundCredit);
+        //  in full screen, what an object tapped says (its panel beside
+        //  the view can't be seen then), for a few seconds
+        this.told = document.createElement('p');
+        this.told.className = 'told';
+        this.told.setAttribute('role', 'status');
+        this.told.hidden = true;
+        this.stage.append(this.canvas, tools, this.fps, this.by, this.soundCredit, this.told);
         box.append(help, this.stage);
 
         try {
@@ -463,6 +469,19 @@ class View3D {
         this.showBy();
         this.size();
         this.canvas.focus();
+    }
+
+    //  In full screen, what object |id| says, over the view for a while
+    tell(id) {
+        const o = this.full() ? this.map.state()?.entities?.get(id) : null;
+        clearTimeout(this.toldTimer);
+        this.told.textContent = o ? this.map.describe(o) : '';
+        this.told.hidden = !o;
+        if (o) {
+            this.toldTimer = setTimeout(() => {
+                this.told.hidden = true;
+            }, 6000);
+        }
     }
 
     //  in full screen the "you're by" line under the view can't be seen:
@@ -620,6 +639,7 @@ class View3D {
             }
             if ('object' === d.kind) {
                 this.map.openObject(d.id);
+                this.tell(d.id);
                 return;
             }
         }
@@ -1290,6 +1310,7 @@ class View3D {
     stop() {
         this.stopped = true;
         cancelAnimationFrame(this.frame);
+        clearTimeout(this.toldTimer);
         if (this.audio) {
             this.audio.pause();
             this.audio.removeAttribute('src');
