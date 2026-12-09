@@ -54,6 +54,7 @@ What building can use that's already built:
 | 9 | **Limits** | The hub's settings, each also narrowable by an owner: **per place** (things, exits, size), **per builder** (places made, things placed, drafts kept, edits a minute), and **per look** (H35's budgets). Reports and moderation as for anything else: a moderator can remove a thing or revert a place, and everything a person built is listed on the admin page with them |
 | 10 | **Homes** | **Later, after the hub's places and boards' rooms.** Everyone may have a home: a few rooms they build and own, reached from a door the hub places (a street of doors, or a building). Kept on their node if they have one (so it's theirs and goes when the node does, after the usual grace), otherwise by the hub, if its admin offers homes, within a small allowance. Who may visit is the owner's `enter` set |
 | 11 | **Credit and ownership** | What a builder makes in a place belongs to **the place's owner** (the hub for its places, the board for its rooms, the person for their home) and stays when the builder leaves; the version history keeps **who made it**, shown on the thing ("built by Ana"). Looks and programs keep their own credit and licence, as H34 and H35 have them. Copying and remixing a place (world.md §2.1) comes later, under its licence |
+| 12 | **Edits at each level's precision** (the owner's point, accepted 2026-12-08) | A view can only edit as precisely as it can see. "Move the chair near the east wall" from text says what, not exactly where or which way, and "dig a hole by the door" says nothing of its size, shape or depth. So: **(a) Placement rules on types.** A type says how it's placed when nobody says exactly (inherited like the rest, decision 4): on the floor, against a wall, on a table, in a corner, under things; facing the room, its back to the wall, or towards the nearest of a type (a chair to a table); at eye height on a wall. An edit from text is carried out by those rules: the nearest free spot that fits, snapped to the grid, facing as the type prefers. **(b) Kits for edits that need shape.** What text can't describe is made beforehand at a higher level, as a type: a hole, with a few named sizes (`small`, `large`, `pit`), its edges and depth made in 3D; `/dig a hole by the door` places one. People at low levels build from kits; people at high levels make them. **(c) Each owner says what each level may do,** for example: text places kits and moves things by rule; free shapes and exact placing only in 3D. An edit needing more precision than its view has is refused, saying which view can make it. **(d) A place's named features,** shared by every level: its walls by direction, its door and exits, its corners, its middle, and features a builder names (the fireplace, the stage), each a position in 3D. Text aims edits at them, and the hub describes things by them in turn, so a chair moved in 3D reads in text as "an armchair stands by the fireplace, facing the window": the text views never lose track of the room (world.md §3: nothing exists at only one level). **(e) Saying what happened, and marking rough work.** After an edit from text the hub says where the thing ended up ("The chair now stands against the east wall, facing the fireplace."). A thing placed by rule is marked **placed roughly** in the map's and 3D's build modes, so an owner or builder can find it and set it properly; the mark goes once someone places it by hand |
 
 ## 2. The messages
 
@@ -86,11 +87,15 @@ withdrawn board room does now.
    limits (decision 9).
 3. **Building in text:** `/dig`, `/make`, `/put`, `/describe` and the
    rest, for places, exits and the no-code kinds (decision 3); drafts,
-   publishing, publishing as you go, undo. In the chat page first, then
-   the door.
+   publishing, publishing as you go, undo; placement rules, a place's
+   named features, the hub saying where things ended up, and things
+   described by the features in `look` (decision 12). In the chat page
+   first, then the door.
 4. **Building on the map:** the build mode (decision 5).
-5. **Building in 3D:** the build mode with handles, and setting facts
-   by handle.
+5. **Building in 3D:** the build mode with handles, setting facts
+   by handle, naming a place's features, the "placed roughly" mark, and
+   making kits (decision 12); each owner's rules for what each level may
+   do.
 6. **Looks in building:** choosing a look for a thing from the
    builder's drafts and the slots (with H35's steps 1 to 5).
 7. **Boards' rooms:** the `leaf` call sending edits to a board; the
