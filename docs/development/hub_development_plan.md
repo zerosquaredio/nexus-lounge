@@ -911,7 +911,7 @@ serves a library baked by the admin):
 | Implements | [build_asset_levels.md](build_asset_levels.md): world.md §2.2, 2.3, 6 and 7, with the owner's change of 2026-12-08 |
 | Depends on | H34 (manifests, slots and layers) |
 | Done when | A board's manifest says each look's level and whether a person made or checked it; the hub measures each against its level's budget and the record's size, applies its own rules (required levels, refuse or fill), and fills gaps within 3D only; authors see every level on the hub's preview page; viewers choose by level |
-| Status | Drafted 2026-12-08 from the owner's discussion: people make and check each level, the hub fills only what's missing, each hub sets its strictness. Decisions 3 to 11 to accept; drafts (12) the owner's: a workshop folder on a node, watched, Blender or VS Code saving straight into the world |
+| Status | Drafted 2026-12-08 from the owner's discussion: people make and check each level, the hub fills only what's missing, each hub sets its strictness. decisions 3 to 11 accepted the same day; drafts (12) the owner's: a workshop folder on a node, watched, Blender or VS Code saving straight into the world |
 
 ### H24. Compute (later)
 
