@@ -1,0 +1,128 @@
+# Build: building from inside the world
+
+Status: drafted 2026-12-08, for the owner's decisions. Nothing built.
+Hub plan H36.
+
+The vision's goal is a MOO at every level (world.md §1): people "change
+and program the world from inside it, at any level, within the
+permissions its owners set". World.md §5 sketches the editing at each
+level and §9 puts building third, after places and the MUD view, which
+are built. This plan makes it concrete, and ties it to the drafts of
+[build_asset_levels.md](build_asset_levels.md) (decision 12), so making
+a place, a look or a program is one loop: **make, look, improve,
+publish.**
+
+## What there is now
+
+Nobody builds from inside the world yet. Everything is made outside it:
+
+| What | Made by | Where it's kept |
+|---|---|---|
+| The hub's places, exits, gates, physics, mobs | The admin, editing `space.places` and `space.mobs` | `hub.json` |
+| A board's rooms, its door, its text portals | The sysop, in the fork's config (`atProto.publishing.places`) | `world.place` records in the board's AT account |
+| A board's objects and mobs | The sysop, in the fork's config | `world.object` records; files through the manifest |
+| Where a board's door and objects stand | The admin (`hubctl world door`; objects wait in the entryway until moved) | `data/board-places.json` |
+| Looks | The admin (`hubctl look`), a board's manifest by slot, a person on `/me` | `hub-looks/`, the board, the registry |
+
+What building can use that's already built:
+
+- **Sets of people** ([build_groups.md](build_groups.md)): DIDs,
+  handles, `board:X`, `board:X/sysop`, the hub's groups, Bluesky lists,
+  time conditions; and the rule that **a person's list never grants
+  power over the hub**, only over that owner's own things.
+- **Positions as the truth** (places stage 1 and 2): sizes, spots,
+  facing, and approaching things by name.
+- **Rooms approved or free** for each board (`space.boardPlaces`), a
+  changed room waiting for the admin again where approval is on.
+- **Slots and layers** for looks, and H35's levels and drafts.
+- **Owned zones** (compute.md §4.4, designed only): the admin gives a
+  zone to a person or group, who then decide "who may build there",
+  stricter than the hub, never looser.
+
+## 1. Decisions for the owner
+
+| # | Question | Recommended |
+|---|---|---|
+| 1 | **Who builds where** | **Each place has an owner, and the owner says who builds there.** The hub's places: the admin, who can give a place (or a group of places, a zone) to people or groups as its **owners** (compute.md §4.4's owned zones, built here first). A board's rooms: its sysop, and the **builders** its config names (sets). A person's **home** (decision 10): them. Each place's `build` permission is a list of sets (as `enter` and `handlers` are), and the owner may narrow it but never widen it past what the hub allows. Building in a place you don't own is always allowed **as a draft only you see** (decision 6), the vision's "personal changes need nobody's permission" (vision §8.4) |
+| 2 | **What can be built, first** | **Places:** a title, a description, its size, exits (two-way by default), gates, physics within the hub's limits. **Things placed in a place:** an object kind (decision 3) at a position and facing, with its own title and description. **Looks** for any of them, from H35's drafts. Not at first: heights inside a place (a stage, a balcony), walls other than the room's own (places level 2), and see-through portals; they come with floor plans (§5) |
+| 3 | **Kinds that need no code** | Most things people put in a room don't need a program, so they need no approval to run. A first set of **kinds** the hub knows, each with its facts and verbs built in: **decoration** (just a look), **sign** (text or ANSI, read with `look`), **seat** (anchors to sit on, `sit`), **light** (on and off, a colour), **board terminal** (a board's door, placed where its owner may put it), **mob spawn** (where a kind of mob lives, within the place's `mobs` rules). An object with a **program** is the existing `world.object` record, and runs only where approved, as now. New kinds join the hub's list as the vision's roles do (world.md §6.4) |
+| 4 | **Definitions and placings** | An object's **definition** (its kind or program, its facts: size, front, anchors; its looks) is separate from **where it's placed**. A place lists its things: `{ thing, at, facing, title?, description? }`. So one chair made once can stand in ten rooms, and changing its look changes all of them. Today's board objects (standing in the entryway until the admin moves them) become placings in the board's records |
+| 5 | **Editing at each level** | **Every edit is one message to the hub** (`build.*` on the live connection), so every level is just a different way of sending the same edits, and anything made at one level is seen at all. **Text:** commands in the chat page and the door: `/dig north Garden` (a place and a pair of exits), `/make chair`, `/put chair by fountain`, `/turn chair west`, `/describe here …`, `/rename`, `/remove`, `/undo`, `/drafts`, `/publish`. **Map:** a build mode: drag things, turn them with a handle, drag a room's edges to resize it, drag exits along walls, a palette of kinds and looks. **3D:** the same build mode, with handles to move, turn and scale, snapping to a grid (25 cm, 15°), and **an object's facts set by handle** (its size box, its front arrow, its seat and hand points): easier than numbers, and what H35 decision 4 needs. Each level shows what it can and says what it can't ("heights are set in 3D") |
+| 6 | **Drafts and publishing** | The same drafts as H35. Edits go into **a draft of the place**, seen by its builder (and a group they choose, for a second opinion), in the real place, in place of the published version, at every level. **Publishing** applies the draft for everyone, checked against the place's rules and the hub's (sizes, budgets, limits). For quick work, a builder can **publish as they go**: each edit applies at once (moving a chair while others watch, as in Minecraft), still kept as a version and undoable. Where the hub (or the board's setting) says changes wait for approval, publishing sends the draft to the admin instead, as a changed room waits now. Anyone, owner or not, can keep a draft of any place they can see, for themselves, which is how a visitor can suggest a change: share the draft with the owner |
+| 7 | **Versions and undo** | Each publish is **a version** of the place, kept (the last 20 a place by default, the admin's setting), with who made it and when. **Undo** steps back the builder's own edits in a draft; **revert** returns a place to an earlier version, which its owner or the admin can do. The history is visible to the place's owners and the hub's moderators, so a bad change can be traced and undone |
+| 8 | **Where it's kept** | **The hub's places move out of `hub.json` into a world store** in the hub's data (the registry DB or a store beside it), versioned. `hub.json` keeps the hub's structure and limits (as the admin web-or-SSH rule has it: keys and structural settings by SSH); the places already in it are imported once and then built. **A board's rooms stay the board's records.** The hub can't write a board's AT account, so an edit to a board's room is **sent to the board** through its tunnel (a new versioned `leaf` call), the fork checks the builder is one its config allows, writes its records and publishes them; the hub shows the edit as a draft until the board's record arrives. A board that's offline can't be built in. **A person's home** is kept on their node, or by the hub within a small allowance (decision 10) |
+| 9 | **Limits** | The hub's settings, each also narrowable by an owner: **per place** (things, exits, size), **per builder** (places made, things placed, drafts kept, edits a minute), and **per look** (H35's budgets). Reports and moderation as for anything else: a moderator can remove a thing or revert a place, and everything a person built is listed on the admin page with them |
+| 10 | **Homes** | **Later, after the hub's places and boards' rooms.** Everyone may have a home: a few rooms they build and own, reached from a door the hub places (a street of doors, or a building). Kept on their node if they have one (so it's theirs and goes when the node does, after the usual grace), otherwise by the hub, if its admin offers homes, within a small allowance. Who may visit is the owner's `enter` set |
+| 11 | **Credit and ownership** | What a builder makes in a place belongs to **the place's owner** (the hub for its places, the board for its rooms, the person for their home) and stays when the builder leaves; the version history keeps **who made it**, shown on the thing ("built by Ana"). Looks and programs keep their own credit and licence, as H34 and H35 have them. Copying and remixing a place (world.md §2.1) comes later, under its licence |
+
+## 2. The messages
+
+Every level sends the same edits; the hub checks each against the
+builder's rights and the limits, and applies it to their draft (or, when
+publishing as they go, to the place):
+
+| Message | What it does |
+|---|---|
+| `build.place` | Make a place (title, size, description), joined to this one by a pair of exits |
+| `build.set` | Change a place's or a placed thing's fields: title, description, size, physics |
+| `build.exit` | Add, move along a wall, rename or remove an exit or gate |
+| `build.put` | Place a thing (a kind, or an object's definition) at a position and facing |
+| `build.move` | Move or turn a placed thing |
+| `build.remove` | Remove a placed thing, an exit or (empty) a place |
+| `build.look` | Give a thing or place a look from the builder's drafts or the slots |
+| `build.facts` | Set a definition's size, front and anchors |
+| `build.undo`, `build.publish`, `build.revert` | As decisions 6 and 7 |
+
+Removing an exit or place with people in it moves them out first, as a
+withdrawn board room does now.
+
+## 3. Steps
+
+1. **The world store:** the hub's places in a versioned store, imported
+   from `hub.json`; the world read from it as now; versions and revert
+   (`hubctl world history|revert`). Nothing in play changes.
+2. **Owners and builders:** the admin gives places to owners (sets) on
+   the admin page and with `hubctl`; each place's `build` set; the
+   limits (decision 9).
+3. **Building in text:** `/dig`, `/make`, `/put`, `/describe` and the
+   rest, for places, exits and the no-code kinds (decision 3); drafts,
+   publishing, publishing as you go, undo. In the chat page first, then
+   the door.
+4. **Building on the map:** the build mode (decision 5).
+5. **Building in 3D:** the build mode with handles, and setting facts
+   by handle.
+6. **Looks in building:** choosing a look for a thing from the
+   builder's drafts and the slots (with H35's steps 1 to 5).
+7. **Boards' rooms:** the `leaf` call sending edits to a board; the
+   fork's builders setting and its writing and publishing what's sent.
+8. **A block editor:** making a simple model in the world, saved as a
+   draft look (H35), for people without Blender.
+9. **Programs from drafts:** with H35 decision 12 and nodes' compute
+   (H24).
+10. **Homes** (decision 10).
+11. **Walked through:** an owner given a place builds a room off it in
+    text, furnishes it on the map, sets a chair's seat in 3D, and
+    publishes; a visitor suggests a change by sharing a draft; a bad
+    change is reverted.
+
+## 4. What it changes elsewhere
+
+- [build_places.md](build_places.md): places are no longer the admin's
+  settings alone; owners and builders.
+- [build_board_places.md](build_board_places.md): rooms edited from the
+  world, sent to the board.
+- [build_object_actions.md](build_object_actions.md): definitions and
+  placings (decision 4); objects no longer wait in the entryway once
+  their board can place them in its rooms.
+- compute.md §4.4: owned zones, built here for building first.
+
+## 5. Later
+
+- **Floor plans with heights and walls** (world.md §2.1; places level
+  2): drawing walls and raised floors on the map, a stage or balcony in
+  3D, and walls stopping movement.
+- See-through portals, and portals and gates placed in play (build_places
+  §6.5).
+- Copying and remixing places, under their licence.
+- Building together: several builders in one draft at once.
+- Containers and carrying things placed by people.
