@@ -1,7 +1,7 @@
 # Build: looks at every level, made by people
 
 Status: drafted 2026-12-08 from the owner's discussion that day.
-Decisions 1 and 2 are the owner's; the rest are recommended, for the
+Decisions 1, 2 and 12 are the owner's; the rest are recommended, for the
 owner to accept. Nothing built. Hub plan H35.
 
 The world is drawn at many levels, from text to full VR, and will gain
