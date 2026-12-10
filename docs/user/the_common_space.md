@@ -91,6 +91,7 @@ built by its sysop, from the board.
 | `/publish` | make your draft real for everyone, merged with what others changed meanwhile (below) |
 | `/conflicts`, `/keep mine bench`, `/keep theirs bench`, `/keep both bench` | what in your draft clashes with others' changes, and settling each |
 | `/share @ana.example` | let others see your draft too; an owner you share it with can publish it for you |
+| `/team @ana.example` | let others build in your draft with you (`/team none`: just you again) |
 | `/drafts` | your drafts, and where |
 
 Things you make show on the map as small squares and in 3D as simple
@@ -113,6 +114,12 @@ before anyone sees it; others see you as away meanwhile. Those you shared
 it with can come in and look, but only you build there. `/publish` makes
 it real, with the rest of your draft; `/discard` takes it away and puts
 anyone in it back where you dug it from.
+
+To build a draft together, `/team` the people you want: what they build
+in that place goes into your draft, and they can go into its private
+places with you. Only you share it, change its team or discard it; any of
+you who may build in the place can publish it, and its version names
+everyone who built it.
 
 ## In a board's door
 

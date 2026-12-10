@@ -32,7 +32,7 @@ import type { Strings, UnitSystem } from './strings.ts';
 import { facingOf, FeatureNameRe, placesOf, type OwnExit, type Place, type World } from './world.ts';
 import type { Instance, WorldStore } from './world_store.ts';
 import { afterPublish, DraftSpace, mergeDraft, withSetting, type Clash, type DraftData, type Drafts, type Space } from './drafts.ts';
-import { parseSet, type GroupPerson } from './groups.ts';
+import { parseSet } from './groups.ts';
 import type { LiveState } from './live.ts';
 
 //  the building commands, as typed after the slash
@@ -59,11 +59,12 @@ export const Commands = [
     'keep',
     'discard',
     'share',
+    'team',
     'drafts',
 ] as const;
 
 //  the commands about drafts themselves
-const DraftCommands: readonly string[] = ['draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'drafts'];
+const DraftCommands: readonly string[] = ['draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts'];
 //  how near a new thing may stand to another before it's placed again
 const Clear = 0.5;
 
@@ -227,17 +228,20 @@ export class Building {
         if (!real) {
             return t('build.notInWorld');
         }
-        //  in a place dug in a draft: only its builder builds, in that draft
+        //  in a place dug in a draft: only its builder and their team build,
+        //  in that draft
         const root = real.draftOf ? world.place(real.draftOf.place) : real;
-        if (real.draftOf && (real.draftOf.owner !== did || !root)) {
+        if (real.draftOf && (!root || this.draftFor(did, root.id)?.owner !== real.draftOf.owner)) {
             return 'history' === name || 'features' === name ? this.edit(did, name, rest, real, lang, units, t, true) : t('draft.notYours', { place: real.title });
         }
         if (DraftCommands.includes(name)) {
             return this.draftCommand(did, name, rest, root!, lang, t);
         }
-        //  with a draft of this place open, every edit goes into it
-        const draft = real.owner ? null : (this.deps.drafts?.get(did, root!.id) ?? null);
-        if (draft) {
+        //  with a draft of this place open (theirs, or one they're on the
+        //  team of), every edit goes into it
+        const found = real.owner ? null : this.draftFor(did, root!.id);
+        const draft = found?.data ?? null;
+        if (found && draft) {
             const prev = this.sp;
             const placesBefore = stableKey(draft.places);
             this.sp = new DraftSpace(this.store, draft);
@@ -245,7 +249,10 @@ export class Building {
                 return await this.edit(did, name, rest, this.draftPlace(real), lang, units, t, true);
             } finally {
                 this.sp = prev;
-                this.deps.drafts!.save(did, draft);
+                if (!(draft.editors ?? []).includes(did)) {
+                    draft.editors = [...(draft.editors ?? []), did];
+                }
+                this.deps.drafts!.save(found.owner, draft);
                 //  places dug, changed or undone in it: the world has them
                 if (stableKey(draft.places) !== placesBefore) {
                     this.reload();
@@ -648,18 +655,28 @@ export class Building {
             return t('draft.none.hub');
         }
         if ('drafts' === name) {
-            const mine = drafts.of(did);
+            const mine = drafts.all().filter(d => d.owner === did || this.named(did, d.team));
             return mine.length
                 ? t('draft.list', {
-                      list: mine.map(d => `${this.deps.world.place(d.place)?.title ?? d.place} (${changes(d)})`).join(', '),
+                      list: mine
+                          .map(d => {
+                              const title = this.deps.world.place(d.place)?.title ?? d.place;
+                              return d.owner === did ? `${title} (${changes(d)})` : t('draft.list.team', { place: title, changes: changes(d), lead: d.owner });
+                          })
+                          .join(', '),
                   })
                 : t('draft.list.none');
         }
         if (place.owner) {
             return t('build.boardRoom', { board: place.owner });
         }
-        const draft = drafts.get(did, place.id);
+        const found = this.draftFor(did, place.id);
+        const draft = found?.data ?? null;
+        const lead = found?.owner ?? did;
         if ('draft' === name) {
+            if (draft && lead !== did) {
+                return t('draft.status.team', { place: place.title, lead, changes: changes(draft) });
+            }
             if (draft) {
                 const said = t('draft.status', { place: place.title, changes: changes(draft), shared: draft.shared.join(', ') || t('build.none') });
                 const clashes = mergeDraft(this.store, draft).clashes.length;
@@ -676,6 +693,10 @@ export class Building {
         if (!draft) {
             return t('draft.notOpen', { place: place.title });
         }
+        //  what only the draft's builder does: its team doesn't
+        if (lead !== did && ['discard', 'share', 'team'].includes(name)) {
+            return t('draft.leadOnly', { lead });
+        }
         if ('discard' === name) {
             const had = Object.keys(draft.places ?? {}).length > 0;
             drafts.remove(did, place.id);
@@ -686,7 +707,7 @@ export class Building {
             this.deps.changed?.();
             return t('draft.discarded', { place: place.title });
         }
-        if ('share' === name) {
+        if ('share' === name || 'team' === name) {
             const words = rest.split(/[\s,]+/).filter(Boolean);
             const sets: string[] = [];
             if (!(1 === words.length && 'none' === words[0]!.toLowerCase())) {
@@ -702,8 +723,17 @@ export class Building {
                     }
                 }
             }
+            if ('team' === name) {
+                //  those taken off it stop building in it at once
+                draft.team = sets;
+                drafts.save(did, draft);
+                this.putOut(draft);
+                this.deps.changed?.();
+                return t('draft.team', { place: place.title, sets: sets.join(', ') || t('build.none') });
+            }
             draft.shared = sets;
             drafts.save(did, draft);
+            this.putOut(draft);
             this.deps.changed?.();
             return t('draft.shared', { place: place.title, sets: sets.join(', ') || t('build.none') });
         }
@@ -719,7 +749,7 @@ export class Building {
             ].join('\n');
         }
         if ('keep' === name) {
-            return this.keep(did, rest, draft, place, t);
+            return this.keep(did, lead, rest, draft, place, t);
         }
         //  publish: what merges goes in; clashes stay in the draft
         if (!this.deps.rights.mayBuild({ did }, place.id)) {
@@ -735,13 +765,15 @@ export class Building {
             if (m.clashes.length) {
                 return t('draft.publish.allClash', { count: m.clashes.length, list: clashList });
             }
-            drafts.remove(did, place.id);
+            drafts.remove(lead, place.id);
             this.undos.delete(`${did} draft`);
             this.deps.changed?.();
             return t('draft.publish.same', { place: place.title });
         }
         const over = [...new Set(draft.over ?? [])];
-        const note = over.length ? `published a draft, over changes by ${over.join(', ')}` : 'published a draft';
+        //  the version credits everyone who built in it
+        const others = [...new Set([lead, ...(draft.editors ?? [])])].filter(x => x !== did);
+        const note = `published a draft${others.length ? ` with ${others.join(', ')}` : ''}${over.length ? `, over changes by ${over.join(', ')}` : ''}`;
         //  places dug in the draft become real, under the ids they had (kept
         //  free of every draft's and real place's when dug), or new ones if
         //  taken since
@@ -809,9 +841,9 @@ export class Building {
         });
         if (m.clashes.length) {
             afterPublish(store, draft, m);
-            drafts.save(did, draft);
+            drafts.save(lead, draft);
         } else {
-            drafts.remove(did, place.id);
+            drafts.remove(lead, place.id);
         }
         this.undos.delete(`${did} draft`);
         //  (its own places go from the drafts and come back real: anyone in
@@ -826,7 +858,7 @@ export class Building {
     }
 
     //  /keep mine|theirs|both THING: one clash settled, in the draft
-    private keep(did: string, rest: string, draft: DraftData, place: Place, t: (key: string, args?: Record<string, string | number>) => string): string {
+    private keep(did: string, lead: string, rest: string, draft: DraftData, place: Place, t: (key: string, args?: Record<string, string | number>) => string): string {
         const k = /^(mine|theirs|both)\s+(.+)$/i.exec(rest.trim());
         if (!k) {
             return t('draft.keep.usage');
@@ -871,7 +903,7 @@ export class Building {
             draft.over = [...(draft.over ?? []), ...this.othersSince(draft, did)];
         }
         draft.edits++;
-        this.deps.drafts!.save(did, draft);
+        this.deps.drafts!.save(lead, draft);
         this.deps.changed?.();
         return t(`draft.keep.${which}`, { name });
     }
@@ -913,7 +945,7 @@ export class Building {
     //  as a mark on them, so pointing at nothing is explained
     drafting(did: string): boolean {
         const s = this.deps.world.where.get(did);
-        return !!s && !!this.deps.drafts?.get(did, s.place);
+        return !!s && !!this.draftFor(did, s.place);
     }
 
     //  |state| as |viewer| sees it: their drafts, and those shared with
@@ -923,10 +955,7 @@ export class Building {
         if (!viewer || !drafts) {
             return state;
         }
-        const me: GroupPerson = { did: viewer };
-        const seen = drafts
-            .all()
-            .filter(d => d.owner === viewer || (d.shared.length > 0 && this.deps.rights.deps.inAny(me, d.shared.map(parseSet))));
+        const seen = drafts.all().filter(d => this.sees(viewer, d));
         if (!seen.length) {
             return state;
         }
@@ -1144,6 +1173,39 @@ export class Building {
         this.deps.changed?.();
     }
 
+    //  The draft |did| builds in at |placeId|: their own, or else one
+    //  they're on the team of (one at a time: their own comes first)
+    draftFor(did: string, placeId: string): { owner: string; data: DraftData } | null {
+        const drafts = this.deps.drafts;
+        const own = drafts?.get(did, placeId);
+        if (own) {
+            return { owner: did, data: own };
+        }
+        const team = drafts?.all().find(d => d.place === placeId && this.named(did, d.team));
+        return team ? { owner: team.owner, data: team } : null;
+    }
+
+    //  Anyone in |d|'s places who may no longer see it goes back where
+    //  they were dug from
+    private putOut(d: DraftData): void {
+        const world = this.deps.world;
+        for (const [who, s] of [...world.where]) {
+            if (d.places?.[s.place] && !this.maySee(who, s.place)) {
+                world.move(who, d.place, null, 'the hub');
+            }
+        }
+    }
+
+    //  Whether |did| is in any of |sets|
+    private named(did: string, sets: string[] | undefined): boolean {
+        return !!sets?.length && this.deps.rights.deps.inAny({ did }, sets.map(parseSet));
+    }
+
+    //  Whether |did| sees |d|: its builder, its team, those it's shared with
+    private sees(did: string, d: DraftData & { owner: string }): boolean {
+        return d.owner === did || this.named(did, d.shared) || this.named(did, d.team);
+    }
+
     //  Every place dug in a draft, anyone's: kept free when digging
     private draftPlaceIds(): string[] {
         return (this.deps.drafts?.all() ?? []).flatMap(d => Object.keys(d.places ?? {}));
@@ -1163,7 +1225,7 @@ export class Building {
             return true;
         }
         const d = this.deps.drafts?.get(p.draftOf.owner, p.draftOf.place);
-        return !!d && d.shared.length > 0 && this.deps.rights.deps.inAny({ did }, d.shared.map(parseSet));
+        return !!d && this.sees(did, { ...d, owner: p.draftOf.owner });
     }
 
     //  The ways out of |placeId| only |did| has: into places dug in their
@@ -1178,7 +1240,7 @@ export class Building {
             if (d.place !== placeId || !Object.keys(d.places ?? {}).length) {
                 continue;
             }
-            if (d.owner !== did && !(d.shared.length > 0 && this.deps.rights.deps.inAny({ did }, d.shared.map(parseSet)))) {
+            if (!this.sees(did, d)) {
                 continue;
             }
             const prev = this.sp;

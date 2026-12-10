@@ -586,3 +586,28 @@ it should be, before being named a builder.
   `built:` case when the site set it again).
 - **Tests:** `building.test.ts` (2 more, 14 in all), `board_places.test.ts`
   (shut places a viewer may see); 1109 pass.
+
+### 7.11 As built: editing teams (2026-12-10)
+
+- **`/team WHO...`** (`none`: just you) names who builds in a draft with
+  its builder (`DraftData.team`, sets of people as `shared` is). A team
+  sees the draft as those it's shared with do, and its places, and goes
+  into them.
+- **One draft at a time:** a member's building commands go into the team's
+  draft of the place they stand in (`Building.draftFor`); their own draft
+  of the same place, if they have one, comes first. `/draft` tells a
+  member whose draft they're building in; `/drafts` lists the drafts
+  they're on the team of.
+- **Only the builder** shares it, changes its team or discards it
+  (`draft.leadOnly`); any member may `/conflicts` and `/keep`, and any
+  member who may build in the place may `/publish`.
+- **Credit:** everyone who edited it (`DraftData.editors`) is named in the
+  version's note ("published a draft with ...").
+- **Taken off the team** (or no longer shared with), one stops building in
+  it at once and is put out of its private places, back where they were
+  dug from. Keeping a personal copy of the draft's things waits for the
+  library (§7, the personal library).
+- **Not yet:** each member's `/undo` refuses once a teammate has edited
+  the draft since (it checks the draft's own version, as for a place);
+  undoing one's own edit past others' comes with the map's build mode.
+- **Tests:** `building.test.ts` (2 more, 16 in all); 1111 pass.

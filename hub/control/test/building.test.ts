@@ -185,7 +185,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });
@@ -368,5 +368,52 @@ describe('drafts (step 3b)', () => {
         assert.equal(world.place('loft'), null);
         assert.equal(world.where.get(Ana)!.place, 'garden', 'back where it was dug from');
         assert.equal(store.rawPlaces().length, 2);
+    });
+
+    it("lets a draft's team build in it with its builder, inside its private places too, and credits them all", async () => {
+        const { building, world, store, drafts } = made();
+        for (const who of [Ana, Ben]) {
+            world.enter(who);
+            world.go(who, 'north');
+        }
+        await building.say(Ana, '/draft');
+        await building.say(Ana, '/dig east "The Shed" 5 by 4', 'en-gb', 'metric');
+        assert.match(await building.say(Ana, `/team ${Ben}`), new RegExp(`Building in your draft of The Garden with you: ${Ben}`));
+        //  Ben's edits go into Ana's draft
+        assert.match(await building.say(Ben, '/draft'), new RegExp(`building in ${Ana}'s draft of The Garden, on its team`));
+        assert.equal(building.drafting(Ben), true);
+        assert.match(await building.say(Ben, '/make seat crate by the west wall'), /A crate \(d1\) now stands/);
+        assert.equal(store.instances('garden').length, 0);
+        assert.equal(drafts.get(Ana, 'garden')!.things.d1!.data.title, 'crate');
+        //  and into its private place, which he may go into
+        assert.equal(world.go(Ben, 'east'), null);
+        assert.match(await building.say(Ben, '/make seat stool'), /A stool \(d2\) now stands/);
+        assert.match(await building.say(Ben, '/drafts'), new RegExp(`The Garden \\(3, ${Ana}'s, on its team\\)`));
+        //  what only the builder does
+        assert.match(await building.say(Ben, '/share group:signed-in'), new RegExp(`Only the draft's builder, ${Ana}`));
+        assert.match(await building.say(Ben, '/discard'), /Only the draft's builder/);
+        //  Ben may not build in the garden, so he can't publish it
+        assert.match(await building.say(Ben, '/publish'), /can't publish in The Garden/);
+        assert.match(await building.say(Ana, '/publish'), /now The Garden for everyone/);
+        assert.equal(store.history('garden')[0]!.note, `published a draft with ${Ben}`);
+        assert.deepEqual(store.instances().filter(i => i.type.startsWith('kind:')).map(i => [i.place, i.data.title]).sort(), [['garden', 'crate'], ['shed', 'stool']]);
+    });
+
+    it('stops those taken off a team building in the draft, and puts them out of its places', async () => {
+        const { building, world, drafts } = made();
+        for (const who of [Ana, Ben]) {
+            world.enter(who);
+            world.go(who, 'north');
+        }
+        await building.say(Ana, '/draft');
+        await building.say(Ana, '/dig up "The Loft"');
+        await building.say(Ana, `/team ${Ben}`);
+        world.go(Ben, 'up');
+        assert.equal(world.where.get(Ben)!.place, 'loft');
+        await building.say(Ana, '/team none');
+        assert.equal(world.where.get(Ben)!.place, 'garden', 'out of the loft');
+        assert.equal(building.drafting(Ben), false);
+        assert.match(await building.say(Ben, '/make seat stool'), /can't build in The Garden/);
+        assert.deepEqual(Object.keys(drafts.get(Ana, 'garden')!.things), []);
     });
 });

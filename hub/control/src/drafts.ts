@@ -73,6 +73,10 @@ export interface DraftData {
     from?: number;
     //  places dug in the draft, by id: its own until published
     places?: Record<string, Record<string, unknown>>;
+    //  who else builds in it (sets of people, as shared is), and everyone
+    //  who has, for the version's credit
+    team?: string[];
+    editors?: string[];
 }
 
 export const isDraftId = (id: string) => /^d\d+$/.test(id);
