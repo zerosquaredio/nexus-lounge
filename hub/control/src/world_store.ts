@@ -242,6 +242,100 @@ export class WorldStore {
         return this.byKey(key)!;
     }
 
+    //  ---- things builders make (build_building.md step 3): no key; known
+    //  by their id
+
+    //  A new instance of |type| in |place|, kept as a version of it
+    add(type: string, place: string, data: Record<string, unknown>, by: string, note: string): Instance {
+        this.db.exec('BEGIN');
+        try {
+            const row = this.db
+                .prepare('INSERT INTO world_instance (key, type, place, data, created) VALUES (NULL, ?, ?, ?, ?) RETURNING id')
+                .get(type, place, JSON.stringify(data), this.latest()) as { id: number };
+            this.snapshot(place, by, note);
+            this.db.exec('COMMIT');
+            return this.byId(`i${row.id}`)!;
+        } catch (e) {
+            this.db.exec('ROLLBACK');
+            throw e;
+        }
+    }
+
+    //  Instance |id| now in |place| with |data|, a version of each place it
+    //  touched
+    update(id: string, place: string, data: Record<string, unknown>, by: string, note: string): Instance {
+        const was = this.byId(id);
+        if (!was) {
+            throw new HubError('not-found', `There's no ${id}.`);
+        }
+        this.db.exec('BEGIN');
+        try {
+            this.db.prepare('UPDATE world_instance SET place = ?, data = ? WHERE id = ?').run(place, JSON.stringify(data), idOf(id));
+            if (was.place !== place) {
+                this.snapshot(was.place, by, note);
+            }
+            this.snapshot(place, by, note);
+            this.db.exec('COMMIT');
+        } catch (e) {
+            this.db.exec('ROLLBACK');
+            throw e;
+        }
+        return this.byId(id)!;
+    }
+
+    //  Take away instance |id|, a version of its place
+    removeId(id: string, by: string, note: string): boolean {
+        const was = this.byId(id);
+        if (!was) {
+            return false;
+        }
+        this.db.exec('BEGIN');
+        try {
+            this.db.prepare('DELETE FROM world_instance WHERE id = ?').run(idOf(id));
+            this.snapshot(was.place, by, note);
+            this.db.exec('COMMIT');
+        } catch (e) {
+            this.db.exec('ROLLBACK');
+            throw e;
+        }
+        return true;
+    }
+
+    //  Instance |i| put back as it was, under its own id (an undo): never
+    //  another's, since ids aren't used again
+    restore(i: Instance, by: string, note: string): void {
+        this.db.exec('BEGIN');
+        try {
+            this.db
+                .prepare(
+                    'INSERT INTO world_instance (id, key, type, place, data, created) VALUES (?, ?, ?, ?, ?, ?) ' +
+                        'ON CONFLICT (id) DO UPDATE SET type = excluded.type, place = excluded.place, data = excluded.data'
+                )
+                .run(idOf(i.id), i.key, i.type, i.place, JSON.stringify(i.data), this.latest());
+            this.snapshot(i.place, by, note);
+            this.db.exec('COMMIT');
+        } catch (e) {
+            this.db.exec('ROLLBACK');
+            throw e;
+        }
+    }
+
+    //  The latest version of |place|, 0 for none
+    versionOf(place: string): number {
+        const row = this.db.prepare('SELECT MAX(version) AS v FROM world_version WHERE place = ?').get(place) as { v: number | null };
+        return row.v ?? 0;
+    }
+
+    //  How many places |by| made (each place whose first version is theirs)
+    placesMadeBy(by: string): number {
+        const row = this.db
+            .prepare(
+                'SELECT COUNT(*) AS n FROM world_version v JOIN world_place p ON p.id = v.place WHERE v.version = 1 AND v.by = ?'
+            )
+            .get(by) as { n: number };
+        return row.n;
+    }
+
     //  Take away the instance known by |key|, keeping a version of its place
     remove(key: string, by: string, note = ''): boolean {
         const was = this.byKey(key);

@@ -28,6 +28,7 @@
 //  are left out of their state, and nobody else's. Someone the hub's admin
 //  blocked is in nobody's, and their own stream is closed, saying so.
 
+import type { BuiltEntity } from './building.ts';
 import { createHash } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
@@ -175,7 +176,7 @@ export interface ThingEntity {
     flight: Piece[];
 }
 
-export type Entity = PersonEntity | LeafEntity | RoomEntity | ZoneEntity | ObjectEntity | ThingEntity;
+export type Entity = PersonEntity | LeafEntity | RoomEntity | ZoneEntity | ObjectEntity | ThingEntity | BuiltEntity;
 
 export interface PresenceItem {
     id: string;
@@ -270,6 +271,11 @@ export interface LiveSources {
     looks?: WorldLooks | null;
     //  the look someone signed in wears, as they chose it (looks.ts)
     personLookOf?: (did: string) => LookRef | null;
+    //  things builders made (building.ts, H36 step 3), and a building
+    //  command as typed, by someone in the world: what it did, in their
+    //  language (|accept|: their browser's Accept-Language)
+    built?: () => BuiltEntity[];
+    build?: (did: string, text: string, accept: string | undefined) => Promise<string>;
 }
 
 //  The web terminal for a BBS, through the hub's sign-on where the board
@@ -552,6 +558,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
             ...[...people.values()].sort(byId),
             ...objects.sort(byId),
             ...things,
+            ...(s.built?.() ?? []).sort(byId),
         ],
         presence: presence.sort(byId),
         groups,
@@ -642,6 +649,8 @@ interface Viewer {
     said: number[];
     //  when their recent moves came, kept apart from |said| (MaxMovesPerSecond)
     moved?: number[];
+    //  their browser's languages, as it said them, for replies in theirs
+    accept?: string;
 }
 
 export class Live {
@@ -787,7 +796,17 @@ export class Live {
         }
         const peer = acceptWebSocket(req, socket, head);
         const view = hideMuted(this.state, this.muted(who.muter), this.seesShut(who.did));
-        const v: Viewer = { ...who, view, peer, at: null, atSince: '', said: [], acted: this.now() };
+        const accept = req.headers['accept-language'];
+        const v: Viewer = {
+            ...who,
+            view,
+            peer,
+            at: null,
+            atSince: '',
+            said: [],
+            acted: this.now(),
+            ...(accept ? { accept: Array.isArray(accept) ? accept.join(',') : accept } : {}),
+        };
         this.viewers.add(v);
         peer.onClose(() => {
             this.viewers.delete(v);
@@ -905,6 +924,23 @@ export class Live {
             return;
         }
         v.said.push(now);
+        //  { "$type": "<nsid>.build", "text": "/make seat \"armchair\" by the fireplace" }
+        if (`${this.nsid}.build` === message?.$type) {
+            const m = message as { text?: unknown };
+            if (!v.actor || 'string' !== typeof m.text || !m.text.trim() || m.text.length > 2000) {
+                return;
+            }
+            if (!this.sources.build) {
+                this.notice(v, "There's no building on this hub.");
+                return;
+            }
+            v.acted = this.now();
+            void this.sources.build(v.actor, m.text, v.accept).then(
+                said => this.notice(v, said),
+                e => this.notice(v, (e as Error).message)
+            );
+            return;
+        }
         if (`${this.nsid}.use` === message?.$type) {
             const m = message as { object?: unknown; action?: unknown; args?: unknown };
             if (!v.actor || 'string' !== typeof m.object || 'string' !== typeof m.action) {
@@ -1207,7 +1243,7 @@ export class Live {
             }
         }
         for (const e of this.state.entities) {
-            if (('leaf' === e.type || 'object' === e.type) && (e as { zone?: string | null }).zone === zone) {
+            if (('leaf' === e.type || 'object' === e.type || 'built' === e.type) && (e as { zone?: string | null }).zone === zone) {
                 here.add(e.id);
             }
         }

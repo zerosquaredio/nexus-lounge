@@ -1214,6 +1214,52 @@ class View3D {
                 },
             });
         }
+        //  things builders made (building.ts): a simple shape for each kind,
+        //  until looks come (build_building.md step 6), with its title
+        state.entities.forEach(t => {
+            if ('built' !== t.type || t.zone !== zone.id) {
+                return;
+            }
+            want.set(t.id, {
+                item: t,
+                key: JSON.stringify(['built', t.kind, t.title]),
+                make: () => {
+                    const group = new Group();
+                    const stuff = new MeshLambertMaterial({ color: c.line });
+                    const parts = [];
+                    if ('seat' === t.kind) {
+                        const seat = new Mesh(new BoxGeometry(0.5, 0.45, 0.5), stuff);
+                        seat.position.y = 0.225;
+                        //  its back away from where it faces
+                        const back = new Mesh(new BoxGeometry(0.5, 0.5, 0.08), stuff);
+                        back.position.set(0, 0.7, 0.21);
+                        parts.push(seat, back);
+                    } else if ('sign' === t.kind) {
+                        const panel = new Mesh(new BoxGeometry(0.8, 0.5, 0.04), stuff);
+                        panel.position.set(0, 0, 0.02);
+                        parts.push(panel);
+                    } else if ('light' === t.kind) {
+                        const post = new Mesh(new CylinderGeometry(0.03, 0.05, 1.4, 10), stuff);
+                        post.position.y = 0.7;
+                        const bulb = new Mesh(new SphereGeometry(0.12, 14, 10), new MeshBasicMaterial({ color: c.warn }));
+                        bulb.position.y = 1.45;
+                        parts.push(post, bulb);
+                    } else {
+                        const block = new Mesh(new CylinderGeometry(0.05, 0.3, 0.8, 12), stuff);
+                        block.position.y = 0.4;
+                        parts.push(block);
+                    }
+                    for (const p of parts) {
+                        group.add(p);
+                    }
+                    const tag = label(t.title, c.dim, 0.22);
+                    tag.position.y = 'sign' === t.kind ? 0.45 : 1.25;
+                    group.add(tag);
+                    group.userData = { kind: 'object', id: t.id };
+                    return group;
+                },
+            });
+        });
         state.entities.forEach(t => {
             if ('thing' !== t.type || t.zone !== zone.id) {
                 return;

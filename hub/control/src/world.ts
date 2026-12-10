@@ -160,6 +160,9 @@ export interface Place {
     //  owners, its owners its builders
     owners?: string[];
     build?: string[];
+    //  spots its builders named (build_building.md decision 12d): the
+    //  fireplace, the stage; each a point in the place, for text to aim at
+    features?: Record<string, Point>;
     //  ways into text worlds (build_places.md §5, stage 3): going through
     //  one opens its board's terminal; stood by as "portal:<name>"
     portals?: Portal[];
@@ -312,6 +315,11 @@ export const RememberMs = 30 * 60 * 1000;
 
 const bad = (why: string) => new HubError('config', `space.places: ${why}`);
 
+//  A feature a builder names (build_building.md decision 12d), and how
+//  many a place may have
+export const FeatureNameRe = /^[a-z0-9](?:[a-z0-9 '-]{0,38}[a-z0-9])?$/;
+export const MaxFeatures = 40;
+
 //  Who owns or builds in one of the hub's places: sets of people, as
 //  settings name them, but never a Bluesky list, since a person's list
 //  never gives power over the hub's own things (build_groups.md decision 3)
@@ -429,6 +437,23 @@ export function placesOf(config: HubConfig): Place[] {
                 spots[k] = point(xz[0], xz[1]);
             }
         }
+        const features: Record<string, Point> = {};
+        if (undefined !== p.features) {
+            const given = (p.features && 'object' === typeof p.features && !Array.isArray(p.features) ? p.features : null) as Record<
+                string,
+                unknown
+            > | null;
+            if (!given || Object.keys(given).length > MaxFeatures) {
+                throw bad(`${id}'s features are { "name": [x, z] }, up to ${MaxFeatures}`);
+            }
+            for (const [k, v] of Object.entries(given)) {
+                const xz = pairOf(v);
+                if (!FeatureNameRe.test(k) || !xz || Math.abs(xz[0]) > size.x / 2 || Math.abs(xz[1]) > size.z / 2) {
+                    throw bad(`${id}'s feature "${k}": a name of 1 to 40 lower-case letters, digits, spaces or dashes, at [x, z] inside the place`);
+                }
+                features[k] = point(xz[0], xz[1]);
+            }
+        }
         const physics = physicsOf(p.physics, id);
         let height = DefaultHeight;
         if (undefined !== p.height) {
@@ -495,6 +520,7 @@ export function placesOf(config: HubConfig): Place[] {
             ...(gates.length ? { gates } : {}),
             ...(owners.length ? { owners } : {}),
             ...(build.length ? { build } : {}),
+            ...(Object.keys(features).length ? { features } : {}),
         });
     }
     const byId = new Map(places.map(p => [p.id, p]));
@@ -1118,6 +1144,60 @@ export class World {
     //  A board's rooms are now |rooms| (none: it has none), its door into
     //  them named |door| in the hub's place |host|. Rooms gone are cleared
     //  first: those in them go out by the door, or to its place
+    //  The hub's own places, made anew while it runs (build_building.md step
+    //  3: a place dug, resized, given an exit or a feature): boards' rooms
+    //  and their doors stay as they were, a door whose place went moves to
+    //  the entryway, and anyone in a place that went is put in the entryway
+    setHubPlaces(next: Place[]): void {
+        if (!next.length) {
+            return;
+        }
+        const doors = new Map<string, Exit[]>();
+        for (const p of this.places.filter(p => !p.owner)) {
+            doors.set(p.id, p.exits.filter(e => e.board));
+        }
+        const ids = new Set(next.map(p => p.id));
+        const entry = next[0]!;
+        for (const p of next) {
+            for (const d of doors.get(p.id) ?? []) {
+                if (!p.exits.some(e => e.name === d.name)) {
+                    p.exits.push(d);
+                }
+            }
+        }
+        for (const [id, list] of doors) {
+            if (ids.has(id)) {
+                continue;
+            }
+            for (const d of list) {
+                const name = entry.exits.some(e => e.name === d.name) ? `${d.name} (${d.board})` : d.name;
+                entry.exits.push({ ...d, name });
+            }
+        }
+        const rooms = this.places.filter(p => p.owner);
+        //  a board's way out leads where its door now is
+        for (const r of rooms) {
+            r.exits = r.exits.map(e => {
+                if (ids.has(e.to) || this.byId.get(e.to)?.owner) {
+                    return e;
+                }
+                return { ...e, to: entry.id };
+            });
+        }
+        const gone = this.places.filter(p => !p.owner && !ids.has(p.id)).map(p => p.id);
+        this.places = [...next, ...rooms];
+        this.byId = new Map(this.places.map(p => [p.id, p]));
+        this.entry = entry;
+        for (const [did, s] of [...this.where]) {
+            if (gone.includes(s.place)) {
+                this.moveTo(did, entry.id, null, null, 'the hub');
+            }
+        }
+        for (const l of this.placeListeners) {
+            l();
+        }
+    }
+
     setBoard(bbs: string, rooms: Place[], host: string | null, door: string | null): void {
         const ids = new Set(rooms.map(r => r.id));
         const way = rooms.find(r => r.exits.some(e => e.to === host && !e.board && !this.byId.get(e.to)?.owner));

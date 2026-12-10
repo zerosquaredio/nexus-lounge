@@ -139,6 +139,8 @@ test("the hub's own files are valid, and every key the code uses is English's", 
         for (const m of code.matchAll(/\bt\((?:req|lang|undefined)[^,]*, '([a-zA-Z0-9.]+)'/g)) used.add(m[1]!);
         for (const m of code.matchAll(/<!--hub:t:([a-zA-Z0-9.]+)-->/g)) used.add(m[1]!);
         for (const m of code.matchAll(/\['(nav\.[a-zA-Z]+)', /g)) used.add(m[1]!);
+        //  a module's own t('key', ...) (building.ts)
+        for (const m of code.matchAll(/\bt\('([a-z][a-zA-Z0-9.]+)'/g)) used.add(m[1]!);
     }
     assert.ok(used.size >= 10, `found ${used.size} keys in use`);
     for (const key of used) assert.ok(strings.has(key), `${key} is used but not in en.json`);

@@ -66,6 +66,7 @@ import { Live, LivePath, personId, type PersonEntity } from './live.ts';
 import { LocalesDir, Source, Strings, unitSystemOf, type Args, type UnitSystem } from './strings.ts';
 import { WorldStore } from './world_store.ts';
 import { BuildRights, setsFromText } from './build_rights.ts';
+import { Building } from './building.ts';
 type LivePicture = PersonEntity['picture'];
 import { pageOf as liveObjectPage, type LiveObjects } from './live_objects.ts';
 import { pgnOf } from './chess_game.ts';
@@ -556,6 +557,25 @@ export function createSite(deps: SiteDeps): Site {
         setTimeout(placeThings, 60_000).unref();
         setInterval(placeThings, 5 * 60_000).unref();
     }
+    //  building in text (building.ts, H36 step 3a): in the hub's own places,
+    //  by their builders, published at once; built things can be walked up
+    //  to and faced as anything else
+    let building: Building | null = null;
+    if (world && worldStore && buildRights) {
+        building = new Building({
+            config,
+            store: worldStore,
+            rights: buildRights,
+            world,
+            strings,
+            now,
+            log,
+            ...(deps.at ? { resolveHandle: (h: string) => deps.at!.resolveHandle(h) } : {}),
+            changed: () => live?.poke(),
+        });
+        const thingAt = world.thingAt;
+        world.thingAt = (id, place) => (id.startsWith('built:') ? (building?.pointOf(id) ?? null) : thingAt(id, place));
+    }
     if (liveObjects) {
         liveObjects.mobs = mobs;
     }
@@ -810,6 +830,13 @@ export function createSite(deps: SiteDeps): Site {
                       pictureOf: did => pictureOf(did),
                       portraitOf: (bbs, member) => deps.memberAssets?.portrait(bbs, member, true) ?? null,
                       objects: () => liveObjects?.entities() ?? [],
+                      built: () => building?.entities() ?? [],
+                      build: building
+                          ? (did, text, accept) => {
+                                const first = accept?.split(',')[0]?.split(';')[0]?.trim();
+                                return building!.say(did, text, strings.choose([], accept), unitSystemOf(first || Source));
+                            }
+                          : undefined,
                       world,
                       mobs,
                       mayHandle,

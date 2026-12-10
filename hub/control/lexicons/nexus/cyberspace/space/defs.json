@@ -24,7 +24,8 @@
             "room",
             "zone",
             "object",
-            "thing"
+            "thing",
+            "built"
           ]
         }
       }
@@ -730,6 +731,78 @@
             "type": "string",
             "maxLength": 300
           }
+        }
+      }
+    },
+    "built": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "zone",
+        "kind",
+        "title",
+        "at",
+        "facing",
+        "said"
+      ],
+      "description": "A thing a builder made (build_building.md step 3): an instance of one of the hub's kinds, placed in a place.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "built: and its instance's id, as built:i42."
+        },
+        "type": {
+          "type": "string",
+          "maxLength": 32,
+          "const": "built"
+        },
+        "zone": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": [
+            "decoration",
+            "sign",
+            "seat",
+            "light"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 280,
+          "description": "What a sign says."
+        },
+        "at": {
+          "type": "unknown",
+          "description": "Where it stands. A point {x, y, z} in metres from the place's middle, x east, y up, z south."
+        },
+        "facing": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360,
+          "description": "Degrees clockwise from north."
+        },
+        "rough": {
+          "type": "boolean",
+          "description": "Placed by its kind's rules from text, not yet set by hand (decision 12e)."
+        },
+        "said": {
+          "type": "string",
+          "maxLength": 1500,
+          "description": "Where it is, in the hub's words, for the text views."
         }
       }
     }

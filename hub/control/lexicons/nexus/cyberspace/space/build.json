@@ -1,0 +1,18 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.build",
+  "defs": {
+    "main": {
+      "type": "object",
+      "description": "A building command as typed in a text view (build_building.md step 3): the hub reads it, checks it, does it, and replies with a notice saying what happened. One reader for every text view.",
+      "required": ["text"],
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "The line as typed, with or without its leading slash, as /make seat \"armchair\" by the fireplace."
+        }
+      }
+    }
+  }
+}

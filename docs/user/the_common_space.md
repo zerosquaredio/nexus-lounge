@@ -63,6 +63,33 @@ what was just said where you are.
 
 On the hub, `/art NAME` also shares a piece of the hub's art.
 
+## Building
+
+In the hub's own places, a place's owners, and the builders they name,
+can build from the chat page. Each change is in the place for everyone
+at once; `/undo` takes your last one back. `/build` says whether you can
+build where you are. (Building in a board's door comes next; a board's
+own rooms are built by its sysop, from the board.)
+
+| Type | To |
+|---|---|
+| `/make seat "armchair" by the east wall` | make a thing: a `seat`, `sign`, `light` or `decoration`; near you if you don't say where |
+| `/move armchair to the fireplace` | move it; it goes where things of its kind go (a seat with its back to a wall, a sign on a wall) |
+| `/turn armchair north`, `/turn armchair to the window` | turn it |
+| `/write sign Welcome`, `/rename it "the notice"` | what a sign says; a new name (`it` is the last thing you made or moved) |
+| `/describe armchair Old leather.`, `/describe here A quiet room.` | describe a thing, or the place |
+| `/remove armchair` | take it away |
+| `/feature "fireplace"` | name the spot you stand on, so you and others can put things by it |
+| `/features` | what you can name here: the walls, corners, middle, exits, boards, things and named spots |
+| `/dig north "The Reading Room" 12 by 8` | a new place beyond a new exit, with the way back |
+| `/size here 12 by 8` | the place's size; `30 ft by 20 ft` works too, and a bare number is in your own units |
+| `/exit add east to The Lane`, `/exit remove east` | exits between places you may build in |
+| `/builders @ana.example group:keepers` | (owners) who may build here |
+| `/undo`, `/history` | take back your last change here; this place's last changes |
+
+Things you make show on the map as small squares and in 3D as simple
+shapes, until they're given looks.
+
 ## In a board's door
 
 The door shows your place first, then the hub's other places with who is

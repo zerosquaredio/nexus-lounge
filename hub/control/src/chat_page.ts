@@ -667,6 +667,12 @@ export const ChatScript = String.raw`(function () {
             if (!found) { return system('Nobody here called ' + name + '.'); }
             var thing = live.entities.get(found);
             if (thing && 'object' === thing.type) { return lookAt(thing); }
+            //  something a builder made (building.ts): where it is, in the hub's words, and what it says
+            if (thing && 'built' === thing.type) {
+                system(thing.said);
+                if (thing.description) { system(thing.description); }
+                return;
+            }
             var s = inZone(z.id).filter(function (p) { return p.person === found; })[0];
             system(personLabel(found) + (s && s.near ? ', by ' + thingName(s.near) : ', at the entrance') + '.');
             //  a portrait a board offers for them (build_members_assets.md): what it shows, and whose it is
@@ -687,6 +693,8 @@ export const ChatScript = String.raw`(function () {
         }).join(', ') + '.' : 'Nobody else is here.');
         //  mobs here, by their own line (build_mobs.md §4)
         mobsIn(z.id).forEach(function (e) { system(e.mob.short); });
+        //  what builders made here (building.ts), each where it is in the hub's words
+        live.entities.forEach(function (e) { if ('built' === e.type && e.zone === z.id) { system(e.said); } });
         var boards = [];
         live.entities.forEach(function (e) { if ('leaf' === e.type && e.zone === z.id) { boards.push((e.title || e.name) + (e.online ? '' : ' (offline)')); } });
         if (boards.length) { system('Systems: ' + boards.join(', ') + '. /enter SYSTEM to go in.'); }
@@ -759,7 +767,7 @@ export const ChatScript = String.raw`(function () {
         });
         if (!found) {
             live.entities.forEach(function (e) {
-                if (!found && ('leaf' === e.type || 'object' === e.type) && e.zone === z.id &&
+                if (!found && ('leaf' === e.type || 'object' === e.type || 'built' === e.type) && e.zone === z.id &&
                     0 === String(e.title || e.name || '').toLowerCase().indexOf(want)) { found = e.id; }
             });
         }
@@ -855,7 +863,9 @@ export const ChatScript = String.raw`(function () {
         liveSend('use', { object: found.id, action: action.name, args: args });
     }
     var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /face NAME (or /face north...), /jump (or /jump north, up...), /enter SYSTEM, /who, ' +
-        '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME.';
+        '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME. ' +
+        'Building, where you may: /build, /make KIND "NAME" by FEATURE, /move, /turn, /describe, /rename, /write, /remove, ' +
+        '/feature "NAME", /features, /dig DIRECTION "TITLE", /size here W by D, /exit add|remove, /builders, /undo, /history.';
     //  The world's commands; true if it was one
     function command(text) {
         var m = /^\/(\w+)(?:\s+(.*))?$/.exec(text), arg = m && (m[2] || '').trim();
@@ -896,9 +906,17 @@ export const ChatScript = String.raw`(function () {
                 var deg = compass[arg.toLowerCase().replace(/[\s-]/g, '')];
                 if ('number' === typeof deg) { liveSend('face', { facing: deg }); return true; }
                 var toward = findHere(arg);
-                if (toward) { liveSend('face', { toward: toward }); } else { system('Nothing here called ' + arg + '.'); }
+                if (toward) { liveSend('face', { toward: toward }); return true; }
+                //  /turn THING north: turning something a builder made (building.ts)
+                if ('turn' === name) { liveSend('build', { text: text }); return true; }
+                system('Nothing here called ' + arg + '.');
                 return true;
             }
+            //  building (build_building.md step 3): the hub reads these as typed, and says what it did
+            case 'build': case 'make': case 'move': case 'describe': case 'rename': case 'write': case 'remove':
+            case 'feature': case 'features': case 'dig': case 'size': case 'exit': case 'builders': case 'undo': case 'history':
+                liveSend('build', { text: text });
+                return true;
             case 'channels':
                 system((ticket.channels || []).length ? 'Channels: ' + ticket.channels.map(function (c) { return c + (joined[c] ? ' (joined)' : ''); }).join(', ') : 'This hub has no channels.');
                 return true;

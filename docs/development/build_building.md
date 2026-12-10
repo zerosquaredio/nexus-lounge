@@ -1,6 +1,6 @@
 # Build: building from inside the world
 
-Status: drafted 2026-12-08; all decisions settled by the owner on 2026-12-09 (4 and 12 in their shape); 13, visual scripts, the owner's on 2026-12-09. **Step 1 built** 2026-12-10 (§6), **step 2** the same day.
+Status: drafted 2026-12-08; all decisions settled by the owner on 2026-12-09 (4 and 12 in their shape); 13, visual scripts, the owner's on 2026-12-09. **Step 1 built** 2026-12-10 (§6), **step 2** the same day, **step 3a** (building in text, publishing as you go) the same day (§7.7).
 Hub plan H36.
 
 The vision's goal is a MOO at every level (world.md §1): people "change
@@ -344,3 +344,46 @@ refused edit says why and which limit.
 | 4 | **Seen everywhere from the start** | Yes: instances in the live model, a marker on the map, a simple shape in 3D (§7.3), and places changing while the hub runs |
 | 5 | **The order** | 3a (publishing as you go) first, then 3b (drafts), then 3c (the door) (§7.4) |
 | 6 | **Types made by builders** | Not yet: in step 3 a thing is an instance of a kind with its own title and description; builders' own types (an "armchair" others can place too) come with looks (step 6), where they matter most |
+
+### 7.7 As built: step 3a (2026-12-10)
+
+Decisions 1 to 6 of §7.6 accepted by the owner. Built:
+
+- **`building.ts`:** the hub reads `/build`, `/make`, `/move`, `/turn`,
+  `/describe`, `/rename`, `/write`, `/remove`, `/feature`, `/features`,
+  `/dig`, `/size`, `/exit`, `/builders`, `/undo`, `/history`, sent as
+  typed in the live message `nexus.cyberspace.space.build { text }` (a new
+  lexicon in the vision repo), and replies with a notice in the builder's
+  language and units (H39). Only in the hub's own places (a board's rooms
+  say their sysop builds them), only by builders (build_rights.ts), within
+  `space.building.limits` (things a place and a builder, places a builder,
+  edits a minute). Things are named by title, id (`i42`) or `it`.
+- **`placement.ts`:** each kind's rules (a seat or decoration on the
+  floor, by a wall facing into the room, or facing what it was put by; a
+  sign on the nearest wall at 1.6 m facing out; a light on the floor, or
+  high with `up`), the nearest spot 0.8 m clear of people, things and
+  doors, snapped to 25 cm and 15°; things placed so are marked
+  `rough`. A place's features: walls, corners, the middle, exits, boards,
+  portals, gates, things by title, and spots builders name (`features`
+  on the place, versioned like the rest). Where a thing stands is said by
+  them ("stands against the east wall, facing the fireplace").
+- **Places change while the hub runs** (`World.setHubPlaces`): a dug,
+  resized or re-exited place is in the world at once, with its chat room;
+  boards' doors stay where they were (to the entryway if their place
+  went); anyone in a place that went goes to the entryway.
+- **Seen everywhere:** built things are `built` entities in the live
+  model (with `said`, the hub's sentence for the text views), listed by
+  `/look` on the chat page, drawn on the map as a small square with the
+  way it faces and its title (dashed while rough), and in 3D as a simple
+  shape for its kind; they can be walked up to and faced.
+- **Undo** keeps each builder's last 20 edits in memory: a thing put back
+  under its own id (`WorldStore.restore`), or the places as they were; not
+  if someone changed the place since.
+- **Store:** `add`, `update`, `removeId`, `restore`, `versionOf`,
+  `placesMadeBy` for things builders make (no key; known by their ids).
+- **Not yet:** the English sentence in `said` is the hub's language, not
+  each viewer's (one entity for everyone); `placesMadeBy` counts from a
+  place's first version, which a place's twentieth change prunes, so it
+  can undercount; drafts (3b) and the door (3c).
+- **Tests:** `building.test.ts` (7); the strings test now checks a
+  module's own `t('key')` calls too. 1102 tests pass.
