@@ -119,7 +119,10 @@ withdrawn board room does now.
 10. **Visual scripts** (decision 13): the vocabulary and the interpreter
     (approved like any program); scripts as text first, then blocks on
     the map page, then wired in 3D; export to AssemblyScript.
-11. **Homes** (decision 10).
+11. **Homes** (decision 10), with **the personal library** through the
+    deck, placed copies kept on their version until accepted, and
+    `/publish to PLACE`. **Editing teams** (`/team`) come before, with
+    private copies (step 3).
 12. **Walked through:** an owner given a place builds a room off it in
     text, furnishes it on the map, sets a chair's seat in 3D, and
     publishes; scripts a lamp to light when someone sits; a visitor
@@ -373,6 +376,44 @@ the draft and with the real place now.
   the draft stays, to share with an owner. **Later, with homes:** publish
   a copy of a draft's things into a place of your own (`/publish to
   PLACE`), so work drafted somewhere one can no longer build isn't lost.
+
+**Editing teams** (the owner's, 2026-12-10; next, beside private
+copies): several people building one draft together. Building live with
+everyone fails through strangers griefing, half-finished work in public,
+no review and colliding edits; a team keeps the first three away, since
+its members are chosen by name, the draft stays unseen until published,
+and it's still published as one version by someone with the rights.
+Collisions inside a team are left to the team, a few people who can see
+each other in the draft and talk, as in a shared document: edits apply
+live, each member with their own undo; the merge still covers the team
+against the place's other changes at publish.
+
+- **`/share` lets people see a draft; `/team WHO...` lets them edit it.**
+  The draft's owner leads it. A member's building commands go into the
+  team's draft; while in one for a place, it's their only open draft
+  there, so where an edit goes is never in doubt.
+- **Publishing:** the lead, or any member with the rights there. The
+  version names everyone who edited it, so `/history` credits the team.
+- **In private copies** (a place only the draft has), the team steps in
+  and builds it together before anyone else sees it.
+- **When the team ends** (published, discarded, or the lead takes
+  someone off), its members can no longer edit it; what they built stays
+  in the place, under its owners' rights like anything else. **Each
+  member may keep a personal copy** of the draft's things, in their own
+  library (below), to work on or use elsewhere.
+
+**A personal library through the deck** (the owner's, 2026-12-10; with
+homes, decision 10): people make rooms, things, mobs and code in their
+own space or offline (H35's workshop folder on their node, in Blender or
+VS Code) and keep them as **their library**, which their cyberdeck
+(vision §8.9) shows them anywhere. **Putting something from it here**
+makes a new instance of their type, with the usual checks: the right to
+build here, the hub's rules for looks at each level and its budgets, and
+code only through the approved interpreter. **A placed copy stays on the
+version it was made from** until the place's owner accepts an update, so
+improving the original never changes someone else's room unseen.
+**Later, with the library:** publishing a draft's things into a place of
+one's own (`/publish to PLACE`), and keeping a copy of a team draft.
 
 Most worlds keep building apart from the live world (Minecraft's
 creative worlds, Roblox's and Resonite's studios and sessions); drafting
