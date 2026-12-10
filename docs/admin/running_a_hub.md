@@ -549,7 +549,18 @@ The common space can be several places joined by exits, each with its own
 chat room, so what is said is heard only in the place it's said in; and
 global channels, heard from anywhere ([build_places.md](../development/build_places.md)).
 Without any set, there is one place, the lounge, with the room
-(`space.chat.room`) as before. In the config:
+(`space.chat.room`) as before.
+
+**Where places live** (since H36's step 1, 2026-12-10): the hub keeps
+its places in its **world store**, in the registry's database, each
+change kept as a version. A new hub, or one upgrading, takes the
+`space.places` below into the store when it first starts; after that,
+change places with `hubctl world export` and `hubctl world import` (the
+same JSON as the `places` list below) and restart the hub, and take
+`space.places` out of `hub.json`, since the store is what's used (the
+hub's log says so while they differ). `hubctl world history` and
+`hubctl world revert` show and undo changes ([hubctl.md](hubctl.md)).
+Their shape, as in the config:
 
 ```json
 "space": {

@@ -3,6 +3,7 @@
 //
 //  node src/cli.ts [--config FILE] COMMAND ...
 
+import { storeDoors, WorldStore } from './world_store.ts';
 import { banLogged, unbanLogged } from './bans.ts';
 import { CeilingLimits, DefaultLimits, LimitForms, nodeLimits, setNodeLimits, sizeName, type NodeLimitForm } from './node_limits.ts';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -267,6 +268,17 @@ so you can go in and look round first
   world restore ROOM     open a suspended room again
   world door BOARD PLACE put a board's door in another of the hub's places
                          (entry: back to the entryway)
+
+The hub's own places and what's placed in them (the world store,
+build_building.md step 1; hub.json's space.places were imported into it
+the first time). Changes to places are used when the hub restarts
+  world places           the hub's places, in order (the first is the entryway)
+  world export [FILE]    the places as JSON, as space.places had them
+  world import FILE      make FILE's places the hub's, checked; each change kept
+  world things [PLACE]   what's placed: each instance, its id, type and place
+  world history PLACE    a place's versions, newest first
+  world revert PLACE VERSION
+                         put a place back as it was at VERSION
 
 Groups: sets of people the admin keeps, for permissions that name people
 (group:NAME; build_groups.md has the other forms)
@@ -1649,7 +1661,81 @@ ${Usage}`);
                 //  boards' rooms: as the running hub last saved them; what
                 //  the admin says, the running hub does (its log says)
                 const moderation = new Moderation(registry.db);
-                const what = need(positional, 1, 'rooms, approve, refuse, suspend, restore or door');
+                const what = need(positional, 1, 'rooms, approve, refuse, suspend, restore, door, places, export, import, things, history or revert');
+                const store = new WorldStore(registry.db);
+                const restart = 'Restart the hub to use them: sudo systemctl restart hub-control';
+                if ('places' === what) {
+                    const raw = store.rawPlaces() as { id?: string; title?: string }[];
+                    if (!raw.length) {
+                        console.log("The world store has no places yet: the hub takes hub.json's space.places into it when it next starts.");
+                    }
+                    raw.forEach((p, i) => console.log(`${p.id}  ${plain(p.title ?? '')}${0 === i ? '  (the entryway)' : ''}`));
+                    return;
+                }
+                if ('export' === what) {
+                    const text = JSON.stringify(store.rawPlaces(), null, 4) + '\n';
+                    if (positional[2]) {
+                        writeFileSync(positional[2], text);
+                        console.log(`Wrote the hub's ${store.rawPlaces().length} places to ${positional[2]}.`);
+                    } else {
+                        process.stdout.write(text);
+                    }
+                    return;
+                }
+                if ('import' === what) {
+                    const path = need(positional, 2, 'FILE');
+                    let raw: unknown;
+                    try {
+                        raw = JSON.parse(readFileSync(path, 'utf8'));
+                    } catch (e) {
+                        throw new HubError('usage', `Can't read ${path} as JSON: ${(e as Error).message}`);
+                    }
+                    if (!Array.isArray(raw)) {
+                        throw new HubError('usage', `${path} must hold a list of places, as space.places did`);
+                    }
+                    const done = store.importPlaces(config, raw, 'hubctl', `imported from ${path}`);
+                    const said = [
+                        done.added.length ? `added ${done.added.join(', ')}` : '',
+                        done.changed.length ? `changed ${done.changed.join(', ')}` : '',
+                        done.removed.length ? `removed ${done.removed.join(', ')}` : '',
+                    ].filter(Boolean);
+                    console.log(said.length ? `${said.join('; ')}. ${restart}` : 'Nothing changed.');
+                    return;
+                }
+                if ('things' === what) {
+                    const list = store.instances(positional[2]);
+                    if (!list.length) {
+                        console.log(positional[2] ? `Nothing is placed in ${positional[2]}.` : 'Nothing is placed yet.');
+                    }
+                    for (const i of list) {
+                        console.log(`${i.id}  ${i.place}  ${String(i.data.kind ?? '')}  ${plain(i.type)}${i.key ? `  (${plain(i.key)})` : ''}`);
+                    }
+                    return;
+                }
+                if ('history' === what) {
+                    const place = need(positional, 2, 'PLACE');
+                    const versions = store.history(place);
+                    if (!versions.length) {
+                        console.log(`${place} has no versions.`);
+                    }
+                    for (const v of versions) {
+                        console.log(`${v.version}  ${v.at}  ${plain(v.by)}  ${plain(v.note)}`);
+                    }
+                    return;
+                }
+                if ('revert' === what) {
+                    const place = need(positional, 2, 'PLACE');
+                    const version = Number(need(positional, 3, 'VERSION'));
+                    if (!Number.isInteger(version) || version < 1) {
+                        throw new HubError('usage', 'A version is a number, from hubctl world history');
+                    }
+                    const why = store.revert(config, place, version, 'hubctl');
+                    if (why) {
+                        throw new HubError('usage', why);
+                    }
+                    console.log(`${place} is back as it was at version ${version}. ${restart}`);
+                    return;
+                }
                 const file = join(dirname(config.database), 'board-places.json');
                 const saved = (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}) as {
                     rooms?: Record<string, { id: string; title: string; door: string | null; exits: { name: string; to: string }[] }[]>;
@@ -1677,7 +1763,9 @@ ${Usage}`);
                         const setting = roomSettingOf(config, r.bbs, w => access.has(r.bbs, w));
                         console.log(
                             `${r.place}  ${status}  ${plain(r.title)}` +
-                                (r.door ? `\n    the way in: "${plain(r.door)}" in ${saved.doors?.[r.bbs] ?? 'the entryway'}` : '') +
+                                (r.door
+                                    ? `\n    the way in: "${plain(r.door)}" in ${storeDoors(store).get(r.bbs) ?? saved.doors?.[r.bbs] ?? 'the entryway'}`
+                                    : '') +
                                 (r.exits.length ? `\n    exits: ${r.exits.map(e => `${plain(e.name)} to ${e.to}`).join(', ')}` : '') +
                                 (setting ? '' : `\n    (${r.bbs} may no longer add rooms: not shown)`)
                         );

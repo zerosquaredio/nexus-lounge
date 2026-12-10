@@ -298,6 +298,34 @@ sudo hubctl world rooms
 sudo hubctl world approve test2.reading
 ```
 
+### The hub's places, and what's placed in them
+
+The hub's own places are kept in its **world store**, in the registry's
+database, each change kept as a version. The first time a hub starts with
+the store, it takes `space.places` from `hub.json` into it; from then on
+the store is what the hub uses, and `space.places` can come out of
+`hub.json` (the hub's log says so while they differ). Change places with
+`world export` and `world import`, in the same shape `space.places` had;
+the hub takes changed places up when it restarts. Boards' doors, MUDs'
+entrances, boards' objects and mobs are each kept there as an
+**instance** with an id of its own.
+
+| Command | What it does |
+|---|---|
+| `hubctl world places` | The hub's places, in order; the first is the entryway. |
+| `hubctl world export [FILE]` | The places as JSON, to `FILE` or the screen. |
+| `hubctl world import FILE` | Make `FILE`'s places the hub's, checked as `hub.json`'s were; says which were added, changed or removed, each kept as a version. |
+| `hubctl world things [PLACE]` | What's placed, in one place or all: each instance's id, place, kind and type. |
+| `hubctl world history PLACE` | A place's versions, newest first: when, by whom, and why. The last 20 are kept. |
+| `hubctl world revert PLACE VERSION` | Put a place back as it was at `VERSION`: its own settings, and its instances where they stood then (things placed in it since are taken away). |
+
+```sh
+sudo hubctl world export /tmp/places.json
+# edit /tmp/places.json
+sudo hubctl world import /tmp/places.json
+sudo systemctl restart hub-control
+```
+
 ## Groups, and the hub's admins
 
 Groups are sets of people you keep, for permissions that name people

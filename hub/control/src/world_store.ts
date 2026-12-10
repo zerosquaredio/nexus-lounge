@@ -1,0 +1,355 @@
+//  The world store (hub plan H36, build_building.md step 1): the hub's own
+//  places, and the things placed in the world as instances of types, in
+//  the registry's database, each change of a place kept as a version.
+//
+//  - **Places:** the hub's own, as `space.places` in hub.json had them, in
+//    order (the first is the entryway). On the first start with the store,
+//    hub.json's are imported; from then on the store is what the hub uses,
+//    edited with `hubctl world export` and `import` until building comes,
+//    and taken up when the hub restarts, as hub.json's were.
+//  - **Instances:** one thing placed in a place, of a type, with an id of
+//    its own (`i<n>`, never reused). Step 1 makes one for each board's
+//    door and MUD's entrance (`door:<name>`), and for each board object and
+//    mob (`object:<did>/<rkey>`, as the live model names them), keyed so
+//    the hub finds them again. A type is named as its record is: an AT
+//    URI for a board's object, `hub.json: space.mobs <name>` for the
+//    hub's, `board:<name>` for a door.
+//  - **Versions:** every change to a place, or to what stands in it, keeps
+//    a snapshot of the place and its instances (the last KeepVersions),
+//    with who made it and why, so a place can be put back as it was.
+//
+//  Boards' rooms stay their boards' records (board_places.ts); where people
+//  stand stays in world_standing; programs' running state stays theirs.
+
+import type { DatabaseSync } from 'node:sqlite';
+import type { HubConfig } from './config.ts';
+import { checkWorld, placesOf } from './world.ts';
+
+export const KeepVersions = 20;
+
+export interface Instance {
+    id: string;
+    //  what the hub knows it by, for those it makes itself
+    key: string | null;
+    type: string;
+    place: string;
+    data: Record<string, unknown>;
+}
+
+export interface Version {
+    place: string;
+    version: number;
+    at: string;
+    by: string;
+    note: string;
+}
+
+interface Snapshot {
+    data: unknown;
+    instances: Instance[];
+    seq: number;
+}
+
+type Row = { id: number; key: string | null; type: string; place: string; data: string };
+const instanceOf = (r: Row): Instance => ({
+    id: `i${r.id}`,
+    key: r.key,
+    type: r.type,
+    place: r.place,
+    data: JSON.parse(r.data) as Record<string, unknown>,
+});
+const idOf = (id: string): number | null => (/^i[0-9]+$/.test(id) ? Number(id.slice(1)) : null);
+
+export class WorldStore {
+    db: DatabaseSync;
+    now: () => number;
+
+    constructor(db: DatabaseSync, now: () => number = Date.now) {
+        this.db = db;
+        this.now = now;
+    }
+
+    //  ---- places
+
+    hasPlaces(): boolean {
+        return !!this.db.prepare('SELECT 1 FROM world_place LIMIT 1').get();
+    }
+
+    //  The hub's own places, as space.places has them, in order
+    rawPlaces(): unknown[] {
+        return (this.db.prepare('SELECT data FROM world_place ORDER BY position').all() as { data: string }[]).map(
+            r => JSON.parse(r.data) as unknown
+        );
+    }
+
+    hasPlace(id: string): boolean {
+        return !!this.db.prepare('SELECT 1 FROM world_place WHERE id = ?').get(id);
+    }
+
+    //  The first place's id: the entryway, where a door goes back to
+    entryId(): string {
+        const first = this.db.prepare('SELECT id FROM world_place ORDER BY position LIMIT 1').get() as
+            | { id: string }
+            | undefined;
+        return first?.id ?? 'lounge';
+    }
+
+    //  The config the world is made from: the store's places, after
+    //  importing hub.json's the first time. Says so when hub.json still
+    //  has places that aren't the store's
+    configFor(config: HubConfig, log: (line: string) => void = () => {}): HubConfig {
+        const given = (config.space as { places?: unknown[] }).places;
+        if (!this.hasPlaces()) {
+            if (Array.isArray(given) && given.length) {
+                this.importPlaces(config, given, 'hub.json', 'imported from hub.json');
+                log(`world: ${given.length} places imported from hub.json into the world store; edit them now with hubctl world export and import`);
+            }
+            return config;
+        }
+        const raw = this.rawPlaces();
+        if (Array.isArray(given) && given.length && JSON.stringify(given) !== JSON.stringify(raw)) {
+            log(
+                "world: hub.json's space.places isn't what the world store holds, and the store is what's used: " +
+                    'change places with hubctl world export and import, and take space.places out of hub.json'
+            );
+        }
+        return { ...config, space: { ...config.space, places: raw } } as HubConfig;
+    }
+
+    //  Make |raw| the hub's places, checked as hub.json's were (it throws
+    //  saying why not). Each place that changed, came or went gets a
+    //  version. Returns which
+    importPlaces(
+        config: HubConfig,
+        raw: unknown[],
+        by: string,
+        note = ''
+    ): { changed: string[]; added: string[]; removed: string[] } {
+        const trial = { ...config, space: { ...config.space, places: raw } } as HubConfig;
+        const places = placesOf(trial);
+        checkWorld(trial);
+        const before = new Map(
+            (this.db.prepare('SELECT id, data FROM world_place').all() as { id: string; data: string }[]).map(r => [r.id, r.data])
+        );
+        const result = { changed: [] as string[], added: [] as string[], removed: [] as string[] };
+        this.db.exec('BEGIN');
+        try {
+            const put = this.db.prepare(
+                'INSERT INTO world_place (id, position, data) VALUES (?, ?, ?) ' +
+                    'ON CONFLICT (id) DO UPDATE SET position = excluded.position, data = excluded.data'
+            );
+            places.forEach((p, i) => {
+                const data = JSON.stringify(raw[i]);
+                const was = before.get(p.id);
+                put.run(p.id, i, data);
+                if (undefined === was) {
+                    result.added.push(p.id);
+                } else if (was !== data) {
+                    result.changed.push(p.id);
+                }
+                before.delete(p.id);
+            });
+            for (const id of before.keys()) {
+                this.db.prepare('DELETE FROM world_place WHERE id = ?').run(id);
+                result.removed.push(id);
+            }
+            for (const id of [...result.added, ...result.changed, ...result.removed]) {
+                this.snapshot(id, by, note || (result.removed.includes(id) ? 'removed' : result.added.includes(id) ? 'added' : 'changed'));
+            }
+            this.db.exec('COMMIT');
+        } catch (e) {
+            this.db.exec('ROLLBACK');
+            throw e;
+        }
+        return result;
+    }
+
+    //  ---- instances
+
+    instances(place?: string): Instance[] {
+        const rows = (
+            undefined === place
+                ? this.db.prepare('SELECT id, key, type, place, data FROM world_instance ORDER BY id').all()
+                : this.db.prepare('SELECT id, key, type, place, data FROM world_instance WHERE place = ? ORDER BY id').all(place)
+        ) as Row[];
+        return rows.map(instanceOf);
+    }
+
+    byKey(key: string): Instance | null {
+        const row = this.db.prepare('SELECT id, key, type, place, data FROM world_instance WHERE key = ?').get(key) as Row | undefined;
+        return row ? instanceOf(row) : null;
+    }
+
+    byId(id: string): Instance | null {
+        const n = idOf(id);
+        const row =
+            null === n
+                ? undefined
+                : (this.db.prepare('SELECT id, key, type, place, data FROM world_instance WHERE id = ?').get(n) as Row | undefined);
+        return row ? instanceOf(row) : null;
+    }
+
+    //  The instance the hub knows by |key|, made, moved or changed to be
+    //  of |type| in |place| with |data|. A change keeps a version of each
+    //  place it touched; none is kept when nothing changed
+    ensure(key: string, type: string, place: string, data: Record<string, unknown>, by: string, note = ''): Instance {
+        const was = this.byKey(key);
+        const json = JSON.stringify(data);
+        if (was && was.type === type && was.place === place && JSON.stringify(was.data) === json) {
+            return was;
+        }
+        this.db.exec('BEGIN');
+        try {
+            if (was) {
+                this.db.prepare('UPDATE world_instance SET type = ?, place = ?, data = ? WHERE id = ?').run(type, place, json, idOf(was.id));
+            } else {
+                this.db
+                    .prepare('INSERT INTO world_instance (key, type, place, data, created) VALUES (?, ?, ?, ?, ?)')
+                    .run(key, type, place, json, this.latest());
+            }
+            if (was && was.place !== place) {
+                this.snapshot(was.place, by, note || `${key} moved to ${place}`);
+            }
+            this.snapshot(place, by, note || (was ? (was.place !== place ? `${key} moved here` : `${key} changed`) : `${key} placed`));
+            this.db.exec('COMMIT');
+        } catch (e) {
+            this.db.exec('ROLLBACK');
+            throw e;
+        }
+        return this.byKey(key)!;
+    }
+
+    //  Take away the instance known by |key|, keeping a version of its place
+    remove(key: string, by: string, note = ''): boolean {
+        const was = this.byKey(key);
+        if (!was) {
+            return false;
+        }
+        this.db.exec('BEGIN');
+        try {
+            this.db.prepare('DELETE FROM world_instance WHERE id = ?').run(idOf(was.id));
+            this.snapshot(was.place, by, note || `${key} taken away`);
+            this.db.exec('COMMIT');
+        } catch (e) {
+            this.db.exec('ROLLBACK');
+            throw e;
+        }
+        return true;
+    }
+
+    //  ---- versions
+
+    //  The highest version kept of anything: it grows with every change
+    latest(): number {
+        const row = this.db.prepare('SELECT MAX(seq) AS seq FROM world_version').get() as { seq: number | null };
+        return row.seq ?? 0;
+    }
+
+    //  |place|'s versions, the newest first
+    history(place: string): Version[] {
+        return (
+            this.db
+                .prepare('SELECT place, version, at, by, note FROM world_version WHERE place = ? ORDER BY version DESC')
+                .all(place) as unknown as Version[]
+        ).map(v => ({ ...v }));
+    }
+
+    //  Put |place| back as it was at |version|: its own data (for one of
+    //  the hub's places), and its instances where they stood then; things
+    //  placed in it since are taken away; things moved here since from
+    //  elsewhere stay. Returns why not, if not
+    revert(config: HubConfig, place: string, version: number, by: string): string | null {
+        const row = this.db
+            .prepare('SELECT seq, data, instances FROM world_version WHERE place = ? AND version = ?')
+            .get(place, version) as { seq: number; data: string | null; instances: string } | undefined;
+        if (!row) {
+            return `${place} has no version ${version}: hubctl world history ${place} lists them`;
+        }
+        const then: Snapshot = {
+            seq: row.seq,
+            data: null === row.data ? null : (JSON.parse(row.data) as unknown),
+            instances: JSON.parse(row.instances) as Instance[],
+        };
+        //  the hub's places, with this one as it was: checked as an import is
+        if (null !== then.data) {
+            const raw = this.rawPlaces();
+            const ids = this.db.prepare('SELECT id FROM world_place ORDER BY position').all() as { id: string }[];
+            const at = ids.findIndex(r => r.id === place);
+            const next = [...raw];
+            if (at >= 0) {
+                next[at] = then.data;
+            } else {
+                next.push(then.data);
+            }
+            try {
+                const trial = { ...config, space: { ...config.space, places: next } } as HubConfig;
+                placesOf(trial);
+                checkWorld(trial);
+            } catch (e) {
+                return `${place} can't go back to version ${version}: ${(e as Error).message}`;
+            }
+        }
+        this.db.exec('BEGIN');
+        try {
+            if (null !== then.data) {
+                const position =
+                    (this.db.prepare('SELECT position FROM world_place WHERE id = ?').get(place) as { position: number } | undefined)
+                        ?.position ??
+                    ((this.db.prepare('SELECT MAX(position) AS p FROM world_place').get() as { p: number | null }).p ?? -1) + 1;
+                this.db
+                    .prepare(
+                        'INSERT INTO world_place (id, position, data) VALUES (?, ?, ?) ' +
+                            'ON CONFLICT (id) DO UPDATE SET data = excluded.data'
+                    )
+                    .run(place, position, JSON.stringify(then.data));
+            }
+            const kept = new Set(then.instances.map(i => idOf(i.id)));
+            for (const i of then.instances) {
+                this.db
+                    .prepare(
+                        'INSERT INTO world_instance (id, key, type, place, data, created) VALUES (?, ?, ?, ?, ?, ?) ' +
+                            'ON CONFLICT (id) DO UPDATE SET key = excluded.key, type = excluded.type, place = excluded.place, data = excluded.data'
+                    )
+                    .run(idOf(i.id), i.key, i.type, place, JSON.stringify(i.data), then.seq);
+            }
+            for (const r of this.db.prepare('SELECT id, created FROM world_instance WHERE place = ?').all(place) as {
+                id: number;
+                created: number;
+            }[]) {
+                if (!kept.has(r.id) && r.created > then.seq) {
+                    this.db.prepare('DELETE FROM world_instance WHERE id = ?').run(r.id);
+                }
+            }
+            this.snapshot(place, by, `back to version ${version}`);
+            this.db.exec('COMMIT');
+        } catch (e) {
+            this.db.exec('ROLLBACK');
+            throw e;
+        }
+        return null;
+    }
+
+    //  Keep a version of |place| as it is now (inside a transaction)
+    snapshot(place: string, by: string, note: string): void {
+        const data = this.db.prepare('SELECT data FROM world_place WHERE id = ?').get(place) as { data: string } | undefined;
+        const last = this.db.prepare('SELECT MAX(version) AS v FROM world_version WHERE place = ?').get(place) as { v: number | null };
+        const version = (last.v ?? 0) + 1;
+        this.db
+            .prepare('INSERT INTO world_version (place, version, data, instances, at, by, note) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            .run(place, version, data?.data ?? null, JSON.stringify(this.instances(place)), new Date(this.now()).toISOString(), by, note);
+        this.db.prepare('DELETE FROM world_version WHERE place = ? AND version <= ?').run(place, version - KeepVersions);
+    }
+}
+
+//  Boards' doors kept in the store (board_places.ts Doors): each an
+//  instance `door:<name>` of type `board:<name>` in the hub place it opens
+//  from. A door in a place the hub no longer has is in none (the entryway)
+export function storeDoors(store: WorldStore, by = 'admin'): { get(bbs: string): string | null; set(bbs: string, place: string | null): void } {
+    return {
+        get: bbs => {
+            const place = store.byKey(`door:${bbs}`)?.place ?? null;
+            return place && store.hasPlace(place) ? place : null;
+        },
+        set: (bbs, place) => void store.ensure(`door:${bbs}`, `board:${bbs}`, place ?? store.entryId(), { kind: 'door' }, by),
+    };
+}

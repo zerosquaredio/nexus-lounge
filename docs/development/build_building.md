@@ -1,6 +1,6 @@
 # Build: building from inside the world
 
-Status: drafted 2026-12-08; all decisions settled by the owner on 2026-12-09 (4 and 12 in their shape); 13, visual scripts, the owner's on 2026-12-09. Nothing built.
+Status: drafted 2026-12-08; all decisions settled by the owner on 2026-12-09 (4 and 12 in their shape); 13, visual scripts, the owner's on 2026-12-09. **Step 1 built** 2026-12-10 (§6).
 Hub plan H36.
 
 The vision's goal is a MOO at every level (world.md §1): people "change
@@ -148,3 +148,51 @@ withdrawn board room does now.
 - Copying and remixing places, under their licence.
 - Building together: several builders in one draft at once.
 - Containers and carrying things placed by people.
+
+## 6. As built
+
+**Step 1, the world store** (2026-12-10): `hub/control/src/world_store.ts`,
+registry schema 35 (tables `world_place`, `world_instance`,
+`world_version`).
+
+- **Places:** the hub's own, in order, each as `space.places` had it. On
+  the first start with the store, hub.json's are imported (a version each,
+  by `hub.json`); from then on the world is made from the store
+  (`configFor`), and the log says so while hub.json still has different
+  places. Changed with `hubctl world export` / `import` (checked as
+  hub.json's were: `placesOf` and `checkWorld`; refused whole if wrong),
+  taken up when the hub restarts. **Not live yet:** reloading places in a
+  running hub (boards' doors and chat rooms rebuilt) comes with building.
+- **Instances,** each `i<n>` (SQLite's AUTOINCREMENT, never reused), with
+  a key for those the hub makes itself:
+  - **boards' doors and MUDs' entrances,** `door:<name>` of type
+    `board:<name>`, in the place they open from. `board-places.json`'s
+    `doors` were moved in once and emptied; `BoardPlaces.doorOf` and
+    `setDoor` use the store (`storeDoors`), so `hubctl world door` moves
+    are versioned; a door in a place the hub no longer has is in none
+    (the entryway). A MUD's entrance closing takes its door away.
+  - **boards' objects and mobs,** keyed by their live id
+    (`object:<did>/<rkey>`), of the type their record is (its AT URI, or
+    `hub.json: space.mobs <name>`), a mob at its home, anything else in
+    the entryway where it stands now. Placed a minute after start and
+    every five; one not seen for an hour, once the hub has been up an
+    hour, is taken away. **Nothing reads these yet:** building will.
+- **Versions:** each change to a place or to what stands in it keeps a
+  snapshot of the place and its instances, with who and why; the last 20
+  a place. `hubctl world history` lists them; `hubctl world revert` puts a
+  place back (its data checked as an import is; instances where they
+  stood; things placed there since taken away; things moved in since
+  from elsewhere left).
+- **Not moved:** boards' rooms (their records, `board-places.json`'s
+  `rooms`, `status`, `blocks`), where people stand (`world_standing`; the
+  comments saying it was memory-only corrected), programs' and mobs'
+  running state (`mobs.json` keeps where a mob is walking now).
+- **hubctl:** `world places`, `export [FILE]`, `import FILE`,
+  `things [PLACE]`, `history PLACE`, `revert PLACE VERSION`; `world rooms`
+  shows doors from the store. Documented in docs/admin/hubctl.md and
+  running_a_hub.md.
+- **Tests:** `world_store.test.ts` (8: importing once, then the store
+  used; the lone lounge; imports checked, versions kept and pruned;
+  instances' ids, moves and versions; reverting; doors, and moving
+  board-places.json's in). The 13 test files that set `space.places` in
+  config are unchanged. 1088 tests pass.

@@ -126,6 +126,16 @@ export interface BoardPlacesDeps {
     now?: () => number;
     //  boards granted rooms on request (access.ts), beside hub.json's
     access?: Granted;
+    //  where boards' doors stand, when the world store keeps them (H36 step
+    //  1: each door an instance there, its moves versioned); else in |file|
+    doors?: Doors;
+}
+
+//  Where a board's door stands: the hub place it opens from, or null for
+//  none said (the entryway); set to null, it goes back to the entryway
+export interface Doors {
+    get(bbs: string): string | null;
+    set(bbs: string, place: string | null): void;
 }
 
 //  a board's records are read no more often than this
@@ -347,6 +357,17 @@ export class BoardPlaces {
                 this.log(`board places: can't read ${deps.file}: ${(e as Error).message}`);
             }
         }
+        //  doors moved before the world store kept them: moved into it once
+        if (deps.doors && Object.keys(this.saved.doors).length) {
+            for (const [bbs, place] of Object.entries(this.saved.doors)) {
+                if (!deps.doors.get(bbs)) {
+                    deps.doors.set(bbs, place);
+                }
+            }
+            this.log(`board places: ${Object.keys(this.saved.doors).length} doors moved into the world store`);
+            this.saved.doors = {};
+            this.save();
+        }
     }
 
     get config() {
@@ -389,7 +410,7 @@ export class BoardPlaces {
 
     //  The hub place |bbs|'s door stands in, if an admin moved it
     doorOf(bbs: string): string | null {
-        return this.saved.doors[bbs] ?? null;
+        return this.deps.doors ? this.deps.doors.get(bbs) : (this.saved.doors[bbs] ?? null);
     }
 
     //  An admin's say-so on a room. Returns why not, if not
@@ -406,12 +427,16 @@ export class BoardPlaces {
 
     //  An admin moves |bbs|'s door to |place| (null: back to the entryway)
     setDoor(bbs: string, place: string | null): void {
-        if (place) {
-            this.saved.doors[bbs] = place;
+        if (this.deps.doors) {
+            this.deps.doors.set(bbs, place);
         } else {
-            delete this.saved.doors[bbs];
+            if (place) {
+                this.saved.doors[bbs] = place;
+            } else {
+                delete this.saved.doors[bbs];
+            }
+            this.save();
         }
-        this.save();
         this.tell(bbs);
     }
 

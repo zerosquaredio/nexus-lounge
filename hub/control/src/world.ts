@@ -15,7 +15,10 @@
 //  Where exactly (space.ts): each place has a frame in metres, and each
 //  person stands at a spot in it, picked when what they stand near changes.
 //
-//  Kept in memory only: where people stand is never written anywhere.
+//  Where people stand is held here, and kept in the registry's
+//  world_standing (site.ts) so a restart puts them back, for as long as the
+//  world remembers someone who left (RememberMs). The hub's own places come
+//  from the world store (world_store.ts) since H36's step 1.
 
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';

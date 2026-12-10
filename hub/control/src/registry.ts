@@ -80,7 +80,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 34;
+const SchemaVersion = 35;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -160,6 +160,37 @@ CREATE TABLE IF NOT EXISTS node_refused (
     sha256     TEXT NOT NULL,
     problem    TEXT NOT NULL,
     PRIMARY KEY (node, sha256)
+);
+
+--  the world store (schema 35; world_store.ts, build_building.md step 1):
+--  the hub's own places in order (data as space.places had them), the
+--  things placed in the world (instances: key, for those the hub makes
+--  itself; created, the version when made), and a snapshot of a place and
+--  its instances at each change
+CREATE TABLE IF NOT EXISTS world_place (
+    id         TEXT PRIMARY KEY,
+    position   INTEGER NOT NULL,
+    data       TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS world_instance (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    key        TEXT UNIQUE,
+    type       TEXT NOT NULL,
+    place      TEXT NOT NULL,
+    data       TEXT NOT NULL,
+    created    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS world_instance_place ON world_instance (place);
+CREATE TABLE IF NOT EXISTS world_version (
+    seq        INTEGER PRIMARY KEY AUTOINCREMENT,
+    place      TEXT NOT NULL,
+    version    INTEGER NOT NULL,
+    data       TEXT,
+    instances  TEXT NOT NULL,
+    at         TEXT NOT NULL,
+    by         TEXT NOT NULL,
+    note       TEXT NOT NULL DEFAULT '',
+    UNIQUE (place, version)
 );
 
 --  where people stood in the world (schema 25; site.ts): kept at every

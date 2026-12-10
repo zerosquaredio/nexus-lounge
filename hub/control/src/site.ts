@@ -64,6 +64,7 @@ import {
 } from './chat_page.ts';
 import { Live, LivePath, personId, type PersonEntity } from './live.ts';
 import { LocalesDir, Source, Strings, unitSystemOf, type Args, type UnitSystem } from './strings.ts';
+import { WorldStore } from './world_store.ts';
 type LivePicture = PersonEntity['picture'];
 import { pageOf as liveObjectPage, type LiveObjects } from './live_objects.ts';
 import { pgnOf } from './chess_game.ts';
@@ -249,6 +250,8 @@ export interface SiteDeps {
     boardModels?: BoardModels | null;
     //  live objects BBSes publish, run by the hub (live_objects.ts), if on
     liveObjects?: LiveObjects | null;
+    //  the world store (world_store.ts): the hub's places and what's placed; made here if not given
+    worldStore?: WorldStore | null;
     //  sets of people (groups.ts), for mobs' handlers
     groups?: Groups | null;
     //  the rooms boards add (board_places.ts), if any board may
@@ -407,7 +410,10 @@ export function createSite(deps: SiteDeps): Site {
     const chat = presence ? (deps.chat ?? null) : null;
     //  places, and who stands where (H23): someone is in the world while
     //  they are in its chat
-    const world = chat ? (deps.world ?? new World(config, now)) : null;
+    //  the hub's places come from the world store (H36 step 1), which takes
+    //  hub.json's the first time
+    const worldStore = deps.worldStore ?? (config.space.enabled ? new WorldStore(registry.db, now) : null);
+    const world = chat ? (deps.world ?? new World(worldStore ? worldStore.configFor(config, log) : config, now)) : null;
     //  where people stood, kept across a restart: put back as having left
     //  when the hub stopped (or when they did), for as long as the world
     //  remembers someone who left (world.ts, RememberMs)
@@ -512,6 +518,36 @@ export function createSite(deps: SiteDeps): Site {
                   log,
               })
             : null;
+    //  Each board object and mob an instance in the world store (H36 step 1):
+    //  a mob at its home, anything else in the entryway where it stands now,
+    //  each with an id that lasts. One gone for an hour, once the hub has
+    //  been up that long (so objects still loading after a start don't go),
+    //  is taken away
+    if (world && worldStore && liveObjects) {
+        const started = now();
+        const seen = new Map<string, number>();
+        const placeThings = () => {
+            try {
+                for (const o of liveObjects.entities()) {
+                    const home = o.mob?.home;
+                    const place = home && world.place(home) ? home : world.entry.id;
+                    worldStore.ensure(o.id, o.record, place, { kind: o.mob ? 'mob' : 'object' }, 'hub');
+                    seen.set(o.id, now());
+                }
+                if (now() - started >= 60 * 60_000) {
+                    for (const i of worldStore.instances().filter(i => i.key?.startsWith('object:'))) {
+                        if (now() - (seen.get(i.key!) ?? started) >= 60 * 60_000) {
+                            worldStore.remove(i.key!, 'hub', 'its board no longer has it');
+                        }
+                    }
+                }
+            } catch (e) {
+                log(`world: placing things: ${(e as Error).message}`);
+            }
+        };
+        setTimeout(placeThings, 60_000).unref();
+        setInterval(placeThings, 5 * 60_000).unref();
+    }
     if (liveObjects) {
         liveObjects.mobs = mobs;
     }
@@ -646,6 +682,10 @@ export function createSite(deps: SiteDeps): Site {
             }
             const rooms = boardPlaces.roomsOf(bbs).filter(r => 'refused' !== boardPlaces.statusOf(placeIdOf(bbs, r.id)));
             const host = boardPlaces.doorOf(bbs) ?? world.entry.id;
+            //  its door, an instance in the world store, where it opens from
+            if (rooms.length) {
+                worldStore?.ensure(`door:${bbs}`, `board:${bbs}`, host, { kind: 'door' }, 'hub');
+            }
             world.setBoard(bbs, boardPlacesOf(rooms, host), host, rooms.find(r => r.door)?.door ?? null);
             enforce();
         };
@@ -669,12 +709,14 @@ export function createSite(deps: SiteDeps): Site {
             }
             for (const name of [...entrances.keys()].filter(n => !now.has(n))) {
                 entrances.delete(name);
+                worldStore?.remove(`door:${name}`, 'hub', `${name}'s entrance closed`);
                 world.setBoard(name, [], null, null);
             }
             for (const [name, { place, host }] of now) {
                 const said = JSON.stringify(place);
                 if (entrances.get(name) !== said) {
                     entrances.set(name, said);
+                    worldStore?.ensure(`door:${name}`, `board:${name}`, host, { kind: 'door' }, 'hub');
                     world.setBoard(name, [place], host, name);
                 }
             }

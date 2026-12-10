@@ -257,8 +257,8 @@ export class Moderation {
     }
 
     //  Ask the running hub to move someone in the world (H23, world.ts):
-    //  where people stand is kept only in the hub's memory, so the command
-    //  line leaves the request in the log, and the hub acts on it
+    //  only the running hub moves people (it holds where they stand), so the
+    //  command line leaves the request in the log, and the hub acts on it
     requestMove(did: string, place: string | null, near: string | null): void {
         this.log('move', did, JSON.stringify({ place, near }));
     }

@@ -19,6 +19,7 @@ import { MemberAssets } from './member_assets.ts';
 import { AssetLibrary } from './assets.ts';
 import { BoardArt } from './board_art.ts';
 import { BoardFiles } from './board_files.ts';
+import { storeDoors, WorldStore } from './world_store.ts';
 import { HubLooks, lookLimits, WorldLooks } from './looks.ts';
 import { BoardManifests } from './board_manifests.ts';
 import { BoardModels } from './board_models.ts';
@@ -39,6 +40,8 @@ import { MudKeys } from './mud_keys.ts';
 
 const config = loadConfig(process.argv[2] ?? process.env.HUB_CONFIG);
 const registry = new Registry(config.database, { ...config.registration, maxNodesPerPerson: config.nodes.maxPerPerson });
+//  the world store (H36 step 1): the hub's places and what's placed in them
+const worldStore = new WorldStore(registry.db);
 const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`);
 
 //  what boards were granted on request (access.ts), beside hub.json's:
@@ -410,6 +413,8 @@ if (config.space.enabled) {
         file: join(dirname(config.database), 'board-places.json'),
         log,
         access,
+        //  doors in the world store (H36 step 1), each move a version
+        doors: storeDoors(worldStore),
     });
     const places = boardPlaces;
     const read = () => void places.refresh().catch(e => log(`board places: ${(e as Error).message}`));
@@ -496,6 +501,7 @@ if (nodeFiles) {
 const site = createSite({
     config,
     registry,
+    worldStore,
     signin,
     //  a public client finishes connecting the hub's account on the site
     hubAccount: isPublicClient(config) ? account : null,
