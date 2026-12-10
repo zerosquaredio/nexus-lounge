@@ -1,8 +1,8 @@
 # Build: looks at every level, made by people
 
 Status: drafted 2026-12-08 from the owner's discussion that day.
-Decisions 1, 2 and 12 are the owner's; 3 to 11 accepted the same day:
-all settled. Nothing built. Hub plan H35.
+Decisions 1, 2 and 12 are the owner's; 3 to 11 accepted the same day;
+13 (the live link, Resonite's tools) the owner's, 2026-12-09: all settled. Nothing built. Hub plan H35.
 
 The world is drawn at many levels, from text to full VR, and will gain
 more. A look made for the highest level doesn't shrink into a good one
@@ -50,6 +50,7 @@ drafts lower levels for an author to finish, not as the main source.
 | 10 | **What the hub fills, and what it costs** (accepted) | **Within the 3D family only, at first:** textures made smaller and compressed, meshes simplified (gltf-transform and meshoptimizer, which run in the hub's Node without anything outside), only for levels below one the author made. Done once a file, in the background, under an admin's limit on time; kept beside the hub's copy, **not counted** against the board's quota, and dropped with the file. Shown as the hub's in the preview (§3) and the technical view, so nobody takes it for the author's work. Rendering models to icons and sprites needs a 3D renderer on the server; later, if at all, and by the admin's choice |
 | 11 | **Tools for authors** (accepted) | **Point to what exists** (§3), and **build one thing ourselves: a preview page.** An author gives it their manifest (or a single look) and sees every slot at every level side by side, **drawn by the hub's own viewers** (the text line, the ANSI, the map, the 3D view at each class), with each level's measures against this hub's budgets, what's missing, what would be refused here, and what the hub would fill. A model can look right in Blender and wrong in our view, which is why it uses ours. Then the baker (world.md §7) as a drafting tool, its output marked `checked` only when the author says so |
 | 12 | **Drafts: make, look, improve, look again** (the owner's, 2026-12-08) | Making a look or a program is a loop, so it must be quick. **A draft** is a look or program **seen only by its author** (or a group they choose, for feedback), in the real world in place of the published one, at every level they view it at: the override anyone may make in their own view (world.md §6.5), plus a file. Drafts aren't held to the hub's rules (the preview page says what would fail); **publishing** a draft sends it the usual way, and the rules and the admin's approval apply then. Versions are kept, so going back is one step. **Two ways in:** (a) **a workshop folder on the person's node**, which the node watches: Blender exporting a `.glb` there, Moebius saving an ANSI, VS Code saving a program's source, and the node checks it (compiling the source with the pinned compiler, on the person's own machine), sends it to the hub as a draft, and the person's open views swap it in within a second or two; a draft program runs on the node's own compute (H24), driving the author's draft copy, its errors shown in the editor's terminal and on the page; a small file beside each draft says which slot or object it's for and at which level. (b) **Without a node,** dropping files on a hub page, and a program compiled and run in the author's own browser: slower, but nobody is shut out. In-world editing (placing, scaling, setting the facts of decision 4 by dragging handles, a block or voxel editor) belongs to building, which uses the same drafts |
+| 13 | **A live link, and Resonite's tools** (the owner's, 2026-12-09, from [resonite_review.md](resonite_review.md) §3, 4 and 6) | Beside the workshop folder, **a live link on the person's node**: a local WebSocket a tool connects to and sends edits as they're made, not only files when saved. It takes two kinds of message. **Ours:** H36's `build.*` messages, with batches (all or none) and ids the sender chooses for what a batch creates, and a message describing the kinds and types a builder may use. **ResoniteLink's** (the protocol Resonite's tools speak), for the part our world can hold: an object tree with positions, meshes, textures, standard materials, lights, colliders, audio, an avatar's marked head and hands; what has nothing to become here (ProtoFlux, particles, Resonite's own components) is refused, naming it. So the Blender extension, Resonite's Unity SDK and the libraries written for ResoniteLink can send to our world as they are. Either way the link **makes the person's drafts match** what the tool sends (reconciling, not replaying events), with the person's rights, and **never writes the world**: drafts are published as any draft is. ResoniteLink is in beta, so the link says which version it speaks and follows theirs. **Later, extending their tools** for what only we have (levels, kinds, anchors, descriptions): our own component types in a `Nexus.` namespace, which Resonite ignores and we accept; an add-on package for their Unity SDK rather than a fork; our own Blender add-on speaking both; and anything useful to them too offered back upstream |
 
 ## 2. The hub's part
 
@@ -104,6 +105,13 @@ Ours:
 7. **The guide for authors,** with the tools (§3).
 8. **Walked through** with one look made by hand at every level and one
    made for 3D only, on a computer and a phone.
+9. **The workshop folder** on the node (decision 12), for looks first;
+   programs with nodes' compute (H24).
+10. **The live link** (decision 13): our messages first (with H36's
+    `build.*`), then ResoniteLink's subset, tried with the community
+    Blender extension and Resonite's Unity SDK.
+11. **Our tools:** a Blender add-on speaking both, and an add-on package
+    for the Unity SDK with our component types.
 
 ## 5. Later
 

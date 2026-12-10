@@ -134,6 +134,12 @@ the same permissions as art (assets spec §7).
 
 ## 2. Programs
 
+*Since 2026-12-09 ([build_building.md](build_building.md) decision 13):
+visual scripts are graphs of nodes from a fixed vocabulary, kept as data
+and run by one interpreter, itself a program as below. The interpreter
+is approved once by each host; the graphs it runs need no approval of
+their own, since they can do only what its nodes allow.*
+
 ### 2.1 What a program is
 
 A WebAssembly module with no access to anything but the functions its host

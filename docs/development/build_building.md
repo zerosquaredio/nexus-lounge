@@ -1,6 +1,6 @@
 # Build: building from inside the world
 
-Status: drafted 2026-12-08; all decisions settled by the owner on 2026-12-09 (4 and 12 in their shape). Nothing built.
+Status: drafted 2026-12-08; all decisions settled by the owner on 2026-12-09 (4 and 12 in their shape); 13, visual scripts, the owner's on 2026-12-09. Nothing built.
 Hub plan H36.
 
 The vision's goal is a MOO at every level (world.md §1): people "change
@@ -55,6 +55,7 @@ What building can use that's already built:
 | 10 | **Homes** (accepted) | **Later, after the hub's places and boards' rooms.** Everyone may have a home: a few rooms they build and own, reached from a door the hub places (a street of doors, or a building). Kept on their node if they have one (so it's theirs and goes when the node does, after the usual grace), otherwise by the hub, if its admin offers homes, within a small allowance. Who may visit is the owner's `enter` set |
 | 11 | **Credit and ownership** (accepted) | What a builder makes in a place belongs to **the place's owner** (the hub for its places, the board for its rooms, the person for their home) and stays when the builder leaves; the version history keeps **who made it**, shown on the thing ("built by Ana"). Looks and programs keep their own credit and licence, as H34 and H35 have them. Copying and remixing a place (world.md §2.1) comes later, under its licence |
 | 12 | **Edits at each level's precision** (the owner's point, accepted 2026-12-08) | A view can only edit as precisely as it can see. "Move the chair near the east wall" from text says what, not exactly where or which way, and "dig a hole by the door" says nothing of its size, shape or depth. So: **(a) Placement rules on types.** A type says how it's placed when nobody says exactly (inherited like the rest, decision 4): on the floor, against a wall, on a table, in a corner, under things; facing the room, its back to the wall, or towards the nearest of a type (a chair to a table); at eye height on a wall. An edit from text is carried out by those rules: the nearest free spot that fits, snapped to the grid, facing as the type prefers. **(b) Kits for edits that need shape.** What text can't describe is made beforehand at a higher level, as a type: a hole, with a few named sizes (`small`, `large`, `pit`), its edges and depth made in 3D; `/dig a hole by the door` places one. People at low levels build from kits; people at high levels make them. **(c) Each owner says what each level may do,** for example: text places kits and moves things by rule; free shapes and exact placing only in 3D. An edit needing more precision than its view has is refused, saying which view can make it. **(d) A place's named features,** shared by every level: its walls by direction, its door and exits, its corners, its middle, and features a builder names (the fireplace, the stage), each a position in 3D. Text aims edits at them, and the hub describes things by them in turn, so a chair moved in 3D reads in text as "an armchair stands by the fireplace, facing the window": the text views never lose track of the room (world.md §3: nothing exists at only one level). **(e) Saying what happened, and marking rough work.** After an edit from text the hub says where the thing ended up ("The chair now stands against the east wall, facing the fireplace."). A thing placed by rule is marked **placed roughly** in the map's and 3D's build modes, so an owner or builder can find it and set it properly; the mark goes once someone places it by hand |
+| 13 | **Visual scripts** (the owner's, 2026-12-09, from [resonite_review.md](resonite_review.md) §5) | Resonite's ProtoFlux shows how much scripting without a toolchain matters in a world its visitors build; ProtoFlux itself is closed, so we keep WebAssembly underneath and add **a visual way to write.** **(a) Graphs as data.** A visual script is a graph of nodes from a fixed vocabulary: events (someone sits, enters, uses, a timer), conditions, actions on the instance's own state and verbs (turn the light on, say a line, open, play a sound), and a few maths and text nodes. It's stored as a small record on its type or instance. **(b) One approved interpreter.** A single WebAssembly program runs any graph; each host approves it once. A graph can do only what its nodes allow, metered and within the instance's limits, so **graphs need no approval of their own**: a builder scripts a door or a light in a place they may build in and sees it work at once. Fetching from outside or heavy work stays a full program, approved as now (compute.md). **(c) Edited at every level:** wired in 3D, as ProtoFlux is; as blocks on the map page and on phones; as readable text in the text views and for review ("when someone sits: turn the light on"), and written as text too. One graph, seen three ways. **(d) A way up:** a graph can be exported as AssemblyScript to grow into a full program. **(e) Drafts** as everything else (decision 6): wired in a draft, tried by its author, published. The vocabulary grows as the kinds do, each new node added to the interpreter and approved with it |
 
 ## 2. The messages
 
@@ -72,6 +73,9 @@ publishing as they go, to the place):
 | `build.remove` | Remove a placed thing, an exit or (empty) a place |
 | `build.look` | Give a thing or place a look from the builder's drafts or the slots |
 | `build.type` | Make a type under a parent, or change what it overrides: facts (size, front, anchors), looks, verbs |
+| `build.script` | Set a type's or instance's visual script (decision 13) |
+| `build.batch` | Several of these at once, all or none, with ids the sender chooses for what it creates, so one batch can make a type and place it ([resonite_review.md](resonite_review.md) §3) |
+| `build.kinds` | Ask which kinds and types a builder may use here, with their fields, placement rules and script nodes, so tools and help can be generated from it |
 | `build.undo`, `build.publish`, `build.revert` | As decisions 6 and 7 |
 
 Removing an exit or place with people in it moves them out first, as a
@@ -104,11 +108,14 @@ withdrawn board room does now.
    draft look (H35), for people without Blender.
 9. **Programs from drafts:** with H35 decision 12 and nodes' compute
    (H24).
-10. **Homes** (decision 10).
-11. **Walked through:** an owner given a place builds a room off it in
+10. **Visual scripts** (decision 13): the vocabulary and the interpreter
+    (approved like any program); scripts as text first, then blocks on
+    the map page, then wired in 3D; export to AssemblyScript.
+11. **Homes** (decision 10).
+12. **Walked through:** an owner given a place builds a room off it in
     text, furnishes it on the map, sets a chair's seat in 3D, and
-    publishes; a visitor suggests a change by sharing a draft; a bad
-    change is reverted.
+    publishes; scripts a lamp to light when someone sits; a visitor
+    suggests a change by sharing a draft; a bad change is reverted.
 
 ## 4. What it changes elsewhere
 
@@ -119,7 +126,9 @@ withdrawn board room does now.
 - [build_object_actions.md](build_object_actions.md): types and
   instances (decision 4); objects no longer wait in the entryway once
   their board can place them in its rooms.
-- compute.md §4.4: owned zones, built here for building first.
+- compute.md §4.4: owned zones, built here for building first; §2:
+  visual scripts run by one approved interpreter, needing no approval
+  of their own (decision 13).
 
 ## 5. Later
 

@@ -233,8 +233,8 @@ write.** Recommended:
 4. **Drafts as everything else** (H35 decision 12, H36 decision 6):
    wired in a draft, tried by its author, published.
 
-This would be a change to H36 (and compute.md), so it waits for the
-owner's decision.
+Accepted by the owner on 2026-12-09: [build_building.md](build_building.md)
+decision 13.
 
 ## 6. Working with their ecosystem: people, content and tools
 
@@ -330,3 +330,13 @@ terms would need checking: much later, if at all.
 **Recommended order:** the ResoniteLink-compatible receiver with H35's
 workshop and live link; the plain endpoints; the account link; the
 bridge last.
+
+## 7. Taken into the designs
+
+- **H35 decision 13** ([build_asset_levels.md](build_asset_levels.md)):
+  the live link on a person's node, speaking our `build.*` messages and
+  ResoniteLink's subset; later, our extensions to their tools (§3, 4, 6).
+- **H36 decision 13** ([build_building.md](build_building.md)): visual
+  scripts as graphs run by one approved interpreter (§5); and
+  `build.batch` and `build.kinds` from ResoniteLink's batches and
+  reflection (§3).
