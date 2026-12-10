@@ -2,7 +2,7 @@
 
 Status: drafted 2026-12-09 at the owner's request, from the Resonite
 review ([resonite_review.md](resonite_review.md) §13). Decisions
-recommended, for the owner. Nothing built. Hub plan H38.
+accepted by the owner the same day. Nothing built. Hub plan H38.
 
 Resonite's own "try this" server setup states four goals: **keep it
 simple, keep it stable, no additional software, no additional
@@ -27,12 +27,12 @@ checked by an editor before the program reads them.
 
 | # | Question | Recommended |
 |---|---|---|
-| 1 | **The goal** | The same four as Resonite's: simple, stable, nothing extra to install, no credentials beyond the one the hub gives. A "try this" setup for each of node and board; production guides stay separate |
-| 2 | **A node in one download** | **A zip for each system** (Windows, macOS, Linux) holding the node program with its own Node runtime (Node's single-executable support, or a portable Node beside it) and **frpc** (Apache-2.0, shipped with its licence), and a start file (`start.cmd`, `start.sh`). **The node starts frpc itself** as a child process and stops it with itself, so there's one program to run and one window to close. **`/me` offers "Download your node setup"**: the node's `node.json` and agent config filled in for this person, to drop into the folder; the same secret `/me` already shows, over the same signed-in page. Then: unzip, drop, double-click. Later, a tray app that starts with the computer |
-| 3 | **A node in Docker** | Also a Compose file (the node and frpc), for people running it on a server, as boards have |
-| 4 | **Boards** | The Compose file stays; a **published image** (rebuilt on a schedule, so a sysop pulls fixes rather than building) comes when the owner approves publishing one, as it's outward-facing |
-| 5 | **Schemas for config files** | A **JSON Schema** for `hub.json`, `node.json` and the fork's hub settings, kept in the repos beside the lexicons and served by the hub (`/schemas/hub.json`…). Each file may name its schema in a `$schema` field (which the programs accept and ignore), so editors such as VS Code check it and suggest fields as it's written. **One source of truth:** a test checks that the schema and the program's own checks agree on good and bad samples, as the lexicon tests do |
-| 6 | **Hosting panels** | Later: an "egg" for a board and one for a node, for Pterodactyl and Pelican, the panels game-server hosts use |
+| 1 | **The goal** (accepted) | The same four as Resonite's: simple, stable, nothing extra to install, no credentials beyond the one the hub gives. A "try this" setup for each of node and board; production guides stay separate |
+| 2 | **A node in one download** (accepted) | **A zip for each system** (Windows, macOS, Linux) holding the node program with its own Node runtime (Node's single-executable support, or a portable Node beside it) and **frpc** (Apache-2.0, shipped with its licence), and a start file (`start.cmd`, `start.sh`). **The node starts frpc itself** as a child process and stops it with itself, so there's one program to run and one window to close. **`/me` offers "Download your node setup"**: the node's `node.json` and agent config filled in for this person, to drop into the folder; the same secret `/me` already shows, over the same signed-in page. Then: unzip, drop, double-click. Later, a tray app that starts with the computer |
+| 3 | **A node in Docker** (accepted) | Also a Compose file (the node and frpc), for people running it on a server, as boards have |
+| 4 | **Boards** (accepted) | The Compose file stays; a **published image** (rebuilt on a schedule, so a sysop pulls fixes rather than building) comes when the owner approves publishing one, as it's outward-facing |
+| 5 | **Schemas for config files** (accepted) | A **JSON Schema** for `hub.json`, `node.json` and the fork's hub settings, kept in the repos beside the lexicons and served by the hub (`/schemas/hub.json`…). Each file may name its schema in a `$schema` field (which the programs accept and ignore), so editors such as VS Code check it and suggest fields as it's written. **One source of truth:** a test checks that the schema and the program's own checks agree on good and bad samples, as the lexicon tests do |
+| 6 | **Hosting panels** (accepted) | Later: an "egg" for a board and one for a node, for Pterodactyl and Pelican, the panels game-server hosts use |
 
 ## 2. Steps
 

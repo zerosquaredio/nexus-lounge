@@ -938,7 +938,7 @@ serves a library baked by the admin):
 | Implements | [build_easy_setup.md](build_easy_setup.md): from the Resonite review §13 |
 | Depends on | Resource nodes (built) |
 | Done when | A node starts from one download and a double-click, with its config from `/me`, and starts its own tunnel agent; `hub.json` and `node.json` have schemas editors check, kept in agreement with the programs by tests |
-| Status | Drafted 2026-12-09 at the owner's request; decisions for the owner |
+| Status | Drafted 2026-12-09 at the owner's request; decisions accepted the same day |
 
 ### H24. Compute (later)
 
