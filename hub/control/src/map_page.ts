@@ -38,6 +38,11 @@ export function mapPane(listHtml: string): string {
 .map .built rect { fill: var(--bg); stroke: var(--dim); stroke-width: 1.5; }
 .map .built.rough rect { stroke-dasharray: 3 2; }
 .map .built.draft { opacity: 0.5; }
+.map-stage { position: relative; }
+.map-stage .full-btn { position: absolute; top: .3rem; right: .3rem; margin: 0; padding: .1rem .5rem; font-size: .8rem; opacity: .85; }
+.map-stage:fullscreen, .map-stage.full { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; align-items: center; justify-content: center; }
+.map-stage:fullscreen .map, .map-stage.full .map { width: 100%; height: 100%; border: 0; }
+body:has(.map-stage.full) { overflow: hidden; }
 .map .built text { fill: var(--dim); font-size: 11px; }
 .map .built polygon.facing { fill: var(--dim); }
 .map .gate line { stroke: var(--accent); stroke-width: 6; stroke-linecap: round; cursor: pointer; }
@@ -147,7 +152,8 @@ export function mapPane(listHtml: string): string {
 <p class="space-switch" id="space-switch" hidden><span class="dim">View:</span>
 <button type="button" id="view-2d" aria-pressed="true">2D</button>
 <button type="button" id="view-3d" aria-pressed="false">3D</button></p>
-<svg id="map" class="map" viewBox="0 0 800 520" role="img" aria-label="Map of the common space" hidden></svg>
+<div id="map-stage" class="map-stage"><svg id="map" class="map" viewBox="0 0 800 520" role="img" aria-label="Map of the common space" hidden></svg>
+<button type="button" id="map-full" class="full-btn" title="Full screen (F)" hidden>Full screen</button></div>
 <div id="space-3d" class="space-3d" hidden></div>
 <p class="space-by" id="space-by" role="status" hidden></p>
 <section id="space-object" class="space-object" aria-label="A live object" hidden></section>
@@ -159,7 +165,7 @@ export function mapPane(listHtml: string): string {
 export const MapHint = `<p class="hint">Only people who chose to be shown appear here. Open a system from this page and, with being
 shown on, others see you there while its window and this page stay open.</p>
 <p class="hint">In the world, click the map, then move with W A S D or the arrows (or a game controller), Space to
-jump (or go up, where you can fly), C to go down, Q and R to turn; the keys move you without turning you. Click or tap a spot, someone or something to turn and walk there; hold the click or your finger, right-click, or press E (by it) to use it: open it, go through it, or face someone. Change
+jump (or go up, where you can fly), C to go down, Q and R to turn, F for full screen; the keys move you without turning you. Click or tap a spot, someone or something to turn and walk there; hold the click or your finger, right-click, or press E (by it) to use it: open it, go through it, or face someone. Change
 them in <a href="/me/controls">Controls</a>.</p>`;
 
 //  The map on its own page. panel: muting and reporting someone
@@ -616,6 +622,7 @@ export const MapScript = String.raw`(function () {
         var p = places(), all = p.rooms.concat(p.leaves), at = {};
         while (svg.firstChild) { svg.removeChild(svg.firstChild); }
         svg.hidden = !all.length || threeD;
+        fullBtn.hidden = svg.hidden;
         //  the room in the middle, boards around it
         p.rooms.forEach(function (r, i) { at[r.id] = { x: W / 2 + i * 140, y: H / 2 }; });
         var ring = p.rooms.length ? 1 : 0;
@@ -2202,6 +2209,37 @@ export const MapScript = String.raw`(function () {
         el.addEventListener('blur', function () { pressed = {}; steer(); });
     }
     keysOn(svg, null);
+    //  Full screen: the browser's own where it has it for a part of the
+    //  page, else the map over the whole window (as the 3D view does)
+    var stage = byId('map-stage'), fullBtn = byId('map-full');
+    function isFull() { return document.fullscreenElement === stage || stage.classList.contains('full'); }
+    function fullChanged() {
+        var full = isFull();
+        fullBtn.textContent = full ? 'Exit full screen' : 'Full screen';
+        fullBtn.title = full ? 'Exit full screen (F or Esc)' : 'Full screen (F)';
+    }
+    function toggleFull() {
+        if (document.fullscreenElement === stage) {
+            if (document.exitFullscreen) { document.exitFullscreen(); }
+        } else if (stage.classList.contains('full')) {
+            stage.classList.remove('full');
+        } else if (stage.requestFullscreen && document.fullscreenEnabled !== false) {
+            stage.requestFullscreen().catch(function () { stage.classList.add('full'); fullChanged(); });
+        } else {
+            stage.classList.add('full');
+        }
+        fullChanged();
+        svg.focus();
+    }
+    fullBtn.addEventListener('click', toggleFull);
+    document.addEventListener('fullscreenchange', fullChanged);
+    svg.addEventListener('keydown', function (e) {
+        if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) { return; }
+        if (('KeyF' === e.code && !keyAction(e.code)) || ('Escape' === e.code && stage.classList.contains('full'))) {
+            e.preventDefault();
+            toggleFull();
+        }
+    });
     //  Controllers: looked at each frame while one is connected
     var padLoop = 0;
     function padFrame() {
@@ -2338,7 +2376,9 @@ export const MapScript = String.raw`(function () {
         if (threeD) { return; }
         threeD = true;
         pressedOf(true);
+        if (isFull()) { toggleFull(); }
         svg.hidden = true;
+        fullBtn.hidden = true;
         box3d.hidden = false;
         try { localStorage.setItem('hub-world-view', '3d'); } catch (err) { /* this page only */ }
         import('/web/space_3d.js').then(function (m) {

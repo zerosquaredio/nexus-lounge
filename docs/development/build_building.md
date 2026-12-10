@@ -693,6 +693,17 @@ happened.
   **"Your draft"** (or "Ana's draft, on its team"), with **Draft**,
   **Publish**, **Discard** and **Undo** buttons, and **Conflicts** when
   there are any.
+- **An orange border on the views while in build mode** (the owner's,
+  2026-12-10): around the map and the 3D view (in full screen too), so
+  it's plain at a glance that clicks build rather than walk. The bar
+  says the same in words for screen readers ("Build mode: live" or
+  "Build mode: your draft"); orange is the warning colour that differs
+  from the accent, with a thick enough line to read without colour.
+- **Full screen** (the owner's, 2026-12-10; done before build mode): the
+  2D map has a Full screen button and F, as the 3D view has; the
+  browser's own full screen where it allows it for part of a page,
+  otherwise the map over the whole window; Esc leaves it. Build mode's
+  bar, palette and panel go inside it, so building works full screen.
 - **Clicks select and drag instead of walking;** keys (and the pad on a
   phone) still walk. A drag is one edit, sent when it's let go; a click
   on empty floor deselects. Leaving build mode puts the map back as it
