@@ -47,7 +47,17 @@ directions from the start.
 3. **The listening page** for door users (decision 3).
 4. **The voice slot** and text spoken by figures (decisions 6 to 8).
 5. **The hub's fallback** transcription, off by default (decision 4).
-6. **Lip sync** for both.
+6. **Lip sync** for both ([resonite_review.md](resonite_review.md) §11, the
+   owner's 2026-12-09): mouth shapes (visemes) are named states, each
+   level showing them its own way (blend shapes in 3D, a sprite's
+   talking frames on the map, "Ana is speaking" in text). For real
+   voices they're worked out **once, on the speaker's side** (a small
+   model such as OpenLipSync's, in the browser or on the node) and sent
+   beside the voice, a few bytes a frame; a listener without them falls
+   back to the voice's loudness. For typed lines spoken by a figure they
+   come straight from the speech engine's phonemes, by a table, with no
+   model. **Both viseme sets:** VRM's five and the fifteen avatars from
+   VRChat and Resonite carry (`vrc.v_aa`…), mapped one to the other.
 7. **Translation** (decision 9).
 8. **Walked through:** someone speaking in 3D read in the door; someone
    typing in the door heard from their figure in 3D; a phone listening
