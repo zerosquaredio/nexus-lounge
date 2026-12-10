@@ -558,7 +558,11 @@ doesn't assume places are always small rooms. Nothing needs changing now.
   1. **The live stream sends each viewer the whole hub.** A large, busy
      place needs each viewer sent only what's near them or in view (an
      area of interest), chosen by the hub. A change to live.ts; the
-     stream's form doesn't stand in its way.
+     stream's form doesn't stand in its way. With it, Vircadia World's
+     lessons ([vircadia_review.md](vircadia_review.md) §2): each kind of
+     thing sent at the rate it needs (people and flights often, furniture
+     only when it changes), changes a key at a time, and a load priority
+     so the door comes before the décor.
   2. **One chat room a place.** In a large place speech should carry only
      so far: voice is already positioned (H37); for typed lines, nearby
      or the whole place is a decision for then.
