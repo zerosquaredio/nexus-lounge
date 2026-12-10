@@ -276,6 +276,9 @@ export interface LiveSources {
     //  language (|accept|: their browser's Accept-Language)
     built?: () => BuiltEntity[];
     build?: (did: string, text: string, accept: string | undefined) => Promise<string>;
+    //  the commands the hub reads, in a viewer's language, sent to them on
+    //  connecting (space.commands), for the text views to forward and explain
+    commands?: (accept: string | undefined) => { name: string; usage: string; about: string }[];
 }
 
 //  The web terminal for a BBS, through the hub's sign-on where the board
@@ -832,6 +835,11 @@ export class Live {
                 ...view,
             })
         );
+        //  the commands the hub reads, for those who may act (H36 step 3c)
+        const commands = v.actor ? this.sources.commands?.(v.accept) : undefined;
+        if (commands?.length) {
+            peer.send(JSON.stringify({ $type: `${this.nsid}.commands`, version: LiveVersion, seq: this.seq, commands }));
+        }
     }
 
     seesShut(did: string | null): boolean {

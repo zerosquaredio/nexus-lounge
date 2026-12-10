@@ -32,6 +32,26 @@ import type { Strings, UnitSystem } from './strings.ts';
 import { facingOf, FeatureNameRe, placesOf, type Place, type World } from './world.ts';
 import type { Instance, WorldStore } from './world_store.ts';
 
+//  the building commands, as typed after the slash
+export const Commands = [
+    'build',
+    'make',
+    'move',
+    'turn',
+    'describe',
+    'rename',
+    'write',
+    'remove',
+    'feature',
+    'features',
+    'dig',
+    'size',
+    'exit',
+    'builders',
+    'undo',
+    'history',
+] as const;
+
 export const MaxTitle = 60;
 export const MaxDescription = 1000;
 export const MaxSignText = 280;
@@ -122,6 +142,18 @@ export class Building {
             });
         }
         return out;
+    }
+
+    //  The commands the hub reads (H36 step 3c), each with how it's typed
+    //  and what it does, in |lang|: sent to every text view, so the door
+    //  and the chat page forward exactly these and show their help, and
+    //  the hub can add one without the views changing
+    commands(lang = 'en'): { name: string; usage: string; about: string }[] {
+        return Commands.map(name => ({
+            name,
+            usage: this.deps.strings.t(lang, `command.${name}.usage`),
+            about: this.deps.strings.t(lang, `command.${name}.about`),
+        }));
     }
 
     //  Where a built thing stands now, for approaching or facing it

@@ -601,7 +601,11 @@ export const ChatScript = String.raw`(function () {
                 });
                 showPlace();
             } else if (/\.notice$/.test(m.$type) && 'string' === typeof m.text) {
-                system(clean(m.text));
+                //  a reply of several lines (a building command's /history), each its own
+                m.text.split('\n').slice(0, 20).forEach(function (line) { system(clean(line)); });
+            } else if (/\.commands$/.test(m.$type) && Array.isArray(m.commands)) {
+                //  the commands the hub reads as typed (build_building.md step 3c): forwarded, and in /help
+                hubCommands = m.commands.filter(function (c) { return c && /^[a-z][a-z0-9-]{0,31}$/.test(String(c.name)); }).slice(0, 100);
             } else if (/\.acted$/.test(m.$type) && 'string' === typeof m.text) {
                 //  something done to an object here, as it says it (build_object_actions.md §4)
                 if (!muted[String(m.by || '').replace(/^person:/, '')]) { system(clean(m.text)); }
@@ -863,9 +867,9 @@ export const ChatScript = String.raw`(function () {
         liveSend('use', { object: found.id, action: action.name, args: args });
     }
     var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /face NAME (or /face north...), /jump (or /jump north, up...), /enter SYSTEM, /who, ' +
-        '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME. ' +
-        'Building, where you may: /build, /make KIND "NAME" by FEATURE, /move, /turn, /describe, /rename, /write, /remove, ' +
-        '/feature "NAME", /features, /dig DIRECTION "TITLE", /size here W by D, /exit add|remove, /builders, /undo, /history.';
+        '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME.';
+    //  the commands the hub reads as typed, as it last sent them (space.commands)
+    var hubCommands = [];
     //  The world's commands; true if it was one
     function command(text) {
         var m = /^\/(\w+)(?:\s+(.*))?$/.exec(text), arg = m && (m[2] || '').trim();
@@ -877,8 +881,20 @@ export const ChatScript = String.raw`(function () {
         }
         if (!m) { return false; }
         var name = m[1].toLowerCase();
+        //  the hub's own commands (building): sent as typed, the hub saying what it did; /turn
+        //  is the page's own for turning oneself, and goes to the hub only for something else
+        if ('turn' !== name && hubCommands.some(function (c) { return c.name === name; })) {
+            liveSend('build', { text: text });
+            return true;
+        }
         switch (name) {
-            case 'help': system(Help); return true;
+            case 'help':
+                system(Help);
+                //  the hub's own commands, as it explains them
+                if (hubCommands.length) {
+                    system('The hub also reads, where you may build: ' + hubCommands.map(function (c) { return clean(String(c.usage)) + ' (' + clean(String(c.about)) + ')'; }).join('; ') + '.');
+                }
+                return true;
             case 'me': if (arg) { raw('PRIVMSG ' + here + ' :\x01ACTION ' + arg + '\x01'); } return true;
             case 'look': case 'l': look(arg); return true;
             case 'who': who(); return true;
@@ -912,11 +928,7 @@ export const ChatScript = String.raw`(function () {
                 system('Nothing here called ' + arg + '.');
                 return true;
             }
-            //  building (build_building.md step 3): the hub reads these as typed, and says what it did
-            case 'build': case 'make': case 'move': case 'describe': case 'rename': case 'write': case 'remove':
-            case 'feature': case 'features': case 'dig': case 'size': case 'exit': case 'builders': case 'undo': case 'history':
-                liveSend('build', { text: text });
-                return true;
+
             case 'channels':
                 system((ticket.channels || []).length ? 'Channels: ' + ticket.channels.map(function (c) { return c + (joined[c] ? ' (joined)' : ''); }).join(', ') : 'This hub has no channels.');
                 return true;

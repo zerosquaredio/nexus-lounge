@@ -416,3 +416,26 @@ built in the garden from the chat page, and all the commands worked. Two
 faults found and fixed on the way: in 3D a seat's back was drawn on its
 front (a figure's front is +z), and on the map built things' facing mark
 had no style (`facingfacing`), so it didn't show.
+
+### 7.8 As built: step 3c, the door, and the hub's command list (2026-12-10)
+
+- **The hub publishes its command list** (the owner's question): on
+  connecting, a viewer who may act is sent `space.commands` (a new
+  lexicon): each command's name, how it's typed and what it does, in their
+  language (`command.<name>.usage` and `.about` in the strings). Text views
+  forward exactly the commands listed, as typed, and show their help from
+  it, so the hub can add a command without any view or board changing.
+  This is the start of §2's `build.kinds`: a view asking the hub what it
+  can do.
+- **The chat page** now forwards from that list instead of its own (the
+  owner's: changed now rather than left for later); `/turn` stays the
+  page's own for turning oneself, going to the hub only for a thing.
+  `/help` adds the hub's list. A reply of several lines (`/history`) shows
+  line by line.
+- **The door** (fork, `core/hub_space.js` and `core/atproto/hub_space.js`):
+  keeps the list, forwards those commands as `build`, adds them to
+  `/help`, shows replies line by line, and `/look` lists built things in
+  the hub's words, with `/look NAME` for one of them.
+- **Tests:** hub `building.test.ts` (8, the list); fork
+  `atproto_hub_space.test.js` (the list kept and filtered, a reply of
+  several lines).

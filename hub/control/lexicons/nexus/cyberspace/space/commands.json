@@ -1,0 +1,58 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.commands",
+  "defs": {
+    "main": {
+      "type": "object",
+      "description": "The commands the hub reads as typed (space.build), sent to a viewer who may act when they connect, in their language: text views forward exactly these and show their help, so the hub can add one without the views changing (build_building.md step 3c).",
+      "required": [
+        "version",
+        "commands"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1,
+          "description": "The live model's version."
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "commands": {
+          "type": "array",
+          "maxLength": 100,
+          "items": {
+            "type": "ref",
+            "ref": "#command"
+          }
+        }
+      }
+    },
+    "command": {
+      "type": "object",
+      "required": [
+        "name",
+        "usage",
+        "about"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "As typed after the slash: make."
+        },
+        "usage": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "How it's typed: /make KIND \"NAME\" [by FEATURE]."
+        },
+        "about": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "What it does, in a line."
+        }
+      }
+    }
+  }
+}

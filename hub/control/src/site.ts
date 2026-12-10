@@ -837,6 +837,7 @@ export function createSite(deps: SiteDeps): Site {
                                 return building!.say(did, text, strings.choose([], accept), unitSystemOf(first || Source));
                             }
                           : undefined,
+                      commands: building ? accept => building!.commands(strings.choose([], accept)) : undefined,
                       world,
                       mobs,
                       mayHandle,

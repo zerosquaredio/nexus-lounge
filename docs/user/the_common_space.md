@@ -68,8 +68,9 @@ On the hub, `/art NAME` also shares a piece of the hub's art.
 In the hub's own places, a place's owners, and the builders they name,
 can build from the chat page. Each change is in the place for everyone
 at once; `/undo` takes your last one back. `/build` says whether you can
-build where you are. (Building in a board's door comes next; a board's
-own rooms are built by its sysop, from the board.)
+build where you are, and `/help` lists the building commands the hub
+reads. The same commands work in a board's door. A board's own rooms are
+built by its sysop, from the board.
 
 | Type | To |
 |---|---|

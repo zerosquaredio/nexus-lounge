@@ -173,3 +173,13 @@ describe('building in text (step 3a)', () => {
         assert.match(await building.say(Ben, '/features'), /the north wall, .*the middle/);
     });
 });
+
+describe("the hub's command list (step 3c)", () => {
+    it("names every command, with how it is typed and what it does, in the reader's language", () => {
+        const { building } = made();
+        const list = building.commands('en');
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'exit', 'builders', 'undo', 'history']);
+        assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration' });
+        assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
+    });
+});
