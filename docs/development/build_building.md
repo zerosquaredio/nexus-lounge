@@ -689,11 +689,88 @@ build mode) does nothing in it.
 
 | # | Question | Recommended |
 |---|---|---|
-| 1 | **Structured edits** | Yes: `space.edit` with an `op`, run through the same functions as the text commands (§8.1) |
+| 1 | **Structured edits** (accepted, 2026-12-10, as the edit API of §8.7) | Yes: `space.edit` v1 with an `op`, run through the same functions as the text commands (§8.1) |
 | 2 | **Who sees the Build button** | Everyone in the world, as anyone may draft; editing for everyone still needs the rights (§8.2) |
 | 3 | **Clicks in build mode** | Select and drag, not walk; keys still walk (§8.2) |
 | 4 | **Placed by hand** | Exact: grid and 15° snapping, not rough, overlap allowed but said (§8.3) |
 | 5 | **Notices for map edits** | Yes, the same short reply as in text, in the chat log (§8.1) |
 | 6 | **Doors along walls** | Kept as the place's `spots`, which admins can already set (§8.1) |
 | 7 | **The order** | 4a, then 4b, then 4c (§8.5) |
+
+### 8.7 The edit API, drafts for tools, and where drafts live (the owner's, 2026-12-10)
+
+**One edit API, versioned.** Every view models changes its own way (the
+text views in words, the map by dragging, 3D by handles, tools by their
+own scenes) but all send the same edits, so the interface is a standard
+of its own: **`space.edit`, version 1**, a lexicon in the vision repo.
+
+- **Rough and exact are two ways of saying where,** not two kinds of
+  edit: `near` (a feature: the hub places it by its rules and marks it
+  rough) or `at` and `facing` (exact). The text commands become a
+  translation into `space.edit` (`/make seat by the fireplace` is
+  `{op: make, kind: seat, near: fireplace}`), so the hub has one way in.
+- **Structured replies:** done or refused, a reason code, the ids of what
+  was made, and the sentence in the builder's language; tools never
+  parse English, and the text views show the sentence.
+- **A capability message** on connecting: the version and the ops the
+  hub takes, and the kinds this builder may use here (§2's `build.kinds`),
+  so tools and help are generated from it and a newer tool degrades
+  gracefully.
+- **Versioning:** new ops and optional fields stay in version 1;
+  anything that changes a meaning makes version 2, served beside 1 for a
+  while.
+- **Who uses it:** the views, the door, H35's live link and the
+  ResoniteLink receiver ([resonite_review.md](resonite_review.md) §3),
+  batches, bots and scripts, other hubs' tools.
+
+**Direct access to drafts, for tools.** Resonite gives tools the world's
+own data model; we don't give the shared world to anyone but through
+checked edits. But a draft is private, so it can be the place tools work
+directly:
+
+- **The live world:** only `space.edit`, each edit checked as it's made
+  (rights, limits, rates), since everyone sees it at once.
+- **A draft:** a second, looser interface, also versioned: read the whole
+  draft, write batches, subscribe to its changes; no check for each edit,
+  so a tool may send a scene at full rate, a thousand changes a second
+  while dragging in Blender, or half-finished states.
+- **Publishing is the gate:** everything that matters is checked at
+  `/publish` as now: the rights, the hub's rules for looks at each level
+  and its budgets, the limits, the merge, code only through the approved
+  interpreter. A tool can't put anything into the shared world that the
+  hub wouldn't take from a person typing.
+- **Shared drafts are still seen:** the checks on anything shown (blocked
+  files, ratings) apply when a teammate or someone shared with looks, not
+  only at publish (files are checked as the hub takes them in already).
+- **The link goes through the person's node,** never an open port on the
+  hub.
+
+**Where drafts live:** as storage and compute do elsewhere, the hub
+gives a small allowance and people's nodes carry the rest.
+
+- **On the builder's node by default,** when they have one online: it
+  saves the hub's resources, and it's where their tools are, so editing
+  is fast and works offline.
+- **On the hub otherwise,** within its allowance (`limits.drafts` and
+  caps on a draft's size): anyone can draft without a node.
+- **Over the hub's allowance,** the hub offers to move the draft to the
+  builder's node, or says which limit and why; it never cuts a draft
+  down silently.
+- **A board's rooms** (step 7) are drafted on the board's node.
+- **Teams and sharing:** the node holds the draft; the hub relays
+  teammates' edits to it and shows it to those it's shared with. **While
+  the node is offline** the draft is unavailable to them, saying why (as
+  a board's door is); the hub keeps no copy.
+- **Publishing:** the hub takes the draft from the node and checks
+  everything itself, trusting nothing the node says it checked; the
+  published place is the hub's (or, for a board's rooms, the board's
+  records).
+- **Provenance:** a copy made in a draft on a node wasn't seen by the
+  hub, so its parent pointer is claimed, not witnessed (decision 4),
+  confirmed by hash as any claim.
+
+**In the order:** `space.edit` v1, its replies and the capability message
+come first in 4a, with the text commands moved onto it before the map
+uses it. Direct draft access and drafts on nodes come with H35's live
+link and the node's building support (H24, H38), after step 5.
 

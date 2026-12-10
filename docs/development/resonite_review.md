@@ -112,6 +112,12 @@ local port is a model we wouldn't copy.
    help can be generated from it, not written twice.
 5. **Saying what the link is not:** as they do, the live link edits
    drafts; storage stays the records and the manifest.
+6. **Drafts as the tools' direct model** (the owner's, 2026-12-10): what
+   ResoniteLink gives tools over the whole world, we give over a draft
+   only: read it whole, write batches, follow its changes, with no
+   check per edit, and everything checked at publish. Drafts live on the
+   builder's node by default, where the tools are. See
+   [build_building.md](build_building.md) §8.7.
 
 **Later, possibly:** a bridge tool that reads a Resonite world through
 ResoniteLink and writes glTF and our records, so people can bring what
