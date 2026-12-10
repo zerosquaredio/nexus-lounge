@@ -642,6 +642,18 @@ history are the same, and replies the same: a short notice ("The bench
 now stands by the fireplace"), which also tells screen-reader users what
 happened.
 
+**Notices** (decision 5, the owner's, 2026-12-10):
+
+- **The builder** gets each reply in full in their chat log, refusals
+  too ("Not yours to move: the hub's pew"), the dragged thing going back.
+- **Others in the room** get one line when a run of live edits ends,
+  folded as versions are (§8.2): "Ana rearranged the room (5 changes)".
+  This is new for text as well: live text edits tell no one today, and
+  the room sees only the things change.
+- **In a draft,** only teammates, with the same folded line.
+- **The text-only view** shows the same lines, so text users know to
+  `look`.
+
 ### 8.2 The build mode
 
 - **A Build button** on the map, for **whoever has somewhere for their
@@ -730,7 +742,7 @@ build mode) does nothing in it.
 | 2 | **Who sees the Build button** (accepted, 2026-12-10) | Whoever has somewhere for their edits to go: build rights for the place (live), or signed in with room for a draft. Board guests never; greyed with the reason when only resources are short (§8.2) |
 | 3 | **Clicks in build mode** (accepted, 2026-12-10, to try) | Select and drag, not walk; keys still walk; runs of edits fold into one stored version, undo still per edit (§8.2) |
 | 4 | **Placed by hand** (accepted, 2026-12-10) | Exact: grid and 15° snapping, not rough, overlap allowed but said (§8.3) |
-| 5 | **Notices for map edits** | Yes, the same short reply as in text, in the chat log (§8.1) |
+| 5 | **Notices for map edits** (accepted, 2026-12-10) | The builder's replies in full; one folded line for the room (or the team, in a draft) when a run of edits ends (§8.1) |
 | 6 | **Doors along walls** | Kept as the place's `spots`, which admins can already set (§8.1) |
 | 7 | **The order** | 4a, then 4b, then 4c (§8.5) |
 
