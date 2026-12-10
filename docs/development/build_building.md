@@ -644,8 +644,24 @@ happened.
 
 ### 8.2 The build mode
 
-- **A Build button** on the map, for anyone in the world (anyone may
-  draft; only builders build for everyone, as in text). In build mode a
+- **A Build button** on the map, for **whoever has somewhere for their
+  edits to go** (decision 2, the owner's):
+  - **live,** with build rights for the place: the edits are kept with
+    the place and count against its host (the hub, or a board's node),
+    not the builder, so a builder without a node can build live within
+    the place's limits;
+  - **a draft,** if they're **signed in** and there's **room for it**:
+    their node online, or space in the hub's allowance (§8.7).
+  - **Board guests never see it:** they have no account on the hub, and
+    drafting for them would be the hub publishing as itself for someone
+    no one can name. (A board could later hold its guests' drafts for its
+    own rooms on its node and answer for them; its choice, off by
+    default.)
+  - **Short only of resources** (the hub's full and their node offline),
+    it shows **greyed, with the reason** ("No room for drafts right now:
+    connect your node, or try later"), not hidden.
+
+  In build mode a
   bar shows where edits go: **"Live"** (published as you go) or
   **"Your draft"** (or "Ana's draft, on its team"), with **Draft**,
   **Publish**, **Discard** and **Undo** buttons, and **Conflicts** when
@@ -690,7 +706,7 @@ build mode) does nothing in it.
 | # | Question | Recommended |
 |---|---|---|
 | 1 | **Structured edits** (accepted, 2026-12-10, as the edit API of §8.7) | Yes: `space.edit` v1 with an `op`, run through the same functions as the text commands (§8.1) |
-| 2 | **Who sees the Build button** | Everyone in the world, as anyone may draft; editing for everyone still needs the rights (§8.2) |
+| 2 | **Who sees the Build button** (accepted, 2026-12-10) | Whoever has somewhere for their edits to go: build rights for the place (live), or signed in with room for a draft. Board guests never; greyed with the reason when only resources are short (§8.2) |
 | 3 | **Clicks in build mode** | Select and drag, not walk; keys still walk (§8.2) |
 | 4 | **Placed by hand** | Exact: grid and 15° snapping, not rough, overlap allowed but said (§8.3) |
 | 5 | **Notices for map edits** | Yes, the same short reply as in text, in the chat log (§8.1) |
@@ -751,8 +767,10 @@ gives a small allowance and people's nodes carry the rest.
 - **On the builder's node by default,** when they have one online: it
   saves the hub's resources, and it's where their tools are, so editing
   is fast and works offline.
-- **On the hub otherwise,** within its allowance (`limits.drafts` and
-  caps on a draft's size): anyone can draft without a node.
+- **On the hub otherwise,** within its allowance (`limits.drafts` per
+  person, caps on a draft's size, and **a total for all drafts the hub
+  holds**): anyone signed in can draft without a node while there's
+  room. When the total's reached, new drafts go to nodes or wait.
 - **Over the hub's allowance,** the hub offers to move the draft to the
   builder's node, or says which limit and why; it never cuts a draft
   down silently.
