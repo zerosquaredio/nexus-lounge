@@ -149,6 +149,10 @@ export interface EditReply {
     code: string;
     said: string;
     ids?: string[];
+    //  to status: where this builder's edits would go here (the map's Build
+    //  button, decision 2): live, into a draft, or nowhere for now (full,
+    //  and why); none where they can't build at all
+    build?: { mode: 'live' | 'draft' | 'full'; why?: string };
 }
 
 //  the codes that mean done (or answered); every other one refuses
@@ -615,7 +619,12 @@ export class Building {
         if ('build' === name) {
             const who = owns ? 'build.status.owner' : builds ? 'build.status.builder' : 'build.status.not';
             const text = `${t(who, { place: placeName })} ${t('build.status.limits', { things: thingsHere, max: limits.thingsPerPlace, edits: Math.max(0, limits.editsPerMinute - this.recent(did)) })}`;
-            return said(who, drafting ? `${text} ${t('draft.status.on', { place: placeName })}` : text);
+            const reply = said(who, drafting ? `${text} ${t('draft.status.on', { place: placeName })}` : text);
+            //  where edits would go: the draft open here, the place itself,
+            //  or a new draft if there's room for one
+            const full = drafting || builds || !this.deps.drafts ? null : this.draftsFull(did, t);
+            const mode = drafting ? 'draft' : builds ? 'live' : !this.deps.drafts ? null : full ? 'full' : 'draft';
+            return mode ? { ...reply, build: { mode, ...(full ? { why: full.said } : {}) } } : reply;
         }
         if ('builders' === name && !owns) {
             return r('build.builders.owners', { place: placeName });
@@ -1134,9 +1143,9 @@ export class Building {
                 const clashes = mergeDraft(this.store, draft).clashes.length;
                 return clashes ? { ...status, said: `${status.said} ${t('draft.status.clashes', { count: clashes })}` } : status;
             }
-            const limit = this.deps.config.space.building.limits.drafts;
-            if (drafts.of(did).length >= limit) {
-                return r('draft.limit', { max: limit });
+            const full = this.draftsFull(did, t);
+            if (full) {
+                return full;
             }
             drafts.start(did, place.id, this.store.versionOf(place.id));
             this.deps.changed?.();
@@ -1347,6 +1356,20 @@ export class Building {
         this.deps.drafts!.save(lead, draft);
         this.deps.changed?.();
         return r(`draft.keep.${which}`, { name });
+    }
+
+    //  Why |did| can't start a draft now: their own limit, or the hub's for
+    //  everyone's (decision 2); null if they can
+    private draftsFull(did: string, t: T): EditReply | null {
+        const limits = this.deps.config.space.building.limits;
+        const drafts = this.deps.drafts!;
+        if (drafts.of(did).length >= limits.drafts) {
+            return replier(t)('draft.limit', { max: limits.drafts });
+        }
+        if (drafts.all().length >= limits.draftsOnHub) {
+            return replier(t)('draft.hubFull');
+        }
+        return null;
     }
 
     //  Who else changed |draft|'s place since it began

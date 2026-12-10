@@ -50,6 +50,34 @@
             "maxLength": 100
           },
           "description": "What it made: a thing's id (i15), a place's (shed)."
+        },
+        "build": {
+          "type": "ref",
+          "ref": "#build"
+        }
+      }
+    },
+    "build": {
+      "type": "object",
+      "required": [
+        "mode"
+      ],
+      "description": "In answer to status: where this builder's edits would go in the place they stand in, for the map's Build button (build_building.md decision 2). Left out where they can't build at all (a board guest, a board's room): the button isn't shown.",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "maxLength": 16,
+          "knownValues": [
+            "live",
+            "draft",
+            "full"
+          ],
+          "description": "live: into the place as they're made; draft: into a draft (theirs, or one they're on the team of); full: nowhere for now (the button greyed, with why)."
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "For full: why, in the builder's language."
         }
       }
     }

@@ -235,7 +235,7 @@ export interface HubConfig {
         //  which an owner may narrow but never widen
         building: {
             builders: string[];
-            limits: { thingsPerPlace: number; placesPerBuilder: number; thingsPerBuilder: number; editsPerMinute: number; drafts: number };
+            limits: { thingsPerPlace: number; placesPerBuilder: number; thingsPerBuilder: number; editsPerMinute: number; drafts: number; draftsOnHub: number };
         };
         //  boards that may add rooms (build_board_places.md), by name: each
         //  room open at once ("free") or waiting for an admin ("approve");
@@ -411,7 +411,7 @@ export const Defaults: HubConfig = {
         ownMobsFrom: [],
         building: {
             builders: ['group:signed-in'],
-            limits: { thingsPerPlace: 200, placesPerBuilder: 10, thingsPerBuilder: 500, editsPerMinute: 60, drafts: 20 },
+            limits: { thingsPerPlace: 200, placesPerBuilder: 10, thingsPerBuilder: 500, editsPerMinute: 60, drafts: 20, draftsOnHub: 500 },
         },
         boardPlaces: {},
         boardPlaceLimits: { rooms: 12, title: 80, description: 1000, exits: 10 },
@@ -613,6 +613,8 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         thingsPerBuilder: [0, 100_000],
         editsPerMinute: [1, 1000],
         drafts: [0, 1000],
+        //  all the drafts the hub holds, everyone's (decision 2, §8.7)
+        draftsOnHub: [0, 100_000],
     }) as [keyof typeof building.limits, [number, number]][]) {
         const v = building.limits?.[name];
         if (!Number.isInteger(v) || v < min || v > max) {

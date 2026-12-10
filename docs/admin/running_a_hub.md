@@ -574,12 +574,16 @@ building, which owners may narrow but never widen:
 "space": {
   "building": {
     "builders": ["group:signed-in"],
-    "limits": { "thingsPerPlace": 200, "placesPerBuilder": 10, "thingsPerBuilder": 500, "editsPerMinute": 60, "drafts": 20 }
+    "limits": { "thingsPerPlace": 200, "placesPerBuilder": 10, "thingsPerBuilder": 500, "editsPerMinute": 60, "drafts": 20, "draftsOnHub": 500 }
   }
 }
 ```
 
-These are the defaults. Neither owners, builders nor `builders` take a
+These are the defaults. `drafts` is how many drafts one person may have
+open at once; `draftsOnHub` is how many the hub holds for everyone in
+all. When that's reached, no one can start a new draft (the map's Build
+button shows greyed, saying why) until some are published or discarded;
+later, people's nodes will hold their drafts instead. Neither owners, builders nor `builders` take a
 Bluesky list: a person's list never gives power over the hub's places.
 Their shape, as in the config:
 

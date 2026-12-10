@@ -304,6 +304,24 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.deepEqual(told, [[Ben, '@ana published a draft of The Garden (/history).']]);
     });
 
+    it("says where a builder's edits would go here, for the Build button: live, a draft, or nowhere for now and why", async () => {
+        const { building, world } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        assert.deepEqual((await building.edit(Ana, { op: 'status' })).build, { mode: 'live' }, "an owner's place");
+        assert.deepEqual((await building.edit(Ben, { op: 'status' })).build, { mode: 'draft' }, 'anyone signed in may draft');
+        await building.say(Ana, '/draft');
+        assert.deepEqual((await building.edit(Ana, { op: 'status' })).build, { mode: 'draft' }, 'her draft open here');
+        //  the hub holds as many drafts as it will
+        building.deps.config.space.building.limits.draftsOnHub = 1;
+        const full = await building.edit(Ben, { op: 'status' });
+        assert.equal(full.build?.mode, 'full');
+        assert.match(full.build?.why ?? '', /No room for drafts on this hub/);
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'draft' })), [false, 'draft.hubFull']);
+    });
+
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();

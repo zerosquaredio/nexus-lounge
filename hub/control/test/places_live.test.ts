@@ -163,7 +163,7 @@ describe('places in the live model', () => {
                 ...sources,
                 edit: async (did: string, op: unknown) => {
                     got.push([did, op]);
-                    return { ok: true, code: 'build.made', said: 'A stool (i1) now stands in the middle.', ids: ['i1'] };
+                    return { ok: true, code: 'build.made', said: 'A stool (i1) now stands in the middle.', ids: ['i1'], build: { mode: 'full' as const, why: 'No room.' } };
                 },
                 editing: () => ({ version: 1, ops: ['make'], kinds: ['seat'] }),
             },

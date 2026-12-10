@@ -910,6 +910,20 @@ link and the node's building support (H24, H38), after step 5.
   @handles where the hub knows them.
 - **The builder's own replies** are as before, in full, to them.
 - **Tests:** `building.test.ts` (1); 1119 pass.
-- **Next in 4a:** the Build button's rule and the hub-wide draft total,
-  then the map's build mode.
+
+**As built (4a, fourth part, 2026-12-10): where edits would go.**
+
+- **`status` answers with `build`** (lexicon `space.edited#build`): `live`
+  (may build in the place), `draft` (a draft of theirs or their team's
+  open here, or room to start one), or `full` with `why` (no room for
+  now); left out where they can't build at all (a board's room, a place
+  in someone else's draft). The map asks on entering each place: shown,
+  greyed with the reason, or hidden (decision 2). Board guests have no
+  account on the hub, so they never act and never see it.
+- **`space.building.limits.draftsOnHub`** (default 500): all the drafts
+  the hub holds; at it, `/draft` is refused with `draft.hubFull` until
+  some are published or discarded. Nodes holding drafts come later
+  (§8.7). In running_a_hub.md.
+- **Tests:** `building.test.ts` (1); 1120 pass.
+- **Next in 4a:** the map's build mode.
 

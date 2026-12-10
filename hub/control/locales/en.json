@@ -126,6 +126,7 @@
         "draft.status.on": "You're drafting it: what you build goes into your draft.",
         "draft.notOpen": "You have no draft of {place}: /draft starts one.",
         "draft.limit": "You have as many drafts as you may ({max}): publish or discard one first.",
+        "draft.hubFull": "No room for drafts on this hub right now: try later. (Later, your node will be able to hold your drafts.)",
         "draft.discarded": "Your draft of {place} is gone.",
         "draft.shared": "Your draft of {place} is now seen by: {sets}.",
         "draft.team": "Building in your draft of {place} with you: {sets}. What they build goes into it; only you share, change its team or discard it.",
