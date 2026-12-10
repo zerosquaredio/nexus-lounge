@@ -574,6 +574,8 @@ export function createSite(deps: SiteDeps): Site {
             ...(deps.at ? { resolveHandle: (h: string) => deps.at!.resolveHandle(h) } : {}),
             changed: () => live?.poke(),
             drafts: new Drafts(registry.db, now),
+            tell: (did, line) => live?.tellEach(did, line),
+            nameOf: did => (profiles?.get(did)?.handle ? `@${profiles.get(did)!.handle}` : did),
         });
     }
     if (liveObjects) {

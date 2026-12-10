@@ -66,6 +66,11 @@ export const Commands = [
     'drafts',
 ] as const;
 
+//  the commands and edits that change a place (or a draft), told to the
+//  room as a run
+const Changes = new Set(['make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'size', 'dig', 'exit', 'undo', 'set', 'keep']);
+//  how long a run waits for another edit before the room is told of it
+export const QuietMs = 10_000;
 //  the commands about drafts themselves
 const DraftCommands: readonly string[] = ['draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts'];
 //  how near a new thing may stand to another before it's placed again
@@ -314,6 +319,12 @@ export interface BuildingDeps {
     changed?: () => void;
     //  builders' drafts (drafts.ts, step 3b); none: no drafting
     drafts?: Drafts;
+    //  a line for someone, on every stream they have, in their language
+    //  (|line| given their Accept-Language); and a person's name to say
+    tell?: (did: string, line: (accept: string | undefined) => string) => void;
+    nameOf?: (did: string) => string;
+    //  run |fn| after |ms| (tests run it at once)
+    later?: (ms: number, fn: () => void) => void;
 }
 
 interface Undo {
@@ -331,6 +342,8 @@ export class Building {
     private edits = new Map<string, number[]>();
     private last = new Map<string, string>();
     private undos = new Map<string, Undo[]>();
+    //  runs of edits not yet told to the room: by builder, place and draft
+    private runs = new Map<string, { count: number; gen: number }>();
     //  what a command reads and writes: the real store, or the builder's
     //  draft over it, for as long as the command runs
     private sp: Space;
@@ -442,7 +455,70 @@ export class Building {
         }
     }
 
+    //  An edit, and the room told of it: a run of edits once it ends, a
+    //  publish at once (decision 5)
     private async run(did: string, input: Input, lang: string, units: UnitSystem | undefined, t: T): Promise<EditReply> {
+        const standing = this.deps.world.where.get(did);
+        const real = standing ? this.deps.world.place(standing.place) : null;
+        const root = real?.draftOf ? this.deps.world.place(real.draftOf.place) : real;
+        const draft = root && !real?.owner ? (this.draftFor(did, root.id)?.owner ?? null) : null;
+        const done = await this.runEdit(did, input, lang, units, t);
+        const name = 'line' in input ? (input.line.split(/\s/)[0] ?? '').toLowerCase() : input.op.op;
+        if (done.ok && real && root) {
+            if ('publish' === name) {
+                this.runs.delete(`${did} ${real.id} ${draft ?? ''}`);
+                this.tellRoom(did, real.id, null, accept => this.deps.strings.t(this.deps.strings.choose([], accept), 'build.room.published', { who: this.nameOf(did), place: root.title }));
+            } else if (Changes.has(name)) {
+                this.ranEdit(did, real.id, root.title, draft);
+            }
+        }
+        return done;
+    }
+
+    //  One more edit in a run; the room told when none follows for a while
+    private ranEdit(did: string, placeId: string, title: string, draft: string | null): void {
+        const key = `${did} ${placeId} ${draft ?? ''}`;
+        const run = this.runs.get(key) ?? { count: 0, gen: 0 };
+        run.count++;
+        run.gen++;
+        this.runs.set(key, run);
+        const gen = run.gen;
+        const later = this.deps.later ?? ((ms: number, fn: () => void) => void setTimeout(fn, ms).unref?.());
+        later(QuietMs, () => {
+            const now = this.runs.get(key);
+            if (!now || now.gen !== gen) {
+                return;
+            }
+            this.runs.delete(key);
+            const key2 = draft ? 'build.room.draft' : 'build.room.changed';
+            this.tellRoom(did, placeId, draft, accept => this.deps.strings.t(this.deps.strings.choose([], accept), key2, { who: this.nameOf(did), place: title, count: now.count }));
+        });
+    }
+
+    //  Those standing in |placeId| but |did|: everyone, or for a draft
+    //  (owned by |draft|) only its builder and team
+    private tellRoom(did: string, placeId: string, draft: string | null, line: (accept: string | undefined) => string): void {
+        if (!this.deps.tell) {
+            return;
+        }
+        const root = this.deps.world.place(placeId)?.draftOf?.place ?? placeId;
+        const d = draft ? this.deps.drafts?.get(draft, root) : null;
+        for (const [who, s] of this.deps.world.where) {
+            if (who === did || s.place !== placeId) {
+                continue;
+            }
+            if (draft && (!d || (who !== draft && !this.named(who, d.team)))) {
+                continue;
+            }
+            this.deps.tell(who, line);
+        }
+    }
+
+    private nameOf(did: string): string {
+        return this.deps.nameOf?.(did) ?? did;
+    }
+
+    private async runEdit(did: string, input: Input, lang: string, units: UnitSystem | undefined, t: T): Promise<EditReply> {
         const r = replier(t);
         //  a line's command and the rest of it; an edit's op, as the command
         //  it stands for

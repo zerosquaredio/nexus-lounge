@@ -893,6 +893,23 @@ link and the node's building support (H24, H38), after step 5.
   was: its own versions don't say who.
 - **Tests:** `world_store.test.ts` (1), `building.test.ts` (1); 1118
   pass.
-- **Next in 4a:** the notices for the room, the Build button's rule and
-  the hub-wide draft total, then the map's build mode.
+
+**As built (4a, third part, 2026-12-10): the room's notices.**
+
+- **A run of edits** (anything that changes the place or the draft, as
+  typed or sent) is told to the others standing in the place as **one
+  line** when the builder has made none for `QuietMs` (10 s): "@ana
+  changed The Garden: 2 edits (/history lists them)." Questions
+  (`/build`, `/history`) don't count.
+- **In a draft,** only its builder and team are told ("@ana changed the
+  draft of The Garden: 1 edit."); **a publish** is told to everyone
+  there at once ("@ana published a draft of The Garden (/history).").
+- **Each person in their own language:** the building's `tell` hook takes
+  a line made from each stream's Accept-Language (`Live.tellEach`), as a
+  notice, so the text views and the door show it too. Names are
+  @handles where the hub knows them.
+- **The builder's own replies** are as before, in full, to them.
+- **Tests:** `building.test.ts` (1); 1119 pass.
+- **Next in 4a:** the Build button's rule and the hub-wide draft total,
+  then the map's build mode.
 

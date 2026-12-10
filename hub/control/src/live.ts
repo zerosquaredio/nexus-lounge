@@ -1332,6 +1332,15 @@ export class Live {
         v.peer.send(JSON.stringify({ $type: `${this.nsid}.notice`, version: LiveVersion, seq: this.seq, text }));
     }
 
+    //  Tell someone, on every stream they have, in each stream's language
+    tellEach(did: string, line: (accept: string | undefined) => string): void {
+        for (const v of this.viewers) {
+            if (v.actor === did) {
+                this.notice(v, line(v.accept));
+            }
+        }
+    }
+
     //  Tell someone, on every stream they move by
     tell(did: string, text: string): void {
         for (const v of this.viewers) {

@@ -102,6 +102,9 @@ function made() {
     const rights = new BuildRights({ store, config, inAny, isAdmin: () => false });
     let changes = 0;
     const drafts = new Drafts(registry.db, () => Date.UTC(2026, 11, 10));
+    //  lines told to people, and runs waiting to be told
+    const told: [string, string][] = [];
+    let waiting: (() => void)[] = [];
     const building = new Building({
         drafts,
         config,
@@ -110,11 +113,19 @@ function made() {
         world,
         strings: Strings.fromDir(LocalesDir),
         changed: () => changes++,
+        tell: (did, line) => told.push([did, line('en')]),
+        nameOf: did => (did === Ana ? '@ana' : '@ben'),
+        later: (_ms, fn) => waiting.push(fn),
     });
+    const quiet = () => {
+        const now = waiting;
+        waiting = [];
+        now.forEach(fn => fn());
+    };
     //  places dug in drafts, as the site wires them
     world.mayEnter = (did, placeId) => (world.place(placeId)?.draftOf && !building.maySee(did, placeId) ? "That place is in someone's draft." : null);
     world.ownExits = (did, placeId) => building.ownExits(did, placeId);
-    return { building, world, store, registry, drafts, changes: () => changes };
+    return { building, world, store, registry, drafts, changes: () => changes, told, quiet };
 }
 
 describe('building in text (step 3a)', () => {
@@ -264,6 +275,33 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         await building.edit(Ben, { op: 'move', thing: 'i1', facing: 90 });
         assert.equal(pick(await building.edit(Ana, { op: 'undo' }))[1], 'build.undo.since');
         assert.ok(store.byId('i1'));
+    });
+
+    it("tells the room one line when a run of edits ends, a draft's only to its team, and a publish at once", async () => {
+        const { building, world, told, quiet } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        await building.edit(Ana, { op: 'make', kind: 'seat', at: { x: 0, z: 0 } });
+        await building.say(Ana, '/turn it east');
+        await building.edit(Ana, { op: 'status' });
+        assert.deepEqual(told, [], 'nothing while the run goes on');
+        quiet();
+        assert.deepEqual(told, [[Ben, '@ana changed The Garden: 2 edits (/history lists them).']]);
+        //  in a draft: Ben isn't on its team, so he isn't told
+        told.length = 0;
+        await building.say(Ana, '/draft');
+        await building.edit(Ana, { op: 'move', thing: 'i1', at: { x: 1, z: 1 } });
+        quiet();
+        assert.deepEqual(told, []);
+        await building.say(Ana, `/team ${Ben}`);
+        await building.edit(Ana, { op: 'move', thing: 'i1', at: { x: 2, z: 1 } });
+        quiet();
+        assert.deepEqual(told, [[Ben, '@ana changed the draft of The Garden: 1 edit.']]);
+        told.length = 0;
+        await building.say(Ana, '/publish');
+        assert.deepEqual(told, [[Ben, '@ana published a draft of The Garden (/history).']]);
     });
 
     it('names its version, its ops and the kinds, for tools and help', () => {
