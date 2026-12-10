@@ -702,13 +702,28 @@ export const MapScript = String.raw`(function () {
                 class: 'floor', x: W / 2 - l.size.x * k / 2, y: H / 2 - l.size.z * k / 2,
                 width: l.size.x * k, height: l.size.z * k
             });
-            floor.appendChild(el('title', {}, building.on ? 'Click to place what you picked; click to deselect' : 'Click to walk here'));
+            floor.appendChild(el('title', {}, building.on ? 'Click to place what you picked, or to deselect; hold (or right-click) to walk here' : 'Click to walk here'));
+            var pressedAt = 0, walked = false;
+            floor.addEventListener('pointerdown', function () { pressedAt = Date.now(); walked = false; });
+            //  in build mode, holding (or a right-click) walks there instead
+            floor.addEventListener('contextmenu', function (e) {
+                if (!building.on || touchy(e)) { return; }
+                walked = true;
+                walkTo(e);
+            });
             floor.addEventListener('click', function (e) {
                 //  a click walks there (facing.md), and readies the map for
                 //  keys and controllers (decision 11)
                 if (!touchy(e)) { svg.focus(); }
-                //  in build mode, clicks build instead (decision 3)
-                if (building.on) { buildFloor(e, zone); return; }
+                //  in build mode, clicks build instead (decision 3); held, walks
+                if (building.on) {
+                    if (walked) { walked = false; return; }
+                    if (pressedAt && Date.now() - pressedAt >= HoldMs) { walkTo(e); } else { buildFloor(e, zone); }
+                    return;
+                }
+                walkTo(e);
+            });
+            function walkTo(e) {
                 var m = svg.getScreenCTM();
                 if (!m) { return; }
                 var q = svg.createSVGPoint();
@@ -716,7 +731,7 @@ export const MapScript = String.raw`(function () {
                 q.y = e.clientY;
                 q = q.matrixTransform(m.inverse());
                 send('walk', { x: Math.round((q.x - W / 2) / k * 10) / 10, z: Math.round((q.y - H / 2) / k * 10) / 10 });
-            });
+            }
             svg.appendChild(floor);
             if (building.on) {
                 var fx = W / 2 + l.size.x * k / 2, fy = H / 2 + l.size.z * k / 2;
@@ -2536,10 +2551,20 @@ export const MapScript = String.raw`(function () {
             if (0 !== e.button) { return; }
             e.preventDefault();
             e.stopPropagation();
-            dragging = { kind: kind, name: name, sel: '[data-' + kind + '="' + name + '"]', zone: zone, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, fine: e.altKey };
+            dragging = { kind: kind, name: name, sel: '[data-' + kind + '="' + name + '"]', zone: zone, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, fine: e.altKey, t0: Date.now() };
             svg.focus();
         });
         node.addEventListener('click', function (e) { e.stopPropagation(); });
+        //  a door held (or right-clicked) is gone through, as outside build mode
+        if ('door' === kind) {
+            node.addEventListener('contextmenu', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (touchy(e)) { return; }
+                dragging = null;
+                send('go', { exit: name });
+            });
+        }
     }
     function dragTo(e) {
         if (turning) {
@@ -2586,7 +2611,10 @@ export const MapScript = String.raw`(function () {
         dragging = null;
         var where = d.moved ? floorAt(e, d.zone, d.fine) : null;
         if ('door' === d.kind) {
-            if (where) { edit({ op: 'door', name: d.name, at: { x: where.x, z: where.z } }); } else { draw(); }
+            if (where) { edit({ op: 'door', name: d.name, at: { x: where.x, z: where.z } }); return; }
+            //  held without moving: through it
+            if (Date.now() - d.t0 >= HoldMs) { send('go', { exit: d.name }); return; }
+            draw();
             return;
         }
         if ('feature' === d.kind) {

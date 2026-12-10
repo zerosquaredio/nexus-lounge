@@ -91,8 +91,11 @@ Click a thing to select it, and a panel under the map sets its name,
 description, a sign's words and its height. Drag a thing to move it, and
 drag the knob on its line to turn it. Positions snap to a 25 cm grid and
 turns to 15°: hold Alt to place or turn more finely. Drag a door along its
-wall, a named spot to move it, and the room's corner to resize it. Your
-keys still walk you around while you build. It works in full screen and
+wall, a named spot to move it, and the room's corner to resize it. To walk while
+building, hold the floor where you want to go (or right-click it), and
+hold a door to go through it; your keys still walk you too. Build mode
+goes with you: in each place the bar says where your changes go there,
+and a draft you left open is still there when you come back. It works in full screen and
 on a phone.
 
 Others in the place get one line once you stop for a few seconds, such
