@@ -76,6 +76,8 @@ body:has(.map-stage.full) { overflow: hidden; }
 .map-stage.building .map .floor { cursor: crosshair; }
 /* a finger drags in build mode rather than scrolling the page (4c) */
 .map-stage.building .map { touch-action: none; }
+/* the room's name in the middle: taps go through to the floor in build mode */
+.map-stage.building .map .place.zone { pointer-events: none; }
 .map .grip { fill: transparent; }
 .map .built text { fill: var(--dim); font-size: 11px; }
 .map .built polygon.facing { fill: var(--dim); }
@@ -703,24 +705,12 @@ export const MapScript = String.raw`(function () {
                 width: l.size.x * k, height: l.size.z * k
             });
             floor.appendChild(el('title', {}, building.on ? 'Click to place what you picked, or to deselect; hold (or right-click) to walk here' : 'Click to walk here'));
-            var pressedAt = 0, walked = false;
-            floor.addEventListener('pointerdown', function () { pressedAt = Date.now(); walked = false; });
-            //  in build mode, holding (or a right-click) walks there instead
-            floor.addEventListener('contextmenu', function (e) {
-                if (!building.on || touchy(e)) { return; }
-                walked = true;
-                walkTo(e);
-            });
             floor.addEventListener('click', function (e) {
                 //  a click walks there (facing.md), and readies the map for
                 //  keys and controllers (decision 11)
                 if (!touchy(e)) { svg.focus(); }
-                //  in build mode, clicks build instead (decision 3); held, walks
-                if (building.on) {
-                    if (walked) { walked = false; return; }
-                    if (pressedAt && Date.now() - pressedAt >= HoldMs) { walkTo(e); } else { buildFloor(e, zone); }
-                    return;
-                }
+                //  in build mode, the map's own handlers take it (floorTap)
+                if (building.on) { return; }
                 walkTo(e);
             });
             function walkTo(e) {
@@ -838,7 +828,7 @@ export const MapScript = String.raw`(function () {
             var people = 'zone' !== place.type ? peopleAt(place.id).filter(function (x) { return 'leaf' !== place.type || !walkingHere(x.id); }) : place.layout ? [] :
                 peopleAt(place.id).filter(function (x) { return !nearOf(x.id); });
             var counted = peopleAt(place.id).length;
-            var g = el('g', { class: 'place' + ('leaf' === place.type && !place.online ? ' off' : '') + (canOpen(place) ? ' go' : '') });
+            var g = el('g', { class: 'place' + ('zone' === place.type ? ' zone' : '') + ('leaf' === place.type && !place.online ? ' off' : '') + (canOpen(place) ? ' go' : '') });
             var emblem = emblemOf(place), half = emblem ? 90 : 70;
             var label = clip(nameOf(place), emblem ? 13 : 16);
             var title = nameOf(place) + ('leaf' === place.type ? (place.online ? ', online' : ', offline') : 'zone' === place.type ? '' : ', chat') +
@@ -2394,7 +2384,11 @@ export const MapScript = String.raw`(function () {
         stage.classList.toggle('building', !!building.on);
         buildBar.hidden = !building.on || threeD;
         if (!building.on) { armed = null; selected = null; buildPanel.hidden = true; return; }
-        byId('build-said').textContent = building.said || '';
+        //  with a tool picked, what to do next, where it will be seen
+        byId('build-said').textContent = 'feature' === armed ? 'Now tap (or click) the spot on the floor to name it.'
+            : 'dig' === armed ? 'Now tap (or click) the floor by the wall where the new door goes.'
+            : armed ? 'Now tap (or click) the floor where the ' + armed + ' goes.'
+            : building.said || '';
         var open = 'draft' === building.mode && building.drafting;
         byId('build-publish').hidden = !(open && building.mayPublish);
         byId('build-discard').hidden = !(open && !building.lead);
@@ -2633,6 +2627,33 @@ export const MapScript = String.raw`(function () {
         select(d.id);
         //  the hub's answer moves it (or, refused, it's drawn back)
         edit({ op: 'move', thing: d.id.replace(/^built:/, ''), at: { x: at.x, z: at.z } });
+    }
+    //  A tap on the floor in build mode, taken on the map itself (which a
+    //  redraw never replaces, as it does the floor between a finger going
+    //  down and coming up): a tap builds, a hold (or right-click) walks there
+    var floorDown = null;
+    svg.addEventListener('pointerdown', function (e) {
+        floorDown = building.on && e.target && e.target.classList && e.target.classList.contains('floor') && 0 === e.button
+            ? { x: e.clientX, y: e.clientY, t: Date.now() } : null;
+    });
+    svg.addEventListener('pointerup', function (e) {
+        var d = floorDown;
+        floorDown = null;
+        var zone = state && shownZone();
+        if (!d || !building.on || !zone || !zone.layout || Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 12) { return; }
+        if (!touchy(e)) { svg.focus(); }
+        if (Date.now() - d.t >= HoldMs) { walkHere(e, zone); } else { buildFloor(e, zone); }
+    });
+    svg.addEventListener('contextmenu', function (e) {
+        var zone = state && shownZone();
+        if (!building.on || !zone || !zone.layout || !(e.target && e.target.classList && e.target.classList.contains('floor'))) { return; }
+        //  (a finger held long on Android: walked here, and not a tap too)
+        floorDown = null;
+        walkHere(e, zone);
+    });
+    function walkHere(e, zone) {
+        var at = floorAt(e, zone, true);
+        if (at) { send('walk', { x: Math.round(at.x * 10) / 10, z: Math.round(at.z * 10) / 10 }); }
     }
     window.addEventListener('pointermove', dragTo);
     window.addEventListener('pointerup', dragEnd);
