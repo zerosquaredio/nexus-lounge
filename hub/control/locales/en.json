@@ -52,6 +52,7 @@
         "build.written": "The sign now reads: {text}",
         "build.write.notSign": "{thing} isn't a sign: only signs are written on.",
         "build.door.moved": "The way {name} now opens further along its wall.",
+        "build.feature.badName": "\"{name}\" can't be a spot's name: use letters, digits, spaces, dashes and apostrophes (up to 40).",
         "build.usage.door": "Which door, and where along its wall?",
         "build.room.changed": "{who} changed {place}: {count, plural, one {# edit} other {# edits}} (/history lists them).",
         "build.room.draft": "{who} changed the draft of {place}: {count, plural, one {# edit} other {# edits}}.",

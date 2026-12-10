@@ -443,6 +443,19 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.ok(world.place('shed')?.features?.workbench, "in the world's copy of his place, which his view is made from");
     });
 
+    it("reads a spot's name as a phone types it, and says what it got when it can't", async () => {
+        const { building, world } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        for (const typed of ['The Shed.', 'the well', '“The Oak”', 'Ana’s corner']) {
+            assert.deepEqual(pick(await building.edit(Ana, { op: 'feature', name: typed, at: { x: 1, z: 1 } })), [true, 'build.feature.named'], typed);
+        }
+        assert.deepEqual(Object.keys(world.place('garden')!.features ?? {}).sort(), ["ana's corner", 'oak', 'shed', 'well']);
+        const bad = await building.edit(Ana, { op: 'feature', name: '\u{1F3E0} shed', at: { x: 1, z: 1 } });
+        assert.deepEqual(pick(bad), [false, 'build.feature.badName']);
+        assert.match(bad.said, /"\u{1F3E0} shed" can't be a spot's name/u);
+    });
+
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();

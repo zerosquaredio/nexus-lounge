@@ -92,7 +92,15 @@ export function featuresOf(
 //  |text| without what people write before and after a name
 export function plainName(text: string): string {
     return text
+        //  as phones' keyboards type it: wide and non-breaking forms, curly
+        //  quotes, invisible joiners, and a full stop after a double space
+        .normalize('NFKC')
+        .replace(/[​-‍⁠﻿]/g, '')
+        .replace(/[‘’ʼ]/g, "'")
+        .replace(/[“”]/g, '"')
         .toLowerCase()
+        .trim()
+        .replace(/[.,;:!?]+$/, '')
         .trim()
         .replace(/^["']|["']$/g, '')
         .replace(/^(the|a|an)\s+/, '')

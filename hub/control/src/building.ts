@@ -970,8 +970,12 @@ export class Building {
             }
             case 'feature': {
                 const fname = plainName(op.name ?? '');
-                if (!fname || !FeatureNameRe.test(fname)) {
+                if (!fname) {
                     return r('build.usage.feature');
+                }
+                //  said with the name as it came, so one sees what was wrong
+                if (!FeatureNameRe.test(fname)) {
+                    return r('build.feature.badName', { name: short(op.name ?? '', 40) });
                 }
                 if (op.remove) {
                     if (!place.features?.[fname]) {
