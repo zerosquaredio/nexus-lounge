@@ -18,7 +18,7 @@ time. Sources: the Resonite wiki and the repositories at
 | Code | **ProtoFlux**, visual scripting wired in 3D; C# plugins (which split sessions) | WebAssembly programs, approved by whoever runs them |
 | Outside data | HTTP, WebSocket and OSC from ProtoFlux; each person allows or blocks each host; no authentication on those connections | Programs' fetches under their manifest and the host's approval |
 | Renderer | Unity, now a separate process behind an open IPC layer (Renderite); a replacement being sought | Our own views: the map, three.js, text |
-| Asset levels | Not found documented (no per-device versions) | H35: people make each level |
+| Asset levels | **LOD groups** in the renderer (versions of a model switched by its size on screen, cross-faded, as Unity's are; §8); no per-device or text and flat versions | H35: people make each level |
 
 So Resonite goes much further at the top (live, collaborative, everything
 editable in VR) and doesn't try the lower levels at all. What we can
@@ -336,7 +336,69 @@ bridge last.
 - **H35 decision 13** ([build_asset_levels.md](build_asset_levels.md)):
   the live link on a person's node, speaking our `build.*` messages and
   ResoniteLink's subset; later, our extensions to their tools (§3, 4, 6).
+- **Noted for H35** (§8): an LOD group arriving through the live link is offered as hand-made `3d-*` versions for the author to confirm.
 - **H36 decision 13** ([build_building.md](build_building.md)): visual
   scripts as graphs run by one approved interpreter (§5); and
   `build.batch` and `build.kinds` from ResoniteLink's batches and
   reflection (§3).
+
+## 8. Renderite, its Unity renderer, and the search for a new one
+
+**What it is.** MIT. Resonite's engine (FrooxEngine, on .NET 10) runs in
+one process and Unity draws in another; they talk through shared memory
+and messages, which Renderite defines. Each frame the renderer says it's
+ready (with the input it read, its performance, and results such as
+finished reflection probes), and the engine sends what changed: moved
+transforms, meshes, skinned meshes and blend shapes, lights, cameras,
+reflection probes, billboards, trails, **Gaussian splats** and **LOD
+groups** (versions of a model switched by its size on screen,
+cross-faded), and assets as they load. The renderer side is kept "as
+light as possible" and language-neutral, so it can be replaced.
+**Renderite.Candidates** is their open search for that replacement:
+requirements (open source and permissively licensed, Vulkan, clustered
+forward lighting, OpenXR, single-pass stereo, foveation; Windows, and
+**Android and Quest required on the roadmap**), and candidates written
+up against them: Bevy, Godot, Stride, the Forge, Ogre-Next, and
+Renderide, a community renderer in Rust that speaks Renderite.
+
+**As it is, or changed? No.** It's a native, same-machine split in C#
+for a desktop engine; our views run in browsers over the network.
+
+**What to learn:**
+
+1. **The same principle as ours, confirmed:** one model, and whatever
+   draws it kept separate and replaceable. Their line runs between two
+   processes; ours between the hub and every view (the map, 3D, text,
+   the door), over the live stream. Their rule is worth adopting
+   explicitly: **keep views thin**, so a new one is easy to write.
+2. **Treat the live stream as a published view protocol.** Renderide
+   shows that an open, documented boundary brings renderers from
+   outside. Ours is already versioned (H33); documenting it as the way
+   to write a view invites others' clients: a native VR client, a Godot
+   or Bevy one, a terminal one.
+3. **Views report how they're doing.** Their renderer sends its
+   performance every frame; ours could send a struggling frame rate so
+   the hub (or the view itself) drops a level (H35 decision 9).
+4. **A ready evaluation for a native client, if we ever want one.** For
+   3D Full or a headset app outside the browser, their requirements and
+   candidate write-ups are free research. Of their candidates, Bevy
+   stands out for us since it also builds for the web (WebGPU and
+   WebGL2), though it has no VR built in; Godot is the other to read.
+   For now the browser (three.js, WebXR on phones and standalone
+   headsets) stays our path: it's what reaches every level.
+
+**Should we change course? No.** Browser-first is what lets us reach
+phones and text; a native engine would trade that away. The thing to
+watch is WebGPU in the browser, for 3D Standard and Full there.
+
+**Their ecosystem:**
+
+- **LOD groups map onto H35's levels.** Content arriving through the
+  live link (H35 decision 13) with an LOD group could offer its versions
+  as `3d-full`, `3d-standard` and `3d-light`, each `made: hand`, for the
+  author to confirm, rather than the hub generating them.
+- **They're heading for Quest and Android,** so their creators will be
+  making lighter versions too: the same work H35 asks for, and a reason
+  their content and ours may meet in the middle.
+- **Gaussian splats** are in their renderer, which raises the Splat.NET
+  and Spz items (§2, item 6).
