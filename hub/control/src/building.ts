@@ -2,7 +2,9 @@
 //  reads each building command as typed (`build` on the live connection,
 //  from the chat page and later the door), checks it, does it, and says
 //  what happened. One reader, so every text view says and understands the
-//  same; the map and 3D will send structured edits instead.
+//  same. Every line is read into a structured edit (space.edit v1,
+//  build_building.md §8.7), the same one the map, 3D and tools send, and
+//  done the same way.
 //
 //  3a publishes as one goes: every edit is in the world for everyone at
 //  once, kept as a version of its place, and taken back with /undo. Only
@@ -27,7 +29,8 @@ import {
     type Feature,
     type Kind,
 } from './placement.ts';
-import { layoutOf, point, type Layout, type Point } from './space.ts';
+import { inside, layoutOf, point, type Layout, type Point } from './space.ts';
+import { DefaultHeight } from './physics.ts';
 import type { Strings, UnitSystem } from './strings.ts';
 import { facingOf, FeatureNameRe, placesOf, type OwnExit, type Place, type World } from './world.ts';
 import type { Instance, WorldStore } from './world_store.ts';
@@ -67,6 +70,211 @@ export const Commands = [
 const DraftCommands: readonly string[] = ['draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts'];
 //  how near a new thing may stand to another before it's placed again
 const Clear = 0.5;
+
+//  ---- the edit API (space.edit v1, build_building.md §8.7)
+
+export const EditVersion = 1;
+
+//  The edits the hub takes: every text command is a translation into one
+export const EditOps = [
+    'status',
+    'features',
+    'history',
+    'make',
+    'move',
+    'set',
+    'remove',
+    'feature',
+    'size',
+    'dig',
+    'exit',
+    'builders',
+    'undo',
+    'draft',
+    'publish',
+    'conflicts',
+    'keep',
+    'discard',
+    'share',
+    'team',
+    'drafts',
+] as const;
+
+//  One edit. Where a thing goes is said one of two ways: |near| a feature
+//  (placed by the hub's rules, and rough) or |at| a point (exact); with
+//  neither, where the builder stands (rough)
+export interface EditOp {
+    op: string;
+    //  a thing here, by its id (i15)
+    thing?: string;
+    kind?: string;
+    title?: string;
+    description?: string;
+    text?: string;
+    near?: string;
+    at?: { x: number; y?: number; z: number };
+    //  degrees clockwise from north, or toward a feature
+    facing?: number;
+    toward?: string;
+    //  placed up high (a light), by the rules
+    up?: boolean;
+    //  the place itself, not a thing in it
+    here?: boolean;
+    //  a feature's or an exit's name
+    name?: string;
+    remove?: boolean;
+    x?: number;
+    z?: number;
+    height?: number;
+    exit?: string;
+    //  a place, by its id or title
+    to?: string;
+    back?: string;
+    //  sets of people (groups, DIDs)
+    sets?: string[];
+    //  for keep: mine, theirs or both
+    which?: string;
+}
+
+//  What an edit did: |ok| or refused, |code| the reason (a string key,
+//  stable), |said| the sentence in the builder's language, and the ids of
+//  what it made
+export interface EditReply {
+    ok: boolean;
+    code: string;
+    said: string;
+    ids?: string[];
+}
+
+//  the codes that mean done (or answered); every other one refuses
+const Done = new Set([
+    'build.status.owner',
+    'build.status.builder',
+    'build.status.not',
+    'build.features',
+    'build.history',
+    'build.history.none',
+    'build.made',
+    'build.moved',
+    'build.turned',
+    'build.described',
+    'build.renamed',
+    'build.written',
+    'build.removed',
+    'build.feature.gone',
+    'build.feature.named',
+    'build.sized',
+    'build.dug',
+    'build.exit.added',
+    'build.exit.removed',
+    'build.builders',
+    'build.undone',
+    'draft.list',
+    'draft.list.none',
+    'draft.status',
+    'draft.status.team',
+    'draft.started',
+    'draft.discarded',
+    'draft.team',
+    'draft.shared',
+    'draft.conflicts',
+    'draft.conflicts.none',
+    'draft.keep.mine',
+    'draft.keep.theirs',
+    'draft.keep.both',
+    'draft.publish.same',
+    'draft.published',
+    'draft.published.some',
+]);
+
+type T = (key: string, args?: Record<string, string | number>) => string;
+type Input = { line: string } | { op: EditOp };
+
+const said = (code: string, text: string, ids?: string[]): EditReply => ({ ok: Done.has(code), code, said: text, ...(ids?.length ? { ids } : {}) });
+const replier =
+    (t: T) =>
+    (key: string, args?: Record<string, string | number>, ids?: string[]): EditReply =>
+        said(key, t(key, args), ids);
+const isReply = (x: unknown): x is EditReply => !!x && 'object' === typeof x && 'code' in x;
+const norm = (deg: number) => ((Math.round(deg) % 360) + 360) % 360;
+
+//  An edit as sent, checked field by field: the edit, or what's wrong
+//  ("op:NAME" for an op the hub doesn't know, "version", or the field)
+export function checkOp(raw: unknown): EditOp | string {
+    if (!raw || 'object' !== typeof raw || Array.isArray(raw)) {
+        return 'op';
+    }
+    const m = raw as Record<string, unknown>;
+    if (undefined !== m.version && EditVersion !== m.version) {
+        return 'version';
+    }
+    if ('string' !== typeof m.op) {
+        return 'op';
+    }
+    if (!(EditOps as readonly string[]).includes(m.op)) {
+        return `op:${m.op.slice(0, 32)}`;
+    }
+    const op: EditOp = { op: m.op };
+    const strings: [keyof EditOp, number][] = [
+        ['thing', 40],
+        ['kind', 32],
+        ['title', 200],
+        ['description', 2000],
+        ['text', 2000],
+        ['near', 100],
+        ['toward', 100],
+        ['name', 60],
+        ['exit', 24],
+        ['to', 100],
+        ['back', 24],
+        ['which', 8],
+    ];
+    for (const [k, max] of strings) {
+        const v = m[k];
+        if (undefined === v) {
+            continue;
+        }
+        if ('string' !== typeof v || v.length > max) {
+            return k;
+        }
+        (op as unknown as Record<string, unknown>)[k] = v;
+    }
+    for (const k of ['facing', 'x', 'z', 'height'] as const) {
+        const v = m[k];
+        if (undefined === v) {
+            continue;
+        }
+        if ('number' !== typeof v || !Number.isFinite(v) || Math.abs(v) > 10_000) {
+            return k;
+        }
+        op[k] = v;
+    }
+    for (const k of ['up', 'here', 'remove'] as const) {
+        const v = m[k];
+        if (undefined === v) {
+            continue;
+        }
+        if ('boolean' !== typeof v) {
+            return k;
+        }
+        op[k] = v;
+    }
+    if (undefined !== m.at) {
+        const a = m.at as Record<string, unknown> | null;
+        const num = (v: unknown) => 'number' === typeof v && Number.isFinite(v) && Math.abs(v) <= 10_000;
+        if (!a || 'object' !== typeof a || !num(a.x) || !num(a.z) || (undefined !== a.y && !num(a.y))) {
+            return 'at';
+        }
+        op.at = { x: a.x as number, z: a.z as number, ...(undefined !== a.y ? { y: a.y as number } : {}) };
+    }
+    if (undefined !== m.sets) {
+        if (!Array.isArray(m.sets) || m.sets.length > 50 || m.sets.some(s => 'string' !== typeof s || !s || s.length > 300)) {
+            return 'sets';
+        }
+        op.sets = [...(m.sets as string[])];
+    }
+    return op;
+}
 
 export const MaxTitle = 60;
 export const MaxDescription = 1000;
@@ -193,49 +401,79 @@ export class Building {
     //  One line as typed (without its leading slash), by |did|: what it
     //  did, or why not, in their words
     async say(did: string, text: string, lang = 'en', units?: UnitSystem): Promise<string> {
-        const t = (key: string, args?: Record<string, string | number>) => this.deps.strings.t(lang, key, args, units);
+        return (await this.reply(did, { line: text.trim().replace(/^\//, '') }, lang, units)).said;
+    }
+
+    //  One structured edit (space.edit v1, build_building.md §8.7) by |did|,
+    //  as sent: checked, done or refused, with the reason's code, the ids
+    //  of what it made, and the sentence the text views say
+    async edit(did: string, raw: unknown, lang = 'en', units?: UnitSystem): Promise<EditReply> {
+        const t: T = (key, args) => this.deps.strings.t(lang, key, args, units);
+        const op = checkOp(raw);
+        if ('string' === typeof op) {
+            return op.startsWith('op:')
+                ? said('edit.op.unknown', t('edit.op.unknown', { op: op.slice(3) }))
+                : 'version' === op
+                  ? said('edit.version', t('edit.version', { version: EditVersion }))
+                  : said('edit.bad', t('edit.bad', { field: op }));
+        }
+        return this.reply(did, { op }, lang, units);
+    }
+
+    //  What the edit API takes, for the capability message (space.editing)
+    capabilities(): { version: number; ops: string[]; kinds: string[] } {
+        return { version: EditVersion, ops: [...EditOps], kinds: [...Kinds] };
+    }
+
+    private async reply(did: string, input: Input, lang: string, units: UnitSystem | undefined): Promise<EditReply> {
+        const t: T = (key, args) => this.deps.strings.t(lang, key, args, units);
         try {
-            return await this.run(did, text.trim().replace(/^\//, ''), lang, units, t);
+            return await this.run(did, input, lang, units, t);
         } catch (e) {
             if (e instanceof HubError && 'draft-own-place' === e.message) {
-                return t('draft.ownPlace');
+                return said('draft.ownPlace', t('draft.ownPlace'));
             }
             if (e instanceof HubError) {
                 //  a place's settings refused, as hub.json's would be: said without the setting's name
-                return t('build.refused', { why: e.message.replace(/^space\.places: /, '') });
+                return said('build.refused', t('build.refused', { why: e.message.replace(/^space\.places: /, '') }));
             }
             this.deps.log?.(`building: ${did}: ${(e as Error).message}`);
-            return t('build.refused', { why: (e as Error).message });
+            return said('build.refused', t('build.refused', { why: (e as Error).message }));
         }
     }
 
-    private async run(
-        did: string,
-        line: string,
-        lang: string,
-        units: UnitSystem | undefined,
-        t: (key: string, args?: Record<string, string | number>) => string
-    ): Promise<string> {
-        const space = line.search(/\s/);
-        const name = (space < 0 ? line : line.slice(0, space)).toLowerCase();
-        const rest = space < 0 ? '' : line.slice(space + 1).trim();
+    private async run(did: string, input: Input, lang: string, units: UnitSystem | undefined, t: T): Promise<EditReply> {
+        const r = replier(t);
+        //  a line's command and the rest of it; an edit's op, as the command
+        //  it stands for
+        let name: string;
+        let rest = '';
+        if ('line' in input) {
+            const line = input.line;
+            const space = line.search(/\s/);
+            name = (space < 0 ? line : line.slice(0, space)).toLowerCase();
+            rest = space < 0 ? '' : line.slice(space + 1).trim();
+        } else {
+            name = 'status' === input.op.op ? 'build' : input.op.op;
+        }
         const world = this.deps.world;
         const standing = world.where.get(did);
         if (!standing) {
-            return t('build.notInWorld');
+            return r('build.notInWorld');
         }
         const real = world.place(standing.place);
         if (!real) {
-            return t('build.notInWorld');
+            return r('build.notInWorld');
         }
         //  in a place dug in a draft: only its builder and their team build,
         //  in that draft
         const root = real.draftOf ? world.place(real.draftOf.place) : real;
         if (real.draftOf && (!root || this.draftFor(did, root.id)?.owner !== real.draftOf.owner)) {
-            return 'history' === name || 'features' === name ? this.edit(did, name, rest, real, lang, units, t, true) : t('draft.notYours', { place: real.title });
+            return 'history' === name || 'features' === name ? this.apply(did, name, rest, input, real, lang, units, t, true) : r('draft.notYours', { place: real.title });
         }
         if (DraftCommands.includes(name)) {
-            return this.draftCommand(did, name, rest, root!, lang, t);
+            const op = 'line' in input ? await this.parseDraft(name, rest, t) : input.op;
+            return isReply(op) ? op : this.draftCommand(did, op, root!, lang, t);
         }
         //  with a draft of this place open (theirs, or one they're on the
         //  team of), every edit goes into it
@@ -246,7 +484,7 @@ export class Building {
             const placesBefore = stableKey(draft.places);
             this.sp = new DraftSpace(this.store, draft);
             try {
-                return await this.edit(did, name, rest, this.draftPlace(real), lang, units, t, true);
+                return await this.apply(did, name, rest, input, this.draftPlace(real), lang, units, t, true);
             } finally {
                 this.sp = prev;
                 if (!(draft.editors ?? []).includes(did)) {
@@ -260,404 +498,542 @@ export class Building {
                 this.deps.changed?.();
             }
         }
-        return this.edit(did, name, rest, real, lang, units, t, false);
+        return this.apply(did, name, rest, input, real, lang, units, t, false);
     }
 
-    private async edit(
+    //  An edit (or a line, read into one) in |place|: what anyone may ask,
+    //  then the rights and limits, then the edit itself
+    private async apply(
         did: string,
         name: string,
         rest: string,
+        input: Input,
         place: Place,
         lang: string,
         units: UnitSystem | undefined,
-        t: (key: string, args?: Record<string, string | number>) => string,
+        t: T,
         drafting: boolean
-    ): Promise<string> {
+    ): Promise<EditReply> {
+        const r = replier(t);
         const world = this.deps.world;
         const standing = world.where.get(did)!;
         const me = { did };
-        const system = units;
         const placeName = place.title;
         const features = this.featuresIn(place);
         if ('features' === name) {
-            return t('build.features', { list: features.map(f => f.name).join(', ') });
+            return r('build.features', { list: features.map(f => f.name).join(', ') });
         }
         if ('history' === name) {
             const versions = this.store.history(place.id).slice(0, 5);
             return versions.length
-                ? versions.map(v => t('build.history.line', { version: v.version, at: v.at.slice(0, 16).replace('T', ' '), by: v.by, note: v.note })).join('\n')
-                : t('build.history.none', { place: placeName });
+                ? said('build.history', versions.map(v => t('build.history.line', { version: v.version, at: v.at.slice(0, 16).replace('T', ' '), by: v.by, note: v.note })).join('\n'))
+                : r('build.history.none', { place: placeName });
         }
         if (place.owner) {
-            return t('build.boardRoom', { board: place.owner });
+            return r('build.boardRoom', { board: place.owner });
         }
         const owns = this.deps.rights.owns(me, place.id);
         const builds = this.deps.rights.mayBuild(me, place.id);
         const limits = this.deps.config.space.building.limits;
         const thingsHere = this.thingsIn(place.id).length;
         if ('build' === name) {
-            const who = owns ? t('build.status.owner', { place: placeName }) : builds ? t('build.status.builder', { place: placeName }) : t('build.status.not', { place: placeName });
-            const said = `${who} ${t('build.status.limits', { things: thingsHere, max: limits.thingsPerPlace, edits: Math.max(0, limits.editsPerMinute - this.recent(did)) })}`;
-            return drafting ? `${said} ${t('draft.status.on', { place: placeName })}` : said;
+            const who = owns ? 'build.status.owner' : builds ? 'build.status.builder' : 'build.status.not';
+            const text = `${t(who, { place: placeName })} ${t('build.status.limits', { things: thingsHere, max: limits.thingsPerPlace, edits: Math.max(0, limits.editsPerMinute - this.recent(did)) })}`;
+            return said(who, drafting ? `${text} ${t('draft.status.on', { place: placeName })}` : text);
         }
         if ('builders' === name && !owns) {
-            return t('build.builders.owners', { place: placeName });
+            return r('build.builders.owners', { place: placeName });
         }
         //  anyone may edit their own draft; only builders build for everyone
         if (!builds && !drafting) {
-            return t('build.mayNot', { place: placeName });
+            return r('build.mayNot', { place: placeName });
         }
         if ('undo' === name) {
             return this.undo(did, place, t);
         }
         //  every edit counts against the minute's limit
         if (this.recent(did) >= limits.editsPerMinute) {
-            return t('build.limit.edits', { max: limits.editsPerMinute });
+            return r('build.limit.edits', { max: limits.editsPerMinute });
         }
         this.edits.set(did, [...(this.edits.get(did) ?? []), this.now()]);
         const here = world.whereNow(standing);
-        switch (name) {
+        const parsed = 'line' in input ? await this.parse(did, name, rest, place, units, t) : input.op;
+        if (isReply(parsed)) {
+            return parsed;
+        }
+        const op = parsed;
+        //  a thing here by its id
+        const thingOf = (id: string | undefined): Instance | null => (id ? (this.thingsIn(place.id).find(i => i.id === id) ?? null) : null);
+        const the = (i: Instance) => cap(withArticle(title(i), 'the'));
+        switch (op.op) {
             case 'make': {
-                const m = /^(\S+)\s*(.*)$/.exec(rest);
-                const kind = (m?.[1] ?? '').toLowerCase() as Kind;
-                if (!m || !kind) {
-                    return t('build.usage.make', { kinds: Kinds.join(', ') });
+                const kind = String(op.kind ?? '').toLowerCase() as Kind;
+                if (!kind) {
+                    return r('build.usage.make', { kinds: Kinds.join(', ') });
                 }
                 if (!Kinds.includes(kind)) {
-                    return t('build.kind.unknown', { kind, kinds: Kinds.join(', ') });
+                    return r('build.kind.unknown', { kind, kinds: Kinds.join(', ') });
                 }
                 if (thingsHere >= limits.thingsPerPlace) {
-                    return t('build.limit.things', { place: placeName, max: limits.thingsPerPlace });
+                    return r('build.limit.things', { place: placeName, max: limits.thingsPerPlace });
                 }
                 if (this.thingsBy(did) >= limits.thingsPerBuilder) {
-                    return t('build.limit.mine', { max: limits.thingsPerBuilder });
+                    return r('build.limit.mine', { max: limits.thingsPerBuilder });
                 }
-                const { head, tail, up } = splitAt(m[2] ?? '');
-                const title = unquote(head) || kind;
-                if (title.length > MaxTitle) {
-                    return t('build.name.long', { max: MaxTitle });
+                const name = (op.title ?? '').trim() || kind;
+                if (name.length > MaxTitle) {
+                    return r('build.name.long', { max: MaxTitle });
                 }
-                let target: Feature | Point = here;
-                if (tail) {
-                    const f = findFeature(features, tail);
-                    if (!f) {
-                        return t('build.feature.unknown', { name: unquote(tail) });
+                //  exactly where it's put (the map, tools), or by the rules
+                //  near a feature or where the builder stands, and rough
+                let at: Point;
+                let facing: number;
+                let rough = false;
+                if (op.at) {
+                    at = this.exactly(place, op.at);
+                    facing = norm(op.facing ?? 0);
+                } else {
+                    let target: Feature | Point = here;
+                    if (op.near) {
+                        const f = findFeature(features, op.near);
+                        if (!f) {
+                            return r('build.feature.unknown', { name: unquote(op.near) });
+                        }
+                        target = f;
                     }
-                    target = f;
+                    const spot = placeByRule(kind, place.size, target, this.taken(place, null), !!op.up);
+                    at = spot.at;
+                    facing = undefined !== op.facing ? norm(op.facing) : spot.facing;
+                    rough = true;
                 }
-                const spot = placeByRule(kind, place.size, target, this.taken(place, null), up);
-                const before = this.sp.versionOf(place.id);
-                const made = this.sp.add(
-                    `kind:${kind}`,
-                    place.id,
-                    { kind, title, at: spot.at, facing: spot.facing, rough: true, by: did },
-                    did,
-                    `made ${title} (${kind})`
-                );
-                void before;
+                const made = this.sp.add(`kind:${kind}`, place.id, { kind, title: name, at, facing, ...(rough ? { rough } : {}), by: did }, did, `made ${name} (${kind})`);
                 this.remember(did, { place: place.id, versions: { [place.id]: this.sp.versionOf(place.id) }, thing: { before: null, id: made.id } });
                 this.last.set(did, made.id);
                 this.deps.changed?.();
-                return t('build.made', { thing: cap(withArticle(title, 'a')), id: made.id, where: this.whereIn(lang, made, place, t) });
+                return r('build.made', { thing: cap(withArticle(name, 'a')), id: made.id, where: this.whereIn(lang, made, place, t) }, [made.id]);
             }
             case 'move': {
-                const { head, tail, up } = splitAt(rest);
-                const thing = this.findThing(did, place.id, head);
+                const thing = thingOf(op.thing);
                 if (!thing) {
-                    return head ? t('build.thing.unknown', { name: unquote(head) }) : t('build.usage.move');
+                    return op.thing ? r('build.thing.unknown', { name: op.thing }) : r('build.usage.move');
                 }
-                if (!tail) {
-                    return t('build.usage.move');
-                }
-                const f = findFeature(features.filter(x => x.id !== thing.id), tail);
-                if (!f) {
-                    return t('build.feature.unknown', { name: unquote(tail) });
-                }
-                const kind = thing.data.kind as Kind;
-                const spot = placeByRule(kind, place.size, f, this.taken(place, thing.id), up);
-                const moved = this.change(did, place.id, thing, { ...thing.data, at: spot.at, facing: spot.facing, rough: true }, `moved ${title(thing)}`);
-                return t('build.moved', { thing: cap(withArticle(title(moved), 'the')), where: this.whereIn(lang, moved, place, t) });
-            }
-            case 'turn': {
-                const to = /^(.*?)\s+(?:to|toward|towards|to face)\s+(.+)$/i.exec(rest);
-                let thingText: string;
-                let facing: number | null = null;
-                if (to) {
-                    thingText = to[1]!;
-                    const f = findFeature(features, to[2]!);
-                    const thing = this.findThing(did, place.id, thingText);
-                    if (!thing) {
-                        return t('build.thing.unknown', { name: unquote(thingText) });
-                    }
+                let data: Record<string, unknown> = thing.data;
+                let moved = false;
+                if (op.at) {
+                    //  placed by hand: exact, no longer rough
+                    const { rough: _, ...exact } = data;
+                    data = { ...exact, at: this.exactly(place, op.at) };
+                    moved = true;
+                } else if (op.near) {
+                    const f = findFeature(features.filter(x => x.id !== thing.id), op.near);
                     if (!f) {
-                        return t('build.feature.unknown', { name: unquote(to[2]!) });
+                        return r('build.feature.unknown', { name: unquote(op.near) });
                     }
-                    const at = thing.data.at as Point;
-                    facing = facingOf(f.at.x - at.x, f.at.z - at.z);
-                    const turned = this.change(did, place.id, thing, { ...thing.data, facing: snap15(facing) }, `turned ${title(thing)}`);
-                    return t('build.turned', { thing: cap(withArticle(title(turned), 'the')), faces: this.facesIn(turned, place, t) });
+                    const spot = placeByRule(thing.data.kind as Kind, place.size, f, this.taken(place, thing.id), !!op.up);
+                    data = { ...data, at: spot.at, facing: spot.facing, rough: true };
+                    moved = true;
                 }
-                const words = rest.split(/\s+/);
-                for (const n of [2, 1]) {
-                    if (words.length > n) {
-                        const f = facingFrom(words.slice(-n).join(' '));
-                        if (null !== f) {
-                            facing = f;
-                            thingText = words.slice(0, -n).join(' ');
-                            const thing = this.findThing(did, place.id, thingText);
-                            if (!thing) {
-                                return t('build.thing.unknown', { name: unquote(thingText) });
-                            }
-                            const turned = this.change(did, place.id, thing, { ...thing.data, facing: snap15(facing) }, `turned ${title(thing)}`);
-                            return t('build.turned', { thing: cap(withArticle(title(turned), 'the')), faces: this.facesIn(turned, place, t) });
-                        }
+                if (undefined !== op.toward) {
+                    const f = findFeature(features, op.toward);
+                    if (!f) {
+                        return r('build.feature.unknown', { name: unquote(op.toward) });
                     }
+                    const at = data.at as Point;
+                    data = { ...data, facing: snap15(facingOf(f.at.x - at.x, f.at.z - at.z)) };
+                } else if (undefined !== op.facing) {
+                    data = { ...data, facing: norm(op.facing) };
+                } else if (!moved) {
+                    return r('build.usage.move');
                 }
-                return t('build.usage.turn');
+                const after = this.change(did, place.id, thing, data, `${moved ? 'moved' : 'turned'} ${title(thing)}`);
+                return moved
+                    ? r('build.moved', { thing: the(after), where: this.whereIn(lang, after, place, t) })
+                    : r('build.turned', { thing: the(after), faces: this.facesIn(after, place, t) });
             }
-            case 'describe': {
-                const m = /^(\S+)\s+([\s\S]+)$/.exec(rest);
-                if (m && 'here' === m[1]!.toLowerCase()) {
-                    const text = m[2]!.trim();
+            case 'set': {
+                if (op.here) {
+                    if (undefined === op.description) {
+                        return r('build.usage.describe');
+                    }
+                    const text = op.description.trim();
                     if (text.length > MaxDescription) {
-                        return t('build.text.long', { max: MaxDescription });
+                        return r('build.text.long', { max: MaxDescription });
                     }
                     await this.changePlaces(did, place, raw => ({ ...raw, description: text }), 'described');
-                    return t('build.described');
+                    return r('build.described');
                 }
-                const found = this.thingAndRest(did, place.id, rest);
-                if (!found) {
-                    return t('build.usage.describe');
+                const thing = thingOf(op.thing);
+                if (!thing) {
+                    return op.thing ? r('build.thing.unknown', { name: op.thing }) : r('build.usage.describe');
                 }
-                if (found.rest.length > MaxDescription) {
-                    return t('build.text.long', { max: MaxDescription });
+                if (undefined === op.title && undefined === op.description && undefined === op.text) {
+                    return r('build.usage.describe');
                 }
-                this.change(did, place.id, found.thing, { ...found.thing.data, description: found.rest }, `described ${title(found.thing)}`);
-                return t('build.described');
-            }
-            case 'rename': {
-                const found = this.thingAndRest(did, place.id, rest);
-                if (!found) {
-                    return t('build.usage.rename');
+                const data: Record<string, unknown> = { ...thing.data };
+                const notes: string[] = [];
+                if (undefined !== op.text) {
+                    if ('sign' !== thing.data.kind) {
+                        return r('build.write.notSign', { thing: the(thing) });
+                    }
+                    if (op.text.length > MaxSignText) {
+                        return r('build.text.long', { max: MaxSignText });
+                    }
+                    data.text = op.text;
+                    notes.push(`wrote on ${title(thing)}`);
                 }
-                const name = unquote(found.rest);
-                if (!name || name.length > MaxTitle) {
-                    return t('build.name.long', { max: MaxTitle });
+                if (undefined !== op.description) {
+                    if (op.description.length > MaxDescription) {
+                        return r('build.text.long', { max: MaxDescription });
+                    }
+                    data.description = op.description;
+                    notes.push(`described ${title(thing)}`);
                 }
-                const old = title(found.thing);
-                this.change(did, place.id, found.thing, { ...found.thing.data, title: name }, `renamed ${old}`);
-                return t('build.renamed', { old: cap(withArticle(old, 'the')), name });
-            }
-            case 'write': {
-                const found = this.thingAndRest(did, place.id, rest, 'sign');
-                if (!found) {
-                    return t('build.usage.write');
+                if (undefined !== op.title) {
+                    const name = op.title.trim();
+                    if (!name || name.length > MaxTitle) {
+                        return r('build.name.long', { max: MaxTitle });
+                    }
+                    data.title = name;
+                    notes.push(`renamed ${title(thing)}`);
                 }
-                if (found.rest.length > MaxSignText) {
-                    return t('build.text.long', { max: MaxSignText });
+                this.change(did, place.id, thing, data, notes.join(', '));
+                if (undefined !== op.title) {
+                    return r('build.renamed', { old: the(thing), name: String(data.title) });
                 }
-                this.change(did, place.id, found.thing, { ...found.thing.data, text: found.rest }, `wrote on ${title(found.thing)}`);
-                return t('build.written', { text: found.rest });
+                return undefined !== op.text ? r('build.written', { text: op.text }) : r('build.described');
             }
             case 'remove': {
-                const thing = this.findThing(did, place.id, rest);
+                const thing = thingOf(op.thing);
                 if (!thing) {
-                    return rest ? t('build.thing.unknown', { name: unquote(rest) }) : t('build.usage.remove');
+                    return op.thing ? r('build.thing.unknown', { name: op.thing }) : r('build.usage.remove');
                 }
                 this.sp.removeId(thing.id, did, `removed ${title(thing)}`);
                 this.remember(did, { place: place.id, versions: { [place.id]: this.sp.versionOf(place.id) }, thing: { before: thing, id: thing.id } });
                 this.deps.changed?.();
-                return t('build.removed', { thing: cap(withArticle(title(thing), 'the')) });
+                return r('build.removed', { thing: the(thing) });
             }
             case 'feature': {
-                const m = /^(.*?)(?:\s+(remove))?$/i.exec(rest);
-                const fname = plainName(unquote(m?.[1] ?? ''));
+                const fname = plainName(op.name ?? '');
                 if (!fname || !FeatureNameRe.test(fname)) {
-                    return t('build.usage.feature');
+                    return r('build.usage.feature');
                 }
-                if (m?.[2]) {
+                if (op.remove) {
                     if (!place.features?.[fname]) {
-                        return t('build.feature.unknown', { name: fname });
+                        return r('build.feature.unknown', { name: fname });
                     }
                     await this.changePlaces(did, place, raw => {
                         const { [fname]: _, ...others } = (raw.features ?? {}) as Record<string, unknown>;
                         const { features: __, ...without } = raw;
                         return Object.keys(others).length ? { ...raw, features: others } : without;
                     }, `feature ${fname} removed`);
-                    return t('build.feature.gone', { name: fname });
+                    return r('build.feature.gone', { name: fname });
                 }
+                const at = op.at ? this.exactly(place, op.at) : here;
                 await this.changePlaces(did, place, raw => ({
                     ...raw,
-                    features: { ...((raw.features ?? {}) as Record<string, unknown>), [fname]: [round(here.x), round(here.z)] },
+                    features: { ...((raw.features ?? {}) as Record<string, unknown>), [fname]: [round(at.x), round(at.z)] },
                 }), `feature ${fname}`);
-                return t('build.feature.named', { name: fname });
+                return r('build.feature.named', { name: fname });
             }
             case 'size': {
-                const m = /^here\s+(.+?)\s+(?:by|x)\s+(.+?)(?:\s+(?:high|tall)\s+(.+))?$/i.exec(rest);
-                const x = m ? lengthOf(m[1]!, system) : null;
-                const z = m ? lengthOf(m[2]!, system) : null;
-                const h = m?.[3] ? lengthOf(m[3], system) : undefined;
-                if (!m || null === x || null === z || null === h) {
-                    return t('build.usage.size');
+                const { x, z, height } = op;
+                if (undefined === x || undefined === z) {
+                    return r('build.usage.size');
                 }
-                await this.changePlaces(did, place, raw => ({ ...raw, size: [round(x), round(z)], ...(undefined !== h ? { height: round(h) } : {}) }), 'resized');
-                return t('build.sized', { place: placeName, x, z });
+                await this.changePlaces(did, place, raw => ({ ...raw, size: [round(x), round(z)], ...(undefined !== height ? { height: round(height) } : {}) }), 'resized');
+                return r('build.sized', { place: placeName, x, z });
             }
             case 'dig': {
-                const m = /^(\S+)\s+(.+?)(?:\s+(\S+(?:\s*(?:m|ft|feet|foot|metres?|meters?))?)\s+(?:by|x)\s+(\S+(?:\s*(?:m|ft|feet|foot|metres?|meters?))?))?$/i.exec(rest);
-                if (!m) {
-                    return t('build.usage.dig');
-                }
-                const way = m[1]!.toLowerCase();
-                const titleText = unquote(m[2]!);
-                const sx = m[3] ? lengthOf(m[3], system) : 12;
-                const sz = m[4] ? lengthOf(m[4], system) : 8;
-                if (!titleText || titleText.length > MaxTitle || null === sx || null === sz) {
-                    return t('build.usage.dig');
+                const way = (op.exit ?? '').trim().toLowerCase();
+                const titleText = (op.title ?? '').trim();
+                const sx = op.x ?? 12;
+                const sz = op.z ?? 8;
+                if (!way || !titleText || titleText.length > MaxTitle) {
+                    return r('build.usage.dig');
                 }
                 const drafted = (this.deps.drafts?.of(did) ?? []).reduce((n, d) => n + Object.keys(d.places ?? {}).length, 0);
                 if (this.store.placesMadeBy(did) + drafted >= limits.placesPerBuilder) {
-                    return t('build.limit.places', { max: limits.placesPerBuilder });
+                    return r('build.limit.places', { max: limits.placesPerBuilder });
                 }
                 if (place.exits.some(e => e.name === way)) {
-                    return t('build.exit.taken', { name: way });
+                    return r('build.exit.taken', { name: way });
                 }
                 const raws = this.sp.rawPlaces() as Record<string, unknown>[];
                 const id = freshId(titleText, new Set([...raws.map(r => String(r.id)), ...this.draftPlaceIds()]));
                 const back = Opposite[way] ?? 'back';
-                const here = raws.find(r => r.id === place.id)!;
+                const mine = raws.find(r => r.id === place.id)!;
                 const dug: Record<string, unknown> = {
                     id,
                     title: titleText,
                     size: [round(sx), round(sz)],
-                    ...(Array.isArray(here.owners) ? { owners: here.owners } : {}),
-                    ...(Array.isArray(here.build) ? { build: here.build } : {}),
+                    ...(Array.isArray(mine.owners) ? { owners: mine.owners } : {}),
+                    ...(Array.isArray(mine.build) ? { build: mine.build } : {}),
                 };
                 await this.setPlaces(
                     did,
                     place.id,
-                    [
-                        ...raws.map(r =>
-                            r.id === place.id ? { ...r, exits: [...((r.exits ?? []) as unknown[]), { name: way, to: id, back }] } : r
-                        ),
-                        dug,
-                    ],
+                    [...raws.map(r => (r.id === place.id ? { ...r, exits: [...((r.exits ?? []) as unknown[]), { name: way, to: id, back }] } : r)), dug],
                     `dug ${way} to ${id}`,
                     [place.id, id]
                 );
-                return t('build.dug', { way, title: titleText, x: sx, z: sz });
+                return r('build.dug', { way, title: titleText, x: sx, z: sz }, [id]);
+            }
+            case 'exit': {
+                const exitName = (op.name ?? '').trim().toLowerCase();
+                if (!exitName || (!op.remove && !op.to)) {
+                    return r('build.usage.exit');
+                }
+                const raws = this.sp.rawPlaces() as Record<string, unknown>[];
+                if (!op.remove) {
+                    const to = this.placeNamed(op.to!);
+                    if (!to) {
+                        return r('build.place.unknown', { name: op.to! });
+                    }
+                    if (!this.deps.rights.mayBuild(me, to.id)) {
+                        return r('build.mayNot', { place: to.title });
+                    }
+                    const back = op.back?.trim().toLowerCase() || undefined;
+                    await this.setPlaces(
+                        did,
+                        place.id,
+                        raws.map(r => (r.id === place.id ? { ...r, exits: [...((r.exits ?? []) as unknown[]), { name: exitName, to: to.id, ...(back ? { back } : {}) }] } : r)),
+                        `exit ${exitName} to ${to.id}`,
+                        [place.id, to.id]
+                    );
+                    return r('build.exit.added', { name: exitName, to: to.title });
+                }
+                const mine = raws.find(r => r.id === place.id)!;
+                const exits = ((mine.exits ?? []) as { name?: string }[]).filter(e => e.name !== exitName);
+                //  a way back another place gave: taken from that place
+                const fromBack = raws.find(r => ((r.exits ?? []) as { to?: string; back?: string }[]).some(e => e.to === place.id && e.back === exitName));
+                if (exits.length === ((mine.exits ?? []) as unknown[]).length && !fromBack) {
+                    return r('build.exit.unknown', { name: exitName });
+                }
+                await this.setPlaces(
+                    did,
+                    place.id,
+                    raws.map(r => {
+                        if (r.id === place.id) {
+                            return { ...r, exits };
+                        }
+                        if (r === fromBack) {
+                            return {
+                                ...r,
+                                exits: ((r.exits ?? []) as Record<string, unknown>[]).map(e => {
+                                    if (e.to === place.id && e.back === exitName) {
+                                        const { back: _, ...rest } = e;
+                                        return rest;
+                                    }
+                                    return e;
+                                }),
+                            };
+                        }
+                        return r;
+                    }),
+                    `exit ${exitName} removed`,
+                    [place.id]
+                );
+                return r('build.exit.removed', { name: exitName });
+            }
+            case 'builders': {
+                if (!op.sets) {
+                    const now = this.deps.rights.hubPlace(place.id)?.build ?? [];
+                    return r('build.builders', { place: placeName, sets: now.join(', ') || t('build.none') });
+                }
+                this.deps.rights.setBuilders(place.id, op.sets, did);
+                return r('build.builders', { place: placeName, sets: op.sets.join(', ') || t('build.none') });
+            }
+        }
+        return r('build.unknown', { name });
+    }
+
+    //  |at| in |place|: inside its walls, on or above its floor, to the cm
+    private exactly(place: Place, at: { x: number; y?: number; z: number }): Point {
+        const top = place.height ?? DefaultHeight;
+        return inside(place.size, point(at.x, at.z, Math.min(Math.max(at.y ?? 0, 0), top)));
+    }
+
+    //  ---- reading what's typed into edits (§8.7: the text commands are a
+    //  translation into space.edit)
+
+    private async parse(did: string, name: string, rest: string, place: Place, units: UnitSystem | undefined, t: T): Promise<EditOp | EditReply> {
+        const r = replier(t);
+        switch (name) {
+            case 'make': {
+                const m = /^(\S+)\s*(.*)$/.exec(rest);
+                const kind = (m?.[1] ?? '').toLowerCase();
+                if (!m || !kind) {
+                    return r('build.usage.make', { kinds: Kinds.join(', ') });
+                }
+                const { head, tail, up } = splitAt(m[2] ?? '');
+                return { op: 'make', kind, title: unquote(head), ...(tail ? { near: tail } : {}), ...(up ? { up } : {}) };
+            }
+            case 'move': {
+                const { head, tail, up } = splitAt(rest);
+                const thing = this.findThing(did, place.id, head);
+                if (!thing) {
+                    return head ? r('build.thing.unknown', { name: unquote(head) }) : r('build.usage.move');
+                }
+                if (!tail) {
+                    return r('build.usage.move');
+                }
+                return { op: 'move', thing: thing.id, near: tail, ...(up ? { up } : {}) };
+            }
+            case 'turn': {
+                const to = /^(.*?)\s+(?:to|toward|towards|to face)\s+(.+)$/i.exec(rest);
+                if (to) {
+                    const thing = this.findThing(did, place.id, to[1]!);
+                    if (!thing) {
+                        return r('build.thing.unknown', { name: unquote(to[1]!) });
+                    }
+                    return { op: 'move', thing: thing.id, toward: to[2]! };
+                }
+                const words = rest.split(/\s+/);
+                for (const n of [2, 1]) {
+                    if (words.length > n) {
+                        const f = facingFrom(words.slice(-n).join(' '));
+                        if (null !== f) {
+                            const text = words.slice(0, -n).join(' ');
+                            const thing = this.findThing(did, place.id, text);
+                            if (!thing) {
+                                return r('build.thing.unknown', { name: unquote(text) });
+                            }
+                            return { op: 'move', thing: thing.id, facing: snap15(f) };
+                        }
+                    }
+                }
+                return r('build.usage.turn');
+            }
+            case 'describe': {
+                const m = /^(\S+)\s+([\s\S]+)$/.exec(rest);
+                if (m && 'here' === m[1]!.toLowerCase()) {
+                    return { op: 'set', here: true, description: m[2]!.trim() };
+                }
+                const found = this.thingAndRest(did, place.id, rest);
+                return found ? { op: 'set', thing: found.thing.id, description: found.rest } : r('build.usage.describe');
+            }
+            case 'rename': {
+                const found = this.thingAndRest(did, place.id, rest);
+                return found ? { op: 'set', thing: found.thing.id, title: unquote(found.rest) } : r('build.usage.rename');
+            }
+            case 'write': {
+                const found = this.thingAndRest(did, place.id, rest, 'sign');
+                return found ? { op: 'set', thing: found.thing.id, text: found.rest } : r('build.usage.write');
+            }
+            case 'remove': {
+                const thing = this.findThing(did, place.id, rest);
+                if (!thing) {
+                    return rest ? r('build.thing.unknown', { name: unquote(rest) }) : r('build.usage.remove');
+                }
+                return { op: 'remove', thing: thing.id };
+            }
+            case 'feature': {
+                const m = /^(.*?)(?:\s+(remove))?$/i.exec(rest);
+                const fname = plainName(unquote(m?.[1] ?? ''));
+                if (!fname || !FeatureNameRe.test(fname)) {
+                    return r('build.usage.feature');
+                }
+                return { op: 'feature', name: fname, ...(m?.[2] ? { remove: true } : {}) };
+            }
+            case 'size': {
+                const m = /^here\s+(.+?)\s+(?:by|x)\s+(.+?)(?:\s+(?:high|tall)\s+(.+))?$/i.exec(rest);
+                const x = m ? lengthOf(m[1]!, units) : null;
+                const z = m ? lengthOf(m[2]!, units) : null;
+                const h = m?.[3] ? lengthOf(m[3], units) : undefined;
+                if (!m || null === x || null === z || null === h) {
+                    return r('build.usage.size');
+                }
+                return { op: 'size', x, z, ...(undefined !== h ? { height: h } : {}) };
+            }
+            case 'dig': {
+                const m = /^(\S+)\s+(.+?)(?:\s+(\S+(?:\s*(?:m|ft|feet|foot|metres?|meters?))?)\s+(?:by|x)\s+(\S+(?:\s*(?:m|ft|feet|foot|metres?|meters?))?))?$/i.exec(rest);
+                if (!m) {
+                    return r('build.usage.dig');
+                }
+                const x = m[3] ? lengthOf(m[3], units) : 12;
+                const z = m[4] ? lengthOf(m[4], units) : 8;
+                const titleText = unquote(m[2]!);
+                if (!titleText || null === x || null === z) {
+                    return r('build.usage.dig');
+                }
+                return { op: 'dig', exit: m[1]!.toLowerCase(), title: titleText, x, z };
             }
             case 'exit': {
                 const add = /^add\s+(.+?)\s+to\s+(.+?)(?:\s+back\s+(.+))?$/i.exec(rest);
                 const remove = /^remove\s+(.+)$/i.exec(rest);
-                const raws = this.sp.rawPlaces() as Record<string, unknown>[];
                 if (add) {
-                    const exitName = unquote(add[1]!).toLowerCase();
                     const to = this.placeNamed(unquote(add[2]!));
                     if (!to) {
-                        return t('build.place.unknown', { name: unquote(add[2]!) });
+                        return r('build.place.unknown', { name: unquote(add[2]!) });
                     }
-                    if (!this.deps.rights.mayBuild(me, to.id)) {
-                        return t('build.mayNot', { place: to.title });
-                    }
-                    const back = add[3] ? unquote(add[3]).toLowerCase() : undefined;
-                    await this.setPlaces(
-                        did,
-                        place.id,
-                        raws.map(r =>
-                            r.id === place.id
-                                ? { ...r, exits: [...((r.exits ?? []) as unknown[]), { name: exitName, to: to.id, ...(back ? { back } : {}) }] }
-                                : r
-                        ),
-                        `exit ${exitName} to ${to.id}`,
-                        [place.id, to.id]
-                    );
-                    return t('build.exit.added', { name: exitName, to: to.title });
+                    return { op: 'exit', name: unquote(add[1]!).toLowerCase(), to: to.id, ...(add[3] ? { back: unquote(add[3]).toLowerCase() } : {}) };
                 }
                 if (remove) {
-                    const exitName = unquote(remove[1]!).toLowerCase();
-                    const mine = raws.find(r => r.id === place.id)!;
-                    const exits = ((mine.exits ?? []) as { name?: string }[]).filter(e => e.name !== exitName);
-                    //  a way back another place gave: taken from that place
-                    const fromBack = raws.find(r => ((r.exits ?? []) as { to?: string; back?: string }[]).some(e => e.to === place.id && e.back === exitName));
-                    if (exits.length === ((mine.exits ?? []) as unknown[]).length && !fromBack) {
-                        return t('build.exit.unknown', { name: exitName });
-                    }
-                    await this.setPlaces(
-                        did,
-                        place.id,
-                        raws.map(r => {
-                            if (r.id === place.id) {
-                                return { ...r, exits };
-                            }
-                            if (r === fromBack) {
-                                return {
-                                    ...r,
-                                    exits: ((r.exits ?? []) as Record<string, unknown>[]).map(e => {
-                                        if (e.to === place.id && e.back === exitName) {
-                                            const { back: _, ...rest } = e;
-                                            return rest;
-                                        }
-                                        return e;
-                                    }),
-                                };
-                            }
-                            return r;
-                        }),
-                        `exit ${exitName} removed`,
-                        [place.id]
-                    );
-                    return t('build.exit.removed', { name: exitName });
+                    return { op: 'exit', name: unquote(remove[1]!).toLowerCase(), remove: true };
                 }
-                return t('build.usage.exit');
+                return r('build.usage.exit');
             }
             case 'builders': {
-                if (!owns) {
-                    return t('build.builders.owners', { place: placeName });
-                }
                 if (!rest) {
-                    const now = this.deps.rights.hubPlace(place.id)?.build ?? [];
-                    return t('build.builders', { place: placeName, sets: now.join(', ') || t('build.none') });
+                    return { op: 'builders' };
                 }
-                const words = rest.split(/[\s,]+/).filter(Boolean);
-                const sets: string[] = [];
-                if (!(1 === words.length && 'none' === words[0]!.toLowerCase())) {
-                    for (const w of words) {
-                        if (w.startsWith('@')) {
-                            if (!this.deps.resolveHandle) {
-                                return t('build.handles.no');
-                            }
-                            sets.push(await this.deps.resolveHandle(w.slice(1)));
-                        } else {
-                            sets.push(w);
-                        }
-                    }
-                }
-                this.deps.rights.setBuilders(place.id, sets, did);
-                return t('build.builders', { place: placeName, sets: sets.join(', ') || t('build.none') });
+                const sets = await this.setsFrom(rest, t, false);
+                return isReply(sets) ? sets : { op: 'builders', sets };
             }
         }
-        return t('build.unknown', { name });
+        return r('build.unknown', { name });
+    }
+
+    //  A draft command's line, as its edit
+    private async parseDraft(name: string, rest: string, t: T): Promise<EditOp | EditReply> {
+        if ('share' === name || 'team' === name) {
+            const sets = await this.setsFrom(rest, t, true);
+            return isReply(sets) ? sets : { op: name, sets };
+        }
+        if ('keep' === name) {
+            const k = /^(mine|theirs|both)\s+(.+)$/i.exec(rest.trim());
+            return k ? { op: 'keep', which: k[1]!.toLowerCase(), name: unquote(k[2]!) } : said('draft.keep.usage', t('draft.keep.usage'));
+        }
+        return { op: name };
+    }
+
+    //  Sets of people as typed: groups, DIDs and @handles (looked up), or
+    //  "none"; |check|ed as sets as they're read
+    private async setsFrom(rest: string, t: T, check: boolean): Promise<string[] | EditReply> {
+        const words = rest.split(/[\s,]+/).filter(Boolean);
+        const sets: string[] = [];
+        if (1 === words.length && 'none' === words[0]!.toLowerCase()) {
+            return sets;
+        }
+        for (const w of words) {
+            if (w.startsWith('@')) {
+                if (!this.deps.resolveHandle) {
+                    return said('build.handles.no', t('build.handles.no'));
+                }
+                sets.push(await this.deps.resolveHandle(w.slice(1)));
+            } else {
+                if (check) {
+                    parseSet(w);
+                }
+                sets.push(w);
+            }
+        }
+        return sets;
     }
 
     //  ---- drafts (step 3b)
 
-    private async draftCommand(
-        did: string,
-        name: string,
-        rest: string,
-        place: Place,
-        lang: string,
-        t: (key: string, args?: Record<string, string | number>) => string
-    ): Promise<string> {
+    private async draftCommand(did: string, op: EditOp, place: Place, lang: string, t: T): Promise<EditReply> {
+        const r = replier(t);
+        const name = op.op;
         const drafts = this.deps.drafts;
         if (!drafts) {
-            return t('draft.none.hub');
+            return r('draft.none.hub');
         }
         if ('drafts' === name) {
             const mine = drafts.all().filter(d => d.owner === did || this.named(did, d.team));
             return mine.length
-                ? t('draft.list', {
+                ? r('draft.list', {
                       list: mine
                           .map(d => {
                               const title = this.deps.world.place(d.place)?.title ?? d.place;
@@ -665,37 +1041,37 @@ export class Building {
                           })
                           .join(', '),
                   })
-                : t('draft.list.none');
+                : r('draft.list.none');
         }
         if (place.owner) {
-            return t('build.boardRoom', { board: place.owner });
+            return r('build.boardRoom', { board: place.owner });
         }
         const found = this.draftFor(did, place.id);
         const draft = found?.data ?? null;
         const lead = found?.owner ?? did;
         if ('draft' === name) {
             if (draft && lead !== did) {
-                return t('draft.status.team', { place: place.title, lead, changes: changes(draft) });
+                return r('draft.status.team', { place: place.title, lead, changes: changes(draft) });
             }
             if (draft) {
-                const said = t('draft.status', { place: place.title, changes: changes(draft), shared: draft.shared.join(', ') || t('build.none') });
+                const status = r('draft.status', { place: place.title, changes: changes(draft), shared: draft.shared.join(', ') || t('build.none') });
                 const clashes = mergeDraft(this.store, draft).clashes.length;
-                return clashes ? `${said} ${t('draft.status.clashes', { count: clashes })}` : said;
+                return clashes ? { ...status, said: `${status.said} ${t('draft.status.clashes', { count: clashes })}` } : status;
             }
             const limit = this.deps.config.space.building.limits.drafts;
             if (drafts.of(did).length >= limit) {
-                return t('draft.limit', { max: limit });
+                return r('draft.limit', { max: limit });
             }
             drafts.start(did, place.id, this.store.versionOf(place.id));
             this.deps.changed?.();
-            return t('draft.started', { place: place.title });
+            return r('draft.started', { place: place.title });
         }
         if (!draft) {
-            return t('draft.notOpen', { place: place.title });
+            return r('draft.notOpen', { place: place.title });
         }
         //  what only the draft's builder does: its team doesn't
         if (lead !== did && ['discard', 'share', 'team'].includes(name)) {
-            return t('draft.leadOnly', { lead });
+            return r('draft.leadOnly', { lead });
         }
         if ('discard' === name) {
             const had = Object.keys(draft.places ?? {}).length > 0;
@@ -705,23 +1081,12 @@ export class Building {
                 this.reload();
             }
             this.deps.changed?.();
-            return t('draft.discarded', { place: place.title });
+            return r('draft.discarded', { place: place.title });
         }
         if ('share' === name || 'team' === name) {
-            const words = rest.split(/[\s,]+/).filter(Boolean);
-            const sets: string[] = [];
-            if (!(1 === words.length && 'none' === words[0]!.toLowerCase())) {
-                for (const w of words) {
-                    if (w.startsWith('@')) {
-                        if (!this.deps.resolveHandle) {
-                            return t('build.handles.no');
-                        }
-                        sets.push(await this.deps.resolveHandle(w.slice(1)));
-                    } else {
-                        parseSet(w);
-                        sets.push(w);
-                    }
-                }
+            const sets = op.sets ?? [];
+            for (const w of sets) {
+                parseSet(w);
             }
             if ('team' === name) {
                 //  those taken off it stop building in it at once
@@ -729,46 +1094,46 @@ export class Building {
                 drafts.save(did, draft);
                 this.putOut(draft);
                 this.deps.changed?.();
-                return t('draft.team', { place: place.title, sets: sets.join(', ') || t('build.none') });
+                return r('draft.team', { place: place.title, sets: sets.join(', ') || t('build.none') });
             }
             draft.shared = sets;
             drafts.save(did, draft);
             this.putOut(draft);
             this.deps.changed?.();
-            return t('draft.shared', { place: place.title, sets: sets.join(', ') || t('build.none') });
+            return r('draft.shared', { place: place.title, sets: sets.join(', ') || t('build.none') });
         }
         if ('conflicts' === name) {
             const m = mergeDraft(this.store, draft);
             if (!m.clashes.length) {
-                return t('draft.conflicts.none', { place: place.title });
+                return r('draft.conflicts.none', { place: place.title });
             }
-            return [
+            return said('draft.conflicts', [
                 t('draft.conflicts', { place: place.title, who: this.othersSince(draft, did).join(', ') || t('build.none') }),
                 ...m.clashes.map(c => t('draft.conflict.line', { name: this.clashName(c), mine: this.clashWords(c.thing, c.mine, place, lang, t), theirs: this.clashWords(c.thing, c.theirs, place, lang, t) })),
                 t('draft.conflicts.how'),
-            ].join('\n');
+            ].join('\n'));
         }
         if ('keep' === name) {
-            return this.keep(did, lead, rest, draft, place, t);
+            return this.keep(did, lead, op, draft, place, t);
         }
         //  publish: what merges goes in; clashes stay in the draft
         if (!this.deps.rights.mayBuild({ did }, place.id)) {
-            return t('draft.publish.mayNot', { place: place.title });
+            return r('draft.publish.mayNot', { place: place.title });
         }
         if (!changes(draft)) {
-            return t('draft.publish.nothing');
+            return r('draft.publish.nothing');
         }
         const store = this.store;
         const m = mergeDraft(store, draft);
         const clashList = m.clashes.map(c => this.clashName(c)).join(', ');
         if (!m.apply.length && !m.adds.length && !m.raw && !m.places.length) {
             if (m.clashes.length) {
-                return t('draft.publish.allClash', { count: m.clashes.length, list: clashList });
+                return r('draft.publish.allClash', { count: m.clashes.length, list: clashList });
             }
             drafts.remove(lead, place.id);
             this.undos.delete(`${did} draft`);
             this.deps.changed?.();
-            return t('draft.publish.same', { place: place.title });
+            return r('draft.publish.same', { place: place.title });
         }
         const over = [...new Set(draft.over ?? [])];
         //  the version credits everyone who built in it
@@ -851,25 +1216,25 @@ export class Building {
         //  admin's import, puts them back where it was dug from)
         this.reload();
         this.deps.changed?.();
-        const said = m.clashes.length
-            ? t('draft.published.some', { place: place.title, count: m.clashes.length, list: clashList })
-            : t('draft.published', { place: place.title });
-        return moved.length ? `${said} ${t('draft.published.moved', { list: moved.join(', ') })}` : said;
+        const done = m.clashes.length
+            ? r('draft.published.some', { place: place.title, count: m.clashes.length, list: clashList })
+            : r('draft.published', { place: place.title });
+        return moved.length ? { ...done, said: `${done.said} ${t('draft.published.moved', { list: moved.join(', ') })}` } : done;
     }
 
     //  /keep mine|theirs|both THING: one clash settled, in the draft
-    private keep(did: string, lead: string, rest: string, draft: DraftData, place: Place, t: (key: string, args?: Record<string, string | number>) => string): string {
-        const k = /^(mine|theirs|both)\s+(.+)$/i.exec(rest.trim());
-        if (!k) {
-            return t('draft.keep.usage');
+    private keep(did: string, lead: string, op: EditOp, draft: DraftData, place: Place, t: T): EditReply {
+        const r = replier(t);
+        const which = (op.which ?? '').toLowerCase();
+        if (!['mine', 'theirs', 'both'].includes(which) || !op.name) {
+            return r('draft.keep.usage');
         }
-        const which = k[1]!.toLowerCase();
-        const want = plainName(unquote(k[2]!));
+        const want = plainName(op.name);
         const clashes = mergeDraft(this.store, draft).clashes;
         const c =
             clashes.find(x => x.key === want || plainName(this.clashName(x)) === want) ?? clashes.find(x => plainName(this.clashName(x)).startsWith(want));
         if (!c) {
-            return t('draft.keep.unknown', { name: unquote(k[2]!) });
+            return r('draft.keep.unknown', { name: op.name });
         }
         const name = this.clashName(c);
         draft.bases ??= {};
@@ -882,7 +1247,7 @@ export class Building {
                 draft.bases[c.key] = c.theirs as Instance | null;
             } else {
                 if (!mine) {
-                    return t('draft.keep.bothGone', { name });
+                    return r('draft.keep.bothGone', { name });
                 }
                 const id = `d${draft.next++}`;
                 draft.things[id] = { ...mine, id, key: null, data: { ...mine.data, rough: true } };
@@ -891,7 +1256,7 @@ export class Building {
             }
         } else {
             if ('both' === which) {
-                return t('draft.keep.bothThings', { name });
+                return r('draft.keep.bothThings', { name });
             }
             const base = draft.rawBase ?? { id: place.id };
             if ('theirs' === which) {
@@ -905,7 +1270,7 @@ export class Building {
         draft.edits++;
         this.deps.drafts!.save(lead, draft);
         this.deps.changed?.();
-        return t(`draft.keep.${which}`, { name });
+        return r(`draft.keep.${which}`, { name });
     }
 
     //  Who else changed |draft|'s place since it began
@@ -1273,17 +1638,18 @@ export class Building {
         this.undos.set(key, list);
     }
 
-    private undo(did: string, place: Place, t: (key: string, args?: Record<string, string | number>) => string): string {
+    private undo(did: string, place: Place, t: T): EditReply {
+        const r = replier(t);
         const key = this.undoKey(did);
         const list = this.undos.get(key) ?? [];
         const at = list.map(u => u.place).lastIndexOf(place.id);
         if (at < 0) {
-            return t('build.undo.none');
+            return r('build.undo.none');
         }
         const u = list[at]!;
         for (const [p, v] of Object.entries(u.versions)) {
             if (this.sp.versionOf(p) !== v) {
-                return t('build.undo.since', { place: place.title });
+                return r('build.undo.since', { place: place.title });
             }
         }
         if (u.places) {
@@ -1300,7 +1666,7 @@ export class Building {
             this.deps.changed?.();
         }
         this.undos.set(key, list.filter((_, i) => i !== at));
-        return t('build.undone', { place: place.title });
+        return r('build.undone', { place: place.title });
     }
 
     private recent(did: string): number {

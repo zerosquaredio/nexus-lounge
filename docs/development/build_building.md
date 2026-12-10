@@ -704,9 +704,12 @@ happened.
   run's newest snapshot ("Ana moved and turned 3 things"). **Undo still
   steps one edit at a time** (its 20 are in memory, not stored); its
   check is adjusted so folding doesn't fool it. Drafts need nothing new:
-  publishing makes one version. **Thinning old versions** (all for 30
-  days, then one a day per place) is for later and off until storage
-  calls for it, as versions are the owner's final say.
+  publishing makes one version. **Correction (2026-12-10):** the store
+  already thins, keeping only a place's last 20 versions
+  (`KeepVersions`), so without folding 20 drags would push out all of a
+  place's older history; folding is what keeps it. **Thinning by age**
+  (all for 30 days, then one a day per place, in place of the flat 20)
+  is for later, as versions are the owner's final say.
 - **A palette** of the kinds (decoration, sign, seat, light): pick one,
   then click where it goes.
 - **Selected thing:** drag it to move it; a handle on its facing mark
@@ -761,7 +764,7 @@ build mode) does nothing in it.
 | 4 | **Placed by hand** (accepted, 2026-12-10) | Exact: grid and 15° snapping, not rough, overlap allowed but said (§8.3) |
 | 5 | **Notices for map edits** (accepted, 2026-12-10) | The builder's replies in full; one folded line for the room (or the team, in a draft) when a run of edits ends (§8.1) |
 | 6 | **Doors along walls** (accepted, 2026-12-10) | Kept as the place's `spots`, which admins can already set; a door slides along its own wall only (changing its direction is a separate edit); only this side moves; merged per door (§8.2) |
-| 7 | **The order** | 4a, then 4b, then 4c (§8.5) |
+| 7 | **The order** (accepted, 2026-12-10) | 4a, then 4b, then 4c (§8.5) |
 
 ### 8.7 The edit API, drafts for tools, and where drafts live (the owner's, 2026-12-10)
 
@@ -841,4 +844,39 @@ gives a small allowance and people's nodes carry the rest.
 come first in 4a, with the text commands moved onto it before the map
 uses it. Direct draft access and drafts on nodes come with H35's live
 link and the node's building support (H24, H38), after step 5.
+
+**As built (4a, first part, 2026-12-10): the edit API.**
+
+- **`space.edit` v1** (the lexicons `space.edit`, `space.edited`,
+  `space.editing`, in the vision repo and the hub's copy): one flat
+  message, `op` and its fields, `ref` echoed in the reply. Ops: `make`,
+  `move` (near or at, and/or facing or toward: `/turn` is a move),
+  `set` (title, description, text; `here` for the place), `remove`,
+  `feature`, `size`, `dig`, `exit`, `builders`, `undo`, the draft's
+  (`draft`, `publish`, `conflicts`, `keep`, `discard`, `share`, `team`,
+  `drafts`) and the questions (`status`, `features`, `history`).
+- **The text commands are a translation:** `building.ts` reads a line
+  into an edit (`parse`, which finds things by name and turns them into
+  ids) and does it the same way as one sent (`apply`), so the rights,
+  limits, drafts and words are one code path. Checks of the values
+  themselves (kinds, lengths, limits) are in `apply`, so tools get them
+  too.
+- **Exact placing:** `at` puts a thing exactly, inside the walls, on or
+  above the floor (to the room's height), to the cm, and not rough; a
+  thing placed by hand loses its roughness. Facing is whole degrees.
+- **Replies:** `{ok, code, said, ids}`; the code is the reply's string
+  key (`build.made`, `build.mayNot`, `edit.bad`), and `ok` is from a
+  list of the codes that mean done. `checkOp` checks an edit as sent
+  field by field (`edit.bad` names the field; `edit.op.unknown`;
+  `edit.version`). New: `build.write.notSign` (text on a thing that
+  isn't a sign).
+- **The live link:** `space.edit` from anyone who may act, answered by
+  `space.edited` to them alone; `space.editing` (version, ops, kinds)
+  sent on connecting, beside `space.commands`. The text views still
+  send `space.build` lines.
+- **Tests:** `building.test.ts` (4 more), `places_live.test.ts` (1);
+  1116 pass.
+- **Next in 4a:** folding runs of edits into one version, the notices
+  for the room, the Build button's rule and the hub-wide draft total,
+  then the map's build mode.
 

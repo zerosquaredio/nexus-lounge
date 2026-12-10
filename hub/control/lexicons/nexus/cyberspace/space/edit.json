@@ -1,0 +1,148 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.edit",
+  "defs": {
+    "main": {
+      "type": "object",
+      "description": "One structured edit (build_building.md §8.7), the one way every view builds: the text commands are a translation into it, and the map, 3D, tools and scripts send it as it is. Answered by space.edited with the same ref. Where a thing goes is said one of two ways: near a feature (placed by the hub's rules, and marked rough) or at a point (exact); with neither, where the builder stands (rough). Also x, z and height, metres, for size (and x and z for dig): numbers with a fraction, which Lexicon has no type for. New ops and optional fields stay in version 1; a change of meaning makes version 2.",
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1,
+          "description": "The edit API's version."
+        },
+        "ref": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The sender's own name for this edit, echoed in its reply."
+        },
+        "op": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": [
+            "status",
+            "features",
+            "history",
+            "make",
+            "move",
+            "set",
+            "remove",
+            "feature",
+            "size",
+            "dig",
+            "exit",
+            "builders",
+            "undo",
+            "draft",
+            "publish",
+            "conflicts",
+            "keep",
+            "discard",
+            "share",
+            "team",
+            "drafts"
+          ],
+          "description": "What to do. make (kind, title, near or at, facing, up); move (thing, and near or at, and/or facing or toward); set (thing or here; title, description, text); remove (thing); feature (name, at, remove); size (x, z, height); dig (exit, title, x, z); exit (name, to, back, or remove); builders (sets, or none to list); undo; and the draft's: draft, publish, conflicts, keep (which, name), discard, share and team (sets), drafts; status, features and history ask."
+        },
+        "thing": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "A thing in the place, by its id: i15."
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "What kind of thing to make: decoration, sign, seat, light (space.editing lists them)."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "A name."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "What one sees looking at it."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "What a sign reads."
+        },
+        "near": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "A feature, as people write it: the fireplace, the north wall."
+        },
+        "at": {
+          "type": "unknown",
+          "description": "Exactly where: a point {x, y, z} in metres from the place's middle, x east, y up (optional, above the floor), z south. Kept inside the walls."
+        },
+        "facing": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360,
+          "description": "Degrees clockwise from north."
+        },
+        "toward": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "A feature to face."
+        },
+        "up": {
+          "type": "boolean",
+          "description": "Placed up high, by the rules (a light)."
+        },
+        "here": {
+          "type": "boolean",
+          "description": "The place itself, not a thing in it."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "A feature's or an exit's name; for keep, the clash's."
+        },
+        "remove": {
+          "type": "boolean"
+        },
+        "exit": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "The new way out a dig makes: east."
+        },
+        "to": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "A place, by its id or title."
+        },
+        "back": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "The way back's name."
+        },
+        "sets": {
+          "type": "array",
+          "maxLength": 50,
+          "items": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "description": "Sets of people: groups and DIDs."
+        },
+        "which": {
+          "type": "string",
+          "maxLength": 8,
+          "knownValues": [
+            "mine",
+            "theirs",
+            "both"
+          ],
+          "description": "For keep: which side of a clash."
+        }
+      }
+    }
+  }
+}

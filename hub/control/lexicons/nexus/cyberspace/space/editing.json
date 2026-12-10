@@ -1,0 +1,45 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.editing",
+  "defs": {
+    "main": {
+      "type": "object",
+      "description": "What the edit API takes on this hub, sent to a viewer who may act when they connect: tools and help are made from it, and a newer tool leaves out what the hub doesn't take.",
+      "required": [
+        "version",
+        "seq",
+        "ops",
+        "kinds"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The edit API's version the hub speaks."
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ops": {
+          "type": "array",
+          "maxLength": 100,
+          "items": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "description": "The ops it takes."
+        },
+        "kinds": {
+          "type": "array",
+          "maxLength": 100,
+          "items": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "description": "The kinds of thing one may make."
+        }
+      }
+    }
+  }
+}

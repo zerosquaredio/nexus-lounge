@@ -862,6 +862,13 @@ export function createSite(deps: SiteDeps): Site {
                             }
                           : undefined,
                       commands: building ? accept => building!.commands(strings.choose([], accept)) : undefined,
+                      edit: building
+                          ? (did, op, accept) => {
+                                const first = accept?.split(',')[0]?.split(';')[0]?.trim();
+                                return building!.edit(did, op, strings.choose([], accept), unitSystemOf(first || Source));
+                            }
+                          : undefined,
+                      editing: building ? () => building!.capabilities() : undefined,
                       overlay: building ? (actor, state) => building!.overlay(actor, state) : undefined,
                       drafting: building ? did => building!.drafting(did) : undefined,
                       maySee: building ? (did, place) => building!.maySee(did, place) : undefined,

@@ -181,6 +181,81 @@ describe('building in text (step 3a)', () => {
     });
 });
 
+describe('the edit API (space.edit v1, step 4a)', () => {
+    it('makes, moves, turns, sets and removes by structured edits: exact where told, rough near a feature', async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        const r1 = await building.edit(Ana, { op: 'make', kind: 'seat', title: 'stool', at: { x: 1.234, z: -2 }, facing: 370 });
+        assert.deepEqual({ ok: r1.ok, code: r1.code, ids: r1.ids }, { ok: true, code: 'build.made', ids: ['i1'] });
+        assert.match(r1.said, /A stool \(i1\) now/);
+        const i1 = store.byId('i1')!.data;
+        assert.deepEqual([i1.at, i1.facing, i1.rough], [{ x: 1.23, y: 0, z: -2 }, 10, undefined], 'exact, not rough');
+        //  kept inside the walls (the Garden is 10 by 8)
+        await building.edit(Ana, { op: 'move', thing: 'i1', at: { x: 40, z: 0 } });
+        assert.ok((store.byId('i1')!.data.at as { x: number }).x < 5);
+        //  near a feature: by the rules, and rough
+        const r2 = await building.edit(Ana, { op: 'move', thing: 'i1', near: 'the east wall' });
+        assert.equal(r2.code, 'build.moved');
+        assert.equal(store.byId('i1')!.data.rough, true);
+        //  placed by hand again: exact once more
+        await building.edit(Ana, { op: 'move', thing: 'i1', at: { x: 0, z: 0 } });
+        assert.equal(store.byId('i1')!.data.rough, undefined);
+        const r3 = await building.edit(Ana, { op: 'move', thing: 'i1', facing: 90 });
+        assert.deepEqual([r3.ok, r3.code, store.byId('i1')!.data.facing], [true, 'build.turned', 90]);
+        const r4 = await building.edit(Ana, { op: 'set', thing: 'i1', title: 'bench', description: 'Worn smooth.' });
+        assert.deepEqual([r4.code, store.byId('i1')!.data.title, store.byId('i1')!.data.description], ['build.renamed', 'bench', 'Worn smooth.']);
+        //  only signs are written on
+        const r5 = await building.edit(Ana, { op: 'set', thing: 'i1', text: 'Hello' });
+        assert.deepEqual([r5.ok, r5.code], [false, 'build.write.notSign']);
+        const r6 = await building.edit(Ana, { op: 'remove', thing: 'i1' });
+        assert.deepEqual([r6.ok, r6.code], [true, 'build.removed']);
+        const r7 = await building.edit(Ana, { op: 'undo' });
+        assert.deepEqual([r7.ok, r7.code], [true, 'build.undone']);
+    });
+
+    it('refuses with a code: edits it cannot read, ops it does not know, and what the builder may not do', async () => {
+        const { building, world } = made();
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'make', kind: 'seat' })), [false, 'build.mayNot']);
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'fly' })), [false, 'edit.op.unknown']);
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'make', at: { x: 'a', z: 0 } })), [false, 'edit.bad']);
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'make', version: 2 })), [false, 'edit.version']);
+        assert.deepEqual(pick(await building.edit(Ben, 'make')), [false, 'edit.bad']);
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'status' })), [true, 'build.status.not']);
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'move', thing: 'i99', facing: 0 })), [false, 'build.thing.unknown']);
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'make', kind: 'table' })), [false, 'build.kind.unknown']);
+    });
+
+    it('drafts and digs through edits too, with the ids of what was made', async () => {
+        const { building, world } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'draft' })), [true, 'draft.started']);
+        const made1 = await building.edit(Ana, { op: 'make', kind: 'light', at: { x: 0, y: 2.5, z: 0 } });
+        assert.equal(made1.code, 'build.made');
+        const dug = await building.edit(Ana, { op: 'dig', exit: 'east', title: 'The Shed', x: 5, z: 4 });
+        assert.deepEqual([dug.ok, dug.ids], [true, ['shed']]);
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'share', sets: [Ben] })), [true, 'draft.shared']);
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'keep', which: 'mine', name: 'x' })), [false, 'draft.keep.unknown']);
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'publish' })), [true, 'draft.published']);
+        assert.ok(world.place('shed'));
+    });
+
+    it('names its version, its ops and the kinds, for tools and help', () => {
+        const { building } = made();
+        const caps = building.capabilities();
+        assert.equal(caps.version, 1);
+        assert.ok(caps.ops.includes('make') && caps.ops.includes('publish'));
+        assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light']);
+    });
+});
+
+const pick = (r: { ok: boolean; code: string }) => [r.ok, r.code];
+
 describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();

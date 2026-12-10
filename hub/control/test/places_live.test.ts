@@ -155,6 +155,51 @@ describe('places in the live model', () => {
         assert.equal(JSON.stringify(buildState(sources)).includes(Ben), false);
     });
 
+    it('hands a structured edit to the building and answers its sender alone, with the ref it sent (space.edit)', async () => {
+        const { sources } = setup();
+        const got: unknown[] = [];
+        const live = new Live(
+            {
+                ...sources,
+                edit: async (did: string, op: unknown) => {
+                    got.push([did, op]);
+                    return { ok: true, code: 'build.made', said: 'A stool (i1) now stands in the middle.', ids: ['i1'] };
+                },
+                editing: () => ({ version: 1, ops: ['make'], kinds: ['seat'] }),
+            },
+            { sessionValid: () => true }
+        );
+        const ana = peer();
+        const ben = peer();
+        const viewer = (did: string, p: ReturnType<typeof peer>) => ({
+            you: `person:${did}`,
+            did,
+            bbs: null,
+            actor: did,
+            allowed: () => true,
+            why: () => '',
+            muter: did,
+            view: { entities: [], presence: [], groups: [], links: [] } as LiveState,
+            peer: p,
+            at: null,
+            atSince: '',
+            acted: 0,
+            said: [],
+        });
+        const va = viewer(Ana, ana);
+        live.viewers.add(va as never);
+        live.viewers.add(viewer(Ben, ben) as never);
+        live.hear(va as never, JSON.stringify({ $type: 'nexus.cyberspace.dev.space.edit', version: 1, ref: 'e1', op: 'make', kind: 'seat', at: { x: 1, z: 2 } }));
+        await new Promise(r => setImmediate(r));
+        assert.deepEqual(got, [[Ana, { version: 1, op: 'make', kind: 'seat', at: { x: 1, z: 2 } }]], 'the edit as sent, without its type or ref');
+        const answer = ana.sent.at(-1)!;
+        assert.equal(answer.$type, 'nexus.cyberspace.dev.space.edited');
+        assert.deepEqual([answer.ref, answer.ok, answer.code, answer.ids], ['e1', true, 'build.made', ['i1']]);
+        assert.equal(ben.sent.length, 0, 'to her alone');
+        //  what the edit API takes, as sent on connecting
+        checkSpace(JSON.stringify({ $type: 'nexus.cyberspace.dev.space.editing', version: 1, seq: 0, ops: ['make', 'move'], kinds: ['seat'] }));
+    });
+
     it('moves a viewer by their word, answers what it cannot do, and tells everyone who moved', () => {
         const { world, sources } = setup();
         const live = new Live(sources, { sessionValid: () => true });

@@ -28,7 +28,7 @@
 //  are left out of their state, and nobody else's. Someone the hub's admin
 //  blocked is in nobody's, and their own stream is closed, saying so.
 
-import type { BuiltEntity } from './building.ts';
+import type { BuiltEntity, EditReply } from './building.ts';
 import { createHash } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
@@ -282,6 +282,11 @@ export interface LiveSources {
     //  the commands the hub reads, in a viewer's language, sent to them on
     //  connecting (space.commands), for the text views to forward and explain
     commands?: (accept: string | undefined) => { name: string; usage: string; about: string }[];
+    //  one structured edit (space.edit v1, build_building.md §8.7) as sent:
+    //  done or refused, its code, the ids of what it made and the sentence;
+    //  and what the edit API takes, sent on connecting (space.editing)
+    edit?: (did: string, op: unknown, accept: string | undefined) => Promise<EditReply>;
+    editing?: () => { version: number; ops: string[]; kinds: string[] };
     //  the state as someone sees it with their drafts (building.ts, step
     //  3b): the same state when they see none; and whether someone is
     //  drafting where they stand, a mark others see
@@ -855,6 +860,10 @@ export class Live {
         if (commands?.length) {
             peer.send(JSON.stringify({ $type: `${this.nsid}.commands`, version: LiveVersion, seq: this.seq, commands }));
         }
+        const editing = v.actor ? this.sources.editing?.() : undefined;
+        if (editing) {
+            peer.send(JSON.stringify({ $type: `${this.nsid}.editing`, ...editing, seq: this.seq }));
+        }
     }
 
     seesShut(did: string | null): boolean {
@@ -990,6 +999,23 @@ export class Live {
                 said => this.notice(v, said),
                 e => this.notice(v, (e as Error).message)
             );
+            return;
+        }
+        //  { "$type": "<nsid>.edit", "version": 1, "ref": "e1", "op": "move", "thing": "i15", "at": { "x": 1, "z": 2 } }
+        //  answered by space.edited with the same ref
+        if (`${this.nsid}.edit` === message?.$type) {
+            if (!v.actor) {
+                return;
+            }
+            const { $type: _, ref, ...op } = message as Record<string, unknown>;
+            const back = 'string' === typeof ref && ref.length <= 64 ? { ref } : {};
+            const answer = (r: EditReply) => v.peer.send(JSON.stringify({ $type: `${this.nsid}.edited`, version: 1, seq: this.seq, ...back, ...r }));
+            if (!this.sources.edit) {
+                answer({ ok: false, code: 'edit.none', said: "There's no building on this hub." });
+                return;
+            }
+            v.acted = this.now();
+            void this.sources.edit(v.actor, op, v.accept).then(answer, e => answer({ ok: false, code: 'build.refused', said: (e as Error).message }));
             return;
         }
         if (`${this.nsid}.use` === message?.$type) {

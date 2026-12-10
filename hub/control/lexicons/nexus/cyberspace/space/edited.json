@@ -1,0 +1,57 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.edited",
+  "defs": {
+    "main": {
+      "type": "object",
+      "description": "What a space.edit did, to its sender alone.",
+      "required": [
+        "version",
+        "seq",
+        "ok",
+        "code",
+        "said"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1,
+          "description": "The edit API's version."
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ref": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The edit's ref, as sent."
+        },
+        "ok": {
+          "type": "boolean",
+          "description": "Done (or answered), or refused."
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Why, as a stable code: build.made, build.mayNot, edit.bad. Tools act on it; they never read the sentence."
+        },
+        "said": {
+          "type": "string",
+          "maxLength": 5000,
+          "maxGraphemes": 2000,
+          "description": "The sentence, in the builder's language, as the text views say it."
+        },
+        "ids": {
+          "type": "array",
+          "maxLength": 50,
+          "items": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "description": "What it made: a thing's id (i15), a place's (shed)."
+        }
+      }
+    }
+  }
+}
