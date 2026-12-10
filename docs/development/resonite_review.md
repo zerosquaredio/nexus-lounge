@@ -564,3 +564,42 @@ option among others, not settled.
 **Change course? No.** **Their ecosystem:** avatars from Resonite and
 VRChat already have OVR's 15 viseme shapes, so supporting that set means
 they talk properly here.
+
+## 12. Msdfgen.NET
+
+**What it is.** MIT, a thin .NET wrapper (P/Invoke, prebuilt for
+Windows and Linux) around their fork of **msdfgen** (MIT, Viktor
+Chlumský's library, by way of a community fork), last changed 2025-11.
+msdfgen makes **multi-channel signed distance fields**: each glyph of a
+font stored as a small picture of distances to its edges, from which a
+shader draws the letter **sharp at any size, distance or angle**, with
+crisp corners, from one small atlas per font. It's how engines keep text
+readable in VR.
+
+**As it is? No:** a native library wrapped for .NET. **Changed?** Not
+needed: msdfgen and its atlas generator are command-line tools we could
+run ahead of time (at build, or on the hub when a font arrives), and
+three.js can draw MSDF text with a small shader, so the 3D view keeps its
+rule of no workers and no WebAssembly.
+
+**What to learn:**
+
+1. **Canvas text won't do for VR.** Our 3D view draws labels as canvas
+   textures (`label()` in `space_3d.js`): fine on a screen at a
+   distance, blurred up close and shimmering far away, which is exactly
+   what H35 decision 3 warns of for VR ("text and close-up surfaces
+   readable from up close"). Signs (H36's `sign` kind), name tags, chat
+   bubbles and in-world panels (settings_ui.md §9) should be MSDF text
+   when VR comes.
+2. **Atlases made ahead of time** for the hub's fonts, served as
+   assets; a font is then one more file in a manifest, with its licence
+   (most free fonts are SIL OFL). Fonts with very many glyphs (Chinese,
+   Japanese) don't fit one atlas, and need glyphs generated as they're
+   used: later, and the one place runtime generation would be needed.
+3. **ANSI is different:** CP437 is a pixel font of 256 glyphs, and
+   ANSI art wants its pixels. A texture with nearest-neighbour filtering
+   (and mipmaps for distance) keeps that look more faithfully than
+   distance fields; MSDF is for smooth fonts.
+
+**Change course? No,** but adopt MSDF for text in 3D when signs and VR
+arrive. **Their ecosystem:** nothing particular.
