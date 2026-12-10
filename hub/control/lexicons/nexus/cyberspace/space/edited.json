@@ -54,6 +54,15 @@
         "build": {
           "type": "ref",
           "ref": "#build"
+        },
+        "clashes": {
+          "type": "array",
+          "maxLength": 500,
+          "items": {
+            "type": "ref",
+            "ref": "#clash"
+          },
+          "description": "In answer to conflicts: each clash between the draft and changes made since it began."
         }
       }
     },
@@ -78,6 +87,36 @@
           "type": "string",
           "maxLength": 1000,
           "description": "For full: why, in the builder's language."
+        }
+      }
+    },
+    "clash": {
+      "type": "object",
+      "required": [
+        "name",
+        "thing",
+        "mine",
+        "theirs"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "The clash as keep names it: a thing's title, or a setting (name, feature fireplace)."
+        },
+        "thing": {
+          "type": "boolean",
+          "description": "A thing (keep both may duplicate it) or a setting of the place."
+        },
+        "mine": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "The draft's side, in words."
+        },
+        "theirs": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "The place's side now, in words."
         }
       }
     }

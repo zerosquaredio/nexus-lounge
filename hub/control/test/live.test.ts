@@ -907,6 +907,16 @@ describe('the live model on the site', () => {
         assert.match(await none.ready, / 400 /);
     });
 
+    it("refuses a view speaking a space version the hub doesn't, said as a header or (from a browser) in the address", async () => {
+        const nine = open({ session: 'alice-session', path: '/space/live?protocol=space%3D9.0' });
+        assert.match(await nine.ready, / 400 /);
+        await until(() => nine.body.includes('UnsupportedProtocol'), 'the refusal');
+        const header = open({ session: 'alice-session', protocol: 'space=9.0' });
+        assert.match(await header.ready, / 400 /);
+        const one = open({ session: 'alice-session', path: '/space/live?protocol=space%3D1.1' });
+        assert.match(await one.ready, / 101 /);
+    });
+
     it("streams the space to a BBS's door, as the member it is for", async () => {
         const c = door(`bbs=coolbbs&did=${encodeURIComponent(Bob)}`);
         assert.match(await c.ready, / 101 /);

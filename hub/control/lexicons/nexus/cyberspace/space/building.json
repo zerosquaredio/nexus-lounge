@@ -48,6 +48,24 @@
           "type": "boolean",
           "description": "For draft: one is open (false: their first edit begins one)."
         },
+        "clashes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For a draft: how many of its changes clash with changes made since (conflicts lists them)."
+        },
+        "shared": {
+          "type": "array",
+          "maxLength": 50,
+          "items": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "description": "For a draft: who it's shared with (sets of people)."
+        },
+        "mayPublish": {
+          "type": "boolean",
+          "description": "For a draft: whether this person may publish it here (else share it with someone who may)."
+        },
         "why": {
           "type": "string",
           "maxLength": 1000,

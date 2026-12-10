@@ -5404,6 +5404,17 @@ ${footer()}`,
                 if (req.headers.origin !== config.site.publicUrl) {
                     return refuse(403);
                 }
+                //  a view says the space version it speaks (build_versioned_interfaces.md):
+                //  the header, or, as a browser can't set one, ?protocol=space=1.1;
+                //  a major the hub doesn't speak refused first. None said: the
+                //  hub's own pages before they said it, taken as the current one
+                if (live === service) {
+                    const versions = offered(req.headers[ProtocolHeader.toLowerCase()] ?? url.searchParams.get('protocol') ?? undefined, 'space');
+                    const refusal = versions.length ? versionRefusal(config, 'space', versions) : null;
+                    if (refusal) {
+                        return refuse(400, refusal);
+                    }
+                }
                 const session = cookies(req)[Cookie];
                 const who = signin.session(session);
                 if (!who || !session) {

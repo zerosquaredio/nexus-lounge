@@ -159,6 +159,8 @@ export interface EditReply {
     //  button, decision 2): live, into a draft, or nowhere for now (full,
     //  and why); none where they can't build at all
     build?: { mode: 'live' | 'draft' | 'full'; why?: string };
+    //  to conflicts: each clash, named as keep takes it, both sides in words
+    clashes?: { name: string; thing: boolean; mine: string; theirs: string }[];
 }
 
 //  the codes that mean done (or answered); every other one refuses
@@ -352,6 +354,11 @@ export interface BuildingState {
     place?: string;
     lead?: string;
     drafting?: boolean;
+    //  in a draft: how many of its changes clash with changes made since,
+    //  who it's shared with, and whether this person may publish it here
+    clashes?: number;
+    shared?: string[];
+    mayPublish?: boolean;
     why?: string;
     said?: string;
 }
@@ -421,9 +428,11 @@ export class Building {
         }
         const found = this.draftFor(did, root.id);
         if (found) {
+            const clashes = mergeDraft(this.store, found.data).clashes.length;
+            const more = { ...(clashes ? { clashes } : {}), shared: [...found.data.shared], mayPublish: this.deps.rights.mayBuild({ did }, root.id) };
             return found.owner === did
-                ? { on: true, mode: 'draft', place, drafting: true, said: t('build.mode.draft', { place: root.title }) }
-                : { on: true, mode: 'draft', place, drafting: true, lead: found.owner, said: t('build.mode.team', { place: root.title, lead: this.nameOf(found.owner) }) };
+                ? { on: true, mode: 'draft', place, drafting: true, ...more, said: t('build.mode.draft', { place: root.title }) }
+                : { on: true, mode: 'draft', place, drafting: true, lead: found.owner, ...more, said: t('build.mode.team', { place: root.title, lead: this.nameOf(found.owner) }) };
         }
         if (this.deps.rights.mayBuild({ did }, root.id)) {
             return { on: true, mode: 'live', place, said: t('build.mode.live', { place: root.title }) };
@@ -1315,9 +1324,18 @@ export class Building {
             return r('draft.discarded', { place: place.title });
         }
         if ('share' === name || 'team' === name) {
-            const sets = op.sets ?? [];
-            for (const w of sets) {
-                parseSet(w);
+            //  as sent: groups, DIDs, or @handles looked up here
+            const sets: string[] = [];
+            for (const w of op.sets ?? []) {
+                if (w.startsWith('@')) {
+                    if (!this.deps.resolveHandle) {
+                        return r('build.handles.no');
+                    }
+                    sets.push(await this.deps.resolveHandle(w.slice(1)));
+                } else {
+                    parseSet(w);
+                    sets.push(w);
+                }
             }
             if ('team' === name) {
                 //  those taken off it stop building in it at once
@@ -1338,11 +1356,20 @@ export class Building {
             if (!m.clashes.length) {
                 return r('draft.conflicts.none', { place: place.title });
             }
-            return said('draft.conflicts', [
-                t('draft.conflicts', { place: place.title, who: this.othersSince(draft, did).join(', ') || t('build.none') }),
-                ...m.clashes.map(c => t('draft.conflict.line', { name: this.clashName(c), mine: this.clashWords(c.thing, c.mine, place, lang, t), theirs: this.clashWords(c.thing, c.theirs, place, lang, t) })),
-                t('draft.conflicts.how'),
-            ].join('\n'));
+            const clashes = m.clashes.map(c => ({
+                name: this.clashName(c),
+                thing: c.thing,
+                mine: this.clashWords(c.thing, c.mine, place, lang, t),
+                theirs: this.clashWords(c.thing, c.theirs, place, lang, t),
+            }));
+            return {
+                ...said('draft.conflicts', [
+                    t('draft.conflicts', { place: place.title, who: this.othersSince(draft, did).join(', ') || t('build.none') }),
+                    ...clashes.map(c => t('draft.conflict.line', { name: c.name, mine: c.mine, theirs: c.theirs })),
+                    t('draft.conflicts.how'),
+                ].join('\n')),
+                clashes,
+            };
         }
         if ('keep' === name) {
             return this.keep(did, lead, op, draft, place, t);

@@ -13,6 +13,8 @@
 //  the browser appears there (H14's first source). Names only ever reach
 //  the page as text.
 
+import { Protocols } from './protocols.ts';
+
 export const MapScriptPath = '/space/map.js';
 
 //  The map itself, for its own page or beside the chat (space_page.ts).
@@ -60,6 +62,8 @@ body:has(.map-stage.full) { overflow: hidden; }
 .build-panel input, .build-panel textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .build-panel .row { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .3rem; }
 .map .built.sel rect { stroke: var(--build); stroke-width: 3; }
+.map .turner line { stroke: var(--build); stroke-width: 2; }
+.map .turner circle { fill: var(--bg); stroke: var(--build); stroke-width: 2.5; cursor: grab; }
 .map-stage.building .map .built { cursor: grab; }
 .map-stage.building .map .floor { cursor: crosshair; }
 .map .built text { fill: var(--dim); font-size: 11px; }
@@ -173,7 +177,8 @@ body:has(.map-stage.full) { overflow: hidden; }
 <button type="button" id="view-3d" aria-pressed="false">3D</button></p>
 <div id="map-stage" class="map-stage">
 <div id="build-bar" class="build-bar" hidden><p class="said" id="build-said" role="status"></p><span id="build-kinds"></span>
-<button type="button" id="build-undo">Undo</button><button type="button" id="build-publish" hidden>Publish</button>
+<button type="button" id="build-undo">Undo</button><button type="button" id="build-conflicts" hidden>Conflicts</button>
+<button type="button" id="build-share" hidden>Share</button><button type="button" id="build-publish" hidden>Publish</button>
 <button type="button" id="build-discard" hidden>Discard</button><button type="button" id="build-done">Done</button></div>
 <svg id="map" class="map" viewBox="0 0 800 520" role="img" aria-label="Map of the common space" hidden></svg>
 <button type="button" id="map-full" class="full-btn" title="Full screen (F)" hidden>Full screen</button>
@@ -205,6 +210,7 @@ ${chat ? '<p><a href="/space">The whole space</a> · <a href="/space/chat">Chat<
 
 export const MapScript = String.raw`(function () {
     'use strict';
+    var SpaceVersion = '${Protocols.space.version}';
     var NS = 'http://www.w3.org/2000/svg';
     var W = 800, H = 520, MaxNames = 3;
     var byId = function (id) { return document.getElementById(id); };
@@ -1733,10 +1739,29 @@ export const MapScript = String.raw`(function () {
             var box = el('rect', { x: q.x - 5, y: q.y - 5, width: 10, height: 10 });
             box.appendChild(el('title', {}, t.said));
             b.appendChild(box);
-            if ('light' !== t.kind) { b.appendChild(pointer(q, 5, t.facing || 0, '')); }
+            if ('light' !== t.kind) { b.appendChild(pointer(q, 5, turning && turning.id === t.id ? turning.facing : (t.facing || 0), '')); }
             b.appendChild(el('text', { x: q.x + 9, y: q.y + 4 }, clip(t.title, 18) + (t.draft ? ' (draft)' : '')));
             if (here && building.on) { buildThing(b, t, zone); } else if (here) { pressPerson(box, t.id); }
             g.appendChild(b);
+            //  the thing selected: a handle on the way it faces, dragged round
+            //  to turn it (decision 4: 15° steps, Alt for single degrees)
+            if (here && building.on && selected === t.id && 'light' !== t.kind) {
+                var f = turning && turning.id === t.id ? turning.facing : (t.facing || 0);
+                var a = f * Math.PI / 180, hx = q.x + Math.sin(a) * 22, hy = q.y - Math.cos(a) * 22;
+                var turner = el('g', { class: 'turner' });
+                turner.appendChild(el('line', { x1: q.x, y1: q.y, x2: hx, y2: hy }));
+                var knob = el('circle', { cx: hx, cy: hy, r: 7 });
+                knob.appendChild(el('title', {}, 'Drag round to turn it (Alt: by the degree)'));
+                turner.appendChild(knob);
+                knob.addEventListener('pointerdown', function (e) {
+                    if (0 !== e.button) { return; }
+                    e.preventDefault();
+                    e.stopPropagation();
+                    turning = { id: t.id, cx: q.x, cy: q.y, facing: t.facing || 0, from: t.facing || 0 };
+                });
+                knob.addEventListener('click', function (e) { e.stopPropagation(); });
+                g.appendChild(turner);
+            }
         });
         //  things the hub threw (a ball): flying, then lying where they land
         thingsAt(zone.id).forEach(function (t) {
@@ -2280,7 +2305,7 @@ export const MapScript = String.raw`(function () {
     //  border, a bar) and sends structured edits (space.edit)
     var buildBtn = byId('build-btn'), buildBar = byId('build-bar'), buildPanel = byId('build-panel');
     var building = { on: false }, buildAvail = null, statusZone = null, kinds = [], armed = null, selected = null;
-    var editRefs = {}, editSeq = 0, dragging = null;
+    var editRefs = {}, editSeq = 0, dragging = null, turning = null;
     var Grid = 0.25;
     function edit(fields, then) {
         var ref = 'm' + (++editSeq);
@@ -2305,8 +2330,16 @@ export const MapScript = String.raw`(function () {
         buildBar.hidden = !building.on || threeD;
         if (!building.on) { armed = null; selected = null; buildPanel.hidden = true; return; }
         byId('build-said').textContent = building.said || '';
-        byId('build-publish').hidden = !('draft' === building.mode && building.drafting);
-        byId('build-discard').hidden = !('draft' === building.mode && building.drafting && !building.lead);
+        var open = 'draft' === building.mode && building.drafting;
+        byId('build-publish').hidden = !(open && building.mayPublish);
+        byId('build-discard').hidden = !(open && !building.lead);
+        var share = byId('build-share');
+        share.hidden = !(open && !building.lead);
+        share.title = 'Who sees your draft' + ((building.shared || []).length ? ' (now ' + building.shared.join(', ') + ')' : ' (now only you)') +
+            (building.mayPublish ? '' : ': share it with one of the place’s owners to have it published');
+        var clash = byId('build-conflicts');
+        clash.hidden = !(open && building.clashes);
+        clash.textContent = 'Conflicts (' + (building.clashes || 0) + ')';
         var box = byId('build-kinds');
         while (box.firstChild) { box.removeChild(box.firstChild); }
         if ('full' !== building.mode && building.mode) {
@@ -2329,6 +2362,45 @@ export const MapScript = String.raw`(function () {
     byId('build-done').addEventListener('click', function () { edit({ op: 'mode', on: false }); });
     byId('build-undo').addEventListener('click', function () { edit({ op: 'undo' }); });
     byId('build-publish').addEventListener('click', function () { edit({ op: 'publish' }); });
+    byId('build-share').addEventListener('click', function () {
+        var now = (building.shared || []).join(' ');
+        var given = window.prompt('Share your draft with (@handles or groups, separated by spaces; "none" for no one):', now);
+        if (null === given) { return; }
+        var words = given.trim().split(/[\s,]+/).filter(Boolean);
+        edit({ op: 'share', sets: 1 === words.length && 'none' === words[0].toLowerCase() ? [] : words });
+    });
+    byId('build-conflicts').addEventListener('click', showConflicts);
+    //  The draft's clashes with changes made since it began, each with its
+    //  ways to settle it, in the panel
+    function showConflicts() {
+        edit({ op: 'conflicts' }, function (r) {
+            selected = null;
+            while (buildPanel.firstChild) { buildPanel.removeChild(buildPanel.firstChild); }
+            var list = r.clashes || [];
+            if (!list.length) { buildPanel.hidden = true; return; }
+            buildPanel.hidden = false;
+            buildPanel.appendChild(html('p', 'Your draft and changes made since disagree on these. Settle each, then Publish:', 'dim'));
+            list.forEach(function (c) {
+                var item = html('div');
+                item.appendChild(html('p', c.name));
+                item.appendChild(html('p', 'Yours: ' + c.mine, 'dim'));
+                item.appendChild(html('p', 'Now: ' + c.theirs, 'dim'));
+                var row = html('div', undefined, 'row');
+                var keep = function (which, label, tip) {
+                    var b = html('button', label);
+                    b.type = 'button';
+                    b.title = tip;
+                    b.addEventListener('click', function () { edit({ op: 'keep', which: which, name: c.name }, function () { showConflicts(); }); });
+                    row.appendChild(b);
+                };
+                keep('mine', 'Keep mine', 'Yours goes in when published (the other is kept in the history)');
+                keep('theirs', 'Keep theirs', 'Drop your change to it');
+                if (c.thing) { keep('both', 'Keep both', 'Yours goes in as a copy beside theirs'); }
+                item.appendChild(row);
+                buildPanel.appendChild(item);
+            });
+        });
+    }
     byId('build-discard').addEventListener('click', function () {
         if (window.confirm('Discard your draft of this place? What you changed in it goes.')) { edit({ op: 'discard' }); }
     });
@@ -2369,6 +2441,18 @@ export const MapScript = String.raw`(function () {
         node.addEventListener('click', function (e) { e.stopPropagation(); });
     }
     function dragTo(e) {
+        if (turning) {
+            var m0 = svg.getScreenCTM();
+            if (!m0) { return; }
+            var pt = svg.createSVGPoint();
+            pt.x = e.clientX;
+            pt.y = e.clientY;
+            pt = pt.matrixTransform(m0.inverse());
+            var deg = Math.atan2(pt.x - turning.cx, -(pt.y - turning.cy)) * 180 / Math.PI;
+            deg = ((e.altKey ? Math.round(deg) : Math.round(deg / 15) * 15) % 360 + 360) % 360;
+            if (deg !== turning.facing) { turning.facing = deg; draw(); }
+            return;
+        }
         if (!dragging) { return; }
         var m = svg.getScreenCTM();
         var k = m ? 1 / m.a : 1;
@@ -2380,6 +2464,12 @@ export const MapScript = String.raw`(function () {
         if (g && dragging.moved) { g.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
     }
     function dragEnd(e) {
+        if (turning) {
+            var tn = turning;
+            turning = null;
+            if (tn.facing !== tn.from) { edit({ op: 'move', thing: tn.id.replace(/^built:/, ''), facing: tn.facing }); } else { draw(); }
+            return;
+        }
         if (!dragging) { return; }
         var d = dragging;
         dragging = null;
@@ -2392,7 +2482,7 @@ export const MapScript = String.raw`(function () {
     }
     window.addEventListener('pointermove', dragTo);
     window.addEventListener('pointerup', dragEnd);
-    window.addEventListener('pointercancel', function () { if (dragging) { dragging = null; draw(); } });
+    window.addEventListener('pointercancel', function () { if (dragging || turning) { dragging = null; turning = null; draw(); } });
     //  The thing selected: marked on the map, and its panel
     function select(id) {
         selected = id;
@@ -2459,7 +2549,7 @@ export const MapScript = String.raw`(function () {
             if (building.on) { buildAvail = building.mode ? { mode: building.mode, why: building.why } : null; }
             if (!building.on) { statusZone = null; }
             showBuild();
-            fillPanel();
+            if (selected || !building.on) { fillPanel(); }
             if (state) { draw(); }
             return true;
         }
@@ -2500,7 +2590,8 @@ export const MapScript = String.raw`(function () {
         retryTimer = null;
         if (stopped) { return; }
         var started = false;
-        ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/space/live');
+        //  the space protocol's version this map speaks (build_versioned_interfaces.md)
+        ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/space/live?protocol=' + encodeURIComponent('space=' + SpaceVersion));
         ws.onmessage = function (e) {
             var message;
             try { message = JSON.parse(e.data); } catch (err) { return; }

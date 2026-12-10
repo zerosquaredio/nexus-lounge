@@ -358,6 +358,26 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.deepEqual(pick(await building.edit(Ben, { op: 'mode', on: false })), [true, 'build.mode.off']);
     });
 
+    it("lists a draft's clashes as data, each settled by a keep edit, and build mode counts them", async () => {
+        const { building, world, store, modes } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.edit(Ana, { op: 'make', kind: 'seat', title: 'stool', at: { x: 0, z: 0 } });
+        await building.edit(Ana, { op: 'mode', on: true });
+        await building.edit(Ana, { op: 'draft' });
+        await building.edit(Ana, { op: 'move', thing: 'i1', at: { x: 2, z: 0 } });
+        //  someone moves it meanwhile, in the world
+        store.update('i1', 'garden', { ...store.byId('i1')!.data, at: { x: -2, y: 0, z: 0 } }, Ben, 'moved stool');
+        await building.edit(Ana, { op: 'status' });
+        assert.equal(modes.at(-1)![1].clashes, 1);
+        assert.equal(modes.at(-1)![1].mayPublish, true);
+        const c = await building.edit(Ana, { op: 'conflicts' });
+        assert.deepEqual(c.clashes!.map(x => [x.name, x.thing]), [['stool', true]]);
+        assert.match(c.clashes![0]!.mine, /stool/);
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'keep', which: 'mine', name: 'stool' })), [true, 'draft.keep.mine']);
+        assert.equal(modes.at(-1)![1].clashes, undefined, 'none left');
+    });
+
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
