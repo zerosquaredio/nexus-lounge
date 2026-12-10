@@ -611,3 +611,89 @@ it should be, before being named a builder.
   the draft since (it checks the draft's own version, as for a place);
   undoing one's own edit past others' comes with the map's build mode.
 - **Tests:** `building.test.ts` (2 more, 16 in all); 1111 pass.
+
+## 8. Step 4, building on the map: the plan (for the owner, 2026-12-10)
+
+Decision 5's build mode for the 2D map: the same edits as the text
+commands, made by pointing and dragging, through the same code on the
+hub, with drafts, merging, teams and undo as they are.
+
+### 8.1 The messages
+
+The map sends **structured edits** (`space.edit`), not typed lines: one
+lexicon with an `op` and its fields, the first of §2's `build.*`
+messages in practice:
+
+| `op` | Fields | Same as |
+|---|---|---|
+| `make` | `kind`, `title`, `at`, `facing` | `/make` |
+| `move` | `thing`, `at`, `facing` | `/move`, `/turn` |
+| `set` | `thing` or `here`, and `title`, `description`, `text` | `/rename`, `/describe`, `/write` |
+| `remove` | `thing` | `/remove` |
+| `size` | `x`, `z` | `/size here` |
+| `door` | `exit`, `at` (along its wall) | (new: a door's place, kept as the place's `spots`) |
+| `feature` | `name`, `at` (or `remove`) | `/feature` |
+| `dig` | `wall`, `at`, `exit`, `title`, `back` | `/dig` |
+| `undo`, `draft`, `publish`, `discard` | | the commands |
+
+The hub runs each through the same functions the text commands use (the
+text parser becomes a front for them), so rights, limits, drafts and
+history are the same, and replies the same: a short notice ("The bench
+now stands by the fireplace"), which also tells screen-reader users what
+happened.
+
+### 8.2 The build mode
+
+- **A Build button** on the map, for anyone in the world (anyone may
+  draft; only builders build for everyone, as in text). In build mode a
+  bar shows where edits go: **"Live"** (published as you go) or
+  **"Your draft"** (or "Ana's draft, on its team"), with **Draft**,
+  **Publish**, **Discard** and **Undo** buttons, and **Conflicts** when
+  there are any.
+- **Clicks select and drag instead of walking;** keys still walk. Leaving
+  build mode puts the map back as it was.
+- **A palette** of the kinds (decoration, sign, seat, light): pick one,
+  then click where it goes.
+- **Selected thing:** drag it to move it; a handle on its facing mark
+  turns it; a small panel sets its name, description, sign text and
+  "up high" (lights), and removes it.
+- **The room:** drag an edge to resize it; drag a door along its wall;
+  click "Name this spot" for a feature; click "New exit" then a wall to
+  dig (a name and a title asked for).
+
+### 8.3 Exactness
+
+- **Placed by hand is placed exactly:** snapped to the 25 cm grid and 15°
+  steps, and **not marked rough** (a thing placed roughly by text becomes
+  exact once moved by hand). Kept inside the walls; nothing refuses
+  overlap, but the panel says what it stands on.
+- **What the map can't set it says** (decision 5): heights ("set in 3D"),
+  but "up high" for a light is a checkbox.
+
+### 8.4 Phones
+
+Tap to select, drag with a finger, a larger turning handle; the palette
+and panel as a strip below the map. Holding (which uses things outside
+build mode) does nothing in it.
+
+### 8.5 The order
+
+- **4a:** the messages; build mode with the bar, palette, selecting,
+  dragging, turning, the panel and removing; undo, draft and publish
+  buttons.
+- **4b:** the room: resizing, doors along walls, features, digging.
+- **4c:** phones, and the chat page's help naming the map's way of doing
+  each command.
+
+### 8.6 Decisions for the owner
+
+| # | Question | Recommended |
+|---|---|---|
+| 1 | **Structured edits** | Yes: `space.edit` with an `op`, run through the same functions as the text commands (§8.1) |
+| 2 | **Who sees the Build button** | Everyone in the world, as anyone may draft; editing for everyone still needs the rights (§8.2) |
+| 3 | **Clicks in build mode** | Select and drag, not walk; keys still walk (§8.2) |
+| 4 | **Placed by hand** | Exact: grid and 15° snapping, not rough, overlap allowed but said (§8.3) |
+| 5 | **Notices for map edits** | Yes, the same short reply as in text, in the chat log (§8.1) |
+| 6 | **Doors along walls** | Kept as the place's `spots`, which admins can already set (§8.1) |
+| 7 | **The order** | 4a, then 4b, then 4c (§8.5) |
+
