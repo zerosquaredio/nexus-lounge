@@ -1230,9 +1230,10 @@ class View3D {
                     if ('seat' === t.kind) {
                         const seat = new Mesh(new BoxGeometry(0.5, 0.45, 0.5), stuff);
                         seat.position.y = 0.225;
-                        //  its back away from where it faces
+                        //  its back away from where it faces: a figure's front is
+                        //  +z here (face() turns it), so its back is at -z
                         const back = new Mesh(new BoxGeometry(0.5, 0.5, 0.08), stuff);
-                        back.position.set(0, 0.7, 0.21);
+                        back.position.set(0, 0.7, -0.21);
                         parts.push(seat, back);
                     } else if ('sign' === t.kind) {
                         const panel = new Mesh(new BoxGeometry(0.8, 0.5, 0.04), stuff);
