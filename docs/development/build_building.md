@@ -387,3 +387,9 @@ Decisions 1 to 6 of §7.6 accepted by the owner. Built:
   can undercount; drafts (3b) and the door (3c).
 - **Tests:** `building.test.ts` (7); the strings test now checks a
   module's own `t('key')` calls too. 1102 tests pass.
+
+**Walked through** (2026-12-10, on the public hub, `8be6aa5`): the owner
+built in the garden from the chat page, and all the commands worked. Two
+faults found and fixed on the way: in 3D a seat's back was drawn on its
+front (a figure's front is +z), and on the map built things' facing mark
+had no style (`facingfacing`), so it didn't show.
