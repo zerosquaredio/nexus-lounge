@@ -712,3 +712,38 @@ so it costs little.
 
 **Change course? No.** **Their ecosystem:** nothing to share directly,
 but their rules for translators are a good starting point for ours.
+
+## 15. Elements.Quantity
+
+**What it is.** MIT, C#, no dependencies (2026-08). Physical quantities
+as types (distance, angle, time, mass, temperature, velocity,
+acceleration, pressure, torque, voltage and more), **stored in SI units**
+and **parsed and formatted** in any unit, grouped (metric, imperial,
+astronomical…), compound forms included ("1 m 20 cm"). With it, a
+**compiler check that flags a quantity turned into text without its
+unit**, so no bare number reaches a person.
+
+**As it is? No:** C#. **Changed? Not needed:** browsers and Node already
+format units (`Intl.NumberFormat` with `style: 'unit'`: metres, feet,
+degrees, km/h, °C, °F…), and the parsing we need is small.
+
+**What to learn:**
+
+1. **Store one unit, show the person's.** We already store metres,
+   degrees and seconds (H35 decision 4), which is right. Shown, though,
+   they should follow the person: metric or imperial, from their
+   language and region by default (H39), changeable on `/me`. The
+   altimeter, sizes in building replies, a weather display's °C and
+   km/h.
+2. **Read units people type.** Building in text (H36) will take sizes and
+   distances: `/dig north Garden 30 ft by 20 ft`, `/move chair 2 feet
+   west`. A number with no unit is in the person's own units.
+3. **Never a bare number.** One formatting helper, used everywhere a
+   quantity is shown, with a test that fails on raw numbers in the
+   interface's strings; with H39's MessageFormat, a quantity is a
+   placeholder formatted with its unit.
+4. **Value types keep fixed units** (build_value_types.md: `weather` in
+   °C and km/h), and views convert them for each reader; `counter`'s
+   free-text unit stays as it is, since it names what's counted.
+
+**Change course? No.** **Their ecosystem:** nothing particular.
