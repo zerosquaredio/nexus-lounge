@@ -603,3 +603,55 @@ rule of no workers and no WebAssembly.
 
 **Change course? No,** but adopt MSDF for text in 3D when signs and VR
 arrive. **Their ecosystem:** nothing particular.
+
+## 13. Running your own server: BasicDockerHeadlessSetup and pterodactyl-resonite-simple
+
+**What they are.** MIT, both small. Resonite's own server (a "headless",
+§1) run in Docker:
+
+- **BasicDockerHeadlessSetup** (2026-03): one Compose file using a
+  community-made image, one config file (a world to start, who may
+  join), a logs folder. Its stated goals: **keep it simple, keep it
+  stable, no additional software, no additional credentials**, a "try
+  this", not a production setup. It needs a **Steam username and
+  password** (they advise a separate Steam account) and a **code from
+  their bot that only paying supporters get**, both in an `.env` file.
+- **pterodactyl-resonite-simple** (2026-02): the same for
+  **Pterodactyl and Pelican**, the web panels game-server hosts run, as
+  an "egg" (a panel's recipe: image, install script, settings, start
+  and stop commands), with its image rebuilt and published every week
+  so it picks up updates.
+- The headless config carries a **JSON Schema** (`$schema`), so editors
+  check it and suggest its fields.
+
+**As it is, or changed? No:** they run Resonite.
+
+**Against ours.** A board runs from the fork's Compose file beside its
+tunnel agent (docs/admin/joining_a_hub.md), built locally; a hub is set
+up by hand; **a node has no packaged setup at all** (the program and
+`frpc`, started by hand).
+
+**What to learn:**
+
+1. **A "try this" setup for each, with the same four goals.** Above all
+   for nodes, which are meant for ordinary people's own machines, where
+   Docker is a hurdle: a node should start with one download and one
+   command (or a double-click on Windows), and a board with one Compose
+   file. A production guide can come separately.
+2. **Publish JSON Schemas for our config files** (`hub.json`,
+   `node.json`, the fork's hub settings), as we do lexicons for records,
+   so editors check them and suggest fields. Cheap, and it would catch
+   mistakes before a restart does.
+3. **Published images, rebuilt on a schedule,** so a sysop pulls rather
+   than builds, and gets fixes. A public image is an outward-facing step,
+   for the owner to approve.
+4. **Eggs for the panels.** Plenty of people rent game servers through
+   Pterodactyl or Pelican; an egg for a board and one for a node would
+   let them run ours from the same panel. Later, cheap.
+5. **What not to copy:** an account password in a config file, and a
+   paid tier to run a server at all. Ours use scoped tokens and app
+   passwords, and anyone can run a board or node; keep it that way.
+
+**Change course? No;** we're already the more open of the two here.
+**Their ecosystem:** people hosting Resonite headlesses on Pterodactyl
+panels could host boards and nodes on the same panels, through eggs.
