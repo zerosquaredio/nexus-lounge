@@ -693,12 +693,24 @@ happened.
   **"Your draft"** (or "Ana's draft, on its team"), with **Draft**,
   **Publish**, **Discard** and **Undo** buttons, and **Conflicts** when
   there are any.
-- **An orange border on the views while in build mode** (the owner's,
-  2026-12-10): around the map and the 3D view (in full screen too), so
-  it's plain at a glance that clicks build rather than walk. The bar
-  says the same in words for screen readers ("Build mode: live" or
-  "Build mode: your draft"); orange is the warning colour that differs
-  from the accent, with a thick enough line to read without colour.
+- **Build mode is the hub's to say, each view's to show** (the owner's,
+  2026-12-10). Entering and leaving it is an edit (`space.edit` op
+  `mode`, `on: true|false`); the hub keeps who is in it and tells **all
+  of that person's streams** with a message of its own,
+  **`space.building`**: `{mode: 'live' | 'draft' | null, place, lead?}`
+  (null: not building), sent again whenever it changes (they move to
+  another place, open, publish or discard a draft, are taken off a
+  team, lose the rights). Each view shows it its own way:
+  - the 2D map and the 3D view: an **orange border** (in full screen
+    too), thick enough to read without colour, and the bar's words
+    ("Build mode: live", "Build mode: your draft");
+  - the text views and the door: a line, and a mark in the prompt or
+    status;
+  - Resonite or another tool: whatever it does for editing.
+  So two windows (the map in one, 3D in another) never disagree, and a
+  view that doesn't know the message just ignores it. Typed commands
+  work without build mode, as now; it's for views where clicks walk.
+  Leaving the world (or the last stream closing) ends it.
 - **Full screen** (the owner's, 2026-12-10; done before build mode): the
   2D map has a Full screen button and F, as the 3D view has; the
   browser's own full screen where it allows it for part of a page,
