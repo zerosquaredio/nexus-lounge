@@ -854,3 +854,56 @@ programs sandboxed and approved by whoever runs them.
 
 **No change of course** came out of it: the review added to the
 designs rather than replacing any of them.
+
+## 19. Resonite at the high end: what it supports and recommends
+
+Asked by the owner (2026-12-10), to check H35's budgets for the top 3D
+levels. Sources: the wiki's Optimization guidelines, Dynamic texture and
+mesh loading, Culling, Slot count, Texture2D and Avatar creation pages,
+and Renderite.Candidates' requirements. **The wiki gives guidance, almost
+no numbers:** no triangle budgets, avatar ranks, world size or precision
+limits, audio or video limits, or per-device budgets are documented;
+they point to measuring in the engine instead.
+
+**What it does say:**
+
+- **Textures:** a 2048 texture "will usually be enough" for an avatar;
+  larger for noisy normal maps, very large meshes and atlases; any size a
+  multiple of 4. **Block compression almost always**, by default on
+  import (not for pixel art). Keep video memory as low as reasonable.
+  Smaller texture **variants** exist (a "maximum texture size" setting),
+  but how they're made isn't documented.
+- **Meshes:** more than **1,000 mesh renderers in view** degrades
+  performance; skinned meshes aren't instanced. **Blend shapes are
+  costly:** any non-zero one recomputes every vertex of its mesh each
+  frame, and spawning processes them all; split dense ones (faces) off.
+  Object count alone doesn't matter until it's tens of thousands.
+- **Lights:** cost grows with pixels lit; **shadows are much dearer**, a
+  point light's six times over. Realtime reflection probes cost about six
+  cameras; baked ones are cheap. Mirrors cost two more passes, so make
+  them opt-in for each viewer.
+- **Their new renderer must have:** level-of-detail switching by size on
+  screen, block-compressed textures (BCn on desktop, ETC and ASTC on
+  phones), mipmaps loaded progressively, 4K video; Quest and Android on
+  the roadmap; GPUs from the last ten years.
+
+**Against H35 decision 8** (our starting budgets):
+
+- **Textures fit:** 1024 for 3D Light, 2048 for Standard (their "usually
+  enough" for an avatar), 4096 for Full (their atlases and large
+  surfaces). **Block compression** is our KTX2 with Basis, which turns
+  into BCn on desktops and ETC or ASTC on phones; worth requiring for
+  the 3D levels.
+- **Worth adding to the budgets**, each the admin's setting:
+  **blend shapes** (count, and the vertices of meshes that have them) for
+  people and mobs; **meshes drawn per place** (their 1,000 is a ceiling
+  for desktops; far fewer for phones); **lights with shadows** per place
+  (none at 3D Light, as now; a few at Full); and **mirrors and realtime
+  reflections** as each viewer's own choice, never forced.
+- **World size:** they say nothing; our places are rooms (30 by 20 m by
+  default, ceilings to 200 m), far inside where floating point causes
+  trouble. Large outdoor places, if they come, would need the world
+  moved around the viewer instead (origin shifting).
+- **Measuring, as they advise:** the 3D view's frame rate corner already
+  exists; H35's preview page could add draw calls, triangles and texture
+  memory for each look at each level.
