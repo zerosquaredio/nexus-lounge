@@ -31,7 +31,7 @@ can rarely be used as it is.
 About 120, most of them forks of general libraries or the company's own
 operations. For each one examined, three questions (the owner's,
 2026-12-09): **can we use it as it is; could we, changed; and what does
-its design teach us** even if we use none of its code.
+its design teach us** even if we use none of its code; and **is something they do categorically better or easier, so that we should change our design to follow it**.
 
 **To examine, in this order:**
 
@@ -184,3 +184,54 @@ are worth reading first.
 7. **Test content for every conversion,** so a change that breaks one is
    caught: H35's preview page could keep a set of test looks the same
    way.
+
+## 5. Should we change course? ProtoFlux against WebAssembly
+
+The owner's question (2026-12-09): would we want to switch from
+WebAssembly to ProtoFlux?
+
+**What ProtoFlux is.** Resonite's visual scripting: nodes placed and
+wired in 3D with a tool, in the world, in VR or on a desktop, working as
+soon as they're wired. Packed into an object, a graph travels with it.
+It's part of Resonite's closed engine, runs inside its synced data
+model, and has no official way to check a person's permissions.
+
+**What it does better.** Scripting with no toolchain: nothing to install,
+nothing to compile, built where the thing is and tried at once. People
+who would never write code wire up a door that opens or a light that
+follows them. For a world built by its visitors, that matters a great
+deal, and it's the part of Resonite most worth learning from.
+
+**Why not switch.** ProtoFlux itself isn't available: it's closed and
+tied to Resonite's engine. And the two aren't the same kind of thing.
+WebAssembly is **where programs run**: sandboxed, metered, the same on
+the hub, a node or a browser, with its source published and approved by
+whoever runs it (compute.md). ProtoFlux is **a way of writing** them, and
+large graphs are hard to read, compare and review, which approval needs.
+
+**What to do instead: keep WebAssembly underneath, add a visual way to
+write.** Recommended:
+
+1. **Graphs as data, run by one approved interpreter.** A visual script
+   is a graph of nodes from a fixed vocabulary (events, conditions,
+   actions on the object's own state and verbs, a few maths and text
+   nodes), stored as a small record. One interpreter, itself a
+   WebAssembly program, runs any graph; the host approves the
+   interpreter once. Since a graph can only do what its nodes allow,
+   within the object's limits and metered, **graphs need no approval of
+   their own**. A builder could script a seat, a light or a door in a
+   place they own and see it work at once. Anything beyond the
+   vocabulary (fetching from outside, heavy work) stays a full program,
+   approved as now.
+2. **Edited at every level:** wired in 3D, as ProtoFlux is; as blocks on
+   the map page and on phones (Scratch-style blocks suit small screens
+   better than wires); as readable text in the MUD view and for review
+   ("when someone sits: set light on"). One graph, three ways to see it,
+   as everything else here.
+3. **A way up:** a graph can be exported as AssemblyScript to grow into
+   a full program, as Scratch users graduate to code.
+4. **Drafts as everything else** (H35 decision 12, H36 decision 6):
+   wired in a draft, tried by its author, published.
+
+This would be a change to H36 (and compute.md), so it waits for the
+owner's decision.
