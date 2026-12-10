@@ -402,3 +402,69 @@ watch is WebGPU in the browser, for 3D Standard and Full there.
   their content and ours may meet in the middle.
 - **Gaussian splats** are in their renderer, which raises the Splat.NET
   and Spz items (§2, item 6).
+
+## 9. Babbelite
+
+**What it is.** MIT, C# on .NET, last changed 2026-05. A service anyone
+can run themselves for **live captions and translation**, made for
+Resonite but meant for anyone ("raise the bar of accessibility across
+the industry"). Why self-hosted: speech-to-text services charge by the
+minute, so offering them would mean a paywall, and they believe
+accessibility shouldn't be behind one.
+
+- **A WebSocket server** with a small JSON protocol. A client opens a
+  **session per voice**, pushes that voice's audio into it, and gets
+  back **updates**: text that is partial at first and firms up, then a
+  final chunk for each stretch of speech, each with a **confidence**
+  and the **detected language**. A separate message translates a piece
+  of text from one language to another.
+- **Transcription:** Whisper, run locally (whisper.net), with Silero's
+  voice-activity detection cutting the audio into stretches of speech.
+- **Translation:** LibreTranslate (which can be self-hosted too) or DeepL
+  (a paid outside service).
+- **Found on the local network** by a UDP broadcast; no authentication
+  that we saw, so it's meant for a trusted network.
+
+**As it is? Possibly, as a separate service.** It's self-contained,
+speaks plain WebSocket and JSON, and its licence allows it. A node could
+run it beside itself, bound to the machine only (the broadcast off),
+and talk to it; nothing in it is tied to Resonite. It needs .NET (or
+its Docker image), which our nodes don't otherwise use.
+
+**Changed?** Only around the edges: bound to localhost, or behind our
+own authentication, if it ever ran anywhere but the person's own
+machine.
+
+**What to learn, and where it fits here.** It fits us better than it
+fits Resonite, because our world has **text levels**: captions are how
+people on the MUD view, the door and the chat page follow a voice
+conversation, the bridge world.md §3 asks for ("Voice is positioned for
+3D viewers. Transcribing it for text callers makes a record, so it
+needs the speakers' consent.").
+
+1. **Caption on the speaker's side.** The speaker's own node (or their
+   browser, with Whisper in WebAssembly) transcribes **their own
+   voice**, and the hub passes the text on like chat. Consent is then
+   simple: you turn on captions for yourself. The cost is the
+   speaker's own machine, not the hub's, which keeps it free in the
+   way Babbelite wants, and matches nodes giving their compute.
+2. **Listener-side captions too,** for people who can't hear: their own
+   node or browser captions what they hear, shown only to them and not
+   kept. Whether that needs the speakers' consent, since nothing is
+   recorded, is the owner's decision.
+3. **Its protocol's shape is right:** a session per voice; partial text
+   that firms up, shown in place; confidence, so doubtful words can be
+   shown as doubtful; the language detected. Ours should look the same,
+   and could simply **be** Babbelite's, so a Babbelite server someone
+   already runs could serve our clients.
+4. **Translation as an option:** LibreTranslate self-hosted by a node or
+   hub; DeepL only as an opt-in outside service, off by default.
+5. **The other direction,** for completeness: people typing could be
+   heard as speech by those in 3D and VR (text to speech in the
+   listener's browser). Not Babbelite's, but the same bridge.
+
+**Should we change course?** No; voice isn't built here yet (hub.md
+plans an SFU). It should be designed with captions from the start.
+
+**Their ecosystem:** speaking Babbelite's protocol means one captioning
+server can serve people in both worlds.
