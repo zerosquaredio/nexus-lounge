@@ -31,7 +31,7 @@ can rarely be used as it is.
 About 120, most of them forks of general libraries or the company's own
 operations. For each one examined, three questions (the owner's,
 2026-12-09): **can we use it as it is; could we, changed; and what does
-its design teach us** even if we use none of its code; and **is something they do categorically better or easier, so that we should change our design to follow it**.
+its design teach us** even if we use none of its code; and **is something they do categorically better or easier, so that we should change our design to follow it**; and **where should we work with their ecosystem**, its people, content and tools, since many people already make things for it.
 
 **To examine, in this order:**
 
@@ -235,3 +235,60 @@ write.** Recommended:
 
 This would be a change to H36 (and compute.md), so it waits for the
 owner's decision.
+
+## 6. Working with their ecosystem: people, content and tools
+
+The owner's question (2026-12-09): many people already make content and
+tools for Resonite; where would it be best to work with them?
+
+**Their tools: speak ResoniteLink on a person's node.** The strongest
+option, and not costly. The tools written for ResoniteLink use a small
+part of it. The community Blender extension (GPL-3.0, on the Python
+library) sends an object tree with positions, meshes (with UVs, normals,
+tangents, vertex colours) and a default material; the Unity SDK adds
+textures, materials, lights, colliders, audio and avatars. A
+**ResoniteLink-compatible receiver** on the node, on a local port as
+theirs is, would take that subset and turn it into the person's
+**drafts** (H35 decision 12): the tree and meshes into glTF, materials
+into glTF's PBR, colliders into collision shapes, a marked avatar's head
+and hands into its anchors. Anything outside the subset is refused with
+a clear error, as their own converters report what didn't convert.
+Then **Blender, Unity and the Python, JavaScript, Rust and Go libraries
+written for Resonite could send to our world as they are**, and an
+author keeps one workflow for both. Caveats: ResoniteLink is in beta
+and will change, so the receiver says which version it speaks (their
+session data carries one) and follows it; the Unity SDK asks about
+component types (reflection), which the receiver answers for its
+subset only; and it never writes the world directly, only drafts,
+published as any draft is. Fits with H35's live link (§3, item 1): the
+same receiver, two dialects.
+
+**Their content.** Much of what people wear and build in Resonite
+started as Unity projects, FBX or VRM, which the baker's imports
+already plan for (world.md §7.1); the Unity SDK's material mappings
+help there (§4). What lives only inside Resonite (its saved items and
+worlds) is in its own formats, not documented in what we've read;
+getting it out would go through ResoniteLink (§3, "later"). Licences
+come with the content, and some (VN3) restrict platforms, which the
+baker already checks.
+
+**Their world, from inside.** ProtoFlux can make HTTP and WebSocket
+calls but can't read JSON. A few **plain endpoints on the hub** (a
+place's people, its recent chat, a board's status, as plain text or one
+value at a time) would let Resonite builders make a window onto our
+world inside theirs: a sign showing who's in the lounge, a portal
+object. Cheap, and it brings their people to us; later.
+
+**Their accounts.** Resonite is adding OAuth (under construction;
+credentials given by hand to chosen applications). Later, someone could
+link their Resonite account to show a checked Resonite name on their
+profile, as an opt-in outside service, off by default.
+
+**A live bridge,** a hub place joined to a Resonite session (a headless
+host with ResoniteLink, people on each side shown on the other), is
+possible in principle but large, needs a paid headless host, and its
+terms would need checking: much later, if at all.
+
+**Recommended order:** the ResoniteLink-compatible receiver with H35's
+workshop and live link; the plain endpoints; the account link; the
+bridge last.
