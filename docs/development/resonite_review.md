@@ -656,3 +656,58 @@ up by hand; **a node has no packaged setup at all** (the program and
 **Change course? No;** we're already the more open of the two here.
 **Their ecosystem:** people hosting Resonite headlesses on Pterodactyl
 panels could host boards and nodes on the same panels, through eggs.
+
+## 14. Locale
+
+**What it is.** MIT, active (2026-12-09). The text of Resonite's own
+interface in 26 languages (Toki Pona among them), about 3,400 strings,
+translated by the community through pull requests:
+
+- **One JSON file per language:** its code, **its translators credited
+  by name**, and each string by key. English is the source; **a missing
+  key falls back to English**, so a half-done language still works.
+- **ICU MessageFormat** (Unicode's standard) for every string, so
+  plurals, choices and the order of parts follow each language's
+  grammar: `Saving {n, plural, one {# item} other {# items}}...`.
+- **Checked and counted by CI:** each file validated on every change, a
+  completeness figure per language in the README, and a list of missing
+  keys per language, all generated.
+- **Rules for translators:** no purely machine-made translations
+  (machine drafts, corrected, are fine); don't translate features not yet
+  merged; don't change keys, report them; coordinate each language in an
+  issue, since the team can't judge conflicts in languages it doesn't
+  speak; **test in context**: drop the file into the program, which
+  reloads it live.
+- Store and marketing text kept apart, and not counted.
+
+**As it is?** Their strings, no. **Their format and process, yes,** as
+they are: ICU MessageFormat has maintained JavaScript libraries, and
+Node and browsers already know every language's plural rules (`Intl`),
+so it costs little.
+
+**What to learn:**
+
+1. **Take strings out of the code early.** Ours are written into the
+   pages and programs, in English. Each page added makes moving them
+   later dearer; doing it now, with one file per language and English as
+   the source, is cheap.
+2. **ICU MessageFormat answers an open question** of settings_ui.md
+   §11, "how sentences read in other languages, where the parts come in
+   another order".
+3. **The same machinery:** fall back to English; validate in a test;
+   generate completeness and missing-key lists; credit translators in
+   each file, as we credit art.
+4. **Choosing a language:** from the browser's own setting by default,
+   changeable on `/me`; and a way to load a language file being worked on,
+   to test it in context.
+5. **The text levels have a limit:** the door and the MUD view draw in
+   a terminal, and ANSI art is CP437, which has no letters for most of
+   the world's languages. Translated interface text there needs UTF-8
+   terminals; for others it stays English. Worth saying plainly when
+   languages come.
+6. **Interface and content are separate:** this is for the hub's own
+   words. What people write (descriptions, chat, spoken lines) is
+   translated on request, H37 decision 9.
+
+**Change course? No.** **Their ecosystem:** nothing to share directly,
+but their rules for translators are a good starting point for ours.
