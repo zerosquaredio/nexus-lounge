@@ -1,6 +1,6 @@
 # Resonite: what of its open-source parts fits
 
-Status: started 2026-12-09 at the owner's request, one repository at a
+Status: done 2026-12-09 at the owner's request, one repository at a
 time. Sources: the Resonite wiki and the repositories at
 <https://github.com/orgs/Yellow-Dog-Man/repositories>.
 
@@ -33,7 +33,7 @@ operations. For each one examined, three questions (the owner's,
 2026-12-09): **can we use it as it is; could we, changed; and what does
 its design teach us** even if we use none of its code; and **is something they do categorically better or easier, so that we should change our design to follow it**; and **where should we work with their ecosystem**, its people, content and tools, since many people already make things for it.
 
-**To examine, in this order:**
+**To examine, in this order** (all examined, 2026-12-09; §3 to 16):
 
 1. **ResoniteLink**: a WebSocket protocol for outside tools to read and
    write a live world (done, §3).
@@ -747,3 +747,108 @@ degrees, km/h, °C, °F…), and the parsing we need is small.
    free-text unit stays as it is, since it names what's counted.
 
 **Change course? No.** **Their ecosystem:** nothing particular.
+
+## 16. The last four, and SSIMULACRA 2
+
+**resonite-oauth-example** (GPL-3.0, 2026-04). A small Express app
+signing someone in with Resonite's OAuth (scopes `profile` and
+`offline_access`) and showing their profile. Their OAuth is "under
+construction", with credentials given by hand to chosen applications.
+Nothing to take now; it's what §6's later, opt-in account link would
+use.
+
+**JSONSchemas** (2024-11). The schemas for their server's and client's
+config files, **generated from their source** by a small generator; they
+take no pull requests to the schemas, only to the code they come from.
+The lesson sharpens H38 decision 5: **generate a schema from the
+program's own definition of its config wherever we can**, rather than
+keep two by hand; where we can't, the agreement test catches drift.
+
+**ResoniteAccountDownloader** (2026-12). A desktop app that downloads
+everything in someone's Resonite account (inventory, worlds, files,
+their groups') to their own disk, in a form other programs can read,
+because "as a part of a user's data rights they have the right to a copy
+of the data". A fork of a community tool for an older platform, kept
+deliberately narrow. **For us:** much of a person's data is already
+theirs by design (their records live in their own AT account, their
+files on their board or node). What the **hub itself** holds about them
+(settings, choices on `/me`, group memberships, their node's details,
+recent chat and lines, logs for three months) is small, and a
+**"download what this hub holds about you"** button on `/me` would be
+cheap: a ZIP of JSON. It also fits the privacy notice. Worth a small
+plan item.
+
+**PrideFlags** (CC0, 2026-06). 41 pride flags as SVG and PNG (128 and
+1024), made for profiles and name badges, CC0 so anyone may use them,
+"not just another company that turns out a logo rainbow for a month".
+**Usable as they are:** a set of badges people can choose on `/me` and
+wear on their name tags in the map and 3D, from the hub's own looks.
+At the text levels a flag's stripes are easy in ANSI half-blocks, so
+each could have an ANSI version made by hand (H35 decision 1). Small,
+and welcoming.
+
+**Ssimulacra2.NET and Verify.ssimulacra2** (MIT, 2025-07). A .NET wrapper
+for SSIMULACRA 2 (BSD), a measure of how much a picture lost by
+compression or resizing, scored as a person would see it; and its use
+as an image comparer in tests. **For us:** H35's preview page can score
+each lower level of a look against the one above it and flag one that
+lost too much ("the face lost detail at 3D Light", as world.md §7.2
+puts it), and check the hub's own fill-ins the same way. Run as a tool
+on the hub or node (the C++ original, or a port), not in browsers.
+Also useful in our own tests: comparing a rendered view with a
+reference picture by eye-like closeness, not exact pixels.
+
+## 17. For reference only
+
+Read in passing; nothing to take now, and why:
+
+- **Resonite.UnityShaders:** their shaders, "for reference only". Our
+  look comes from the hub's style (world.md §8), not their shaders.
+- **Elements.Core, Elements.Data:** their engine's maths and
+  collections, in C#.
+- **Mikktspace.NET:** tangents for normal maps. glTF expects MikkTSpace
+  tangents; our tools (Blender's export, gltf-transform) already make
+  them.
+- **Compressonator.NET, Crunch.NET:** texture compression for desktop
+  formats. Browsers want KTX2 with Basis, which gltf-transform makes.
+- **RNNoise.NET:** noise suppression. Browsers do their own; a node
+  transcribing voice (H37) might use RNNoise before Whisper.
+- **ApplicationLoopback.NET:** capturing one Windows program's sound,
+  or everything but it. An idea for later: sharing a program's sound
+  (music, a game) into a place from one's node.
+- **ColorLUT:** reading colour look-up tables. An idea for the hub's
+  style (world.md §8): a place's colour grading as a LUT, the palette
+  mapping that ties mismatched assets together.
+- **The audio libraries** (Ogg Vorbis, Opus, SoundPipe, SteamAudio),
+  **the rest of the forks**, their websites and their operations: not
+  relevant.
+
+## 18. Summary
+
+**Taken into the designs:** the live link speaking ResoniteLink, and
+later extensions to their tools (H35 decision 13); visual scripts run by
+one approved interpreter, `build.batch` and `build.kinds` (H36 decision
+13); voice at every level with Babbelite's protocol and lip sync (H37);
+easy setups and config schemas (H38); the hub's words in other
+languages, with units in each person's (H39, H36 decision 12f).
+
+**Proposed, not yet planned:** a "download what this hub holds about
+you" button (§16); pride badges from PrideFlags (§16); SSIMULACRA 2 on
+the preview page (§16); MSDF text in 3D when signs and VR come (§12);
+the live stream documented as a protocol for views (§8); plain
+endpoints for Resonite builders (§6); splats through maintained tools
+(§10).
+
+**What Resonite does better, and we learned from:** building and
+scripting inside the world with no toolchain (ProtoFlux, §5); outside
+tools editing a live world (§3, 4); a renderer kept thin and replaceable
+(§8); captions as a free, self-hosted service (§9); simple "try this"
+setups (§13); translation by the community (§14).
+
+**What we do that they don't:** every level from text to VR, phones
+and browsers included; open identity (AT Protocol) instead of their
+accounts and Steam; anyone may run a board or node, with no paid tier;
+programs sandboxed and approved by whoever runs them.
+
+**No change of course** came out of it: the review added to the
+designs rather than replacing any of them.
