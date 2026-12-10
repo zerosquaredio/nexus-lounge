@@ -832,8 +832,10 @@ one approved interpreter, `build.batch` and `build.kinds` (H36 decision
 easy setups and config schemas (H38); the hub's words in other
 languages, with units in each person's (H39, H36 decision 12f).
 
-**Proposed, not yet planned:** a "download what this hub holds about
-you" button (§16); pride badges from PrideFlags (§16); SSIMULACRA 2 on
+**Planned since:** the "download what this hub holds about you" button
+(H40) and pride badges (H41), §16.
+
+**Proposed, not yet planned:** SSIMULACRA 2 on
 the preview page (§16); MSDF text in 3D when signs and VR come (§12);
 the live stream documented as a protocol for views (§8); plain
 endpoints for Resonite builders (§6); splats through maintained tools
