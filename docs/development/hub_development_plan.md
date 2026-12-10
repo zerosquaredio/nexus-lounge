@@ -931,6 +931,15 @@ serves a library baked by the admin):
 | Done when | People talk in places with positional voice; what's said aloud is printed in the text views (on the speaker's side, the hub as an opt-in fallback); text users choose text, audio or both; what's typed is spoken by the typist's figure in their chosen voice |
 | Status | Drafted 2026-12-09 from the owner's direction (Resonite review, Babbelite): speech in both directions, transcribed by default with notice (option a); decisions 3 to 10 accepted the same day |
 
+### H38. Easy setups, and schemas for config files
+
+| | |
+|---|---|
+| Implements | [build_easy_setup.md](build_easy_setup.md): from the Resonite review §13 |
+| Depends on | Resource nodes (built) |
+| Done when | A node starts from one download and a double-click, with its config from `/me`, and starts its own tunnel agent; `hub.json` and `node.json` have schemas editors check, kept in agreement with the programs by tests |
+| Status | Drafted 2026-12-09 at the owner's request; decisions for the owner |
+
 ### H24. Compute (later)
 
 | | |
