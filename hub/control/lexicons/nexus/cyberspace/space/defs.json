@@ -236,6 +236,10 @@
           "type": "unknown",
           "description": "Its size and where its doors, boards and portals are."
         },
+        "features": {
+          "type": "unknown",
+          "description": "Its named spots (build_building.md decision 12d): an object, each name to a point {x, y, z} in metres from the place's middle (the fireplace, the stage), for text to aim at and build mode to draw."
+        },
         "physics": {
           "type": "unknown",
           "description": "How things move there: its mode and its numbers."

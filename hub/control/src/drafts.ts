@@ -125,6 +125,10 @@ export function settingKeys(...raws: (Record<string, unknown> | null | undefined
                 for (const f of Object.keys((r!.features ?? {}) as object)) {
                     keys.add(`features.${f}`);
                 }
+            } else if ('spots' === k && r!.spots && 'object' === typeof r!.spots) {
+                for (const s of Object.keys(r!.spots as object)) {
+                    keys.add(`spots.${s}`);
+                }
             } else if ('exits' === k && Array.isArray(r!.exits)) {
                 for (const e of r!.exits as { name?: string }[]) {
                     keys.add(`exits.${String(e.name)}`);
@@ -144,6 +148,9 @@ export function settingOf(raw: Record<string, unknown> | null | undefined, key: 
     if (key.startsWith('exits.')) {
         return ((raw?.exits ?? []) as { name?: string }[]).find(e => `exits.${String(e.name)}` === key);
     }
+    if (key.startsWith('spots.')) {
+        return ((raw?.spots ?? {}) as Record<string, unknown>)[key.slice('spots.'.length)];
+    }
     return raw?.[key];
 }
 
@@ -155,6 +162,13 @@ export function withSetting(raw: Record<string, unknown>, key: string, value: un
         const features = undefined === value ? others : { ...others, [name]: value };
         const { features: __, ...without } = raw;
         return Object.keys(features).length ? { ...raw, features } : without;
+    }
+    if (key.startsWith('spots.')) {
+        const name = key.slice('spots.'.length);
+        const { [name]: _, ...others } = (raw.spots ?? {}) as Record<string, unknown>;
+        const spots = undefined === value ? others : { ...others, [name]: value };
+        const { spots: __, ...without } = raw;
+        return Object.keys(spots).length ? { ...raw, spots } : without;
     }
     if (key.startsWith('exits.')) {
         const was = (raw.exits ?? []) as { name?: string }[];

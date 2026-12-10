@@ -462,6 +462,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 room: p.room,
                 entry: p.entry,
                 layout: world.layout(p.id)!,
+                ...(p.features && Object.keys(p.features).length ? { features: p.features } : {}),
                 physics: zonePhysics(p),
                 ...(p.gates?.length
                     ? {

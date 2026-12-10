@@ -107,6 +107,7 @@ export const EditOps = [
     'team',
     'drafts',
     'mode',
+    'door',
 ] as const;
 
 //  One edit. Where a thing goes is said one of two ways: |near| a feature
@@ -180,6 +181,7 @@ const Done = new Set([
     'build.removed',
     'build.feature.gone',
     'build.feature.named',
+    'build.door.moved',
     'build.sized',
     'build.dug',
     'build.exit.added',
@@ -216,6 +218,18 @@ const replier =
         said(key, t(key, args), ids);
 const isReply = (x: unknown): x is EditReply => !!x && 'object' === typeof x && 'code' in x;
 const norm = (deg: number) => ((Math.round(deg) % 360) + 360) % 360;
+
+//  |at| on the nearest wall of a place |size| across, inside it; |along|:
+//  on the wall |now| is on, only sliding along it
+function onWall(size: { x: number; z: number }, now: Point | { x: number; z: number }, at: { x: number; z: number }, along: boolean): Point {
+    const hx = size.x / 2;
+    const hz = size.z / 2;
+    const ref = along ? now : at;
+    const gaps = { north: Math.abs(ref.z + hz), south: Math.abs(ref.z - hz), west: Math.abs(ref.x + hx), east: Math.abs(ref.x - hx) };
+    const wall = (Object.keys(gaps) as (keyof typeof gaps)[]).sort((a, b) => gaps[a] - gaps[b])[0]!;
+    const p = 'north' === wall ? point(at.x, -hz) : 'south' === wall ? point(at.x, hz) : 'west' === wall ? point(-hx, at.z) : point(hx, at.z);
+    return inside(size, p);
+}
 
 //  An edit as sent, checked field by field: the edit, or what's wrong
 //  ("op:NAME" for an op the hub doesn't know, "version", or the field)
@@ -975,6 +989,25 @@ export class Building {
                 }), `feature ${fname}`);
                 return r('build.feature.named', { name: fname });
             }
+            case 'door': {
+                //  a door slid along its own wall (decision 6), kept in the
+                //  place's spots; the room on its other side keeps its own
+                const name = (op.name ?? '').trim().toLowerCase();
+                if (!name || !op.at) {
+                    return r('build.usage.door');
+                }
+                const exit = place.exits.find(e => e.name === name);
+                if (!exit || exit.board) {
+                    return r('build.exit.unknown', { name });
+                }
+                const now = this.layoutFor(place).spots[`exit:${name}`] ?? point(0, 0);
+                const to = onWall(place.size, now, op.at, true);
+                await this.changePlaces(did, place, raw => ({
+                    ...raw,
+                    spots: { ...((raw.spots ?? {}) as Record<string, unknown>), [`exit:${name}`]: [round(to.x), round(to.z)] },
+                }), `door ${name} moved`);
+                return r('build.door.moved', { name });
+            }
             case 'size': {
                 const { x, z, height } = op;
                 if (undefined === x || undefined === z) {
@@ -1009,10 +1042,23 @@ export class Building {
                     ...(Array.isArray(mine.owners) ? { owners: mine.owners } : {}),
                     ...(Array.isArray(mine.build) ? { build: mine.build } : {}),
                 };
+                //  where on the walls it was dug, if said (the map): its door there
+                const door = op.at ? onWall(place.size, op.at, op.at, false) : null;
                 await this.setPlaces(
                     did,
                     place.id,
-                    [...raws.map(r => (r.id === place.id ? { ...r, exits: [...((r.exits ?? []) as unknown[]), { name: way, to: id, back }] } : r)), dug],
+                    [
+                        ...raws.map(r =>
+                            r.id === place.id
+                                ? {
+                                      ...r,
+                                      exits: [...((r.exits ?? []) as unknown[]), { name: way, to: id, back }],
+                                      ...(door ? { spots: { ...((r.spots ?? {}) as Record<string, unknown>), [`exit:${way}`]: [round(door.x), round(door.z)] } } : {}),
+                                  }
+                                : r
+                        ),
+                        dug,
+                    ],
                     `dug ${way} to ${id}`,
                     [place.id, id]
                 );
@@ -1109,6 +1155,20 @@ export class Building {
                 return { op: 'make', kind, title: unquote(head), ...(tail ? { near: tail } : {}), ...(up ? { up } : {}) };
             }
             case 'move': {
+                //  /move THING up N: its height above the floor (4b)
+                const high = /^(.+?)\s+up\s+(\d+(?:\.\d+)?\s*(?:m|ft|feet|foot|metres?|meters?)?)$/i.exec(rest);
+                if (high) {
+                    const thing = this.findThing(did, place.id, high[1]!);
+                    const y = lengthOf(high[2]!, units);
+                    if (!thing) {
+                        return r('build.thing.unknown', { name: unquote(high[1]!) });
+                    }
+                    if (null === y) {
+                        return r('build.usage.move');
+                    }
+                    const at = (thing.data.at ?? point(0, 0)) as Point;
+                    return { op: 'move', thing: thing.id, at: { x: at.x, y, z: at.z } };
+                }
                 const { head, tail, up } = splitAt(rest);
                 const thing = this.findThing(did, place.id, head);
                 if (!thing) {
@@ -1559,6 +1619,9 @@ export class Building {
         if ('title' === c.key) {
             return 'name';
         }
+        if (c.key.startsWith('spots.exit:')) {
+            return `door ${c.key.slice('spots.exit:'.length)}`;
+        }
         return c.key.startsWith('features.') ? `feature ${c.key.slice('features.'.length)}` : c.key;
     }
 
@@ -1637,6 +1700,7 @@ export class Building {
                                 title: place.title,
                                 description: place.description,
                                 layout: this.layoutFor(place),
+                                ...(place.features && Object.keys(place.features).length ? { features: place.features } : { features: undefined }),
                                 exits: place.exits.map(x => was.find(w => w.name === x.name) ?? { name: x.name, to: `zone:${x.to}` }),
                             } as typeof e;
                         }),

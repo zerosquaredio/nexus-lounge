@@ -1004,7 +1004,53 @@ link and the node's building support (H24, H38), after step 5.
   turned, renamed and undid live; a visitor's first sign began a draft
   (the bar said so before and after), the sign shown faded "(draft)", his
   name "(building)", Publish refused with "share it with an owner".
-- **Not yet:** a Share button (typed `/share` for now), Conflicts in the
-  bar, a turning handle on the map, phones (4c), the room itself (4b),
-  views saying their `space` version on opening the stream.
+
+**As built (4a, the rest, 2026-12-10):**
+
+- **Views say their `space` version** on opening the stream: the header
+  `Cyberspace-Protocol: space=1.1`, or from a browser (which can't set
+  one) `?protocol=space=1.1` on `/space/live`; a major the hub doesn't
+  speak is refused first (400, `UnsupportedProtocol`); none said is
+  taken as the current one (the hub's own pages before this).
+- **Share** in the bar (one's own draft): asks for @handles or groups
+  (`share` now takes @handles as sent, looked up by the hub). **Publish**
+  shows only to those who may publish here (`space.building.mayPublish`);
+  the Share button's tip says to share it with an owner otherwise.
+- **Conflicts (N)** in the bar when a draft clashes (`clashes` in
+  `space.building`): `conflicts` answers with each clash as data
+  (`space.edited#clash`: name, thing, both sides in words), listed in the
+  panel with **Keep mine**, **Keep theirs** and (for things) **Keep
+  both**.
+- **A turning handle:** the selected thing has a knob on its facing line;
+  dragged round, it turns it in 15° steps (Alt: by the degree), one edit
+  on letting go.
+
+**As built (4b, 2026-12-10): the room.**
+
+- **The `door` edit** (`name`, `at`): an exit slid along **its own
+  wall** (the nearest to where it is: the perpendicular kept, only the
+  along changed), kept in the place's `spots`; a board's door isn't
+  (step 7). Drafts merge `spots` **per door** (`spots.exit:NAME`), a
+  clash named "door NAME", so two people moving different doors don't
+  clash (decision 6).
+- **`dig` takes `at`:** its door on the nearest wall to that point.
+- **Height:** `/move THING up N` (in the builder's units), or `move` with
+  `at.y`; kept between the floor and the room's height. Things up high
+  are labelled with their height on the map.
+- **Features in the live model:** the zone's `features` (lexicon
+  `space.defs#zone`), a draft's in its overlay.
+- **On the map, in build mode:**
+  - the room is drawn at **three quarters** of the map (its outline
+    dashed), so its **corner handle** can be dragged out as well as in;
+    the size goes to the half metre (Alt: the cm), about its middle;
+  - **doors** are dragged along their walls;
+  - **named spots** are drawn (a diamond and the name), dragged to move,
+    clicked for a panel with Remove;
+  - **Name a spot** and **New exit** in the bar: a click on the floor
+    (for New exit, near the wall the door goes on), then the names asked;
+  - the panel has **Height above the floor** for the thing selected.
+- **Tried in a browser:** a spot named, the south door slid along its
+  wall, a place dug west where clicked, the room made smaller and then
+  larger from its corner, a light set 2.5 m up.
+- **Tests:** `building.test.ts` (2 more), `live.test.ts` (1); 1125 pass.
 

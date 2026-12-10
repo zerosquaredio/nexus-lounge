@@ -378,6 +378,49 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal(modes.at(-1)![1].clashes, undefined, 'none left');
     });
 
+    it('changes the room (4b): a door slides along its own wall, a dig opens where told, things go up', async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        //  the Garden is 10 by 8; its way south is on the south wall
+        const door = await building.edit(Ana, { op: 'door', name: 'south', at: { x: 3, z: -1 } });
+        assert.deepEqual(pick(door), [true, 'build.door.moved']);
+        const south = world.layout('garden')!.spots['exit:south']!;
+        assert.equal(south.x, 3);
+        assert.ok(south.z > 3, 'still on the south wall, not dragged off it');
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'door', name: 'nowhere', at: { x: 0, z: 0 } })), [false, 'build.exit.unknown']);
+        //  dug from a point near the west wall: its door there
+        const dug = await building.edit(Ana, { op: 'dig', exit: 'shed', title: 'The Shed', at: { x: -4.6, z: 1 } });
+        assert.equal(dug.ok, true);
+        const shed = world.layout('garden')!.spots['exit:shed']!;
+        assert.ok(shed.x < -4 && Math.abs(shed.z - 1) < 0.01, 'on the west wall where it was clicked');
+        //  height, typed or sent
+        await building.edit(Ana, { op: 'make', kind: 'light', title: 'lamp', at: { x: 0, z: 0 } });
+        const id = store.instances('garden').find(i => 'lamp' === i.data.title)!.id;
+        assert.match(await building.say(Ana, '/move lamp up 2.5m', 'en', 'metric'), /The lamp now/);
+        assert.equal((store.byId(id)!.data.at as { y: number }).y, 2.5);
+        await building.edit(Ana, { op: 'move', thing: id, at: { x: 0, y: 99, z: 0 } });
+        assert.equal((store.byId(id)!.data.at as { y: number }).y, 10, "no higher than the room's height");
+    });
+
+    it("merges a draft's doors one by one, so two people moving different doors don't clash", async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.edit(Ana, { op: 'dig', exit: 'east', title: 'The Shed' });
+        await building.edit(Ana, { op: 'draft' });
+        await building.edit(Ana, { op: 'door', name: 'south', at: { x: 2, z: 0 } });
+        //  meanwhile, in the world, the other door moves
+        const raw = (store.rawPlaces() as Record<string, unknown>[]).map(r => (r.id === 'garden' ? { ...r, spots: { ...((r.spots ?? {}) as object), 'exit:east': [5, 2] } } : r));
+        store.importPlaces(building.deps.config, raw, Ben, 'door east moved');
+        building.reload();
+        const out = await building.edit(Ana, { op: 'publish' });
+        assert.deepEqual(pick(out), [true, 'draft.published']);
+        const spots = world.layout('garden')!.spots;
+        assert.equal(spots['exit:south']!.x, 2, 'hers');
+        assert.equal(spots['exit:east']!.z, 2, 'his kept');
+    });
+
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();

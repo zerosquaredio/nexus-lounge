@@ -63,6 +63,13 @@ body:has(.map-stage.full) { overflow: hidden; }
 .build-panel .row { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .3rem; }
 .map .built.sel rect { stroke: var(--build); stroke-width: 3; }
 .map .turner line { stroke: var(--build); stroke-width: 2; }
+.map .feature path { fill: var(--bg); stroke: var(--build); stroke-width: 1.5; }
+.map .feature text { fill: var(--dim); font-size: 12px; }
+.map .feature.sel path { fill: var(--build); }
+.map-stage.building .map .feature, .map-stage.building .map .door { cursor: grab; }
+.map .sizer { fill: var(--bg); stroke: var(--build); stroke-width: 2.5; cursor: nwse-resize; }
+.map .size-preview { fill: none; stroke: var(--build); stroke-width: 2; stroke-dasharray: 6 4; }
+.build-bar .tools { display: inline-flex; gap: .3rem; }
 .map .turner circle { fill: var(--bg); stroke: var(--build); stroke-width: 2.5; cursor: grab; }
 .map-stage.building .map .built { cursor: grab; }
 .map-stage.building .map .floor { cursor: crosshair; }
@@ -176,7 +183,7 @@ body:has(.map-stage.full) { overflow: hidden; }
 <button type="button" id="view-2d" aria-pressed="true">2D</button>
 <button type="button" id="view-3d" aria-pressed="false">3D</button></p>
 <div id="map-stage" class="map-stage">
-<div id="build-bar" class="build-bar" hidden><p class="said" id="build-said" role="status"></p><span id="build-kinds"></span>
+<div id="build-bar" class="build-bar" hidden><p class="said" id="build-said" role="status"></p><span id="build-kinds"></span><span id="build-tools" class="tools"></span>
 <button type="button" id="build-undo">Undo</button><button type="button" id="build-conflicts" hidden>Conflicts</button>
 <button type="button" id="build-share" hidden>Share</button><button type="button" id="build-publish" hidden>Publish</button>
 <button type="button" id="build-discard" hidden>Discard</button><button type="button" id="build-done">Done</button></div>
@@ -686,7 +693,7 @@ export const MapScript = String.raw`(function () {
         });
         //  the place's floor: where they are, a click walks them there
         if (zone && zone.layout && here) {
-            var l = zone.layout, k = Math.min(W / l.size.x, H / l.size.z);
+            var l = zone.layout, k = scaleOf(zone);
             var floor = el('rect', {
                 class: 'floor', x: W / 2 - l.size.x * k / 2, y: H / 2 - l.size.z * k / 2,
                 width: l.size.x * k, height: l.size.z * k
@@ -707,6 +714,14 @@ export const MapScript = String.raw`(function () {
                 send('walk', { x: Math.round((q.x - W / 2) / k * 10) / 10, z: Math.round((q.y - H / 2) / k * 10) / 10 });
             });
             svg.appendChild(floor);
+            if (building.on) {
+                var fx = W / 2 + l.size.x * k / 2, fy = H / 2 + l.size.z * k / 2;
+                svg.appendChild(el('rect', { class: 'size-preview', x: W / 2 - l.size.x * k / 2, y: H / 2 - l.size.z * k / 2, width: l.size.x * k, height: l.size.z * k }));
+                var sizer = el('circle', { class: 'sizer', cx: Math.min(W - 10, fx), cy: Math.min(H - 10, fy), r: 9 });
+                sizer.appendChild(el('title', {}, 'Drag to resize the room (' + l.size.x + ' m by ' + l.size.z + ' m), about its middle'));
+                buildDrag(sizer, 'size', 'room', zone);
+                svg.appendChild(sizer);
+            }
         }
         //  gates (build_places_physics.md): a bar on its wall, a line to its
         //  partner in the same place, or where it leads
@@ -754,7 +769,7 @@ export const MapScript = String.raw`(function () {
                 //  (the hub walks them up to it first, then through)
                 if (here) { send('go', { exit: d.exit.name }); } else if (to) { chosen = to.id; draw(); }
             };
-            pressable(g, use, use);
+            if (here && building.on && !d.exit.board) { buildDrag(g, 'door', d.exit.name, zone); } else { pressable(g, use, use); }
             svg.appendChild(g);
         });
         //  ways into text worlds (build_places.md §5, stage 3): through one,
@@ -1547,8 +1562,14 @@ export const MapScript = String.raw`(function () {
         var pts = [tip.x, tip.y, bx - sy * 4, by + sx * 4, bx + sy * 4, by - sx * 4].map(function (n) { return Math.round(n * 10) / 10; });
         return el('polygon', { class: 'facing' + (cls || ''), points: pts.slice(0, 2).join(',') + ' ' + pts.slice(2, 4).join(',') + ' ' + pts.slice(4).join(',') });
     }
+    //  metres to the map's units: the room fills the map, or in build mode
+    //  three quarters of it, so its corner can be dragged out to grow it
+    function scaleOf(zone) {
+        var l = zone.layout;
+        return Math.min(W / l.size.x, H / l.size.z) * (building.on ? 0.75 : 1);
+    }
     function project(zone, p) {
-        var l = zone.layout, s = Math.min(W / l.size.x, H / l.size.z);
+        var l = zone.layout, s = scaleOf(zone);
         return { x: W / 2 + p.x * s, y: H / 2 + p.z * s };
     }
     //  Walks, headings and flights by time (build_places_physics.md,
@@ -1735,12 +1756,12 @@ export const MapScript = String.raw`(function () {
         state.entities.forEach(function (t) {
             if ('built' !== t.type || t.zone !== zone.id) { return; }
             var q = project(zone, t.at), b = el('g', { class: 'built' + (t.rough ? ' rough' : '') + (t.draft ? ' draft' : '') + (selected === t.id ? ' sel' : ''), 'data-built': t.id });
-            if (dragging && dragging.id === t.id && dragging.moved) { b.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
+            if (dragging && 'thing' === dragging.kind && dragging.id === t.id && dragging.moved) { b.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
             var box = el('rect', { x: q.x - 5, y: q.y - 5, width: 10, height: 10 });
             box.appendChild(el('title', {}, t.said));
             b.appendChild(box);
             if ('light' !== t.kind) { b.appendChild(pointer(q, 5, turning && turning.id === t.id ? turning.facing : (t.facing || 0), '')); }
-            b.appendChild(el('text', { x: q.x + 9, y: q.y + 4 }, clip(t.title, 18) + (t.draft ? ' (draft)' : '')));
+            b.appendChild(el('text', { x: q.x + 9, y: q.y + 4 }, clip(t.title, 18) + heightText((t.at && t.at.y) || 0) + (t.draft ? ' (draft)' : '')));
             if (here && building.on) { buildThing(b, t, zone); } else if (here) { pressPerson(box, t.id); }
             g.appendChild(b);
             //  the thing selected: a handle on the way it faces, dragged round
@@ -1763,6 +1784,20 @@ export const MapScript = String.raw`(function () {
                 g.appendChild(turner);
             }
         });
+        //  the place's named spots (features), in build mode: dragged to move
+        //  one, clicked to select it
+        if (here && building.on) {
+            Object.keys(zone.features || {}).forEach(function (name) {
+                var fp = zone.features[name], q = project(zone, fp);
+                var f = el('g', { class: 'feature' + (selected === 'feature:' + name ? ' sel' : '') });
+                var dia = el('path', { d: 'M' + q.x + ' ' + (q.y - 6) + ' l6 6 l-6 6 l-6 -6 z' });
+                dia.appendChild(el('title', {}, 'The spot "' + name + '": drag to move it, click to select it'));
+                f.appendChild(dia);
+                f.appendChild(el('text', { x: q.x + 9, y: q.y + 4 }, clip(name, 20)));
+                buildDrag(f, 'feature', name, zone);
+                g.appendChild(f);
+            });
+        }
         //  things the hub threw (a ball): flying, then lying where they land
         thingsAt(zone.id).forEach(function (t) {
             var m = posAt(t, zone), q = project(zone, m), b = el('g', { class: 'thing' });
@@ -1776,6 +1811,11 @@ export const MapScript = String.raw`(function () {
         drawAltimeter(g, zone, heights, mine);
         if (nearLayer && nearLayer.parentNode) { nearLayer.parentNode.removeChild(nearLayer); }
         svg.appendChild(g);
+        //  what's being dragged stays under the pointer through a redraw
+        if (dragging && dragging.moved && 'size' !== dragging.kind) {
+            var dragged = svg.querySelector(dragging.sel);
+            if (dragged) { dragged.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
+        }
         placeNodeMark();
         nearLayer = g;
         //  while something walks, drawn again each frame
@@ -2340,6 +2380,24 @@ export const MapScript = String.raw`(function () {
         var clash = byId('build-conflicts');
         clash.hidden = !(open && building.clashes);
         clash.textContent = 'Conflicts (' + (building.clashes || 0) + ')';
+        var tools = byId('build-tools');
+        while (tools.firstChild) { tools.removeChild(tools.firstChild); }
+        if ('full' !== building.mode && building.mode) {
+            [['feature', 'Name a spot', 'Name a spot on the floor (the fireplace, the stage), for things and people to be by'],
+             ['dig', 'New exit', 'Dig a new place beyond a wall: click the wall where its door goes']].forEach(function (x) {
+                var b = html('button', x[1]);
+                b.type = 'button';
+                b.title = x[2];
+                b.setAttribute('aria-pressed', armed === x[0] ? 'true' : 'false');
+                b.addEventListener('click', function () {
+                    armed = armed === x[0] ? null : x[0];
+                    showBuild();
+                    if (armed) { setStatus('feature' === armed ? 'Click the spot to name.' : 'Click the wall where the new door goes.'); }
+                    svg.focus();
+                });
+                tools.appendChild(b);
+            });
+        }
         var box = byId('build-kinds');
         while (box.firstChild) { box.removeChild(box.firstChild); }
         if ('full' !== building.mode && building.mode) {
@@ -2413,7 +2471,7 @@ export const MapScript = String.raw`(function () {
         q.x = e.clientX;
         q.y = e.clientY;
         q = q.matrixTransform(m.inverse());
-        var l = zone.layout, s = Math.min(W / l.size.x, H / l.size.z);
+        var l = zone.layout, s = scaleOf(zone);
         var snap = function (v) { return fine ? Math.round(v * 100) / 100 : Math.round(v / Grid) * Grid; };
         return { x: snap((q.x - W / 2) / s), z: snap((q.y - H / 2) / s), sx: q.x, sy: q.y };
     }
@@ -2425,6 +2483,19 @@ export const MapScript = String.raw`(function () {
         var kind = armed;
         armed = null;
         showBuild();
+        if ('feature' === kind) {
+            var name = window.prompt('Name this spot, as people will say it (the fireplace, the stage):', '');
+            if (name && name.trim()) { edit({ op: 'feature', name: name.trim(), at: { x: at.x, z: at.z } }); }
+            return;
+        }
+        if ('dig' === kind) {
+            var way = window.prompt('The new way out is called (east, the cellar, upstairs):', '');
+            if (!way || !way.trim()) { return; }
+            var title = window.prompt('And the new place beyond it (The Reading Room):', '');
+            if (!title || !title.trim()) { return; }
+            edit({ op: 'dig', exit: way.trim(), title: title.trim(), at: { x: at.x, z: at.z } });
+            return;
+        }
         edit({ op: 'make', kind: kind, at: { x: at.x, z: at.z }, facing: 0 }, function (r) {
             if (r.ok && r.ids && r.ids[0]) { select('built:' + r.ids[0]); }
         });
@@ -2435,7 +2506,19 @@ export const MapScript = String.raw`(function () {
             if (0 !== e.button) { return; }
             e.preventDefault();
             e.stopPropagation();
-            dragging = { id: t.id, zone: zone, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, fine: e.altKey };
+            dragging = { kind: 'thing', id: t.id, sel: '[data-built="' + t.id + '"]', zone: zone, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, fine: e.altKey };
+            svg.focus();
+        });
+        node.addEventListener('click', function (e) { e.stopPropagation(); });
+    }
+    //  a door, a named spot or the room's corner, dragged in build mode
+    function buildDrag(node, kind, name, zone) {
+        node.setAttribute('data-' + kind, name);
+        node.addEventListener('pointerdown', function (e) {
+            if (0 !== e.button) { return; }
+            e.preventDefault();
+            e.stopPropagation();
+            dragging = { kind: kind, name: name, sel: '[data-' + kind + '="' + name + '"]', zone: zone, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, fine: e.altKey };
             svg.focus();
         });
         node.addEventListener('click', function (e) { e.stopPropagation(); });
@@ -2460,7 +2543,17 @@ export const MapScript = String.raw`(function () {
         dragging.dy = (e.clientY - dragging.y0) * k;
         dragging.fine = e.altKey;
         if (Math.abs(e.clientX - dragging.x0) + Math.abs(e.clientY - dragging.y0) > 4) { dragging.moved = true; }
-        var g = svg.querySelector('[data-built="' + dragging.id + '"]');
+        if ('size' === dragging.kind) {
+            //  the room's new outline, about its middle
+            var c = floorAt(e, dragging.zone, true), pv = svg.querySelector('.size-preview');
+            if (c && pv) {
+                var hw = Math.abs(c.sx - W / 2), hh = Math.abs(c.sy - H / 2);
+                pv.setAttribute('x', W / 2 - hw); pv.setAttribute('y', H / 2 - hh);
+                pv.setAttribute('width', 2 * hw); pv.setAttribute('height', 2 * hh);
+            }
+            return;
+        }
+        var g = svg.querySelector(dragging.sel);
         if (g && dragging.moved) { g.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
     }
     function dragEnd(e) {
@@ -2473,8 +2566,23 @@ export const MapScript = String.raw`(function () {
         if (!dragging) { return; }
         var d = dragging;
         dragging = null;
+        var where = d.moved ? floorAt(e, d.zone, d.fine) : null;
+        if ('door' === d.kind) {
+            if (where) { edit({ op: 'door', name: d.name, at: { x: where.x, z: where.z } }); } else { draw(); }
+            return;
+        }
+        if ('feature' === d.kind) {
+            if (where) { edit({ op: 'feature', name: d.name, at: { x: where.x, z: where.z } }); } else { select('feature:' + d.name); }
+            return;
+        }
+        if ('size' === d.kind) {
+            //  to the half metre (Alt: the cm), about the middle
+            var half = function (v) { return d.fine ? Math.round(v * 200) / 100 : Math.max(1, Math.round(v * 4) / 2); };
+            if (where) { edit({ op: 'size', x: half(Math.abs(where.x)), z: half(Math.abs(where.z)) }); } else { draw(); }
+            return;
+        }
         if (!d.moved) { select(d.id); return; }
-        var at = floorAt(e, d.zone, d.fine);
+        var at = where;
         if (!at) { draw(); return; }
         select(d.id);
         //  the hub's answer moves it (or, refused, it's drawn back)
@@ -2492,6 +2600,22 @@ export const MapScript = String.raw`(function () {
     function fillPanel() {
         var t = selected && state && state.entities.get(selected);
         while (buildPanel.firstChild) { buildPanel.removeChild(buildPanel.firstChild); }
+        if (selected && 0 === selected.indexOf('feature:') && building.on) {
+            var fname = selected.slice(8);
+            buildPanel.hidden = false;
+            buildPanel.appendChild(html('p', 'The spot "' + fname + '": things and people can be by it. Drag it to move it.'));
+            var frow = html('div', undefined, 'row');
+            var rm = html('button', 'Remove');
+            rm.type = 'button';
+            rm.addEventListener('click', function () { edit({ op: 'feature', name: fname, remove: true }); select(null); });
+            var cl = html('button', 'Close');
+            cl.type = 'button';
+            cl.addEventListener('click', function () { select(null); });
+            frow.appendChild(rm);
+            frow.appendChild(cl);
+            buildPanel.appendChild(frow);
+            return;
+        }
         if (!t || !building.on) { buildPanel.hidden = true; return; }
         buildPanel.hidden = false;
         var id = t.id.replace(/^built:/, '');
@@ -2509,6 +2633,15 @@ export const MapScript = String.raw`(function () {
         var title = field('Name', t.title, 60, false);
         var about = field('Description', t.description, 1000, true);
         var text = 'sign' === t.kind ? field('What it reads', t.text, 280, true) : null;
+        //  its height above the floor (4b), set here or in 3D
+        var hl = html('label', 'Height above the floor, in metres ');
+        var height = document.createElement('input');
+        height.type = 'number';
+        height.min = '0';
+        height.step = '0.25';
+        height.value = String((t.at && t.at.y) || 0);
+        hl.appendChild(height);
+        buildPanel.appendChild(hl);
         var row = html('div', undefined, 'row');
         var button = function (label, tip, fn) {
             var b = html('button', label);
@@ -2517,12 +2650,16 @@ export const MapScript = String.raw`(function () {
             b.addEventListener('click', fn);
             row.appendChild(b);
         };
-        button('Save', 'Save the name, description and words', function () {
+        button('Save', 'Save the name, description, words and height', function () {
             var f = { op: 'set', thing: id };
             if (title.value.trim() && title.value !== t.title) { f.title = title.value.trim(); }
             if (about.value !== (t.description || '')) { f.description = about.value; }
             if (text && text.value !== (t.text || '')) { f.text = text.value; }
             if (f.title || undefined !== f.description || undefined !== f.text) { edit(f); }
+            var y = parseFloat(height.value);
+            if (isFinite(y) && Math.abs(y - ((t.at && t.at.y) || 0)) > 0.001) {
+                edit({ op: 'move', thing: id, at: { x: t.at.x, y: Math.max(0, y), z: t.at.z } });
+            }
         });
         if ('light' !== t.kind) {
             button('⟲ Turn', 'Turn it 15° to the left', function () { edit({ op: 'move', thing: id, facing: ((t.facing || 0) + 345) % 360 }); });
