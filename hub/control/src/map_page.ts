@@ -69,7 +69,7 @@ body:has(.map-stage.full) { overflow: hidden; }
 .map .feature.sel path { fill: var(--build); }
 .map-stage.building .map .feature, .map-stage.building .map .door { cursor: grab; }
 .map .sizer { fill: var(--bg); stroke: var(--build); stroke-width: 2.5; cursor: nwse-resize; }
-.map .size-preview { fill: none; stroke: var(--build); stroke-width: 2; stroke-dasharray: 6 4; }
+.map .size-preview { fill: none; stroke: var(--build); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
 .build-bar .tools { display: inline-flex; gap: .3rem; }
 .map .turner circle { fill: var(--bg); stroke: var(--build); stroke-width: 2.5; cursor: grab; }
 .map-stage.building .map .built { cursor: grab; }
@@ -957,6 +957,11 @@ export const MapScript = String.raw`(function () {
             }
             svg.appendChild(g);
         });
+        //  in build mode, the doors and the room's corner over the boards, so
+        //  a door dug where a board stands can still be dragged or gone through
+        if (building.on) {
+            Array.prototype.forEach.call(svg.querySelectorAll('.door, .sizer'), function (n) { svg.appendChild(n); });
+        }
         if (zone) { drawNear(zone, at, here); }
         drawList(p);
         showBy();
@@ -2632,9 +2637,11 @@ export const MapScript = String.raw`(function () {
     //  redraw never replaces, as it does the floor between a finger going
     //  down and coming up): a tap builds, a hold (or right-click) walks there
     var floorDown = null;
+    //  the floor, or the map around the room (a tap by a wall from outside
+    //  it: the hub keeps what's placed inside the walls)
+    function onFloor(t) { return t === svg || !!(t && t.classList && t.classList.contains('floor')); }
     svg.addEventListener('pointerdown', function (e) {
-        floorDown = building.on && e.target && e.target.classList && e.target.classList.contains('floor') && 0 === e.button
-            ? { x: e.clientX, y: e.clientY, t: Date.now() } : null;
+        floorDown = building.on && onFloor(e.target) && 0 === e.button ? { x: e.clientX, y: e.clientY, t: Date.now() } : null;
     });
     svg.addEventListener('pointerup', function (e) {
         var d = floorDown;
@@ -2646,7 +2653,7 @@ export const MapScript = String.raw`(function () {
     });
     svg.addEventListener('contextmenu', function (e) {
         var zone = state && shownZone();
-        if (!building.on || !zone || !zone.layout || !(e.target && e.target.classList && e.target.classList.contains('floor'))) { return; }
+        if (!building.on || !zone || !zone.layout || !onFloor(e.target)) { return; }
         //  (a finger held long on Android: walked here, and not a tap too)
         floorDown = null;
         walkHere(e, zone);

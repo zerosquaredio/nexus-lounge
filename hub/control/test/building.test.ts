@@ -421,6 +421,28 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal(spots['exit:east']!.z, 2, 'his kept');
     });
 
+    it("lets a visitor in build mode dig and name spots in the draft that begins, and shows them in their view", async () => {
+        const { building, world } = made();
+        world.enter(Ben);
+        await building.edit(Ben, { op: 'mode', on: true });
+        const dug = await building.edit(Ben, { op: 'dig', exit: 'shed', title: 'The Shed', at: { x: -14, z: 0 } });
+        assert.deepEqual(pick(dug), [true, 'build.dug']);
+        const spot = await building.edit(Ben, { op: 'feature', name: 'fireplace', at: { x: 3, z: -2 } });
+        assert.deepEqual(pick(spot), [true, 'build.feature.named']);
+        const empty = (): LiveState => ({ entities: [], presence: [], groups: [], links: [] });
+        const real = { ...empty(), entities: [{ id: 'zone:entry', type: 'zone', exits: [{ name: 'north', to: 'zone:garden' }] }] } as unknown as LiveState;
+        const seen = building.overlay(Ben, real).entities.find(e => 'zone:entry' === e.id) as unknown as { exits: { name: string }[]; features?: Record<string, unknown> };
+        assert.deepEqual(seen.exits.map(e => e.name).sort(), ['north', 'shed']);
+        assert.ok(seen.features?.fireplace, 'the spot in his view');
+        assert.ok(building.ownExits(Ben, 'entry').some(e => 'shed' === e.name), 'and he can go through');
+        //  inside the place he dug: a spot named there is in it too
+        world.go(Ben, 'shed');
+        assert.equal(world.where.get(Ben)?.place, 'shed');
+        const inside = await building.edit(Ben, { op: 'feature', name: 'workbench', at: { x: 1, z: 1 } });
+        assert.deepEqual(pick(inside), [true, 'build.feature.named']);
+        assert.ok(world.place('shed')?.features?.workbench, "in the world's copy of his place, which his view is made from");
+    });
+
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
