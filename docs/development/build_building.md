@@ -696,8 +696,15 @@ happened.
   exact once moved by hand). Alt (or a "fine" toggle on a phone) turns
   snapping off. Kept inside the walls; nothing refuses overlap, but the
   panel says what it overlaps or stands on (decision 4, the owner's).
-- **What the map can't set it says** (decision 5): heights ("set in 3D"),
-  but "up high" for a light is a checkbox.
+- **Height, in 4b** (the owner's, 2026-12-10): the panel has a height
+  field, metres above the floor in 25 cm steps up to the room's height,
+  with "up high" kept as a shortcut; the map labels raised things with
+  their height. In text, `/move lamp up 2m`. For shelves, lamps, and
+  things floating in weightless places.
+- **What the map can't set it says** (decision 5): **tilt** (later, an
+  optional field beside facing, set by the 3D view or tools through the
+  edit API; the map shows "tilted, set in 3D" and keeps it when
+  dragging). Tilt comes with `surfaces` (build_places_physics.md §3).
 
 ### 8.4 Phones
 
@@ -710,7 +717,8 @@ build mode) does nothing in it.
 - **4a:** the messages; build mode with the bar, palette, selecting,
   dragging, turning, the panel and removing; undo, draft and publish
   buttons.
-- **4b:** the room: resizing, doors along walls, features, digging.
+- **4b:** the room: resizing, doors along walls, features, digging; and
+  things' height (§8.3), with `/move THING up N`.
 - **4c:** phones, and the chat page's help naming the map's way of doing
   each command.
 

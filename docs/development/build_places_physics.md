@@ -341,6 +341,33 @@ resetting.
   than stopping at once.
 
 - `surfaces`, with the 3D view; boards' rooms choosing their mode.
+  **What the owner means** (2026-12-10): one room with several floors at
+  angles to each other (two at 90°, say), where one walks from one onto
+  the other and is turned to its down. **In text, all from where one
+  stands** (the sketch, accepted 2026-12-10):
+  - **Each surface is named,** as a feature is ("the floor", "the east
+    wall", "the ceiling deck"); being on one is like being in part of
+    the room.
+  - **`look`** gives one's own surface in full and the others briefly,
+    by their direction from one: "You stand on the east wall; your down
+    is east. Around you: a pew, a lamp. Ahead of you, the floor rises
+    like a wall, with a table on it. Above you, across the room: the
+    west wall."
+  - **Crossing:** walking to the edge, or `/go floor`: "You step over the
+    edge onto the floor; the room turns around you." Facing and what one
+    holds carry over.
+  - **Things keep to their surface** ("the lamp is on the floor"); a
+    thrown thing falls toward the down of the surface it's over, and
+    text says where it lands.
+  - **One place:** one chat and one room, whichever surface one's on.
+  - **The 2D map** shows one's own surface with its neighbours folded out
+    along its edges (a box unfolded), "you are on: east wall", and a
+    switch to view another.
+  - **Underneath:** a place's named surfaces, each an area and a down;
+    and a **full orientation** for people, mobs and things, not only a
+    facing. That's the tilt of build_building.md §8.3, so they come
+    together. Mobs leaving the floor (floating and moving in 3D in
+    weightless places, spawns with a height) come with mobs' physics.
 - See-through gates, with the 3D view; gates placed in play, with groups'
   permissions in places (§6.5, 6).
 - People carrying and throwing things of their own (build_mobs.md §8).
