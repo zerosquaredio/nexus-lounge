@@ -940,6 +940,15 @@ serves a library baked by the admin):
 | Done when | A node starts from one download and a double-click, with its config from `/me`, and starts its own tunnel agent; `hub.json` and `node.json` have schemas editors check, kept in agreement with the programs by tests |
 | Status | Drafted 2026-12-09 at the owner's request; decisions accepted the same day |
 
+### H39. The hub's words in other languages
+
+| | |
+|---|---|
+| Implements | [build_languages.md](build_languages.md): from the Resonite review §14; answers settings_ui.md §11's question on word order |
+| Depends on | Nothing |
+| Done when | The hub's own words are in one file per language (ICU MessageFormat), English the fallback, chosen from the browser or `/me`; every page and view uses them; a first other language contributed |
+| Status | Drafted 2026-12-09 at the owner's request; decisions for the owner |
+
 ### H24. Compute (later)
 
 | | |

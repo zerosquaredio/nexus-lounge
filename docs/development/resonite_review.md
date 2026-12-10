@@ -337,6 +337,7 @@ bridge last.
   the live link on a person's node, speaking our `build.*` messages and
   ResoniteLink's subset; later, our extensions to their tools (§3, 4, 6).
 - **Noted for H35** (§8): an LOD group arriving through the live link is offered as hand-made `3d-*` versions for the author to confirm.
+- **H39** ([build_languages.md](build_languages.md)): the hub's words in other languages, in Locale's format (§14).
 - **H38** ([build_easy_setup.md](build_easy_setup.md)): a node in one download, and schemas for config files (§13).
 - **H37** ([build_voice.md](build_voice.md)): voice at every level, with Babbelite's protocol for transcription (§9).
 - **H36 decision 13** ([build_building.md](build_building.md)): visual
