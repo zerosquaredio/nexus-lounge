@@ -226,6 +226,16 @@ program names its own protocol in the header (`board=1.0`), never `leaf`.
 - Programs are unchanged: a program with no `cyberspace_abi` is for
   program 1, as decision 4 says.
 
+**`space` 1.1** (2026-12-10): the first minor version of a protocol.
+Since 1.0 the live model gained building: `build` (a command as typed),
+`commands`, the `built` entity and drafts' marks, and the edit API
+(`edit`, `edited`, `editing`, build_building.md §8.7), all additions,
+so 1.1; it had stayed at 1.0 by oversight while they were added. The
+edit API first carried a version of its own, now the protocol's major as
+every space message does, `editing` naming the full version. Doors
+saying `space=1.0` get 1.1 (the same major). Next: views saying their
+version on opening the stream, with build mode.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the

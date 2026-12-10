@@ -286,7 +286,7 @@ export interface LiveSources {
     //  done or refused, its code, the ids of what it made and the sentence;
     //  and what the edit API takes, sent on connecting (space.editing)
     edit?: (did: string, op: unknown, accept: string | undefined) => Promise<EditReply>;
-    editing?: () => { version: number; ops: string[]; kinds: string[] };
+    editing?: () => { space: string; ops: string[]; kinds: string[] };
     //  the state as someone sees it with their drafts (building.ts, step
     //  3b): the same state when they see none; and whether someone is
     //  drafting where they stand, a mark others see
@@ -862,7 +862,7 @@ export class Live {
         }
         const editing = v.actor ? this.sources.editing?.() : undefined;
         if (editing) {
-            peer.send(JSON.stringify({ $type: `${this.nsid}.editing`, ...editing, seq: this.seq }));
+            peer.send(JSON.stringify({ $type: `${this.nsid}.editing`, version: LiveVersion, seq: this.seq, ...editing }));
         }
     }
 
@@ -1009,7 +1009,7 @@ export class Live {
             }
             const { $type: _, ref, ...op } = message as Record<string, unknown>;
             const back = 'string' === typeof ref && ref.length <= 64 ? { ref } : {};
-            const answer = (r: EditReply) => v.peer.send(JSON.stringify({ $type: `${this.nsid}.edited`, version: 1, seq: this.seq, ...back, ...r }));
+            const answer = (r: EditReply) => v.peer.send(JSON.stringify({ $type: `${this.nsid}.edited`, version: LiveVersion, seq: this.seq, ...back, ...r }));
             if (!this.sources.edit) {
                 answer({ ok: false, code: 'edit.none', said: "There's no building on this hub." });
                 return;

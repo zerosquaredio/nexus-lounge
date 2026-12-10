@@ -8,18 +8,24 @@
       "required": [
         "version",
         "seq",
+        "space",
         "ops",
         "kinds"
       ],
       "properties": {
         "version": {
           "type": "integer",
-          "minimum": 1,
-          "description": "The edit API's version the hub speaks."
+          "const": 1,
+          "description": "The space protocol's major version, as on every space message."
         },
         "seq": {
           "type": "integer",
           "minimum": 0
+        },
+        "space": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "The space protocol's full version the hub speaks, major.minor: 1.1. The edits and fields of a minor not yet known to a tool are left alone by it."
         },
         "ops": {
           "type": "array",

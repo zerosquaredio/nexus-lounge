@@ -165,7 +165,7 @@ describe('places in the live model', () => {
                     got.push([did, op]);
                     return { ok: true, code: 'build.made', said: 'A stool (i1) now stands in the middle.', ids: ['i1'], build: { mode: 'full' as const, why: 'No room.' } };
                 },
-                editing: () => ({ version: 1, ops: ['make'], kinds: ['seat'] }),
+                editing: () => ({ space: '1.1', ops: ['make'], kinds: ['seat'] }),
             },
             { sessionValid: () => true }
         );
@@ -197,7 +197,7 @@ describe('places in the live model', () => {
         assert.deepEqual([answer.ref, answer.ok, answer.code, answer.ids], ['e1', true, 'build.made', ['i1']]);
         assert.equal(ben.sent.length, 0, 'to her alone');
         //  what the edit API takes, as sent on connecting
-        checkSpace(JSON.stringify({ $type: 'nexus.cyberspace.dev.space.editing', version: 1, seq: 0, ops: ['make', 'move'], kinds: ['seat'] }));
+        checkSpace(JSON.stringify({ $type: 'nexus.cyberspace.dev.space.editing', version: 1, seq: 0, space: '1.1', ops: ['make', 'move'], kinds: ['seat'] }));
     });
 
     it('moves a viewer by their word, answers what it cannot do, and tells everyone who moved', () => {

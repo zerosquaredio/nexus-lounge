@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "object",
-      "description": "One structured edit (build_building.md §8.7), the one way every view builds: the text commands are a translation into it, and the map, 3D, tools and scripts send it as it is. Answered by space.edited with the same ref. Where a thing goes is said one of two ways: near a feature (placed by the hub's rules, and marked rough) or at a point (exact); with neither, where the builder stands (rough). Also x, z and height, metres, for size (and x and z for dig): numbers with a fraction, which Lexicon has no type for. New ops and optional fields stay in version 1; a change of meaning makes version 2.",
+      "description": "One structured edit (build_building.md §8.7), the one way every view builds: the text commands are a translation into it, and the map, 3D, tools and scripts send it as it is. Answered by space.edited with the same ref. Where a thing goes is said one of two ways: near a feature (placed by the hub's rules, and marked rough) or at a point (exact); with neither, where the builder stands (rough). Also x, z and height, metres, for size (and x and z for dig): numbers with a fraction, which Lexicon has no type for. Part of the space protocol since 1.1: new ops and optional fields are a minor version of it, a change of meaning its next major.",
       "required": [
         "op"
       ],
@@ -12,7 +12,7 @@
         "version": {
           "type": "integer",
           "const": 1,
-          "description": "The edit API's version."
+          "description": "The space protocol's major version, as on every space message."
         },
         "ref": {
           "type": "string",

@@ -16,7 +16,7 @@
         "version": {
           "type": "integer",
           "const": 1,
-          "description": "The edit API's version."
+          "description": "The space protocol's major version, as on every space message."
         },
         "seq": {
           "type": "integer",

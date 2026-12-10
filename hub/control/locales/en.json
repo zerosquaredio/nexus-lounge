@@ -56,7 +56,7 @@
         "build.room.published": "{who} published a draft of {place} (/history).",
         "edit.bad": "That edit couldn't be read: its {field} isn't right.",
         "edit.op.unknown": "This hub doesn't know the edit \"{op}\".",
-        "edit.version": "This hub takes edits of version {version}.",
+        "edit.version": "This hub speaks version {version} of the space protocol; that edit is for another.",
         "build.removed": "{thing} is gone (/undo brings it back).",
         "build.feature.named": "This spot is now \"{name}\".",
         "build.feature.gone": "\"{name}\" is no longer a feature here.",

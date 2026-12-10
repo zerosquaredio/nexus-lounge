@@ -781,7 +781,7 @@ build mode) does nothing in it.
 
 | # | Question | Recommended |
 |---|---|---|
-| 1 | **Structured edits** (accepted, 2026-12-10, as the edit API of §8.7) | Yes: `space.edit` v1 with an `op`, run through the same functions as the text commands (§8.1) |
+| 1 | **Structured edits** (accepted, 2026-12-10, as the edit API of §8.7) | Yes: `space.edit` (part of the space protocol, 1.1) with an `op`, run through the same functions as the text commands (§8.1) |
 | 2 | **Who sees the Build button** (accepted, 2026-12-10) | Whoever has somewhere for their edits to go: build rights for the place (live), or signed in with room for a draft. Board guests never; greyed with the reason when only resources are short (§8.2) |
 | 3 | **Clicks in build mode** (accepted, 2026-12-10, to try) | Select and drag, not walk; keys still walk; runs of edits fold into one stored version, undo still per edit (§8.2) |
 | 4 | **Placed by hand** (accepted, 2026-12-10) | Exact: grid and 15° snapping, not rough, overlap allowed but said (§8.3) |
@@ -794,7 +794,10 @@ build mode) does nothing in it.
 **One edit API, versioned.** Every view models changes its own way (the
 text views in words, the map by dragging, 3D by handles, tools by their
 own scenes) but all send the same edits, so the interface is a standard
-of its own: **`space.edit`, version 1**, a lexicon in the vision repo.
+of its own: **`space.edit`**, a lexicon in the vision repo, **part of the
+`space` protocol** (since 1.1, 2026-12-10: one protocol, one version, as
+build_versioned_interfaces.md has it; at first it was given a version of
+its own, a mistake the owner's question caught).
 
 - **Rough and exact are two ways of saying where,** not two kinds of
   edit: `near` (a feature: the hub places it by its rules and marks it
@@ -808,9 +811,14 @@ of its own: **`space.edit`, version 1**, a lexicon in the vision repo.
   hub takes, and the kinds this builder may use here (§2's `build.kinds`),
   so tools and help are generated from it and a newer tool degrades
   gracefully.
-- **Versioning:** new ops and optional fields stay in version 1;
-  anything that changes a meaning makes version 2, served beside 1 for a
-  while.
+- **Versioning:** the `space` protocol's (build_versioned_interfaces.md):
+  new ops and optional fields are a minor version of it (1.1 brought the
+  edit API); anything that changes a meaning is its next major, served
+  beside the old one until the admin retires it. Every message carries
+  the major (`version: 1`); `space.editing` says the full version
+  (`space: "1.1"`). **Views will say theirs** when they open the stream
+  (`Cyberspace-Protocol: space=1.1`), as boards' doors do, with build
+  mode (the first view not the hub's own is a tool's).
 - **Who uses it:** the views, the door, H35's live link and the
   ResoniteLink receiver ([resonite_review.md](resonite_review.md) §3),
   batches, bots and scripts, other hubs' tools.
@@ -863,14 +871,14 @@ gives a small allowance and people's nodes carry the rest.
   hub, so its parent pointer is claimed, not witnessed (decision 4),
   confirmed by hash as any claim.
 
-**In the order:** `space.edit` v1, its replies and the capability message
+**In the order:** `space.edit`, its replies and the capability message
 come first in 4a, with the text commands moved onto it before the map
 uses it. Direct draft access and drafts on nodes come with H35's live
 link and the node's building support (H24, H38), after step 5.
 
 **As built (4a, first part, 2026-12-10): the edit API.**
 
-- **`space.edit` v1** (the lexicons `space.edit`, `space.edited`,
+- **`space.edit`** (the lexicons `space.edit`, `space.edited`,
   `space.editing`, in the vision repo and the hub's copy): one flat
   message, `op` and its fields, `ref` echoed in the reply. Ops: `make`,
   `move` (near or at, and/or facing or toward: `/turn` is a move),

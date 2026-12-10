@@ -49,7 +49,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         about: "A MUD: telnet, through the hub's gate and bridge",
     },
     space: {
-        version: '1.0',
+        //  1.1: building (build, commands, the built entity, drafts; edit,
+        //  edited, editing: build_building.md §8.7)
+        version: '1.1',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

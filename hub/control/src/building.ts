@@ -31,6 +31,7 @@ import {
 } from './placement.ts';
 import { inside, layoutOf, point, type Layout, type Point } from './space.ts';
 import { DefaultHeight } from './physics.ts';
+import { Protocols } from './protocols.ts';
 import type { Strings, UnitSystem } from './strings.ts';
 import { facingOf, FeatureNameRe, placesOf, type OwnExit, type Place, type World } from './world.ts';
 import type { Instance, WorldStore } from './world_store.ts';
@@ -76,9 +77,11 @@ const DraftCommands: readonly string[] = ['draft', 'publish', 'conflicts', 'keep
 //  how near a new thing may stand to another before it's placed again
 const Clear = 0.5;
 
-//  ---- the edit API (space.edit v1, build_building.md §8.7)
+//  ---- the edit API (build_building.md §8.7): part of the space protocol
+//  (protocols.ts) since 1.1, its messages carrying the protocol's major as
+//  every space message does
 
-export const EditVersion = 1;
+export const SpaceMajor = 1;
 
 //  The edits the hub takes: every text command is a translation into one
 export const EditOps = [
@@ -214,7 +217,7 @@ export function checkOp(raw: unknown): EditOp | string {
         return 'op';
     }
     const m = raw as Record<string, unknown>;
-    if (undefined !== m.version && EditVersion !== m.version) {
+    if (undefined !== m.version && SpaceMajor !== m.version) {
         return 'version';
     }
     if ('string' !== typeof m.op) {
@@ -431,15 +434,16 @@ export class Building {
             return op.startsWith('op:')
                 ? said('edit.op.unknown', t('edit.op.unknown', { op: op.slice(3) }))
                 : 'version' === op
-                  ? said('edit.version', t('edit.version', { version: EditVersion }))
+                  ? said('edit.version', t('edit.version', { version: Protocols.space.version }))
                   : said('edit.bad', t('edit.bad', { field: op }));
         }
         return this.reply(did, { op }, lang, units);
     }
 
-    //  What the edit API takes, for the capability message (space.editing)
-    capabilities(): { version: number; ops: string[]; kinds: string[] } {
-        return { version: EditVersion, ops: [...EditOps], kinds: [...Kinds] };
+    //  What the edit API takes, for the capability message (space.editing):
+    //  the space protocol's version, the ops and the kinds
+    capabilities(): { space: string; ops: string[]; kinds: string[] } {
+        return { space: Protocols.space.version, ops: [...EditOps], kinds: [...Kinds] };
     }
 
     private async reply(did: string, input: Input, lang: string, units: UnitSystem | undefined): Promise<EditReply> {
