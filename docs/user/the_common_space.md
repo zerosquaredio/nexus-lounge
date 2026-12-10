@@ -66,16 +66,50 @@ On the hub, `/art NAME` also shares a piece of the hub's art.
 ## Building
 
 In the hub's own places, a place's owners, and the builders they name,
-can build from the chat page. Each change is in the place for everyone
-at once; `/undo` takes your last one back. `/build` says whether you can
-build where you are, and `/help` lists the building commands the hub
-reads. The same commands work in a board's door. A board's own rooms are
-built by its sysop, from the board.
+can build, on the map or from the chat page. Each change is in the place
+for everyone at once; Undo (or `/undo`) takes your changes back, one at a
+time. Anyone else can build too, in a draft that only they see until a
+builder of the place publishes it. A board's own rooms are built by its
+sysop, from the board.
+
+### On the map
+
+Press **Build**, at the top left of the map, where you stand. The map
+gets an orange border while you build, and a bar above it says where
+your changes go: straight into the place, or into a draft. In the bar:
+
+- **Decoration**, **Sign**, **Seat**, **Light**: pick one, then click (or
+  tap) the floor where it goes.
+- **Name a spot**: click the floor, then give the spot a name (the
+  fireplace, the stage), so things and people can be by it.
+- **New exit**: click near the wall where its door goes, then name the
+  way out and the new place beyond it.
+- **Undo**, **Done**; in a draft, **Share**, **Team**, **Publish**,
+  **Discard**, and **Conflicts** when there are any.
+
+Click a thing to select it, and a panel under the map sets its name,
+description, a sign's words and its height. Drag a thing to move it, and
+drag the knob on its line to turn it. Positions snap to a 25 cm grid and
+turns to 15°: hold Alt to place or turn more finely. Drag a door along its
+wall, a named spot to move it, and the room's corner to resize it. Your
+keys still walk you around while you build. It works in full screen and
+on a phone.
+
+Others in the place get one line once you stop for a few seconds, such
+as "@ana changed The Garden: 5 edits", rather than one for every change.
+A quick run of your changes is kept as one entry in the history.
+
+### By typing
+
+`/build` says whether you can build where you are, and `/help` lists the
+building commands the hub reads, each with its way on the map. The same
+commands work in a board's door.
 
 | Type | To |
 |---|---|
 | `/make seat "armchair" by the east wall` | make a thing: a `seat`, `sign`, `light` or `decoration`; near you if you don't say where |
 | `/move armchair to the fireplace` | move it; it goes where things of its kind go (a seat with its back to a wall, a sign on a wall) |
+| `/move lamp up 2m` | how high it is above the floor |
 | `/turn armchair north`, `/turn armchair to the window` | turn it |
 | `/write sign Welcome`, `/rename it "the notice"` | what a sign says; a new name (`it` is the last thing you made or moved) |
 | `/describe armchair Old leather.`, `/describe here A quiet room.` | describe a thing, or the place |
@@ -90,13 +124,15 @@ built by its sysop, from the board.
 | `/draft` | start a draft of this place: what you build now only you see, until you `/publish` it (`/discard` throws it away) |
 | `/publish` | make your draft real for everyone, merged with what others changed meanwhile (below) |
 | `/conflicts`, `/keep mine bench`, `/keep theirs bench`, `/keep both bench` | what in your draft clashes with others' changes, and settling each |
-| `/share @ana.example` | let others see your draft too; an owner you share it with can publish it for you |
-| `/team @ana.example` | let others build in your draft with you (`/team none`: just you again) |
+| `/share @ana.example` | let others see your draft too |
+| `/team @ana.example` | let others build in your draft with you (`/team none`: just you again); a builder of the place on its team can publish it for you |
 | `/drafts` | your drafts, and where |
 
 Things you make show on the map as small squares and in 3D as simple
-shapes, until they're given looks. Things in a draft show faded, and only
-to you and those you shared it with; others see "(building)" by your name.
+shapes, until they're given looks. Things placed roughly by typing show
+dashed until you place them by hand. Things in a draft show faded, and
+only to you and those you shared it with; others see "(building)" by
+your name.
 
 If others changed the place while you drafted, `/publish` merges: what
 only you changed goes in, what only they changed stays, and what you

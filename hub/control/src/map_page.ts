@@ -188,7 +188,7 @@ body:has(.map-stage.full) { overflow: hidden; }
 <div id="map-stage" class="map-stage">
 <div id="build-bar" class="build-bar" hidden><p class="said" id="build-said" role="status"></p><span id="build-kinds"></span><span id="build-tools" class="tools"></span>
 <button type="button" id="build-undo">Undo</button><button type="button" id="build-conflicts" hidden>Conflicts</button>
-<button type="button" id="build-share" hidden>Share</button><button type="button" id="build-publish" hidden>Publish</button>
+<button type="button" id="build-share" hidden>Share</button><button type="button" id="build-team" hidden>Team</button><button type="button" id="build-publish" hidden>Publish</button>
 <button type="button" id="build-discard" hidden>Discard</button><button type="button" id="build-done">Done</button></div>
 <svg id="map" class="map" viewBox="0 0 800 520" role="img" aria-label="Map of the common space" hidden></svg>
 <button type="button" id="map-full" class="full-btn" title="Full screen (F)" hidden>Full screen</button>
@@ -2384,8 +2384,10 @@ export const MapScript = String.raw`(function () {
         byId('build-discard').hidden = !(open && !building.lead);
         var share = byId('build-share');
         share.hidden = !(open && !building.lead);
-        share.title = 'Who sees your draft' + ((building.shared || []).length ? ' (now ' + building.shared.join(', ') + ')' : ' (now only you)') +
-            (building.mayPublish ? '' : ': share it with one of the place’s owners to have it published');
+        share.title = 'Who sees your draft' + ((building.shared || []).length ? ' (now ' + building.shared.join(', ') + ')' : ' (now only you)');
+        var team = byId('build-team');
+        team.hidden = !(open && !building.lead);
+        team.title = 'Who builds in your draft with you' + (building.mayPublish ? '' : ': add one of the place’s builders, who can publish it');
         var clash = byId('build-conflicts');
         clash.hidden = !(open && building.clashes);
         clash.textContent = 'Conflicts (' + (building.clashes || 0) + ')';
@@ -2435,6 +2437,12 @@ export const MapScript = String.raw`(function () {
         if (null === given) { return; }
         var words = given.trim().split(/[\s,]+/).filter(Boolean);
         edit({ op: 'share', sets: 1 === words.length && 'none' === words[0].toLowerCase() ? [] : words });
+    });
+    byId('build-team').addEventListener('click', function () {
+        var given = window.prompt('Build this draft with (@handles or groups, separated by spaces; "none" for no one). A builder of the place on its team can publish it:', '');
+        if (null === given) { return; }
+        var words = given.trim().split(/[\s,]+/).filter(Boolean);
+        edit({ op: 'team', sets: 1 === words.length && 'none' === words[0].toLowerCase() ? [] : words });
     });
     byId('build-conflicts').addEventListener('click', showConflicts);
     //  The draft's clashes with changes made since it began, each with its

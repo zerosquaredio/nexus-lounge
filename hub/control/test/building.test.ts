@@ -457,7 +457,7 @@ describe('drafts (step 3b)', () => {
         //  only Ben sees it, faded
         assert.deepEqual(builtIn(building.overlay(Ben, empty())), [['built:d1', true]]);
         assert.deepEqual(builtIn(building.overlay(Ana, empty())), []);
-        assert.match(await building.say(Ben, '/publish'), /can't publish in The Garden: \/share/);
+        assert.match(await building.say(Ben, '/publish'), /can't publish in The Garden: add one of its builders to your draft's \/team/);
         assert.match(await building.say(Ben, `/share ${Ana}`), new RegExp(`seen by: ${Ana}`));
         assert.deepEqual(builtIn(building.overlay(Ana, empty())), [['built:d1', true]]);
         //  kept across a restart
