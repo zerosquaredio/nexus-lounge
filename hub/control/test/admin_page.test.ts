@@ -91,13 +91,13 @@ function call(method: string, path: string, cookie?: string, form?: Record<strin
 const act = (cookie: string, form: Record<string, string>, headers: Record<string, string> = {}) =>
     call('POST', '/admin/act', cookie, form, headers);
 
-async function start(admins: Partial<HubConfig['admins']> = {}, space = false): Promise<void> {
+async function start(admins: Partial<HubConfig['admins']> = {}, space = false, more: Record<string, unknown> = {}): Promise<void> {
     await stop();
     const config = makeConfig({
         database: ':memory:',
         site: { port, publicUrl: origin },
         admins: { root: Root, page: true, ...admins },
-        space: { enabled: space },
+        space: { enabled: space, ...more },
         registration: { approval: true, minAccountAgeDays: 0 },
     });
     registry = new Registry(':memory:', config.registration);
@@ -558,3 +558,36 @@ describe("the admins' DMs", () => {
     });
 });
 
+
+describe("the admin page's places (build_building.md step 2)", () => {
+    const Ana = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+    beforeEach(() =>
+        start({}, true, {
+            places: [
+                { id: 'entry', title: 'The Entryway', exits: [{ name: 'north', to: 'garden', back: 'south' }] },
+                { id: 'garden', title: 'The Garden' },
+            ],
+        })
+    );
+
+    it('lists the places with their owners and builders, and sets them', async () => {
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        const page = await call('GET', '/admin/places', alice);
+        assert.equal(page.status, 200);
+        assert.match(page.body, /The Garden <span class="dim">garden<\/span>/);
+        assert.match(page.body, /space.building.builders<\/code>: group:signed-in/);
+
+        const set = await act(alice, { what: 'place', id: 'garden', act: 'set', owners: `${Ana}, group:keepers` });
+        assert.equal(set.status, 303);
+        const after = await call('GET', set.location!, alice);
+        assert.match(after.body, new RegExp(`name="owners" size="48" value="${Ana}, group:keepers"`));
+        const moderation = new Moderation(registry.db);
+        assert.ok(moderation.latest(5).some(e => 'place-owners' === e.action && 'garden' === e.subject));
+
+        //  a list is refused, saying why, and nothing changes
+        const bad = await act(alice, { what: 'place', id: 'garden', act: 'set', build: 'list:at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/app.bsky.graph.list/3kabc' });
+        const shown = bad.location ? await call('GET', bad.location, alice) : bad;
+        assert.match(shown.body, /Bluesky list can(&#39;|')t give power/);
+        assert.doesNotMatch(shown.body, /name="build" size="48" value="list:/);
+    });
+});

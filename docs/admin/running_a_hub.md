@@ -560,6 +560,27 @@ same JSON as the `places` list below) and restart the hub, and take
 `space.places` out of `hub.json`, since the store is what's used (the
 hub's log says so while they differ). `hubctl world history` and
 `hubctl world revert` show and undo changes ([hubctl.md](hubctl.md)).
+
+**Who builds where** (H36 step 2): each of the hub's places may have
+`owners` and `build` (builders), sets of people, kept with it in the
+store. The hub's admins own every place; they name a place's owners
+(`hubctl world owners`, or the admin page's **Places**), and its owners
+name its builders (`hubctl world builders`; in the world, when building
+in text comes). A board's rooms are its sysop's. `space.building` in
+`hub.json` says whom owners may make builders at all, and the limits on
+building, which owners may narrow but never widen:
+
+```json
+"space": {
+  "building": {
+    "builders": ["group:signed-in"],
+    "limits": { "thingsPerPlace": 200, "placesPerBuilder": 10, "thingsPerBuilder": 500, "editsPerMinute": 60, "drafts": 20 }
+  }
+}
+```
+
+These are the defaults. Neither owners, builders nor `builders` take a
+Bluesky list: a person's list never gives power over the hub's places.
 Their shape, as in the config:
 
 ```json

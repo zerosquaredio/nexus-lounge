@@ -26,6 +26,7 @@ export const AdminBoardsPath = '/admin/boards';
 export const AdminPeoplePath = '/admin/people';
 export const AdminLogPath = '/admin/log';
 export const AdminVersionsPath = '/admin/versions';
+export const AdminPlacesPath = '/admin/places';
 //  the log's entries a page at a time
 export const AdminLogPage = 50;
 
@@ -36,8 +37,9 @@ export const AdminViews: Record<string, AdminView> = {
     [AdminPeoplePath]: 'people',
     [AdminLogPath]: 'log',
     [AdminVersionsPath]: 'versions',
+    [AdminPlacesPath]: 'places',
 };
-export type AdminView = 'waiting' | 'boards' | 'people' | 'log' | 'versions';
+export type AdminView = 'waiting' | 'boards' | 'people' | 'log' | 'versions' | 'places';
 
 export interface WaitingRoom {
     placeId: string;
@@ -112,6 +114,7 @@ export type AdminWhat =
     | 'grant'
     | 'declined'
     | 'nodes'
+    | 'place'
     | 'ban';
 export type AdminAct =
     | 'approve'
@@ -135,7 +138,9 @@ export type AdminAct =
 
 //  Which page an act is on, to go back to
 export function viewOf(what: AdminWhat): AdminView {
-    return ['board', 'grant', 'declined', 'nodes'].includes(what)
+    return 'place' === what
+        ? 'places'
+        : ['board', 'grant', 'declined', 'nodes'].includes(what)
         ? 'boards'
         : ['block', 'listing', 'art', 'publisher', 'ban'].includes(what) ? 'people' : 'waiting';
 }
@@ -148,7 +153,9 @@ export function pathOf(view: AdminView): string {
             ? AdminLogPath
             : 'versions' === view
               ? AdminVersionsPath
-              : AdminPath;
+              : 'places' === view
+                ? AdminPlacesPath
+                : AdminPath;
 }
 
 //  Acts that take a second step, saying what will happen: those that
@@ -340,7 +347,7 @@ form.add label { margin-right: 0.5rem; }
 .wide th, .wide td { padding: 0.2rem 0.5rem; text-align: right; white-space: nowrap; }
 .wide th:first-child, .wide td:first-child { text-align: left; }
 </style>
-<p>${link('waiting', 'What waits')} · ${link('boards', 'Systems')} · ${link('people', 'Blocks')} · ${link('log', 'Log')} · ${link('versions', 'Versions')}</p>
+<p>${link('waiting', 'What waits')} · ${link('boards', 'Systems')} · ${link('people', 'Blocks')} · ${link('places', 'Places')} · ${link('log', 'Log')} · ${link('versions', 'Versions')}</p>
 ${notice ? `<p class="notice ${notice.ok ? 'ok' : 'error'}">${esc(notice.text)}</p>` : ''}
 ${body}
 <p class="dim">Everything here can also be done with <code>hubctl</code>; the moderation log records changes made
@@ -672,5 +679,38 @@ export function versionsBody(
 An old version works until you retire it; the hub warns of systems ${behindMajors} or more majors behind.</p>
 ${counts ? `<div class="wide"><table><tr><th>Protocol</th><th>this hub</th><th>systems, by version</th></tr>${counts}</table></div>` : ''}
 ${table}`
+    );
+}
+
+//  The hub's places, each with its owners and builders, and forms to set
+//  them (build_building.md step 2; the same as hubctl world owners and
+//  builders). Sets as DIDs, group:NAME, board:NAME or board:NAME/sysop;
+//  hubctl also takes @handles
+export function placesBody(
+    places: { id: string; title: string; owners: string[]; build: string[] }[],
+    hubBuilders: string[],
+    notice?: { ok: boolean; text: string }
+): string {
+    const field = (id: string, name: 'owners' | 'build', sets: string[], label: string) =>
+        `<form method="post" action="${AdminActPath}" class="add">
+<input type="hidden" name="what" value="place"><input type="hidden" name="id" value="${esc(id)}"><input type="hidden" name="act" value="set">
+<label>${esc(label)} <input name="${name}" size="48" value="${esc(sets.join(', '))}" placeholder="none"></label>
+<button>Save</button></form>`;
+    const rows = places.map(
+        (p, i) => `<div class="item"><h3>${esc(p.title)} <span class="dim">${esc(p.id)}${0 === i ? ', the entryway' : ''}</span></h3>
+${field(p.id, 'owners', p.owners, 'Owners')}
+${field(p.id, 'build', p.build, 'Builders')}</div>`
+    );
+    return frame(
+        'places',
+        notice,
+        `<h2>Places (${places.length})</h2>
+<p class="dim">Each place's owners say who builds there; the hub's admins own every place. Builders are
+only ever those the hub lets build (<code>space.building.builders</code>: ${esc(hubBuilders.join(', ') || 'no one')}).
+Name people by DID, or <code>group:NAME</code>, <code>board:NAME</code> or <code>board:NAME/sysop</code>,
+separated by commas; leave empty for none. Not Bluesky lists: a list never gives power over the hub's places.
+<code>hubctl world owners</code> and <code>builders</code> also take @handles. Each change is kept as a version
+(<code>hubctl world history</code>).</p>
+${rows.join('\n') || '<p>The hub has one place, the lounge, until its places are set.</p>'}`
     );
 }

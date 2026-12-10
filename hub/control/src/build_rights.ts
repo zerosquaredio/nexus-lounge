@@ -1,0 +1,114 @@
+//  Who may build where (hub plan H36, build_building.md decision 1, step
+//  2). Each place has owners, and its owners say who builds there:
+//
+//  - **The hub's own places:** the hub's admins always; the owners the
+//    admins name (`owners`, sets of people); and the builders the owners
+//    name (`build`), but only those the hub lets be builders at all
+//    (`space.building.builders`), so an owner can narrow the hub's rule,
+//    never widen it. Kept with the place in the world store, each change
+//    a version, and used at once.
+//  - **A board's rooms:** its sysop (and, at step 7, the builders its own
+//    config names), as its rooms are its records.
+//
+//  A Bluesky list never gives power over the hub's places (build_groups.md
+//  decision 3), so neither field takes one. Building in a place one may
+//  not build in is still allowed as a draft only oneself sees (decision
+//  6), which needs no rights at all.
+
+import type { HubConfig } from './config.ts';
+import { parseSet, type GroupPerson, type GroupSet } from './groups.ts';
+import { buildSets } from './world.ts';
+import type { WorldStore } from './world_store.ts';
+
+export interface BuildRightsDeps {
+    store: WorldStore;
+    config: HubConfig;
+    inAny: (person: GroupPerson, sets: readonly GroupSet[]) => boolean;
+    isAdmin: (did: string) => boolean;
+}
+
+export interface PlaceRights {
+    id: string;
+    title: string;
+    owners: string[];
+    build: string[];
+}
+
+export class BuildRights {
+    deps: BuildRightsDeps;
+
+    constructor(deps: BuildRightsDeps) {
+        this.deps = deps;
+    }
+
+    //  The hub's places, each with its owners and builders, in order
+    places(): PlaceRights[] {
+        return (this.deps.store.rawPlaces() as Record<string, unknown>[]).map(p => ({
+            id: String(p.id),
+            title: String(p.title ?? ''),
+            owners: Array.isArray(p.owners) ? (p.owners as string[]) : [],
+            build: Array.isArray(p.build) ? (p.build as string[]) : [],
+        }));
+    }
+
+    //  |placeId| as one of the hub's places, or null (a board's room, or none)
+    hubPlace(placeId: string): PlaceRights | null {
+        return this.places().find(p => p.id === placeId) ?? null;
+    }
+
+    //  Whether |person| owns |placeId|: an admin owns every place
+    owns(person: GroupPerson, placeId: string): boolean {
+        if (person.did && this.deps.isAdmin(person.did)) {
+            return true;
+        }
+        const place = this.hubPlace(placeId);
+        if (place) {
+            return this.deps.inAny(person, place.owners.map(parseSet));
+        }
+        //  a board's room, BOARD.ROOM: its sysop's
+        const dot = placeId.indexOf('.');
+        return dot > 0 && this.deps.inAny(person, [parseSet(`board:${placeId.slice(0, dot)}/sysop`)]);
+    }
+
+    //  Whether |person| may build in |placeId| for everyone (not only as a
+    //  draft of their own)
+    mayBuild(person: GroupPerson, placeId: string): boolean {
+        if (this.owns(person, placeId)) {
+            return true;
+        }
+        const place = this.hubPlace(placeId);
+        return (
+            !!place &&
+            this.deps.inAny(person, place.build.map(parseSet)) &&
+            this.deps.inAny(person, this.deps.config.space.building.builders.map(parseSet))
+        );
+    }
+
+    //  The hub's places |person| owns, an admin's being all of them
+    ownedBy(person: GroupPerson): PlaceRights[] {
+        return this.places().filter(p => this.owns(person, p.id));
+    }
+
+    //  The admins name a place's owners (none: only the admins own it).
+    //  Throws saying why not; returns whether it changed
+    setOwners(placeId: string, sets: string[], by: string): boolean {
+        const checked = buildSets(sets, `${placeId}'s owners`);
+        return this.deps.store.setPlaceSets(this.deps.config, placeId, 'owners', checked, by);
+    }
+
+    //  Its owners (or the admins) name its builders
+    setBuilders(placeId: string, sets: string[], by: string): boolean {
+        const checked = buildSets(sets, `${placeId}'s builders`);
+        return this.deps.store.setPlaceSets(this.deps.config, placeId, 'build', checked, by);
+    }
+}
+
+//  Sets as people write them in a form or on the command line: separated
+//  by commas, spaces or lines; "none" for none
+export function setsFromText(text: string): string[] {
+    const words = text
+        .split(/[\s,]+/)
+        .map(w => w.trim())
+        .filter(Boolean);
+    return 1 === words.length && 'none' === words[0]!.toLowerCase() ? [] : words;
+}

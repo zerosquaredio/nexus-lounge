@@ -65,6 +65,7 @@ import {
 import { Live, LivePath, personId, type PersonEntity } from './live.ts';
 import { LocalesDir, Source, Strings, unitSystemOf, type Args, type UnitSystem } from './strings.ts';
 import { WorldStore } from './world_store.ts';
+import { BuildRights, setsFromText } from './build_rights.ts';
 type LivePicture = PersonEntity['picture'];
 import { pageOf as liveObjectPage, type LiveObjects } from './live_objects.ts';
 import { pgnOf } from './chess_game.ts';
@@ -89,6 +90,7 @@ import {
     AdminPath,
     AdminViews,
     versionsBody,
+    placesBody,
     boardsBody,
     logBody,
     CarriedFields,
@@ -413,7 +415,10 @@ export function createSite(deps: SiteDeps): Site {
     //  the hub's places come from the world store (H36 step 1), which takes
     //  hub.json's the first time
     const worldStore = deps.worldStore ?? (config.space.enabled ? new WorldStore(registry.db, now) : null);
-    const world = chat ? (deps.world ?? new World(worldStore ? worldStore.configFor(config, log) : config, now)) : null;
+    const worldConfig = worldStore ? worldStore.configFor(config, log) : config;
+    const world = chat ? (deps.world ?? new World(worldConfig, now)) : null;
+    //  who may build where (build_rights.ts, H36 step 2)
+    let buildRights: BuildRights | null = null;
     //  where people stood, kept across a restart: put back as having left
     //  when the hub stopped (or when they did), for as long as the world
     //  remembers someone who left (world.ts, RememberMs)
@@ -480,6 +485,9 @@ export function createSite(deps: SiteDeps): Site {
     });
     //  mobs (build_mobs.md): live objects that move, in the places
     const groups = deps.groups ?? new Groups({ db: registry.db, config, now });
+    if (worldStore) {
+        buildRights = new BuildRights({ store: worldStore, config, inAny: (p, sets) => groups.inAny(p, sets), isAdmin: did => isAdmin(did) });
+    }
     //  how someone in the world is shown, if they are
     const shownAs = (did: string): string | null => {
         const profile = profiles?.get(did);
@@ -1029,7 +1037,9 @@ export function createSite(deps: SiteDeps): Site {
                     ? adminLogBody(before, notice)
                     : 'versions' === view
                       ? adminVersionsBody(notice)
-                      : adminBody(adminItems(), adminNameOf, notice);
+                      : 'places' === view
+                        ? placesBody(buildRights?.places() ?? [], config.space.building.builders, notice)
+                        : adminBody(adminItems(), adminNameOf, notice);
         send(res, status, page('Admin', body, who));
     }
     //  What each system last spoke (protocols.ts), for the Versions page
@@ -1086,6 +1096,20 @@ export function createSite(deps: SiteDeps): Site {
             if ('ban' === what && 'unban' === act) {
                 unbanLogged(registry, id);
                 return ['unbanned', id];
+            }
+            //  a place's owners or builders (build_building.md step 2), as
+            //  hubctl world owners and builders do (handles there only)
+            if ('place' === what && 'set' === act) {
+                if (!buildRights) {
+                    throw new HubError('not-found', "This hub's common space is off.");
+                }
+                const field = form.has('owners') ? 'owners' : 'build';
+                const sets = setsFromText(text(field));
+                const changed =
+                    'owners' === field ? buildRights.setOwners(id, sets, `web:${who.did}`) : buildRights.setBuilders(id, sets, `web:${who.did}`);
+                adminLog().log(`place-${'owners' === field ? 'owners' : 'builders'}`, id, sets.join(', ') || 'none');
+                log(`admin page: ${id}'s ${'owners' === field ? 'owners' : 'builders'} ${changed ? 'now' : 'already'} ${sets.join(', ') || 'none'}`);
+                return ['set', id];
             }
             if ('nodes' === what && 'set' === act && 'limits' === id) {
                 const set = setNodeLimits(

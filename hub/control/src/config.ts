@@ -2,7 +2,7 @@
 
 import { readFileSync } from 'node:fs';
 import { bandwidthBytes, DefaultReservedNames } from './rules.ts';
-import { checkWorld } from './world.ts';
+import { buildSets, checkWorld } from './world.ts';
 import { HubError } from './errors.ts';
 
 //  The kinds of file a board serves for the hub to keep, each with its own
@@ -229,6 +229,14 @@ export interface HubConfig {
         //  BBSes whose mobs count as the hub's own, for places that take
         //  their own mobs (build_mobs.md §5); none by default
         ownMobsFrom: string[];
+        //  building (build_building.md decisions 1 and 9): whom a place's
+        //  owners may name as its builders (sets of people; a place's
+        //  owners themselves always may), and the limits on building,
+        //  which an owner may narrow but never widen
+        building: {
+            builders: string[];
+            limits: { thingsPerPlace: number; placesPerBuilder: number; thingsPerBuilder: number; editsPerMinute: number; drafts: number };
+        };
         //  boards that may add rooms (build_board_places.md), by name: each
         //  room open at once ("free") or waiting for an admin ("approve");
         //  kept open while the board is offline or not; at most |max|
@@ -401,6 +409,10 @@ export const Defaults: HubConfig = {
         excludeOpenBbses: false,
         vouchedFrom: [],
         ownMobsFrom: [],
+        building: {
+            builders: ['group:signed-in'],
+            limits: { thingsPerPlace: 200, placesPerBuilder: 10, thingsPerBuilder: 500, editsPerMinute: 60, drafts: 20 },
+        },
         boardPlaces: {},
         boardPlaceLimits: { rooms: 12, title: 80, description: 1000, exits: 10 },
         mobs: [],
@@ -517,6 +529,14 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
                 ...Defaults.space.boardPlaceLimits,
                 ...((overrides.space as { boardPlaceLimits?: object } | undefined)?.boardPlaceLimits ?? {}),
             },
+            building: {
+                ...Defaults.space.building,
+                ...((overrides.space as { building?: object } | undefined)?.building ?? {}),
+                limits: {
+                    ...Defaults.space.building.limits,
+                    ...((overrides.space as { building?: { limits?: object } } | undefined)?.building?.limits ?? {}),
+                },
+            },
         },
         edge: { ...Defaults.edge, ...(overrides.edge as object) },
         contact: { ...Defaults.contact, ...(overrides.contact as object) },
@@ -581,6 +601,23 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         !config.space.ownMobsFrom.every(n => 'string' === typeof n)
     ) {
         throw new HubError('config', 'space.ownMobsFrom is a list of BBS names');
+    }
+    const building = config.space.building;
+    if (!building || 'object' !== typeof building) {
+        throw new HubError('config', 'space.building is { "builders": [ sets of people ], "limits": { ... } }');
+    }
+    building.builders = buildSets(building.builders, 'space.building.builders');
+    for (const [name, [min, max]] of Object.entries({
+        thingsPerPlace: [0, 10_000],
+        placesPerBuilder: [0, 1000],
+        thingsPerBuilder: [0, 100_000],
+        editsPerMinute: [1, 1000],
+        drafts: [0, 1000],
+    }) as [keyof typeof building.limits, [number, number]][]) {
+        const v = building.limits?.[name];
+        if (!Number.isInteger(v) || v < min || v > max) {
+            throw new HubError('config', `space.building.limits.${name} is a whole number, ${min} to ${max}`);
+        }
     }
     const boardPlaces = config.space.boardPlaces;
     if (!boardPlaces || 'object' !== typeof boardPlaces || Array.isArray(boardPlaces)) {

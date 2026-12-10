@@ -23,6 +23,7 @@
 
 import type { DatabaseSync } from 'node:sqlite';
 import type { HubConfig } from './config.ts';
+import { HubError } from './errors.ts';
 import { checkWorld, placesOf } from './world.ts';
 
 export const KeepVersions = 20;
@@ -162,6 +163,28 @@ export class WorldStore {
             throw e;
         }
         return result;
+    }
+
+    //  One of the hub's places' owners or builders (build_building.md step
+    //  2): its |field| set to |sets| (none: taken out), checked and kept
+    //  as a version, as an import is. Used at once by who may build; the
+    //  rest of the place, as ever, when the hub restarts
+    setPlaceSets(config: HubConfig, id: string, field: 'owners' | 'build', sets: string[], by: string): boolean {
+        const raw = this.rawPlaces() as Record<string, unknown>[];
+        const at = raw.findIndex(p => p?.id === id);
+        if (at < 0) {
+            throw new HubError('not-found', `${id} isn't one of the hub's places: hubctl world places lists them`);
+        }
+        const next = raw.map((p, i) => {
+            if (i !== at) {
+                return p;
+            }
+            const { [field]: _, ...rest } = p;
+            return sets.length ? { ...rest, [field]: sets } : rest;
+        });
+        const what = 'owners' === field ? 'owners' : 'builders';
+        const done = this.importPlaces(config, next, by, sets.length ? `${what}: ${sets.join(', ')}` : `no ${what}`);
+        return done.changed.length > 0;
     }
 
     //  ---- instances

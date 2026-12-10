@@ -4,6 +4,7 @@
 //  node src/cli.ts [--config FILE] COMMAND ...
 
 import { storeDoors, WorldStore } from './world_store.ts';
+import { BuildRights, setsFromText } from './build_rights.ts';
 import { banLogged, unbanLogged } from './bans.ts';
 import { CeilingLimits, DefaultLimits, LimitForms, nodeLimits, setNodeLimits, sizeName, type NodeLimitForm } from './node_limits.ts';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -279,6 +280,11 @@ the first time). Changes to places are used when the hub restarts
   world history PLACE    a place's versions, newest first
   world revert PLACE VERSION
                          put a place back as it was at VERSION
+  world owners PLACE [SET...]
+                         who owns a place (none: the admins alone), or set it
+  world builders PLACE [SET...]
+                         whom its owners let build there, or set it; only
+                         those space.building.builders allows build
 
 Groups: sets of people the admin keeps, for permissions that name people
 (group:NAME; build_groups.md has the other forms)
@@ -1661,9 +1667,33 @@ ${Usage}`);
                 //  boards' rooms: as the running hub last saved them; what
                 //  the admin says, the running hub does (its log says)
                 const moderation = new Moderation(registry.db);
-                const what = need(positional, 1, 'rooms, approve, refuse, suspend, restore, door, places, export, import, things, history or revert');
+                const what = need(positional, 1, 'rooms, approve, refuse, suspend, restore, door, places, export, import, things, history, revert, owners or builders');
                 const store = new WorldStore(registry.db);
                 const restart = 'Restart the hub to use them: sudo systemctl restart hub-control';
+                if ('owners' === what || 'builders' === what) {
+                    const place = need(positional, 2, 'PLACE');
+                    const rights = new BuildRights({ store, config, inAny: () => false, isAdmin: () => false });
+                    const now = rights.hubPlace(place);
+                    if (!now) {
+                        throw new HubError('usage', `${place} isn't one of the hub's places: hubctl world places lists them`);
+                    }
+                    const field = 'owners' === what ? 'owners' : 'build';
+                    if (positional.length <= 3) {
+                        const sets = now[field];
+                        console.log(sets.length ? sets.join('\n') : `${place} has no ${what}${'owners' === what ? ': only the hub\'s admins own it' : ''}.`);
+                        return;
+                    }
+                    const at = atClient(fetchPublicJson, config.directory.relay);
+                    const given = setsFromText(positional.slice(3).join(' '));
+                    const sets = (await resolveSets(given, h => at.resolveHandle(h))).map(formatSet);
+                    const changed = 'owners' === what ? rights.setOwners(place, sets, 'hubctl') : rights.setBuilders(place, sets, 'hubctl');
+                    console.log(
+                        changed
+                            ? `${place}'s ${what}: ${sets.length ? sets.join(', ') : 'none'}. Used at once.`
+                            : `${place}'s ${what} were that already.`
+                    );
+                    return;
+                }
                 if ('places' === what) {
                     const raw = store.rawPlaces() as { id?: string; title?: string }[];
                     if (!raw.length) {

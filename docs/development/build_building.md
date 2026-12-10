@@ -1,6 +1,6 @@
 # Build: building from inside the world
 
-Status: drafted 2026-12-08; all decisions settled by the owner on 2026-12-09 (4 and 12 in their shape); 13, visual scripts, the owner's on 2026-12-09. **Step 1 built** 2026-12-10 (§6).
+Status: drafted 2026-12-08; all decisions settled by the owner on 2026-12-09 (4 and 12 in their shape); 13, visual scripts, the owner's on 2026-12-09. **Step 1 built** 2026-12-10 (§6), **step 2** the same day.
 Hub plan H36.
 
 The vision's goal is a MOO at every level (world.md §1): people "change
@@ -196,3 +196,29 @@ registry schema 35 (tables `world_place`, `world_instance`,
   instances' ids, moves and versions; reverting; doors, and moving
   board-places.json's in). The 13 test files that set `space.places` in
   config are unchanged. 1088 tests pass.
+
+**Step 2, owners and builders** (2026-12-10): `hub/control/src/build_rights.ts`.
+
+- **On the hub's places:** `owners` and `build` (sets of people), kept
+  with the place in the world store, so each change is a version (`by`
+  the admin's DID or `hubctl`). Checked as other sets in settings are
+  (`settingSets`), and **never a Bluesky list** (`buildSets`): a person's
+  list never gives power over the hub's places. Used **at once** by who
+  may build, without a restart (`BuildRights` reads the store).
+- **Who owns:** the hub's admins every place; a place's named owners; a
+  board's sysop its rooms (`board:NAME/sysop`; its own builders at step 7).
+  **Who builds:** owners, and those the owners name who are also in
+  `space.building.builders` (default `group:signed-in`), so an owner can
+  narrow the hub's rule, never widen it.
+- **`space.building`** in hub.json: `builders`, and `limits`
+  (`thingsPerPlace` 200, `placesPerBuilder` 10, `thingsPerBuilder` 500,
+  `editsPerMinute` 60, `drafts` 20), checked at start; enforced when
+  editing comes (step 3).
+- **Setting them:** `hubctl world owners|builders PLACE [SET...]` (handles
+  looked up; `none` for none), and the admin page's new **Places** view
+  (DIDs and groups; logged as `place-owners` / `place-builders`).
+  Owners naming their builders in the world comes with building in text.
+- **Also:** hub.json's places are taken into the store even on a hub
+  whose chat is off, so the admin page and hubctl see them.
+- **Tests:** `build_rights.test.ts` (6) and an admin page test; 1095
+  pass.

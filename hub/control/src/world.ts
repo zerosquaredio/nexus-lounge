@@ -22,7 +22,7 @@
 
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
-import { settingSets } from './groups.ts';
+import { parseSet, settingSets } from './groups.ts';
 import type { RoomOwn } from './board_places.ts';
 import {
     DefaultHeight,
@@ -155,6 +155,11 @@ export interface Place {
     //  a board's room: the board's name (build_board_places.md); the hub's
     //  own have none
     owner?: string;
+    //  one of the hub's own places' owners and builders (build_building.md
+    //  decision 1, step 2): sets of people, the hub's admins naming its
+    //  owners, its owners its builders
+    owners?: string[];
+    build?: string[];
     //  ways into text worlds (build_places.md §5, stage 3): going through
     //  one opens its board's terminal; stood by as "portal:<name>"
     portals?: Portal[];
@@ -306,6 +311,19 @@ const MaxChannels = 10;
 export const RememberMs = 30 * 60 * 1000;
 
 const bad = (why: string) => new HubError('config', `space.places: ${why}`);
+
+//  Who owns or builds in one of the hub's places: sets of people, as
+//  settings name them, but never a Bluesky list, since a person's list
+//  never gives power over the hub's own things (build_groups.md decision 3)
+export function buildSets(value: unknown, what: string): string[] {
+    const sets = settingSets(value, what);
+    for (const s of sets) {
+        if ('list' === parseSet(s).kind) {
+            throw new HubError('config', `${what}: a Bluesky list can't give power over the hub's places; name a hub group instead`);
+        }
+    }
+    return sets;
+}
 const word = (v: unknown, max: number): string | null =>
     'string' === typeof v && v.trim() && Array.from(v.trim()).length <= max ? v.trim() : null;
 
@@ -460,7 +478,24 @@ export function placesOf(config: HubConfig): Place[] {
                 gates.push({ name, title, wall, at, width, height: tall, to: { place: toPlace, gate: toGate } });
             }
         }
-        places.push({ id, title, description, room, exits, entry: 0 === i, mobs, size, spots, physics, height, ...(gates.length ? { gates } : {}) });
+        const owners = undefined === p.owners ? [] : buildSets(p.owners, `space.places: ${id}'s owners`);
+        const build = undefined === p.build ? [] : buildSets(p.build, `space.places: ${id}'s build`);
+        places.push({
+            id,
+            title,
+            description,
+            room,
+            exits,
+            entry: 0 === i,
+            mobs,
+            size,
+            spots,
+            physics,
+            height,
+            ...(gates.length ? { gates } : {}),
+            ...(owners.length ? { owners } : {}),
+            ...(build.length ? { build } : {}),
+        });
     }
     const byId = new Map(places.map(p => [p.id, p]));
     if (byId.size !== places.length) {
