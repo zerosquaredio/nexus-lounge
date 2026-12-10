@@ -666,8 +666,20 @@ happened.
   **"Your draft"** (or "Ana's draft, on its team"), with **Draft**,
   **Publish**, **Discard** and **Undo** buttons, and **Conflicts** when
   there are any.
-- **Clicks select and drag instead of walking;** keys still walk. Leaving
-  build mode puts the map back as it was.
+- **Clicks select and drag instead of walking;** keys (and the pad on a
+  phone) still walk. A drag is one edit, sent when it's let go; a click
+  on empty floor deselects. Leaving build mode puts the map back as it
+  was (decision 3, the owner's: "we can try that").
+- **Runs of edits fold into one version** (the owner's, 2026-12-10).
+  Every live edit stores a snapshot of its place, so a run of edits by
+  one person to one place, with no one else's between and under about
+  2 minutes apart, is kept as **one version**, each edit replacing the
+  run's newest snapshot ("Ana moved and turned 3 things"). **Undo still
+  steps one edit at a time** (its 20 are in memory, not stored); its
+  check is adjusted so folding doesn't fool it. Drafts need nothing new:
+  publishing makes one version. **Thinning old versions** (all for 30
+  days, then one a day per place) is for later and off until storage
+  calls for it, as versions are the owner's final say.
 - **A palette** of the kinds (decoration, sign, seat, light): pick one,
   then click where it goes.
 - **Selected thing:** drag it to move it; a handle on its facing mark
@@ -707,7 +719,7 @@ build mode) does nothing in it.
 |---|---|---|
 | 1 | **Structured edits** (accepted, 2026-12-10, as the edit API of §8.7) | Yes: `space.edit` v1 with an `op`, run through the same functions as the text commands (§8.1) |
 | 2 | **Who sees the Build button** (accepted, 2026-12-10) | Whoever has somewhere for their edits to go: build rights for the place (live), or signed in with room for a draft. Board guests never; greyed with the reason when only resources are short (§8.2) |
-| 3 | **Clicks in build mode** | Select and drag, not walk; keys still walk (§8.2) |
+| 3 | **Clicks in build mode** (accepted, 2026-12-10, to try) | Select and drag, not walk; keys still walk; runs of edits fold into one stored version, undo still per edit (§8.2) |
 | 4 | **Placed by hand** | Exact: grid and 15° snapping, not rough, overlap allowed but said (§8.3) |
 | 5 | **Notices for map edits** | Yes, the same short reply as in text, in the chat log (§8.1) |
 | 6 | **Doors along walls** | Kept as the place's `spots`, which admins can already set (§8.1) |
