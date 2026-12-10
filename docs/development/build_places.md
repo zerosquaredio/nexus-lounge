@@ -542,3 +542,37 @@ Each stage is of use alone, and none undoes an earlier one.
   their own (a fountain to stand by) when the views can show them.
 - Which physics engine for level 3 (§6.3, 5), and whether viewers run
   the same one to predict.
+
+## 8. Later: large outdoor spaces (noted 2026-12-10)
+
+The owner asked what large outdoor spaces would need, so that building
+doesn't assume places are always small rooms. Nothing needs changing now.
+
+- **Size alone is fine.** A place may be 500 m on a side (`MaxSize`,
+  space.ts), positions are each place's own, and at a few kilometres from
+  its origin a graphics card's precision is still a fraction of a
+  millimetre; jitter starts around 10 km. Raising `MaxSize` is a one-line
+  change; shifting the world round the viewer (origin shifting) is only
+  needed for places many kilometres across.
+- **What doesn't scale yet:**
+  1. **The live stream sends each viewer the whole hub.** A large, busy
+     place needs each viewer sent only what's near them or in view (an
+     area of interest), chosen by the hub. A change to live.ts; the
+     stream's form doesn't stand in its way.
+  2. **One chat room a place.** In a large place speech should carry only
+     so far: voice is already positioned (H37); for typed lines, nearby
+     or the whole place is a decision for then.
+  3. **Far things drawn more simply,** as world.md §2.2 has it (a level
+     per thing, by distance; sprites far off), with H35's levels.
+  4. **Ground that isn't flat:** terrain is part of floor plans with
+     heights (places level 2, build_3d_view.md §4); its shape is a fact,
+     its look a look (H35 decision 4).
+- **Bigger than one place: tiles.** A landscape larger than a place, or
+  one several hosts share, is places joined along **open edges** (no
+  wall; one sees straight across and walks straight over), as Second
+  Life's regions are. Places joined by exits and gates, and see-through
+  portals (§6.5), make that an extension, not a rethink; each tile keeps
+  its own host, chat room and limits.
+- **To keep while building:** positions stay relative to their place (the
+  world store's instances are), so joining places at their edges later is
+  each place knowing its neighbours' offsets, not moving anything.

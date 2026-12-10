@@ -887,7 +887,7 @@ they point to measuring in the engine instead.
   phones), mipmaps loaded progressively, 4K video; Quest and Android on
   the roadmap; GPUs from the last ten years.
 
-**Against H35 decision 8** (our starting budgets):
+**Against H35 decision 8** (our starting budgets; the additions below taken into it by the owner, 2026-12-10):
 
 - **Textures fit:** 1024 for 3D Light, 2048 for Standard (their "usually
   enough" for an avatar), 4096 for Full (their atlases and large
