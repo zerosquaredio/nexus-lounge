@@ -423,6 +423,32 @@ Suggested starting caps, to be tuned with use:
   address for each), the description, and the identity marks of §8.2, as a
   named extension that views without it ignore (vision §8.3).
 
+### 6.4a Identical content, kept once (the owner's, 2026-12-10)
+
+**Content is shared; identity never is.** The hub keeps every file by the
+SHA-256 it computes itself on taking it in (§6.2), so identical files are
+one file on its disk whoever published them, and the same goes, as they
+come, for programs and a type's settings kept by the hash of their
+content. **Only the hub's own hashes decide this:** nothing a record or a
+person says (a `source`, a parent pointer; building design decision 4)
+ever makes two things share storage.
+
+- **Each copy keeps its own identity:** its id, owner, parent pointer,
+  licence and permissions, and refers to the content by hash. Editing one
+  copy makes new content with a new hash; the others are untouched (copy
+  on write). So sharing saves space and is never seen.
+- **Licence and credit are per copy, not per hash:** the same file can be
+  one person's CC0 work and another's copy, so they go on the asset and
+  its line of sources (§7.2), never on the stored file.
+- **In memory, too:** the hub and the views load content once per hash
+  (one model held once and drawn many times, one program compiled once
+  with each instance's state apart), so the same thing in many rooms, or
+  owned by many people, costs little more than one.
+- **Unpublished content doesn't give itself away:** taking in a private
+  draft's file never answers "already have it", which would tell someone
+  that another person has that exact file. It's always taken in full and
+  shared quietly afterwards.
+
 ### 6.5 Withdrawal
 
 - **A deleted record** withdraws its asset: the hub stops using it and
@@ -489,6 +515,11 @@ What the hub can do, in the world:
   changed copies. The publisher is asked to mark it as a remix, which
   credits the original, or to explain; the author is told. Real changes
   aren't caught, and aren't meant to be.
+- **A parent pointer removed doesn't hide a copy:** content identical to
+  something already published is known by its hash, so the hub can say
+  so ("identical to Ana's lamp, published here on 3 March") to credit and
+  to moderators, whatever the copy's record claims (building design
+  decision 4, provenance).
 - **First seen:** the hub records when it first saw each hash, and each
   record is signed by its publisher. That is evidence for the admin, not
   proof of authorship: it shows who published first here, which a copier
