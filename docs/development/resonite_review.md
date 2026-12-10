@@ -520,3 +520,47 @@ are built, checked then.
 
 **Change course? No.** **Their ecosystem:** splats people bring to
 Resonite are the same standard files, so the same intake reads them.
+
+## 11. OpenLipSync
+
+**What it is.** Apache-2.0, **experimental**; Yellow Dog Man's fork
+(2026-01) of KyuubiYoru's project (2026-02). It turns live speech into
+mouth shapes: a small neural network (a temporal convolutional network,
+run with ONNX Runtime) reads 16 kHz audio as a mel spectrogram and
+predicts, frame by frame, which of **15 visemes** the mouth should make:
+silence, PP, FF, TH, DD, kk, CH, SS, nn, RR, aa, E, ih, oh, ou. That is
+the set of Meta's closed OVR LipSync, which it imitates through a
+matching interface (and an emulator of Resonite's own viseme analyser),
+so it can replace it without changing avatars. Trained on LibriSpeech
+(CC BY 4.0; English), aligned with the Montreal Forced Aligner; trained
+models are released (0.2.0, 2025-09).
+
+**As it is?** The model, possibly: it's an ONNX file, which ONNX Runtime
+runs in browsers too (bundled, never from a CDN). The C# inference
+around it (resampling, the spectrogram, smoothing) would be ported to
+JavaScript; small. Being experimental and English-trained, it's one
+option among others, not settled.
+
+**What to learn, for H37:**
+
+1. **Visemes are named states** (world.md §6.3), so each level shows
+   speech its own way: in 3D, blend shapes on the face; on the map, a
+   sprite's talking frames; in text, nothing, or "Ana is speaking". The
+   hub only needs to carry which viseme, not how it looks.
+2. **Work them out once, on the speaker's side,** and send them beside
+   the voice: a few bytes a frame, so every listener's figure moves the
+   same and no listener runs a model. A listener without them falls
+   back to the voice's loudness (an open-and-shut mouth).
+3. **Spoken text needs no model.** A speech engine such as Piper knows
+   each phoneme and its time as it speaks, so typed lines spoken by a
+   figure (H37 decision 7) get exact visemes from a phoneme-to-viseme
+   table, like the one this project trains with.
+4. **Support both viseme sets.** VRM faces have five mouth shapes (aa,
+   ih, ou, ee, oh); avatars made for VRChat and Resonite carry OVR's 15
+   (`vrc.v_aa`…). Mapping 15 to 5 is a table; carrying 15 means imported
+   avatars keep their full mouths. This joins world.md §7.2's list of
+   what the baker translates.
+
+**Change course? No.** **Their ecosystem:** avatars from Resonite and
+VRChat already have OVR's 15 viseme shapes, so supporting that set means
+they talk properly here.
