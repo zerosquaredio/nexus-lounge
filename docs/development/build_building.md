@@ -693,8 +693,9 @@ happened.
 
 - **Placed by hand is placed exactly:** snapped to the 25 cm grid and 15°
   steps, and **not marked rough** (a thing placed roughly by text becomes
-  exact once moved by hand). Kept inside the walls; nothing refuses
-  overlap, but the panel says what it stands on.
+  exact once moved by hand). Alt (or a "fine" toggle on a phone) turns
+  snapping off. Kept inside the walls; nothing refuses overlap, but the
+  panel says what it overlaps or stands on (decision 4, the owner's).
 - **What the map can't set it says** (decision 5): heights ("set in 3D"),
   but "up high" for a light is a checkbox.
 
@@ -720,7 +721,7 @@ build mode) does nothing in it.
 | 1 | **Structured edits** (accepted, 2026-12-10, as the edit API of §8.7) | Yes: `space.edit` v1 with an `op`, run through the same functions as the text commands (§8.1) |
 | 2 | **Who sees the Build button** (accepted, 2026-12-10) | Whoever has somewhere for their edits to go: build rights for the place (live), or signed in with room for a draft. Board guests never; greyed with the reason when only resources are short (§8.2) |
 | 3 | **Clicks in build mode** (accepted, 2026-12-10, to try) | Select and drag, not walk; keys still walk; runs of edits fold into one stored version, undo still per edit (§8.2) |
-| 4 | **Placed by hand** | Exact: grid and 15° snapping, not rough, overlap allowed but said (§8.3) |
+| 4 | **Placed by hand** (accepted, 2026-12-10) | Exact: grid and 15° snapping, not rough, overlap allowed but said (§8.3) |
 | 5 | **Notices for map edits** | Yes, the same short reply as in text, in the chat log (§8.1) |
 | 6 | **Doors along walls** | Kept as the place's `spots`, which admins can already set (§8.1) |
 | 7 | **The order** | 4a, then 4b, then 4c (§8.5) |
