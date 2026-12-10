@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { BuildRights } from '../src/build_rights.ts';
-import { Building, freshId, lengthOf, splitAt } from '../src/building.ts';
+import { Building, freshId, lengthOf, splitAt, type BuildingState } from '../src/building.ts';
 import { makeConfig } from '../src/config.ts';
 import type { GroupPerson, GroupSet } from '../src/groups.ts';
 import { facingFrom, featuresOf, findFeature, placeByRule, whereWords } from '../src/placement.ts';
@@ -104,6 +104,8 @@ function made() {
     const drafts = new Drafts(registry.db, () => Date.UTC(2026, 11, 10));
     //  lines told to people, and runs waiting to be told
     const told: [string, string][] = [];
+    //  build mode as each person's views were told it
+    const modes: [string, BuildingState][] = [];
     let waiting: (() => void)[] = [];
     const building = new Building({
         drafts,
@@ -116,6 +118,7 @@ function made() {
         tell: (did, line) => told.push([did, line('en')]),
         nameOf: did => (did === Ana ? '@ana' : '@ben'),
         later: (_ms, fn) => waiting.push(fn),
+        building: (did, state) => modes.push([did, state('en')]),
     });
     const quiet = () => {
         const now = waiting;
@@ -125,7 +128,7 @@ function made() {
     //  places dug in drafts, as the site wires them
     world.mayEnter = (did, placeId) => (world.place(placeId)?.draftOf && !building.maySee(did, placeId) ? "That place is in someone's draft." : null);
     world.ownExits = (did, placeId) => building.ownExits(did, placeId);
-    return { building, world, store, registry, drafts, changes: () => changes, told, quiet };
+    return { building, world, store, registry, drafts, changes: () => changes, told, quiet, modes };
 }
 
 describe('building in text (step 3a)', () => {
@@ -320,6 +323,39 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal(full.build?.mode, 'full');
         assert.match(full.build?.why ?? '', /No room for drafts on this hub/);
         assert.deepEqual(pick(await building.edit(Ben, { op: 'draft' })), [false, 'draft.hubFull']);
+    });
+
+    it("keeps build mode, tells all of one's views where edits go, follows them from place to place, and ends it", async () => {
+        const { building, world, drafts, store, modes } = made();
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        const on = await building.edit(Ben, { op: 'mode', on: true });
+        assert.deepEqual(pick(on), [true, 'build.mode']);
+        assert.match(on.said, /first change here starts a draft of The Garden/);
+        assert.deepEqual(modes.at(-1), [Ben, { on: true, mode: 'draft', place: 'zone:garden', drafting: false, said: on.said }]);
+        //  his first edit begins a draft, as he may not build here for everyone
+        const made1 = await building.edit(Ben, { op: 'make', kind: 'seat', at: { x: 0, z: 0 } });
+        assert.equal(made1.ok, true);
+        assert.equal(drafts.of(Ben).length, 1);
+        assert.equal(store.instances('garden').length, 0, 'not in the world');
+        assert.deepEqual([modes.at(-1)![1].mode, modes.at(-1)![1].drafting], ['draft', true], 'told it is open now');
+        const told = modes.length;
+        await building.edit(Ben, { op: 'move', thing: made1.ids![0], at: { x: 1, z: 0 } });
+        assert.equal(modes.length, told, 'told only when it changes');
+        //  an owner builds live; going where she may not, a draft would begin
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.edit(Ana, { op: 'mode', on: true });
+        assert.equal(modes.at(-1)![1].mode, 'live');
+        world.go(Ana, 'south');
+        assert.deepEqual([modes.at(-1)![0], modes.at(-1)![1].mode, modes.at(-1)![1].place], [Ana, 'draft', 'zone:entry']);
+        //  leaving the world, or the last stream closing, ends it
+        world.leave(Ana);
+        assert.deepEqual(modes.at(-1), [Ana, { on: false }]);
+        building.streamsGone(Ben);
+        assert.deepEqual(modes.at(-1), [Ben, { on: false }]);
+        assert.deepEqual(building.buildingOf(Ben), { on: false });
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'mode', on: false })), [true, 'build.mode.off']);
     });
 
     it('names its version, its ops and the kinds, for tools and help', () => {

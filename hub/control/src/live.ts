@@ -28,7 +28,7 @@
 //  are left out of their state, and nobody else's. Someone the hub's admin
 //  blocked is in nobody's, and their own stream is closed, saying so.
 
-import type { BuiltEntity, EditReply } from './building.ts';
+import type { BuildingState, BuiltEntity, EditReply } from './building.ts';
 import { createHash } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
@@ -287,6 +287,10 @@ export interface LiveSources {
     //  and what the edit API takes, sent on connecting (space.editing)
     edit?: (did: string, op: unknown, accept: string | undefined) => Promise<EditReply>;
     editing?: () => { space: string; ops: string[]; kinds: string[] };
+    //  someone's build mode (space.building), in their language, sent when
+    //  a stream opens; and their last stream gone, which ends it
+    buildingOf?: (did: string, accept: string | undefined) => BuildingState;
+    streamsGone?: (did: string) => void;
     //  the state as someone sees it with their drafts (building.ts, step
     //  3b): the same state when they see none; and whether someone is
     //  drafting where they stand, a mark others see
@@ -833,6 +837,9 @@ export class Live {
         this.viewers.add(v);
         peer.onClose(() => {
             this.viewers.delete(v);
+            if (v.actor && ![...this.viewers].some(x => x.actor === v.actor)) {
+                this.sources.streamsGone?.(v.actor);
+            }
             if (v.at) {
                 this.poke();
             }
@@ -863,6 +870,11 @@ export class Live {
         const editing = v.actor ? this.sources.editing?.() : undefined;
         if (editing) {
             peer.send(JSON.stringify({ $type: `${this.nsid}.editing`, version: LiveVersion, seq: this.seq, ...editing }));
+        }
+        //  in build mode already (from another window): this one shows it too
+        const building = v.actor ? this.sources.buildingOf?.(v.actor, v.accept) : undefined;
+        if (building?.on) {
+            peer.send(JSON.stringify({ $type: `${this.nsid}.building`, version: LiveVersion, seq: this.seq, ...building }));
         }
     }
 
@@ -1330,6 +1342,16 @@ export class Live {
     //  A line for one viewer alone
     notice(v: Viewer, text: string): void {
         v.peer.send(JSON.stringify({ $type: `${this.nsid}.notice`, version: LiveVersion, seq: this.seq, text }));
+    }
+
+    //  Someone's build mode, on every stream they have, in each one's
+    //  language (space.building)
+    building(did: string, state: (accept: string | undefined) => BuildingState): void {
+        for (const v of this.viewers) {
+            if (v.actor === did) {
+                v.peer.send(JSON.stringify({ $type: `${this.nsid}.building`, version: LiveVersion, seq: this.seq, ...state(v.accept) }));
+            }
+        }
     }
 
     //  Tell someone, on every stream they have, in each stream's language

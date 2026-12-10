@@ -106,6 +106,7 @@ export const EditOps = [
     'share',
     'team',
     'drafts',
+    'mode',
 ] as const;
 
 //  One edit. Where a thing goes is said one of two ways: |near| a feature
@@ -142,6 +143,8 @@ export interface EditOp {
     sets?: string[];
     //  for keep: mine, theirs or both
     which?: string;
+    //  for mode: build mode on or off
+    on?: boolean;
 }
 
 //  What an edit did: |ok| or refused, |code| the reason (a string key,
@@ -181,6 +184,8 @@ const Done = new Set([
     'build.exit.removed',
     'build.builders',
     'build.undone',
+    'build.mode',
+    'build.mode.off',
     'draft.list',
     'draft.list.none',
     'draft.status',
@@ -261,7 +266,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         op[k] = v;
     }
-    for (const k of ['up', 'here', 'remove'] as const) {
+    for (const k of ['up', 'here', 'remove', 'on'] as const) {
         const v = m[k];
         if (undefined === v) {
             continue;
@@ -332,6 +337,23 @@ export interface BuildingDeps {
     nameOf?: (did: string) => string;
     //  run |fn| after |ms| (tests run it at once)
     later?: (ms: number, fn: () => void) => void;
+    //  where someone's edits go in build mode, for all their streams
+    //  (space.building), made in each stream's language
+    building?: (did: string, state: (accept: string | undefined) => BuildingState) => void;
+}
+
+//  What space.building tells someone's views: whether they're in build
+//  mode, and where their edits go in the place they stand in: live, into a
+//  draft (open, or begun by their first edit), or nowhere for now (full,
+//  and why); no mode where nothing can be built there
+export interface BuildingState {
+    on: boolean;
+    mode?: 'live' | 'draft' | 'full';
+    place?: string;
+    lead?: string;
+    drafting?: boolean;
+    why?: string;
+    said?: string;
 }
 
 interface Undo {
@@ -351,6 +373,8 @@ export class Building {
     private undos = new Map<string, Undo[]>();
     //  runs of edits not yet told to the room: by builder, place and draft
     private runs = new Map<string, { count: number; gen: number }>();
+    //  those in build mode, with what their views were last told
+    private modes = new Map<string, string>();
     //  what a command reads and writes: the real store, or the builder's
     //  draft over it, for as long as the command runs
     private sp: Space;
@@ -359,6 +383,97 @@ export class Building {
         this.deps = deps;
         this.now = deps.now ?? Date.now;
         this.sp = deps.store;
+        //  build mode follows its builder from place to place, and ends
+        //  when they leave the world
+        deps.world.onMove?.(m => {
+            if (!this.modes.has(m.did) || m.from?.place === m.to?.place) {
+                return;
+            }
+            if (!m.to) {
+                this.setOff(m.did);
+            } else {
+                this.refresh(m.did);
+            }
+        });
+    }
+
+    //  ---- build mode (build_building.md §8.2): the hub's to say, each
+    //  view's to show
+
+    //  Where |did|'s edits go in build mode, as space.building tells their
+    //  views, in |lang|
+    buildingOf(did: string, lang = 'en'): BuildingState {
+        if (!this.modes.has(did)) {
+            return { on: false };
+        }
+        const world = this.deps.world;
+        const t: T = (key, args) => this.deps.strings.t(lang, key, args);
+        const standing = world.where.get(did);
+        const real = standing ? world.place(standing.place) : null;
+        if (!real) {
+            return { on: false };
+        }
+        const root = real.draftOf ? world.place(real.draftOf.place) : real;
+        const place = `zone:${real.id}`;
+        const none: BuildingState = { on: true, place, said: t('build.mode.cannot', { place: real.title }) };
+        if (!root || real.owner || (real.draftOf && this.draftFor(did, root.id)?.owner !== real.draftOf.owner)) {
+            return none;
+        }
+        const found = this.draftFor(did, root.id);
+        if (found) {
+            return found.owner === did
+                ? { on: true, mode: 'draft', place, drafting: true, said: t('build.mode.draft', { place: root.title }) }
+                : { on: true, mode: 'draft', place, drafting: true, lead: found.owner, said: t('build.mode.team', { place: root.title, lead: this.nameOf(found.owner) }) };
+        }
+        if (this.deps.rights.mayBuild({ did }, root.id)) {
+            return { on: true, mode: 'live', place, said: t('build.mode.live', { place: root.title }) };
+        }
+        if (!this.deps.drafts) {
+            return none;
+        }
+        const full = this.draftsFull(did, t);
+        return full
+            ? { on: true, mode: 'full', place, why: full.said, said: full.said }
+            : { on: true, mode: 'draft', place, drafting: false, said: t('build.mode.newDraft', { place: root.title }) };
+    }
+
+    //  Build mode on or off, by the mode edit
+    private setMode(did: string, on: boolean, t: T, lang: string): EditReply {
+        if (!on) {
+            this.setOff(did);
+            return said('build.mode.off', t('build.mode.off'));
+        }
+        if (!this.deps.world.where.get(did)) {
+            return said('build.notInWorld', t('build.notInWorld'));
+        }
+        this.modes.set(did, '');
+        this.refresh(did);
+        return said('build.mode', this.buildingOf(did, lang).said ?? '');
+    }
+
+    private setOff(did: string): void {
+        if (this.modes.delete(did)) {
+            this.deps.building?.(did, () => ({ on: false }));
+        }
+    }
+
+    //  Their views told again if where their edits go has changed
+    refresh(did: string): void {
+        const last = this.modes.get(did);
+        if (undefined === last) {
+            return;
+        }
+        const now = JSON.stringify(this.buildingOf(did));
+        if (now === last) {
+            return;
+        }
+        this.modes.set(did, now);
+        this.deps.building?.(did, accept => this.buildingOf(did, this.deps.strings.choose([], accept)));
+    }
+
+    //  The last of someone's streams closed: build mode ends with it
+    streamsGone(did: string): void {
+        this.setOff(did);
     }
 
     get store(): WorldStore {
@@ -466,6 +581,21 @@ export class Building {
     //  An edit, and the room told of it: a run of edits once it ends, a
     //  publish at once (decision 5)
     private async run(did: string, input: Input, lang: string, units: UnitSystem | undefined, t: T): Promise<EditReply> {
+        if ('op' in input && 'mode' === input.op.op) {
+            return this.setMode(did, !!input.op.on, t, lang);
+        }
+        try {
+            return await this.told(did, input, lang, units, t);
+        } finally {
+            //  a draft opened, published, discarded or a team changed: those
+            //  in build mode told where their edits go now
+            for (const d of [...this.modes.keys()]) {
+                this.refresh(d);
+            }
+        }
+    }
+
+    private async told(did: string, input: Input, lang: string, units: UnitSystem | undefined, t: T): Promise<EditReply> {
         const standing = this.deps.world.where.get(did);
         const real = standing ? this.deps.world.place(standing.place) : null;
         const root = real?.draftOf ? this.deps.world.place(real.draftOf.place) : real;
@@ -477,7 +607,8 @@ export class Building {
                 this.runs.delete(`${did} ${real.id} ${draft ?? ''}`);
                 this.tellRoom(did, real.id, null, accept => this.deps.strings.t(this.deps.strings.choose([], accept), 'build.room.published', { who: this.nameOf(did), place: root.title }));
             } else if (Changes.has(name)) {
-                this.ranEdit(did, real.id, root.title, draft);
+                //  the draft it went into: one begun by this edit too
+                this.ranEdit(did, real.id, root.title, real.owner ? null : (this.draftFor(did, root.id)?.owner ?? null));
             }
         }
         return done;
@@ -561,7 +692,18 @@ export class Building {
         }
         //  with a draft of this place open (theirs, or one they're on the
         //  team of), every edit goes into it
-        const found = real.owner ? null : this.draftFor(did, root!.id);
+        let found = real.owner ? null : this.draftFor(did, root!.id);
+        //  in build mode where they may not build for everyone, their first
+        //  edit begins a draft (decision 2: anyone may draft)
+        const drafts = this.deps.drafts;
+        if (!found && drafts && !real.owner && !real.draftOf && this.modes.has(did) && Changes.has(name) && !this.deps.rights.mayBuild({ did }, root!.id)) {
+            const full = this.draftsFull(did, t);
+            if (full) {
+                return full;
+            }
+            drafts.start(did, root!.id, this.store.versionOf(root!.id));
+            found = this.draftFor(did, root!.id);
+        }
         const draft = found?.data ?? null;
         if (found && draft) {
             const prev = this.sp;

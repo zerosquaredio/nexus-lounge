@@ -43,9 +43,10 @@
             "discard",
             "share",
             "team",
-            "drafts"
+            "drafts",
+            "mode"
           ],
-          "description": "What to do. make (kind, title, near or at, facing, up); move (thing, and near or at, and/or facing or toward); set (thing or here; title, description, text); remove (thing); feature (name, at, remove); size (x, z, height); dig (exit, title, x, z); exit (name, to, back, or remove); builders (sets, or none to list); undo; and the draft's: draft, publish, conflicts, keep (which, name), discard, share and team (sets), drafts; status, features and history ask."
+          "description": "What to do. make (kind, title, near or at, facing, up); move (thing, and near or at, and/or facing or toward); set (thing or here; title, description, text); remove (thing); feature (name, at, remove); size (x, z, height); dig (exit, title, x, z); exit (name, to, back, or remove); builders (sets, or none to list); undo; and the draft's: draft, publish, conflicts, keep (which, name), discard, share and team (sets), drafts; status, features and history ask; mode (on) turns build mode on or off (space.building)."
         },
         "thing": {
           "type": "string",
@@ -141,6 +142,10 @@
             "both"
           ],
           "description": "For keep: which side of a clash."
+        },
+        "on": {
+          "type": "boolean",
+          "description": "For mode: build mode on or off."
         }
       }
     }

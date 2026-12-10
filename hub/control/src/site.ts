@@ -575,6 +575,7 @@ export function createSite(deps: SiteDeps): Site {
             changed: () => live?.poke(),
             drafts: new Drafts(registry.db, now),
             tell: (did, line) => live?.tellEach(did, line),
+            building: (did, state) => live?.building(did, state),
             nameOf: did => (profiles?.get(did)?.handle ? `@${profiles.get(did)!.handle}` : did),
         });
     }
@@ -871,6 +872,8 @@ export function createSite(deps: SiteDeps): Site {
                             }
                           : undefined,
                       editing: building ? () => building!.capabilities() : undefined,
+                      buildingOf: building ? (did, accept) => building!.buildingOf(did, strings.choose([], accept)) : undefined,
+                      streamsGone: building ? did => building!.streamsGone(did) : undefined,
                       overlay: building ? (actor, state) => building!.overlay(actor, state) : undefined,
                       drafting: building ? did => building!.drafting(did) : undefined,
                       maySee: building ? (did, place) => building!.maySee(did, place) : undefined,

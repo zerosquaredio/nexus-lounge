@@ -198,6 +198,10 @@ describe('places in the live model', () => {
         assert.equal(ben.sent.length, 0, 'to her alone');
         //  what the edit API takes, as sent on connecting
         checkSpace(JSON.stringify({ $type: 'nexus.cyberspace.dev.space.editing', version: 1, seq: 0, space: '1.1', ops: ['make', 'move'], kinds: ['seat'] }));
+        //  someone's build mode, sent to all their streams
+        live.building(Ana, () => ({ on: true, mode: 'draft', place: 'zone:garden', drafting: false, said: 'Build mode.' }));
+        assert.deepEqual([ana.sent.at(-1)?.$type, ana.sent.at(-1)?.mode], ['nexus.cyberspace.dev.space.building', 'draft']);
+        assert.equal(ben.sent.length, 0);
     });
 
     it('moves a viewer by their word, answers what it cannot do, and tells everyone who moved', () => {

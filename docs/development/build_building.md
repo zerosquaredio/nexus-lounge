@@ -956,5 +956,27 @@ link and the node's building support (H24, H38), after step 5.
   some are published or discarded. Nodes holding drafts come later
   (§8.7). In running_a_hub.md.
 - **Tests:** `building.test.ts` (1); 1120 pass.
-- **Next in 4a:** the map's build mode.
+
+**As built (4a, fifth part, 2026-12-10): build mode on the hub.**
+
+- **The `mode` edit** (`on: true|false`) turns it on or off; the hub
+  keeps who is in it. **`space.building`** (lexicon in the vision repo)
+  goes to all of that person's streams when it changes: `{on, mode:
+  live|draft|full, place, lead?, drafting?, why?, said}`; `said` is the
+  sentence for text views and screen readers. A stream opening while
+  they're in it is sent it at once (a second window agrees).
+- **Kept current:** after every edit and draft command (anyone's: a team
+  changed, a draft published), on moving to another place (the building
+  listens to the world's moves), and only when it changed.
+- **Ends** on the mode edit, on leaving the world, or when their last
+  stream closes (`streamsGone`).
+- **Anyone may draft (decision 2):** in build mode where they may not
+  build for everyone, their **first change begins a draft** (mode
+  `draft`, `drafting: false` until then), refused only by the drafts'
+  limits (`full`). Typed commands outside build mode are as before.
+- **Tests:** `building.test.ts` (1), `places_live.test.ts` (more); 1121
+  pass.
+- **Next in 4a:** the map's build mode (the border, bar, palette,
+  selecting, dragging, turning, the panel), and views saying their
+  `space` version on opening the stream.
 

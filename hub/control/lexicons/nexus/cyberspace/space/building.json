@@ -1,0 +1,64 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.building",
+  "defs": {
+    "main": {
+      "type": "object",
+      "description": "Someone's build mode (build_building.md §8.2), to every stream they have, when it changes: on or off, and where their edits go in the place they stand in. The hub's to say, each view's to show (the map and 3D an orange border, a text view a line); views that don't know it ignore it.",
+      "required": [
+        "version",
+        "seq",
+        "on"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1,
+          "description": "The space protocol's major version, as on every space message."
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "on": {
+          "type": "boolean",
+          "description": "In build mode or not."
+        },
+        "mode": {
+          "type": "string",
+          "maxLength": 16,
+          "knownValues": [
+            "live",
+            "draft",
+            "full"
+          ],
+          "description": "Where their edits go here: live (into the place, for everyone), draft (into a draft: open, or begun by their first edit), full (nowhere for now: why says). Left out where nothing can be built here."
+        },
+        "place": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "The place they stand in: zone:garden."
+        },
+        "lead": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "For a draft on someone else's team: its builder's DID."
+        },
+        "drafting": {
+          "type": "boolean",
+          "description": "For draft: one is open (false: their first edit begins one)."
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "For full: why, in their language."
+        },
+        "said": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "The same in a sentence, in their language, for text views and screen readers."
+        }
+      }
+    }
+  }
+}
