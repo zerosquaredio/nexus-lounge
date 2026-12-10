@@ -161,6 +161,21 @@ withdrawn board room does now.
 - **Load priority on instances** (vircadia_review.md §2): how soon a
   viewer needs a thing (the door before the décor), for slow
   connections.
+- **Doors that arrive at a door, choose, or sort** (the owner's,
+  2026-12-10). Today every exit gets its own way back, so ten exits into
+  a hall make ten doors in it. Later:
+  - **Arriving at an existing door:** an exit may name the door it lets
+    people out at ("to the hall, at its west door") and add no way back,
+    so many doors and portals lead to one.
+  - **A door that chooses:** among a list of places, at random or by
+    turns; `look` says "leads to one of 3 places".
+  - **A door that sorts,** by its program (a `world.object` program, run
+    only where approved, as any): it decides from what it's allowed to
+    see of the one going through, nothing more. Static (not approved, or
+    its node offline) it uses its first place.
+  - **Always checked:** the hub checks the person may enter wherever
+    they're sent; if not, the door's first place, or "the door won't
+    open for you". No door can send someone where they couldn't walk.
 
 ## 6. As built
 
@@ -697,7 +712,9 @@ happened.
 - **Selected thing:** drag it to move it; a handle on its facing mark
   turns it; a small panel sets its name, description, sign text and
   "up high" (lights), and removes it.
-- **The room:** drag an edge to resize it; drag a door along its wall;
+- **The room:** drag an edge to resize it; drag a door along its own
+  wall (kept in `spots`, merged per door; the room on its other side
+  keeps its own; to another wall is changing its direction);
   click "Name this spot" for a feature; click "New exit" then a wall to
   dig (a name and a title asked for).
 
@@ -743,7 +760,7 @@ build mode) does nothing in it.
 | 3 | **Clicks in build mode** (accepted, 2026-12-10, to try) | Select and drag, not walk; keys still walk; runs of edits fold into one stored version, undo still per edit (§8.2) |
 | 4 | **Placed by hand** (accepted, 2026-12-10) | Exact: grid and 15° snapping, not rough, overlap allowed but said (§8.3) |
 | 5 | **Notices for map edits** (accepted, 2026-12-10) | The builder's replies in full; one folded line for the room (or the team, in a draft) when a run of edits ends (§8.1) |
-| 6 | **Doors along walls** | Kept as the place's `spots`, which admins can already set (§8.1) |
+| 6 | **Doors along walls** (accepted, 2026-12-10) | Kept as the place's `spots`, which admins can already set; a door slides along its own wall only (changing its direction is a separate edit); only this side moves; merged per door (§8.2) |
 | 7 | **The order** | 4a, then 4b, then 4c (§8.5) |
 
 ### 8.7 The edit API, drafts for tools, and where drafts live (the owner's, 2026-12-10)
