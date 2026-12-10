@@ -27,10 +27,13 @@ import {
     type Feature,
     type Kind,
 } from './placement.ts';
-import { point, type Point } from './space.ts';
+import { layoutOf, point, type Layout, type Point } from './space.ts';
 import type { Strings, UnitSystem } from './strings.ts';
 import { facingOf, FeatureNameRe, placesOf, type Place, type World } from './world.ts';
 import type { Instance, WorldStore } from './world_store.ts';
+import { DraftSpace, isDraftId, type DraftData, type Drafts, type Space } from './drafts.ts';
+import { parseSet, type GroupPerson } from './groups.ts';
+import type { LiveState } from './live.ts';
 
 //  the building commands, as typed after the slash
 export const Commands = [
@@ -50,7 +53,15 @@ export const Commands = [
     'builders',
     'undo',
     'history',
+    'draft',
+    'publish',
+    'discard',
+    'share',
+    'drafts',
 ] as const;
+
+//  the commands about drafts themselves
+const DraftCommands: readonly string[] = ['draft', 'publish', 'discard', 'share', 'drafts'];
 
 export const MaxTitle = 60;
 export const MaxDescription = 1000;
@@ -70,6 +81,8 @@ export interface BuiltEntity {
     at: Point;
     facing: number;
     rough?: boolean;
+    //  in a draft, seen only by its builder and those they shared it with
+    draft?: boolean;
     //  where it is, in words, for the text views
     said: string;
 }
@@ -86,6 +99,8 @@ export interface BuildingDeps {
     resolveHandle?: (handle: string) => Promise<string>;
     //  something changed: the live model shows it
     changed?: () => void;
+    //  builders' drafts (drafts.ts, step 3b); none: no drafting
+    drafts?: Drafts;
 }
 
 interface Undo {
@@ -103,10 +118,14 @@ export class Building {
     private edits = new Map<string, number[]>();
     private last = new Map<string, string>();
     private undos = new Map<string, Undo[]>();
+    //  what a command reads and writes: the real store, or the builder's
+    //  draft over it, for as long as the command runs
+    private sp: Space;
 
     constructor(deps: BuildingDeps) {
         this.deps = deps;
         this.now = deps.now ?? Date.now;
+        this.sp = deps.store;
     }
 
     get store(): WorldStore {
@@ -117,31 +136,35 @@ export class Building {
     entities(lang = 'en'): BuiltEntity[] {
         const out: BuiltEntity[] = [];
         for (const i of this.store.instances()) {
-            const kind = i.data.kind as Kind;
-            if (!i.type.startsWith('kind:') || !Kinds.includes(kind)) {
-                continue;
-            }
             const place = this.deps.world.place(i.place);
-            if (!place) {
-                continue;
+            const e = place ? this.entityOf(i, place, lang) : null;
+            if (e) {
+                out.push(e);
             }
-            const d = i.data as { title?: string; description?: string; text?: string; at?: Point; facing?: number; rough?: boolean };
-            const at = d.at ?? point(0, 0);
-            out.push({
-                id: `built:${i.id}`,
-                type: 'built',
-                zone: `zone:${i.place}`,
-                kind,
-                title: d.title ?? kind,
-                ...(d.description ? { description: d.description } : {}),
-                ...(d.text ? { text: d.text } : {}),
-                at,
-                facing: d.facing ?? 0,
-                ...(d.rough ? { rough: true } : {}),
-                said: this.sentence(lang, i, place, true),
-            });
         }
         return out;
+    }
+
+    private entityOf(i: Instance, place: Place, lang: string, draft = false): BuiltEntity | null {
+        const kind = i.data.kind as Kind;
+        if (!i.type.startsWith('kind:') || !Kinds.includes(kind)) {
+            return null;
+        }
+        const d = i.data as { title?: string; description?: string; text?: string; at?: Point; facing?: number; rough?: boolean };
+        return {
+            id: `built:${i.id}`,
+            type: 'built',
+            zone: `zone:${i.place}`,
+            kind,
+            title: d.title ?? kind,
+            ...(d.description ? { description: d.description } : {}),
+            ...(d.text ? { text: d.text } : {}),
+            at: d.at ?? point(0, 0),
+            facing: d.facing ?? 0,
+            ...(d.rough ? { rough: true } : {}),
+            ...(draft ? { draft: true } : {}),
+            said: this.sentence(lang, i, place, true),
+        };
     }
 
     //  The commands the hub reads (H36 step 3c), each with how it's typed
@@ -169,6 +192,9 @@ export class Building {
         try {
             return await this.run(did, text.trim().replace(/^\//, ''), lang, units, t);
         } catch (e) {
+            if (e instanceof HubError && 'draft-own-place' === e.message) {
+                return t('draft.ownPlace');
+            }
             if (e instanceof HubError) {
                 //  a place's settings refused, as hub.json's would be: said without the setting's name
                 return t('build.refused', { why: e.message.replace(/^space\.places: /, '') });
@@ -193,10 +219,41 @@ export class Building {
         if (!standing) {
             return t('build.notInWorld');
         }
-        const place = world.place(standing.place);
-        if (!place) {
+        const real = world.place(standing.place);
+        if (!real) {
             return t('build.notInWorld');
         }
+        if (DraftCommands.includes(name)) {
+            return this.draftCommand(did, name, rest, real, t);
+        }
+        //  with a draft of this place open, every edit goes into it
+        const draft = real.owner ? null : (this.deps.drafts?.get(did, real.id) ?? null);
+        if (draft) {
+            const prev = this.sp;
+            this.sp = new DraftSpace(this.store, draft);
+            try {
+                return await this.edit(did, name, rest, this.draftPlace(real), lang, units, t, true);
+            } finally {
+                this.sp = prev;
+                this.deps.drafts!.save(did, draft);
+                this.deps.changed?.();
+            }
+        }
+        return this.edit(did, name, rest, real, lang, units, t, false);
+    }
+
+    private async edit(
+        did: string,
+        name: string,
+        rest: string,
+        place: Place,
+        lang: string,
+        units: UnitSystem | undefined,
+        t: (key: string, args?: Record<string, string | number>) => string,
+        drafting: boolean
+    ): Promise<string> {
+        const world = this.deps.world;
+        const standing = world.where.get(did)!;
         const me = { did };
         const system = units;
         const placeName = place.title;
@@ -219,12 +276,14 @@ export class Building {
         const thingsHere = this.thingsIn(place.id).length;
         if ('build' === name) {
             const who = owns ? t('build.status.owner', { place: placeName }) : builds ? t('build.status.builder', { place: placeName }) : t('build.status.not', { place: placeName });
-            return `${who} ${t('build.status.limits', { things: thingsHere, max: limits.thingsPerPlace, edits: Math.max(0, limits.editsPerMinute - this.recent(did)) })}`;
+            const said = `${who} ${t('build.status.limits', { things: thingsHere, max: limits.thingsPerPlace, edits: Math.max(0, limits.editsPerMinute - this.recent(did)) })}`;
+            return drafting ? `${said} ${t('draft.status.on', { place: placeName })}` : said;
         }
         if ('builders' === name && !owns) {
             return t('build.builders.owners', { place: placeName });
         }
-        if (!builds) {
+        //  anyone may edit their own draft; only builders build for everyone
+        if (!builds && !drafting) {
             return t('build.mayNot', { place: placeName });
         }
         if ('undo' === name) {
@@ -266,8 +325,8 @@ export class Building {
                     target = f;
                 }
                 const spot = placeByRule(kind, place.size, target, this.taken(place, null), up);
-                const before = this.store.versionOf(place.id);
-                const made = this.store.add(
+                const before = this.sp.versionOf(place.id);
+                const made = this.sp.add(
                     `kind:${kind}`,
                     place.id,
                     { kind, title, at: spot.at, facing: spot.facing, rough: true, by: did },
@@ -275,7 +334,7 @@ export class Building {
                     `made ${title} (${kind})`
                 );
                 void before;
-                this.remember(did, { place: place.id, versions: { [place.id]: this.store.versionOf(place.id) }, thing: { before: null, id: made.id } });
+                this.remember(did, { place: place.id, versions: { [place.id]: this.sp.versionOf(place.id) }, thing: { before: null, id: made.id } });
                 this.last.set(did, made.id);
                 this.deps.changed?.();
                 return t('build.made', { thing: cap(withArticle(title, 'a')), id: made.id, where: this.whereIn(lang, made, place, t) });
@@ -384,8 +443,8 @@ export class Building {
                 if (!thing) {
                     return rest ? t('build.thing.unknown', { name: unquote(rest) }) : t('build.usage.remove');
                 }
-                this.store.removeId(thing.id, did, `removed ${title(thing)}`);
-                this.remember(did, { place: place.id, versions: { [place.id]: this.store.versionOf(place.id) }, thing: { before: thing, id: thing.id } });
+                this.sp.removeId(thing.id, did, `removed ${title(thing)}`);
+                this.remember(did, { place: place.id, versions: { [place.id]: this.sp.versionOf(place.id) }, thing: { before: thing, id: thing.id } });
                 this.deps.changed?.();
                 return t('build.removed', { thing: cap(withArticle(title(thing), 'the')) });
             }
@@ -441,7 +500,7 @@ export class Building {
                 if (place.exits.some(e => e.name === way)) {
                     return t('build.exit.taken', { name: way });
                 }
-                const raws = this.store.rawPlaces() as Record<string, unknown>[];
+                const raws = this.sp.rawPlaces() as Record<string, unknown>[];
                 const id = freshId(titleText, new Set(raws.map(r => String(r.id))));
                 const back = Opposite[way] ?? 'back';
                 const here = raws.find(r => r.id === place.id)!;
@@ -469,7 +528,7 @@ export class Building {
             case 'exit': {
                 const add = /^add\s+(.+?)\s+to\s+(.+?)(?:\s+back\s+(.+))?$/i.exec(rest);
                 const remove = /^remove\s+(.+)$/i.exec(rest);
-                const raws = this.store.rawPlaces() as Record<string, unknown>[];
+                const raws = this.sp.rawPlaces() as Record<string, unknown>[];
                 if (add) {
                     const exitName = unquote(add[1]!).toLowerCase();
                     const to = this.placeNamed(unquote(add[2]!));
@@ -559,14 +618,173 @@ export class Building {
         return t('build.unknown', { name });
     }
 
+    //  ---- drafts (step 3b)
+
+    private async draftCommand(
+        did: string,
+        name: string,
+        rest: string,
+        place: Place,
+        t: (key: string, args?: Record<string, string | number>) => string
+    ): Promise<string> {
+        const drafts = this.deps.drafts;
+        if (!drafts) {
+            return t('draft.none.hub');
+        }
+        if ('drafts' === name) {
+            const mine = drafts.of(did);
+            return mine.length
+                ? t('draft.list', {
+                      list: mine.map(d => `${this.deps.world.place(d.place)?.title ?? d.place} (${changes(d)})`).join(', '),
+                  })
+                : t('draft.list.none');
+        }
+        if (place.owner) {
+            return t('build.boardRoom', { board: place.owner });
+        }
+        const draft = drafts.get(did, place.id);
+        if ('draft' === name) {
+            if (draft) {
+                return t('draft.status', { place: place.title, changes: changes(draft), shared: draft.shared.join(', ') || t('build.none') });
+            }
+            const limit = this.deps.config.space.building.limits.drafts;
+            if (drafts.of(did).length >= limit) {
+                return t('draft.limit', { max: limit });
+            }
+            drafts.start(did, place.id, this.store.versionOf(place.id));
+            this.deps.changed?.();
+            return t('draft.started', { place: place.title });
+        }
+        if (!draft) {
+            return t('draft.notOpen', { place: place.title });
+        }
+        if ('discard' === name) {
+            drafts.remove(did, place.id);
+            this.undos.delete(`${did} draft`);
+            this.deps.changed?.();
+            return t('draft.discarded', { place: place.title });
+        }
+        if ('share' === name) {
+            const words = rest.split(/[\s,]+/).filter(Boolean);
+            const sets: string[] = [];
+            if (!(1 === words.length && 'none' === words[0]!.toLowerCase())) {
+                for (const w of words) {
+                    if (w.startsWith('@')) {
+                        if (!this.deps.resolveHandle) {
+                            return t('build.handles.no');
+                        }
+                        sets.push(await this.deps.resolveHandle(w.slice(1)));
+                    } else {
+                        parseSet(w);
+                        sets.push(w);
+                    }
+                }
+            }
+            draft.shared = sets;
+            drafts.save(did, draft);
+            this.deps.changed?.();
+            return t('draft.shared', { place: place.title, sets: sets.join(', ') || t('build.none') });
+        }
+        //  publish [anyway]
+        if (!this.deps.rights.mayBuild({ did }, place.id)) {
+            return t('draft.publish.mayNot', { place: place.title });
+        }
+        if (!changes(draft)) {
+            return t('draft.publish.nothing');
+        }
+        if (this.store.versionOf(place.id) !== draft.base && 'anyway' !== rest.trim().toLowerCase()) {
+            return t('draft.publish.changed', { place: place.title });
+        }
+        const store = this.store;
+        store.batch(did, 'published a draft', () => {
+            if (draft.raw) {
+                const raws = (store.rawPlaces() as Record<string, unknown>[]).map(r => (r.id === place.id ? draft.raw! : r));
+                store.importPlaces(this.deps.config, raws, did, 'published a draft');
+            }
+            for (const [id, i] of Object.entries(draft.things)) {
+                if (null === i) {
+                    store.removeId(id, did, 'published a draft');
+                } else if (isDraftId(id)) {
+                    store.add(i.type, place.id, i.data, did, 'published a draft');
+                } else if (store.byId(id)) {
+                    store.update(id, place.id, i.data, did, 'published a draft');
+                } else {
+                    store.restore(i, did, 'published a draft');
+                }
+            }
+        });
+        drafts.remove(did, place.id);
+        this.undos.delete(`${did} draft`);
+        if (draft.raw) {
+            this.reload();
+        }
+        this.deps.changed?.();
+        return t('draft.published', { place: place.title });
+    }
+
+    //  Whether |did| is drafting the place they stand in: shown to others
+    //  as a mark on them, so pointing at nothing is explained
+    drafting(did: string): boolean {
+        const s = this.deps.world.where.get(did);
+        return !!s && !!this.deps.drafts?.get(did, s.place);
+    }
+
+    //  |state| as |viewer| sees it: their drafts, and those shared with
+    //  them, over the real places (each viewer's own; step 3b)
+    overlay(viewer: string | null, state: LiveState): LiveState {
+        const drafts = this.deps.drafts;
+        if (!viewer || !drafts) {
+            return state;
+        }
+        const me: GroupPerson = { did: viewer };
+        const seen = drafts
+            .all()
+            .filter(d => d.owner === viewer || (d.shared.length > 0 && this.deps.rights.deps.inAny(me, d.shared.map(parseSet))));
+        if (!seen.length) {
+            return state;
+        }
+        let entities = state.entities;
+        for (const d of seen) {
+            const real = this.deps.world.place(d.place);
+            if (!real) {
+                continue;
+            }
+            const prev = this.sp;
+            this.sp = new DraftSpace(this.store, d);
+            try {
+                const place = this.draftPlace(real);
+                const hidden = new Set(Object.keys(d.things).map(id => `built:${id}`));
+                const added = this.sp
+                    .instances(d.place)
+                    .filter(i => i.id in d.things)
+                    .map(i => this.entityOf(i, place, 'en', true))
+                    .filter((e): e is BuiltEntity => !!e);
+                const zoneId = `zone:${d.place}`;
+                entities = [
+                    ...entities
+                        .filter(e => !hidden.has(e.id))
+                        .map(e =>
+                            e.id === zoneId && d.raw
+                                ? ({ ...e, title: place.title, description: place.description, layout: this.layoutFor(place) } as typeof e)
+                                : e
+                        ),
+                    ...added,
+                ];
+            } finally {
+                this.sp = prev;
+            }
+        }
+        return { ...state, entities };
+    }
+
     //  ---- things
 
     private thingsIn(placeId: string): Instance[] {
-        return this.store.instances(placeId).filter(i => i.type.startsWith('kind:'));
+        return this.sp.instances(placeId).filter(i => i.type.startsWith('kind:'));
     }
 
     private thingsBy(did: string): number {
-        return this.store.instances().filter(i => i.type.startsWith('kind:') && i.data.by === did).length;
+        return this.sp.instances().filter(i => i.type.startsWith('kind:') && i.data.by === did).length;
     }
 
     //  |text| as one of the things here: `it`, an id, or a title
@@ -618,15 +836,15 @@ export class Building {
                 out.push(i.data.at as Point);
             }
         }
-        for (const p of Object.values(this.deps.world.layout(place.id)?.spots ?? {})) {
+        for (const p of Object.values(this.layoutFor(place).spots)) {
             out.push(p);
         }
         return out;
     }
 
     private change(did: string, placeId: string, thing: Instance, data: Record<string, unknown>, note: string): Instance {
-        const after = this.store.update(thing.id, placeId, data, did, note);
-        this.remember(did, { place: placeId, versions: { [placeId]: this.store.versionOf(placeId) }, thing: { before: thing, id: thing.id } });
+        const after = this.sp.update(thing.id, placeId, data, did, note);
+        this.remember(did, { place: placeId, versions: { [placeId]: this.sp.versionOf(placeId) }, thing: { before: thing, id: thing.id } });
         this.last.set(did, thing.id);
         this.deps.changed?.();
         return after;
@@ -635,9 +853,33 @@ export class Building {
     //  ---- places
 
     featuresIn(place: Place): Feature[] {
-        const layout = this.deps.world.layout(place.id);
+        const layout = this.layoutFor(place);
         const things = this.thingsIn(place.id).map(i => ({ id: i.id, title: String(i.data.title ?? ''), at: i.data.at as Point }));
         return featuresOf(place.size, layout?.spots ?? {}, place.features ?? {}, things);
+    }
+
+    //  A place's layout from the place itself (a draft's size, say)
+    private layoutFor(place: Place): Layout {
+        return layoutOf(place.size, place.exits.map(e => e.name), this.deps.world.boardsIn(place.id), place.spots, (place.portals ?? []).map(x => x.name));
+    }
+
+    //  The real place, with its own settings as the draft has them
+    private draftPlace(real: Place): Place {
+        const config = { ...this.deps.config, space: { ...this.deps.config.space, places: this.sp.rawPlaces() } } as HubConfig;
+        const p = placesOf(config).find(x => x.id === real.id);
+        if (!p) {
+            return real;
+        }
+        const { features: _, ...without } = real;
+        return {
+            ...without,
+            title: p.title,
+            description: p.description,
+            size: p.size,
+            spots: p.spots,
+            ...(p.height ? { height: p.height } : {}),
+            ...(p.features ? { features: p.features } : {}),
+        };
     }
 
     private placeNamed(text: string): Place | null {
@@ -649,18 +891,20 @@ export class Building {
     //  One place's raw settings changed by |edit|, checked, kept, and in
     //  the world at once
     private async changePlaces(did: string, place: Place, edit: (raw: Record<string, unknown>) => Record<string, unknown>, note: string): Promise<void> {
-        const raws = this.store.rawPlaces() as Record<string, unknown>[];
+        const raws = this.sp.rawPlaces() as Record<string, unknown>[];
         await this.setPlaces(did, place.id, raws.map(r => (r.id === place.id ? edit(r) : r)), note, [place.id]);
     }
 
     private async setPlaces(did: string, placeId: string, next: unknown[], note: string, touched: string[]): Promise<void> {
-        const before = this.store.rawPlaces();
+        const before = this.sp.rawPlaces();
         //  checked as hub.json's were: it throws saying why not
-        this.store.importPlaces(this.deps.config, next, did, note);
-        this.reload();
+        this.sp.importPlaces(this.deps.config, next, did, note);
+        if (this.sp === this.store) {
+            this.reload();
+        }
         const versions: Record<string, number> = {};
         for (const p of touched) {
-            versions[p] = this.store.versionOf(p);
+            versions[p] = this.sp.versionOf(p);
         }
         this.remember(did, { place: placeId, versions, places: before });
     }
@@ -674,35 +918,44 @@ export class Building {
 
     //  ---- undo
 
+    //  a builder's undoing, apart for their drafts
+    private undoKey(did: string): string {
+        return this.sp === this.store ? did : `${did} draft`;
+    }
+
     private remember(did: string, u: Undo): void {
-        const list = [...(this.undos.get(did) ?? []), u].slice(-UndoDepth);
-        this.undos.set(did, list);
+        const key = this.undoKey(did);
+        const list = [...(this.undos.get(key) ?? []), u].slice(-UndoDepth);
+        this.undos.set(key, list);
     }
 
     private undo(did: string, place: Place, t: (key: string, args?: Record<string, string | number>) => string): string {
-        const list = this.undos.get(did) ?? [];
+        const key = this.undoKey(did);
+        const list = this.undos.get(key) ?? [];
         const at = list.map(u => u.place).lastIndexOf(place.id);
         if (at < 0) {
             return t('build.undo.none');
         }
         const u = list[at]!;
         for (const [p, v] of Object.entries(u.versions)) {
-            if (this.store.versionOf(p) !== v) {
+            if (this.sp.versionOf(p) !== v) {
                 return t('build.undo.since', { place: place.title });
             }
         }
         if (u.places) {
-            this.store.importPlaces(this.deps.config, u.places, did, 'undone');
-            this.reload();
+            this.sp.importPlaces(this.deps.config, u.places, did, 'undone');
+            if (this.sp === this.store) {
+                this.reload();
+            }
         } else if (u.thing) {
             if (u.thing.before) {
-                this.store.restore(u.thing.before, did, 'undone');
+                this.sp.restore(u.thing.before, did, 'undone');
             } else {
-                this.store.removeId(u.thing.id, did, 'undone');
+                this.sp.removeId(u.thing.id, did, 'undone');
             }
             this.deps.changed?.();
         }
-        this.undos.set(did, list.filter((_, i) => i !== at));
+        this.undos.set(key, list.filter((_, i) => i !== at));
         return t('build.undone', { place: place.title });
     }
 
@@ -757,6 +1010,11 @@ const Opposite: Record<string, string> = {
     in: 'out',
     out: 'in',
 };
+
+//  How many things a draft changed, its settings counting as one
+function changes(d: DraftData): number {
+    return Object.keys(d.things).length + (d.raw ? 1 : 0);
+}
 
 //  "the armchair by the fireplace": what comes before the first
 //  preposition, and after it; a trailing "up" (a light put up high)

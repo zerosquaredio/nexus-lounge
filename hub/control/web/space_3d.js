@@ -1222,10 +1222,11 @@ class View3D {
             }
             want.set(t.id, {
                 item: t,
-                key: JSON.stringify(['built', t.kind, t.title]),
+                key: JSON.stringify(['built', t.kind, t.title, !!t.draft]),
                 make: () => {
                     const group = new Group();
-                    const stuff = new MeshLambertMaterial({ color: c.line });
+                    //  in a draft (step 3b): see-through, as it isn't real yet
+                    const stuff = new MeshLambertMaterial(t.draft ? { color: c.line, transparent: true, opacity: 0.45 } : { color: c.line });
                     const parts = [];
                     if ('seat' === t.kind) {
                         const seat = new Mesh(new BoxGeometry(0.5, 0.45, 0.5), stuff);
@@ -1253,7 +1254,7 @@ class View3D {
                     for (const p of parts) {
                         group.add(p);
                     }
-                    const tag = label(t.title, c.dim, 0.22);
+                    const tag = label(t.title + (t.draft ? ' (draft)' : ''), c.dim, 0.22);
                     tag.position.y = 'sign' === t.kind ? 0.45 : 1.25;
                     group.add(tag);
                     group.userData = { kind: 'object', id: t.id };

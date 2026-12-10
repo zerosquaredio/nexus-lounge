@@ -89,6 +89,9 @@ export interface PersonEntity {
     picture: { url: string; width: number; height: number; credit?: string; description?: string } | null;
     //  the model they wear in 3D (looks.ts), where there is one
     model?: LookRef;
+    //  building a draft where they stand (H36 step 3b), so what they do
+    //  there, unseen by others, is explained
+    drafting?: boolean;
 }
 
 export interface LeafEntity {
@@ -279,6 +282,11 @@ export interface LiveSources {
     //  the commands the hub reads, in a viewer's language, sent to them on
     //  connecting (space.commands), for the text views to forward and explain
     commands?: (accept: string | undefined) => { name: string; usage: string; about: string }[];
+    //  the state as someone sees it with their drafts (building.ts, step
+    //  3b): the same state when they see none; and whether someone is
+    //  drafting where they stand, a mark others see
+    overlay?: (actor: string, state: LiveState) => LiveState;
+    drafting?: (did: string) => boolean;
 }
 
 //  The web terminal for a BBS, through the hub's sign-on where the board
@@ -558,7 +566,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
             ...leaves.sort(byId),
             ...zones,
             ...rooms,
-            ...[...people.values()].sort(byId),
+            ...[...people.values()].sort(byId).map(p => (p.did && s.drafting?.(p.did) ? { ...p, drafting: true } : p)),
             ...objects.sort(byId),
             ...things,
             ...(s.built?.() ?? []).sort(byId),
@@ -798,7 +806,8 @@ export class Live {
             this.state = buildState(this.sources, this.visits());
         }
         const peer = acceptWebSocket(req, socket, head);
-        const view = hideMuted(this.state, this.muted(who.muter), this.seesShut(who.did));
+        const own = this.sources.overlay && who.actor ? this.sources.overlay(who.actor, this.state) : this.state;
+        const view = hideMuted(own, this.muted(who.muter), this.seesShut(who.did));
         const accept = req.headers['accept-language'];
         const v: Viewer = {
             ...who,
@@ -879,11 +888,13 @@ export class Live {
             }
             let text: string | null;
             const sees = this.seesShut(v.did);
-            if (!muted.size && (sees || (!anyShut(next) && !anyShut(before))) && v.view === before) {
+            //  their drafts, and those shared with them, over the places (H36 step 3b)
+            const own = this.sources.overlay && v.actor ? this.sources.overlay(v.actor, next) : next;
+            if (own === next && !muted.size && (sees || (!anyShut(next) && !anyShut(before))) && v.view === before) {
                 text = sharedText;
                 v.view = next;
             } else {
-                const view = hideMuted(next, muted, sees);
+                const view = hideMuted(own, muted, sees);
                 const change = diffState(v.view, view);
                 text = change ? message(change) : null;
                 v.view = view;

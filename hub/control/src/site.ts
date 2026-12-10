@@ -67,6 +67,7 @@ import { LocalesDir, Source, Strings, unitSystemOf, type Args, type UnitSystem }
 import { WorldStore } from './world_store.ts';
 import { BuildRights, setsFromText } from './build_rights.ts';
 import { Building } from './building.ts';
+import { Drafts } from './drafts.ts';
 type LivePicture = PersonEntity['picture'];
 import { pageOf as liveObjectPage, type LiveObjects } from './live_objects.ts';
 import { pgnOf } from './chess_game.ts';
@@ -572,6 +573,7 @@ export function createSite(deps: SiteDeps): Site {
             log,
             ...(deps.at ? { resolveHandle: (h: string) => deps.at!.resolveHandle(h) } : {}),
             changed: () => live?.poke(),
+            drafts: new Drafts(registry.db, now),
         });
         const thingAt = world.thingAt;
         world.thingAt = (id, place) => (id.startsWith('built:') ? (building?.pointOf(id) ?? null) : thingAt(id, place));
@@ -838,6 +840,8 @@ export function createSite(deps: SiteDeps): Site {
                             }
                           : undefined,
                       commands: building ? accept => building!.commands(strings.choose([], accept)) : undefined,
+                      overlay: building ? (actor, state) => building!.overlay(actor, state) : undefined,
+                      drafting: building ? did => building!.drafting(did) : undefined,
                       world,
                       mobs,
                       mayHandle,

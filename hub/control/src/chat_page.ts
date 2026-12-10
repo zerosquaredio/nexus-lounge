@@ -673,7 +673,7 @@ export const ChatScript = String.raw`(function () {
             if (thing && 'object' === thing.type) { return lookAt(thing); }
             //  something a builder made (building.ts): where it is, in the hub's words, and what it says
             if (thing && 'built' === thing.type) {
-                system(thing.said);
+                system((thing.draft ? '(draft) ' : '') + thing.said);
                 if (thing.description) { system(thing.description); }
                 return;
             }
@@ -693,12 +693,13 @@ export const ChatScript = String.raw`(function () {
         }).join(', ') + '.' : 'No ways out but leaving.');
         var others = inZone(z.id).filter(function (p) { return p.person !== liveYou; });
         system(others.length ? 'Here: ' + others.map(function (p) {
-            return personLabel(p.person) + (p.near ? ' (by ' + (p.near === liveYou ? 'you' : thingName(p.near)) + ')' : '');
+            var pe = live.entities.get(p.person);
+            return personLabel(p.person) + (pe && pe.drafting ? ' (building)' : '') + (p.near ? ' (by ' + (p.near === liveYou ? 'you' : thingName(p.near)) + ')' : '');
         }).join(', ') + '.' : 'Nobody else is here.');
         //  mobs here, by their own line (build_mobs.md §4)
         mobsIn(z.id).forEach(function (e) { system(e.mob.short); });
         //  what builders made here (building.ts), each where it is in the hub's words
-        live.entities.forEach(function (e) { if ('built' === e.type && e.zone === z.id) { system(e.said); } });
+        live.entities.forEach(function (e) { if ('built' === e.type && e.zone === z.id) { system((e.draft ? '(draft) ' : '') + e.said); } });
         var boards = [];
         live.entities.forEach(function (e) { if ('leaf' === e.type && e.zone === z.id) { boards.push((e.title || e.name) + (e.online ? '' : ' (offline)')); } });
         if (boards.length) { system('Systems: ' + boards.join(', ') + '. /enter SYSTEM to go in.'); }

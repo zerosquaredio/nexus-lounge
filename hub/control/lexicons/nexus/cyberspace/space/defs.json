@@ -78,6 +78,10 @@
           "type": "ref",
           "ref": "#look",
           "description": "The model they wear in 3D: the look they chose (a board's they confirmed, or one the hub offers), else their first confirmed board's, else the hub's. Someone shown on a board's word wears that board's."
+        },
+        "drafting": {
+          "type": "boolean",
+          "description": "Building a draft where they stand, unseen by others (step 3b)."
         }
       }
     },
@@ -803,6 +807,10 @@
           "type": "string",
           "maxLength": 1500,
           "description": "Where it is, in the hub's words, for the text views."
+        },
+        "draft": {
+          "type": "boolean",
+          "description": "In a draft (build_building.md step 3b): sent only to its builder and those they shared it with."
         }
       }
     }

@@ -10,6 +10,8 @@ import { point } from '../src/space.ts';
 import { LocalesDir, Strings } from '../src/strings.ts';
 import { World } from '../src/world.ts';
 import { WorldStore } from '../src/world_store.ts';
+import { Drafts } from '../src/drafts.ts';
+import type { LiveState } from '../src/live.ts';
 
 const Ana = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const Ben = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -99,7 +101,9 @@ function made() {
     world.later = (_ms, fn) => fn();
     const rights = new BuildRights({ store, config, inAny, isAdmin: () => false });
     let changes = 0;
+    const drafts = new Drafts(registry.db, () => Date.UTC(2026, 11, 10));
     const building = new Building({
+        drafts,
         config,
         store,
         rights,
@@ -107,7 +111,7 @@ function made() {
         strings: Strings.fromDir(LocalesDir),
         changed: () => changes++,
     });
-    return { building, world, store, changes: () => changes };
+    return { building, world, store, registry, drafts, changes: () => changes };
 }
 
 describe('building in text (step 3a)', () => {
@@ -178,8 +182,59 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'exit', 'builders', 'undo', 'history']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'discard', 'share', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });
 });
+
+describe('drafts (step 3b)', () => {
+    const empty = (): LiveState => ({ entities: [], presence: [], groups: [], links: [] });
+    const builtIn = (state: LiveState) => state.entities.filter(e => 'built' === e.type).map(e => [e.id, (e as { draft?: boolean }).draft ?? false]);
+
+    it('lets anyone draft, unseen by others; publishing needs the rights, so a visitor shares it with an owner', async () => {
+        const { building, world, store, drafts } = made();
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        assert.match(await building.say(Ben, '/draft'), /You're drafting The Garden/);
+        assert.equal(building.drafting(Ben), true);
+        assert.match(await building.say(Ben, '/make seat stool by the east wall'), /A stool \(d1\) now stands/);
+        assert.equal(store.instances('garden').length, 0, 'nothing real yet');
+        //  only Ben sees it, faded
+        assert.deepEqual(builtIn(building.overlay(Ben, empty())), [['built:d1', true]]);
+        assert.deepEqual(builtIn(building.overlay(Ana, empty())), []);
+        assert.match(await building.say(Ben, '/publish'), /can't publish in The Garden: \/share/);
+        assert.match(await building.say(Ben, `/share ${Ana}`), new RegExp(`seen by: ${Ana}`));
+        assert.deepEqual(builtIn(building.overlay(Ana, empty())), [['built:d1', true]]);
+        //  kept across a restart
+        assert.equal(new Drafts(drafts.db).get(Ben, 'garden')!.next, 2);
+        assert.match(await building.say(Ben, '/discard'), /Your draft of The Garden is gone/);
+        assert.equal(building.drafting(Ben), false);
+        assert.deepEqual(builtIn(building.overlay(Ana, empty())), []);
+    });
+
+    it("publishes a builder's draft as one version, and refuses one the place changed under", async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.say(Ana, '/make seat bench by the north wall');
+        const before = store.history('garden').length;
+        await building.say(Ana, '/draft');
+        await building.say(Ana, '/make light lamp by the bench');
+        await building.say(Ana, '/remove bench');
+        await building.say(Ana, '/size here 12 by 9', 'en-gb', 'metric');
+        assert.match(await building.say(Ana, '/dig east "The Shed"'), /A draft changes only its own place/);
+        assert.deepEqual(world.place('garden')!.size, { x: 10, z: 8 }, 'the real place as it was');
+        //  someone changes the real place meanwhile
+        store.add('kind:decoration', 'garden', { kind: 'decoration', title: 'urn', at: { x: 0, y: 0, z: 0 }, facing: 0 }, Ben, 'made urn');
+        assert.match(await building.say(Ana, '/publish'), /changed since you began your draft/);
+        assert.match(await building.say(Ana, '/publish anyway'), /now The Garden for everyone, kept as one version/);
+        assert.deepEqual(store.instances('garden').map(i => i.data.title).sort(), ['lamp', 'urn']);
+        assert.deepEqual(world.place('garden')!.size, { x: 12, z: 9 });
+        //  the draft's changes, one version (beside the urn's)
+        assert.equal(store.history('garden').length, before + 2);
+        assert.equal(store.history('garden')[0]!.note, 'published a draft');
+        assert.equal(building.drafting(Ana), false);
+    });
+});
+

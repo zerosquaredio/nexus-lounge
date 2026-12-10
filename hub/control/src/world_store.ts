@@ -446,8 +446,32 @@ export class WorldStore {
         return null;
     }
 
+    //  Several changes kept as one version of each place they touched (a
+    //  draft published): |fn| makes them; then one snapshot a place
+    private quiet = false;
+    private touched = new Set<string>();
+    batch(by: string, note: string, fn: () => void): string[] {
+        this.quiet = true;
+        this.touched.clear();
+        try {
+            fn();
+        } finally {
+            this.quiet = false;
+        }
+        const places = [...this.touched];
+        this.touched.clear();
+        for (const p of places) {
+            this.snapshot(p, by, note);
+        }
+        return places;
+    }
+
     //  Keep a version of |place| as it is now (inside a transaction)
     snapshot(place: string, by: string, note: string): void {
+        if (this.quiet) {
+            this.touched.add(place);
+            return;
+        }
         const data = this.db.prepare('SELECT data FROM world_place WHERE id = ?').get(place) as { data: string } | undefined;
         const last = this.db.prepare('SELECT MAX(version) AS v FROM world_version WHERE place = ?').get(place) as { v: number | null };
         const version = (last.v ?? 0) + 1;

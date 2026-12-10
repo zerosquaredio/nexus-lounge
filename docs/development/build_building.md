@@ -1,6 +1,6 @@
 # Build: building from inside the world
 
-Status: drafted 2026-12-08; all decisions settled by the owner on 2026-12-09 (4 and 12 in their shape); 13, visual scripts, the owner's on 2026-12-09. **Step 1 built** 2026-12-10 (§6), **step 2** the same day, **step 3a** (building in text, publishing as you go) the same day (§7.7).
+Status: drafted 2026-12-08; all decisions settled by the owner on 2026-12-09 (4 and 12 in their shape); 13, visual scripts, the owner's on 2026-12-09. **Step 1 built** 2026-12-10 (§6), **step 2** the same day, **step 3a** (building in text, publishing as you go) the same day (§7.7), **3c** (the door, the hub's command list, §7.8) and **3b** (drafts in place, §7.9) the same day.
 Hub plan H36.
 
 The vision's goal is a MOO at every level (world.md §1): people "change
@@ -446,3 +446,32 @@ to @cnx-tester1.bsky.social, made a builder of the Garden with `hubctl
 world builders`), built from the door: `/make sign "test" by the north
 wall` gave "A test (i14) now hangs on the north wall." First refused, as
 it should be, before being named a builder.
+
+### 7.9 As built: step 3b, drafts in place (2026-12-10)
+
+- **`drafts.ts`:** a draft is one person's own version of a place, kept in
+  the registry (schema 36, `world_draft`) and in memory. It holds only
+  what it changed: the place's settings (description, size, features) if
+  changed, and each thing changed, made (ids `d1`, `d2`…) or taken away;
+  the rest reads through from the real place (`DraftSpace`, which the
+  builder uses in place of the store while a draft is open).
+- **Commands** (in the hub's list, so the chat page and door have them at
+  once): `/draft` (start one here, or say how it stands), `/publish
+  [anyway]`, `/discard`, `/share WHO...` (`none`: only you), `/drafts`.
+  With a draft open, every building command changes the draft, and
+  `/undo` undoes within it.
+- **Anyone may draft,** even where they can't build; publishing needs the
+  rights, so a visitor shares their draft with an owner. **Publishing**
+  applies the whole draft as **one version** of the place
+  (`WorldStore.batch`), made things given real ids; it refuses when the
+  place changed since the draft began, unless `/publish anyway`.
+- **Seen only by its builder and those they share it with:** the live
+  model gives each viewer their own view (`overlay`, after the muting):
+  drafted things marked `draft` (faded on the map and in 3D, "(draft)" in
+  `/look` and the door), things the draft removed hidden, the place's
+  drafted settings shown. Others see a **"(building)" mark** on someone
+  drafting where they stand (`drafting` on the person).
+- **Not yet: private copies.** Digging or joining places in a draft says
+  it comes later; the private copy to step into for those is the next
+  piece. Also each builder's draft limit (`limits.drafts`, 20).
+- **Tests:** `building.test.ts` (2 more, 10 in all); 1105 pass.

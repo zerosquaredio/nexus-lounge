@@ -87,9 +87,13 @@ built by its sysop, from the board.
 | `/exit add east to The Lane`, `/exit remove east` | exits between places you may build in |
 | `/builders @ana.example group:keepers` | (owners) who may build here |
 | `/undo`, `/history` | take back your last change here; this place's last changes |
+| `/draft` | start a draft of this place: what you build now only you see, until you `/publish` it (`/discard` throws it away) |
+| `/share @ana.example` | let others see your draft too; an owner you share it with can publish it for you |
+| `/drafts` | your drafts, and where |
 
 Things you make show on the map as small squares and in 3D as simple
-shapes, until they're given looks.
+shapes, until they're given looks. Things in a draft show faded, and only
+to you and those you shared it with; others see "(building)" by your name.
 
 ## In a board's door
 

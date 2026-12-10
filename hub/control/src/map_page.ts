@@ -37,6 +37,7 @@ export function mapPane(listHtml: string): string {
 .map ellipse.shadow { fill: var(--fg); opacity: 0.18; }
 .map .built rect { fill: var(--bg); stroke: var(--dim); stroke-width: 1.5; }
 .map .built.rough rect { stroke-dasharray: 3 2; }
+.map .built.draft { opacity: 0.5; }
 .map .built text { fill: var(--dim); font-size: 11px; }
 .map .built polygon.facing { fill: var(--dim); }
 .map .gate line { stroke: var(--accent); stroke-width: 6; stroke-linecap: round; cursor: pointer; }
@@ -1680,18 +1681,18 @@ export const MapScript = String.raw`(function () {
                 pressPerson(hit, person.id);
                 g.appendChild(hit);
             }
-            g.appendChild(el('text', { class: you_ ? 'you' : '', x: q.x + 12, y: q.y + 4 }, clip(person.label, 18) + heightText(q.y3)));
+            g.appendChild(el('text', { class: you_ ? 'you' : '', x: q.x + 12, y: q.y + 4 }, clip(person.label, 18) + (person.drafting ? ' (building)' : '') + heightText(q.y3)));
         });
         //  things builders made (building.ts): a small square, the way it
         //  faces, its title; walked up to or faced as anything else
         state.entities.forEach(function (t) {
             if ('built' !== t.type || t.zone !== zone.id) { return; }
-            var q = project(zone, t.at), b = el('g', { class: 'built' + (t.rough ? ' rough' : '') });
+            var q = project(zone, t.at), b = el('g', { class: 'built' + (t.rough ? ' rough' : '') + (t.draft ? ' draft' : '') });
             var box = el('rect', { x: q.x - 5, y: q.y - 5, width: 10, height: 10 });
             box.appendChild(el('title', {}, t.said));
             b.appendChild(box);
             if ('light' !== t.kind) { b.appendChild(pointer(q, 5, t.facing || 0, '')); }
-            b.appendChild(el('text', { x: q.x + 9, y: q.y + 4 }, clip(t.title, 18)));
+            b.appendChild(el('text', { x: q.x + 9, y: q.y + 4 }, clip(t.title, 18) + (t.draft ? ' (draft)' : '')));
             if (here) { pressPerson(box, t.id); }
             g.appendChild(b);
         });

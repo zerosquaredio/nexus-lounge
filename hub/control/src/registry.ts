@@ -80,7 +80,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 35;
+const SchemaVersion = 36;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -191,6 +191,17 @@ CREATE TABLE IF NOT EXISTS world_version (
     by         TEXT NOT NULL,
     note       TEXT NOT NULL DEFAULT '',
     UNIQUE (place, version)
+);
+
+--  builders' drafts (schema 36; building.ts, build_building.md step 3b):
+--  one a person and place, its draft of the place and of what stands in
+--  it, as JSON, kept across a restart
+CREATE TABLE IF NOT EXISTS world_draft (
+    owner      TEXT NOT NULL,
+    place      TEXT NOT NULL,
+    data       TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (owner, place)
 );
 
 --  where people stood in the world (schema 25; site.ts): kept at every
