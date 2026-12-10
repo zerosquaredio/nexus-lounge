@@ -23,6 +23,7 @@ translated on request ([build_voice.md](build_voice.md) decision 9).
 | 4 | **Choosing** | From the browser's language by default; changeable on `/me` (kept with the person's settings); `?lang=` for one page, which is also how a translator tests a file in context |
 | 5 | **Translators** | Through pull requests, credited in their file; a generated completeness figure and missing-key list per language; Resonite's rules as a start: no purely machine-made translations (machine drafts corrected by a person are fine), no strings for unfinished features, keys reported not changed |
 | 6 | **The text levels** | The door and MUD view draw in a terminal, and ANSI art is CP437, which has no letters for most languages. Translated text there goes only to UTF-8 terminals; CP437 terminals stay in English, and the hub says so on `/me` |
+| 7 | **Units** (the owner's, 2026-12-09, from [resonite_review.md](resonite_review.md) §15) | Quantities are stored in one unit (metres, degrees, seconds, °C) and **shown in the person's**: metric or imperial, from their language and region by default, changeable on `/me`. One formatting helper (`Intl.NumberFormat`'s units) used wherever a quantity is shown, as a MessageFormat placeholder; a test fails on bare numbers in the interface's strings. Value types keep their fixed units and views convert them for each reader |
 
 ## 2. Steps
 
