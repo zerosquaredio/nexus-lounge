@@ -55,6 +55,7 @@ body:has(.map-stage.full) { overflow: hidden; }
 .build-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin: 0 0 .3rem; padding: .3rem .5rem; border-left: 5px solid var(--build); background: var(--bg); font-size: .85rem; }
 .build-bar[hidden], .build-panel[hidden] { display: none; }
 .build-bar .said { flex: 1 1 16rem; margin: 0; }
+.build-bar .said.refused { color: var(--warn); font-weight: bold; }
 .map-stage.building .build-bar { padding-right: 8.5rem; }
 .build-bar button, .build-panel button { margin: 0; padding: .1rem .5rem; font-size: .8rem; }
 .build-bar button[aria-pressed="true"] { font-weight: bold; border-color: var(--build); }
@@ -2363,7 +2364,7 @@ export const MapScript = String.raw`(function () {
     //  border, a bar) and sends structured edits (space.edit)
     var buildBtn = byId('build-btn'), buildBar = byId('build-bar'), buildPanel = byId('build-panel');
     var building = { on: false }, buildAvail = null, statusZone = null, kinds = [], armed = null, selected = null;
-    var editRefs = {}, editSeq = 0, dragging = null, turning = null;
+    var editRefs = {}, editSeq = 0, dragging = null, turning = null, lastSaid = null;
     //  a touch screen: larger handles (4c)
     var coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     var Grid = 0.25;
@@ -2390,10 +2391,15 @@ export const MapScript = String.raw`(function () {
         buildBar.hidden = !building.on || threeD;
         if (!building.on) { armed = null; selected = null; buildPanel.hidden = true; return; }
         //  with a tool picked, what to do next, where it will be seen
-        byId('build-said').textContent = 'feature' === armed ? 'Now tap (or click) the spot on the floor to name it.'
+        //  (the last answer, for a while; a refusal until the next step)
+        var recent = lastSaid && !armed && (!lastSaid.ok || Date.now() - lastSaid.at < 8000) ? lastSaid : null;
+        var saidEl = byId('build-said');
+        saidEl.textContent = 'feature' === armed ? 'Now tap (or click) the spot on the floor to name it.'
             : 'dig' === armed ? 'Now tap (or click) the floor by the wall where the new door goes.'
             : armed ? 'Now tap (or click) the floor where the ' + armed + ' goes.'
+            : recent ? recent.text
             : building.said || '';
+        saidEl.className = 'said' + (recent && !recent.ok ? ' refused' : '');
         var open = 'draft' === building.mode && building.drafting;
         byId('build-publish').hidden = !(open && building.mayPublish);
         byId('build-discard').hidden = !(open && !building.lead);
@@ -2417,6 +2423,7 @@ export const MapScript = String.raw`(function () {
                 b.setAttribute('aria-pressed', armed === x[0] ? 'true' : 'false');
                 b.addEventListener('click', function () {
                     armed = armed === x[0] ? null : x[0];
+                    lastSaid = null;
                     showBuild();
                     if (armed) { setStatus('feature' === armed ? 'Click the spot to name.' : 'Click the wall where the new door goes.'); }
                     svg.focus();
@@ -2434,6 +2441,7 @@ export const MapScript = String.raw`(function () {
                 b.title = 'Place a ' + k + ': then click where it goes';
                 b.addEventListener('click', function () {
                     armed = armed === k ? null : k;
+                    lastSaid = null;
                     showBuild();
                     if (armed) { setStatus('Click the floor where the ' + k + ' goes.'); }
                     svg.focus();
@@ -2750,6 +2758,9 @@ export const MapScript = String.raw`(function () {
             //  status is asked quietly; every other answer is said
             if ('build.status.owner' !== message.code && 'build.status.builder' !== message.code && 'build.status.not' !== message.code) {
                 setStatus(clip(String(message.said || ''), 200));
+                //  and in the bar, where a builder is looking (on a phone the
+                //  status line is off the screen): a refusal never silent
+                if (building.on) { lastSaid = { text: clip(String(message.said || ''), 300), ok: !!message.ok, at: Date.now() }; showBuild(); }
             }
             if (then) { then(message); }
             if (!message.ok && state) { draw(); }
