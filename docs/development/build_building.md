@@ -232,3 +232,115 @@ registry schema 35 (tables `world_place`, `world_instance`,
   whose chat is off, so the admin page and hubctl see them.
 - **Tests:** `build_rights.test.ts` (6) and an admin page test; 1095
   pass.
+
+## 7. Step 3, building in text: the plan (for the owner, 2026-12-10)
+
+What building in text needs, what it says back, and in what order. It
+keeps to the rules the reviews left (§5): every edit through
+build_rights.ts, instance data kept flexible, replies through H39's
+strings and units.
+
+### 7.1 Where commands are understood
+
+Today the chat page reads `/go`, `/face` and the rest itself and sends
+the live messages they mean. Building's commands are many, with units,
+names in quotes and features, so **the hub reads them**: a text view
+sends `build.say { text }` with the line as typed, and the hub parses it,
+checks it, does it, and replies. One parser, so the chat page and the
+door (§7.6) say and understand exactly the same; the map and 3D send the
+structured `build.*` messages of §2 instead.
+
+### 7.2 The commands
+
+Names in quotes when they have spaces; a thing can be named by its
+title, by its id (`i42`), or as `it` (the last one you made or moved).
+Sizes and distances take units (`3 m`, `10 ft`), a bare number in your
+own (decision 12f).
+
+| Command | Does | Says back (English) |
+|---|---|---|
+| `/build` | What you may do here: whether you own or build here, your draft if any, your limits | "You can build here: you're one of the Garden's builders. 12 of 200 things here; 40 edits a minute left." |
+| `/make KIND "NAME" [by FEATURE]` | A new thing of a kind (`decoration`, `sign`, `seat`, `light`), placed by its kind's rules, near you if no feature is said | "An armchair (i42) now stands by the fireplace, facing the middle of the room." |
+| `/move THING [to\|by\|near] FEATURE` | Moves it there, by its rules | "The armchair now stands against the east wall, facing west." |
+| `/turn THING DIRECTION` or `/turn THING to FEATURE` | Turns it (north… or degrees, or toward something) | "The armchair now faces the window." |
+| `/describe THING\|here TEXT` | Its description, or the place's | "Described." |
+| `/rename THING "NAME"` | Its title | "The armchair is now called 'the reading chair'." |
+| `/write SIGN TEXT` | What a sign says | "The sign now reads: Welcome." |
+| `/remove THING` | Takes it away | "The armchair is gone (undo with /undo)." |
+| `/feature "NAME"` | Names the spot you stand on (the fireplace, the stage), for everyone's text to aim at; `/feature "NAME" remove` | "This spot is now 'the fireplace'." |
+| `/features` | The place's features: walls, corners, middle, exits, gates, boards, things, and named spots | a list |
+| `/dig DIRECTION "TITLE" [W by D]` | A new place beyond an exit this way, with the way back | "You dig north: the Reading Room (12 by 8 m) lies beyond the new north exit." |
+| `/size here W by D [high H]` | The place's size | "The Garden is now 40 by 30 m." |
+| `/exit add NAME to PLACE`, `/exit remove NAME` | Exits between places you may build in | "An exit east now leads to the Lane." |
+| `/builders [SET...]` | A place's owner names its builders (as `hubctl world builders`; handles looked up) | "The Garden's builders: group:keepers, @ana.example." |
+| `/undo` | Takes back your last edit here | "Undone: the armchair is back by the door." |
+| `/history` | The place's last versions, who and why | a list |
+
+**Placement rules** (decision 12a), each kind's own: a **seat** on the
+floor, its back to the nearest wall when by one, facing the middle (or
+the feature it was put by, when that's a table or a stage); a **sign** on
+a wall at eye height (1.6 m), facing into the room; a **light** on the
+floor, or by the ceiling when said `up`; a **decoration** on the floor,
+facing the middle. Then the nearest free spot, at least 0.8 m from people
+and things, snapped to 25 cm and 15°. Things placed this way are marked
+**placed roughly** for the map's and 3D's build modes (decision 12e).
+
+**Features** (decision 12d): the walls (`the north wall`…), corners
+(`the northeast corner`…), `the middle`, every exit, gate, portal and
+board by name, every thing by its title, and the spots builders name with
+`/feature`, which are kept with the place (versioned).
+
+**`look`** describes things by features (decision 12d): "An armchair
+stands by the fireplace, facing the window. A sign on the north wall
+reads: Welcome." The text views and the door show what the hub writes,
+so all of them agree.
+
+### 7.3 What's shown, at every level
+
+A thing made in text must be seen by everyone at once, or it isn't
+built. So step 3 also makes **instances of the kinds visible**: the live
+model gains them (kind, title, position, facing, a sign's text), the map
+draws a small marker and label, and 3D a simple shape for its kind (a
+seat, a post with a light, a panel for a sign) until looks come (step 6).
+And **places change while the hub runs**: a dug place, a resized one, a
+new exit or feature is in the world at once, with its chat room, and
+boards' doors put back where they were (the live reload step 1 left for
+now).
+
+### 7.4 Drafts, and publishing
+
+Decision 6 has edits go into a draft by default, with publishing as you
+go as a choice. Drafts need each viewer to see their own version of a
+place: easy in text (`look` shows your draft), harder on the map and in
+3D. So the order I'd recommend:
+
+- **3a, publishing as you go:** every edit applies at once for everyone,
+  kept as a version, undoable (`/undo`) and revertable (`hubctl world
+  revert`). Builders only: owners and those they name. This is what
+  makes building usable soonest.
+- **3b, drafts:** `/draft` to start one here (anyone may, for themselves,
+  as decision 6 says), edits going into it and shown only to you (and
+  those you `/share` it with) in `look`; `/publish` applies it all as one
+  version; `/discard`. On the map and in 3D, drafts come with their build
+  modes (steps 4 and 5).
+- **3c, the door:** the fork sends `build.say` for these commands, so
+  callers on the BBS build as chat-page users do.
+
+### 7.5 Limits and checks
+
+Every edit: rights (build_rights.ts; publishing only by builders), the
+limits of `space.building.limits` (things a place, things and places a
+builder, edits a minute), a place's size within its bounds, names within
+their lengths, and a sign's text through the same filters as chat. Each
+refused edit says why and which limit.
+
+### 7.6 Decisions for the owner
+
+| # | Question | Recommended |
+|---|---|---|
+| 1 | **Where commands are read** | **On the hub** (`build.say`), one parser for the chat page and the door (§7.1) |
+| 2 | **The commands and their words** | As §7.2. Plain words rather than MOO's `@dig`/`@create`, matching `/go`, `/look` and `/face`; `/dig` kept, as MUD builders know it |
+| 3 | **The first kinds** | `decoration`, `sign`, `seat`, `light`; `board terminal` and `mob spawn` with step 7 and mobs, since they touch boards' doors and mobs' rules |
+| 4 | **Seen everywhere from the start** | Yes: instances in the live model, a marker on the map, a simple shape in 3D (§7.3), and places changing while the hub runs |
+| 5 | **The order** | 3a (publishing as you go) first, then 3b (drafts), then 3c (the door) (§7.4) |
+| 6 | **Types made by builders** | Not yet: in step 3 a thing is an instance of a kind with its own title and description; builders' own types (an "armchair" others can place too) come with looks (step 6), where they matter most |
