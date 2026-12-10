@@ -29,7 +29,7 @@ import {
 } from './placement.ts';
 import { layoutOf, point, type Layout, type Point } from './space.ts';
 import type { Strings, UnitSystem } from './strings.ts';
-import { facingOf, FeatureNameRe, placesOf, type Place, type World } from './world.ts';
+import { facingOf, FeatureNameRe, placesOf, type OwnExit, type Place, type World } from './world.ts';
 import type { Instance, WorldStore } from './world_store.ts';
 import { afterPublish, DraftSpace, mergeDraft, withSetting, type Clash, type DraftData, type Drafts, type Space } from './drafts.ts';
 import { parseSet, type GroupPerson } from './groups.ts';
@@ -227,19 +227,29 @@ export class Building {
         if (!real) {
             return t('build.notInWorld');
         }
+        //  in a place dug in a draft: only its builder builds, in that draft
+        const root = real.draftOf ? world.place(real.draftOf.place) : real;
+        if (real.draftOf && (real.draftOf.owner !== did || !root)) {
+            return 'history' === name || 'features' === name ? this.edit(did, name, rest, real, lang, units, t, true) : t('draft.notYours', { place: real.title });
+        }
         if (DraftCommands.includes(name)) {
-            return this.draftCommand(did, name, rest, real, lang, t);
+            return this.draftCommand(did, name, rest, root!, lang, t);
         }
         //  with a draft of this place open, every edit goes into it
-        const draft = real.owner ? null : (this.deps.drafts?.get(did, real.id) ?? null);
+        const draft = real.owner ? null : (this.deps.drafts?.get(did, root!.id) ?? null);
         if (draft) {
             const prev = this.sp;
+            const placesBefore = stableKey(draft.places);
             this.sp = new DraftSpace(this.store, draft);
             try {
                 return await this.edit(did, name, rest, this.draftPlace(real), lang, units, t, true);
             } finally {
                 this.sp = prev;
                 this.deps.drafts!.save(did, draft);
+                //  places dug, changed or undone in it: the world has them
+                if (stableKey(draft.places) !== placesBefore) {
+                    this.reload();
+                }
                 this.deps.changed?.();
             }
         }
@@ -498,14 +508,15 @@ export class Building {
                 if (!titleText || titleText.length > MaxTitle || null === sx || null === sz) {
                     return t('build.usage.dig');
                 }
-                if (this.store.placesMadeBy(did) >= limits.placesPerBuilder) {
+                const drafted = (this.deps.drafts?.of(did) ?? []).reduce((n, d) => n + Object.keys(d.places ?? {}).length, 0);
+                if (this.store.placesMadeBy(did) + drafted >= limits.placesPerBuilder) {
                     return t('build.limit.places', { max: limits.placesPerBuilder });
                 }
                 if (place.exits.some(e => e.name === way)) {
                     return t('build.exit.taken', { name: way });
                 }
                 const raws = this.sp.rawPlaces() as Record<string, unknown>[];
-                const id = freshId(titleText, new Set(raws.map(r => String(r.id))));
+                const id = freshId(titleText, new Set([...raws.map(r => String(r.id)), ...this.draftPlaceIds()]));
                 const back = Opposite[way] ?? 'back';
                 const here = raws.find(r => r.id === place.id)!;
                 const dug: Record<string, unknown> = {
@@ -666,8 +677,12 @@ export class Building {
             return t('draft.notOpen', { place: place.title });
         }
         if ('discard' === name) {
+            const had = Object.keys(draft.places ?? {}).length > 0;
             drafts.remove(did, place.id);
             this.undos.delete(`${did} draft`);
+            if (had) {
+                this.reload();
+            }
             this.deps.changed?.();
             return t('draft.discarded', { place: place.title });
         }
@@ -716,7 +731,7 @@ export class Building {
         const store = this.store;
         const m = mergeDraft(store, draft);
         const clashList = m.clashes.map(c => this.clashName(c)).join(', ');
-        if (!m.apply.length && !m.adds.length && !m.raw) {
+        if (!m.apply.length && !m.adds.length && !m.raw && !m.places.length) {
             if (m.clashes.length) {
                 return t('draft.publish.allClash', { count: m.clashes.length, list: clashList });
             }
@@ -727,11 +742,29 @@ export class Building {
         }
         const over = [...new Set(draft.over ?? [])];
         const note = over.length ? `published a draft, over changes by ${over.join(', ')}` : 'published a draft';
-        const raws = (store.rawPlaces() as Record<string, unknown>[]).map(r => (r.id === place.id && m.raw ? m.raw : r));
-        const shape = placesOf({ ...this.deps.config, space: { ...this.deps.config.space, places: raws } } as HubConfig).find(p => p.id === place.id) ?? place;
+        //  places dug in the draft become real, under the ids they had (kept
+        //  free of every draft's and real place's when dug), or new ones if
+        //  taken since
+        const real = store.rawPlaces() as Record<string, unknown>[];
+        const renamed = new Map<string, string>();
+        const taken = new Set([...real.map(r => String(r.id)), ...this.draftPlaceIds()]);
+        for (const r of m.places) {
+            if (real.some(x => x.id === r.id)) {
+                const id = freshId(String(r.title ?? r.id), taken);
+                taken.add(id);
+                renamed.set(String(r.id), id);
+            }
+        }
+        const rename = (id: string) => renamed.get(id) ?? id;
+        const renameIn = (r: Record<string, unknown>): Record<string, unknown> =>
+            renamed.size
+                ? { ...r, id: rename(String(r.id)), ...(Array.isArray(r.exits) ? { exits: (r.exits as { to: string }[]).map(e => ({ ...e, to: rename(e.to) })) } : {}) }
+                : r;
+        const raws = [...real.map(r => (r.id === place.id && m.raw ? m.raw : r)), ...m.places].map(r => renameIn(r as Record<string, unknown>));
+        const shapes = new Map(placesOf({ ...this.deps.config, space: { ...this.deps.config.space, places: raws } } as HubConfig).map(p => [p.id, p]));
         const moved: string[] = [];
         store.batch(did, note, () => {
-            if (m.raw) {
+            if (m.raw || m.places.length) {
                 store.importPlaces(this.deps.config, raws, did, note);
             }
             for (const a of m.apply) {
@@ -745,22 +778,33 @@ export class Building {
             }
             //  things made in the draft: placed again, roughly, if something
             //  now stands where they were
-            const taken: Point[] = [
-                ...store.instances(place.id).filter(i => i.type.startsWith('kind:') && i.data.at).map(i => i.data.at as Point),
-                ...Object.values(this.layoutFor({ ...place, size: shape.size, spots: shape.spots }).spots),
-            ];
+            const takenIn = new Map<string, Point[]>();
+            const takenAt = (id: string, shape: Place): Point[] => {
+                let list = takenIn.get(id);
+                if (!list) {
+                    list = [
+                        ...store.instances(id).filter(i => i.type.startsWith('kind:') && i.data.at).map(i => i.data.at as Point),
+                        ...Object.values(layoutOf(shape.size, shape.exits.map(e => e.name), this.deps.world.boardsIn(id), shape.spots, (shape.portals ?? []).map(x => x.name)).spots),
+                    ];
+                    takenIn.set(id, list);
+                }
+                return list;
+            };
             for (const add of m.adds) {
+                const where = rename(add.place);
+                const shape = shapes.get(where) ?? place;
+                const spots = takenAt(where, shape);
                 let data = add.data;
                 const at = data.at as Point | undefined;
-                if (at && taken.some(p => Math.hypot(p.x - at.x, p.z - at.z) < Clear)) {
-                    const spot = placeByRule(data.kind as Kind, shape.size, at, taken, (at.y ?? 0) > 1);
+                if (at && spots.some(p => Math.hypot(p.x - at.x, p.z - at.z) < Clear)) {
+                    const spot = placeByRule(data.kind as Kind, shape.size, at, spots, (at.y ?? 0) > 1);
                     data = { ...data, at: spot.at, facing: spot.facing, rough: true };
                     moved.push(title(add));
                 }
                 if (data.at) {
-                    taken.push(data.at as Point);
+                    spots.push(data.at as Point);
                 }
-                store.add(add.type, place.id, data, did, note);
+                store.add(add.type, where, data, did, note);
             }
         });
         if (m.clashes.length) {
@@ -770,9 +814,10 @@ export class Building {
             drafts.remove(did, place.id);
         }
         this.undos.delete(`${did} draft`);
-        if (m.raw) {
-            this.reload();
-        }
+        //  (its own places go from the drafts and come back real: anyone in
+        //  one stays; only one renamed, its id taken meanwhile by an
+        //  admin's import, puts them back where it was dug from)
+        this.reload();
         this.deps.changed?.();
         const said = m.clashes.length
             ? t('draft.published.some', { place: place.title, count: m.clashes.length, list: clashList })
@@ -895,21 +940,40 @@ export class Building {
             this.sp = new DraftSpace(this.store, d);
             try {
                 const place = this.draftPlace(real);
+                const shapes = new Map<string, Place | null>();
+                const shapeOf = (id: string): Place | null => {
+                    if (!shapes.has(id)) {
+                        const p = this.deps.world.place(id);
+                        shapes.set(id, p ? this.draftPlace(p) : null);
+                    }
+                    return shapes.get(id)!;
+                };
                 const hidden = new Set(Object.keys(d.things).map(id => `built:${id}`));
                 const added = this.sp
-                    .instances(d.place)
+                    .instances()
                     .filter(i => i.id in d.things)
-                    .map(i => this.entityOf(i, place, 'en', true))
+                    .map(i => {
+                        const where = shapeOf(i.place);
+                        return where ? this.entityOf(i, where, 'en', true) : null;
+                    })
                     .filter((e): e is BuiltEntity => !!e);
                 const zoneId = `zone:${d.place}`;
                 entities = [
                     ...entities
                         .filter(e => !hidden.has(e.id))
-                        .map(e =>
-                            e.id === zoneId && d.raw
-                                ? ({ ...e, title: place.title, description: place.description, layout: this.layoutFor(place) } as typeof e)
-                                : e
-                        ),
+                        .map(e => {
+                            if (e.id !== zoneId || !d.raw) {
+                                return e;
+                            }
+                            const was = (e as { exits?: { name: string; to: string }[] }).exits ?? [];
+                            return {
+                                ...e,
+                                title: place.title,
+                                description: place.description,
+                                layout: this.layoutFor(place),
+                                exits: place.exits.map(x => was.find(w => w.name === x.name) ?? { name: x.name, to: `zone:${x.to}` }),
+                            } as typeof e;
+                        }),
                     ...added,
                 ];
             } finally {
@@ -1015,6 +1079,9 @@ export class Building {
         const { features: _, ...without } = real;
         return {
             ...without,
+            //  the real place's ways out (boards' doors among them), and the
+            //  draft's own
+            exits: [...real.exits.filter(e => e.board || p.exits.some(x => x.name === e.name)), ...p.exits.filter(e => !real.exits.some(x => x.name === e.name))],
             title: p.title,
             description: p.description,
             size: p.size,
@@ -1026,7 +1093,7 @@ export class Building {
 
     private placeNamed(text: string): Place | null {
         const want = plainName(text);
-        const hub = this.deps.world.places.filter(p => !p.owner);
+        const hub = this.deps.world.places.filter(p => !p.owner && !p.draftOf);
         return hub.find(p => p.id === want) ?? hub.find(p => plainName(p.title) === want) ?? null;
     }
 
@@ -1052,10 +1119,83 @@ export class Building {
     }
 
     //  The world made again from the store's places
+    //  The world made again from the store's places, and the places dug in
+    //  drafts, marked as theirs. Anyone in a place that went (a draft's,
+    //  discarded or undone) is put back where it was dug from
     reload(): void {
         const config = { ...this.deps.config, space: { ...this.deps.config.space, places: this.store.rawPlaces() } } as HubConfig;
-        this.deps.world.setHubPlaces(placesOf(config));
+        const places = placesOf(config);
+        for (const d of this.deps.drafts?.all() ?? []) {
+            const own = Object.keys(d.places ?? {});
+            if (!own.length) {
+                continue;
+            }
+            try {
+                const raws = new DraftSpace(this.store, d).rawPlaces();
+                const drafted = placesOf({ ...this.deps.config, space: { ...this.deps.config.space, places: raws } } as HubConfig);
+                for (const p of drafted.filter(x => own.includes(x.id))) {
+                    places.push({ ...p, entry: false, draftOf: { owner: d.owner, place: d.place } });
+                }
+            } catch (e) {
+                this.deps.log?.(`building: ${d.owner}'s draft of ${d.place}: ${(e as Error).message}`);
+            }
+        }
+        this.deps.world.setHubPlaces(places);
         this.deps.changed?.();
+    }
+
+    //  Every place dug in a draft, anyone's: kept free when digging
+    private draftPlaceIds(): string[] {
+        return (this.deps.drafts?.all() ?? []).flatMap(d => Object.keys(d.places ?? {}));
+    }
+
+    //  Whether |did| may see and go into |placeId|: anyone, unless it was
+    //  dug in a draft; then its builder and those they share the draft with
+    maySee(did: string | null, placeId: string): boolean {
+        const p = this.deps.world.place(placeId);
+        if (!p?.draftOf) {
+            return true;
+        }
+        if (!did) {
+            return false;
+        }
+        if (p.draftOf.owner === did) {
+            return true;
+        }
+        const d = this.deps.drafts?.get(p.draftOf.owner, p.draftOf.place);
+        return !!d && d.shared.length > 0 && this.deps.rights.deps.inAny({ did }, d.shared.map(parseSet));
+    }
+
+    //  The ways out of |placeId| only |did| has: into places dug in their
+    //  draft of it (or one shared with them), where their draft puts them
+    ownExits(did: string, placeId: string): OwnExit[] {
+        const real = this.deps.world.place(placeId);
+        if (!real || real.owner || !this.deps.drafts) {
+            return [];
+        }
+        const out: OwnExit[] = [];
+        for (const d of this.deps.drafts.all()) {
+            if (d.place !== placeId || !Object.keys(d.places ?? {}).length) {
+                continue;
+            }
+            if (d.owner !== did && !(d.shared.length > 0 && this.deps.rights.deps.inAny({ did }, d.shared.map(parseSet)))) {
+                continue;
+            }
+            const prev = this.sp;
+            this.sp = new DraftSpace(this.store, d);
+            try {
+                const drafted = this.draftPlace(real);
+                const spots = this.layoutFor(drafted).spots;
+                for (const e of drafted.exits) {
+                    if (d.places?.[e.to] && !out.some(x => x.name === e.name)) {
+                        out.push({ ...e, ...(spots[`exit:${e.name}`] ? { at: spots[`exit:${e.name}`] } : {}) });
+                    }
+                }
+            } finally {
+                this.sp = prev;
+            }
+        }
+        return out;
     }
 
     //  ---- undo
@@ -1154,6 +1294,9 @@ const Opposite: Record<string, string> = {
 };
 
 //  How many things a draft changed, its settings counting as one
+//  the same places, whatever order their keys came in
+const stableKey = (v: unknown) => JSON.stringify(v ?? {}, (_k, x) => (x && 'object' === typeof x && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x));
+
 const short = (s: string, max = 80) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
 function changes(d: DraftData): number {

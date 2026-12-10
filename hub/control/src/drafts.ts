@@ -10,9 +10,13 @@
 //  A draft keeps only what it changed: the place's settings, if changed,
 //  and each thing changed, made (ids d1, d2…, given real ids when
 //  published) or taken away. Everything else is read through from the
-//  real place, so others' changes meanwhile still show in it. Drafting a
-//  new place (digging) needs a private copy to step into, which comes
-//  next; until then a draft changes only its own place.
+//  real place, so others' changes meanwhile still show in it.
+//
+//  Places dug in a draft are its own (`places`): they exist only in the
+//  draft, and the builder steps into them as private copies (the world
+//  has them, marked as the draft's, seen and entered only by the builder
+//  and those they share the draft with). Publishing makes them real. A
+//  draft never changes another real place.
 //
 //  Publishing merges, item by item, as git does lines: when a draft first
 //  touches a thing or one of the place's settings it keeps how that was
@@ -67,6 +71,8 @@ export interface DraftData {
     //  the real place's version when the draft began, as base moves on
     //  each publish that leaves clashes
     from?: number;
+    //  places dug in the draft, by id: its own until published
+    places?: Record<string, Record<string, unknown>>;
 }
 
 export const isDraftId = (id: string) => /^d\d+$/.test(id);
@@ -105,7 +111,8 @@ function three<T>(base: Base<T>, mine: T, theirs: T, same: (a: Base<T>, b: Base<
     return same(theirs, base) ? 'mine' : 'clash';
 }
 
-//  A place's settings, one item each: each named feature its own
+//  A place's settings, one item each: each named feature and each exit
+//  its own, so a new exit doesn't clash with another's change to another
 export function settingKeys(...raws: (Record<string, unknown> | null | undefined)[]): string[] {
     const keys = new Set<string>();
     for (const r of raws) {
@@ -113,6 +120,10 @@ export function settingKeys(...raws: (Record<string, unknown> | null | undefined
             if ('features' === k) {
                 for (const f of Object.keys((r!.features ?? {}) as object)) {
                     keys.add(`features.${f}`);
+                }
+            } else if ('exits' === k && Array.isArray(r!.exits)) {
+                for (const e of r!.exits as { name?: string }[]) {
+                    keys.add(`exits.${String(e.name)}`);
                 }
             } else if ('id' !== k) {
                 keys.add(k);
@@ -126,6 +137,9 @@ export function settingOf(raw: Record<string, unknown> | null | undefined, key: 
     if (key.startsWith('features.')) {
         return ((raw?.features ?? {}) as Record<string, unknown>)[key.slice('features.'.length)];
     }
+    if (key.startsWith('exits.')) {
+        return ((raw?.exits ?? []) as { name?: string }[]).find(e => `exits.${String(e.name)}` === key);
+    }
     return raw?.[key];
 }
 
@@ -137,6 +151,12 @@ export function withSetting(raw: Record<string, unknown>, key: string, value: un
         const features = undefined === value ? others : { ...others, [name]: value };
         const { features: __, ...without } = raw;
         return Object.keys(features).length ? { ...raw, features } : without;
+    }
+    if (key.startsWith('exits.')) {
+        const was = (raw.exits ?? []) as { name?: string }[];
+        const at = was.findIndex(e => `exits.${String(e.name)}` === key);
+        const exits = undefined === value ? was.filter((_, i) => i !== at) : at < 0 ? [...was, value] : was.map((e, i) => (i === at ? value : e));
+        return { ...raw, exits };
     }
     const { [key]: _, ...without } = raw;
     return undefined === value ? without : { ...raw, [key]: value };
@@ -159,13 +179,15 @@ export interface Merge {
     adds: Instance[];
     //  the place's settings merged, if the draft's change any
     raw: Record<string, unknown> | null;
+    //  places dug in the draft: never clash
+    places: Record<string, unknown>[];
     clashes: Clash[];
 }
 
 //  What publishing |d| now would do
 export function mergeDraft(store: WorldStore, d: DraftData): Merge {
     const unchanged = store.versionOf(d.place) === d.base;
-    const out: Merge = { apply: [], adds: [], raw: null, clashes: [] };
+    const out: Merge = { apply: [], adds: [], raw: null, places: Object.values(d.places ?? {}), clashes: [] };
     for (const [id, mine] of Object.entries(d.things)) {
         if (isDraftId(id)) {
             if (mine) {
@@ -235,6 +257,7 @@ export function afterPublish(store: WorldStore, d: DraftData, m: Merge): void {
         d.rawBase = null;
     }
     d.base = store.versionOf(d.place);
+    d.places = {};
     d.over = [];
     d.edits++;
 }
@@ -249,14 +272,19 @@ export class DraftSpace implements Space {
         this.data = data;
     }
 
+    //  Whether |place| is the draft's: its own place, or one dug in it
+    covers(place: string): boolean {
+        return place === this.data.place || !!this.data.places?.[place];
+    }
+
     instances(place?: string): Instance[] {
         const real = this.store.instances(place);
-        if (undefined !== place && place !== this.data.place) {
+        if (undefined !== place && !this.covers(place)) {
             return real;
         }
         const out: Instance[] = [];
         for (const i of real) {
-            if (i.place !== this.data.place) {
+            if (!this.covers(i.place)) {
                 out.push(i);
                 continue;
             }
@@ -270,7 +298,7 @@ export class DraftSpace implements Space {
             }
         }
         for (const [id, d] of Object.entries(this.data.things)) {
-            if (d && isDraftId(id)) {
+            if (d && isDraftId(id) && (undefined === place || d.place === place)) {
                 out.push(d);
             }
         }
@@ -334,27 +362,38 @@ export class DraftSpace implements Space {
 
     rawPlaces(): unknown[] {
         const raws = this.store.rawPlaces() as Record<string, unknown>[];
-        return this.data.raw ? raws.map(r => (r.id === this.data.place ? this.data.raw! : r)) : raws;
+        const own = this.data.raw ? raws.map(r => (r.id === this.data.place ? this.data.raw! : r)) : raws;
+        return [...own, ...Object.values(this.data.places ?? {})];
     }
 
     //  The places with this one's settings as drafted: checked as hub.json's
-    //  were; a draft changes only its own place
+    //  were. A draft changes only its own place, and places dug in it
     importPlaces(config: HubConfig, raw: unknown[]): { changed: string[]; added: string[]; removed: string[] } {
         const trial = { ...config, space: { ...config.space, places: raw } } as HubConfig;
         placesOf(trial);
         checkWorld(trial);
         const real = new Map((this.store.rawPlaces() as Record<string, unknown>[]).map(r => [String(r.id), JSON.stringify(r)]));
         const next = raw as Record<string, unknown>[];
-        const others = next.filter(r => r.id !== this.data.place);
+        const others = next.filter(r => r.id !== this.data.place && real.has(String(r.id)));
         if (others.length !== real.size - 1 || others.some(r => real.get(String(r.id)) !== JSON.stringify(r))) {
             throw new HubError('usage', 'draft-own-place');
         }
+        const was = Object.keys(this.data.places ?? {});
+        const places: Record<string, Record<string, unknown>> = {};
+        for (const r of next.filter(r => !real.has(String(r.id)))) {
+            places[String(r.id)] = r;
+        }
+        this.data.places = places;
         if (!this.data.raw && null === (this.data.rawBase ?? null) && this.data.bases) {
             this.data.rawBase = (this.store.rawPlaces() as Record<string, unknown>[]).find(r => r.id === this.data.place) ?? null;
         }
         this.data.raw = next.find(r => r.id === this.data.place) ?? null;
         this.data.edits++;
-        return { changed: [this.data.place], added: [], removed: [] };
+        return {
+            changed: [this.data.place],
+            added: Object.keys(places).filter(id => !was.includes(id)),
+            removed: was.filter(id => !(id in places)),
+        };
     }
 
     versionOf(): number {

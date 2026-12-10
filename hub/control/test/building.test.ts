@@ -111,6 +111,9 @@ function made() {
         strings: Strings.fromDir(LocalesDir),
         changed: () => changes++,
     });
+    //  places dug in drafts, as the site wires them
+    world.mayEnter = (did, placeId) => (world.place(placeId)?.draftOf && !building.maySee(did, placeId) ? "That place is in someone's draft." : null);
+    world.ownExits = (did, placeId) => building.ownExits(did, placeId);
     return { building, world, store, registry, drafts, changes: () => changes };
 }
 
@@ -225,7 +228,6 @@ describe('drafts (step 3b)', () => {
         await building.say(Ana, '/rename welcome "notice"');
         await building.say(Ana, '/describe here A quiet garden.');
         await building.say(Ana, '/size here 12 by 9', 'en-gb', 'metric');
-        assert.match(await building.say(Ana, '/dig east "The Shed"'), /A draft changes only its own place/);
         assert.deepEqual(world.place('garden')!.size, { x: 10, z: 8 }, 'the real place as it was');
         //  Ben changes the real place meanwhile: something new, a thing Ana
         //  didn't touch, and two things she did
@@ -306,5 +308,65 @@ describe('drafts (step 3b)', () => {
         assert.equal(store.byId(stool.id)!.data.description, 'Three legs.', 'back, under its own id');
         assert.equal(store.byId(bench.id)!.data.title, 'settle');
     });
-});
 
+    it('digs a place in a draft: a private copy only its builder and those they share it with see and go into, made real by publishing', async () => {
+        const { building, world, store, registry } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        await building.say(Ana, '/draft');
+        assert.match(await building.say(Ana, '/dig east "The Shed" 5 by 4', 'en-gb', 'metric'), /You dig east: The Shed/);
+        assert.equal(store.rawPlaces().length, 2, 'nothing real yet');
+        assert.deepEqual(world.place('shed')!.draftOf, { owner: Ana, place: 'garden' });
+        //  others have no such way, and can't go in
+        assert.match(world.go(Ben, 'east')!, /no exit called east/);
+        assert.ok(world.mayEnter(Ben, 'shed'));
+        //  its builder has, and goes in; what they make there is in the draft
+        assert.equal(world.go(Ana, 'east'), null);
+        assert.equal(world.where.get(Ana)!.place, 'shed');
+        assert.match(await building.say(Ana, '/make seat stool'), /A stool \(d1\) now stands/);
+        assert.equal(store.instances('shed').length, 0);
+        const empty = (): LiveState => ({ entities: [], presence: [], groups: [], links: [] });
+        const garden = { id: 'zone:garden', type: 'zone', exits: [{ name: 'south', to: 'zone:entry' }] } as unknown as LiveState['entities'][number];
+        const seen = building.overlay(Ana, { ...empty(), entities: [garden] }).entities;
+        assert.deepEqual(seen.filter(e => 'built' === e.type).map(e => (e as { zone: string }).zone), ['zone:shed']);
+        assert.deepEqual((seen.find(e => e.id === 'zone:garden') as unknown as { exits: { name: string }[] }).exits.map(x => x.name), ['south', 'east']);
+        assert.equal(building.overlay(Ben, { ...empty(), entities: [garden] }).entities.length, 1, 'Ben sees nothing of it');
+        //  shared: Ben sees it and may go in, but only Ana builds there
+        await building.say(Ana, `/share ${Ben}`);
+        assert.equal(building.maySee(Ben, 'shed'), true);
+        assert.equal(world.go(Ben, 'east'), null);
+        assert.equal(world.where.get(Ben)!.place, 'shed');
+        assert.match(await building.say(Ben, '/make seat crate'), /The Shed is in someone else's draft/);
+        //  meanwhile the garden gets another exit: no clash with the new one
+        const raws = (store.rawPlaces() as Record<string, unknown>[]).map(r => ('garden' === r.id ? { ...r, exits: [{ name: 'west', to: 'entry' }] } : r));
+        store.importPlaces(building.deps.config, raws, Ben, 'exit west');
+        building.reload();
+        assert.match(await building.say(Ana, '/publish'), /now The Garden for everyone/);
+        assert.equal(world.place('shed')!.draftOf, undefined, 'real now');
+        assert.deepEqual(world.place('garden')!.exits.map(e => e.name).sort(), ['east', 'south', 'west']);
+        assert.deepEqual(store.instances('shed').map(i => i.data.title), ['stool']);
+        assert.equal(world.where.get(Ana)!.place, 'shed', 'still in it');
+        assert.equal(world.where.get(Ben)!.place, 'shed');
+        void registry;
+    });
+
+    it("puts its builder back where a draft's place was dug from when it goes, and keeps the place across a restart", async () => {
+        const { building, world, store, drafts } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.say(Ana, '/draft');
+        await building.say(Ana, '/dig up "The Loft"');
+        world.go(Ana, 'up');
+        assert.equal(world.where.get(Ana)!.place, 'loft');
+        //  kept: a new world from the same store and drafts has it
+        const again = new Building({ ...building.deps, drafts: new Drafts(drafts.db) });
+        again.reload();
+        assert.equal(world.place('loft')!.draftOf!.owner, Ana);
+        assert.match(await building.say(Ana, '/discard'), /Your draft of The Garden is gone/);
+        assert.equal(world.place('loft'), null);
+        assert.equal(world.where.get(Ana)!.place, 'garden', 'back where it was dug from');
+        assert.equal(store.rawPlaces().length, 2);
+    });
+});

@@ -106,6 +106,14 @@ in `/history`, so the place's owner can see and undo it), and for a
 thing `/keep both` keeps theirs and makes yours a new one beside it.
 Nothing you or they built is lost: every version is kept.
 
+You can dig in a draft too. The new place exists only in your draft: the
+new exit is there for you (and those you shared the draft with) and no
+one else, and through it you step into a private copy where you can build
+before anyone sees it; others see you as away meanwhile. Those you shared
+it with can come in and look, but only you build there. `/publish` makes
+it real, with the rest of your draft; `/discard` takes it away and puts
+anyone in it back where you dug it from.
+
 ## In a board's door
 
 The door shows your place first, then the hub's other places with who is

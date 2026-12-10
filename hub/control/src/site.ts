@@ -575,8 +575,6 @@ export function createSite(deps: SiteDeps): Site {
             changed: () => live?.poke(),
             drafts: new Drafts(registry.db, now),
         });
-        const thingAt = world.thingAt;
-        world.thingAt = (id, place) => (id.startsWith('built:') ? (building?.pointOf(id) ?? null) : thingAt(id, place));
     }
     if (liveObjects) {
         liveObjects.mobs = mobs;
@@ -592,6 +590,10 @@ export function createSite(deps: SiteDeps): Site {
                       .map(b => b.name)
                 : [];
         world.thingAt = (id, place) => {
+            //  a thing builders made (building.ts)
+            if (id.startsWith('built:')) {
+                return building?.pointOf(id) ?? null;
+            }
             const mob = mobs?.positionOf(id, place);
             if (mob) {
                 return mob;
@@ -759,6 +761,26 @@ export function createSite(deps: SiteDeps): Site {
         }, 30_000);
         boardTimer.unref();
     }
+    //  places dug in drafts (building.ts, private copies): shut, as a
+    //  board's closed room is, to all but their builder and those they
+    //  share the draft with, who go in by ways out only they have
+    if (world && building) {
+        const b = building;
+        const open = world.isOpen;
+        const enter = world.mayEnter;
+        world.isOpen = placeId => !world.place(placeId)?.draftOf && open(placeId);
+        world.mayEnter = (did, placeId) =>
+            world.place(placeId)?.draftOf
+                ? b.maySee(did, placeId)
+                    ? null
+                    : "That place is in someone's draft: only they and those they share it with can go in."
+                : enter(did, placeId);
+        world.ownExits = (did, placeId) => b.ownExits(did, placeId);
+        //  the drafts' places, kept across a restart
+        if (b.deps.drafts?.all().some(d => Object.keys(d.places ?? {}).length)) {
+            b.reload();
+        }
+    }
     //  An admin's say on a board's room, from hubctl world: approve,
     //  refuse, suspend, restore; logged, as moderators' acts are
     const roomSay = (placeId: string, say: string): void => {
@@ -842,6 +864,7 @@ export function createSite(deps: SiteDeps): Site {
                       commands: building ? accept => building!.commands(strings.choose([], accept)) : undefined,
                       overlay: building ? (actor, state) => building!.overlay(actor, state) : undefined,
                       drafting: building ? did => building!.drafting(did) : undefined,
+                      maySee: building ? (did, place) => building!.maySee(did, place) : undefined,
                       world,
                       mobs,
                       mayHandle,

@@ -276,6 +276,10 @@ describe("boards' rooms in the world", () => {
         assert.deepEqual(view.entities.map(e => e.id), ['zone:entry']);
         assert.deepEqual((view.entities[0] as { exits: unknown[] }).exits, []);
         assert.deepEqual(view.presence, []);
+        //  shut places a viewer may see (a draft's, shared with them): shown
+        const sees = hideMuted(state, new Set(), zone => 'zone:coolbbs.reading' === zone);
+        assert.deepEqual(sees.entities.map(e => e.id), ['zone:entry', 'zone:coolbbs.reading', 'object:x']);
+        assert.equal(sees.presence.length, 1);
     });
 });
 

@@ -169,7 +169,15 @@ export interface Place {
     //  a board's room's own looks by slot (its record's model and sound),
     //  by hash, over its board's (looks.ts WorldLooks.place)
     own?: RoomOwn;
+    //  a place dug in a draft (build_building.md, private copies): its
+    //  builder's, in their draft of |place|; seen and entered only by them
+    //  and those they share it with
+    draftOf?: { owner: string; place: string };
 }
+
+//  A way out only someone drafting has (into a place dug in their
+//  draft), with where its door stands in their draft of the place
+export type OwnExit = Exit & { at?: Point };
 
 export interface Portal {
     name: string;
@@ -661,6 +669,8 @@ export class World {
     //  everyone, and why someone may not go into a place, if they may not
     isOpen: (place: string) => boolean = () => true;
     mayEnter: (did: string, place: string) => string | null = () => null;
+    //  ways out of |place| only |did| has: into places dug in their draft
+    ownExits: (did: string, place: string) => OwnExit[] = () => [];
     private placeListeners: (() => void)[] = [];
 
     constructor(config: HubConfig, now: () => number = Date.now) {
@@ -1157,7 +1167,7 @@ export class World {
             doors.set(p.id, p.exits.filter(e => e.board));
         }
         const ids = new Set(next.map(p => p.id));
-        const entry = next[0]!;
+        const entry = next.find(p => !p.draftOf) ?? next[0]!;
         for (const p of next) {
             for (const d of doors.get(p.id) ?? []) {
                 if (!p.exits.some(e => e.name === d.name)) {
@@ -1184,13 +1194,16 @@ export class World {
                 return { ...e, to: entry.id };
             });
         }
-        const gone = this.places.filter(p => !p.owner && !ids.has(p.id)).map(p => p.id);
+        const gone = new Map(this.places.filter(p => !p.owner && !ids.has(p.id)).map(p => [p.id, p]));
         this.places = [...next, ...rooms];
         this.byId = new Map(this.places.map(p => [p.id, p]));
         this.entry = entry;
         for (const [did, s] of [...this.where]) {
-            if (gone.includes(s.place)) {
-                this.moveTo(did, entry.id, null, null, 'the hub');
+            const was = gone.get(s.place);
+            if (was) {
+                //  out of a draft's place: back to the place it was dug from
+                const back = was.draftOf && this.byId.has(was.draftOf.place) ? was.draftOf.place : entry.id;
+                this.moveTo(did, back, null, null, 'the hub');
             }
         }
         for (const l of this.placeListeners) {
@@ -1532,13 +1545,14 @@ export class World {
             return "You're not in the world: open the chat to step in.";
         }
         const here = this.byId.get(s.place)!;
-        const exit = findExit(here, exitName);
+        const own = this.ownExits(did, s.place);
+        const exit: OwnExit | null = findExit(here, exitName) ?? findExit({ ...here, exits: own }, exitName);
         const gate = exit ? null : findGate(here, exitName);
         if (gate) {
             return this.goGate(did, gate);
         }
         if (!exit) {
-            const names = [...here.exits.map(e => e.name), ...(here.gates ?? []).map(g => g.name)];
+            const names = [...here.exits.map(e => e.name), ...own.map(e => e.name), ...(here.gates ?? []).map(g => g.name)];
             return names.length
                 ? `There's no exit called ${exitName.trim().slice(0, 24)}. The ways out: ${names.join(', ')}.`
                 : 'There is no way out of here but leaving.';
@@ -1552,7 +1566,7 @@ export class World {
         const door = `exit:${exit.name}`;
         let walking = s;
         if (s.near !== door) {
-            walking = this.standingAt(s.place, door, `person:${did}`, s);
+            walking = exit.at ? { ...this.standingOn(s.place, exit.at, `person:${did}`, s), near: door } : this.standingAt(s.place, door, `person:${did}`, s);
             this.where.set(did, walking);
             this.tell({ did, from: s, to: walking, exit: null, by: null });
             this.resettle(`person:${did}`, s.place);
@@ -1688,11 +1702,13 @@ export class World {
         const there = this.byId.get(placeId)!;
         //  by an exit: they stand by the way back, if there is one
         let arriving = near;
+        let at: Point | undefined;
         if (exit && placeId !== s.place) {
-            const back = there.exits.find(e => e.to === s.place);
+            const back: OwnExit | undefined = there.exits.find(e => e.to === s.place) ?? this.ownExits(did, placeId).find(e => e.to === s.place);
             arriving = back ? `exit:${back.name}` : null;
+            at = back?.at;
         }
-        const to = this.standingAt(placeId, arriving, `person:${did}`, s);
+        const to = at ? { ...this.standingOn(placeId, at, `person:${did}`, s), near: arriving } : this.standingAt(placeId, arriving, `person:${did}`, s);
         this.where.set(did, to);
         this.tell({ did, from: s, to, exit, by });
         this.resettle(`person:${did}`, s.place);

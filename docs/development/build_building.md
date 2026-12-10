@@ -548,8 +548,41 @@ it should be, before being named a builder.
   `/look` and the door), things the draft removed hidden, the place's
   drafted settings shown. Others see a **"(building)" mark** on someone
   drafting where they stand (`drafting` on the person).
-- **Not yet: private copies.** Digging or joining places in a draft says
-  it comes later; the private copy to step into for those is the next
-  piece. Also each builder's draft limit (`limits.drafts`, 20).
+- **Private copies** came next (§7.10). Also each builder's draft limit
+  (`limits.drafts`, 20).
 - **Tests:** `building.test.ts` (2 more, 10 in all); 1105 pass. With
   merging, 3 in place of the `anyway` one (12 in all); 1107 pass.
+
+### 7.10 As built: private copies (2026-12-10)
+
+- **Digging in a draft** makes a place that exists only in it
+  (`DraftData.places`, by id; `DraftSpace` reads them with the real
+  places and takes changes to them, never to another real place). Its id
+  is kept free of every real place's and every draft's, so it can become
+  real under it. Each counts against the builder's places
+  (`limits.placesPerBuilder`) while drafted.
+- **The world has it,** marked as the draft's (`Place.draftOf`: its
+  builder and the place it was dug from), rebuilt whenever a draft's
+  places change (`Building.reload`, also at start-up). **Seen and entered
+  only by its builder and those they `/share` the draft with**
+  (`Building.maySee`): the live model hides it as a board's shut room is,
+  but per viewer (`hideMuted` takes which shut places a viewer sees;
+  `LiveServer.seesZone`, `seesMove`), with its things and whoever is in
+  it; `world.mayEnter` keeps others out. Admins see it, as they see shut
+  rooms. Its chat room is reachable only by standing in it.
+- **The way in is theirs alone:** the new exit is in the draft's version
+  of the place, so the world gives it only to them (`world.ownExits`,
+  with where its door stands in their draft); the map, 3D, chat page and
+  door show it to them through their overlay (the zone's exits).
+- **Only its builder builds there;** those shared with may walk in and
+  look (`draft.notYours`). Teams (§6, editing teams) come next.
+- **Publishing makes it real** with the rest of the draft, as one
+  version, under its id (a new one only if an admin's import took it
+  meanwhile); whoever is in it stays. **Discarding**, or undoing the dig,
+  takes it away and puts anyone in it back where it was dug from.
+- **Exits merge one by one** (`exits.NAME`, as features do), so a new
+  exit doesn't clash with someone else's change to another.
+- **Also fixed:** walking up to a built thing (`world.thingAt` lost its
+  `built:` case when the site set it again).
+- **Tests:** `building.test.ts` (2 more, 14 in all), `board_places.test.ts`
+  (shut places a viewer may see); 1109 pass.

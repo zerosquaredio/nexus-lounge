@@ -287,6 +287,10 @@ export interface LiveSources {
     //  drafting where they stand, a mark others see
     overlay?: (actor: string, state: LiveState) => LiveState;
     drafting?: (did: string) => boolean;
+    //  whether someone may see a place dug in a draft (its builder and
+    //  those they share it with; building.ts maySee): such places are
+    //  hidden as boards' shut rooms are, but from everyone else
+    maySee?: (did: string, place: string) => boolean;
 }
 
 //  The web terminal for a BBS, through the hub's sign-on where the board
@@ -578,11 +582,13 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
 }
 
 //  The state without the people a viewer muted
-export function hideMuted(state: LiveState, muted: ReadonlySet<string>, seesShut = true): LiveState {
+export function hideMuted(state: LiveState, muted: ReadonlySet<string>, seesShut: boolean | ((zone: string) => boolean) = true): LiveState {
     //  boards' rooms not open (build_board_places.md): for admins alone,
-    //  with the doors into them and whoever and whatever is in them
+    //  with the doors into them and whoever and whatever is in them; and
+    //  places dug in drafts, for those who may see them
+    const sees = 'function' === typeof seesShut ? seesShut : () => seesShut;
     const shut = new Set(
-        seesShut ? [] : state.entities.filter(e => 'zone' === e.type && !(e as ZoneEntity).open).map(e => e.id)
+        true === seesShut ? [] : state.entities.filter(e => 'zone' === e.type && !(e as ZoneEntity).open && !sees(e.id)).map(e => e.id)
     );
     if (!muted.size && !shut.size) {
         return state;
@@ -807,7 +813,7 @@ export class Live {
         }
         const peer = acceptWebSocket(req, socket, head);
         const own = this.sources.overlay && who.actor ? this.sources.overlay(who.actor, this.state) : this.state;
-        const view = hideMuted(own, this.muted(who.muter), this.seesShut(who.did));
+        const view = hideMuted(own, this.muted(who.muter), this.seesZone(who));
         const accept = req.headers['accept-language'];
         const v: Viewer = {
             ...who,
@@ -855,6 +861,32 @@ export class Live {
         return !!did && !!this.sources.admin?.(did);
     }
 
+    //  Which shut places a viewer sees: all, for an admin; else those dug
+    //  in drafts they may see
+    seesZone(v: Pick<Viewer, 'did' | 'actor'>): boolean | ((zone: string) => boolean) {
+        if (this.seesShut(v.did)) {
+            return true;
+        }
+        const who = v.actor ?? v.did;
+        const maySee = this.sources.maySee;
+        const world = this.sources.world;
+        return zone => {
+            const place = zone.replace(/^zone:/, '');
+            return !!who && !!maySee && !!world?.place(place)?.draftOf && maySee(who, place);
+        };
+    }
+
+    //  Whether a viewer sees someone or something moving between |from|
+    //  and |to|: not out of or into a place shut to them
+    seesMove(v: Pick<Viewer, 'did' | 'actor'>, from: string | undefined, to: string | undefined): boolean {
+        const sees = this.seesZone(v);
+        if (true === sees) {
+            return true;
+        }
+        const ok = (place: string | undefined) => !this.inShut(place) || (false !== sees && sees(`zone:${place}`));
+        return ok(from) && ok(to);
+    }
+
     muted(did: string | null): Set<string> {
         return did ? this.sources.presence.moderation.muted(did) : new Set();
     }
@@ -894,7 +926,7 @@ export class Live {
                 text = sharedText;
                 v.view = next;
             } else {
-                const view = hideMuted(own, muted, sees);
+                const view = hideMuted(own, muted, sees || this.seesZone(v));
                 const change = diffState(v.view, view);
                 text = change ? message(change) : null;
                 v.view = view;
@@ -1196,9 +1228,8 @@ export class Live {
             exit: m.exit,
             moderated: !!m.by,
         });
-        const hidden = this.inShut(m.from?.place) || this.inShut(m.to?.place);
         for (const v of this.viewers) {
-            if (!hidden || this.seesShut(v.did)) {
+            if (this.seesMove(v, m.from?.place, m.to?.place)) {
                 v.peer.send(text);
             }
         }
@@ -1207,7 +1238,8 @@ export class Live {
     //  Whether |place| is a board's room not open to everyone
     inShut(place: string | undefined): boolean {
         const world = this.sources.world;
-        return !!place && !!world && !!world.place(place)?.owner && !world.isOpen(place);
+        const p = place && world ? world.place(place) : null;
+        return !!p && ((!!p.owner && !world!.isOpen(p.id)) || !!p.draftOf);
     }
 
     //  Whether |actor| may use an action of |object| that |who| may: its
@@ -1315,9 +1347,8 @@ export class Live {
             moderated: !!m.by,
         });
         const mutes = new Map<string, Set<string>>();
-        const hidden = this.inShut(m.from?.place) || this.inShut(m.to?.place);
         for (const v of this.viewers) {
-            if (hidden && !this.seesShut(v.did)) {
+            if (!this.seesMove(v, m.from?.place, m.to?.place)) {
                 continue;
             }
             if (v.muter) {
