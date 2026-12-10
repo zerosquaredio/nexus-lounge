@@ -976,7 +976,35 @@ link and the node's building support (H24, H38), after step 5.
   limits (`full`). Typed commands outside build mode are as before.
 - **Tests:** `building.test.ts` (1), `places_live.test.ts` (more); 1121
   pass.
-- **Next in 4a:** the map's build mode (the border, bar, palette,
-  selecting, dragging, turning, the panel), and views saying their
-  `space` version on opening the stream.
+
+**As built (4a, sixth part, 2026-12-10): the map's build mode.**
+
+- **The Build button** (top left of the map, in its frame): shown when
+  one stands in a place with a layout and `status` says one's edits can
+  go somewhere (asked on coming into each place), greyed with the reason
+  when `full`, hidden otherwise and in 3D. It sends the `mode` edit.
+- **From `space.building`:** the **orange border** (`--build`, a 5 px
+  outline on the map, light and dark), and **the bar** above the map:
+  the hub's sentence (a status for screen readers), the kinds from
+  `space.editing` (Decoration, Sign, Seat, Light), Undo, **Publish** and
+  **Discard** while a draft is open (Discard for its own builder),
+  **Done** (the mode edit off).
+- **Clicks build:** a kind picked, a click on the floor makes it there
+  exactly (25 cm grid, Alt for the cm) and selects it; a thing is
+  **dragged** to move it (one edit on letting go; drawn back if
+  refused), **clicked** to select it (marked orange). Floor clicks don't
+  walk; keys and controllers still do; doors, people and objects work as
+  before.
+- **The panel** under the map for the thing selected: its kind (and
+  "placed roughly" or "in the draft"), Name, Description, and What it
+  reads for a sign, Save; ⟲ Turn and Turn ⟳ (15°), Remove, Close. Filled
+  again as the hub's change arrives, unless one is typing in it.
+- **All inside the map's frame,** so building works in full screen.
+- **Tried in a browser** on a local hub: an owner placed, dragged,
+  turned, renamed and undid live; a visitor's first sign began a draft
+  (the bar said so before and after), the sign shown faded "(draft)", his
+  name "(building)", Publish refused with "share it with an owner".
+- **Not yet:** a Share button (typed `/share` for now), Conflicts in the
+  bar, a turning handle on the map, phones (4c), the room itself (4b),
+  views saying their `space` version on opening the stream.
 

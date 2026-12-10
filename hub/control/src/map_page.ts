@@ -43,6 +43,25 @@ export function mapPane(listHtml: string): string {
 .map-stage:fullscreen, .map-stage.full { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; align-items: center; justify-content: center; }
 .map-stage:fullscreen .map, .map-stage.full .map { width: 100%; height: 100%; border: 0; }
 body:has(.map-stage.full) { overflow: hidden; }
+.map-stage:fullscreen, .map-stage.full { flex-direction: column; align-items: stretch; }
+.map-stage:fullscreen .map, .map-stage.full .map { flex: 1; min-height: 0; }
+.map-stage { --build: #d96a00; }
+@media (prefers-color-scheme: dark) { .map-stage { --build: #ff9a3c; } }
+.map-stage .build-btn { position: absolute; top: .3rem; left: .3rem; margin: 0; padding: .1rem .6rem; font-size: .8rem; opacity: .9; }
+.map-stage .build-btn[aria-pressed="true"] { font-weight: bold; border-color: var(--build); }
+.map-stage.building .map { outline: 5px solid var(--build); outline-offset: -5px; }
+.build-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin: 0 0 .3rem; padding: .3rem .5rem; border-left: 5px solid var(--build); background: var(--bg); font-size: .85rem; }
+.build-bar .said { flex: 1 1 16rem; margin: 0; }
+.map-stage.building .build-bar { padding-right: 8.5rem; }
+.build-bar button, .build-panel button { margin: 0; padding: .1rem .5rem; font-size: .8rem; }
+.build-bar button[aria-pressed="true"] { font-weight: bold; border-color: var(--build); }
+.build-panel { margin: .3rem 0 0; padding: .4rem .6rem; border-left: 5px solid var(--build); background: var(--bg); font-size: .85rem; }
+.build-panel label { display: block; margin: .2rem 0; }
+.build-panel input, .build-panel textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.build-panel .row { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .3rem; }
+.map .built.sel rect { stroke: var(--build); stroke-width: 3; }
+.map-stage.building .map .built { cursor: grab; }
+.map-stage.building .map .floor { cursor: crosshair; }
 .map .built text { fill: var(--dim); font-size: 11px; }
 .map .built polygon.facing { fill: var(--dim); }
 .map .gate line { stroke: var(--accent); stroke-width: 6; stroke-linecap: round; cursor: pointer; }
@@ -152,8 +171,14 @@ body:has(.map-stage.full) { overflow: hidden; }
 <p class="space-switch" id="space-switch" hidden><span class="dim">View:</span>
 <button type="button" id="view-2d" aria-pressed="true">2D</button>
 <button type="button" id="view-3d" aria-pressed="false">3D</button></p>
-<div id="map-stage" class="map-stage"><svg id="map" class="map" viewBox="0 0 800 520" role="img" aria-label="Map of the common space" hidden></svg>
-<button type="button" id="map-full" class="full-btn" title="Full screen (F)" hidden>Full screen</button></div>
+<div id="map-stage" class="map-stage">
+<div id="build-bar" class="build-bar" hidden><p class="said" id="build-said" role="status"></p><span id="build-kinds"></span>
+<button type="button" id="build-undo">Undo</button><button type="button" id="build-publish" hidden>Publish</button>
+<button type="button" id="build-discard" hidden>Discard</button><button type="button" id="build-done">Done</button></div>
+<svg id="map" class="map" viewBox="0 0 800 520" role="img" aria-label="Map of the common space" hidden></svg>
+<button type="button" id="map-full" class="full-btn" title="Full screen (F)" hidden>Full screen</button>
+<button type="button" id="build-btn" class="build-btn" aria-pressed="false" hidden>Build</button>
+<section id="build-panel" class="build-panel" aria-label="The thing selected" hidden></section></div>
 <div id="space-3d" class="space-3d" hidden></div>
 <p class="space-by" id="space-by" role="status" hidden></p>
 <section id="space-object" class="space-object" aria-label="A live object" hidden></section>
@@ -493,6 +518,7 @@ export const MapScript = String.raw`(function () {
         //  the hub's clock, against this one's (decision 5)
         var told = 'string' === typeof message.now ? Date.parse(message.now) : NaN;
         if (told) { clockOffset = told - Date.now(); }
+        if (heard(message)) { return; }
         if (/\.snapshot$/.test(message.$type)) {
             base = message.$type.replace(/\.snapshot$/, '');
             you = message.you;
@@ -507,6 +533,9 @@ export const MapScript = String.raw`(function () {
                 ((message.put || {})[k] || []).forEach(function (x) { state[k].set(x.id, x); });
                 ((message.remove || {})[k] || []).forEach(function (id) { state[k].delete(id); });
             });
+            //  the thing selected as it is now (made, turned, renamed), unless
+            //  one is typing in its panel
+            if (selected && !buildPanel.contains(document.activeElement)) { fillPanel(); }
         } else if (/\.notice$/.test(message.$type) && 'string' === typeof message.text) {
             //  the hub's answer to this viewer alone ("There's no exit…")
             setStatus(clip(message.text, 200));
@@ -634,6 +663,9 @@ export const MapScript = String.raw`(function () {
         });
         var zone = p.rooms.filter(function (r) { return 'zone' === r.type; })[0] || null, mine = standing();
         var here = !!(mine && zone && mine.place === zone.id);
+        //  whether one may build here, asked on coming in
+        if (here && zone.layout) { askStatus(zone); }
+        showBuild();
         //  where the hub laid out the place's boards and doors (space.ts)
         var spotOf = function (id) {
             var s = zone && zone.layout && zone.layout.spots[id];
@@ -653,11 +685,13 @@ export const MapScript = String.raw`(function () {
                 class: 'floor', x: W / 2 - l.size.x * k / 2, y: H / 2 - l.size.z * k / 2,
                 width: l.size.x * k, height: l.size.z * k
             });
-            floor.appendChild(el('title', {}, 'Click to walk here'));
+            floor.appendChild(el('title', {}, building.on ? 'Click to place what you picked; click to deselect' : 'Click to walk here'));
             floor.addEventListener('click', function (e) {
                 //  a click walks there (facing.md), and readies the map for
                 //  keys and controllers (decision 11)
                 if (!touchy(e)) { svg.focus(); }
+                //  in build mode, clicks build instead (decision 3)
+                if (building.on) { buildFloor(e, zone); return; }
                 var m = svg.getScreenCTM();
                 if (!m) { return; }
                 var q = svg.createSVGPoint();
@@ -1694,13 +1728,14 @@ export const MapScript = String.raw`(function () {
         //  faces, its title; walked up to or faced as anything else
         state.entities.forEach(function (t) {
             if ('built' !== t.type || t.zone !== zone.id) { return; }
-            var q = project(zone, t.at), b = el('g', { class: 'built' + (t.rough ? ' rough' : '') + (t.draft ? ' draft' : '') });
+            var q = project(zone, t.at), b = el('g', { class: 'built' + (t.rough ? ' rough' : '') + (t.draft ? ' draft' : '') + (selected === t.id ? ' sel' : ''), 'data-built': t.id });
+            if (dragging && dragging.id === t.id && dragging.moved) { b.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
             var box = el('rect', { x: q.x - 5, y: q.y - 5, width: 10, height: 10 });
             box.appendChild(el('title', {}, t.said));
             b.appendChild(box);
             if ('light' !== t.kind) { b.appendChild(pointer(q, 5, t.facing || 0, '')); }
             b.appendChild(el('text', { x: q.x + 9, y: q.y + 4 }, clip(t.title, 18) + (t.draft ? ' (draft)' : '')));
-            if (here) { pressPerson(box, t.id); }
+            if (here && building.on) { buildThing(b, t, zone); } else if (here) { pressPerson(box, t.id); }
             g.appendChild(b);
         });
         //  things the hub threw (a ball): flying, then lying where they land
@@ -2240,6 +2275,200 @@ export const MapScript = String.raw`(function () {
             toggleFull();
         }
     });
+    //  Build mode (build_building.md §8.2): the hub says whether one is in
+    //  it and where edits go (space.building); the map shows it (an orange
+    //  border, a bar) and sends structured edits (space.edit)
+    var buildBtn = byId('build-btn'), buildBar = byId('build-bar'), buildPanel = byId('build-panel');
+    var building = { on: false }, buildAvail = null, statusZone = null, kinds = [], armed = null, selected = null;
+    var editRefs = {}, editSeq = 0, dragging = null;
+    var Grid = 0.25;
+    function edit(fields, then) {
+        var ref = 'm' + (++editSeq);
+        if (then) { editRefs[ref] = then; }
+        var m = { version: 1, ref: ref };
+        for (var k in fields) { m[k] = fields[k]; }
+        send('edit', m);
+    }
+    //  where edits would go here: asked on entering each place, for the button
+    function askStatus(zone) {
+        if (!zone || statusZone === zone.id) { return; }
+        statusZone = zone.id;
+        edit({ op: 'status' }, function (r) { buildAvail = r.build || null; showBuild(); });
+    }
+    function showBuild() {
+        var z = state && shownZone(), mine = state && standing();
+        var here = !!(z && z.layout && mine && mine.place === z.id) && !threeD;
+        buildBtn.hidden = !here || building.on || !buildAvail;
+        buildBtn.disabled = !!(buildAvail && 'full' === buildAvail.mode);
+        buildBtn.title = buildAvail && 'full' === buildAvail.mode ? buildAvail.why || 'No room to build now' : 'Build here: place, move and change things';
+        stage.classList.toggle('building', !!building.on);
+        buildBar.hidden = !building.on || threeD;
+        if (!building.on) { armed = null; selected = null; buildPanel.hidden = true; return; }
+        byId('build-said').textContent = building.said || '';
+        byId('build-publish').hidden = !('draft' === building.mode && building.drafting);
+        byId('build-discard').hidden = !('draft' === building.mode && building.drafting && !building.lead);
+        var box = byId('build-kinds');
+        while (box.firstChild) { box.removeChild(box.firstChild); }
+        if ('full' !== building.mode && building.mode) {
+            kinds.forEach(function (k) {
+                var b = html('button', k[0].toUpperCase() + k.slice(1));
+                b.type = 'button';
+                b.setAttribute('aria-pressed', armed === k ? 'true' : 'false');
+                b.title = 'Place a ' + k + ': then click where it goes';
+                b.addEventListener('click', function () {
+                    armed = armed === k ? null : k;
+                    showBuild();
+                    if (armed) { setStatus('Click the floor where the ' + k + ' goes.'); }
+                    svg.focus();
+                });
+                box.appendChild(b);
+            });
+        }
+    }
+    buildBtn.addEventListener('click', function () { edit({ op: 'mode', on: true }); });
+    byId('build-done').addEventListener('click', function () { edit({ op: 'mode', on: false }); });
+    byId('build-undo').addEventListener('click', function () { edit({ op: 'undo' }); });
+    byId('build-publish').addEventListener('click', function () { edit({ op: 'publish' }); });
+    byId('build-discard').addEventListener('click', function () {
+        if (window.confirm('Discard your draft of this place? What you changed in it goes.')) { edit({ op: 'discard' }); }
+    });
+    //  a point on the map, in metres from the place's middle; on the grid
+    //  unless Alt is held
+    function floorAt(e, zone, fine) {
+        var m = svg.getScreenCTM();
+        if (!m) { return null; }
+        var q = svg.createSVGPoint();
+        q.x = e.clientX;
+        q.y = e.clientY;
+        q = q.matrixTransform(m.inverse());
+        var l = zone.layout, s = Math.min(W / l.size.x, H / l.size.z);
+        var snap = function (v) { return fine ? Math.round(v * 100) / 100 : Math.round(v / Grid) * Grid; };
+        return { x: snap((q.x - W / 2) / s), z: snap((q.y - H / 2) / s), sx: q.x, sy: q.y };
+    }
+    //  a click on the floor in build mode: the kind picked goes there
+    function buildFloor(e, zone) {
+        if (!armed) { select(null); return; }
+        var at = floorAt(e, zone, e.altKey);
+        if (!at) { return; }
+        var kind = armed;
+        armed = null;
+        showBuild();
+        edit({ op: 'make', kind: kind, at: { x: at.x, z: at.z }, facing: 0 }, function (r) {
+            if (r.ok && r.ids && r.ids[0]) { select('built:' + r.ids[0]); }
+        });
+    }
+    //  a built thing in build mode: dragged to move it, clicked to select it
+    function buildThing(node, t, zone) {
+        node.addEventListener('pointerdown', function (e) {
+            if (0 !== e.button) { return; }
+            e.preventDefault();
+            e.stopPropagation();
+            dragging = { id: t.id, zone: zone, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false, fine: e.altKey };
+            svg.focus();
+        });
+        node.addEventListener('click', function (e) { e.stopPropagation(); });
+    }
+    function dragTo(e) {
+        if (!dragging) { return; }
+        var m = svg.getScreenCTM();
+        var k = m ? 1 / m.a : 1;
+        dragging.dx = (e.clientX - dragging.x0) * k;
+        dragging.dy = (e.clientY - dragging.y0) * k;
+        dragging.fine = e.altKey;
+        if (Math.abs(e.clientX - dragging.x0) + Math.abs(e.clientY - dragging.y0) > 4) { dragging.moved = true; }
+        var g = svg.querySelector('[data-built="' + dragging.id + '"]');
+        if (g && dragging.moved) { g.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
+    }
+    function dragEnd(e) {
+        if (!dragging) { return; }
+        var d = dragging;
+        dragging = null;
+        if (!d.moved) { select(d.id); return; }
+        var at = floorAt(e, d.zone, d.fine);
+        if (!at) { draw(); return; }
+        select(d.id);
+        //  the hub's answer moves it (or, refused, it's drawn back)
+        edit({ op: 'move', thing: d.id.replace(/^built:/, ''), at: { x: at.x, z: at.z } });
+    }
+    window.addEventListener('pointermove', dragTo);
+    window.addEventListener('pointerup', dragEnd);
+    window.addEventListener('pointercancel', function () { if (dragging) { dragging = null; draw(); } });
+    //  The thing selected: marked on the map, and its panel
+    function select(id) {
+        selected = id;
+        fillPanel();
+        if (state) { draw(); }
+    }
+    function fillPanel() {
+        var t = selected && state && state.entities.get(selected);
+        while (buildPanel.firstChild) { buildPanel.removeChild(buildPanel.firstChild); }
+        if (!t || !building.on) { buildPanel.hidden = true; return; }
+        buildPanel.hidden = false;
+        var id = t.id.replace(/^built:/, '');
+        var field = function (label, value, max, long) {
+            var l = html('label', label + ' ');
+            var f = document.createElement(long ? 'textarea' : 'input');
+            f.value = value || '';
+            f.maxLength = max;
+            if (long) { f.rows = 2; }
+            l.appendChild(f);
+            buildPanel.appendChild(l);
+            return f;
+        };
+        buildPanel.appendChild(html('p', t.kind + (t.rough ? ' (placed roughly: drag it to place it exactly)' : '') + (t.draft ? ' in the draft' : ''), 'dim'));
+        var title = field('Name', t.title, 60, false);
+        var about = field('Description', t.description, 1000, true);
+        var text = 'sign' === t.kind ? field('What it reads', t.text, 280, true) : null;
+        var row = html('div', undefined, 'row');
+        var button = function (label, tip, fn) {
+            var b = html('button', label);
+            b.type = 'button';
+            b.title = tip;
+            b.addEventListener('click', fn);
+            row.appendChild(b);
+        };
+        button('Save', 'Save the name, description and words', function () {
+            var f = { op: 'set', thing: id };
+            if (title.value.trim() && title.value !== t.title) { f.title = title.value.trim(); }
+            if (about.value !== (t.description || '')) { f.description = about.value; }
+            if (text && text.value !== (t.text || '')) { f.text = text.value; }
+            if (f.title || undefined !== f.description || undefined !== f.text) { edit(f); }
+        });
+        if ('light' !== t.kind) {
+            button('⟲ Turn', 'Turn it 15° to the left', function () { edit({ op: 'move', thing: id, facing: ((t.facing || 0) + 345) % 360 }); });
+            button('Turn ⟳', 'Turn it 15° to the right', function () { edit({ op: 'move', thing: id, facing: ((t.facing || 0) + 15) % 360 }); });
+        }
+        button('Remove', 'Take it away (Undo brings it back)', function () { edit({ op: 'remove', thing: id }); select(null); });
+        button('Close', 'Deselect it', function () { select(null); });
+        buildPanel.appendChild(row);
+    }
+    function heard(message) {
+        if (/\.edited$/.test(message.$type)) {
+            var then = editRefs[message.ref];
+            delete editRefs[message.ref];
+            //  status is asked quietly; every other answer is said
+            if ('build.status.owner' !== message.code && 'build.status.builder' !== message.code && 'build.status.not' !== message.code) {
+                setStatus(clip(String(message.said || ''), 200));
+            }
+            if (then) { then(message); }
+            if (!message.ok && state) { draw(); }
+            return true;
+        }
+        if (/\.building$/.test(message.$type)) {
+            building = message;
+            if (building.on) { buildAvail = building.mode ? { mode: building.mode, why: building.why } : null; }
+            if (!building.on) { statusZone = null; }
+            showBuild();
+            fillPanel();
+            if (state) { draw(); }
+            return true;
+        }
+        if (/\.editing$/.test(message.$type)) {
+            kinds = (message.kinds || []).filter(function (k) { return 'string' === typeof k; });
+            return true;
+        }
+        return false;
+    }
     //  Controllers: looked at each frame while one is connected
     var padLoop = 0;
     function padFrame() {
@@ -2379,6 +2608,7 @@ export const MapScript = String.raw`(function () {
         if (isFull()) { toggleFull(); }
         svg.hidden = true;
         fullBtn.hidden = true;
+        showBuild();
         box3d.hidden = false;
         try { localStorage.setItem('hub-world-view', '3d'); } catch (err) { /* this page only */ }
         import('/web/space_3d.js').then(function (m) {
