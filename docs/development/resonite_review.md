@@ -242,18 +242,25 @@ The owner's question (2026-12-09): many people already make content and
 tools for Resonite; where would it be best to work with them?
 
 **Their tools: speak ResoniteLink on a person's node.** The strongest
-option, and not costly. The tools written for ResoniteLink use a small
-part of it. The community Blender extension (GPL-3.0, on the Python
-library) sends an object tree with positions, meshes (with UVs, normals,
-tangents, vertex colours) and a default material; the Unity SDK adds
-textures, materials, lights, colliders, audio and avatars. A
+option, and not costly. Three layers: **ResoniteLink** can do much more
+than its tools use (read a whole world, any of hundreds of component
+types, call their methods, describe types); **the tools written for it
+use a small part**: the community Blender extension (GPL-3.0, on the
+Python library) sends an object tree with positions, meshes (with UVs,
+normals, tangents, vertex colours) and a default material, and the Unity
+SDK adds textures, materials, lights, colliders, audio and avatars, as
+well as particles and ProtoFlux; and **a receiver here would take only
+the part of what they send that our world can hold.** A
 **ResoniteLink-compatible receiver** on the node, on a local port as
-theirs is, would take that subset and turn it into the person's
-**drafts** (H35 decision 12): the tree and meshes into glTF, materials
-into glTF's PBR, colliders into collision shapes, a marked avatar's head
-and hands into its anchors. Anything outside the subset is refused with
-a clear error, as their own converters report what didn't convert.
-Then **Blender, Unity and the Python, JavaScript, Rust and Go libraries
+theirs is, would turn that into the person's **drafts** (H35 decision
+12): the tree and meshes into glTF, materials into glTF's PBR, colliders
+into collision shapes, lights and audio as ours, a marked avatar's head
+and hands into its anchors. What has nothing to become here (ProtoFlux,
+particle systems, Resonite's own components) is refused with a clear
+error naming it, as their own converters report what didn't convert.
+So the Blender extension would work nearly whole, and the Unity SDK for
+models, rooms and avatars but not for its scripting or effects. Then
+**Blender, Unity and the Python, JavaScript, Rust and Go libraries
 written for Resonite could send to our world as they are**, and an
 author keeps one workflow for both. Caveats: ResoniteLink is in beta
 and will change, so the receiver says which version it speaks (their
