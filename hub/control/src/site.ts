@@ -63,6 +63,7 @@ import {
     VgaFontPath,
 } from './chat_page.ts';
 import { Live, LivePath, personId, type PersonEntity } from './live.ts';
+import { LocalesDir, Source, Strings, unitSystemOf, type Args, type UnitSystem } from './strings.ts';
 type LivePicture = PersonEntity['picture'];
 import { pageOf as liveObjectPage, type LiveObjects } from './live_objects.ts';
 import { pgnOf } from './chess_game.ts';
@@ -224,6 +225,8 @@ export interface HubAccountLike {
 
 export interface SiteDeps {
     config: HubConfig;
+    //  the hub's words in each language (strings.ts); its own locales/ if not given
+    strings?: Strings;
     registry: Registry;
     signin: SignInLike;
     hubAccount?: HubAccountLike | null;
@@ -384,6 +387,10 @@ export function createSite(deps: SiteDeps): Site {
     const liveObjects = deps.liveObjects ?? null;
     const log = deps.log ?? (() => {});
     const now = deps.now ?? Date.now;
+    const strings = deps.strings ?? Strings.fromDir(LocalesDir);
+    for (const problem of strings.problems) {
+        log(`languages: ${problem}`);
+    }
     const secure = config.site.publicUrl.startsWith('https://');
     const signinLimit = new Limiter(10, 10 * 60 * 1000, now);
     const changeLimit = new Limiter(10, 60 * 60 * 1000, now);
@@ -1200,8 +1207,11 @@ export function createSite(deps: SiteDeps): Site {
         const path = new URL(req?.url ?? '/', 'http://hub').pathname;
         const view = viewOf(req);
         const label = labelForHost(req?.headers.host, config.domain);
+        const lang = langOf(req);
         return html
-            .replace('<html lang="en">', `<html lang="en" data-view="${view.id}" data-art="${view.art}">`)
+            .replace('<html lang="en">', `<html lang="${esc(lang)}" data-view="${view.id}" data-art="${view.art}">`)
+            //  strings the shared page frame marks (html.ts), its English inside
+            .replace(/<!--hub:t:([a-zA-Z0-9.]+)-->[^<]*<!--\/hub:t-->/g, (_, key: string) => esc(strings.t(lang, key)))
             .replace('</head>', `<style>${viewCss(view)}</style>\n</head>`)
             .replace('<!--hub:nav-->', hubNav(req, label ? null : path, label ? config.site.publicUrl : ''));
     }
@@ -1222,21 +1232,53 @@ export function createSite(deps: SiteDeps): Site {
             config.nodes.enabled &&
             (registry.leavesOf(who.did).some(l => 'node' === l.kind && l.sysopDid === who.did) ||
                 registry.applicationsFor(who.did, 'node').length > 0);
-        const items: [string, string][] = [
-            ...(profiles && config.space.enabled ? ([['Cyberspace', '/space']] as [string, string][]) : []),
-            ['Directory', '/'],
-            ...(config.registration.open || config.nodes.enabled ? ([['Register', '/register']] as [string, string][]) : []),
-            ...(hasBbs ? ([['Your systems', '/bbs']] as [string, string][]) : []),
-            ...(hasNode ? ([['Your node', '/node']] as [string, string][]) : []),
-            ...(who && profiles ? ([['Your profile', '/me']] as [string, string][]) : []),
-            ...(who && config.admins.page && isAdmin(who.did) ? ([['Admin', AdminPath]] as [string, string][]) : []),
-            ...(who ? [] : ([['Sign in', '/signin']] as [string, string][])),
-        ];
+        const items: [string, string][] = (
+            [
+                ...(profiles && config.space.enabled ? [['nav.cyberspace', '/space']] : []),
+                ['nav.directory', '/'],
+                ...(config.registration.open || config.nodes.enabled ? [['nav.register', '/register']] : []),
+                ...(hasBbs ? [['nav.systems', '/bbs']] : []),
+                ...(hasNode ? [['nav.node', '/node']] : []),
+                ...(who && profiles ? [['nav.profile', '/me']] : []),
+                ...(who && config.admins.page && isAdmin(who.did) ? [['nav.admin', AdminPath]] : []),
+                ...(who ? [] : [['nav.signIn', '/signin']]),
+            ] as [string, string][]
+        ).map(([key, href]) => [t(req, key), href]);
         const current = (href: string) =>
             null !== here && (here === href || ('/' !== href && here.startsWith(`${href}/`)));
-        return `<nav class="hub-nav" aria-label="The hub's pages">${items
+        return `<nav class="hub-nav" aria-label="${esc(t(req, 'nav.label'))}">${items
             .map(([text, href]) => `<a href="${esc(base + href)}"${current(href) ? ' aria-current="page"' : ''}>${esc(text)}</a>`)
             .join(' · ')}</nav>`;
+    }
+
+    //  The reader's language (build_languages.md decision 4): ?lang= for
+    //  one page, else the browser's own (Accept-Language), else English
+    function langOf(req: IncomingMessage | undefined): string {
+        if (!req) {
+            return Source;
+        }
+        const asked = new URL(req.url ?? '/', 'http://hub').searchParams.get('lang');
+        const accept = req.headers['accept-language'];
+        return strings.choose([asked], Array.isArray(accept) ? accept.join(',') : accept);
+    }
+
+    //  The reader's units (decision 7): from the browser's first language,
+    //  region and all, not the hub's file for it, so someone in Britain
+    //  reading the hub's English sees metres
+    function unitsOf(req: IncomingMessage | undefined): UnitSystem {
+        const accept = req?.headers['accept-language'];
+        const first = (Array.isArray(accept) ? accept[0] : accept)?.split(',')[0]?.split(';')[0]?.trim();
+        return unitSystemOf(first || langOf(req));
+    }
+
+    //  A string for |req|'s reader (strings.ts), as plain text
+    function t(req: IncomingMessage | undefined, key: string, args?: Args): string {
+        return strings.t(langOf(req), key, args, unitsOf(req));
+    }
+
+    //  The page for something that isn't there, in the reader's language
+    function notFound(req: IncomingMessage, signedIn?: { handle: string | null; did: string }): string {
+        return page(t(req, 'page.notFound'), `<p>${esc(t(req, 'page.nothingHere'))}</p>`, signedIn);
     }
 
     function viewOf(req: IncomingMessage | undefined): View {
@@ -3297,7 +3339,7 @@ it is your system's password on this hub. If you lose it, come back for a new to
         if (HandOffPath === path && ('GET' === req.method || 'POST' === req.method)) {
             const bbs = registry.get(label);
             if (!bbs || 'active' !== bbs.state) {
-                return send(res, 404, page('Not found', '<p>Nothing here.</p>'));
+                return send(res, 404, notFound(req));
             }
             return void signOnHandOff(req, res, bbs).catch(e => {
                 log(`sign-on hand-off failed: ${(e as Error).message}`);
@@ -3364,7 +3406,7 @@ ${deps.webterm ? `<li><a href="${esc(`${hub}${mudPlayPath(mud.name)}?connect=1`)
         }
         const found = webterm ? fileFor(webterm, path) : null;
         if (!webterm || !found) {
-            return send(res, 404, page('Not found', '<p>Nothing here.</p>'));
+            return send(res, 404, notFound(req));
         }
         const headers: Record<string, string> = {
             'Content-Type': found.file.type,
@@ -3390,7 +3432,7 @@ ${deps.webterm ? `<li><a href="${esc(`${hub}${mudPlayPath(mud.name)}?connect=1`)
     function sendTermFile(req: IncomingMessage, res: ServerResponse, path: string, csp: string): void {
         const found = deps.webterm ? fileFor(deps.webterm, path) : null;
         if (!found) {
-            return send(res, 404, page('Not found', '<p>Nothing here.</p>'));
+            return send(res, 404, notFound(req));
         }
         const headers: Record<string, string> = {
             'Content-Type': found.file.type,
@@ -3761,7 +3803,7 @@ ${footer()}`,
                 const gate = adminGate(who);
                 const site = req.headers['sec-fetch-site'];
                 if ('hidden' === gate || (undefined !== site && 'same-origin' !== site)) {
-                    return send(res, 404, page('Not found', '<p>Nothing here.</p>', who ?? undefined));
+                    return send(res, 404, notFound(req, who ?? undefined));
                 }
                 if (AdminAgainPath === path) {
                     signin.endSession(token);
@@ -4529,7 +4571,7 @@ ${footer()}`,
                 return redirect(res, '/bbs');
             }
 
-            return send(res, 404, page('Not found', '<p>Nothing here.</p>'));
+            return send(res, 404, notFound(req));
         }
 
         if ('GET' !== req.method && 'HEAD' !== req.method) {
@@ -4633,7 +4675,7 @@ ${footer()}`,
         if ((boardModels || deps.nodeFiles || live) && (path.startsWith('/web/') || path.startsWith('/vendor/three/'))) {
             const script = viewerFile(path);
             if (!script) {
-                return send(res, 404, page('Not found', '<p>Nothing here.</p>'));
+                return send(res, 404, notFound(req));
             }
             const headers = {
                 'Cache-Control': 'no-cache',
@@ -4671,7 +4713,7 @@ ${footer()}`,
             try {
                 size = statSync(onDisk.path).size;
             } catch {
-                return send(res, 404, page('Not found', '<p>Nothing here.</p>'));
+                return send(res, 404, notFound(req));
             }
             res.writeHead(200, {
                 'Content-Type': onDisk.type,
@@ -4693,7 +4735,7 @@ ${footer()}`,
         if ((art || boardArt) && asset) {
             const file = art?.file(asset[1]!) ?? boardArt?.file(asset[1]!) ?? null;
             if (!file) {
-                return send(res, 404, page('Not found', '<p>Nothing here.</p>'));
+                return send(res, 404, notFound(req));
             }
             res.writeHead(200, {
                 'Content-Type': file.type,
@@ -4755,7 +4797,7 @@ ${footer()}`,
             const file = /^\/node\/files\/([0-9a-f]{64})$/.exec(path);
             const opened = who && file ? await nodeFiles.open(who.did, file[1]!) : null;
             if (!opened) {
-                return send(res, 404, page('Not found', '<p>Nothing here.</p>', who ?? undefined));
+                return send(res, 404, notFound(req, who ?? undefined));
             }
             //  ANSI art as plain text, for the map's panel: its characters
             //  read as CP437, its colours left out
@@ -4780,7 +4822,7 @@ ${footer()}`,
         if (deps.nodeFiles && nodeModel) {
             const row = who ? deps.nodeFiles.mayOpen(who.did, nodeModel[1]!) : null;
             if (!row || 'model/gltf-binary' !== row.type) {
-                return send(res, 404, page('Not found', '<p>Nothing here.</p>', who ?? undefined));
+                return send(res, 404, notFound(req, who ?? undefined));
             }
             const name = row.path.split('/').pop() ?? row.path;
             return send(
@@ -4809,7 +4851,7 @@ ${footer()}`,
         if ((deps.pictures || deps.memberAssets) && picture) {
             const file = deps.pictures?.file(picture[1]!) ?? deps.memberAssets?.file(picture[1]!) ?? null;
             if (!file) {
-                return send(res, 404, page('Not found', '<p>Nothing here.</p>'));
+                return send(res, 404, notFound(req));
             }
             res.writeHead(200, {
                 'Content-Type': file.type,
@@ -4826,7 +4868,7 @@ ${footer()}`,
             const file = '/terms' === path ? config.policy.termsFile : config.policy.privacyFile;
             const title = '/terms' === path ? 'Terms of service' : 'Privacy notice';
             if (!file) {
-                return send(res, 404, page('Not found', '<p>Nothing here.</p>', who ?? undefined));
+                return send(res, 404, notFound(req, who ?? undefined));
             }
             try {
                 //  read each time, so the admin can change it without a restart
@@ -4988,7 +5030,7 @@ ${footer()}`,
         if (Object.hasOwn(AdminViews, path)) {
             const gate = adminGate(who);
             if ('hidden' === gate) {
-                return send(res, 404, page('Not found', '<p>Nothing here.</p>', who ?? undefined));
+                return send(res, 404, notFound(req, who ?? undefined));
             }
             if ('stale' === gate) {
                 return send(res, 403, page('Sign in again', staleBody(config.admins.freshHours), who!));
@@ -5036,7 +5078,7 @@ ${footer()}`,
             const mud = m ? registry.system(m[1]!) : null;
             const entrance = mud && 'mud' === mud.kind && 'active' === mud.state ? registry.entrance(mud.name) : null;
             if (!mud || !entrance) {
-                return send(res, 404, page('Not found', '<p>Nothing here.</p>', who ?? undefined));
+                return send(res, 404, notFound(req, who ?? undefined));
             }
             if (!who) {
                 return redirect(res, '/signin');
@@ -5075,7 +5117,7 @@ ${footer()}`,
             return send(res, 200, profilePage(who, profiles.get(who.did) ?? profiles.signedIn(who), viewOf(req)));
         }
 
-        return send(res, 404, page('Not found', '<p>Nothing here.</p>'));
+        return send(res, 404, notFound(req));
     }
 
     const server = createServer((req, res) => {

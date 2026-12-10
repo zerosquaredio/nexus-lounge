@@ -2,7 +2,7 @@
 
 Status: drafted 2026-12-09 at the owner's request, from the Resonite
 review ([resonite_review.md](resonite_review.md) §14). Decisions 1 to 6
-accepted by the owner the same day, 7 the owner's. Nothing built. Hub plan H39.
+accepted by the owner the same day, 7 the owner's. **Step 1 built** the same day (§3). Hub plan H39.
 
 The hub's own words (its pages, the chat page, the map and 3D views'
 buttons and messages, the text views' replies) are written into the code,
@@ -36,3 +36,39 @@ translated on request ([build_voice.md](build_voice.md) decision 9).
 4. **The first other language,** from a volunteer, as the walk-through
    of the process.
 5. Later: the node, the door's theme, `hubctl` if wanted.
+
+## 3. As built
+
+**Step 1** (2026-12-09): `hub/control/src/strings.ts` and
+`hub/control/locales/en.json`.
+
+- **The formatter is our own small subset of ICU MessageFormat**, not a
+  library (a change from decision 1, for the owner's note): plain
+  arguments, `number`, `plural` (with `=N` and `#`), `select`, ICU's
+  quoting, and a `quantity` type of ours for units (decision 7). It's
+  about 150 lines with no dependency, so the same code can later run in
+  the pages' scripts; the files stay standard ICU, so translators' tools
+  read them, and a library can replace it if we ever need more of ICU.
+  Plural rules and number formats are the runtime's (`Intl`).
+- **Files:** `locales/<code>.json` with `localeCode`, `authors` and
+  `messages`, as Resonite's are. English is required and must be valid,
+  or the hub won't start; in another language, a string that doesn't
+  parse, isn't English's, or takes arguments English's doesn't is left
+  out (English shown instead) and logged at start (`languages: ...`).
+- **Choosing:** `?lang=` for one page, else the browser's
+  `Accept-Language` (by quality, whole code then base: `pt` finds
+  `pt-br`), else English. **Units** follow the browser's own first
+  language with its region, not the file chosen, so someone in Britain
+  reading the hub's English sees metres. Saving a choice on `/me` waits
+  for a second language to choose.
+- **Converted as the pattern:** every page's header (the hub's pages,
+  its label), the shared frame's Sign out button (marked
+  `<!--hub:t:key-->English<!--/hub:t-->` in `html.ts`, filled in per
+  reader), `<html lang>`, and the generic "Not found / Nothing here."
+  pages.
+- **Tests:** `strings.test.ts` (8: the formatter, plurals in English and
+  Polish, choices, word order, units, broken messages, falling back,
+  choosing, and that the hub's files are valid and every key the code
+  uses is English's); a site test with a French file showing the header,
+  the frame and a page not found in French, and English where French has
+  nothing yet. 1080 tests pass.

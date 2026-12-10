@@ -947,7 +947,7 @@ serves a library baked by the admin):
 | Implements | [build_languages.md](build_languages.md): from the Resonite review §14; answers settings_ui.md §11's question on word order |
 | Depends on | Nothing |
 | Done when | The hub's own words are in one file per language (ICU MessageFormat), English the fallback, chosen from the browser or `/me`; quantities shown in each person's units; every page and view uses them; a first other language contributed |
-| Status | Drafted 2026-12-09 at the owner's request; decisions settled the same day |
+| Status | Drafted 2026-12-09 at the owner's request; decisions settled the same day; **step 1 built** (strings.ts, locales/en.json: the formatter, choosing a language, units; the header, frame and not-found pages converted) |
 
 ### H40. Download what this hub holds about you
 

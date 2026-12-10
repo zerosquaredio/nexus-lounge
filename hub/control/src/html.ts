@@ -58,7 +58,7 @@ export function page(title: string, body: string, signedIn?: { handle: string | 
     const who = signedIn
         ? `<form class="inline" method="post" action="/signout"><span class="dim">${esc(
               signedIn.handle ? `@${signedIn.handle}` : signedIn.did
-          )}</span> <button>Sign out</button></form>`
+          )}</span> <button><!--hub:t:page.signOut-->Sign out<!--/hub:t--></button></form>`
         : '';
     return `<!doctype html>
 <html lang="en">

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { makeConfig } from '../src/config.ts';
 import { Registry } from '../src/registry.ts';
+import { LocalesDir, Strings } from '../src/strings.ts';
 import { clientMetadata, ClientMetadataPath, JwksPath, SignIn, type Identity } from '../src/signin.ts';
 import { createSite, type SignInLike } from '../src/site.ts';
 import { HubAccount, HubAccountMetadataPath, HubAccountWebCallbackPath } from '../src/hub_account.ts';
@@ -65,6 +66,7 @@ function call(
         cookie?: string;
         origin?: string | null;
         forwardedFor?: string;
+        headers?: Record<string, string>;
     } = {}
 ): Promise<Reply> {
     const body = options.form ? new URLSearchParams(options.form).toString() : '';
@@ -82,6 +84,7 @@ function call(
     if (options.forwardedFor) {
         headers['X-Forwarded-For'] = options.forwardedFor;
     }
+    Object.assign(headers, options.headers ?? {});
     return new Promise((resolve, reject) => {
         //  a fresh connection each time: each test has its own server on this port
         const req = request({ host: '127.0.0.1', port, method, path, headers, agent: false }, res => {
@@ -1551,4 +1554,52 @@ describe('the look someone wears in 3D, chosen on /me (build_board_manifest.md d
             rmSync(dir, { recursive: true, force: true });
         }
     });
+});
+
+it("the hub's words in the reader's language (H39): the header, the frame and pages not found", async () => {
+    const english = readFileSync(new URL('en.json', LocalesDir), 'utf8');
+    const french = JSON.stringify({
+        localeCode: 'fr',
+        authors: ['A. Tester'],
+        messages: {
+            'nav.label': 'Les pages du hub',
+            'nav.directory': 'Annuaire',
+            'nav.signIn': 'Se connecter',
+            'page.signOut': 'Se déconnecter',
+            'page.notFound': 'Introuvable',
+            'page.nothingHere': 'Rien ici.',
+        },
+    });
+    await start(true, {}, null, null, {}, () => ({ strings: new Strings(new Map([['en', english], ['fr', french]])) }));
+
+    const plain = await call('GET', '/');
+    assert.match(plain.body, /<html lang="en"/);
+    assert.match(plain.body, /aria-label="The hub(&#39;|&#x27;|')s pages"/);
+    assert.match(plain.body, />Directory<\/a>/);
+
+    const fr = { headers: { 'Accept-Language': 'fr-CA,fr;q=0.9,en;q=0.5' } };
+    const home = await call('GET', '/', fr);
+    assert.match(home.body, /<html lang="fr"/);
+    assert.match(home.body, /aria-label="Les pages du hub"/);
+    assert.match(home.body, />Annuaire<\/a>/);
+    assert.match(home.body, />Se connecter<\/a>/);
+    //  what French hasn't yet stays English
+    assert.match(home.body, />Cyberspace<\/a>/);
+
+    //  ?lang= for one page, over the browser's choice
+    const asked = await call('GET', '/?lang=en', fr);
+    assert.match(asked.body, /<html lang="en"/);
+    assert.match(asked.body, />Directory<\/a>/);
+
+    const missing = await call('GET', '/vendor/three/nothing-here', fr);
+    assert.equal(missing.status, 404);
+    assert.match(missing.body, /<title>Introuvable<\/title>/);
+    assert.match(missing.body, /<p>Rien ici\.<\/p>/);
+
+    //  the shared frame's own words, signed in
+    const cookie = await signedIn({ did: SysopDid, handle: 'sysop.example' }, '/me');
+    const me = await call('GET', '/me', { cookie, ...fr });
+    assert.match(me.body, /<button>Se déconnecter<\/button>/);
+    const meEn = await call('GET', '/me', { cookie });
+    assert.match(meEn.body, /<button>Sign out<\/button>/);
 });

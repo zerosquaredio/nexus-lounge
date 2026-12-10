@@ -1,0 +1,18 @@
+{
+    "localeCode": "en",
+    "authors": [],
+    "messages": {
+        "nav.label": "The hub's pages",
+        "nav.cyberspace": "Cyberspace",
+        "nav.directory": "Directory",
+        "nav.register": "Register",
+        "nav.systems": "Your systems",
+        "nav.node": "Your node",
+        "nav.profile": "Your profile",
+        "nav.admin": "Admin",
+        "nav.signIn": "Sign in",
+        "page.signOut": "Sign out",
+        "page.notFound": "Not found",
+        "page.nothingHere": "Nothing here."
+    }
+}
