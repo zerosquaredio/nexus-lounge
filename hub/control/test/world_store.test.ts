@@ -7,7 +7,7 @@ import { BoardPlaces } from '../src/board_places.ts';
 import { makeConfig } from '../src/config.ts';
 import { Registry } from '../src/registry.ts';
 import { placesOf } from '../src/world.ts';
-import { KeepVersions, storeDoors, WorldStore } from '../src/world_store.ts';
+import { FoldMs, foldNote, KeepVersions, storeDoors, WorldStore } from '../src/world_store.ts';
 
 const Places = [
     { id: 'entry', title: 'The Entryway', exits: [{ name: 'north', to: 'garden', back: 'south' }] },
@@ -83,6 +83,39 @@ describe('the world store: places', () => {
         const versions = store.history('entry').map(v => v.version);
         assert.equal(versions.length, KeepVersions);
         assert.equal(versions[0], KeepVersions + 5);
+    });
+
+    it("keeps a run of one person's edits as one version, numbered on, and only theirs and only close together", () => {
+        let now = Date.UTC(2026, 11, 10);
+        const { store } = made(() => now);
+        store.importPlaces(config(), Places, 'hub.json');
+        const Ana = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
+        const Ben = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
+        const before = store.versionOf('garden');
+        const a = store.add('kind:seat', 'garden', { kind: 'seat', title: 'stool' }, Ana, 'made stool (seat)');
+        for (let i = 0; i < 30; i++) {
+            now += 10_000;
+            store.update(a.id, 'garden', { ...a.data, facing: i }, Ana, 'turned stool');
+        }
+        const run = store.history('garden');
+        assert.equal(run[0]!.note, 'made stool (seat) (and 30 more)');
+        assert.equal(run[0]!.version, before + 31, 'numbered on: a change is seen');
+        assert.equal(run.filter(v => v.by === Ana).length, 1, 'one version for the whole run');
+        //  someone else's edit starts a version of its own, and so does a pause
+        store.update(a.id, 'garden', { ...a.data, facing: 90 }, Ben, 'turned stool');
+        store.update(a.id, 'garden', { ...a.data, facing: 45 }, Ana, 'turned stool');
+        now += FoldMs;
+        store.update(a.id, 'garden', { ...a.data, facing: 0 }, Ana, 'moved stool');
+        assert.deepEqual(store.history('garden').slice(0, 4).map(v => [v.by, v.note]), [
+            [Ana, 'moved stool'],
+            [Ana, 'turned stool'],
+            [Ben, 'turned stool'],
+            [Ana, 'made stool (seat) (and 30 more)'],
+        ]);
+        //  the hub's own changes and publishing never fold
+        store.update(a.id, 'garden', { ...a.data, facing: 10 }, Ana, 'published a draft');
+        assert.equal(store.history('garden')[0]!.note, 'published a draft');
+        assert.equal(foldNote('x (and 2 more)'), 'x (and 3 more)');
     });
 });
 

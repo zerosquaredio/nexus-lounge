@@ -876,7 +876,23 @@ link and the node's building support (H24, H38), after step 5.
   send `space.build` lines.
 - **Tests:** `building.test.ts` (4 more), `places_live.test.ts` (1);
   1116 pass.
-- **Next in 4a:** folding runs of edits into one version, the notices
-  for the room, the Build button's rule and the hub-wide draft total,
-  then the map's build mode.
+
+**As built (4a, second part, 2026-12-10): folding.**
+
+- **In the store** (`world_store.ts` `snapshot`): a change folds into the
+  place's newest version when both are by the same person (a DID: never
+  the hub, `hub.json` or `hubctl`), under `FoldMs` (2 minutes) apart, and
+  neither is a publish, an import or a going back. The newest version is
+  replaced by one **numbered on** (so drafts' `from` and undo, which
+  watch the numbers, see a change), noted as the run's first edit and how
+  many more: "made stool (seat) (and 30 more)".
+- **Undo** in the world now refuses only once **someone else** changed
+  the place since (a version after the edit's, by another); one's own
+  later edits, folded or not, are undone first, so several undos in a
+  row work (before, only the newest could be). In a draft it's as it
+  was: its own versions don't say who.
+- **Tests:** `world_store.test.ts` (1), `building.test.ts` (1); 1118
+  pass.
+- **Next in 4a:** the notices for the room, the Build button's rule and
+  the hub-wide draft total, then the map's build mode.
 

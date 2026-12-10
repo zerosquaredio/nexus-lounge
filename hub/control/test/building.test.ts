@@ -245,6 +245,27 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.ok(world.place('shed'));
     });
 
+    it('undoes one edit at a time though a run is kept as one version, until someone else edits', async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.edit(Ana, { op: 'make', kind: 'seat', title: 'stool', at: { x: 0, z: 0 } });
+        await building.edit(Ana, { op: 'move', thing: 'i1', at: { x: 1, z: 0 } });
+        await building.edit(Ana, { op: 'move', thing: 'i1', at: { x: 2, z: 0 } });
+        assert.match(store.history('garden')[0]!.note, /^made stool \(seat\) \(and 2 more\)$/);
+        assert.equal(pick(await building.edit(Ana, { op: 'undo' }))[1], 'build.undone');
+        assert.equal((store.byId('i1')!.data.at as { x: number }).x, 1);
+        assert.equal(pick(await building.edit(Ana, { op: 'undo' }))[1], 'build.undone');
+        assert.equal((store.byId('i1')!.data.at as { x: number }).x, 0);
+        //  Ben builds here too now; after his edit, hers can't be undone
+        await building.say(Ana, `/builders ${Ben}`);
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        await building.edit(Ben, { op: 'move', thing: 'i1', facing: 90 });
+        assert.equal(pick(await building.edit(Ana, { op: 'undo' }))[1], 'build.undo.since');
+        assert.ok(store.byId('i1'));
+    });
+
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();

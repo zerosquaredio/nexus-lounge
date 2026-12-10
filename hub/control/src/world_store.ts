@@ -27,6 +27,20 @@ import { HubError } from './errors.ts';
 import { checkWorld, placesOf } from './world.ts';
 
 export const KeepVersions = 20;
+//  how far apart one person's edits to a place may be and still be kept as
+//  one version
+export const FoldMs = 2 * 60_000;
+
+//  Whether a change by |by| noted |note| may be folded into a run: a
+//  person's edits, not the hub's or hubctl's, nor a publish, an import or
+//  a going back
+const folds = (by: string, note: string) => by.startsWith('did:') && !/^(published|imported|back to version)/.test(note);
+
+//  A run's note: its first edit's, and how many more
+export function foldNote(prev: string): string {
+    const m = /^(.*) \(and (\d+) more\)$/.exec(prev);
+    return m ? `${m[1]} (and ${Number(m[2]) + 1} more)` : `${prev} (and 1 more)`;
+}
 
 export interface Instance {
     id: string;
@@ -473,8 +487,17 @@ export class WorldStore {
             return;
         }
         const data = this.db.prepare('SELECT data FROM world_place WHERE id = ?').get(place) as { data: string } | undefined;
-        const last = this.db.prepare('SELECT MAX(version) AS v FROM world_version WHERE place = ?').get(place) as { v: number | null };
-        const version = (last.v ?? 0) + 1;
+        const last = this.db.prepare('SELECT version, at, by, note FROM world_version WHERE place = ? ORDER BY version DESC LIMIT 1').get(place) as
+            | { version: number; at: string; by: string; note: string }
+            | undefined;
+        const version = (last?.version ?? 0) + 1;
+        //  a run of one person's edits is kept as one version (build_building.md
+        //  §8.2): the run's newest takes the place of the one before, under a
+        //  new number, so whoever watches the numbers sees a change
+        if (last && folds(last.by, last.note) && folds(by, note) && last.by === by && this.now() - Date.parse(last.at) < FoldMs) {
+            this.db.prepare('DELETE FROM world_version WHERE place = ? AND version = ?').run(place, last.version);
+            note = foldNote(last.note);
+        }
         this.db
             .prepare('INSERT INTO world_version (place, version, data, instances, at, by, note) VALUES (?, ?, ?, ?, ?, ?, ?)')
             .run(place, version, data?.data ?? null, JSON.stringify(this.instances(place)), new Date(this.now()).toISOString(), by, note);

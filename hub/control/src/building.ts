@@ -1648,7 +1648,11 @@ export class Building {
         }
         const u = list[at]!;
         for (const [p, v] of Object.entries(u.versions)) {
-            if (this.sp.versionOf(p) !== v) {
+            //  in the world: refused once someone else changed the place
+            //  since (one's own later edits, folded or not, are undone first);
+            //  in a draft, once anyone did, as its own versions don't say who
+            const since = this.sp === this.store ? this.store.history(p).some(x => x.version > v && x.by !== did) : this.sp.versionOf(p) !== v;
+            if (since) {
                 return r('build.undo.since', { place: place.title });
             }
         }
