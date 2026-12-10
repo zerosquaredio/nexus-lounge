@@ -1690,7 +1690,7 @@ export const MapScript = String.raw`(function () {
             var box = el('rect', { x: q.x - 5, y: q.y - 5, width: 10, height: 10 });
             box.appendChild(el('title', {}, t.said));
             b.appendChild(box);
-            if ('light' !== t.kind) { b.appendChild(pointer(q, 5, t.facing || 0, 'facing')); }
+            if ('light' !== t.kind) { b.appendChild(pointer(q, 5, t.facing || 0, '')); }
             b.appendChild(el('text', { x: q.x + 9, y: q.y + 4 }, clip(t.title, 18)));
             if (here) { pressPerson(box, t.id); }
             g.appendChild(b);
