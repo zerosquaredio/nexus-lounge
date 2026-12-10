@@ -929,7 +929,7 @@ serves a library baked by the admin):
 | Implements | [build_voice.md](build_voice.md): hub.md §8.1's voice, with speech at every level (world.md §3) |
 | Depends on | Places (built); H34 and H35 for the voice slot |
 | Done when | People talk in places with positional voice; what's said aloud is printed in the text views (on the speaker's side, the hub as an opt-in fallback); text users choose text, audio or both; what's typed is spoken by the typist's figure in their chosen voice |
-| Status | Drafted 2026-12-09 from the owner's direction (Resonite review, Babbelite): speech in both directions, transcribed by default with notice (option a). Decisions 3 to 10 for the owner |
+| Status | Drafted 2026-12-09 from the owner's direction (Resonite review, Babbelite): speech in both directions, transcribed by default with notice (option a); decisions 3 to 10 accepted the same day |
 
 ### H24. Compute (later)
 
