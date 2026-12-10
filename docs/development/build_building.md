@@ -439,3 +439,10 @@ had no style (`facingfacing`), so it didn't show.
 - **Tests:** hub `building.test.ts` (8, the list); fork
   `atproto_hub_space.test.js` (the list kept and filtered, a reply of
   several lines).
+
+**Walked through** (2026-12-10, test2's door, hub `7035eff`, boards on
+`enigma-bbs:f4a719e5`): the owner, as test2's member cnx-tester2 (linked
+to @cnx-tester1.bsky.social, made a builder of the Garden with `hubctl
+world builders`), built from the door: `/make sign "test" by the north
+wall` gave "A test (i14) now hangs on the north wall." First refused, as
+it should be, before being named a builder.
