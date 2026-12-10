@@ -270,6 +270,37 @@ subset only; and it never writes the world directly, only drafts,
 published as any draft is. Fits with H35's live link (§3, item 1): the
 same receiver, two dialects.
 
+**Extending their tools for what only we have** (the owner's question,
+2026-12-09). Our world has things theirs doesn't: H35's levels (an ANSI
+version, a map icon, a text description, each marked made or checked),
+H36's kinds, types and placement rules, a thing's facts (size, front,
+anchors) and a place's named features. Their tools can carry these
+without forking them:
+
+- **Our own component types, sent through their pipeline.**
+  ResoniteLink names a component by a type string; Resonite would refuse
+  ones it doesn't know, but our receiver accepts its own, in their own
+  namespace (`Nexus.Seat`, `Nexus.LevelVersion`, `Nexus.Anchor`…). A
+  tool sending to Resonite leaves them out; sending to us, it includes
+  them.
+- **Unity: an add-on package, not a fork.** The SDK finds converters
+  and binding shells by itself (§4), so a separate package of ours adds
+  components an author attaches in Unity (this mesh is the `3d-light`
+  version, this is a seat with these anchor points, this text is the
+  description) and their converters, without touching the SDK, and
+  keeps working as it updates. Their README welcomes both add-ons and
+  forks.
+- **Blender: our own add-on.** The community extension is small and
+  GPL; rather than fork it, our add-on speaks our own protocol (the
+  live link, H35) with these extras built in, and ResoniteLink as well,
+  so one add-on sends to either world. GPL code we reuse keeps our
+  add-on GPL, which suits a tool.
+- **Upstream where it helps everyone.** Anything useful in Resonite too
+  (exporting several levels of detail, marking anchors) is offered back
+  to their projects as pull requests rather than kept in ours.
+
+Later, after the receiver itself.
+
 **Their content.** Much of what people wear and build in Resonite
 started as Unity projects, FBX or VRM, which the baker's imports
 already plan for (world.md §7.1); the Unity SDK's material mappings
