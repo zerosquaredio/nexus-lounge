@@ -475,3 +475,48 @@ said aloud is printed in the text views as dialogue, text users choosing
 text, audio or both; and what text users type is spoken by their
 figure, in a voice that's part of their look. Transcribed by default,
 with notice. Drafted as [build_voice.md](build_voice.md) (H37).
+
+## 10. Splat.NET and Spz.NET
+
+**What they are.** Gaussian splats are a way of capturing a real place
+from photos or video: millions of soft coloured blobs, photographic to
+look at, heavy to download, and not geometry (nothing to collide with,
+hard to edit). world.md §7.1 lists them for backdrops only.
+**Splat.NET** (MIT, C#, 2026-10) reads the common splat files: PLY, SPZ
+(Niantic's compressed form), SOG (PlayCanvas's) and splats in GLB. Its
+readers are ported from PlayCanvas's own (MIT, JavaScript), by way of a
+Unity project. **Spz.NET** (MIT, C#) was a pure C# SPZ reader and
+writer, now **deprecated**: Niantic's format changes too fast to keep up
+with, so they'll bind Niantic's own library instead. Resonite's renderer
+draws splats (§8).
+
+**As it is, or changed? No:** C#. The code they started from is
+JavaScript, though: for us, **PlayCanvas's readers and tools** on the
+hub and node (checking and converting splat files), and a splat renderer
+for three.js in the 3D view. Both MIT; which renderer is for when splats
+are built, checked then.
+
+**What to learn:**
+
+1. **Don't write our own decoders.** Spz.NET is the warning: a
+   fast-moving format outran a careful reimplementation. Take files in
+   the common formats, convert them on intake with the maintained tools,
+   and keep **one** form ourselves. glTF is gaining a standard extension
+   for splats, which would fit our glTF-everywhere rule; watch it.
+2. **Splats in H35's terms:** a splat is a `3d-*` look for a room's
+   backdrop. Lighter levels come from **pruning** (fewer, larger blobs,
+   less colour detail), which works within the family, so it's one of
+   the things the hub may fill (H35 decision 10). The map and text levels
+   need their own: a picture or panorama for the map, a description for
+   text, made by the author.
+3. **The facts stay separate from the look** (H35 decision 4): a splat
+   has no floor or walls, so the room's own size, floor and collision do
+   that job, as they do now. A splat backdrop never changes where people
+   can walk.
+4. **Scans can capture what shouldn't be published:** someone's home,
+   faces, a licence plate. A splat look needs its licence and, for
+   private places or people in it, the same care as a photo; rated and
+   reported like any look.
+
+**Change course? No.** **Their ecosystem:** splats people bring to
+Resonite are the same standard files, so the same intake reads them.
