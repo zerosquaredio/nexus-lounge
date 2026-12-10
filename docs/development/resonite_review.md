@@ -337,6 +337,7 @@ bridge last.
   the live link on a person's node, speaking our `build.*` messages and
   ResoniteLink's subset; later, our extensions to their tools (§3, 4, 6).
 - **Noted for H35** (§8): an LOD group arriving through the live link is offered as hand-made `3d-*` versions for the author to confirm.
+- **H37** ([build_voice.md](build_voice.md)): voice at every level, with Babbelite's protocol for transcription (§9).
 - **H36 decision 13** ([build_building.md](build_building.md)): visual
   scripts as graphs run by one approved interpreter (§5); and
   `build.batch` and `build.kinds` from ResoniteLink's batches and
@@ -468,3 +469,9 @@ plans an SFU). It should be designed with captions from the start.
 
 **Their ecosystem:** speaking Babbelite's protocol means one captioning
 server can serve people in both worlds.
+
+**The owner's direction** (2026-12-09): not only captions. Everything
+said aloud is printed in the text views as dialogue, text users choosing
+text, audio or both; and what text users type is spoken by their
+figure, in a voice that's part of their look. Transcribed by default,
+with notice. Drafted as [build_voice.md](build_voice.md) (H37).

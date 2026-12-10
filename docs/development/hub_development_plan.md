@@ -922,6 +922,15 @@ serves a library baked by the admin):
 | Done when | A place's owner gives people the right to build; they make places, exits and things in text, on the map and in 3D, as drafts they publish (or publish as they go), with versions, undo and revert; boards' rooms edited from the world are written by the board |
 | Status | Drafted 2026-12-08 at the owner's request; all decisions settled 2026-12-09 (types as a tree with instances; edits at each level's precision, by placement rules, kits and named features) |
 
+### H37. Voice at every level
+
+| | |
+|---|---|
+| Implements | [build_voice.md](build_voice.md): hub.md §8.1's voice, with speech at every level (world.md §3) |
+| Depends on | Places (built); H34 and H35 for the voice slot |
+| Done when | People talk in places with positional voice; what's said aloud is printed in the text views (on the speaker's side, the hub as an opt-in fallback); text users choose text, audio or both; what's typed is spoken by the typist's figure in their chosen voice |
+| Status | Drafted 2026-12-09 from the owner's direction (Resonite review, Babbelite): speech in both directions, transcribed by default with notice (option a). Decisions 3 to 10 for the owner |
+
 ### H24. Compute (later)
 
 | | |
