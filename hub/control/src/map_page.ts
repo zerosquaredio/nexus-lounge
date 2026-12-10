@@ -53,6 +53,7 @@ body:has(.map-stage.full) { overflow: hidden; }
 .map-stage .build-btn[aria-pressed="true"] { font-weight: bold; border-color: var(--build); }
 .map-stage.building .map { outline: 5px solid var(--build); outline-offset: -5px; }
 .build-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin: 0 0 .3rem; padding: .3rem .5rem; border-left: 5px solid var(--build); background: var(--bg); font-size: .85rem; }
+.build-bar[hidden], .build-panel[hidden] { display: none; }
 .build-bar .said { flex: 1 1 16rem; margin: 0; }
 .map-stage.building .build-bar { padding-right: 8.5rem; }
 .build-bar button, .build-panel button { margin: 0; padding: .1rem .5rem; font-size: .8rem; }
