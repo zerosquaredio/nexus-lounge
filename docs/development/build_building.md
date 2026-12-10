@@ -326,6 +326,29 @@ place: easy in text (`look` shows your draft), harder on the map and in
 - **3c, the door:** the fork sends `build.say` for these commands, so
   callers on the BBS build as chat-page users do.
 
+**How a draft is lived in** (the owner's, 2026-12-10): both ways, by
+what's being drafted.
+
+- **In place, by default.** The builder stays in the real place: they
+  stand where they were, see and hear everyone, and talk as usual. Their
+  draft is shown only to them (and those they share it with) over the
+  real place, drawn faded or outlined so it's plainly not real yet.
+  Others see a small mark on them ("building"), so pointing at empty
+  space or sitting on nothing is explained. Using a draft thing (sitting,
+  switching a light) stays private.
+- **Stepping into a private copy,** for what exists only in the draft (a
+  place dug in it): the builder leaves the shared place and enters their
+  copy of the new one, where those they shared the draft with can join
+  them; others see them as away, building, until they come back or
+  publish.
+- **`/publish`** makes it real for everyone as one version; `/discard`
+  throws it away.
+
+Most worlds keep building apart from the live world (Minecraft's
+creative worlds, Roblox's and Resonite's studios and sessions); drafting
+in place keeps building social, and the private copy covers what can't
+be shared yet.
+
 ### 7.5 Limits and checks
 
 Every edit: rights (build_rights.ts; publishing only by builders), the
