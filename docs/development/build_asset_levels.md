@@ -120,3 +120,26 @@ Ours:
 - Themes as role packs at each level (world.md §6.4), which use the
   same levels.
 - New levels between or above these, if devices call for them.
+- **Lessons from the Resonite review** (2026-12-09, [resonite_review.md](resonite_review.md)),
+  for the steps they belong to:
+  - **What the hub generates is the hub's** (§4, the Unity SDK): it may
+    replace its own fill-ins freely and never alters what a person made
+    (decision 10).
+  - **Reconcile, don't replay** (§4): the workshop folder and the live
+    link make the drafts match what the tool has now, compared by hash,
+    rather than replaying a stream of events that can be missed
+    (decisions 12 and 13).
+  - **LOD groups arriving through the live link** (§8) are offered as the
+    `3d-full`, `3d-standard` and `3d-light` versions, `made: hand`, for
+    the author to confirm, rather than the hub generating them.
+  - **The preview page** (decision 11): SSIMULACRA 2 scoring how much
+    each lower level lost against the one above, flagging one that lost
+    too much (§16), run as a tool on the hub or node; draw calls,
+    triangles and texture memory for each look (§19); and a set of test
+    looks kept like the Unity SDK's test scenes, so a change that breaks
+    one is caught (§4).
+  - **Imports: exact matches first, then scored guesses, then a clear
+    failure** (§4), for the baker's conversions and for proposing a kind
+    for an imported model (a seat point: offered as a `seat`), the author
+    confirming. The Unity SDK's MIT shader mappings (Poiyomi, lilToon,
+    MToon) are worth reading before the baker translates toon shaders.

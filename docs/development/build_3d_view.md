@@ -169,6 +169,33 @@ clicks; watched from a second browser. All as it should be.
   when building comes.
 - **The 3D classes and VR** (WebXR), the baker's versions per level, and
   the grid style's voxels.
+- **Sharp text for VR** ([resonite_review.md](resonite_review.md) §12):
+  labels are canvas textures now, blurred up close and shimmering far
+  off; signs, name tags, chat bubbles and in-world panels become MSDF
+  text, from font atlases made ahead of time (msdfgen), drawn by a small
+  shader, keeping the view's rule of no workers and no WebAssembly. ANSI
+  art stays a texture with nearest-neighbour filtering, which keeps its
+  pixels better.
+- **Keep the view thin** (resonite_review.md §8, Renderite): the logic of
+  clicks, turning and going is in the page today; as more views come, it
+  moves out so each view only draws and sends, and a new view is easy
+  to write.
+- **The view reports how it's coping** (§8): its frame rate sent to the
+  hub, or used by the view itself, to drop to a lighter level when it
+  struggles (H35 decision 9).
+- **The live stream as a published protocol for views** (§8): documented
+  and versioned (H33), so others can write views (a native VR client, a
+  Godot or Bevy one, a terminal one), as Renderide was written for
+  Resonite's.
+- **A native client, if one is ever wanted** (§8): Resonite's renderer
+  requirements and candidate write-ups (Renderite.Candidates) are ready
+  research; Bevy (it also builds for the web) and Godot are the ones to
+  read. The browser stays the path meanwhile; WebGPU is the thing to
+  watch for 3D Standard and Full.
+- **Splats** as backdrops (§10): read and converted on intake with
+  PlayCanvas's maintained tools (never our own decoders), drawn by a
+  three.js splat renderer chosen then; glTF's splat extension, once
+  settled, as the one form we keep.
 
 ## 5. Open questions
 

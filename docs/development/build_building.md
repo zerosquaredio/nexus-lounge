@@ -148,6 +148,16 @@ withdrawn board room does now.
 - Copying and remixing places, under their licence.
 - Building together: several builders in one draft at once.
 - Containers and carrying things placed by people.
+- **Every way of editing goes through build_rights.ts** (vircadia_review.md
+  §2, lesson 4): the web, text, map, 3D and tools (the live link) all
+  check rights in that one module, never on their own, as Vircadia
+  World enforces its permissions below its interface.
+- **Expiry on instances** (vircadia_review.md §2): "gone if nobody
+  touches it for N minutes", for temporary things a builder places
+  (markers, a sign for an event) and things dropped or thrown.
+- **Load priority on instances** (vircadia_review.md §2): how soon a
+  viewer needs a thing (the door before the décor), for slow
+  connections.
 
 ## 6. As built
 

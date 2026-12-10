@@ -907,3 +907,23 @@ they point to measuring in the engine instead.
 - **Measuring, as they advise:** the 3D view's frame rate corner already
   exists; H35's preview page could add draw calls, triangles and texture
   memory for each look at each level.
+
+## 20. Where each lesson lives now
+
+Moved into the designs that own them (2026-12-10), so none lives only
+here:
+
+| Lesson | Where |
+|---|---|
+| The live link, ResoniteLink's subset, extending their tools (§3, 4, 6) | H35 decision 13 |
+| Reconcile, don't replay; generated parts are the hub's; LOD groups as hand-made levels; SSIMULACRA 2, measures and test looks on the preview page; exact, scored, then failing imports; the Unity SDK's shader mappings (§4, 8, 16, 19) | H35 §5, Later |
+| Budget additions: blend shapes, meshes and shadowed lights a place, compressed textures, mirrors by choice (§19) | H35 decision 8 |
+| Visual scripts; `build.batch`, `build.kinds` (§3, 5) | H36 decision 13, §2 |
+| Voice at every level, Babbelite's protocol, lip sync and both viseme sets (§9, 11) | H37 |
+| Easy setups, eggs, published images; schemas generated from the code (§13, 16) | H38 |
+| Translation in Locale's format; units (§14, 15) | H39 |
+| A copy of what the hub holds (§16) | H40 |
+| Pride flags as badges (§16) | H41 |
+| MSDF text; thin views; views reporting how they cope; the live stream as a published protocol; a native client's research; splats through maintained tools (§8, 10, 12) | build_3d_view.md §4 |
+| Large places: what to send each viewer (§8 via Vircadia) | build_places.md §8 |
+| Plain endpoints for Resonite builders; linking a Resonite account; a bridge from Resonite worlds; sharing a program's sound; colour grading as a LUT (§3, 6, 16, 17) | hub_development_plan.md, "Ideas from the reviews" |

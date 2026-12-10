@@ -101,3 +101,12 @@ Nothing changes in the designs now. Noted for later:
 - **Expiry on instances,** for temporary things, when building places
   them.
 
+
+## 4. Where each lesson lives now
+
+| Lesson | Where |
+|---|---|
+| Sync groups (rates by kind), single-key changes, load priority | build_places.md §8 |
+| Rights checked in one place for every way of editing; expiry and load priority on instances | build_building.md §5, Later |
+| A Blender add-on exporting whole places | H35 decision 13 |
+| AI characters as an outside service; `vircadia-web-sdk` for Overte | hub_development_plan.md, "Ideas from the reviews" |

@@ -967,6 +967,32 @@ serves a library baked by the admin):
 | Done when | People choose up to three badges on `/me` and wear them by their name in chat, on name tags in the map and 3D, and in ANSI in the text views; the pride flags are every hub's first set |
 | Status | Drafted 2026-12-09 at the owner's request; decisions accepted the same day |
 
+### Ideas from the reviews, not yet planned
+
+From the Resonite and Vircadia reviews (2026-12-09 and 10). Each lesson
+that belongs to a design is in that design (H35, H36, H37, H38, H39,
+build_3d_view.md §4, build_places.md §8); these have no plan yet:
+
+- **Plain endpoints for Resonite builders** ([resonite_review.md](resonite_review.md)
+  §6): a place's people, its recent chat, a board's status, as plain text
+  or one value at a time, since ProtoFlux can't read JSON; a window onto
+  our world from inside theirs.
+- **Linking a Resonite account** (§6, §16): their OAuth, once finished,
+  to show a checked Resonite name on a profile; an outside service,
+  opt-in and off by default.
+- **A bridge from Resonite worlds** (§3, §6): a tool on the person's own
+  machine reading a Resonite world through ResoniteLink and writing glTF
+  and our records, under the content's licences; and, much later if at
+  all, a live bridge between a hub place and a Resonite session.
+- **Sharing a program's sound into a place** from one's node (§17,
+  ApplicationLoopback): music, a game.
+- **A place's colour grading as a LUT** (§17, ColorLUT), for the hub's
+  style (world.md §8).
+- **AI characters** (vircadia_review.md §2): inference as an outside
+  service, opt-in and off by default, if ever.
+- **Connecting to Overte** (vircadia_review.md §1): `vircadia-web-sdk` is
+  the piece to read first.
+
 ### H24. Compute (later)
 
 | | |
