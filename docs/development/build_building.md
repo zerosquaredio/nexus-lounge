@@ -1054,3 +1054,18 @@ link and the node's building support (H24, H38), after step 5.
   larger from its corner, a light set 2.5 m up.
 - **Tests:** `building.test.ts` (2 more), `live.test.ts` (1); 1125 pass.
 
+**As built (4c, 2026-12-10): phones and help. Step 4 is done.**
+
+- **Phones:** in build mode a finger drags rather than scrolling the
+  page (`touch-action: none` on the map); on a touch screen (`pointer:
+  coarse`) each thing has a finger-sized target, and the turning knob
+  and the room's corner are larger. Tapping selects, places and
+  deselects as clicking does; holding does nothing in build mode. The bar
+  and panel are above and below the map, wrapping to the width. Tried on
+  an emulated phone (390 px): placing, the panel, the handles.
+- **The chat page's help** names the map's way of doing each command:
+  `space.commands` gives each a `map` where it has one ("Build, a kind
+  in the bar, then click the floor"), and `/help` shows it beside the
+  typed form.
+- **Tests:** 1125 pass.
+

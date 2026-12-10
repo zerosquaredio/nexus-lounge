@@ -51,6 +51,11 @@
           "type": "string",
           "maxLength": 200,
           "description": "What it does, in a line."
+        },
+        "map": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "The same done on the map, in build mode, where it has a way: Build, a kind in the bar, then click the floor."
         }
       }
     }

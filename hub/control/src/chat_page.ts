@@ -893,7 +893,9 @@ export const ChatScript = String.raw`(function () {
                 system(Help);
                 //  the hub's own commands, as it explains them
                 if (hubCommands.length) {
-                    system('The hub also reads, where you may build: ' + hubCommands.map(function (c) { return clean(String(c.usage)) + ' (' + clean(String(c.about)) + ')'; }).join('; ') + '.');
+                    system('The hub also reads, where you may build: ' + hubCommands.map(function (c) {
+                        return clean(String(c.usage)) + ' (' + clean(String(c.about)) + ('string' === typeof c.map ? '; on the map: ' + clean(c.map) : '') + ')';
+                    }).join('; ') + '.');
                 }
                 return true;
             case 'me': if (arg) { raw('PRIVMSG ' + here + ' :\x01ACTION ' + arg + '\x01'); } return true;

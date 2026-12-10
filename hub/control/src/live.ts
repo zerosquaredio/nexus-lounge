@@ -281,7 +281,7 @@ export interface LiveSources {
     build?: (did: string, text: string, accept: string | undefined) => Promise<string>;
     //  the commands the hub reads, in a viewer's language, sent to them on
     //  connecting (space.commands), for the text views to forward and explain
-    commands?: (accept: string | undefined) => { name: string; usage: string; about: string }[];
+    commands?: (accept: string | undefined) => { name: string; usage: string; about: string; map?: string }[];
     //  one structured edit (space.edit v1, build_building.md §8.7) as sent:
     //  done or refused, its code, the ids of what it made and the sentence;
     //  and what the edit API takes, sent on connecting (space.editing)

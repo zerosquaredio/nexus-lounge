@@ -73,6 +73,9 @@ body:has(.map-stage.full) { overflow: hidden; }
 .map .turner circle { fill: var(--bg); stroke: var(--build); stroke-width: 2.5; cursor: grab; }
 .map-stage.building .map .built { cursor: grab; }
 .map-stage.building .map .floor { cursor: crosshair; }
+/* a finger drags in build mode rather than scrolling the page (4c) */
+.map-stage.building .map { touch-action: none; }
+.map .grip { fill: transparent; }
 .map .built text { fill: var(--dim); font-size: 11px; }
 .map .built polygon.facing { fill: var(--dim); }
 .map .gate line { stroke: var(--accent); stroke-width: 6; stroke-linecap: round; cursor: pointer; }
@@ -717,7 +720,7 @@ export const MapScript = String.raw`(function () {
             if (building.on) {
                 var fx = W / 2 + l.size.x * k / 2, fy = H / 2 + l.size.z * k / 2;
                 svg.appendChild(el('rect', { class: 'size-preview', x: W / 2 - l.size.x * k / 2, y: H / 2 - l.size.z * k / 2, width: l.size.x * k, height: l.size.z * k }));
-                var sizer = el('circle', { class: 'sizer', cx: Math.min(W - 10, fx), cy: Math.min(H - 10, fy), r: 9 });
+                var sizer = el('circle', { class: 'sizer', cx: Math.min(W - 10, fx), cy: Math.min(H - 10, fy), r: coarse ? 15 : 9 });
                 sizer.appendChild(el('title', {}, 'Drag to resize the room (' + l.size.x + ' m by ' + l.size.z + ' m), about its middle'));
                 buildDrag(sizer, 'size', 'room', zone);
                 svg.appendChild(sizer);
@@ -1762,16 +1765,20 @@ export const MapScript = String.raw`(function () {
             b.appendChild(box);
             if ('light' !== t.kind) { b.appendChild(pointer(q, 5, turning && turning.id === t.id ? turning.facing : (t.facing || 0), '')); }
             b.appendChild(el('text', { x: q.x + 9, y: q.y + 4 }, clip(t.title, 18) + heightText((t.at && t.at.y) || 0) + (t.draft ? ' (draft)' : '')));
-            if (here && building.on) { buildThing(b, t, zone); } else if (here) { pressPerson(box, t.id); }
+            if (here && building.on) {
+                //  on a touch screen, a target a finger can find (4c)
+                if (coarse) { b.appendChild(el('circle', { class: 'grip', cx: q.x, cy: q.y, r: 16 })); }
+                buildThing(b, t, zone);
+            } else if (here) { pressPerson(box, t.id); }
             g.appendChild(b);
             //  the thing selected: a handle on the way it faces, dragged round
             //  to turn it (decision 4: 15° steps, Alt for single degrees)
             if (here && building.on && selected === t.id && 'light' !== t.kind) {
                 var f = turning && turning.id === t.id ? turning.facing : (t.facing || 0);
-                var a = f * Math.PI / 180, hx = q.x + Math.sin(a) * 22, hy = q.y - Math.cos(a) * 22;
+                var a = f * Math.PI / 180, reach = coarse ? 34 : 22, hx = q.x + Math.sin(a) * reach, hy = q.y - Math.cos(a) * reach;
                 var turner = el('g', { class: 'turner' });
                 turner.appendChild(el('line', { x1: q.x, y1: q.y, x2: hx, y2: hy }));
-                var knob = el('circle', { cx: hx, cy: hy, r: 7 });
+                var knob = el('circle', { cx: hx, cy: hy, r: coarse ? 13 : 7 });
                 knob.appendChild(el('title', {}, 'Drag round to turn it (Alt: by the degree)'));
                 turner.appendChild(knob);
                 knob.addEventListener('pointerdown', function (e) {
@@ -2346,6 +2353,8 @@ export const MapScript = String.raw`(function () {
     var buildBtn = byId('build-btn'), buildBar = byId('build-bar'), buildPanel = byId('build-panel');
     var building = { on: false }, buildAvail = null, statusZone = null, kinds = [], armed = null, selected = null;
     var editRefs = {}, editSeq = 0, dragging = null, turning = null;
+    //  a touch screen: larger handles (4c)
+    var coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     var Grid = 0.25;
     function edit(fields, then) {
         var ref = 'm' + (++editSeq);

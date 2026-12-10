@@ -542,11 +542,13 @@ export class Building {
     //  and what it does, in |lang|: sent to every text view, so the door
     //  and the chat page forward exactly these and show their help, and
     //  the hub can add one without the views changing
-    commands(lang = 'en'): { name: string; usage: string; about: string }[] {
+    commands(lang = 'en'): { name: string; usage: string; about: string; map?: string }[] {
         return Commands.map(name => ({
             name,
             usage: this.deps.strings.t(lang, `command.${name}.usage`),
             about: this.deps.strings.t(lang, `command.${name}.about`),
+            //  the same on the map, in build mode (4c), where it has one
+            ...(this.deps.strings.has(`command.${name}.map`) ? { map: this.deps.strings.t(lang, `command.${name}.map`) } : {}),
         }));
     }
 
