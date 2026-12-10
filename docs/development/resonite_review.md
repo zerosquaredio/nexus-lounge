@@ -29,7 +29,9 @@ can rarely be used as it is.
 ## 2. The repositories, sorted
 
 About 120, most of them forks of general libraries or the company's own
-operations.
+operations. For each one examined, three questions (the owner's,
+2026-12-09): **can we use it as it is; could we, changed; and what does
+its design teach us** even if we use none of its code.
 
 **To examine, in this order:**
 
@@ -115,3 +117,70 @@ local port is a model we wouldn't copy.
 ResoniteLink and writes glTF and our records, so people can bring what
 they built there. Theirs to run, on their own machine, under the
 content's licences.
+
+## 4. Resonite.UnitySDK
+
+**What it is.** MIT, in beta. A Unity editor package that sends a scene,
+an avatar or a prop into a running Resonite session over ResoniteLink:
+once ("send current scene"), or in **realtime mode**, where each change
+in the editor appears in Resonite as it's made, so an author can wear an
+avatar in VR while still editing it. Aimed largely at people bringing
+work over from VRChat. How it works:
+
+- **Bindings, generated.** A generator connects to a running Resonite,
+  walks every component type it reports (ResoniteLink's reflection) and
+  writes a C# shell for each: its fields, no behaviour. So the SDK never
+  needs Resonite's closed engine.
+- **Converters** map Unity's components (meshes, lights, colliders,
+  audio, particles, text, animators) to those bindings. Each is written
+  to **make its target match the current state**, adding, updating or
+  removing what it needs, rather than replaying events. One converter can
+  suppress another (text claims the mesh renderer it uses).
+- **Material converters**, because Resonite has a fixed set of shaders:
+  by **exact match** for known shaders (Poiyomi, lilToon, MToon,
+  Standard), else by **heuristics**: each converter scores how
+  confident it is with an unknown material, and the highest score wins;
+  none, and it fails, saying so.
+- **Two phases a pass:** work out what the Resonite side should be, then
+  collect only the differences and send them as **one batch**. Realtime
+  mode listens to Unity's change events and redoes just what changed.
+- **Avatars:** the author adds a descriptor and marks the head, hands
+  (feet and hips optional), with arrows showing forward and up.
+- **What it couldn't convert** is reported by category (material,
+  component, asset), each with test scenes that every change must still
+  convert.
+
+**As it is? No.** It's a Unity editor package in C# writing Resonite's
+component model; few of our authors will use Unity, and Blender is the
+tool H35 points to.
+
+**Changed? Not the code, but its knowledge, later.** Its material
+converters encode how the common VRChat shaders map to plainer ones.
+When the baker translates toon shaders (world.md §7.2), its MIT mappings
+are worth reading first.
+
+**What to learn:**
+
+1. **Live editing from an outside tool works, and people want it.** It
+   confirms H35 decision 12. The order for us: the workshop folder on
+   save first (simple), then a live link for Blender (its change events
+   sending `build.*` messages through the person's node).
+2. **Reconcile, don't replay.** A tool should make the draft match what
+   it has now, not send a stream of events that can be missed or
+   reordered. The node's watcher should compare the folder with the
+   drafts by hash and send what differs, removing what's gone.
+3. **Work out the whole change, then send it as one batch** (with
+   ResoniteLink's batches, §3).
+4. **Exact matches first, then scored guesses, then a clear failure.** A
+   pattern for the baker's imports, and for proposing a kind for an
+   imported model (a model with a seat point offered as a `seat`), the
+   author confirming.
+5. **Generated parts belong to their generator.** The SDK removes what
+   its converters made and never touches what the author attached by
+   hand. The same rule for H35's fill-ins: what the hub generated it may
+   replace freely; what a person made it never alters.
+6. **Marking points with arrows** (head, hands, forward, up) is how they
+   set an avatar's facts; H36 decision 5's handles, confirmed.
+7. **Test content for every conversion,** so a change that breaks one is
+   caught: H35's preview page could keep a set of test looks the same
+   way.
