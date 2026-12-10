@@ -88,12 +88,23 @@ built by its sysop, from the board.
 | `/builders @ana.example group:keepers` | (owners) who may build here |
 | `/undo`, `/history` | take back your last change here; this place's last changes |
 | `/draft` | start a draft of this place: what you build now only you see, until you `/publish` it (`/discard` throws it away) |
+| `/publish` | make your draft real for everyone, merged with what others changed meanwhile (below) |
+| `/conflicts`, `/keep mine bench`, `/keep theirs bench`, `/keep both bench` | what in your draft clashes with others' changes, and settling each |
 | `/share @ana.example` | let others see your draft too; an owner you share it with can publish it for you |
 | `/drafts` | your drafts, and where |
 
 Things you make show on the map as small squares and in 3D as simple
 shapes, until they're given looks. Things in a draft show faded, and only
 to you and those you shared it with; others see "(building)" by your name.
+
+If others changed the place while you drafted, `/publish` merges: what
+only you changed goes in, what only they changed stays, and what you
+both changed differently (the same bench moved two ways, say) stays in
+your draft for you to settle. `/conflicts` shows each with both versions;
+`/keep theirs` drops yours, `/keep mine` puts yours in over theirs (noted
+in `/history`, so the place's owner can see and undo it), and for a
+thing `/keep both` keeps theirs and makes yours a new one beside it.
+Nothing you or they built is lost: every version is kept.
 
 ## In a board's door
 

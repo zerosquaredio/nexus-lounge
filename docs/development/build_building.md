@@ -344,6 +344,36 @@ what's being drafted.
 - **`/publish`** makes it real for everyone as one version; `/discard`
   throws it away.
 
+**Publishing merges** (the owner's, 2026-12-10, in place of `/publish
+anyway`, so nobody's work is overwritten unseen): three ways, item by
+item, as git merges lines. When a draft first touches a thing or one of
+the place's settings (its name, description, size, height, exits, each
+named feature), it keeps how that was; at publish each is compared with
+the draft and with the real place now.
+
+- **Changed only in the draft:** the draft's goes in. **Changed only in
+  the real place, or not by the draft:** the real place's stays; a draft
+  never overwrites what it didn't change. **Made in the draft:** never
+  clashes; if something now stands where it was, it's placed nearby by
+  its rules and marked rough, and the builder is told.
+- **Changed in both, differently: a clash,** never settled silently.
+  Publishing goes ahead with what merged and keeps the clashes in the
+  draft, saying which. `/conflicts` lists them, each with both versions
+  and who changed the place since. `/keep theirs NAME` drops the draft's
+  change; `/keep mine NAME` keeps it, deliberately, and the version it
+  makes notes whose change it replaced; `/keep both NAME`, for a thing,
+  keeps theirs and makes the draft's a new thing beside it (not for a
+  place's settings, or whole places, where two can't stand). Each is
+  settled in the draft, so a visitor can settle clashes before sharing it
+  with an owner, and `/publish` then puts them in.
+- **The owner has the last word:** every version is kept, so whatever a
+  builder keeps over another's work, the place's owner can see in
+  `/history` and revert.
+- **Losing the rights keeps the draft:** publishing says you may not, and
+  the draft stays, to share with an owner. **Later, with homes:** publish
+  a copy of a draft's things into a place of your own (`/publish to
+  PLACE`), so work drafted somewhere one can no longer build isn't lost.
+
 Most worlds keep building apart from the live world (Minecraft's
 creative worlds, Roblox's and Resonite's studios and sessions); drafting
 in place keeps building social, and the private copy covers what can't
@@ -456,15 +486,21 @@ it should be, before being named a builder.
   the rest reads through from the real place (`DraftSpace`, which the
   builder uses in place of the store while a draft is open).
 - **Commands** (in the hub's list, so the chat page and door have them at
-  once): `/draft` (start one here, or say how it stands), `/publish
-  [anyway]`, `/discard`, `/share WHO...` (`none`: only you), `/drafts`.
+  once): `/draft` (start one here, or say how it stands), `/publish`,
+  `/conflicts`, `/keep mine|theirs|both NAME`, `/discard`, `/share
+  WHO...` (`none`: only you), `/drafts`.
   With a draft open, every building command changes the draft, and
   `/undo` undoes within it.
 - **Anyone may draft,** even where they can't build; publishing needs the
   rights, so a visitor shares their draft with an owner. **Publishing**
   applies the whole draft as **one version** of the place
-  (`WorldStore.batch`), made things given real ids; it refuses when the
-  place changed since the draft began, unless `/publish anyway`.
+  (`WorldStore.batch`), made things given real ids, **merged** with
+  changes made meanwhile (above, "Publishing merges"; 2026-12-10, in
+  place of the first cut's `/publish anyway`): the draft keeps each
+  thing's base (`bases`) and the place's settings' (`rawBase`) when it
+  first touches them; `mergeDraft` compares base, draft and real for
+  each, `afterPublish` leaves only the clashes in the draft. A draft
+  begun before merging has no bases: what both changed there clashes.
 - **Seen only by its builder and those they share it with:** the live
   model gives each viewer their own view (`overlay`, after the muting):
   drafted things marked `draft` (faded on the map and in 3D, "(draft)" in
@@ -474,4 +510,5 @@ it should be, before being named a builder.
 - **Not yet: private copies.** Digging or joining places in a draft says
   it comes later; the private copy to step into for those is the next
   piece. Also each builder's draft limit (`limits.drafts`, 20).
-- **Tests:** `building.test.ts` (2 more, 10 in all); 1105 pass.
+- **Tests:** `building.test.ts` (2 more, 10 in all); 1105 pass. With
+  merging, 3 in place of the `anyway` one (12 in all); 1107 pass.

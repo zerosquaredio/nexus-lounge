@@ -182,7 +182,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'discard', 'share', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });
@@ -213,28 +213,98 @@ describe('drafts (step 3b)', () => {
         assert.deepEqual(builtIn(building.overlay(Ana, empty())), []);
     });
 
-    it("publishes a builder's draft as one version, and refuses one the place changed under", async () => {
+    it("publishes a builder's draft as one version, merged with changes made meanwhile", async () => {
         const { building, world, store } = made();
         world.enter(Ana);
         world.go(Ana, 'north');
         await building.say(Ana, '/make seat bench by the north wall');
+        await building.say(Ana, '/make sign welcome on the south wall');
         const before = store.history('garden').length;
         await building.say(Ana, '/draft');
         await building.say(Ana, '/make light lamp by the bench');
-        await building.say(Ana, '/remove bench');
+        await building.say(Ana, '/rename welcome "notice"');
+        await building.say(Ana, '/describe here A quiet garden.');
         await building.say(Ana, '/size here 12 by 9', 'en-gb', 'metric');
         assert.match(await building.say(Ana, '/dig east "The Shed"'), /A draft changes only its own place/);
         assert.deepEqual(world.place('garden')!.size, { x: 10, z: 8 }, 'the real place as it was');
-        //  someone changes the real place meanwhile
-        store.add('kind:decoration', 'garden', { kind: 'decoration', title: 'urn', at: { x: 0, y: 0, z: 0 }, facing: 0 }, Ben, 'made urn');
-        assert.match(await building.say(Ana, '/publish'), /changed since you began your draft/);
-        assert.match(await building.say(Ana, '/publish anyway'), /now The Garden for everyone, kept as one version/);
-        assert.deepEqual(store.instances('garden').map(i => i.data.title).sort(), ['lamp', 'urn']);
+        //  Ben changes the real place meanwhile: something new, a thing Ana
+        //  didn't touch, and two things she did
+        const config = building.deps.config;
+        store.add('kind:decoration', 'garden', { kind: 'decoration', title: 'urn', at: { x: -3, y: 0, z: 2 }, facing: 0 }, Ben, 'made urn');
+        const bench = store.instances('garden').find(i => 'bench' === i.data.title)!;
+        store.update(bench.id, 'garden', { ...bench.data, description: 'Old oak.' }, Ben, 'described bench');
+        const sign = store.instances('garden').find(i => 'welcome' === i.data.title)!;
+        store.update(sign.id, 'garden', { ...sign.data, title: 'board' }, Ben, 'renamed welcome');
+        const raws = (store.rawPlaces() as Record<string, unknown>[]).map(r => ('garden' === r.id ? { ...r, description: 'A noisy garden.' } : r));
+        store.importPlaces(config, raws, Ben, 'described');
+        assert.match(await building.say(Ana, '/draft'), /2 changes clash with changes made since you began/);
+        //  what merges goes in; the clashes stay in the draft
+        const published = await building.say(Ana, '/publish');
+        assert.match(published, /Published what merged into The Garden.*2 changes clash .* stay in your draft: notice, description\./);
+        assert.deepEqual(store.instances('garden').map(i => i.data.title).sort(), ['bench', 'board', 'lamp', 'urn']);
+        assert.equal(store.byId(bench.id)!.data.description, 'Old oak.', "Ben's change to what Ana didn't touch stays");
         assert.deepEqual(world.place('garden')!.size, { x: 12, z: 9 });
-        //  the draft's changes, one version (beside the urn's)
-        assert.equal(store.history('garden').length, before + 2);
-        assert.equal(store.history('garden')[0]!.note, 'published a draft');
+        assert.equal(world.place('garden')!.description, 'A noisy garden.');
+        assert.equal(building.drafting(Ana), true, 'the clashes are still in her draft');
+        const listed = await building.say(Ana, '/conflicts');
+        assert.match(listed, new RegExp(`clash with changes made since you began \\(by ${Ben}\\)`));
+        assert.match(listed, /description: yours: "A quiet garden\." Now: "A noisy garden\."/);
+        assert.match(listed, /notice: yours: A notice stands against the south wall. Now: A board stands against the south wall./);
+        //  settled one at a time, then published
+        assert.match(await building.say(Ana, '/keep theirs description'), /Your change to description is dropped/);
+        assert.match(await building.say(Ana, '/keep both notice'), /Yours becomes a new notice beside theirs/);
+        assert.match(await building.say(Ana, '/conflicts'), /Nothing in your draft of The Garden clashes/);
+        const again = await building.say(Ana, '/publish');
+        assert.match(again, /now The Garden for everyone/);
+        assert.match(again, /placed nearby, roughly/, 'the new notice stood where the board is');
+        assert.deepEqual(store.instances('garden').map(i => i.data.title).sort(), ['bench', 'board', 'lamp', 'notice', 'urn']);
+        assert.equal(world.place('garden')!.description, 'A noisy garden.');
         assert.equal(building.drafting(Ana), false);
+        assert.equal(store.history('garden')[0]!.note, 'published a draft');
+        assert.ok(store.history('garden').length > before);
+    });
+
+    it("keeps one's own over another's change only when told, and notes whose it replaced", async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.say(Ana, '/make seat bench by the north wall');
+        await building.say(Ana, '/draft');
+        await building.say(Ana, '/rename bench "pew"');
+        const bench = store.instances('garden')[0]!;
+        store.update(bench.id, 'garden', { ...bench.data, title: 'settle' }, Ben, 'renamed bench');
+        assert.match(await building.say(Ana, '/publish'), /Nothing published: your one change clashes .*\(pew\)/);
+        assert.equal(store.byId(bench.id)!.data.title, 'settle');
+        assert.match(await building.say(Ana, '/keep both sky'), /Nothing called "sky" clashes/);
+        assert.match(await building.say(Ana, '/keep mine pew'), /Yours for pew, over the change made since/);
+        assert.match(await building.say(Ana, '/publish'), /now The Garden for everyone/);
+        assert.equal(store.byId(bench.id)!.data.title, 'pew');
+        assert.equal(store.history('garden')[0]!.note, `published a draft, over changes by ${Ben}`);
+        //  and, like any version, Ben's can be had back
+        assert.equal(store.history('garden')[1]!.by, Ben);
+    });
+
+    it('drops a change one undid, and things another removed meanwhile clash with ones changed', async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.say(Ana, '/make seat bench by the north wall');
+        await building.say(Ana, '/make seat stool by the east wall');
+        await building.say(Ana, '/draft');
+        await building.say(Ana, '/rename bench "pew"');
+        await building.say(Ana, '/undo');
+        await building.say(Ana, '/describe stool Three legs.');
+        const stool = store.instances('garden').find(i => 'stool' === i.data.title)!;
+        const bench = store.instances('garden').find(i => 'bench' === i.data.title)!;
+        store.update(bench.id, 'garden', { ...bench.data, title: 'settle' }, Ben, 'renamed bench');
+        store.removeId(stool.id, Ben, 'removed stool');
+        const listed = await building.say(Ana, '/conflicts');
+        assert.match(listed, /stool: yours: A stool stands .*"Three legs\." Now: taken away\./);
+        assert.doesNotMatch(listed, /bench|settle|pew/, 'the undone rename is no change at all');
+        assert.match(await building.say(Ana, '/keep mine stool'), /Yours for stool/);
+        await building.say(Ana, '/publish');
+        assert.equal(store.byId(stool.id)!.data.description, 'Three legs.', 'back, under its own id');
+        assert.equal(store.byId(bench.id)!.data.title, 'settle');
     });
 });
 

@@ -31,7 +31,7 @@ import { layoutOf, point, type Layout, type Point } from './space.ts';
 import type { Strings, UnitSystem } from './strings.ts';
 import { facingOf, FeatureNameRe, placesOf, type Place, type World } from './world.ts';
 import type { Instance, WorldStore } from './world_store.ts';
-import { DraftSpace, isDraftId, type DraftData, type Drafts, type Space } from './drafts.ts';
+import { afterPublish, DraftSpace, mergeDraft, withSetting, type Clash, type DraftData, type Drafts, type Space } from './drafts.ts';
 import { parseSet, type GroupPerson } from './groups.ts';
 import type { LiveState } from './live.ts';
 
@@ -55,13 +55,17 @@ export const Commands = [
     'history',
     'draft',
     'publish',
+    'conflicts',
+    'keep',
     'discard',
     'share',
     'drafts',
 ] as const;
 
 //  the commands about drafts themselves
-const DraftCommands: readonly string[] = ['draft', 'publish', 'discard', 'share', 'drafts'];
+const DraftCommands: readonly string[] = ['draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'drafts'];
+//  how near a new thing may stand to another before it's placed again
+const Clear = 0.5;
 
 export const MaxTitle = 60;
 export const MaxDescription = 1000;
@@ -224,7 +228,7 @@ export class Building {
             return t('build.notInWorld');
         }
         if (DraftCommands.includes(name)) {
-            return this.draftCommand(did, name, rest, real, t);
+            return this.draftCommand(did, name, rest, real, lang, t);
         }
         //  with a draft of this place open, every edit goes into it
         const draft = real.owner ? null : (this.deps.drafts?.get(did, real.id) ?? null);
@@ -625,6 +629,7 @@ export class Building {
         name: string,
         rest: string,
         place: Place,
+        lang: string,
         t: (key: string, args?: Record<string, string | number>) => string
     ): Promise<string> {
         const drafts = this.deps.drafts;
@@ -645,7 +650,9 @@ export class Building {
         const draft = drafts.get(did, place.id);
         if ('draft' === name) {
             if (draft) {
-                return t('draft.status', { place: place.title, changes: changes(draft), shared: draft.shared.join(', ') || t('build.none') });
+                const said = t('draft.status', { place: place.title, changes: changes(draft), shared: draft.shared.join(', ') || t('build.none') });
+                const clashes = mergeDraft(this.store, draft).clashes.length;
+                return clashes ? `${said} ${t('draft.status.clashes', { count: clashes })}` : said;
             }
             const limit = this.deps.config.space.building.limits.drafts;
             if (drafts.of(did).length >= limit) {
@@ -685,41 +692,176 @@ export class Building {
             this.deps.changed?.();
             return t('draft.shared', { place: place.title, sets: sets.join(', ') || t('build.none') });
         }
-        //  publish [anyway]
+        if ('conflicts' === name) {
+            const m = mergeDraft(this.store, draft);
+            if (!m.clashes.length) {
+                return t('draft.conflicts.none', { place: place.title });
+            }
+            return [
+                t('draft.conflicts', { place: place.title, who: this.othersSince(draft, did).join(', ') || t('build.none') }),
+                ...m.clashes.map(c => t('draft.conflict.line', { name: this.clashName(c), mine: this.clashWords(c.thing, c.mine, place, lang, t), theirs: this.clashWords(c.thing, c.theirs, place, lang, t) })),
+                t('draft.conflicts.how'),
+            ].join('\n');
+        }
+        if ('keep' === name) {
+            return this.keep(did, rest, draft, place, t);
+        }
+        //  publish: what merges goes in; clashes stay in the draft
         if (!this.deps.rights.mayBuild({ did }, place.id)) {
             return t('draft.publish.mayNot', { place: place.title });
         }
         if (!changes(draft)) {
             return t('draft.publish.nothing');
         }
-        if (this.store.versionOf(place.id) !== draft.base && 'anyway' !== rest.trim().toLowerCase()) {
-            return t('draft.publish.changed', { place: place.title });
-        }
         const store = this.store;
-        store.batch(did, 'published a draft', () => {
-            if (draft.raw) {
-                const raws = (store.rawPlaces() as Record<string, unknown>[]).map(r => (r.id === place.id ? draft.raw! : r));
-                store.importPlaces(this.deps.config, raws, did, 'published a draft');
+        const m = mergeDraft(store, draft);
+        const clashList = m.clashes.map(c => this.clashName(c)).join(', ');
+        if (!m.apply.length && !m.adds.length && !m.raw) {
+            if (m.clashes.length) {
+                return t('draft.publish.allClash', { count: m.clashes.length, list: clashList });
             }
-            for (const [id, i] of Object.entries(draft.things)) {
-                if (null === i) {
-                    store.removeId(id, did, 'published a draft');
-                } else if (isDraftId(id)) {
-                    store.add(i.type, place.id, i.data, did, 'published a draft');
-                } else if (store.byId(id)) {
-                    store.update(id, place.id, i.data, did, 'published a draft');
+            drafts.remove(did, place.id);
+            this.undos.delete(`${did} draft`);
+            this.deps.changed?.();
+            return t('draft.publish.same', { place: place.title });
+        }
+        const over = [...new Set(draft.over ?? [])];
+        const note = over.length ? `published a draft, over changes by ${over.join(', ')}` : 'published a draft';
+        const raws = (store.rawPlaces() as Record<string, unknown>[]).map(r => (r.id === place.id && m.raw ? m.raw : r));
+        const shape = placesOf({ ...this.deps.config, space: { ...this.deps.config.space, places: raws } } as HubConfig).find(p => p.id === place.id) ?? place;
+        const moved: string[] = [];
+        store.batch(did, note, () => {
+            if (m.raw) {
+                store.importPlaces(this.deps.config, raws, did, note);
+            }
+            for (const a of m.apply) {
+                if (!a.mine) {
+                    store.removeId(a.id, did, note);
+                } else if (!a.theirs) {
+                    store.restore(a.mine, did, note);
                 } else {
-                    store.restore(i, did, 'published a draft');
+                    store.update(a.id, a.mine.place, a.mine.data, did, note);
                 }
             }
+            //  things made in the draft: placed again, roughly, if something
+            //  now stands where they were
+            const taken: Point[] = [
+                ...store.instances(place.id).filter(i => i.type.startsWith('kind:') && i.data.at).map(i => i.data.at as Point),
+                ...Object.values(this.layoutFor({ ...place, size: shape.size, spots: shape.spots }).spots),
+            ];
+            for (const add of m.adds) {
+                let data = add.data;
+                const at = data.at as Point | undefined;
+                if (at && taken.some(p => Math.hypot(p.x - at.x, p.z - at.z) < Clear)) {
+                    const spot = placeByRule(data.kind as Kind, shape.size, at, taken, (at.y ?? 0) > 1);
+                    data = { ...data, at: spot.at, facing: spot.facing, rough: true };
+                    moved.push(title(add));
+                }
+                if (data.at) {
+                    taken.push(data.at as Point);
+                }
+                store.add(add.type, place.id, data, did, note);
+            }
         });
-        drafts.remove(did, place.id);
+        if (m.clashes.length) {
+            afterPublish(store, draft, m);
+            drafts.save(did, draft);
+        } else {
+            drafts.remove(did, place.id);
+        }
         this.undos.delete(`${did} draft`);
-        if (draft.raw) {
+        if (m.raw) {
             this.reload();
         }
         this.deps.changed?.();
-        return t('draft.published', { place: place.title });
+        const said = m.clashes.length
+            ? t('draft.published.some', { place: place.title, count: m.clashes.length, list: clashList })
+            : t('draft.published', { place: place.title });
+        return moved.length ? `${said} ${t('draft.published.moved', { list: moved.join(', ') })}` : said;
+    }
+
+    //  /keep mine|theirs|both THING: one clash settled, in the draft
+    private keep(did: string, rest: string, draft: DraftData, place: Place, t: (key: string, args?: Record<string, string | number>) => string): string {
+        const k = /^(mine|theirs|both)\s+(.+)$/i.exec(rest.trim());
+        if (!k) {
+            return t('draft.keep.usage');
+        }
+        const which = k[1]!.toLowerCase();
+        const want = plainName(unquote(k[2]!));
+        const clashes = mergeDraft(this.store, draft).clashes;
+        const c =
+            clashes.find(x => x.key === want || plainName(this.clashName(x)) === want) ?? clashes.find(x => plainName(this.clashName(x)).startsWith(want));
+        if (!c) {
+            return t('draft.keep.unknown', { name: unquote(k[2]!) });
+        }
+        const name = this.clashName(c);
+        draft.bases ??= {};
+        if (c.thing) {
+            const mine = c.mine as Instance | null;
+            if ('theirs' === which) {
+                delete draft.things[c.key];
+                delete draft.bases[c.key];
+            } else if ('mine' === which) {
+                draft.bases[c.key] = c.theirs as Instance | null;
+            } else {
+                if (!mine) {
+                    return t('draft.keep.bothGone', { name });
+                }
+                const id = `d${draft.next++}`;
+                draft.things[id] = { ...mine, id, key: null, data: { ...mine.data, rough: true } };
+                delete draft.things[c.key];
+                delete draft.bases[c.key];
+            }
+        } else {
+            if ('both' === which) {
+                return t('draft.keep.bothThings', { name });
+            }
+            const base = draft.rawBase ?? { id: place.id };
+            if ('theirs' === which) {
+                draft.raw = withSetting(draft.raw ?? { id: place.id }, c.key, c.theirs);
+            }
+            draft.rawBase = withSetting(base, c.key, c.theirs);
+        }
+        if ('mine' === which) {
+            draft.over = [...(draft.over ?? []), ...this.othersSince(draft, did)];
+        }
+        draft.edits++;
+        this.deps.drafts!.save(did, draft);
+        this.deps.changed?.();
+        return t(`draft.keep.${which}`, { name });
+    }
+
+    //  Who else changed |draft|'s place since it began
+    private othersSince(draft: DraftData, did: string): string[] {
+        return [...new Set(this.store.history(draft.place).filter(v => v.version > (draft.from ?? draft.base) && v.by !== did).map(v => v.by))];
+    }
+
+    //  A clash as its builder names it: the thing, or the setting
+    private clashName(c: Clash): string {
+        if (c.thing) {
+            const i = (c.mine ?? c.theirs) as Instance | null;
+            return i ? title(i) : c.key;
+        }
+        if ('title' === c.key) {
+            return 'name';
+        }
+        return c.key.startsWith('features.') ? `feature ${c.key.slice('features.'.length)}` : c.key;
+    }
+
+    //  One side of a clash, in words
+    private clashWords(thing: boolean, v: unknown, place: Place, lang: string, t: (key: string, args?: Record<string, string | number>) => string): string {
+        if (thing) {
+            const i = v as Instance | null;
+            if (!i) {
+                return t('draft.clash.gone');
+            }
+            const said = this.sentence(lang, i, place, true);
+            return i.data.description ? `${said} "${short(String(i.data.description))}"` : said;
+        }
+        if (undefined === v || null === v) {
+            return t('draft.clash.none');
+        }
+        return 'string' === typeof v ? `"${short(v)}"` : short(JSON.stringify(v));
     }
 
     //  Whether |did| is drafting the place they stand in: shown to others
@@ -1012,6 +1154,8 @@ const Opposite: Record<string, string> = {
 };
 
 //  How many things a draft changed, its settings counting as one
+const short = (s: string, max = 80) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+
 function changes(d: DraftData): number {
     return Object.keys(d.things).length + (d.raw ? 1 : 0);
 }
