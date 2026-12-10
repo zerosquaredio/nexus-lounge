@@ -85,7 +85,15 @@ withdrawn board room does now.
 
 1. **The world store:** the hub's places in a versioned store, imported
    from `hub.json`; the world read from it as now; versions and revert
-   (`hubctl world history|revert`). Nothing in play changes.
+   (`hubctl world history|revert`). **Widened (the owner's, 2026-12-09):**
+   it holds **types and instances** too (decision 4) from the start, so
+   building never sits on the old layout: today's board objects (records
+   waiting in the entryway, their positions in `board-places.json`), the
+   hub's mobs (`space.mobs`, positions in `mobs.json`) and boards' doors
+   become instances of types, each with a lasting id, in one store.
+   Nothing in play changes. Done after H39's step 1 (the strings and
+   units machinery), so building's replies use it from the first; and
+   before H38's `hub.json` schema, since `hub.json` changes shape here.
 2. **Owners and builders:** the admin gives places to owners (sets) on
    the admin page and with `hubctl`; each place's `build` set; the
    limits (decision 9).

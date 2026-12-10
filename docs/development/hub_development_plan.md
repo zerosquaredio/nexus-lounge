@@ -956,7 +956,7 @@ serves a library baked by the admin):
 | Implements | [build_your_data.md](build_your_data.md): from the Resonite review §16 |
 | Depends on | Nothing |
 | Done when | A signed-in person downloads, from `/me`, a ZIP of everything the hub keeps about them (no one else's data, no secrets), and can have what may be deleted at once forgotten |
-| Status | Drafted 2026-12-09 at the owner's request; decisions for the owner |
+| Status | Drafted 2026-12-09 at the owner's request; decisions accepted the same day |
 
 ### H41. Badges on name tags, pride flags first
 
@@ -965,7 +965,7 @@ serves a library baked by the admin):
 | Implements | [build_badges.md](build_badges.md): Resonite's CC0 pride flags, from the review §16 |
 | Depends on | H34 (the hub's looks); H35 for ANSI versions |
 | Done when | People choose up to three badges on `/me` and wear them by their name in chat, on name tags in the map and 3D, and in ANSI in the text views; the pride flags are every hub's first set |
-| Status | Drafted 2026-12-09 at the owner's request; decisions for the owner |
+| Status | Drafted 2026-12-09 at the owner's request; decisions accepted the same day |
 
 ### H24. Compute (later)
 
