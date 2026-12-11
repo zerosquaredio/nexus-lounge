@@ -1,0 +1,125 @@
+{
+  "about": "People's figures, offered with hubctl look offer: KayKit's with animations merged in by merge_anims.py, Kenney's trimmed to 16 by keep_anims.py.",
+  "figures": [
+    {
+      "file": "knight.glb",
+      "title": "Knight",
+      "credit": {
+        "text": "Kay Lousberg, KayKit Adventurers and Character Animations",
+        "url": "https://kaylousberg.itch.io/kaykit-adventurers",
+        "licence": "CC0-1.0",
+        "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "file": "mage.glb",
+      "title": "Mage",
+      "credit": {
+        "text": "Kay Lousberg, KayKit Adventurers and Character Animations",
+        "url": "https://kaylousberg.itch.io/kaykit-adventurers",
+        "licence": "CC0-1.0",
+        "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "file": "ranger.glb",
+      "title": "Ranger",
+      "credit": {
+        "text": "Kay Lousberg, KayKit Adventurers and Character Animations",
+        "url": "https://kaylousberg.itch.io/kaykit-adventurers",
+        "licence": "CC0-1.0",
+        "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "file": "rogue.glb",
+      "title": "Rogue",
+      "credit": {
+        "text": "Kay Lousberg, KayKit Adventurers and Character Animations",
+        "url": "https://kaylousberg.itch.io/kaykit-adventurers",
+        "licence": "CC0-1.0",
+        "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "file": "barbarian.glb",
+      "title": "Barbarian",
+      "credit": {
+        "text": "Kay Lousberg, KayKit Adventurers and Character Animations",
+        "url": "https://kaylousberg.itch.io/kaykit-adventurers",
+        "licence": "CC0-1.0",
+        "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "file": "rogue-hooded.glb",
+      "title": "Hooded rogue",
+      "credit": {
+        "text": "Kay Lousberg, KayKit Adventurers and Character Animations",
+        "url": "https://kaylousberg.itch.io/kaykit-adventurers",
+        "licence": "CC0-1.0",
+        "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "file": "female-a.glb",
+      "title": "Ada",
+      "credit": {
+        "text": "Kenney, Mini Characters",
+        "url": "https://kenney.nl/assets/mini-characters",
+        "licence": "CC0-1.0",
+        "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "file": "female-b.glb",
+      "title": "Bea",
+      "credit": {
+        "text": "Kenney, Mini Characters",
+        "url": "https://kenney.nl/assets/mini-characters",
+        "licence": "CC0-1.0",
+        "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "file": "female-c.glb",
+      "title": "Cleo",
+      "credit": {
+        "text": "Kenney, Mini Characters",
+        "url": "https://kenney.nl/assets/mini-characters",
+        "licence": "CC0-1.0",
+        "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "file": "male-a.glb",
+      "title": "Abe",
+      "credit": {
+        "text": "Kenney, Mini Characters",
+        "url": "https://kenney.nl/assets/mini-characters",
+        "licence": "CC0-1.0",
+        "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "file": "male-b.glb",
+      "title": "Ben",
+      "credit": {
+        "text": "Kenney, Mini Characters",
+        "url": "https://kenney.nl/assets/mini-characters",
+        "licence": "CC0-1.0",
+        "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "file": "male-c.glb",
+      "title": "Cal",
+      "credit": {
+        "text": "Kenney, Mini Characters",
+        "url": "https://kenney.nl/assets/mini-characters",
+        "licence": "CC0-1.0",
+        "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    }
+  ]
+}

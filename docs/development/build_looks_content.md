@@ -151,3 +151,45 @@ pieces.
 - **Tests:** `looks.test.ts` (2 more), `library_cli.test.ts` (new);
   1151 pass.
 
+## 7. As built: (b), the starter content (2026-12-11)
+
+- **The packs,** downloaded by the owner (both sites give their
+  downloads only to a browser): Kenney's Furniture Kit, Nature Kit,
+  Food Kit, Mini Characters and Cube Pets; KayKit Adventurers (free)
+  and Character Animations. Each licence file says CC0, as their pages
+  did; each is kept beside the files made from it.
+- **The library** (`hub/control/looks/library/`, `library.json`): 38
+  names, 93 variants, each with its words, its map colour (from its
+  material, where it has no picture) and its credit: chair (5),
+  armchair, sofa, bench, stool, stump; floor lamp, table lamp,
+  campfire; table, coffee table, desk, side table, bookcase, plant,
+  rug, box, television, radio, teddy bear, coat rack, bin; tree (5),
+  bush, rock, flowers, mushroom, statue, tent, fence; apple, loaf,
+  cake, cup, pizza, donut, watermelon; pet (10, animated: idle, walk,
+  run, eat…). Most are 5 to 30 KB; about 3 MB in all.
+- **Figures** (`hub/control/looks/figures/`, `figures.json`): twelve for
+  people to choose: six KayKit (Knight, Mage, Ranger, Rogue, Barbarian,
+  Hooded rogue; about 6,000 triangles, a 1,024-pixel picture) with idle,
+  walk, run, jump, pick up, throw and interact merged in from the
+  animation pack; six Kenney (Ada, Bea, Cleo, Abe, Ben, Cal; under 1,000
+  triangles) with 16 of their 32 clips, sitting and the wheelchair's
+  among them. About 4 MB.
+- **Made fit for the hub** (`hub/control/looks/tools/`, Python):
+  pictures kept beside a model put inside it; scenes listing children
+  as roots mended (the nature pack's); tracks that never move left out
+  (the hub takes 64 a clip, KayKit moves 69 bones); clips cut to 16 (the
+  hub's limit). Every file passes the hub's own model checker.
+  `build_starter.py` makes the lot again from the packs.
+- **The 3D view** plays a look's walk while its wearer moves and its
+  run when they hurry, idle when they stand, blended.
+- **Tried in a browser** in the Workshop on a local hub with the library
+  imported, `thing:seat` the armchair, `thing:light` the floor lamp,
+  `person` the Knight: the Knight worn (and its shadow), the Workshop's
+  lamps as floor lamps, a new seat as an armchair.
+- **On the public hub,** with the owner's word: `hubctl library import`,
+  `look set thing:seat` and `thing:light`, the three box figures
+  withdrawn and the twelve offered (`look offer`).
+- **Next:** (c), a thing's own look (by name and variant) in its panel,
+  typed and in kits, and rooms' floors and walls; then the textures and
+  skies (Poly Haven, ambientCG).
+

@@ -1007,8 +1007,15 @@ class View3D {
             if (clips.length && !this.still && !frozen) {
                 const mixer = new AnimationMixer(model);
                 const idle = clips.find(c => 'idle' === c.name) || clips[0];
-                mixer.clipAction(idle).play();
+                const playing = mixer.clipAction(idle);
+                playing.play();
                 model.userData.mixer = mixer;
+                //  its walk and run, where it has them: played as it moves (tick)
+                const walk = clips.find(c => 'walk' === c.name);
+                const run = clips.find(c => 'run' === c.name);
+                if (walk) {
+                    group.userData.moves = { mixer, idle: playing, walk: mixer.clipAction(walk), run: run ? mixer.clipAction(run) : null, now: playing };
+                }
                 this.mixers.add(mixer);
             }
         });
@@ -1491,7 +1498,7 @@ class View3D {
                     //  the hub's look for its kind (build_looks_content.md
                     //  decision 3), in place of the shape: fitted to the kind's
                     //  box, then to its own size, front and lean as the shape is
-                    this.wear(body, t.model, { w: def.x, h: def.y, d: def.z }, parts, { kind: 'built', id: t.id });
+                    this.wear(body, t.model, [def.x, def.y, def.z], parts, { kind: 'built', id: t.id });
                     //  where one sits and holds it, in build mode: dragged
                     //  (their right is -x here)
                     if (this.build.on) {
@@ -2483,6 +2490,7 @@ class View3D {
                     this.face(m, p, dt, id === this.map.you() && !this.build.on);
                 }
                 m.group.position.set(p.x, p.y || 0, p.z);
+                this.moveLook(m, p);
                 m.shadow.visible = (p.y || 0) > 0.05;
                 m.shadow.position.set(p.x, 0.02, p.z);
                 if (id === this.map.you()) {
@@ -2510,6 +2518,23 @@ class View3D {
             this.frames = 0;
             this.fpsAt = now;
         }
+    }
+
+    //  A worn look walking or running while its wearer moves, idle when they
+    //  stand (build_looks_content.md step b), blended over a fifth of a second
+    moveLook(m, p) {
+        const moves = m.group.userData.moves;
+        if (!moves) {
+            return;
+        }
+        const speed = (m.item && m.item.speed) || 0;
+        const want = p.moving ? (speed > 2.5 && moves.run ? moves.run : moves.walk) : moves.idle;
+        if (want === moves.now) {
+            return;
+        }
+        want.reset().play();
+        moves.now.crossFadeTo(want, 0.2, false);
+        moves.now = want;
     }
 
     //  Where a thing someone holds is (step 10a): in its holder's right

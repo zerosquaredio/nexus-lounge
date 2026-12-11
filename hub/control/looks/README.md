@@ -1,0 +1,37 @@
+# The hub's starter looks
+
+Models a hub can use from its first day, all **CC0** (free to use, change
+and share; credit given anyway). See
+`docs/development/build_looks_content.md` §4 and §7.
+
+| Folder | What | From |
+|---|---|---|
+| `library/` | The library of named looks: 38 names, 93 variants (seats, lamps, tables, plants, trees, rocks, food, ten animated pets…), `library.json` listing each with its words, map colour and credit | Kenney: Furniture Kit, Nature Kit, Food Kit, Cube Pets |
+| `figures/` | Twelve figures people may choose, each with its walk, run and idle animations; `figures.json` their titles and credits | KayKit Adventurers with KayKit Character Animations (Kay Lousberg); Kenney Mini Characters |
+
+Each pack's licence file is kept beside its files (`LICENSE-*.txt`).
+
+## Using them
+
+On the server the deploy puts them in `/srv/hub/control/looks/`:
+
+    sudo hubctl library import /srv/hub/control/looks/library/library.json
+    sudo hubctl look set thing:seat /srv/hub/control/looks/library/armchair-1.glb
+    sudo hubctl look set thing:light /srv/hub/control/looks/library/floor-lamp-1.glb
+    sudo hubctl look offer /srv/hub/control/looks/figures/knight.glb --title Knight
+
+The first, box-made starter looks (door, portal, a board's stand, a
+pedestal, a mob, three figures) stay in `hub/looks/`, made by
+`test/starter_looks.ts`.
+
+## Making them again
+
+`tools/` holds the scripts that made them from the packs as downloaded
+(the zips unpacked side by side): `build_starter.py UNPACKED REPO` does it
+all. Along the way, `embed.py` puts a model's pictures inside it and keeps
+only its true roots in its scene; `merge_anims.py` copies chosen clips from
+KayKit's animation files into a character, matching bones by name and
+leaving out tracks that never move (the hub takes at most 64 a clip);
+`keep_anims.py` keeps 16 of a model's clips (the hub's limit), renamed;
+`glbinfo.py` says what a model holds. Every file was checked by the hub's
+own model checker before it was kept.

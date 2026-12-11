@@ -1,0 +1,1352 @@
+{
+  "about": "The hub's starter library (build_looks_content.md step b): made by build_starter.py from CC0 packs by Kenney; import with hubctl library import.",
+  "names": [
+    {
+      "name": "chair",
+      "about": "a chair",
+      "suits": [
+        "seat"
+      ],
+      "variants": [
+        {
+          "file": "chair-1.glb",
+          "words": "a plain wooden chair",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        },
+        {
+          "file": "chair-2.glb",
+          "words": "a wooden chair with a cushion",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        },
+        {
+          "file": "chair-3.glb",
+          "words": "a rounded wooden chair",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        },
+        {
+          "file": "chair-4.glb",
+          "words": "a modern chair with a grey cushion",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#dfeaec"
+        },
+        {
+          "file": "chair-5.glb",
+          "words": "an office chair on wheels",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#a3b6b6"
+        }
+      ]
+    },
+    {
+      "name": "armchair",
+      "about": "an armchair",
+      "suits": [
+        "seat"
+      ],
+      "variants": [
+        {
+          "file": "armchair-1.glb",
+          "words": "a soft armchair",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f9a39e"
+        },
+        {
+          "file": "armchair-2.glb",
+          "words": "a reclining armchair",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#dfeaec"
+        },
+        {
+          "file": "armchair-3.glb",
+          "words": "a modern lounge chair",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#a1bef0"
+        }
+      ]
+    },
+    {
+      "name": "sofa",
+      "about": "a sofa",
+      "suits": [
+        "seat"
+      ],
+      "variants": [
+        {
+          "file": "sofa-1.glb",
+          "words": "a two-seat sofa",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f9a39e"
+        },
+        {
+          "file": "sofa-2.glb",
+          "words": "a long sofa",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f9a39e"
+        },
+        {
+          "file": "sofa-3.glb",
+          "words": "a modern sofa",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#a1bef0"
+        }
+      ]
+    },
+    {
+      "name": "bench",
+      "about": "a bench",
+      "suits": [
+        "seat"
+      ],
+      "variants": [
+        {
+          "file": "bench-1.glb",
+          "words": "a wooden bench",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        },
+        {
+          "file": "bench-2.glb",
+          "words": "a cushioned bench",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        }
+      ]
+    },
+    {
+      "name": "stool",
+      "about": "a stool",
+      "suits": [
+        "seat"
+      ],
+      "variants": [
+        {
+          "file": "stool-1.glb",
+          "words": "a round bar stool",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        },
+        {
+          "file": "stool-2.glb",
+          "words": "a square bar stool",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        }
+      ]
+    },
+    {
+      "name": "stump",
+      "about": "a tree stump",
+      "suits": [
+        "seat",
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "stump-1.glb",
+          "words": "a round tree stump",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f2be9e"
+        },
+        {
+          "file": "stump-2.glb",
+          "words": "a fallen log",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f2be9e"
+        }
+      ]
+    },
+    {
+      "name": "floor lamp",
+      "about": "a floor lamp",
+      "suits": [
+        "light"
+      ],
+      "variants": [
+        {
+          "file": "floor-lamp-1.glb",
+          "words": "a round floor lamp",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#dfeaec"
+        },
+        {
+          "file": "floor-lamp-2.glb",
+          "words": "a square floor lamp",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#fff5ca"
+        }
+      ]
+    },
+    {
+      "name": "table lamp",
+      "about": "a table lamp",
+      "suits": [
+        "light"
+      ],
+      "variants": [
+        {
+          "file": "table-lamp-1.glb",
+          "words": "a round table lamp",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#dfeaec"
+        },
+        {
+          "file": "table-lamp-2.glb",
+          "words": "a square table lamp",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#fff5ca"
+        }
+      ]
+    },
+    {
+      "name": "campfire",
+      "about": "a campfire",
+      "suits": [
+        "light",
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "campfire-1.glb",
+          "words": "a campfire in a ring of stones",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#ddf2f5"
+        },
+        {
+          "file": "campfire-2.glb",
+          "words": "a campfire of crossed logs",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#ffc5a7"
+        }
+      ]
+    },
+    {
+      "name": "table",
+      "about": "a table",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "table-1.glb",
+          "words": "a wooden table",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        },
+        {
+          "file": "table-2.glb",
+          "words": "a round table",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        },
+        {
+          "file": "table-3.glb",
+          "words": "a table with a cloth",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        },
+        {
+          "file": "table-4.glb",
+          "words": "a trestle table",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        }
+      ]
+    },
+    {
+      "name": "coffee table",
+      "about": "a coffee table",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "coffee-table-1.glb",
+          "words": "a low wooden coffee table",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        },
+        {
+          "file": "coffee-table-2.glb",
+          "words": "a glass coffee table",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#dfeaec"
+        },
+        {
+          "file": "coffee-table-3.glb",
+          "words": "a square coffee table",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        }
+      ]
+    },
+    {
+      "name": "desk",
+      "about": "a desk",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "desk-1.glb",
+          "words": "a wooden desk",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        },
+        {
+          "file": "desk-2.glb",
+          "words": "a corner desk",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        }
+      ]
+    },
+    {
+      "name": "side table",
+      "about": "a side table",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "side-table-1.glb",
+          "words": "a small side table",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        },
+        {
+          "file": "side-table-2.glb",
+          "words": "a side table with drawers",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        }
+      ]
+    },
+    {
+      "name": "bookcase",
+      "about": "a bookcase",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "bookcase-1.glb",
+          "words": "an open bookcase",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        },
+        {
+          "file": "bookcase-2.glb",
+          "words": "a bookcase with a back",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        },
+        {
+          "file": "bookcase-3.glb",
+          "words": "a wide bookcase",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        }
+      ]
+    },
+    {
+      "name": "plant",
+      "about": "a plant",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "plant-1.glb",
+          "words": "a potted plant",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        },
+        {
+          "file": "plant-2.glb",
+          "words": "a small plant in a pot",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        },
+        {
+          "file": "plant-3.glb",
+          "words": "a small leafy plant",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        },
+        {
+          "file": "plant-4.glb",
+          "words": "a small round plant",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        }
+      ]
+    },
+    {
+      "name": "rug",
+      "about": "a rug",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "rug-1.glb",
+          "words": "a rectangular rug",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f9a39e"
+        },
+        {
+          "file": "rug-2.glb",
+          "words": "a round rug",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f9a39e"
+        },
+        {
+          "file": "rug-3.glb",
+          "words": "a square rug",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f9a39e"
+        },
+        {
+          "file": "rug-4.glb",
+          "words": "a doormat",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        }
+      ]
+    },
+    {
+      "name": "box",
+      "about": "a box",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "box-1.glb",
+          "words": "a closed cardboard box",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        },
+        {
+          "file": "box-2.glb",
+          "words": "an open cardboard box",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        }
+      ]
+    },
+    {
+      "name": "television",
+      "about": "a television",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "television-1.glb",
+          "words": "an old television",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#dfeaec"
+        },
+        {
+          "file": "television-2.glb",
+          "words": "a flat television",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#96a7a7"
+        }
+      ]
+    },
+    {
+      "name": "radio",
+      "about": "a radio",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "radio-1.glb",
+          "words": "an old radio",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#a3b6b6"
+        }
+      ]
+    },
+    {
+      "name": "teddy bear",
+      "about": "a teddy bear",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "teddy-bear-1.glb",
+          "words": "a brown teddy bear",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#d2b494"
+        }
+      ]
+    },
+    {
+      "name": "coat rack",
+      "about": "a coat rack",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "coat-rack-1.glb",
+          "words": "a standing coat rack",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f3cca8"
+        }
+      ]
+    },
+    {
+      "name": "bin",
+      "about": "a bin",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "bin-1.glb",
+          "words": "a metal bin",
+          "credit": {
+            "text": "Kenney, Furniture Kit",
+            "url": "https://kenney.nl/assets/furniture-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#dfeaec"
+        }
+      ]
+    },
+    {
+      "name": "tree",
+      "about": "a tree",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "tree-1.glb",
+          "words": "a leafy oak",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#70e6d6"
+        },
+        {
+          "file": "tree-2.glb",
+          "words": "a round tree",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f2be9e"
+        },
+        {
+          "file": "tree-3.glb",
+          "words": "a tall pine",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#e7b5a3"
+        },
+        {
+          "file": "tree-4.glb",
+          "words": "a palm tree",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f2be9e"
+        },
+        {
+          "file": "tree-5.glb",
+          "words": "an oak in autumn",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#ffc78a"
+        }
+      ]
+    },
+    {
+      "name": "bush",
+      "about": "a bush",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "bush-1.glb",
+          "words": "a bush",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#73eddd"
+        },
+        {
+          "file": "bush-2.glb",
+          "words": "a large bush",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#73eddd"
+        }
+      ]
+    },
+    {
+      "name": "rock",
+      "about": "a rock",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "rock-1.glb",
+          "words": "a large rock",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f2be9e"
+        },
+        {
+          "file": "rock-2.glb",
+          "words": "a small rock",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#73eddd"
+        },
+        {
+          "file": "rock-3.glb",
+          "words": "a standing stone",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#ddf2f5"
+        }
+      ]
+    },
+    {
+      "name": "flowers",
+      "about": "flowers",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "flowers-1.glb",
+          "words": "red flowers",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#73eddd"
+        },
+        {
+          "file": "flowers-2.glb",
+          "words": "yellow flowers",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#73eddd"
+        },
+        {
+          "file": "flowers-3.glb",
+          "words": "purple flowers",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#73eddd"
+        }
+      ]
+    },
+    {
+      "name": "mushroom",
+      "about": "a mushroom",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "mushroom-1.glb",
+          "words": "a red toadstool",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#ffffff"
+        },
+        {
+          "file": "mushroom-2.glb",
+          "words": "a cluster of mushrooms",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#ffffff"
+        }
+      ]
+    },
+    {
+      "name": "statue",
+      "about": "a statue",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "statue-1.glb",
+          "words": "a great stone head",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#ddf2f5"
+        },
+        {
+          "file": "statue-2.glb",
+          "words": "a stone column",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#ccdbde"
+        },
+        {
+          "file": "statue-3.glb",
+          "words": "an obelisk",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#ccdbde"
+        }
+      ]
+    },
+    {
+      "name": "tent",
+      "about": "a tent",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "tent-1.glb",
+          "words": "a small open tent",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#f19398"
+        }
+      ]
+    },
+    {
+      "name": "fence",
+      "about": "a fence",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "fence-1.glb",
+          "words": "a wooden fence",
+          "credit": {
+            "text": "Kenney, Nature Kit",
+            "url": "https://kenney.nl/assets/nature-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          },
+          "colour": "#ffc5a7"
+        }
+      ]
+    },
+    {
+      "name": "apple",
+      "about": "an apple",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "apple-1.glb",
+          "words": "a red apple",
+          "credit": {
+            "text": "Kenney, Food Kit",
+            "url": "https://kenney.nl/assets/food-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "loaf",
+      "about": "a loaf",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "loaf-1.glb",
+          "words": "a loaf of bread",
+          "credit": {
+            "text": "Kenney, Food Kit",
+            "url": "https://kenney.nl/assets/food-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "loaf-2.glb",
+          "words": "a baguette",
+          "credit": {
+            "text": "Kenney, Food Kit",
+            "url": "https://kenney.nl/assets/food-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "cake",
+      "about": "a cake",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "cake-1.glb",
+          "words": "a birthday cake",
+          "credit": {
+            "text": "Kenney, Food Kit",
+            "url": "https://kenney.nl/assets/food-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "cake-2.glb",
+          "words": "a cupcake",
+          "credit": {
+            "text": "Kenney, Food Kit",
+            "url": "https://kenney.nl/assets/food-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "cup",
+      "about": "a cup",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "cup-1.glb",
+          "words": "a cup of coffee",
+          "credit": {
+            "text": "Kenney, Food Kit",
+            "url": "https://kenney.nl/assets/food-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "cup-2.glb",
+          "words": "a mug",
+          "credit": {
+            "text": "Kenney, Food Kit",
+            "url": "https://kenney.nl/assets/food-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "pizza",
+      "about": "a pizza",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "pizza-1.glb",
+          "words": "a pizza",
+          "credit": {
+            "text": "Kenney, Food Kit",
+            "url": "https://kenney.nl/assets/food-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "donut",
+      "about": "a donut",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "donut-1.glb",
+          "words": "a donut with sprinkles",
+          "credit": {
+            "text": "Kenney, Food Kit",
+            "url": "https://kenney.nl/assets/food-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "watermelon",
+      "about": "a watermelon",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "watermelon-1.glb",
+          "words": "a watermelon",
+          "credit": {
+            "text": "Kenney, Food Kit",
+            "url": "https://kenney.nl/assets/food-kit",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "pet",
+      "about": "a pet",
+      "suits": [
+        "decoration"
+      ],
+      "variants": [
+        {
+          "file": "pet-1.glb",
+          "words": "a dog",
+          "credit": {
+            "text": "Kenney, Cube Pets",
+            "url": "https://kenney.nl/assets/cube-pets",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "pet-2.glb",
+          "words": "a cat",
+          "credit": {
+            "text": "Kenney, Cube Pets",
+            "url": "https://kenney.nl/assets/cube-pets",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "pet-3.glb",
+          "words": "a rabbit",
+          "credit": {
+            "text": "Kenney, Cube Pets",
+            "url": "https://kenney.nl/assets/cube-pets",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "pet-4.glb",
+          "words": "a fox",
+          "credit": {
+            "text": "Kenney, Cube Pets",
+            "url": "https://kenney.nl/assets/cube-pets",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "pet-5.glb",
+          "words": "a penguin",
+          "credit": {
+            "text": "Kenney, Cube Pets",
+            "url": "https://kenney.nl/assets/cube-pets",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "pet-6.glb",
+          "words": "a panda",
+          "credit": {
+            "text": "Kenney, Cube Pets",
+            "url": "https://kenney.nl/assets/cube-pets",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "pet-7.glb",
+          "words": "a pig",
+          "credit": {
+            "text": "Kenney, Cube Pets",
+            "url": "https://kenney.nl/assets/cube-pets",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "pet-8.glb",
+          "words": "a cow",
+          "credit": {
+            "text": "Kenney, Cube Pets",
+            "url": "https://kenney.nl/assets/cube-pets",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "pet-9.glb",
+          "words": "a chick",
+          "credit": {
+            "text": "Kenney, Cube Pets",
+            "url": "https://kenney.nl/assets/cube-pets",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "pet-10.glb",
+          "words": "a parrot",
+          "credit": {
+            "text": "Kenney, Cube Pets",
+            "url": "https://kenney.nl/assets/cube-pets",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    }
+  ]
+}
