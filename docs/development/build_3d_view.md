@@ -187,6 +187,13 @@ clicks; watched from a second browser. All as it should be.
   and versioned (H33), so others can write views (a native VR client, a
   Godot or Bevy one, a terminal one), as Renderide was written for
   Resonite's.
+- **A view host** (hub plan H42, agreed 2026-12-10): views anyone makes,
+  packaged and shared, run in a sandboxed frame on their own origin and
+  given only what their viewer sees; this view moves onto the same host
+  API. It comes before the engine is chosen, and a Bevy trial is a view
+  in the host. Native code can't be sandboxed, so a native client runs
+  only data views (style sheets, models, approved scripts), not others'
+  full views; a desktop client starts as a shell around web views.
 - **A native client, if one is ever wanted** (§8): Resonite's renderer
   requirements and candidate write-ups (Renderite.Candidates) are ready
   research; Bevy (it also builds for the web) and Godot are the ones to
