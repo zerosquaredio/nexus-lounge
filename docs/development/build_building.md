@@ -1254,3 +1254,109 @@ H35 decision 4's facts, set by hand rather than by numbers:
   its look turned a quarter round; a sign leaning 30° up on a wall; the
   map's footprint and "(tilted)".
 - **Tests:** `building.test.ts` (2 more); 1129 pass.
+
+## 10. Carrying, throwing and resets: the plan (for the owner, 2026-12-11)
+
+The owner's question (2026-12-11): a bone built into a room for the dogs
+to fetch. Building sets where it starts; in play people pick it up,
+carry it, drop it and throw it, and the room puts it back. This joins
+three things already planned or built: the hub's thrown things
+(build_places_physics.md decision 4, a ball that flies and lies a
+minute), mobs carrying things (build_mobs.md §8, three yeses) and hand
+holds (5b). Planned as a step after 5c, before looks.
+
+### 10.1 Home and where it is now
+
+- **A built thing's home** is where it was built: its place, position,
+  facing and lean, as now. In play it may also have **where it is now**
+  (lying elsewhere, in someone's hand, in the air), kept apart from its
+  home and kept across restarts (unlike today's balls, which a restart
+  lets go). Building edits the home; play never does.
+- **Carryable is a fact, not a kind:** any thing may have `carry:
+  { by, leaves }` (build_mobs.md §8): `by` is `none` (the default),
+  `own` (its keeper's people and mobs) or `any`; `leaves` below. A
+  sign or a chair may be carried as well as a bone. Set in the panel
+  and with `/carry THING any`.
+- **Each level's rules** (5c) gain who may pick things up in a place.
+
+### 10.2 Holding, dropping and throwing
+
+- **Holding:** one thing in each hand for now (pockets and bags later).
+  The thing's first hand hold goes in the hand, so 3D and VR draw it
+  held right; with no hold, it's held by its middle. Text says it
+  ("Ana is holding a bone"); the map draws it at its holder.
+- **Dropping:** at the holder's feet, lying as built (its lean). One who
+  leaves the hub holding something drops it where they were.
+- **Throwing** is a verb of anything held. The view sends the intent,
+  a direction and a strength; **the hub works out the flight**, as
+  now, so every view sees one path and no one can throw at 500 m/s
+  (the speed capped, the throws rate-limited):
+  - **3D and VR:** where one faces, the camera's pitch for high or low;
+    holding the button winds it up.
+  - **Map:** a click where to throw, as now (the strength found from
+    the distance).
+  - **Text:** `/throw bone north`, `/throw bone at the fountain`, a
+    default strength.
+- **Per thing, later facts:** a weight (heavier flies shorter) and a
+  bounce (a bone shouldn't bounce like a ball); today bounce is the
+  place's. It comes to rest lying flat by its lean; a spin in the air is
+  a look only.
+- **Not yet:** a thrown thing meets only the room's bounds (physics
+  level 1), so it passes through a table until things collide (level 3).
+- **Mobs:** the dog sees the bone as a thing it may fetch, and takes and
+  drops it with the program's `take` and `drop` (build_mobs.md §8), by
+  the same `carry` rule.
+
+### 10.3 Leaving a room
+
+The three yeses of build_mobs.md §8, for people as for mobs:
+
+- **The thing says where it may go** (`leaves`): only its home room (the
+  default), a list of places, any of its owner's places, or anywhere.
+- **Each room says what it allows** (`items: { out, in, max }`): whether
+  things may be taken out, brought in, and how many it holds.
+- **Carried where it may not go:** the person goes, the thing is dropped
+  by the door ("The bone stays in the garden; you leave it by the
+  gate."). Nobody is ever stopped from moving, and text can say it
+  plainly. A room that's full or takes nothing is the same.
+- **Thrown at a gate it may not pass:** it bounces off the opening as
+  off the wall (today things fly through gates).
+- **Into boards' rooms:** later.
+
+### 10.4 Resets
+
+- **One thing:** "send home" puts it back as built. Its keeper, the
+  place's owner and admins, and moderators may; `/home THING` or the
+  panel.
+- **A room:** `/build reset` or the admin page's Places: everything whose
+  home is this room goes back (wherever it lies, other rooms too);
+  anything from elsewhere lying here goes to its own home; flights stop.
+- **A room's schedule** (`reset`, set by its owner): every N hours;
+  when empty, after a wait (10 minutes by default, so stepping out
+  doesn't reset it); or never. A time and when-empty may both be set.
+  **Never is the default.** A thing left away from home still goes home
+  after a day (build_mobs.md §8; the owner may say shorter).
+- **In someone's hand:** a reset leaves it there, and it goes home when
+  put down. An admin's "send home" takes it at once.
+
+### 10.5 What it changes
+
+- `space` gains `take`, `drop`, `throw` and `home` (play) and a place's
+  `reset` and `items` (building), and the thing entity its `carry`,
+  where it is now and who holds it: a minor version, with lexicons.
+- The world store keeps where carryable things are now (a schema bump,
+  the DB backed up first).
+- build_mobs.md §8's "people carrying things comes later, if at all"
+  becomes this; build_places_physics.md's "people carrying and throwing
+  things of their own" too.
+
+### 10.6 Decisions for the owner
+
+| # | Question | Recommended |
+|---|---|---|
+| 1 | **Carryable as a fact** (accepted, 2026-12-11) | `carry` on any thing, not a kind of its own |
+| 2 | **The hub works out throws** (accepted, 2026-12-11) | Views send a direction and strength; the hub caps, limits and computes the flight |
+| 3 | **Carried where it may not go** (accepted, 2026-12-11) | Dropped by the door; the person is never stopped |
+| 4 | **Resets** (accepted, 2026-12-11) | One thing, a whole room, and a schedule (every N hours, when empty after a wait, never); never by default; things in hand left alone |
+| 5 | **How much one holds** | One thing in each hand; pockets and bags later |
+| 6 | **Boards' rooms** | Later |

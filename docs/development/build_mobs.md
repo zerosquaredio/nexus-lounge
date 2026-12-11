@@ -298,7 +298,7 @@ takes three yeses:
    `items: { out, in, max }`, as its `mobs` (§5); by default things may be
    carried about within a room but not out of it.
 3. **The carrier's program chooses to,** and is a mob (people carrying
-   things comes later, if at all).
+   things is planned in build_building.md §10, 2026-12-11).
 
 A carried thing is shown with its carrier ("The robot dog trots in from
 the south, a red ball in its mouth."), and is where its carrier is. Put
