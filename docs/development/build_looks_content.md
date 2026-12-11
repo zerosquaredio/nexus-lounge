@@ -73,13 +73,16 @@ walls by name.
 Each library's licence as its own pages said that day; checked again
 when each pack is fetched, its licence file kept beside it.
 
+The running list of sources for the library, with what's in, what's
+next and what can't go in, is [media_sources.md](media_sources.md) §3.
+
 | Library | Licence | What's useful | Notes |
 |---|---|---|---|
 | [Kenney](https://kenney.nl/support) | CC0 ("public domain licensed (CC0)… Attribution is not required") | Furniture Kit, Nature Kit, Food Kit, Mini Characters, Animated Characters, Cube Pets, Mini Forest, Mini Shop, Platformer Kit | One clean low-poly style; glTF in most packs; asks that its logo not be used alone |
 | [KayKit](https://kaylousberg.itch.io/kaykit-character-animations) | CC0 (free tiers; paid tiers add characters and source files) | Adventurers (5 rigged characters free), Skeletons, Furniture, Dungeon, City; Character Animations (133 humanoid, glTF) | Characters made to work with the animation pack; asks that unmodified copies not be resold |
 | [Poly Haven](https://polyhaven.com/license) | CC0 (assets only; the site's own content isn't) | Skies (HDRIs) for lighting, some textures | Realistic; skies kept small (1k or 2k) |
 | [ambientCG](https://docs.ambientcg.com/license/) | CC0 1.0 | Floor and wall textures | Realistic; only those that suit the style |
-| [Quaternius](https://quaternius.com/license.html) | Quaternius Asset License v1.0: free in games, no attribution, but "may not… redistribute the Assets… regardless of how much the Assets have been modified" | Animated characters, animals, a universal animation library | **Not used**: our public repo and builders' library would redistribute them |
+| [Quaternius](https://quaternius.com/license.html) | Quaternius Asset License v1.0: free in games, no attribution, but "may not… redistribute the Assets… regardless of how much the Assets have been modified" | Animated characters, animals, a universal animation library | **Not used** under the QAL: our public repo and builders' library would redistribute them. Its itch.io pages still say CC0 (2026-12-11): see media_sources.md §3 |
 
 **A first set, within the budget:** from Kenney, furniture for
 seats, tables, shelves and lamps, a few nature pieces, food and props

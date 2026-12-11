@@ -1,6 +1,6 @@
 # Media Sources: Where Free Art Comes From
 
-Last updated: 2026-11-27
+Last updated: 2026-12-11 (§3, the library's list, added)
 
 Places to find pictures, textures, 3D models, sounds and fonts that the
 project, or a sysop, may remix. What matters is the licence of **each
@@ -39,6 +39,16 @@ the same. Our own changes to one (drawn parts, hand finishing) are ours,
 and released under CC BY with the rest. The first: the main menu's
 figure, from BrianPenny's image on Pixabay (7499159).
 
+**The hub's library is stricter still.** The hub serves its library's
+files to anyone at `/assets/<hash>`, and its starter content is in a
+public repo, so a look in it is passed on, not only used. So the
+library takes **CC0, public domain and CC BY** (credited) only; a
+licence that says "free in your game, but don't redistribute the
+files" (Quaternius's own, Mixamo's, many itch.io packs') rules it out,
+however generous otherwise. So does **ND** (we convert and trim every
+model), **NC**, and **no licence at all** (a free download isn't a
+licence: Cocos's Cyberpunk demo, below).
+
 Never, whatever the licence: **logos and trademarks** (the Khronos and
 Cesium logos inside some sample models, NASA's insignia), and **people's
 faces** without a model release.
@@ -54,7 +64,7 @@ faces** without a model release.
 | [Poly Haven](https://polyhaven.com) | HDR skies, textures, 3D models | All CC0 |
 | [ambientCG](https://ambientcg.com) | Textures and materials | All CC0 |
 | [Kenney](https://kenney.nl) | Game art: sprites, tiles, UI, low-poly 3D models | CC0 |
-| [Quaternius](https://quaternius.com) | Low-poly 3D models, many animated | CC0 |
+| [Quaternius](https://quaternius.com) | Low-poly 3D models, many animated | **Mixed, see §3:** its site's own licence (QAL, 2026-08-28) forbids passing the files on; its itch.io pages still mark the packs CC0 |
 | [NASA Image and Video Library](https://images.nasa.gov) | Space photos and video | Generally not copyrighted; insignia and some third-party images excepted |
 | [Smithsonian Open Access](https://www.si.edu/openaccess) | Museum pictures and 3D scans | Items marked CC0 |
 | [The Met Open Access](https://www.metmuseum.org/about-the-met/policies-and-documents/open-access) | Artworks | Items marked Open Access are CC0 |
@@ -104,7 +114,80 @@ faces** without a model release.
 | [ANSI-Art](https://github.com/EtoDemerzel0427/ANSI-art) (Apache-2.0) | Pictures and GIFs to coloured text in a terminal | **Truecolour only** (24-bit, Unicode): BBS clients and the hub show 16 colours in the IBM PC character set, so its output doesn't carry over. Its plain ASCII mode (characters chosen by how dark they look) does |
 | [image-to-ansi](https://dom111.github.io/image-to-ansi/) | In the browser: a picture to coloured half-blocks | Truecolour too, as above |
 
-## 3. When using one
+## 3. For the hub's library: what to add, over time
+
+The library (build_looks_content.md decision 11, §§6 to 8) takes
+models, and later textures, skies and sounds. What each source offers
+it, as the item's own page said on the date in each heading: check
+again when fetching, and keep the licence file (or a saved copy of the
+page) beside what's made from it, as `hub/control/looks/` does.
+
+**Status:** **in** (in the library); **next** (CC0, suits, to add);
+**credit** (CC BY: fine, with the author's name kept in the variant's
+credit); **check** (looks usable, terms not yet read in full);
+**no** (can't go in, and why).
+
+### 3.1 Models: rooms, furniture, props (checked 2026-12-11)
+
+| Source | Licence | What | Status |
+|---|---|---|---|
+| [Kenney](https://kenney.nl): Furniture, Nature, Food, Mini Characters, Cube Pets | CC0 | The starter library | **in** |
+| [KayKit](https://kaylousberg.itch.io): Adventurers, Character Animations | CC0 ("please don't resell unmodified copies") | The starter figures | **in** |
+| [KayKit City Builder Bits](https://kaylousberg.itch.io/city-builder-bits), [Space Base Bits](https://kaylousberg.itch.io/space-base-bits) | CC0 | Low-poly city and space-base pieces, the starter set's style | **next** |
+| [Quaternius Downtown City MegaKit](https://quaternius.itch.io/downtown-city-megakit) (300+ modular city pieces), [Modular Sci-Fi MegaKit](https://quaternius.itch.io/modular-sci-fi-megakit) (270+), [Sci-Fi Essentials Kit](https://quaternius.itch.io/sci-fi-essentials-kit) | itch.io page: CC0. Quaternius's own site: its QAL (dated 2026-08-28), no redistribution, "not retroactive" | Exactly the city and sci-fi pieces we want | **check**: CC0 as itch.io gives it, if the page still says so when downloaded (save it); a licence granted can't be taken back. Ask Quaternius if unsure |
+| [Industrial Cyberpunk 3D Tilepack](https://slipperhat.itch.io/industrial-cyberpunk-3d-tilepack) (slipperhat) | CC0 | 24 PBR tiles (OBJ; check for glTF) | **next** |
+| [Frosty Cyberpunk Interior Asset Pack](https://rbduck.itch.io/cold-cyberpunk-asset-pack) (rubberduck) | CC0 | Low-poly cyberpunk interior pieces, pipes | **next** |
+| [Low Poly City Assets](https://stealthix.itch.io/low-poly-city-assets) (Stealthix) | CC0 | Buildings, houses | **next** |
+| [Retro Sci-fi Computer Asset Pack](https://btl-games.itch.io/retro-sci-fi-computer-asset-pack) (BTL games) | Public domain ("all of my work is public domain") | 8 low-poly retro computers: a board's terminal | **next** |
+| [Lab Assets](https://milkandbanana.itch.io/lab-assets), [Space Modular Buildings](https://wenrexa.itch.io/space-full-assets-pack), [SCI-FI SpaceShip](https://verzatiledev.itch.io/sci-fi-spaceship), [Spaceship Blocks](https://fertile-soil-productions.itch.io/spaceship-blocks-collection), [Free Sci-Fi Shipping Container](https://designersoup.itch.io/free-sci-fi-shipping-container-game-model) | CC0 (itch.io's licence field) | Sci-fi props and pieces | **check** each |
+| [Neon town](https://opengameart.org/content/neon-town) (OpenGameArt) | CC0 | Low-poly neon city | **check** |
+| [Cyber City](https://papptimus.itch.io/cyber-city), [HoverCars](https://papptimus.itch.io/hovercars) (papptimus) | CC BY 4.0 | Low-poly modular cyberpunk buildings and cars, pixel-art textures | **credit** |
+| [Sketchfab: K3NMA's Cyberpunk collection](https://sketchfab.com/K3NMA/collections/cyberpunk-45b1756eb6ef413fb739f63041d1a4c9) | Per model: of 1,001, **760 downloadable CC BY**, none CC0; the rest NC, SA, ND, Sketchfab's Standard or Editorial, or not downloadable | Signs, neon, vending machines, consoles, street lamps, shop fronts, buildings; 310 of the CC BY ones under 15,000 faces | **credit**, one by one: skip fan art of others' work (a game's or a show's characters, logos, named products) whatever its upload licence says |
+| [Poly Pizza](https://poly.pizza) | Per model: mostly CC BY, some CC0 (Google Poly's archive among them) | Low-poly everything | **credit** / **next**, per model |
+| [Poly Haven models](https://polyhaven.com/models) | CC0 | Realistic props | **check** for style and size |
+| [Smithsonian Open Access](https://www.si.edu/openaccess) 3D | CC0 where marked | Museum scans | **check**: heavy; a statue for a garden |
+| [Monogon / Max Parata's voxel packs](https://maxparata.itch.io/cyberpunkcity-monogon) (cyberpunk city, buildings, street, characters, cars) | CC BY-**ND** 4.0 | Hundreds of voxel cyberpunk pieces | **no**: no derivatives, and we convert and trim. Ask the author for an exception if wanted |
+| [Low Poly Cyberpunk Pack](https://reodesuxz.itch.io/low-poly-cyberpunk-pack), [PSX Cyber Agent](https://isberg.itch.io/psx-cyber-agent), [GridForge starter](https://bbujjong.itch.io/gridforge-free-starter-4k-pbr-materials) | Their own: free to use, "do not redistribute" | — | **no**: no redistribution |
+| [Cocos Cyberpunk demo](https://store.cocos.com/app/detail/4543) and its GitHub copies | None stated; free on the Cocos Store; Cocos's user agreement keeps its rights | A whole cyberpunk city | **no**: unlicensed. Ask Cocos in writing if ever wanted |
+| [Meshy community models](https://www.meshy.ai/subcategory/cyberpunk) (AI-made; outfits too) | Unclear: Meshy's free plan gives its makers' models [CC BY 4.0](https://help.meshy.ai/en/articles/10137554-what-is-the-ownership-of-the-generated-models) crediting Meshy, paid plans private ownership; nothing found on what a downloader of a community model may do | 15,000+ cyberpunk models | **check**: ask Meshy what licence community downloads carry; until then, no. Our own generations on a paid plan would be ours |
+
+### 3.2 Figures and avatars
+
+| Source | Licence | What | Status |
+|---|---|---|---|
+| KayKit Adventurers, Kenney Mini Characters | CC0 | The twelve offered figures | **in** |
+| [Open Source Avatars](https://github.com/toxsam/open-source-avatars) (ToxSam's registry, 300+ VRM avatars) | Per collection (`projects.json`): 100Avatars and NeonGlitch86 listed CC0, others CC BY | VRM avatars; would need VRM read as glTF | **check**, with VRM support (H35) |
+| [100Avatars](https://github.com/polygonalmind/100avatars) (Polygonal Mind) | Listed CC0 by the registry; check the repo's own licence | ~200 stylised avatars | **check** |
+| [Mixamo](https://www.mixamo.com) | Adobe's: royalty-free in a project, no passing on the files | Characters and animations | **no**: no redistribution |
+
+### 3.3 Animation
+
+| Source | Licence | Status |
+|---|---|---|
+| [KayKit Character Animations](https://kaylousberg.itch.io/kaykit-character-animations) | CC0 | **in** (merged into the KayKit figures) |
+| [Quaternius Universal Animation Library](https://quaternius.com) | As Quaternius above | **check** |
+| [CMU Graphics Lab Motion Capture](https://mocap.cs.cmu.edu) | Free; read its FAQ's own words before use (copies elsewhere carry other licences) | **check** |
+
+### 3.4 Textures and skies
+
+| Source | Licence | Status |
+|---|---|---|
+| [Poly Haven](https://polyhaven.com) (HDRI skies, textures) | CC0 | **next** (looks plan: skies) |
+| [ambientCG](https://ambientcg.com) | CC0 | **next** (floors and walls) |
+| [cgbookcase](https://www.cgbookcase.com) | CC0 | **next** |
+| [ShareTextures](https://www.sharetextures.com) | Says CC0, its licence page "custom CC0 with restrictions" | **check** |
+| [3dtextures.me](https://3dtextures.me) | Not confirmed | **check** |
+
+### 3.5 Sound and music
+
+| Source | Licence | Status |
+|---|---|---|
+| [Kenney's audio packs](https://kenney.nl/assets/category:Audio) | CC0 | **next** |
+| [Freesound](https://freesound.org), [OpenGameArt](https://opengameart.org) | Per item: CC0 and CC BY fine; not NC | **next** / **credit**, per item |
+| [Synthwave Music Pack](https://cristiano-leone-ost.itch.io/synthwave-music-pack) (Cristiano Leone) | Not stated on the page | **check** |
+| [Sonniss GDC bundles](https://sonniss.com/gameaudiogdc) | Royalty-free in a project; the files not to be passed on alone, as reported | **no** for the library (fine inside a board's own game) |
+
+## 4. When using one
 
 1. Save the item's page address, author and licence as you download it.
 2. Credit it where the result lives: in the SAUCE record of ANSI art (its
