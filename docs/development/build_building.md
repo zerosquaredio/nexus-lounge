@@ -1069,3 +1069,92 @@ link and the node's building support (H24, H38), after step 5.
   typed form.
 - **Tests:** 1125 pass.
 
+## 9. Step 5, building in 3D: the plan (for the owner, 2026-12-10)
+
+Decision 5's build mode for the 3D view, decision 12's kits and each
+owner's rules for each level, and H35 decision 4's facts set by handle.
+The hub side of building is done (the edit API, build mode, drafts,
+teams, folding, notices); 3D is mostly a new front end, plus the facts.
+
+### 9.1 What there is
+
+- **The 3D view** (`web/space_3d.js`, three.js, the Doom-style preset):
+  takes the map page's state and sends through it (`window.hubMap`);
+  built things are a simple shape per kind; a camera that follows one's
+  figure, dragged to look round. **Build mode is hidden in 3D** (the
+  Build button, the bar and the panel are the 2D map's).
+- **No facts yet:** a thing has a place, a facing and a height; nothing
+  says its size, its front, where one sits on it or holds it. Types are
+  the hub's four kinds; types people make don't exist yet.
+
+### 9.2 Build mode in 3D (5a)
+
+- **The same bar, panel and Build button** as the map, shown over the 3D
+  view too, and the orange border round it: one piece of the page, so
+  every button works the same in both.
+- **A builder's camera:** in build mode the camera comes off one's figure
+  and **orbits** the room: drag to go round, the wheel or a pinch to come
+  nearer, a right-drag or two fingers to slide; **Back to me** returns
+  it. One's figure stays put; hold to walk, and keys walk, as on the map.
+- **Selecting a thing** shows its **handles**:
+  - drag **the thing** across the floor (25 cm steps; Alt, the cm);
+  - drag **an arrow up** for its height (25 cm steps, to the room's
+    height): the map's height field, by hand;
+  - drag **a ring round its foot** to turn it (15° steps);
+  - **the panel** as on the map.
+- **The room:** posts at its corners to resize it; doors slid along
+  their walls; named spots as markers, dragged; **Name a spot**, **New
+  exit** and the palette, placing where one clicks on the floor.
+- **Placed roughly:** in build mode a thing placed by rule has a dotted
+  outline and says so, until someone moves it by hand (decision 12e).
+- **Our own handles, not three.js's TransformControls:** we keep only
+  where on the floor, how high and which way (and later tilt), snapped;
+  a general gizmo offers axes we'd refuse and is hard to use with a
+  finger. Ours are a few hundred lines.
+- **Phones:** tap to select; one finger on a thing moves it, on empty
+  space orbits; two fingers zoom and slide; larger handles.
+
+### 9.3 Facts by handle (5b)
+
+H35 decision 4's facts, set by hand rather than by numbers:
+
+- **Its size:** a wire box round the thing; drag its faces for width,
+  height and depth (25 cm steps; Alt, the cm). A look's model is fitted
+  into it, as slots are now, and the map draws it to its footprint.
+- **Its front:** an arrow on the floor; turning it says which side of the
+  look is the front, without turning the thing in the room.
+- **Seats and hand holds:** **Add a seat** (seats) and **Add a hand
+  hold** put a point in the box, shown by a sitting figure or a hand,
+  dragged into place and turned; for sitting, VR and mobs later.
+- **Tilt:** a second ring for leaning a thing (forward and sideways, 15°
+  steps), for pictures, ramps, things on the walls of rooms with other
+  floors; the map shows "tilted, set in 3D" and keeps it when dragging.
+- **Messages** (`space` 1.2, a minor version): `move` takes `tilt`; a
+  new op, `facts` (`thing`, and `size`, `front`, `seats`, `holds`). In
+  text, `/size chair 80 cm by 1 m by 80 cm`; seats and holds are "set in
+  3D".
+
+### 9.4 Kits, and each level's rules (5c)
+
+- **Make a kit of this** (decision 12b): a thing, its look and its facts
+  saved as **a type**, named, with named sizes if wanted (small, large).
+  It's offered in the palette beside the kinds and made from text by
+  name (`/make armchair`, `/make hole small by the door`); its instances
+  follow it unless they've changed that part (decision 4).
+- **Each level's rules** (decision 12c): a place's owner may say what
+  text may do there (place kits by rule, move things by rule) and what
+  needs the map or 3D (exact placing, facts); an edit asking for more
+  than its view can do is refused, naming the view that can.
+
+### 9.5 Decisions for the owner
+
+| # | Question | Recommended |
+|---|---|---|
+| 1 | **One bar and panel** | The map's bar, panel and Build button shown over the 3D view as well, the same buttons doing the same things |
+| 2 | **A builder's camera** | In build mode the camera orbits the room, off one's figure, with Back to me; hold or keys to walk |
+| 3 | **Our own handles** | Drag the thing, an arrow for height, a ring to turn, snapped; not a general gizmo |
+| 4 | **Where facts are kept** | On each thing for now (its own size, front, seats, holds); a kit copies them, and its instances follow the kit |
+| 5 | **Tilt** | Yes, in 5b: forward and sideways in 15° steps, kept by the map |
+| 6 | **Whose kits** | The place's owner's (the hub's kits for its places), offered in every place of that owner; people's own kits come with their personal library (step 11) |
+| 7 | **Each level's rules** | By default every level may do what it can now; an owner may narrow it, place by place |
+| 8 | **The order** | 5a, then 5b, then 5c, each tried on a phone and a computer |
