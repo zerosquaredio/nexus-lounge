@@ -99,7 +99,7 @@ export interface ThingFinal {
     landsAt: number;
 }
 
-interface ThingLeg {
+export interface ThingLeg {
     place: string;
     from: Point;
     at: Point;
@@ -1422,14 +1422,25 @@ export class World {
     //  A flight's legs from |from| at |v| in |placeId|: where it meets a
     //  gate's opening on a wall it goes on out of the joined gate, turned as
     //  a doorway turns it, under the far place's physics
-    private legsOf(placeId: string, from: Point, v: { x: number; y: number; z: number }): ThingLeg[] {
+    //  (a built thing's, build_building.md §10.9: with its own physics
+    //  over the place's, |own|; and through only the gates |passes| lets
+    //  it, off the others as off the wall)
+    legsOf(
+        placeId: string,
+        from: Point,
+        v: { x: number; y: number; z: number },
+        own: Partial<Physics> = {},
+        passes: (from: string, to: string) => boolean = () => true
+    ): ThingLeg[] {
         const legs: ThingLeg[] = [];
         let place = placeId;
         let p = from;
         let vel = v;
         let startMs = 0;
         for (let n = 0; n < 4; n++) {
-            const { physics, box } = this.physicsIn(place);
+            const inPlace = this.physicsIn(place);
+            const box = inPlace.box;
+            const physics = { ...inPlace.physics, ...own };
             const f = flight(physics, box, p, vel);
             const here = this.byId.get(place)!;
             let crossing: { i: number; at: Point; v: { x: number; y: number; z: number }; gate: Gate } | null = null;
@@ -1439,7 +1450,7 @@ export class World {
                 const at = point(piece.at.x, piece.at.z, piece.at.y);
                 const gate = gateAt(here, at, 0.02);
                 const across = Math.abs(prev.v.x) + Math.abs(prev.v.z) > 1e-9;
-                if (!gate || !across) {
+                if (!gate || !across || !passes(place, gate.to.place)) {
                     continue;
                 }
                 const s = (piece.t - prev.t) / 1000;

@@ -451,7 +451,10 @@ class View3D {
             if (e.repeat) {
                 return;
             }
-            if ('KeyC' === e.code && this.build.on) {
+            if ('KeyT' === e.code && !this.build.on) {
+                //  winding up a throw (10b): the longer held, the harder
+                this.charge = performance.now();
+            } else if ('KeyC' === e.code && this.build.on) {
                 this.toggleFocus();
             } else if ('KeyV' === e.code && !this.build.on) {
                 this.toggleFirstPerson(this.fpButton);
@@ -471,6 +474,14 @@ class View3D {
         this.on(this.canvas, 'keyup', e => {
             if (e.code in looks) {
                 this.turning[looks[e.code]] = false;
+            }
+            //  let go: thrown the way one looks, a little up
+            if ('KeyT' === e.code && this.charge) {
+                const strength = Math.min(1, Math.max(0.15, (performance.now() - this.charge) / 1200));
+                this.charge = 0;
+                const facing = Math.round((this.yaw * 180) / Math.PI);
+                const pitch = Math.round(Math.min(80, Math.max(-30, (this.pitch * 180) / Math.PI + 25)));
+                this.map.edit({ op: 'throw', facing: ((facing % 360) + 360) % 360, pitch, strength: Math.round(strength * 100) / 100 });
             }
         });
         this.on(this.canvas, 'blur', () => {
@@ -799,6 +810,11 @@ class View3D {
                 continue;
             }
             if ('floor' === d.kind) {
+                //  a throw being aimed (10b): there
+                if (here && this.map.throwAim && this.map.throwAim()) {
+                    this.map.throwAt({ x: Math.round(hit.point.x * 10) / 10, z: Math.round(hit.point.z * 10) / 10 });
+                    return;
+                }
                 //  nothing to use: either walks
                 if (here) {
                     this.map.send('walk', { x: Math.round(hit.point.x * 10) / 10, z: Math.round(hit.point.z * 10) / 10 });

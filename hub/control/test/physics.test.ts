@@ -458,6 +458,21 @@ describe('gates', () => {
         assert.equal(changes, 2);
     });
 
+    it("keep a thing out of a gate it may not pass (10b): off the opening as off the wall, by its own physics", async () => {
+        const { w } = await world();
+        const v = { x: 0, y: 0, z: -20 };
+        const through = w.legsOf('void', { x: -4, y: 1.2, z: 0 } as never, v);
+        assert.deepEqual(through.map(l => l.place), ['void', 'garden']);
+        const kept = w.legsOf('void', { x: -4, y: 1.2, z: 0 } as never, v, {}, () => false);
+        assert.deepEqual(kept.map(l => l.place), ['void']);
+        //  (gliding, a thing stops at a wall: here, at the ring, not through it)
+        assert.ok(kept[0]!.at.z >= -10, `kept in: ${JSON.stringify(kept[0]!.at)}`);
+        //  its own drag over the place's: slows sooner
+        const slow = w.legsOf('void', { x: -4, y: 1.2, z: 0 } as never, { x: 0, y: 0, z: 2 }, { damping: 4 });
+        const plain = w.legsOf('void', { x: -4, y: 1.2, z: 0 } as never, { x: 0, y: 0, z: 2 });
+        assert.ok(slow[0]!.at.z < plain[0]!.at.z, 'its own drag stops it sooner');
+    });
+
     it('map a crossing as a doorway does', async () => {
         const { throughGate } = await import('../src/world.ts');
         //  out of the garden's west wall going west and a little north; into

@@ -78,6 +78,11 @@ export interface KitData {
     holds?: { at: { x: number; y: number; z: number }; facing?: number }[];
     //  who may carry it and where it may go (build_building.md §10)
     carry?: { by: string; leaves: string | string[] };
+    //  its own physics (§10.9): kilograms, the share of its speed kept at
+    //  a bounce, slowing per second where there's no gravity
+    weight?: number;
+    bounce?: number;
+    drag?: number;
     //  named sizes (small, large), each a size box
     sizes?: Record<string, { x: number; y: number; z: number }>;
     //  who made it, credited; and what it was made from, witnessed (the hub

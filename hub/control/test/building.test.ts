@@ -721,10 +721,55 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal(building.loose.get('i1'), null);
     });
 
+    it('throws what one holds (10b): at a spot or a way, by its own physics, flying for every view, then lying where it lands', async () => {
+        const { building, world, store, quiet } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        const events: string[] = [];
+        building.onThing(e => events.push(`${e.event} ${e.thing}`));
+        await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'ball', at: { x: 0, z: 2 } });
+        await building.say(Ana, '/carry ball any to the hub');
+        assert.match(await building.say(Ana, '/physics ball weight 200 g, bounce 0.6'), /The ball now weighs 0\.2 kg, keeps 0\.6 of its speed at a bounce/);
+        assert.deepEqual([store.byId('i1')!.data.weight, store.byId('i1')!.data.bounce], [0.2, 0.6]);
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'throw', at: { x: 3, z: 2 } })), [false, 'carry.nothing.throw']);
+        await building.say(Ana, '/take ball');
+        quiet();
+        const start = Date.now();
+        building.now = () => start;
+        const thrown = await building.edit(Ana, { op: 'throw', at: { x: 3, z: -2 } });
+        assert.deepEqual(pick(thrown), [true, 'carry.thrown']);
+        assert.match(thrown.said, /You throw the ball\. It lands (by|against|in|on) /);
+        const e = () => building.entities('en').find(x => 'built:i1' === x.id)!;
+        assert.ok(e().flight?.length && e().since, 'in the air: its flight, for every view');
+        assert.equal(e().heldBy, undefined);
+        assert.match(await building.say(Ana, '/take ball'), /The ball is in the air/);
+        //  landed: lying where it came to rest, near the spot
+        const l = building.loose.get('i1')!;
+        building.now = () => l.since + 1;
+        assert.equal(e().flight, undefined);
+        assert.ok(Math.hypot(e().at.x - 3, e().at.z + 2) < 0.6, `near the spot: ${JSON.stringify(e().at)}`);
+        quiet();
+        assert.deepEqual(events, ['taken i1', 'thrown i1', 'landed i1']);
+        //  a way, as hard as one can: farther east than where one stood
+        await building.say(Ana, '/take ball');
+        quiet();
+        const before = world.whereNow(world.where.get(Ana)!).x;
+        building.now = () => start + 120_000;
+        const east = await building.edit(Ana, { op: 'throw', facing: 90, pitch: 30, strength: 1 });
+        assert.deepEqual(pick(east), [true, 'carry.thrown']);
+        assert.ok(building.loose.get('i1')!.at.x > before + 1);
+        //  typed
+        building.now = () => start + 240_000;
+        await building.say(Ana, '/take ball');
+        quiet();
+        assert.match(await building.say(Ana, '/throw north gently'), /You throw the ball/);
+        assert.equal((await building.edit(Ana, { op: 'throw', pitch: 'up' } as never)).code, 'edit.bad');
+    });
+
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.4', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.5', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light']);
     });
@@ -736,7 +781,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'carry', 'kit', 'kits', 'take', 'drop', 'home', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'carry', 'kit', 'kits', 'physics', 'take', 'drop', 'throw', 'home', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });

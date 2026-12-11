@@ -873,6 +873,35 @@
           "type": "string",
           "maxLength": 100,
           "description": "Where it was built, when away: zone:garden (1.4)."
+        },
+        "flight": {
+          "type": "array",
+          "maxLength": 200,
+          "items": {
+            "type": "unknown"
+          },
+          "description": "In the air (1.5): its flight's pieces in this place, from since, as a thrown thing's."
+        },
+        "since": {
+          "type": "string",
+          "format": "datetime",
+          "description": "When its flight in this place began (1.5)."
+        },
+        "physics": {
+          "type": "unknown",
+          "description": "Its own physics where a view needs it to draw its flight: {damping} (1.5)."
+        },
+        "weight": {
+          "type": "unknown",
+          "description": "Kilograms, where set (1.5)."
+        },
+        "bounce": {
+          "type": "unknown",
+          "description": "The share of its speed kept at a bounce, where set (1.5)."
+        },
+        "drag": {
+          "type": "unknown",
+          "description": "Its slowing where there's no gravity, where set (1.5)."
         }
       }
     }

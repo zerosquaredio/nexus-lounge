@@ -1,11 +1,13 @@
-//  Carrying (build_building.md §10, step 10a): where a built thing is
-//  when it isn't where it was built. Building sets a thing's home (its
-//  place, position, facing and lean); in play it may lie elsewhere or be
-//  in someone's hand, kept here apart from its home and across a restart.
-//  A thing with no row here is at home. Building.ts decides who may take
-//  what and where it may go; this keeps where it is.
+//  The play layer (build_building.md §10, steps 10a and 10b, §10.9): what
+//  play imposed on a built thing, kept apart from its defaults (what
+//  building set) and across a restart. First where it is when it isn't
+//  where it was built: lying elsewhere, in someone's hand, or in the air
+//  (its flight); then any attribute play changes (attrs). A thing with no
+//  row here is as built. Building.ts decides who may do what; this keeps
+//  it.
 
 import type { DatabaseSync } from 'node:sqlite';
+import type { Piece } from './physics.ts';
 import { point, type Point } from './space.ts';
 
 //  a thing left away from home goes home after this (build_mobs.md §8)
@@ -21,15 +23,49 @@ export interface Loose {
     facing: number;
     //  who holds it (a DID), or null: it lies at |at|
     held: string | null;
-    //  when it was last taken or put down (ms)
+    //  when it was last taken or put down, or lands (ms)
     since: number;
+    //  thrown (10b): its flight's legs, place by place through gates; and
+    //  what play changed of it (later steps: colour, size...)
+    play?: Play;
 }
 
-type Row = { id: string; place: string; at: string; facing: number; held: string | null; since: number };
+export interface Play {
+    legs?: PlayLeg[];
+    attrs?: Record<string, unknown>;
+}
+
+//  One leg of a flight, in one place: its pieces from |start| (ms since
+//  the epoch) to |end|, coming to rest at |at| (or into the next leg)
+export interface PlayLeg {
+    place: string;
+    start: number;
+    end: number;
+    at: Point;
+    pieces: Piece[];
+}
+
+type Row = { id: string; place: string; at: string; facing: number; held: string | null; since: number; play: string | null };
 const looseOf = (r: Row): Loose => {
     const a = JSON.parse(r.at) as { x: number; y?: number; z: number };
-    return { id: r.id, place: r.place, at: point(a.x, a.z, a.y ?? 0), facing: r.facing, held: r.held, since: r.since };
+    const play = r.play ? (JSON.parse(r.play) as Play) : null;
+    return { id: r.id, place: r.place, at: point(a.x, a.z, a.y ?? 0), facing: r.facing, held: r.held, since: r.since, ...(play ? { play } : {}) };
 };
+
+//  The leg of |l|'s flight at |now|, if it's in the air
+export function legAt(l: Loose, now: number): PlayLeg | null {
+    const legs = l.play?.legs;
+    if (!legs?.length || now >= legs[legs.length - 1]!.end) {
+        return null;
+    }
+    let leg = legs[0]!;
+    for (const x of legs) {
+        if (x.start <= now) {
+            leg = x;
+        }
+    }
+    return leg;
+}
 
 export class LooseThings {
     db: DatabaseSync;
@@ -61,10 +97,18 @@ export class LooseThings {
     set(l: Loose): void {
         this.db
             .prepare(
-                'INSERT INTO world_loose (id, place, at, facing, held, since) VALUES (?, ?, ?, ?, ?, ?) ' +
-                    'ON CONFLICT (id) DO UPDATE SET place = excluded.place, at = excluded.at, facing = excluded.facing, held = excluded.held, since = excluded.since'
+                'INSERT INTO world_loose (id, place, at, facing, held, since, play) VALUES (?, ?, ?, ?, ?, ?, ?) ' +
+                    'ON CONFLICT (id) DO UPDATE SET place = excluded.place, at = excluded.at, facing = excluded.facing, held = excluded.held, since = excluded.since, play = excluded.play'
             )
-            .run(l.id, l.place, JSON.stringify({ x: l.at.x, y: l.at.y ?? 0, z: l.at.z }), l.facing, l.held, l.since);
+            .run(
+                l.id,
+                l.place,
+                JSON.stringify({ x: l.at.x, y: l.at.y ?? 0, z: l.at.z }),
+                l.facing,
+                l.held,
+                l.since,
+                l.play && (l.play.legs?.length || (l.play.attrs && Object.keys(l.play.attrs).length)) ? JSON.stringify(l.play) : null
+            );
     }
 
     //  Home again: no longer loose. Returns whether it was

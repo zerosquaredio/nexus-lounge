@@ -735,8 +735,19 @@ export const MapScript = String.raw`(function () {
                 //  in build mode, the map's own handlers take it (floor taps)
                 if (building.on) { return; }
                 if (!touchy(e)) { svg.focus(); }
+                if (throwAim) { throwTo(e); return; }
                 walkTo(e);
             });
+            //  aiming a throw (10b): it goes where one clicks, or as near
+            function throwTo(e) {
+                var m = svg.getScreenCTM();
+                if (!m) { return; }
+                var q = svg.createSVGPoint();
+                q.x = e.clientX;
+                q.y = e.clientY;
+                q = q.matrixTransform(m.inverse());
+                throwAt({ x: Math.round((q.x - W / 2) / k * 10) / 10, z: Math.round((q.y - H / 2) / k * 10) / 10 });
+            }
             function walkTo(e) {
                 var m = svg.getScreenCTM();
                 if (!m) { return; }
@@ -1253,6 +1264,12 @@ export const MapScript = String.raw`(function () {
         h.setAttribute('tabindex', '-1');
         h.focus();
     }
+    //  a throw being aimed (10b): the next click on the floor throws there
+    var throwAim = null;
+    function throwAt(at) {
+        throwAim = null;
+        edit({ op: 'throw', at: { x: at.x, z: at.z } }, function (r) { if (shown) { shown.said.textContent = String(r.said || ''); } });
+    }
     function closeObject() {
         shown = null;
         if (panel) { panel.hidden = true; while (panel.firstChild) { panel.removeChild(panel.firstChild); } }
@@ -1483,7 +1500,18 @@ export const MapScript = String.raw`(function () {
                     });
                     row.appendChild(b);
                 };
-                if (o.heldBy === you) { act('Put down', 'Put it down where you stand', 'drop'); }
+                if (o.heldBy === you) {
+                    act('Put down', 'Put it down where you stand', 'drop');
+                    var tb = html('button', 'Throw');
+                    tb.type = 'button';
+                    tb.title = 'Then click (or tap) where to throw it; in 3D, hold T and let go';
+                    tb.addEventListener('click', function () {
+                        throwAim = tid;
+                        shown.said.textContent = 'Now click (or tap) where to throw it.';
+                        setStatus('Click where to throw it.');
+                    });
+                    row.appendChild(tb);
+                }
                 else if (o.carry && !o.heldBy) { act('Pick up', 'Pick it up (you walk over to it if it’s far); one thing at a time', 'take'); }
                 if (o.away) { act('Send home', 'Back where it was built (for its keepers: its place’s owners, whoever made it)', 'home'); }
                 shown.forms.appendChild(row);
@@ -1639,7 +1667,8 @@ export const MapScript = String.raw`(function () {
     function posAt(item, zone) {
         var ms = hubNow() - (Date.parse(item.since || '') || 0), at = item.at, y0 = at.y || 0;
         if (item.flight && item.flight.length) {
-            var ph = physicsOf(zone), p = item.flight[0];
+            //  a thing's own physics over the place's (10b: its drag)
+            var ph = item.physics ? Object.assign({}, physicsOf(zone), item.physics) : physicsOf(zone), p = item.flight[0];
             item.flight.forEach(function (x) { if (x.t <= ms) { p = x; } });
             var s = Math.max(0, (ms - p.t) / 1000), last = item.flight[item.flight.length - 1];
             var moving = ms < last.t;
@@ -1817,10 +1846,14 @@ export const MapScript = String.raw`(function () {
             if (t.heldBy) {
                 state.presence.forEach(function (x) { if (x.person === t.heldBy && 'world' === x.source && x.place === zone.id && x.at) { by = x; } });
             }
-            var q = by ? project(zone, posAt(by, zone)) : project(zone, t.at), b = el('g', { class: 'built' + (t.rough ? ' rough' : '') + (t.draft ? ' draft' : '') + (selected === t.id ? ' sel' : ''), 'data-built': t.id });
+            //  thrown (10b): along its flight, as the hub's thrown things are
+            var flown = t.flight ? posAt(t, zone) : null;
+            if (flown) { moving = moving || flown.moving; }
+            var q = by ? project(zone, posAt(by, zone)) : project(zone, flown || t.at), b = el('g', { class: 'built' + (t.rough ? ' rough' : '') + (t.draft ? ' draft' : '') + (selected === t.id ? ' sel' : ''), 'data-built': t.id });
             if (dragging && 'thing' === dragging.kind && dragging.id === t.id && dragging.moved) { b.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
             //  its footprint, where its size is set (5b), turned as it faces
             if (by) { q = { x: q.x + 7, y: q.y - 7 }; }
+            if (flown) { lift(b, q, flown.y, zone); }
             if (t.size && !by) {
                 var sc = scaleOf(zone), fa = (t.facing || 0) * Math.PI / 180, w2 = t.size.x / 2 * sc, d2 = t.size.z / 2 * sc;
                 var rx = Math.cos(fa), ry = Math.sin(fa), ax = Math.sin(fa), ay = -Math.cos(fa);
@@ -2902,6 +2935,9 @@ export const MapScript = String.raw`(function () {
         var tilt0 = t.tilt || { forward: 0, side: 0 };
         var leans = numbers('Leans, degrees:', [['forward', tilt0.forward, 15], ['to its right', tilt0.side, 15]]);
         var fronts = numbers('Its look’s front, degrees round:', [['', t.front || 0, 15]]);
+        //  its own physics (10b): blank, the place's
+        var phys0 = [t.weight, t.bounce, t.drag];
+        var phys = numbers('Physics:', [['weight, kg', undefined === t.weight ? '' : t.weight, 0.1], ['bounce (0–0.9)', undefined === t.bounce ? '' : t.bounce, 0.1], ['drag', undefined === t.drag ? '' : t.drag, 0.1]]);
         //  who may pick it up and where it may be taken (10a)
         var choice = function (label, now, options) {
             var l = html('label', label + ' ');
@@ -2948,6 +2984,12 @@ export const MapScript = String.raw`(function () {
             if (isFinite(fr) && fr !== (t.front || 0)) { edit({ op: 'facts', thing: id, front: fr }); }
             var tl = leans.map(function (i) { return parseFloat(i.value) || 0; });
             if (tl[0] !== tilt0.forward || tl[1] !== tilt0.side) { edit({ op: 'move', thing: id, tilt: { forward: tl[0], side: tl[1] } }); }
+            var pf = { op: 'facts', thing: id }, pk = ['weight', 'bounce', 'drag'], pchanged = false;
+            phys.forEach(function (input, i) {
+                var v = parseFloat(input.value);
+                if (isFinite(v) && v !== phys0[i]) { pf[pk[i]] = v; pchanged = true; }
+            });
+            if (pchanged) { edit(pf); }
             if (carryBy.value !== carry0.by || carryTo.value !== leaves0) {
                 edit({ op: 'facts', thing: id, carry: { by: carryBy.value, leaves: 'list' === carryTo.value ? carry0.leaves : carryTo.value } });
             }
@@ -3144,6 +3186,8 @@ export const MapScript = String.raw`(function () {
         edit: edit,
         buildAt: function (at) { buildAt(at); },
         walkTo: function (at) { send('walk', { x: Math.round(at.x * 10) / 10, z: Math.round(at.z * 10) / 10 }); },
+        throwAim: function () { return throwAim; },
+        throwAt: throwAt,
         coarse: coarse,
         //  each kind's size box, for things with none of their own (5b)
         kindSizes: KindSizes,

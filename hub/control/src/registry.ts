@@ -80,7 +80,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 38;
+const SchemaVersion = 39;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -217,7 +217,8 @@ CREATE TABLE IF NOT EXISTS world_loose (
     at         TEXT NOT NULL,
     facing     REAL NOT NULL DEFAULT 0,
     held       TEXT,
-    since      INTEGER NOT NULL
+    since      INTEGER NOT NULL,
+    play       TEXT
 );
 
 --  builders' drafts (schema 36; building.ts, build_building.md step 3b):
@@ -813,6 +814,12 @@ export class Registry {
             if (!cols.some(c => 'subject' === c.name)) {
                 this.db.exec(`ALTER TABLE ${table} ADD COLUMN subject TEXT`);
             }
+        }
+        //  a built thing's play layer (schema 39, build_building.md §10.9):
+        //  its flight, and what play imposed on it
+        const looseCols = this.db.prepare('PRAGMA table_info(world_loose)').all() as { name: string }[];
+        if (!looseCols.some(c => 'play' === c.name)) {
+            this.db.exec('ALTER TABLE world_loose ADD COLUMN play TEXT');
         }
         this.dropKindChecks();
         this.db.exec(`PRAGMA user_version = ${SchemaVersion}`);

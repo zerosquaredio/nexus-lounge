@@ -252,6 +252,11 @@ and `sized` on `make` and on the `built` entity, and `kits` on
 `carry`, `away`, `heldBy` and `home` on the `built` entity. Additions
 only, a minor version.
 
+**`space` 1.5** (2026-12-11): throwing and a thing's physics
+(build_building.md §10.12): the `throw` edit, `weight`, `bounce` and
+`drag` on `facts`, and `flight`, `since`, `physics`, `weight`, `bounce`
+and `drag` on the `built` entity. Additions only, a minor version.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the

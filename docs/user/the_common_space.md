@@ -190,6 +190,14 @@ from home for a day, it goes home by itself. A place's owners say what
 may be carried in and out of it: `/build items in no`, `out no`, `max
 10`.
 
+**Throwing:** holding something, press **Throw** in its panel and click
+(or tap) where it should go; in 3D, hold **T** and let go: it goes the
+way you look, harder the longer you hold. Typed: `/throw north far`,
+`/throw up`, `/throw at the fountain`. It flies by its own weight and
+bounce (a builder sets them in the panel's Physics, or `/physics ball
+weight 200 g, bounce 0.6`) and the place's gravity, through a gate only
+if it may go there.
+
 Others in the place get one line once you stop for a few seconds, such
 as "@ana changed The Garden: 5 edits", rather than one for every change.
 A quick run of your changes is kept as one entry in the history.

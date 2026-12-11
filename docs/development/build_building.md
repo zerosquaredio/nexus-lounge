@@ -1433,7 +1433,7 @@ As the owner widened it (2026-12-11, §10.9 and §10.10):
 - **10a**, carrying (built): `carry`, picking up, holding, putting
   down, sending home, where things lie kept, leaving a room with or
   without it, a place's `items`.
-- **10b**, the play layer, each thing's physics, and throwing: what
+- **10b** (built), the play layer, each thing's physics, and throwing: what
   play imposes on a thing kept apart from its defaults, for any
   attribute (§10.9); a thing's weight, bounce and drag, the room's
   where it says none; throwing from the hand, the hub working out the
@@ -1559,3 +1559,49 @@ colour when thrown, or lights up, a lamp that toggles when used.
 | 3 | **Shaped flights** (accepted) | Programs describe a flight when thrown (pieces or settings and a seed); the hub checks and sends it; no steering frame by frame |
 | 4 | **The order** (accepted) | 10b play layer, physics and throwing (events sent); 10c resets; 10d tools; 10e reactions; 10f the test room |
 | 5 | **The test room** | Our own room and look, with each mechanic to try: the bone and the dog, a paper plane, a ball that changes colour when thrown, a lamp, the tools |
+
+### 10.12 As built: 10b, the play layer, a thing's physics, and throwing (2026-12-11)
+
+- **`space` 1.5** (a minor version): the `throw` edit (`at`, a spot; or
+  `facing`, `pitch` and `strength`); `facts` takes `weight`, `bounce`
+  and `drag`; the `built` entity gains `flight` and `since` (in the
+  air, drawn as the hub's thrown things are), `physics` ({damping},
+  where its own drag changes how views draw a glide), `weight`,
+  `bounce` and `drag`. Lexicons in the vision repo.
+- **The play layer** (schema 39, `world_loose.play`): a thing's row
+  holds its flight's legs and, for later steps, `attrs` (what play
+  changed of it); kept when it's picked up or put down. A builders'
+  change still clears the whole row (by attribute when there are any).
+- **A thing's physics** (in kits too): weight (kg; 1 when not said),
+  bounce (the share of its speed kept at a bounce; else the place's),
+  drag (its slowing where there's no gravity; else the place's). In the
+  build panel (Physics) or `/physics THING weight 200 g, bounce 0.6,
+  drag 1`.
+- **Throwing** what one holds: toward a spot (launched at 45°, or level
+  where there's no gravity, its speed found so it rests there, as near
+  as it can), or a way, up so far, so hard. The hardest throw is 15 m/s
+  for 1 kg, less for heavier (over the square root of its weight),
+  never above the hub's 25. 20 throws a minute. The hub works out the
+  flight from its physics over the place's, **through the gates it may
+  pass** (its `carry` and the places' `items`) and off the others as off
+  a wall (a glide stops at it); it lies where it lands, in whatever
+  place. It can't be picked up while in the air. Others are told; the
+  thrower is told where it landed ("It lands by the fountain.", or "It
+  flies on into The Void.").
+- **Views:** the map's panel has **Throw** (then a click on the floor,
+  on the map or in 3D, throws there); in 3D, **hold T and let go**: the
+  way one looks, a little up, harder the longer it's held (up to 1.2
+  seconds). Text: `/throw [north|...] [far|gently]`, `/throw up`,
+  `/throw at the fountain`. A thing in flight is drawn along its path
+  with its shadow on the map, and flies in 3D.
+- **Events** (§10.10): taken, dropped, thrown, landed and home are sent
+  to whatever listens (`Building.onThing`); nothing does yet.
+- **Not yet:** mobs taking and dropping built things (with programs, in
+  10e: the pet's program changes on test2 too); throwing on a phone in
+  3D (Throw then a tap works; no hold to wind up).
+- **Tried in a browser** on a local hub: a ball made light and bouncy in
+  the panel, picked up, thrown at a spot on the map (seen in flight,
+  with its shadow), and thrown with T in 3D, landing against the north
+  wall.
+- **Tests:** `building.test.ts` (1 more), `physics.test.ts` (1 more);
+  1138 pass.
