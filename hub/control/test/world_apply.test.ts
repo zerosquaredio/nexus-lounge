@@ -37,7 +37,7 @@ describe('hubctl world apply', () => {
 
     it('makes the Workshop, saying each edit, and that a restart takes the new place up', async () => {
         await cli('world', 'apply', fileURLToPath(new URL('../examples/workshop.json', import.meta.url)));
-        assert.match(out.at(-1)!, /All 44 edits made\. Restart the hub/);
+        assert.match(out.at(-1)!, /All 50 edits made\. Restart the hub/);
         assert.match(out[0]!, /^1\. You dig east: The Workshop/);
         const config = makeConfig({ domain: 'hub.test', database: join(dir, 'hub.db'), space: { enabled: true, places } });
         const registry = new Registry(join(dir, 'hub.db'), config.registration);

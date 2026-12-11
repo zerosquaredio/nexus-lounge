@@ -60,8 +60,10 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  and changes; the built entity's colour, changes, tool, play and
         //  grabbed: §10.9); 1.8: reactions and shaped flights (touch; facts'
         //  reacts, lift and drift: §10.10); 1.9: renaming and taking away
-        //  places (undig; exit's rename; set here's title)
-        version: '1.9',
+        //  places (undig; exit's rename; set here's title); 1.10: a thing's
+        //  own look (facts' look, variant and shape; the built entity's look
+        //  and shape; space.building's library: looks step c)
+        version: '1.10',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

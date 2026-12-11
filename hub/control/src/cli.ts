@@ -11,7 +11,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { basename, dirname, join } from 'node:path';
-import { HubLooks, lookLimits, SlotNames, type LibraryCredit, type LibraryName } from './looks.ts';
+import { HubLooks, libraryOf, lookLimits, SlotNames, type LibraryCredit, type LibraryName } from './looks.ts';
 import { BoardFiles } from './board_files.ts';
 import { chatScopes, HubAccount, HubAccountCallbackPath } from './hub_account.ts';
 import { AdminNotices, hubChat } from './admin_notices.ts';
@@ -1835,7 +1835,8 @@ ${Usage}`);
                     const world = new World(store.configFor(config));
                     world.later = (_ms, fn) => fn();
                     const rights = new BuildRights({ store, config, inAny: () => false, isAdmin: did => did === HubActor });
-                    const building = new Building({ config, store, rights, world, strings: Strings.fromDir(LocalesDir), later: (_ms, fn) => fn() });
+                    //  the hub's library, for edits that choose a look from it
+                    const building = new Building({ config, store, rights, world, strings: Strings.fromDir(LocalesDir), later: (_ms, fn) => fn(), ...libraryOf(hubLooksOf(config)) });
                     const done = await applyEdits(building, edits as Record<string, unknown>[]);
                     for (const line of done.said) {
                         console.log(plain(line));

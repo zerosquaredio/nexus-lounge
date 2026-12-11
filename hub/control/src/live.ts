@@ -587,7 +587,10 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
             //  (build_looks_content.md decision 3), where it has one
             ...(s.built?.() ?? [])
                 .map(b => {
-                    const m = s.looks?.pick(null, [...(b.tool ? [`thing:${b.kind}:${b.tool}`] : []), `thing:${b.kind}`]);
+                    //  its own look from the library, by name and number (step
+                    //  c), else the hub's for its kind; none for a shape of its own
+                    const own = b.look ? s.looks?.libraryLook(b.look.name, b.look.n) : null;
+                    const m = own ?? (b.shape ? null : s.looks?.pick(null, [...(b.tool ? [`thing:${b.kind}:${b.tool}`] : []), `thing:${b.kind}`]));
                     return m && !b.model ? { ...b, model: m } : b;
                 })
                 .sort(byId),

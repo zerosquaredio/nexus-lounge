@@ -84,6 +84,40 @@
             "ref": "#kit"
           },
           "description": "The kits they may make here (1.3), for the palette: the hub's, and those made in their draft. Left out where there are none."
+        },
+        "library": {
+          "type": "array",
+          "maxLength": 1000,
+          "items": {
+            "type": "ref",
+            "ref": "#libraryEntry"
+          },
+          "description": "The hub library's names with reviewed models (1.10), for the build panel's Look. Left out where it has none."
+        }
+      }
+    },
+    "libraryEntry": {
+      "type": "object",
+      "required": ["name", "suits", "default", "variants"],
+      "properties": {
+        "name": { "type": "string", "maxLength": 40 },
+        "about": { "type": "string", "maxLength": 200 },
+        "suits": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 16 },
+          "description": "The kinds it suits; the panel offers it for those, and every name for decorations."
+        },
+        "default": { "type": "integer", "minimum": 1, "description": "The variant chosen without a number." },
+        "variants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["n", "words"],
+            "properties": {
+              "n": { "type": "integer", "minimum": 1 },
+              "words": { "type": "string", "maxLength": 80 }
+            }
+          }
         }
       }
     },

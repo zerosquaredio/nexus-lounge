@@ -276,6 +276,11 @@ entity's `physics`. Additions only, a minor version.
 `undig` edit, `rename` on `exit`, and `title` on `set` with `here`.
 Additions only, a minor version.
 
+**`space` 1.10** (2026-12-11): a thing's own look
+(build_looks_content.md §8): `look`, `variant` and `shape` on `facts`,
+`look` and `shape` on the `built` entity, and `library` on
+`space.building`. Additions only, a minor version.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the

@@ -3,6 +3,15 @@
   "id": "nexus.cyberspace.space.defs",
   "description": "Definitions the live model's messages share. Its messages are JSON over a WebSocket, each with its $type; fields a view doesn't know are ignored.",
   "defs": {
+    "libraryPick": {
+      "type": "object",
+      "required": ["name", "n"],
+      "description": "A look chosen from the hub's library (1.10): its name and variant's number.",
+      "properties": {
+        "name": { "type": "string", "maxLength": 40 },
+        "n": { "type": "integer", "minimum": 1 }
+      }
+    },
     "entity": {
       "type": "object",
       "required": [
@@ -942,6 +951,16 @@
         "drift": {
           "type": "unknown",
           "description": "Its drift in flight, where set (1.8)."
+        },
+        "look": {
+          "type": "ref",
+          "ref": "#libraryPick",
+          "description": "Its own look from the hub's library, where chosen (1.10); model is then that variant's."
+        },
+        "shape": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Its own plain shape, where chosen (1.10): ball, box, cylinder, rod, cone, dart. It wears no model then."
         }
       }
     }

@@ -1425,7 +1425,7 @@ class View3D {
             }
             want.set(t.id, {
                 item: t,
-                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url]),
+                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.shape]),
                 make: () => {
                     const group = new Group();
                     //  its colour, as play changed it (10d)
@@ -1462,6 +1462,24 @@ class View3D {
                         const bulb = new Mesh(new SphereGeometry(0.12, 14, 10), new MeshBasicMaterial({ color: lit ? c.warn : c.dim }));
                         bulb.position.y = 1.45;
                         parts.push(post, bulb);
+                    } else if (t.shape && 'cone' !== t.shape) {
+                        //  a built-in shape (looks step c), at the kind's box,
+                        //  fitted to its own size below
+                        const d0 = this.kindSize(t.kind);
+                        const geo =
+                            'ball' === t.shape
+                                ? new SphereGeometry(0.5, 20, 14)
+                                : 'box' === t.shape
+                                  ? new BoxGeometry(1, 1, 1)
+                                  : 'rod' === t.shape
+                                    ? new CylinderGeometry(0.5, 0.5, 1, 16).rotateZ(Math.PI / 2)
+                                    : 'dart' === t.shape
+                                      ? new ConeGeometry(0.5, 1, 3).rotateX(Math.PI / 2)
+                                      : new CylinderGeometry(0.5, 0.5, 1, 20);
+                        const solid = new Mesh(geo, stuff);
+                        solid.scale.set(d0.x, d0.y, d0.z);
+                        solid.position.y = d0.y / 2;
+                        parts.push(solid);
                     } else {
                         const block = new Mesh(new CylinderGeometry(0.05, 0.3, 0.8, 12), stuff);
                         block.position.y = 0.4;
@@ -1495,10 +1513,14 @@ class View3D {
                     fit.add(body);
                     lean.add(fit);
                     group.add(lean);
-                    //  the hub's look for its kind (build_looks_content.md
-                    //  decision 3), in place of the shape: fitted to the kind's
-                    //  box, then to its own size, front and lean as the shape is
-                    this.wear(body, t.model, [def.x, def.y, def.z], parts, { kind: 'built', id: t.id });
+                    //  its own look or the hub's for its kind (build_looks_content.md
+                    //  decision 3, §8), in place of the shape: kept in its
+                    //  proportions, as big as fits its own size box (turned to its
+                    //  front, leaning), not stretched to it as the shapes are
+                    const worn = new Group();
+                    worn.rotation.y = -turn;
+                    lean.add(worn);
+                    this.wear(worn, t.model, [cw * box.x + sw * box.z, box.y, sw * box.x + cw * box.z], parts, { kind: 'built', id: t.id });
                     //  where one sits and holds it, in build mode: dragged
                     //  (their right is -x here)
                     if (this.build.on) {

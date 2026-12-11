@@ -301,6 +301,22 @@
           "type": "string",
           "maxLength": 24,
           "description": "For exit: the way out's new name (1.9)."
+        },
+        "look": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "For facts: its own look, a name in the hub's library (a reviewed model; none: back to its kind's) (1.10)."
+        },
+        "variant": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "For facts: with look, the library name's variant; its default where left out (1.10)."
+        },
+        "shape": {
+          "type": "string",
+          "maxLength": 16,
+          "knownValues": ["ball", "box", "cylinder", "rod", "cone", "dart"],
+          "description": "For facts: a plain shape of its own, in its colour at its size, in place of a look (none: back to its kind's) (1.10)."
         }
       }
     },

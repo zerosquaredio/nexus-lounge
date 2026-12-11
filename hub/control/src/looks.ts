@@ -651,6 +651,26 @@ export class HubLooks {
     }
 }
 
+//  The library as building uses it (looks step c): a reviewed model
+//  variant by name and number (its default without one), and the whole of
+//  it for the build panel. One withdrawn is still worn where it was chosen
+export function libraryOf(hub: HubLooks): {
+    library: (name: string, n?: number) => { name: string; n: number; words: string; suits: string[] } | null;
+    libraryList: () => { name: string; about: string; suits: string[]; default: number; variants: { n: number; words: string }[] }[];
+} {
+    return {
+        library: (name, n) => {
+            const f = hub.variant(name, n);
+            return f && 'reviewed' === f.variant.status && 'model' === f.variant.kind ? { name: f.name.name, n: f.variant.n, words: f.variant.words, suits: f.name.suits } : null;
+        },
+        libraryList: () =>
+            hub
+                .library()
+                .map(l => ({ name: l.name, about: l.about, suits: l.suits, default: l.default, variants: l.variants.filter(v => 'reviewed' === v.status && 'model' === v.kind).map(v => ({ n: v.n, words: v.words })) }))
+                .filter(l => l.variants.length),
+    };
+}
+
 //  The hub's limits for its own looks: the board files' sizes, which the
 //  admin sets in hub.json
 export function lookLimits(maxBytes: Record<FileKind, number>): Record<SlotKind, number> {
@@ -710,6 +730,18 @@ export class WorldLooks {
     constructor(deps: WorldLooksDeps, dir: string) {
         this.deps = deps;
         this.dir = dir;
+    }
+
+    //  A variant from the hub's library (build_looks_content.md decision
+    //  11), by name and number (its default without one), as a look; its
+    //  credit with it. Withdrawn variants still found, for what uses them
+    libraryLook(name: string, n?: number): LookRef | null {
+        const found = this.deps.hub?.variant(name, n);
+        if (!found || 'model' !== found.variant.kind || this.deps.blocked?.(found.variant.sha256)) {
+            return null;
+        }
+        const v = found.variant;
+        return { url: assetUrl(v.sha256), sha256: v.sha256, credit: { text: v.credit.text, ...(v.credit.url ? { url: v.credit.url } : {}), licence: v.credit.licence, ...(v.credit.licenceUrl ? { licenceUrl: v.credit.licenceUrl } : {}) } };
     }
 
     private hubLook(slot: string): LookRef | null {

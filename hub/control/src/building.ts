@@ -67,6 +67,8 @@ export const Commands = [
     'changes',
     'react',
     'flight',
+    'model',
+    'shape',
     'take',
     'drop',
     'throw',
@@ -254,6 +256,11 @@ export interface EditOp {
     drift?: number;
     //  for exit: a way out's new name, the door kept where it stands
     rename?: string;
+    //  looks step c, for facts: a look from the library by name (empty,
+    //  none) and variant (its default without one); a built-in shape
+    look?: string;
+    variant?: number;
+    shape?: string;
 }
 
 //  Who may carry a thing (none, its place's builders, anyone in the
@@ -357,6 +364,24 @@ export interface Reaction {
     value?: string;
 }
 export const MaxReactions = 8;
+//  the built-in shapes a thing may take where the library has nothing
+//  (looks step c): drawn in its colour, fitted to its size
+export const Shapes = ['ball', 'box', 'cylinder', 'rod', 'cone', 'dart'] as const;
+//  a library variant as building sees it
+export interface LibraryPick {
+    name: string;
+    n: number;
+    words: string;
+    suits: string[];
+}
+//  the library as the build panel shows it
+export interface LibraryEntry {
+    name: string;
+    about: string;
+    suits: string[];
+    default: number;
+    variants: { n: number; words: string }[];
+}
 const MaxSaid = 140;
 const ReactionsPerMinute = 30;
 //  how near one must be to use a thing by hand
@@ -505,6 +530,8 @@ const Done = new Set([
     'carry.thrown',
     'build.facts.physics',
     'build.renamed.place',
+    'build.facts.look',
+    'build.facts.shape',
     'build.exit.renamed',
     'build.undug',
     'build.reset',
@@ -609,6 +636,8 @@ export function checkOp(raw: unknown): EditOp | string {
         ['tool', 16],
         ['colour', 24],
         ['rename', 24],
+        ['look', 40],
+        ['shape', 16],
     ];
     for (const [k, max] of strings) {
         const v = m[k];
@@ -620,7 +649,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         (op as unknown as Record<string, unknown>)[k] = v;
     }
-    for (const k of ['facing', 'x', 'z', 'height', 'front', 'pitch', 'strength', 'weight', 'bounce', 'drag', 'every', 'empty', 'lift', 'drift'] as const) {
+    for (const k of ['facing', 'x', 'z', 'height', 'front', 'pitch', 'strength', 'weight', 'bounce', 'drag', 'every', 'empty', 'lift', 'drift', 'variant'] as const) {
         const v = m[k];
         if (undefined === v) {
             continue;
@@ -788,6 +817,9 @@ export interface BuiltEntity {
     reacts?: Reaction[];
     lift?: number;
     drift?: number;
+    //  looks step c: its own look from the library, or a built-in shape
+    look?: { name: string; n: number };
+    shape?: string;
     weight?: number;
     bounce?: number;
     drag?: number;
@@ -807,6 +839,10 @@ export interface BuildingDeps {
     log?: (line: string) => void;
     //  a handle's DID, for /builders; none where the hub can't look them up
     resolveHandle?: (handle: string) => Promise<string>;
+    //  the hub's library (looks step c): a reviewed variant by name and
+    //  number (its default without one), and the whole of it for the panel
+    library?: (name: string, n?: number) => LibraryPick | null;
+    libraryList?: () => LibraryEntry[];
     //  something changed: the live model shows it
     changed?: () => void;
     //  builders' drafts (drafts.ts, step 3b); none: no drafting
@@ -841,6 +877,8 @@ export interface BuildingState {
     said?: string;
     //  the kits they may make here (step 5c), for the palette
     kits?: KitInfo[];
+    //  the library of named looks (looks step c), for the panel's Look
+    library?: LibraryEntry[];
 }
 
 interface Undo {
@@ -1028,13 +1066,13 @@ export class Building {
         const found = this.draftFor(did, root.id);
         if (found) {
             const clashes = mergeDraft(this.store, found.data).clashes.length;
-            const more = { ...(clashes ? { clashes } : {}), shared: [...found.data.shared], mayPublish: this.deps.rights.mayBuild({ did }, root.id), ...this.kitsField(did) };
+            const more = { ...(clashes ? { clashes } : {}), shared: [...found.data.shared], mayPublish: this.deps.rights.mayBuild({ did }, root.id), ...this.kitsField(did), ...this.libraryField() };
             return found.owner === did
                 ? { on: true, mode: 'draft', place, drafting: true, ...more, said: t('build.mode.draft', { place: root.title }) }
                 : { on: true, mode: 'draft', place, drafting: true, lead: found.owner, ...more, said: t('build.mode.team', { place: root.title, lead: this.nameOf(found.owner) }) };
         }
         if (this.deps.rights.mayBuild({ did }, root.id)) {
-            return { on: true, mode: 'live', place, ...this.kitsField(did), said: t('build.mode.live', { place: root.title }) };
+            return { on: true, mode: 'live', place, ...this.kitsField(did), ...this.libraryField(), said: t('build.mode.live', { place: root.title }) };
         }
         if (!this.deps.drafts) {
             return none;
@@ -1042,7 +1080,7 @@ export class Building {
         const full = this.draftsFull(did, t);
         return full
             ? { on: true, mode: 'full', place, why: full.said, said: full.said }
-            : { on: true, mode: 'draft', place, drafting: false, ...this.kitsField(did), said: t('build.mode.newDraft', { place: root.title }) };
+            : { on: true, mode: 'draft', place, drafting: false, ...this.kitsField(did), ...this.libraryField(), said: t('build.mode.newDraft', { place: root.title }) };
     }
 
     //  Build mode on or off, by the mode edit
@@ -1202,6 +1240,8 @@ export class Building {
             ...((i.data.reacts as Reaction[] | undefined)?.length ? { reacts: i.data.reacts as Reaction[] } : {}),
             ...('number' === typeof i.data.lift ? { lift: i.data.lift } : {}),
             ...('number' === typeof i.data.drift ? { drift: i.data.drift } : {}),
+            ...(i.data.look ? { look: i.data.look as { name: string; n: number } } : {}),
+            ...('string' === typeof i.data.shape ? { shape: i.data.shape } : {}),
             ...(draft ? { draft: true } : {}),
             said: this.sentence(lang, i, place, true),
         };
@@ -1747,7 +1787,8 @@ export class Building {
                 }
                 const physical = undefined !== op.weight || undefined !== op.bounce || undefined !== op.drag;
                 const flies = undefined !== op.lift || undefined !== op.drift;
-                if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies) {
+                const looks = undefined !== op.look || undefined !== op.shape;
+                if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks) {
                     return r('build.usage.facts');
                 }
                 const data: Record<string, unknown> = { ...thing.data };
@@ -1820,6 +1861,33 @@ export class Building {
                         delete data.colour;
                     }
                 }
+                //  its look from the library, or a shape (looks step c): kept by
+                //  name and number, so a variant improved improves it
+                let picked: LibraryPick | null = null;
+                if (undefined !== op.look) {
+                    const name = op.look.trim().toLowerCase();
+                    if (!name || 'none' === name) {
+                        delete data.look;
+                    } else {
+                        picked = this.deps.library?.(name, op.variant) ?? null;
+                        if (!picked) {
+                            return r('build.look.unknown', { name, n: op.variant ?? 0 });
+                        }
+                        data.look = { name: picked.name, n: picked.n };
+                        delete data.shape;
+                    }
+                }
+                if (undefined !== op.shape) {
+                    const shape = op.shape.trim().toLowerCase();
+                    if (!shape || 'none' === shape) {
+                        delete data.shape;
+                    } else if (!(Shapes as readonly string[]).includes(shape)) {
+                        return r('build.shape.unknown', { shape, shapes: Shapes.join(', ') });
+                    } else {
+                        data.shape = shape;
+                        delete data.look;
+                    }
+                }
                 //  its reactions and how it flies (10e)
                 if (op.reacts) {
                     if (op.reacts.length) {
@@ -1848,7 +1916,7 @@ export class Building {
                     }
                     data.changes = next;
                 }
-                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight'].filter(Boolean) as string[];
+                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape'].filter(Boolean) as string[];
                 const after = this.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
                 if (1 === given.length && sz && op.size) {
@@ -1862,6 +1930,12 @@ export class Building {
                 }
                 if (1 === given.length && op.holds) {
                     return r('build.facts.holds', { thing: the(after), count: ((after.data.holds as unknown[]) ?? []).length });
+                }
+                if (1 === given.length && undefined !== op.look) {
+                    return picked ? r('build.facts.look', { thing: the(after), words: picked.words, name: picked.name, n: picked.n }) : r('build.facts.look.none', { thing: the(after) });
+                }
+                if (1 === given.length && undefined !== op.shape) {
+                    return after.data.shape ? r('build.facts.shape', { thing: the(after), shape: String(after.data.shape) }) : r('build.facts.look.none', { thing: the(after) });
                 }
                 if (1 === given.length && op.reacts) {
                     return r('build.facts.reacts', { thing: the(after), list: this.reactsWords((after.data.reacts as Reaction[] | undefined) ?? [], t) });
@@ -2311,6 +2385,23 @@ export class Building {
                 const box = (thing.data.size as { x: number; y: number; z: number } | undefined) ?? KindSizes[String(thing.data.kind)] ?? KindSizes.decoration!;
                 const k = 'inflate' === name ? InflateStep : 1 / InflateStep;
                 return { op: 'facts', thing: thing.id, size: { x: cm(box.x * k), y: cm(box.y * k), z: cm(box.z * k) } };
+            }
+            case 'model': {
+                //  /model THING NAME [N], or /model THING none (looks step c)
+                const found = this.thingAndRest(did, place.id, rest);
+                if (!found) {
+                    return r('build.usage.model');
+                }
+                const m = /^(.+?)(?:\s+(\d{1,2}))?$/.exec(unquote(found.rest));
+                if (!m) {
+                    return r('build.usage.model');
+                }
+                return { op: 'facts', thing: found.thing.id, look: m[1]!, ...(m[2] ? { variant: Number(m[2]) } : {}) };
+            }
+            case 'shape': {
+                //  /shape THING ball|box|cylinder|rod|cone|dart|none
+                const found = this.thingAndRest(did, place.id, rest);
+                return found ? { op: 'facts', thing: found.thing.id, shape: unquote(found.rest) } : r('build.usage.shape', { shapes: Shapes.join(', ') });
             }
             case 'react': {
                 //  /react THING when thrown colour random; when used glow
@@ -3228,6 +3319,12 @@ export class Building {
         }));
     }
 
+    //  For space.building: the library, where the hub has one
+    private libraryField(): { library?: LibraryEntry[] } {
+        const list = this.deps.libraryList?.() ?? [];
+        return list.length ? { library: list } : {};
+    }
+
     //  For space.building: the kits, where there are any
     private kitsField(did: string): { kits?: KitInfo[] } {
         const kits = this.kitInfo(did);
@@ -3250,7 +3347,7 @@ export class Building {
     private kitFields(kit: Kit, sized?: unknown): Record<string, unknown> {
         const d = kit.data;
         const out: Record<string, unknown> = { kind: d.kind, title: d.title };
-        for (const k of ['description', 'text', 'front', 'tilt', 'seats', 'holds', 'carry', 'weight', 'bounce', 'drag', 'colour', 'changes', 'tool', 'reacts', 'lift', 'drift'] as const) {
+        for (const k of ['description', 'text', 'front', 'tilt', 'seats', 'holds', 'carry', 'weight', 'bounce', 'drag', 'colour', 'changes', 'tool', 'reacts', 'lift', 'drift', 'look', 'shape'] as const) {
             if (undefined !== d[k]) {
                 out[k] = d[k];
             }
@@ -3423,6 +3520,8 @@ export class Building {
             ...((d.reacts as Reaction[] | undefined)?.length ? { reacts: d.reacts as Reaction[] } : {}),
             ...('number' === typeof d.lift ? { lift: d.lift } : {}),
             ...('number' === typeof d.drift ? { drift: d.drift } : {}),
+            ...(d.look ? { look: d.look as KitData['look'] } : {}),
+            ...('string' === typeof d.shape ? { shape: d.shape } : {}),
             ...(kit?.data.sizes ? { sizes: kit.data.sizes } : {}),
             by: kit ? kit.data.by : did,
             from: { thing: thing.id, place: root, version: this.store.versionOf(root) },

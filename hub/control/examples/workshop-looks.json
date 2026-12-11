@@ -1,0 +1,13 @@
+{
+    "about": "The Workshop's looks (build_looks_content.md step c): a shape for each thing the library has nothing for (the balls, the bone, the planes, and the statue, kept a shape so its paint shows), and the library's table and wide bookcase, so it needs the starter library imported (looks/README.md). For a Workshop made before them: hubctl world apply examples/workshop-looks.json. workshop.json ends with the same shapes, not the library's looks.",
+    "edits": [
+        { "in": "workshop", "op": "facts", "thing": "bone", "shape": "rod" },
+        { "op": "facts", "thing": "ball", "shape": "ball" },
+        { "op": "facts", "thing": "mood ball", "shape": "ball" },
+        { "op": "facts", "thing": "white plane", "shape": "dart" },
+        { "op": "facts", "thing": "blue plane", "shape": "dart" },
+        { "op": "facts", "thing": "statue", "shape": "cylinder" },
+        { "op": "facts", "thing": "table", "look": "table", "variant": 1 },
+        { "op": "facts", "thing": "tool rack", "look": "bookcase", "variant": 3 }
+    ]
+}

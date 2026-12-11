@@ -5,8 +5,10 @@ content" in the order after building (hub plan, "After building"):
 models and textures making the current level look as good as it can,
 H35's core ([build_asset_levels.md](build_asset_levels.md)) and H36
 step 6 (looks in building). **All decisions accepted** by the owner,
-2026-12-11 (2, 4, 5 and 11 revised with them). Next: (a), light and
-shading.
+2026-12-11 (2, 4, 5 and 11 revised with them). Built: (a) light and
+shading (§5), (b) the library and its content (§§6, 7), and the first
+part of (c), a thing's own look and shape (§8). Next: rooms' floors and
+walls by name.
 
 ## What there is now
 
@@ -193,3 +195,37 @@ pieces.
   typed and in kits, and rooms' floors and walls; then the textures and
   skies (Poly Haven, ambientCG).
 
+## 8. As built: (c), a thing's own look, or a plain shape (2026-12-11)
+
+The owner found the Workshop's table, planes and balls drawn as odd
+cones: a built thing had only its kind's slot, and a kind with none
+(decorations, tools) drew one shape for all.
+
+- **A look from the library** (decision 11): `/model THING NAME [N]`
+  (the panel's **Look**, with its variant) gives a thing a reviewed
+  model by name and variant number, its default without one; `none`
+  gives back its kind's. Kept as `look: {name, n}` in the thing's data,
+  so a variant withdrawn later is still worn where it was chosen; kits
+  keep it.
+- **A plain shape:** `/shape THING SHAPE` (the panel's **Shape**): ball,
+  box, cylinder, rod (lying), cone, dart (a paper plane's), in its
+  colour at its size, painted and grown in play as before. A look and a
+  shape replace each other.
+- **What's worn:** its own look, else (without a shape) its kind's slot
+  (`thing:KIND:TOOL`, `thing:KIND`), else the kind's built-in shape. A
+  model keeps its proportions, as big as fits the thing's size box
+  (before, it was fitted to the kind's box and stretched to the thing's,
+  so the Workshop's 2 m table came out flat); the built-in shapes still
+  stretch to the box.
+- **Tried in a browser** on a local hub with the starter library and
+  both Workshop files applied: the table and tool rack as the library's,
+  the planes as darts on the table, the balls round, the statue a
+  cylinder; the panel's Look changed the table to the round one.
+- **The edit API:** `facts` takes `look`, `variant` and `shape`; the
+  `built` entity carries `look` and `shape`; `space.building` lists the
+  library for the panel (`space` 1.10).
+- **The Workshop:** `examples/workshop.json` ends with the shapes (the
+  balls, the bone, the planes, the statue); `examples/workshop-looks.json`
+  gives a Workshop made before them the same, and the library's table
+  and wide bookcase (it needs the starter library imported). `hubctl
+  world apply` now has the hub's library.

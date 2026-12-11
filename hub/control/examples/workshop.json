@@ -1,5 +1,5 @@
 {
-    "about": "The Workshop (build_building.md step 10f): a place to try and show what things can do. Made with: hubctl world apply examples/workshop.json (then restart the hub, as it digs a new place east of the Garden).",
+    "about": "The Workshop (build_building.md step 10f): a place to try and show what things can do. Made with: hubctl world apply examples/workshop.json (then restart the hub, as it digs a new place east of the Garden). It ends with the shapes of looks step c; examples/workshop-looks.json adds the library's looks.",
     "edits": [
         { "in": "garden", "op": "dig", "exit": "east", "title": "The Workshop", "x": 20, "z": 14 },
         { "in": "workshop", "op": "size", "x": 20, "z": 14, "height": 6 },
@@ -51,6 +51,12 @@
         { "op": "make", "kind": "light", "title": "north lamp", "at": { "x": -9, "z": -6 } },
         { "op": "make", "kind": "light", "title": "south lamp", "at": { "x": -9, "z": 6 } },
         { "op": "make", "kind": "sign", "title": "lamp sign", "near": "the north lamp" },
-        { "op": "set", "thing": "lamp sign", "text": "Lamps: click one, then Switch (stand near it)." }
+        { "op": "set", "thing": "lamp sign", "text": "Lamps: click one, then Switch (stand near it)." },
+        { "op": "facts", "thing": "bone", "shape": "rod" },
+        { "op": "facts", "thing": "ball", "shape": "ball" },
+        { "op": "facts", "thing": "mood ball", "shape": "ball" },
+        { "op": "facts", "thing": "white plane", "shape": "dart" },
+        { "op": "facts", "thing": "blue plane", "shape": "dart" },
+        { "op": "facts", "thing": "statue", "shape": "cylinder" }
     ]
 }

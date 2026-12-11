@@ -92,6 +92,10 @@ export interface KitData {
     reacts?: { on: string; do: string; value?: string }[];
     lift?: number;
     drift?: number;
+    //  looks step c: a look from the hub's library, by name and number, or
+    //  a built-in shape
+    look?: { name: string; n: number };
+    shape?: string;
     //  named sizes (small, large), each a size box
     sizes?: Record<string, { x: number; y: number; z: number }>;
     //  who made it, credited; and what it was made from, witnessed (the hub

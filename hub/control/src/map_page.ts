@@ -3121,6 +3121,27 @@ export const MapScript = String.raw`(function () {
             buildPanel.appendChild(l);
             return s;
         };
+        //  its look from the library, or a built-in shape (looks step c)
+        var lib = (building.library || []).filter(function (l) { return (l.suits || []).indexOf(t.kind) >= 0 || 'decoration' === t.kind; });
+        var look0 = t.look ? t.look.name : '';
+        var lookSel = choice('Look', look0, [['', 'its kind’s']].concat(lib.map(function (l) { return [l.name, l.name]; })).concat(look0 && !lib.some(function (l) { return l.name === look0; }) ? [[look0, look0]] : []));
+        var variantSel = document.createElement('select');
+        variantSel.title = 'Which of its kind';
+        var fillVariants = function () {
+            while (variantSel.firstChild) { variantSel.removeChild(variantSel.firstChild); }
+            var l = lib.filter(function (x) { return x.name === lookSel.value; })[0];
+            variantSel.hidden = !l;
+            (l ? l.variants : []).forEach(function (v) {
+                var op = html('option', v.n + ': ' + v.words);
+                op.value = String(v.n);
+                if (t.look && t.look.name === l.name ? t.look.n === v.n : l.default === v.n) { op.selected = true; }
+                variantSel.appendChild(op);
+            });
+        };
+        lookSel.parentNode.appendChild(variantSel);
+        lookSel.addEventListener('change', fillVariants);
+        fillVariants();
+        var shapeSel = choice('Shape', t.shape || '', [['', 'its kind’s'], ['ball', 'ball'], ['box', 'box'], ['cylinder', 'cylinder'], ['rod', 'rod (lying)'], ['cone', 'cone'], ['dart', 'dart']]);
         //  its own colour, and what play may change of it (10d)
         var colour0 = '';
         Object.keys(Colours).forEach(function (n) { if (Colours[n] === t.colour) { colour0 = n; } });
@@ -3169,6 +3190,13 @@ export const MapScript = String.raw`(function () {
             var fl = fly.map(function (i) { return parseFloat(i.value) || 0; });
             if (fl[0] !== (t.lift || 0) || fl[1] !== (t.drift || 0)) { edit({ op: 'facts', thing: id, lift: fl[0], drift: fl[1] }); }
             if ('custom' !== ownColour.value && ownColour.value !== colour0) { edit({ op: 'facts', thing: id, colour: ownColour.value }); }
+            //  its look or shape (looks step c)
+            var vn = parseInt(variantSel.value, 10);
+            if (lookSel.value !== look0 || (lookSel.value && t.look && vn !== t.look.n)) {
+                edit(lookSel.value ? { op: 'facts', thing: id, look: lookSel.value, variant: vn } : { op: 'facts', thing: id, look: 'none' });
+            } else if (shapeSel.value !== (t.shape || '')) {
+                edit({ op: 'facts', thing: id, shape: shapeSel.value || 'none' });
+            }
             if (paintBy.value !== (ch0.colour || 'none') || sizeBy.value !== (ch0.size || 'none')) {
                 edit({ op: 'facts', thing: id, changes: { colour: paintBy.value, size: sizeBy.value } });
             }

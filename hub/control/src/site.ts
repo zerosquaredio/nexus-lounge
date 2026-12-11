@@ -158,6 +158,7 @@ import type { Pictures } from './pictures.ts';
 import { claimsOf, type MemberAssets } from './member_assets.ts';
 import { sizeText, type BoardFiles } from './board_files.ts';
 import type { HubLooks, LookRef, WorldLooks } from './looks.ts';
+import { libraryOf } from './looks.ts';
 import type { ArtKind, BoardArt } from './board_art.ts';
 import { agentConfig, mudAgentConfig, nodeAgentConfig, tunnelName } from './generate.ts';
 import type { NodeFiles } from './node_files.ts';
@@ -578,6 +579,9 @@ export function createSite(deps: SiteDeps): Site {
             tell: (did, line) => live?.tellEach(did, line),
             building: (did, state) => live?.building(did, state),
             nameOf: did => (profiles?.get(did)?.handle ? `@${profiles.get(did)!.handle}` : did),
+            //  the hub's library (looks step c): reviewed variants to choose
+            //  from; one withdrawn is still worn where it was chosen
+            ...(deps.hubLooks ? libraryOf(deps.hubLooks) : {}),
         });
         //  things left away from home go home after a day; what someone
         //  held before a restart is put down (carrying, step 10a)
