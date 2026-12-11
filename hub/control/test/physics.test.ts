@@ -473,6 +473,23 @@ describe('gates', () => {
         assert.ok(slow[0]!.at.z < plain[0]!.at.z, 'its own drag stops it sooner');
     });
 
+    it('shape a drifting flight from a seed (10e): the same seed, the same path; kept in the room; at rest on the floor', async () => {
+        const { drifting, DefaultPhysics } = await import('../src/physics.ts');
+        const box = { hx: 5, hz: 5, height: 10 };
+        const a = drifting(DefaultPhysics, box, { x: 0, y: 1.2, z: 0 }, { x: 0, y: 1, z: -4 }, 0.8, 2, 42);
+        const b = drifting(DefaultPhysics, box, { x: 0, y: 1.2, z: 0 }, { x: 0, y: 1, z: -4 }, 0.8, 2, 42);
+        const c = drifting(DefaultPhysics, box, { x: 0, y: 1.2, z: 0 }, { x: 0, y: 1, z: -4 }, 0.8, 2, 43);
+        assert.deepEqual(a, b);
+        assert.notDeepEqual(a.pieces, c.pieces);
+        assert.equal(a.rest.y, 0);
+        assert.ok(a.pieces.every(p => Math.abs(p.at.x) <= 5 && Math.abs(p.at.z) <= 5));
+        assert.equal(a.pieces[a.pieces.length - 1]!.kind, 'rest');
+        //  lifted, it stays up longer than a plain arc would
+        const plain = drifting(DefaultPhysics, box, { x: 0, y: 1.2, z: 0 }, { x: 0, y: 1, z: -1 }, 0, 0, 1);
+        const floaty = drifting(DefaultPhysics, box, { x: 0, y: 1.2, z: 0 }, { x: 0, y: 1, z: -1 }, 0.8, 0, 1);
+        assert.ok(floaty.restMs > plain.restMs * 1.5);
+    });
+
     it('map a crossing as a doorway does', async () => {
         const { throughGate } = await import('../src/world.ts');
         //  out of the garden's west wall going west and a little north; into

@@ -140,6 +140,71 @@ function wallTime(p: number, v: number, lo: number, hi: number): number {
     return Infinity;
 }
 
+//  A shaped flight (build_building.md §10.10, step 10e): a thing that
+//  falls slower (|lift|, the share of gravity it doesn't feel, 0 to 0.95)
+//  and wanders side to side (|drift|, m/s) as a paper plane does, from
+//  |seed|, so every view draws the same wobbles. Short arcs under the
+//  lighter gravity, each turned a little; off the walls as off them
+//  (slower), coming to rest where it meets the floor. Views draw each
+//  arc with g * (1 - lift)
+export const DriftStepMs = 350;
+export function drifting(physics: Physics, box: Box, from: Vec, v: Vec, lift: number, drift: number, seed: number): Flight {
+    const g = physics.g * (1 - Math.min(0.95, Math.max(0, lift)));
+    let s = seed >>> 0 || 1;
+    //  mulberry32: the same seed, the same path
+    const rand = () => {
+        s = (s + 0x6d2b79f5) >>> 0;
+        let x = Math.imul(s ^ (s >>> 15), 1 | s);
+        x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+        return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    };
+    const pieces: Piece[] = [];
+    let p = clampTo(box, from);
+    let vel = { ...v };
+    let t = 0;
+    const dt = DriftStepMs / 1000;
+    for (let n = 0; n < MaxFlightMs / DriftStepMs; n++) {
+        pieces.push({ t, kind: 'arc', at: r3(p), v: r3(vel) });
+        //  where it meets the floor in this step, if it does
+        const a = g / 2;
+        const disc = vel.y * vel.y + 4 * a * p.y;
+        const hit = a > 0 ? (vel.y + Math.sqrt(Math.max(0, disc))) / (2 * a) : vel.y < 0 ? -p.y / vel.y : Infinity;
+        //  and a wall: the step ends there
+        const tx = wallTime(p.x, vel.x, -box.hx, box.hx);
+        const tz = wallTime(p.z, vel.z, -box.hz, box.hz);
+        const step = Math.max(0.001, Math.min(dt, hit, tx, tz));
+        let next = { x: p.x + vel.x * step, y: p.y + vel.y * step - a * step * step, z: p.z + vel.z * step };
+        //  off the walls, slower, along them
+        if (tx <= step + 1e-9) {
+            next.x = Math.sign(vel.x) * box.hx;
+            vel.x = -vel.x * 0.4;
+        }
+        if (tz <= step + 1e-9) {
+            next.z = Math.sign(vel.z) * box.hz;
+            vel.z = -vel.z * 0.4;
+        }
+        if (next.y > box.height) {
+            next.y = box.height;
+            vel.y = Math.min(0, vel.y);
+        }
+        t += Math.max(1, Math.round(step * 1000));
+        if (hit <= step + 1e-9 || next.y <= 0.001) {
+            next = { ...next, y: 0 };
+            pieces.push({ t, kind: 'rest', at: r3(next), v: { x: 0, y: 0, z: 0 } });
+            return { pieces, rest: r3(next), restMs: t };
+        }
+        //  a little turned, and slowed by the air
+        vel = { x: vel.x * 0.97, y: vel.y - g * step, z: vel.z * 0.97 };
+        const turn = (rand() - 0.5) * 2 * drift * dt;
+        const speed = Math.hypot(vel.x, vel.z) || 1;
+        vel = { x: vel.x + (-vel.z / speed) * turn * 2, y: vel.y, z: vel.z + (vel.x / speed) * turn * 2 };
+        p = next;
+    }
+    const end = { ...p, y: 0 };
+    pieces.push({ t, kind: 'rest', at: r3(end), v: { x: 0, y: 0, z: 0 } });
+    return { pieces, rest: r3(end), restMs: t };
+}
+
 //  The path of a thing leaving |from| at |v| in a place with |physics| and
 //  |box|
 export function flight(physics: Physics, box: Box, from: Vec, v: Vec): Flight {

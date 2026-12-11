@@ -88,6 +88,10 @@ export interface KitData {
     colour?: string;
     changes?: { colour?: string; size?: string };
     tool?: string;
+    //  step 10e: what it does when things happen to it, and how it flies
+    reacts?: { on: string; do: string; value?: string }[];
+    lift?: number;
+    drift?: number;
     //  named sizes (small, large), each a size box
     sizes?: Record<string, { x: number; y: number; z: number }>;
     //  who made it, credited; and what it was made from, witnessed (the hub

@@ -1375,8 +1375,11 @@ class View3D {
                     const group = new Group();
                     //  its colour, as play changed it (10d)
                     const tint = (t.play && t.play.colour) || t.colour || c.line;
+                    //  lit (10e): glowing in its colour; a light lit unless put out
+                    const lit = t.play && 'boolean' === typeof t.play.glow ? t.play.glow : 'light' === t.kind;
+                    const glows = lit && 'light' !== t.kind;
                     //  in a draft (step 3b): see-through, as it isn't real yet
-                    const stuff = new MeshLambertMaterial(t.draft ? { color: tint, transparent: true, opacity: 0.45 } : { color: tint });
+                    const stuff = new MeshLambertMaterial(t.draft ? { color: tint, transparent: true, opacity: 0.45 } : { color: tint, ...(glows ? { emissive: tint, emissiveIntensity: 0.8 } : {}) });
                     const parts = [];
                     if ('seat' === t.kind) {
                         const seat = new Mesh(new BoxGeometry(0.5, 0.45, 0.5), stuff);
@@ -1401,7 +1404,7 @@ class View3D {
                     } else if ('light' === t.kind) {
                         const post = new Mesh(new CylinderGeometry(0.03, 0.05, 1.4, 10), stuff);
                         post.position.y = 0.7;
-                        const bulb = new Mesh(new SphereGeometry(0.12, 14, 10), new MeshBasicMaterial({ color: c.warn }));
+                        const bulb = new Mesh(new SphereGeometry(0.12, 14, 10), new MeshBasicMaterial({ color: lit ? c.warn : c.dim }));
                         bulb.position.y = 1.45;
                         parts.push(post, bulb);
                     } else {

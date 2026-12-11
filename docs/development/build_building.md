@@ -1443,8 +1443,9 @@ As the owner widened it (2026-12-11, §10.9 and §10.10):
 - **10c** (built), resets (a thing's, a room's, a room's schedule: each clears
   the play layer) and boards' room records (`items`, `mobs`, `reset`).
 - **10d** (built), tools and what may be changed in play (§10.9).
-- **10e**, events and reactions: programs (and later visual scripts)
-  answering a thing's events (§10.10).
+- **10e** (built), events and reactions: without code for now (§10.15);
+  programs (and later visual scripts) answering a thing's events come
+  with programs from drafts (§10.10).
 - **10f**, the test room: a place to try and show every mechanic,
   built from kits as each part lands.
 
@@ -1700,3 +1701,48 @@ colour when thrown, or lights up, a lamp that toggles when used.
   (green, clearing play's red) and Resize; in 3D, the green ball a
   quarter bigger, the gun in hand.
 - **Tests:** `building.test.ts` (1 more); 1142 pass.
+
+### 10.15 As built: 10e, reactions without code, and shaped flights (2026-12-11)
+
+The owner's choice (2026-12-11): built things can't carry programs yet
+(that's the later building step, programs from drafts), so 10e gives
+them reactions without code now, the vocabulary visual scripts grow
+from; programs answering the same events come with that step, and the
+dog fetching built things with them (its program on test2 changes too).
+
+- **`space` 1.8** (a minor version): the `touch` edit (`thing`: used by
+  hand); `facts` takes `reacts` (the whole list), `lift` and `drift`;
+  the `built` entity gains `reacts`, `lift`, `drift`, `play.glow`, and
+  `physics.g` (a lifted thing's lighter gravity, while it flies).
+- **Reactions:** up to 8 on a thing (in kits too), each **when** thrown,
+  landed, picked up, put down, used or painted, **does** turn a colour
+  (one, `random` or `next`), light (`on`, `off`, `toggle`), grow, shrink
+  (as the inflator, within the same limits), or say a line (to everyone
+  in its place: "The ball: Boing!"). They change its play layer (a
+  reset clears them), not its own; what a reaction does sets off no
+  more; a thing reacts at most 30 times a minute. Build panel
+  (**Reactions**, with Add and ×) or `/react ball when thrown colour
+  next; when landed say Boing!`, `/react ball` (lists), `/react ball
+  none`.
+- **Used by hand:** `touch` (a **Use** button in its panel, or `/touch
+  THING`), within 3 m, for a thing that reacts to being used; a light
+  switches without any reaction said (**Switch**). Lit things glow (the
+  map's marker ringed, 3D's shape glowing in its colour); a light put
+  out is dimmed.
+- **Shaped flights:** a thing's **lift** (0 to 0.95, the share of
+  gravity it doesn't feel) and **drift** (0 to 3 m/s, how much it
+  wanders): thrown where there's gravity, the hub works out short arcs
+  under the lighter gravity, each turned a little by a seeded random
+  (the thing's id and the time), off the walls slower, to rest on the
+  floor; views draw them with the lighter gravity. Kept to its place
+  (its gates as walls). Build panel (**Flight**) or `/flight plane lift
+  0.85, drift 2`.
+- **Not yet:** programs answering events (with programs from drafts);
+  the dog fetching built things (then too); lift and drift in weightless
+  places; reactions with conditions, or to other things.
+- **Tried in a browser** on a local hub: a plane with lift and drift and
+  a reaction added in the panel (when thrown, a random colour), thrown
+  with T in 3D: it turned red and drifted down; a light switched off
+  from its panel; a reaction listed as soon as it's added.
+- **Tests:** `building.test.ts` (2 more), `physics.test.ts` (1 more);
+  1145 pass.

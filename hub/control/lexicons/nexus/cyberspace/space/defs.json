@@ -890,7 +890,7 @@
         },
         "physics": {
           "type": "unknown",
-          "description": "Its own physics where a view needs it to draw its flight: {damping} (1.5)."
+          "description": "Its own physics where a view needs it to draw its flight: {damping, g (a lifted thing's lighter gravity)} (1.5; g 1.8)."
         },
         "weight": {
           "type": "unknown",
@@ -920,11 +920,28 @@
         },
         "play": {
           "type": "unknown",
-          "description": "What play changed of it, over its own: {colour (#rrggbb), scale (its size times)} (1.7)."
+          "description": "What play changed of it, over its own: {colour (#rrggbb), scale (its size times), glow (lit or not; a light is lit unless it says not)} (1.7; glow 1.8)."
         },
         "grabbed": {
           "type": "boolean",
           "description": "Held out by a grabber, in front of heldBy (1.7)."
+        },
+        "reacts": {
+          "type": "array",
+          "maxLength": 8,
+          "items": {
+            "type": "ref",
+            "ref": "nexus.cyberspace.space.edit#reaction"
+          },
+          "description": "Its reactions (1.8)."
+        },
+        "lift": {
+          "type": "unknown",
+          "description": "Its lift in flight, where set (1.8)."
+        },
+        "drift": {
+          "type": "unknown",
+          "description": "Its drift in flight, where set (1.8)."
         }
       }
     }

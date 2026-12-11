@@ -214,6 +214,20 @@ does. Typed by a builder without a tool in hand: `/paint ball blue`,
 `/inflate ball`. Builders make tools from the bar too (Paint gun,
 Inflator, Grabber) or with `/make tool paint`.
 
+**Reactions:** a builder can make a thing react when something
+happens to it, in its panel's **Reactions** (choose when, and what it
+does, then Add) or typed: `/react ball when thrown colour random; when
+landed say Boing!`. When: thrown, landed, picked up, put down, used,
+painted. Does: turn a colour (one, `random` or `next`), light (`on`,
+`off`, `toggle`), grow, shrink, or say a line. `/react ball` lists
+them, `/react ball none` takes them away. A thing that reacts to being
+used has a **Use** button (`/touch THING`), and a light a **Switch**:
+stand near it.
+
+**Paper planes:** a thing's **Flight** (in its panel, or `/flight plane
+lift 0.85, drift 2`) makes it fall slower (lift) and wander (drift)
+when thrown.
+
 **Resets:** a place's owners can put it back as built: `/build reset
 now` sends everything back where it belongs (what anyone holds stays in
 their hands). They can also set it to happen by itself: `/build reset

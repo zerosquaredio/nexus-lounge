@@ -875,10 +875,65 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal(building.loose.get('i1'), null);
     });
 
+    it('reacts without code (10e): when thrown, landed or used, a colour, a light, a size or a line; not to its own reactions', async () => {
+        const { building, world, store, quiet, told } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        const e = (id: string) => building.entities('en').find(x => `built:${id}` === x.id)!;
+        await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'ball', at: { x: 0, z: 0 } });
+        await building.say(Ana, '/carry ball any');
+        const set = await building.say(Ana, '/react ball when thrown colour next; when landed say Boing!; when painted say Ow');
+        assert.match(set, /The ball: when thrown, turns next; when landed, says "Boing!"; when painted, says "Ow"/);
+        assert.equal((store.byId('i1')!.data.reacts as unknown[]).length, 3);
+        await building.say(Ben, '/take ball');
+        quiet();
+        building.now = () => Date.now();
+        await building.say(Ben, '/throw east');
+        assert.deepEqual(e('i1').play, { colour: '#d33b3b' }, 'thrown: the next colour, red');
+        quiet();
+        assert.ok(told.some(([who, line]) => Ben === who && 'The ball: Boing!' === line), 'landed: said to all there');
+        assert.ok(told.some(([who, line]) => Ana === who && 'The ball: Boing!' === line));
+        assert.ok(!told.some(([, line]) => /The ball: Ow/.test(line)), 'not set off by its own reaction');
+        //  a light switches when used, by hand and near
+        const me = world.whereNow(world.where.get(Ana)!);
+        await building.edit(Ana, { op: 'make', kind: 'light', title: 'lamp', at: { x: me.x, z: me.z } });
+        const lamp = store.instances('garden').find(i => 'lamp' === i.data.title)!.id;
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'touch', thing: lamp })), [true, 'react.used']);
+        assert.equal(e(lamp).play?.glow, false, 'a lit lamp goes dark');
+        await building.say(Ana, '/touch lamp');
+        assert.equal(e(lamp).play?.glow, true);
+        assert.match(await building.say(Ana, '/touch ball'), /The ball does nothing when used/);
+        assert.match(await building.say(Ana, '/react ball none'), /The ball: no reactions/);
+        assert.match(await building.say(Ana, '/react ball when kicked glow'), /\/react THING when EVENT/);
+        assert.equal((await building.edit(Ana, { op: 'facts', thing: 'i1', reacts: [{ on: 'thrown', do: 'colour', value: 'plaid' }] })).code, 'edit.bad');
+    });
+
+    it('flies a lifted, drifting thing (10e) as a paper plane: slower down, wandering, the same path from the same seed', async () => {
+        const { building, world, store, quiet } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'plane', at: { x: 0, z: 0 } });
+        await building.say(Ana, '/carry plane any');
+        assert.match(await building.say(Ana, '/flight plane lift 0.8, drift 1.5'), /The plane now flies with lift 0\.8 and drift 1\.5/);
+        assert.deepEqual([store.byId('i1')!.data.lift, store.byId('i1')!.data.drift], [0.8, 1.5]);
+        await building.say(Ana, '/take plane');
+        quiet();
+        const start = Date.now();
+        building.now = () => start;
+        await building.edit(Ana, { op: 'throw', facing: 0, pitch: 10, strength: 0.5 });
+        const p = building.entities('en').find(x => 'built:i1' === x.id)!;
+        assert.ok(p.flight!.length > 4, 'many short arcs');
+        assert.ok(Math.abs(p.physics!.g! - 9.8 * 0.2) < 0.01, 'drawn with the lighter gravity');
+        const xs = new Set(p.flight!.map(x => Math.round(x.v.x * 100)));
+        assert.ok(xs.size > 2, 'it wanders');
+    });
+
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.7', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.8', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool']);
     });
@@ -890,7 +945,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'take', 'drop', 'throw', 'grab', 'home', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'take', 'drop', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });

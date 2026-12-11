@@ -41,6 +41,8 @@ export function mapPane(listHtml: string): string {
 .map .built rect { fill: var(--bg); stroke: var(--dim); stroke-width: 1.5; }
 .map .built.rough rect { stroke-dasharray: 3 2; }
 .map .built polygon.footprint { fill: none; stroke: var(--dim); stroke-width: 1; stroke-dasharray: 4 3; }
+.map .built.glow rect { stroke: var(--warn); stroke-width: 3; filter: drop-shadow(0 0 4px var(--warn)); }
+.map .built.dark rect { opacity: .55; }
 .map .built.draft { opacity: 0.5; }
 .map-stage { position: relative; }
 .map-stage .full-btn { position: absolute; top: .3rem; right: .3rem; margin: 0; padding: .1rem .5rem; font-size: .8rem; opacity: .85; }
@@ -1495,12 +1497,23 @@ export const MapScript = String.raw`(function () {
         //  what can be done with it is for those in the world (who have
         //  the chat open), as the hub's rules say; others only look
         var inWorld = canAct();
-        var said = JSON.stringify([o.actions || [], inWorld, o.carry || null, o.heldBy || null, !!o.away]);
+        var said = JSON.stringify([o.actions || [], inWorld, o.carry || null, o.heldBy || null, !!o.away, o.reacts || null, o.tool || null]);
         if (said !== shown.actions) {
             shown.actions = said;
             while (shown.forms.firstChild) { shown.forms.removeChild(shown.forms.firstChild); }
             //  a built thing that may be carried (10a): picked up, put down,
             //  or sent home by its keepers (the hub says who may)
+            var usable = 'built' === o.type && ('light' === o.kind || (o.reacts || []).some(function (x) { return 'used' === x.on; }));
+            if (inWorld && usable) {
+                var urow = html('div', undefined, 'row'), ub0 = html('button', 'light' === o.kind ? 'Switch' : 'Use');
+                ub0.type = 'button';
+                ub0.title = 'Use it by hand (you must be near it)';
+                ub0.addEventListener('click', function () {
+                    edit({ op: 'touch', thing: o.id.replace(/^built:/, '') }, function (r) { if (shown) { shown.said.textContent = String(r.said || ''); } });
+                });
+                urow.appendChild(ub0);
+                shown.forms.appendChild(urow);
+            }
             if (inWorld && 'built' === o.type && (o.carry || o.away)) {
                 var row = html('div', undefined, 'row'), tid = o.id.replace(/^built:/, '');
                 var act = function (label, tip, op) {
@@ -1900,6 +1913,9 @@ export const MapScript = String.raw`(function () {
             if (by && !t.grabbed) { q = { x: q.x + 7, y: q.y - 7 }; }
             //  its colour, and its size as play changed it (10d)
             var tint = (t.play && t.play.colour) || t.colour, scale = (t.play && t.play.scale) || 1;
+            //  lit or dark (10e): a light lit unless play put it out
+            var lit = t.play && 'boolean' === typeof t.play.glow ? t.play.glow : 'light' === t.kind;
+            if (lit) { b.classList.add('glow'); } else if ('light' === t.kind) { b.classList.add('dark'); }
             if (flown) { lift(b, q, flown.y, zone); }
             if (t.size && !by) {
                 var sc = scaleOf(zone) * scale, fa = (t.facing || 0) * Math.PI / 180, w2 = t.size.x / 2 * sc, d2 = t.size.z / 2 * sc;
@@ -1924,7 +1940,7 @@ export const MapScript = String.raw`(function () {
                 b.setAttribute('role', 'button');
                 b.setAttribute('aria-label', t.title);
                 pressable(b, function () { useOn(t.id); }, function () { useOn(t.id); });
-            } else if (here && (t.carry || t.away)) {
+            } else if (here && (t.carry || t.away || 'light' === t.kind || (t.reacts || []).some(function (x) { return 'used' === x.on; }))) {
                 //  one that may be carried (10a): its panel, with Pick up
                 b.setAttribute('tabindex', '0');
                 b.setAttribute('role', 'button');
@@ -3041,6 +3057,52 @@ export const MapScript = String.raw`(function () {
         //  its own physics (10b): blank, the place's
         var phys0 = [t.weight, t.bounce, t.drag];
         var phys = numbers('Physics:', [['weight, kg', undefined === t.weight ? '' : t.weight, 0.1], ['bounce (0–0.9)', undefined === t.bounce ? '' : t.bounce, 0.1], ['drag', undefined === t.drag ? '' : t.drag, 0.1]]);
+        //  how it flies (10e): a paper plane lifts and drifts
+        var fly = numbers('Flight:', [['lift (0–0.95)', t.lift || 0, 0.05], ['drift (0–3)', t.drift || 0, 0.1]]);
+        //  its reactions (10e): when this, that
+        var reacts = (t.reacts || []).slice();
+        var rbox = html('div', undefined, 'reacts');
+        rbox.appendChild(html('span', 'Reactions:'));
+        var WhenSaid = { thrown: 'thrown', landed: 'landed', taken: 'picked up', dropped: 'put down', used: 'used', painted: 'painted' };
+        var DoSaid = { colour: 'turns', glow: 'light', grow: 'grows', shrink: 'shrinks', say: 'says' };
+        reacts.forEach(function (x, n) {
+            var line = html('div', 'when ' + WhenSaid[x.on] + ', ' + DoSaid[x.do] + (x.value ? ' ' + x.value : ''));
+            var rm = html('button', '×');
+            rm.type = 'button';
+            rm.title = 'Take this reaction away';
+            //  (focus let go, so the panel shows the change when it comes)
+            rm.addEventListener('click', function () { rm.blur(); edit({ op: 'facts', thing: id, reacts: reacts.filter(function (_, k) { return k !== n; }) }); });
+            line.appendChild(rm);
+            rbox.appendChild(line);
+        });
+        if (reacts.length < 8) {
+            var add = html('div');
+            var sel = function (pairs) {
+                var s = document.createElement('select');
+                pairs.forEach(function (p) { var op = html('option', p[1]); op.value = p[0]; s.appendChild(op); });
+                add.appendChild(s);
+                return s;
+            };
+            add.appendChild(html('span', 'when '));
+            var onSel = sel(Object.keys(WhenSaid).map(function (k) { return [k, WhenSaid[k]]; }));
+            var doSel = sel([['colour', 'turn a colour'], ['glow', 'light'], ['grow', 'grow'], ['shrink', 'shrink'], ['say', 'say']]);
+            var val = document.createElement('input');
+            val.placeholder = 'red, random, next · on, off, toggle · a line';
+            val.maxLength = 140;
+            add.appendChild(val);
+            var ab = html('button', 'Add');
+            ab.type = 'button';
+            ab.addEventListener('click', function () {
+                var v = val.value.trim() || ('glow' === doSel.value ? 'toggle' : 'colour' === doSel.value ? 'next' : '');
+                var one = { on: onSel.value, do: doSel.value };
+                if (v && 'grow' !== doSel.value && 'shrink' !== doSel.value) { one.value = v; }
+                ab.blur();
+                edit({ op: 'facts', thing: id, reacts: reacts.concat([one]) });
+            });
+            add.appendChild(ab);
+            rbox.appendChild(add);
+        }
+        buildPanel.appendChild(rbox);
         //  who may pick it up and where it may be taken (10a)
         var choice = function (label, now, options) {
             var l = html('label', label + ' ');
@@ -3100,6 +3162,8 @@ export const MapScript = String.raw`(function () {
                 if (isFinite(v) && v !== phys0[i]) { pf[pk[i]] = v; pchanged = true; }
             });
             if (pchanged) { edit(pf); }
+            var fl = fly.map(function (i) { return parseFloat(i.value) || 0; });
+            if (fl[0] !== (t.lift || 0) || fl[1] !== (t.drift || 0)) { edit({ op: 'facts', thing: id, lift: fl[0], drift: fl[1] }); }
             if ('custom' !== ownColour.value && ownColour.value !== colour0) { edit({ op: 'facts', thing: id, colour: ownColour.value }); }
             if (paintBy.value !== (ch0.colour || 'none') || sizeBy.value !== (ch0.size || 'none')) {
                 edit({ op: 'facts', thing: id, changes: { colour: paintBy.value, size: sizeBy.value } });

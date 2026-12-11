@@ -267,6 +267,11 @@ edit, `tool` on `make`, `colour` and `changes` on `facts`, the kind
 `tool`, and `colour`, `changes`, `tool`, `play` and `grabbed` on the
 `built` entity. Additions only, a minor version.
 
+**`space` 1.8** (2026-12-11): reactions and shaped flights
+(build_building.md §10.15): the `touch` edit, `reacts`, `lift` and
+`drift` on `facts` and the `built` entity, `play.glow`, and `g` in the
+entity's `physics`. Additions only, a minor version.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the
