@@ -23,6 +23,7 @@ export const VendoredScripts = [
     'examples/jsm/controls/OrbitControls.js',
     'examples/jsm/utils/BufferGeometryUtils.js',
     'examples/jsm/utils/SkeletonUtils.js',
+    'examples/jsm/environments/RoomEnvironment.js',
 ];
 
 const Files = new Map<string, string>([

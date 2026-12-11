@@ -88,3 +88,33 @@ or two skies from Poly Haven; a handful of floor and wall textures
 (wood, stone, tiles, plaster). Then a door, a portal, a board's stand
 and an object's pedestal to replace the box-made ones, from the kits'
 pieces.
+
+## 5. As built: (a), light and shading, and the debug view (2026-12-11)
+
+- **Detail, by the viewer:** a **Detail** button in the 3D view cycles
+  Debug, Light, Standard, Full; the map page keeps the choice in the
+  browser, as it keeps its units (the viewer's own files may keep
+  nothing about the person). A touch screen starts at Light, others at
+  Standard.
+- **Light:** today's plain light, with true colours (three.js's neutral
+  tone mapping). **Standard:** surfaces physically based (lit by a
+  room's soft light made in code, `RoomEnvironment`, vendored from the
+  same three.js release, its hash recorded), a sun high to the
+  south-west casting shadows over the room, onto a catcher just above
+  the floor so any floor shows them. **Full:** a sharper, larger shadow
+  map. Ambient occlusion waits (it needs a post-processing pass).
+- **The debug view** (the owner's, 2026-12-11; the vision's technical
+  view, world.md §2.2): today's plain look kept as it was, with no one's
+  models or pictures worn (the built-in shapes only), and what's
+  underneath shown: each thing's size box as a wire frame, its id and
+  kind on its label (`i3 decoration · ball`), and a thrown thing's path
+  as a line. The live model's links (nodes, terminals, an object and
+  the site it reads) are drawn here when there are any.
+- **Not yet:** the sun's direction from the room's own sky (with the
+  content); KTX2 and meshopt (step e).
+- **Tried in a browser** in the Workshop on a local hub: each detail in
+  turn; a real shadow under one's figure at Standard, sharper at Full;
+  the debug view's boxes, ids and a throw's path.
+- **Tests:** the vendored file checked as the others are
+  (`viewer_files.test.ts`); 1148 pass.
+

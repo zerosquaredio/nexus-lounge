@@ -31,11 +31,19 @@ import {
     Group,
     HemisphereLight,
     LineBasicMaterial,
+    Line,
     LineLoop,
     LineSegments,
     Mesh,
     MeshBasicMaterial,
     MeshLambertMaterial,
+    MeshStandardMaterial,
+    DirectionalLight,
+    NeutralToneMapping,
+    NoToneMapping,
+    PCFShadowMap,
+    PMREMGenerator,
+    ShadowMaterial,
     ConeGeometry,
     OctahedronGeometry,
     Plane,
@@ -55,6 +63,7 @@ import {
     WebGLRenderer,
 } from '../vendor/three/build/three.module.js';
 import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
+import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
 import { fetchGlb, freeModel } from './model_load.js';
 
 //  Looks (looks.ts, build_board_manifest.md decision 12): what the hub
@@ -108,6 +117,13 @@ const FollowRadPerSecond = (540 * Math.PI) / 180;
 const PitchSpeed = 1.4;
 const MaxPitch = 1.25;
 const WallHeight = 3;
+//  How much the view draws (build_looks_content.md decision 7): debug, the
+//  plain look with what's underneath shown (each thing's box, its id, its
+//  path), no one's models; light, the plain light with true colours (a
+//  phone's start); standard, materials, a room's soft light and a sun's
+//  soft shadows; full, sharper shadows. The map page keeps the choice
+const Details = ['debug', 'light', 'standard', 'full'];
+const DetailNames = { debug: 'Debug', light: 'Light', standard: 'Standard', full: 'Full' };
 //  Building (build_building.md §9): the builder's camera, round the room,
 //  at this angle above it to start with, and as low and high as it goes
 //  (radians); the grid things snap to, and their turning steps
@@ -376,6 +392,10 @@ class View3D {
         this.shapeButton = button('Shape', 'Set its size, its front, how it leans, its seats and hand holds', () => this.toggleShape());
         this.shapeButton.setAttribute('aria-pressed', 'false');
         this.shapeButton.hidden = true;
+        //  how much it draws: debug, light, standard, full
+        const kept = map.detail ? map.detail() : null;
+        this.detail = Details.includes(kept) ? kept : map.coarse ? 'light' : 'standard';
+        this.detailButton = button('Detail: ' + DetailNames[this.detail], 'How much the view draws: Debug, Light, Standard, Full', () => this.cycleDetail());
         this.canvas = document.createElement('canvas');
         this.canvas.tabIndex = 0;
         this.canvas.setAttribute('role', 'img');
@@ -418,7 +438,9 @@ class View3D {
         this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
         this.scene = new Scene();
         this.scene.background = new Color(this.colours.bg);
-        this.scene.add(new HemisphereLight(0xffffff, 0x404060, 2.2));
+        this.hemi = new HemisphereLight(0xffffff, 0x404060, 2.2);
+        this.scene.add(this.hemi);
+        this.applyDetail(false);
         this.camera = new PerspectiveCamera(65, 1.5, 0.1, 400);
         this.raycaster = new Raycaster();
         //  a line counts as clicked only right on it (three.js takes a metre
@@ -949,7 +971,7 @@ class View3D {
     //  idle animation plays unless the viewer asked for less motion, or it
     //  is |frozen| (an object not run here: decision 9)
     wear(group, look, size, hide = [], clickAs = null, frozen = false) {
-        const url = lookUrl(look);
+        const url = 'debug' === this.detail ? null : lookUrl(look);
         if (!url) {
             return;
         }
@@ -987,7 +1009,7 @@ class View3D {
     //  |look|'s picture tiled over |mesh|, |across| by |up| tiles (a metre
     //  a tile)
     tile(mesh, look, across, up) {
-        const url = lookUrl(look);
+        const url = 'debug' === this.detail ? null : lookUrl(look);
         if (!url) {
             return;
         }
@@ -1042,6 +1064,17 @@ class View3D {
         room.add(gridLines);
         shell.push(gridLines);
 
+        //  shadows on the floor, at Standard and Full: a catcher just above
+        //  it, so a floor of any look shows them
+        if (this.shadows()) {
+            const catcher = new Mesh(new PlaneGeometry(sx, sz), new ShadowMaterial({ opacity: 'full' === this.detail ? 0.35 : 0.25 }));
+            catcher.rotation.x = -Math.PI / 2;
+            catcher.position.y = 0.004;
+            catcher.receiveShadow = true;
+            catcher.raycast = () => {};
+            room.add(catcher);
+        }
+        this.placeSun(sx, sz, tall);
         //  the walls: low panes one can see through, with the grid's lines
         const pane = new MeshBasicMaterial({ color: c.accent, transparent: true, opacity: 0.06, side: DoubleSide, depthWrite: false });
         const walls = [
@@ -1222,7 +1255,7 @@ class View3D {
             group.rotation.y = Math.atan2(-s.x, -s.z);
             const box = new Mesh(
                 new BoxGeometry(2.4, 1.4, 0.4),
-                new MeshLambertMaterial({ color: new Color(leaf.online ? c.accent : c.dim).multiplyScalar(0.35) })
+                this.stuff({ color: new Color(leaf.online ? c.accent : c.dim).multiplyScalar(0.35) })
             );
             box.position.y = 0.9;
             box.userData = { kind: 'board', leaf };
@@ -1349,7 +1382,7 @@ class View3D {
                 key: JSON.stringify(['mob', o.title, lookUrl(o.model), o.note || '']),
                 make: () => {
                     const group = new Group();
-                    const cube = new Mesh(new BoxGeometry(0.6, 0.6, 0.6), new MeshLambertMaterial({ color: c.warn }));
+                    const cube = new Mesh(new BoxGeometry(0.6, 0.6, 0.6), this.stuff({ color: c.warn }));
                     cube.position.y = 0.3;
                     group.add(cube);
                     //  one not run here (decision 9): said so, and still
@@ -1370,7 +1403,7 @@ class View3D {
             }
             want.set(t.id, {
                 item: t,
-                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool]),
+                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.detail ? [t.since, t.heldBy] : 0]),
                 make: () => {
                     const group = new Group();
                     //  its colour, as play changed it (10d)
@@ -1379,7 +1412,7 @@ class View3D {
                     const lit = t.play && 'boolean' === typeof t.play.glow ? t.play.glow : 'light' === t.kind;
                     const glows = lit && 'light' !== t.kind;
                     //  in a draft (step 3b): see-through, as it isn't real yet
-                    const stuff = new MeshLambertMaterial(t.draft ? { color: tint, transparent: true, opacity: 0.45 } : { color: tint, ...(glows ? { emissive: tint, emissiveIntensity: 0.8 } : {}) });
+                    const stuff = this.stuff(t.draft ? { color: tint, transparent: true, opacity: 0.45 } : { color: tint, ...(glows ? { emissive: tint, emissiveIntensity: 0.8 } : {}) });
                     const parts = [];
                     if ('seat' === t.kind) {
                         const seat = new Mesh(new BoxGeometry(0.5, 0.45, 0.5), stuff);
@@ -1397,7 +1430,7 @@ class View3D {
                         //  a tool (10d): a body and a barrel, pointing ahead
                         const body = new Mesh(new BoxGeometry(0.12, 0.14, 0.22), stuff);
                         body.position.set(0, 0.07, -0.09);
-                        const barrel = new Mesh(new CylinderGeometry(0.03, 0.04, 0.2, 10), new MeshLambertMaterial({ color: 'paint' === t.tool ? c.warn : 'grab' === t.tool ? c.build : c.dim }));
+                        const barrel = new Mesh(new CylinderGeometry(0.03, 0.04, 0.2, 10), this.stuff({ color: 'paint' === t.tool ? c.warn : 'grab' === t.tool ? c.build : c.dim }));
                         barrel.rotation.x = Math.PI / 2;
                         barrel.position.set(0, 0.1, 0.1);
                         parts.push(body, barrel);
@@ -1467,7 +1500,16 @@ class View3D {
                         mark.position.y = 0.03;
                         group.add(mark);
                     }
-                    const tag = label(t.title + (t.draft ? ' (draft)' : '') + (rough ? ' (placed roughly)' : ''), rough ? c.warn : c.dim, 0.22);
+                    //  debug: its size box as a wire frame, its id and kind, its path
+                    if ('debug' === this.detail) {
+                        const wire = new LineSegments(new EdgesGeometry(new BoxGeometry(box.x, box.y, box.z)), new LineBasicMaterial({ color: c.build }));
+                        wire.position.y = box.y / 2;
+                        lean.add(wire);
+                        if (t.flight && t.flight.length) {
+                            this.flightPath(t, group);
+                        }
+                    }
+                    const tag = label(('debug' === this.detail ? `${t.id.replace(/^built:/, '')} ${t.kind}${t.tool ? ':' + t.tool : ''} · ` : '') + t.title + (t.draft ? ' (draft)' : '') + (rough ? ' (placed roughly)' : ''), rough ? c.warn : c.dim, 0.22);
                     tag.position.y = 'sign' === t.kind ? box.y / 2 + 0.2 : box.y + 0.3;
                     group.add(tag);
                     group.userData = { kind: 'built', id: t.id };
@@ -1484,7 +1526,7 @@ class View3D {
                 key: 'thing',
                 make: () => {
                     const group = new Group();
-                    const ball = new Mesh(new SphereGeometry(0.15, 16, 12), new MeshLambertMaterial({ color: c.warn }));
+                    const ball = new Mesh(new SphereGeometry(0.15, 16, 12), this.stuff({ color: c.warn }));
                     ball.position.y = 0.15;
                     group.add(ball);
                     return group;
@@ -1506,6 +1548,14 @@ class View3D {
                 continue;
             }
             const group = w.make();
+            //  casting the sun's shadows, at Standard and Full
+            if (this.shadows()) {
+                group.traverse(o => {
+                    if (o.isMesh && o.material && false !== o.material.depthTest && !o.material.transparent) {
+                        o.castShadow = true;
+                    }
+                });
+            }
             //  a shadow, for things off the floor
             const shadow = new Mesh(new CircleGeometry(0.3, 20), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
             shadow.rotation.x = -Math.PI / 2;
@@ -2562,7 +2612,122 @@ class View3D {
         this.camera.lookAt(0, 0, 0);
     }
 
+    //  ── Detail (build_looks_content.md decision 7) ─────────────────────
+
+    //  Whether the sun casts shadows
+    shadows() {
+        return 'standard' === this.detail || 'full' === this.detail;
+    }
+
+    //  A surface's material: plain light at Debug and Light, a physically
+    //  based one (lit by the room's soft light) at Standard and Full
+    stuff(opts) {
+        return 'standard' === this.detail || 'full' === this.detail ? new MeshStandardMaterial({ roughness: 0.8, metalness: 0, ...opts }) : new MeshLambertMaterial(opts);
+    }
+
+    //  The renderer, the lights and the environment as the detail says;
+    //  |rebuild|, everything drawn again in its new materials
+    applyDetail(rebuild = true) {
+        const r = this.renderer;
+        const lit = 'standard' === this.detail || 'full' === this.detail;
+        //  true colours: tone mapped, but for the debug view's plain look
+        r.toneMapping = 'debug' === this.detail ? NoToneMapping : NeutralToneMapping;
+        r.toneMappingExposure = 1;
+        r.shadowMap.enabled = lit;
+        r.shadowMap.type = PCFShadowMap;
+        if (lit && !this.environment) {
+            const pmrem = new PMREMGenerator(r);
+            this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+            pmrem.dispose();
+        }
+        this.scene.environment = lit ? this.environment : null;
+        this.hemi.intensity = lit ? 0.9 : 2.2;
+        if (lit && !this.sun) {
+            this.sun = new DirectionalLight(0xffffff, 1.6);
+            this.sun.castShadow = true;
+            this.sun.shadow.bias = -0.0005;
+            this.sun.shadow.normalBias = 0.02;
+            this.scene.add(this.sun, this.sun.target);
+        }
+        if (this.sun) {
+            this.sun.visible = lit;
+            const size = 'full' === this.detail ? 2048 : 1024;
+            if (this.sun.shadow.mapSize.x !== size) {
+                this.sun.shadow.mapSize.set(size, size);
+                this.sun.shadow.map?.dispose();
+                this.sun.shadow.map = null;
+            }
+            this.sun.shadow.radius = 'full' === this.detail ? 2 : 4;
+        }
+        if (rebuild) {
+            for (const [, m] of this.movers) {
+                this.scene.remove(m.group, m.shadow);
+                this.dispose(m.group);
+                this.dispose(m.shadow);
+            }
+            this.movers.clear();
+            this.redrawRoom();
+        }
+    }
+
+    //  The next detail, kept in this browser
+    cycleDetail() {
+        this.detail = Details[(Details.indexOf(this.detail) + 1) % Details.length];
+        //  kept by the map page, as its other settings are
+        if (this.map.setDetail) {
+            this.map.setDetail(this.detail);
+        }
+        this.detailButton.textContent = 'Detail: ' + DetailNames[this.detail];
+        this.applyDetail();
+    }
+
+    //  The sun over a room |sx| by |sz| and |tall|: high, a little to the
+    //  south-west, its shadows covering the room
+    placeSun(sx, sz, tall) {
+        if (!this.sun) {
+            return;
+        }
+        const reach = Math.max(sx, sz) / 2 + 1;
+        this.sun.position.set(-reach * 0.5, Math.max(tall, 6) * 2, reach * 0.7);
+        this.sun.target.position.set(0, 0, 0);
+        const cam = this.sun.shadow.camera;
+        cam.left = -reach;
+        cam.right = reach;
+        cam.top = reach;
+        cam.bottom = -reach;
+        cam.near = 0.5;
+        cam.far = Math.max(tall, 6) * 4 + reach * 2;
+        cam.updateProjectionMatrix();
+    }
+
+    //  Debug: a thrown thing's path as a line, from its pieces
+    flightPath(t, group) {
+        const zone = this.map.zone();
+        if (!zone) {
+            return;
+        }
+        const pts = [];
+        const last = t.flight[t.flight.length - 1].t;
+        const since = Date.parse(t.since || '') || 0;
+        for (let ms = 0; ms <= last; ms += 50) {
+            const p = this.map.posAt(t, zone, since + ms);
+            pts.push(p.x, p.y || 0, p.z);
+        }
+        const line = new Line(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(pts, 3)), new LineBasicMaterial({ color: this.colours.warn }));
+        line.raycast = () => {};
+        //  in the room's frame, not the thing's: added beside it
+        line.userData.path = true;
+        this.scene.add(line);
+        group.userData.path = line;
+    }
+
     dispose(group) {
+        if (group.userData && group.userData.path) {
+            this.scene.remove(group.userData.path);
+            group.userData.path.geometry.dispose();
+            group.userData.path.material.dispose();
+            group.userData.path = null;
+        }
         group.traverse(o => {
             //  a look being read for it is not put on when it comes
             o.userData.gone = true;

@@ -29,6 +29,7 @@ the tarball.
 | `examples/jsm/controls/OrbitControls.js` | Turning and zooming with mouse and touch | `c7980ea949c527a829cf7416afa8f4dcf50aff31079685e6827d188d3635cc34` |
 | `examples/jsm/utils/BufferGeometryUtils.js` | Imported by the loader | `fa8b3930d2c5bc6366516c636dee51fedcaecf51bfd3c245b350bda655fe194b` |
 | `examples/jsm/utils/SkeletonUtils.js` | Imported by the loader | `9e53f7de94e1a632b88113536c1c404e243dac973bad2e8e6d514ff49b569e65` |
+| `examples/jsm/environments/RoomEnvironment.js` | A room's soft light made in code, for the 3D view's environment at Standard and Full detail (build_looks_content.md decision 7); added 2026-12-11 from the same tarball | `a5090a8742dd40ba17acf5b1b8a76e49c2044db591d2f7286149cc1625ff487d` |
 
 This release of the package has no minified build (`build/` holds only
 the full files), so the full ones are copied: about 2.1 MB together
@@ -36,7 +37,7 @@ before the web server compresses them.
 
 ## The one change
 
-The four files under `examples/jsm/` import the library by its package
+The five files under `examples/jsm/` import the library by its package
 name, which a browser cannot follow without an import map or a build step,
 and the hub's pages have neither. In each, that one line:
 

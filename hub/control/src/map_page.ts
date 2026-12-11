@@ -290,6 +290,9 @@ export const MapScript = String.raw`(function () {
     }
     var units = 'c';
     try { units = 'f' === localStorage.getItem('hub-units') ? 'f' : 'c'; } catch (e) { /* none kept */ }
+    //  the 3D view's detail (debug, light, standard, full), kept here for it
+    var detail3d = null;
+    try { detail3d = localStorage.getItem('hub-detail-3d'); } catch (e) { /* none kept */ }
     function temperature(v, rounded) {
         if ('number' !== typeof v.temperature) { return ''; }
         var t = 'f' === units ? v.temperature * 9 / 5 + 32 : v.temperature;
@@ -1716,8 +1719,9 @@ export const MapScript = String.raw`(function () {
     var nearLayer = null, frame = 0, clockOffset = 0;
     function hubNow() { return Date.now() + clockOffset; }
     function physicsOf(zone) { return zone.physics || { mode: 'gravity', g: 9.8, damping: 0.8, height: 10, fly: false }; }
-    function posAt(item, zone) {
-        var ms = hubNow() - (Date.parse(item.since || '') || 0), at = item.at, y0 = at.y || 0;
+    //  (|when|: at that time, ms since the epoch, else now)
+    function posAt(item, zone, when) {
+        var ms = (undefined === when ? hubNow() : when) - (Date.parse(item.since || '') || 0), at = item.at, y0 = at.y || 0;
         if (item.flight && item.flight.length) {
             //  a thing's own physics over the place's (10b: its drag)
             var ph = item.physics ? Object.assign({}, physicsOf(zone), item.physics) : physicsOf(zone), p = item.flight[0];
@@ -3364,6 +3368,8 @@ export const MapScript = String.raw`(function () {
         edit: edit,
         buildAt: function (at) { buildAt(at); },
         walkTo: function (at) { send('walk', { x: Math.round(at.x * 10) / 10, z: Math.round(at.z * 10) / 10 }); },
+        detail: function () { return detail3d; },
+        setDetail: function (d) { detail3d = d; try { localStorage.setItem('hub-detail-3d', d); } catch (e) { /* this page only */ } },
         throwAim: function () { return throwAim; },
         throwAt: throwAt,
         useAim: function () { return useAim; },
