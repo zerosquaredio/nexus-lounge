@@ -665,7 +665,9 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         world.go(Ben, 'north');
         assert.match(await building.say(Ben, '/drop'), /put the bone down/);
         await building.edit(Ana, { op: 'facts', thing: 'i1', carry: { by: 'any', leaves: 'home' } });
-        assert.equal(building.loose.get('i1'), null, "its builders' change puts it home");
+        assert.ok(building.loose.get('i1'), 'a change to who may carry it leaves it where it lies');
+        await building.edit(Ana, { op: 'move', thing: 'i1', at: { x: 0, z: 0 } });
+        assert.equal(building.loose.get('i1'), null, "moved by its builders: it's where they put it");
         await building.say(Ben, '/take bone');
         quiet();
         world.go(Ben, 'south');
@@ -817,12 +819,68 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.match(await building.say(Ana, '/build reset sometimes'), /\/build reset says when/);
     });
 
+    it('paints, resizes and grabs with tools (10d): in play as a thing allows, or its own colour and size by its builders', async () => {
+        const { building, world, store, quiet } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        const e = (id: string) => building.entities('en').find(x => `built:${id}` === x.id)!;
+        await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'ball', at: { x: 0, z: 0 } });
+        assert.match(await building.say(Ana, '/changes ball colour any, size own'), /The ball: its colour changed in play by anyone, its size by this place's builders/);
+        //  without a gun: a builder's paint, its own colour
+        assert.match(await building.say(Ana, '/paint ball blue'), /The ball is blue now/);
+        assert.equal(store.byId('i1')!.data.colour, '#3b7dd8');
+        assert.match(e('i1').said, /^A blue ball stands/);
+        //  a paint gun: made carryable by anyone
+        assert.match(await building.say(Ana, '/make tool paint "red gun" by the east wall'), /A red gun \(i2\)/);
+        assert.deepEqual([store.byId('i2')!.data.tool, (store.byId('i2')!.data.carry as { by: string }).by], ['paint', 'any']);
+        assert.match(await building.say(Ben, '/paint ball red'), /can't build in The Garden/, 'no gun: building, which Ben may not');
+        await building.say(Ben, '/take red gun');
+        quiet();
+        assert.match(await building.say(Ben, '/paint ball red'), /The ball is red now/);
+        assert.deepEqual([e('i1').colour, e('i1').play, e('i1').away], ['#3b7dd8', { colour: '#d33b3b' }, undefined]);
+        assert.match(e('i1').said, /^A red ball stands/);
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'use', thing: 'i1', colour: 'pink' })), [true, 'tool.painted']);
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'use', thing: 'i1', colour: 'plaid' })), [false, 'tool.colour.unknown']);
+        //  an inflator: the ball's size is its builders' to change in play
+        await building.say(Ana, '/make tool inflate by the west wall');
+        await building.say(Ben, '/drop');
+        await building.say(Ben, '/take inflator');
+        quiet();
+        assert.match(await building.say(Ben, '/inflate ball'), /The ball can't be made bigger or smaller/);
+        await building.say(Ana, '/changes ball size any');
+        assert.match(await building.say(Ben, '/inflate ball'), /The ball grows: 125% of its size/);
+        assert.deepEqual(e('i1').play, { colour: '#e06aa8', scale: 1.25 });
+        assert.match(await building.say(Ben, '/deflate ball'), /The ball shrinks: 100% of its size/);
+        assert.deepEqual(e('i1').play, { colour: '#e06aa8' });
+        //  its builders' colour clears play's
+        await building.say(Ana, '/paint ball green');
+        assert.deepEqual([e('i1').colour, e('i1').play], ['#4caf50', undefined]);
+        //  a grabber: holds the ball out, and launches it
+        await building.say(Ana, '/make tool grab by the north wall');
+        await building.say(Ana, '/carry ball any');
+        await building.say(Ben, '/drop');
+        await building.say(Ben, '/take grabber');
+        quiet();
+        assert.match(await building.say(Ben, '/grab ball'), /Your grabber holds the ball out in front of you/);
+        assert.deepEqual([e('i1').heldBy, e('i1').grabbed, building.loose.heldBy(Ben)?.id], [`person:${Ben}`, true, store.instances('garden').find(i => 'grab' === i.data.tool)!.id]);
+        assert.match(await building.say(Ben, '/grab ball'), /holding something already/);
+        assert.match(await building.say(Ben, '/throw east far'), /You throw the ball/);
+        assert.equal(building.loose.grabbedBy(Ben), null);
+        assert.equal(building.loose.get('i1')!.held, null);
+        assert.ok(building.loose.heldBy(Ben), 'still holding the grabber');
+        //  a reset clears what play changed
+        await building.say(Ana, '/build reset now');
+        assert.equal(building.loose.get('i1'), null);
+    });
+
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.6', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.7', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
-        assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light']);
+        assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool']);
     });
 });
 
@@ -832,7 +890,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'carry', 'kit', 'kits', 'physics', 'take', 'drop', 'throw', 'home', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'take', 'drop', 'throw', 'grab', 'home', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });

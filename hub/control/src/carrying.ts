@@ -117,10 +117,19 @@ export class LooseThings {
         return r ? looseOf(r) : null;
     }
 
-    //  What |did| holds, if anything (one thing at a time)
+    //  What |did| holds, if anything (one thing at a time), not counting
+    //  what they hold with a grabber (10d)
     heldBy(did: string): Loose | null {
-        const r = this.db.prepare('SELECT * FROM world_loose WHERE held = ?').get(did) as Row | undefined;
-        return r ? looseOf(r) : null;
+        return this.allHeldBy(did).find(l => !l.play?.attrs?.grabbed) ?? null;
+    }
+
+    //  What |did| holds with a grabber, if anything
+    grabbedBy(did: string): Loose | null {
+        return this.allHeldBy(did).find(l => !!l.play?.attrs?.grabbed) ?? null;
+    }
+
+    allHeldBy(did: string): Loose[] {
+        return (this.db.prepare('SELECT * FROM world_loose WHERE held = ?').all(did) as Row[]).map(looseOf);
     }
 
     //  Those lying or held in |place|

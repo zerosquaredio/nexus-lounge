@@ -13,7 +13,7 @@
 //  the browser appears there (H14's first source). Names only ever reach
 //  the page as text.
 
-import { KindSizes, MaxAnchors } from './building.ts';
+import { Colours, GrabAhead, KindSizes, MaxAnchors } from './building.ts';
 import { Protocols } from './protocols.ts';
 
 export const MapScriptPath = '/space/map.js';
@@ -246,7 +246,7 @@ export const MapScript = String.raw`(function () {
     'use strict';
     var SpaceVersion = '${Protocols.space.version}';
     //  each kind's size box when a thing has none of its own (5b)
-    var KindSizes = ${JSON.stringify(KindSizes)}, MaxAnchors = ${MaxAnchors};
+    var KindSizes = ${JSON.stringify(KindSizes)}, MaxAnchors = ${MaxAnchors}, Colours = ${JSON.stringify(Colours)}, GrabAhead = ${GrabAhead};
     var NS = 'http://www.w3.org/2000/svg';
     var W = 800, H = 520, MaxNames = 3;
     var byId = function (id) { return document.getElementById(id); };
@@ -1264,6 +1264,18 @@ export const MapScript = String.raw`(function () {
         h.setAttribute('tabindex', '-1');
         h.focus();
     }
+    //  a tool being aimed (10d): the next thing clicked, with its colour or
+    //  which way to grow
+    var useAim = null;
+    function useOn(id) {
+        var aim = useAim;
+        useAim = null;
+        var m = { op: 'use', thing: id.replace(/^built:/, '') };
+        if (aim && aim.colour) { m.colour = aim.colour; }
+        if (aim && false === aim.grow) { m.grow = false; }
+        edit(m, function (r) { if (shown) { shown.said.textContent = String(r.said || ''); } });
+        if (state) { draw(); }
+    }
     //  a throw being aimed (10b): the next click on the floor throws there
     var throwAim = null;
     function throwAt(at) {
@@ -1500,6 +1512,33 @@ export const MapScript = String.raw`(function () {
                     });
                     row.appendChild(b);
                 };
+                //  a tool held (10d): aimed at a thing, then clicked
+                if (o.heldBy === you && o.tool) {
+                    var aimAt = function (label, tip, aim) {
+                        var ub = html('button', label);
+                        ub.type = 'button';
+                        ub.title = tip;
+                        ub.addEventListener('click', function () {
+                            useAim = aim();
+                            shown.said.textContent = 'Now click (or tap) the thing.';
+                            setStatus('Click the thing.');
+                            if (state) { draw(); }
+                        });
+                        row.appendChild(ub);
+                    };
+                    if ('paint' === o.tool) {
+                        var colours = document.createElement('select');
+                        colours.title = 'The colour to paint with';
+                        Object.keys(Colours).forEach(function (n) { var op = html('option', n); op.value = n; colours.appendChild(op); });
+                        row.appendChild(colours);
+                        aimAt('Paint…', 'Then click (or tap) the thing to paint', function () { return { colour: colours.value }; });
+                    } else if ('inflate' === o.tool) {
+                        aimAt('Grow…', 'Then click (or tap) the thing to make bigger', function () { return { grow: true }; });
+                        aimAt('Shrink…', 'Then click (or tap) the thing to make smaller', function () { return { grow: false }; });
+                    } else if ('grab' === o.tool) {
+                        aimAt('Grab…', 'Then click (or tap) the thing to hold out in front of you; Throw launches it', function () { return {}; });
+                    }
+                }
                 if (o.heldBy === you) {
                     act('Put down', 'Put it down where you stand', 'drop');
                     var tb = html('button', 'Throw');
@@ -1849,18 +1888,27 @@ export const MapScript = String.raw`(function () {
             //  thrown (10b): along its flight, as the hub's thrown things are
             var flown = t.flight ? posAt(t, zone) : null;
             if (flown) { moving = moving || flown.moving; }
-            var q = by ? project(zone, posAt(by, zone)) : project(zone, flown || t.at), b = el('g', { class: 'built' + (t.rough ? ' rough' : '') + (t.draft ? ' draft' : '') + (selected === t.id ? ' sel' : ''), 'data-built': t.id });
+            //  held out by a grabber (10d): in front of its holder
+            var byAt = by ? posAt(by, zone) : null;
+            if (byAt && t.grabbed) {
+                var gf = (by.facing || 0) * Math.PI / 180;
+                byAt = { x: byAt.x + Math.sin(gf) * GrabAhead, z: byAt.z - Math.cos(gf) * GrabAhead };
+            }
+            var q = byAt ? project(zone, byAt) : project(zone, flown || t.at), b = el('g', { class: 'built' + (t.rough ? ' rough' : '') + (t.draft ? ' draft' : '') + (selected === t.id ? ' sel' : ''), 'data-built': t.id });
             if (dragging && 'thing' === dragging.kind && dragging.id === t.id && dragging.moved) { b.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
             //  its footprint, where its size is set (5b), turned as it faces
-            if (by) { q = { x: q.x + 7, y: q.y - 7 }; }
+            if (by && !t.grabbed) { q = { x: q.x + 7, y: q.y - 7 }; }
+            //  its colour, and its size as play changed it (10d)
+            var tint = (t.play && t.play.colour) || t.colour, scale = (t.play && t.play.scale) || 1;
             if (flown) { lift(b, q, flown.y, zone); }
             if (t.size && !by) {
-                var sc = scaleOf(zone), fa = (t.facing || 0) * Math.PI / 180, w2 = t.size.x / 2 * sc, d2 = t.size.z / 2 * sc;
+                var sc = scaleOf(zone) * scale, fa = (t.facing || 0) * Math.PI / 180, w2 = t.size.x / 2 * sc, d2 = t.size.z / 2 * sc;
                 var rx = Math.cos(fa), ry = Math.sin(fa), ax = Math.sin(fa), ay = -Math.cos(fa);
                 var corner = function (i, j) { return (q.x + i * w2 * rx + j * d2 * ax) + ',' + (q.y + i * w2 * ry + j * d2 * ay); };
                 b.appendChild(el('polygon', { class: 'footprint', points: [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)].join(' ') }));
             }
             var box = el('rect', { x: q.x - 5, y: q.y - 5, width: 10, height: 10 });
+            if (tint) { box.setAttribute('style', 'fill:' + tint); }
             box.appendChild(el('title', {}, t.said));
             b.appendChild(box);
             if ('light' !== t.kind) { b.appendChild(pointer(q, 5, turning && turning.id === t.id ? turning.facing : (t.facing || 0), '')); }
@@ -1870,6 +1918,12 @@ export const MapScript = String.raw`(function () {
                 //  on a touch screen, a target a finger can find (4c)
                 if (coarse) { b.appendChild(el('circle', { class: 'grip', cx: q.x, cy: q.y, r: 16 })); }
                 buildThing(b, t, zone);
+            } else if (here && useAim) {
+                //  a tool aimed (10d): this thing
+                b.setAttribute('tabindex', '0');
+                b.setAttribute('role', 'button');
+                b.setAttribute('aria-label', t.title);
+                pressable(b, function () { useOn(t.id); }, function () { useOn(t.id); });
             } else if (here && (t.carry || t.away)) {
                 //  one that may be carried (10a): its panel, with Pick up
                 b.setAttribute('tabindex', '0');
@@ -2491,7 +2545,9 @@ export const MapScript = String.raw`(function () {
         //  (the last answer, for a while; a refusal until the next step)
         var recent = lastSaid && !armed && (!lastSaid.ok || Date.now() - lastSaid.at < 8000) ? lastSaid : null;
         var saidEl = byId('build-said');
-        saidEl.textContent = 'feature' === armed ? 'Now tap (or click) the spot on the floor to name it.'
+        saidEl.textContent = 'paint' === armed ? 'Now tap (or click) each thing to paint it ' + brush + '.'
+            : 'resize' === armed ? 'Now tap (or click) a thing to make it bigger; Shift-click, smaller.'
+            : 'feature' === armed ? 'Now tap (or click) the spot on the floor to name it.'
             : 'dig' === armed ? 'Now tap (or click) the floor by the wall where the new door goes.'
             : armed ? 'Now tap (or click) the floor where the ' + armedName() + ' goes.'
             : recent ? recent.text
@@ -2513,7 +2569,9 @@ export const MapScript = String.raw`(function () {
         while (tools.firstChild) { tools.removeChild(tools.firstChild); }
         if ('full' !== building.mode && building.mode) {
             [['feature', 'Name a spot', 'Name a spot on the floor (the fireplace, the stage), for things and people to be by'],
-             ['dig', 'New exit', 'Dig a new place beyond a wall: click the wall where its door goes']].forEach(function (x) {
+             ['dig', 'New exit', 'Dig a new place beyond a wall: click the wall where its door goes'],
+             ['paint', 'Paint', 'Paint things their own colour: pick a colour, then click each thing'],
+             ['resize', 'Resize', 'Click a thing to make it a quarter bigger (Shift: smaller)']].forEach(function (x) {
                 var b = html('button', x[1]);
                 b.type = 'button';
                 b.title = x[2];
@@ -2522,17 +2580,40 @@ export const MapScript = String.raw`(function () {
                     armed = armed === x[0] ? null : x[0];
                     lastSaid = null;
                     showBuild();
-                    if (armed) { setStatus('feature' === armed ? 'Click the spot to name.' : 'Click the wall where the new door goes.'); }
+                    if (armed) { setStatus('feature' === armed ? 'Click the spot to name.' : 'dig' === armed ? 'Click the wall where the new door goes.' : 'Click a thing.'); }
                     focusView();
                 });
                 tools.appendChild(b);
             });
+            //  the brush's colour (10d)
+            if ('paint' === armed) {
+                var pick = document.createElement('select');
+                pick.title = 'The colour to paint with';
+                Object.keys(Colours).forEach(function (n) {
+                    var op = html('option', n);
+                    op.value = n;
+                    if (n === brush) { op.selected = true; }
+                    pick.appendChild(op);
+                });
+                pick.addEventListener('change', function () { brush = pick.value; });
+                tools.appendChild(pick);
+            }
         }
         var box = byId('build-kinds');
         while (box.firstChild) { box.removeChild(box.firstChild); }
         if ('full' !== building.mode && building.mode) {
             //  the kinds, then the kits (5c), each named size its own
-            var palette = kinds.map(function (k) { return [k, k, 'Place a ' + k + ': then click where it goes', '']; });
+            var palette = [];
+            kinds.forEach(function (k) {
+                //  tools (10d): each its own button
+                if ('tool' === k) {
+                    [['paint', 'paint gun'], ['inflate', 'inflator'], ['grab', 'grabber']].forEach(function (x) {
+                        palette.push(['tool:' + x[0], x[1], 'Place a ' + x[1] + ' (a tool anyone may pick up): then click where it goes', '']);
+                    });
+                    return;
+                }
+                palette.push([k, k, 'Place a ' + k + ': then click where it goes', '']);
+            });
             (building.kits || []).forEach(function (k) {
                 var tip = ' (a kit, a ' + k.kind + (k.draft ? ', in your draft' : '') + '): then click where it goes';
                 palette.push(['kit:' + k.id, k.name, 'Place a ' + k.name + tip, 'kit']);
@@ -2558,6 +2639,7 @@ export const MapScript = String.raw`(function () {
     }
     //  what's picked to place, as people say it: a kind, or a kit (at a size)
     function armedName() {
+        if (armed && 0 === armed.indexOf('tool:')) { return { paint: 'paint gun', inflate: 'inflator', grab: 'grabber' }[armed.slice(5)] || 'tool'; }
         if (!armed || 0 !== armed.indexOf('kit:')) { return armed; }
         var p = armed.split(':'), k = (building.kits || []).filter(function (x) { return x.id === p[1]; })[0];
         return (p[2] ? p[2] + ' ' : '') + (k ? k.name : 'kit');
@@ -2684,7 +2766,7 @@ export const MapScript = String.raw`(function () {
     //  ... at a point on the floor (metres from the middle), from the map
     //  or the 3D view
     function buildAt(at) {
-        if (!armed) { select(null); return; }
+        if (!armed || 'paint' === armed || 'resize' === armed) { select(null); return; }
         var kind = armed;
         armed = null;
         showBuild();
@@ -2703,6 +2785,10 @@ export const MapScript = String.raw`(function () {
         var made = function (r) {
             if (r.ok && r.ids && r.ids[0]) { select('built:' + r.ids[0]); }
         };
+        if (0 === kind.indexOf('tool:')) {
+            edit({ op: 'make', kind: 'tool', tool: kind.slice(5), at: { x: at.x, z: at.z }, facing: 0 }, made);
+            return;
+        }
         if (0 === kind.indexOf('kit:')) {
             var p = kind.split(':'), m = { op: 'make', kit: p[1], at: { x: at.x, z: at.z }, facing: 0 };
             if (p[2]) { m.sized = p[2]; }
@@ -2847,7 +2933,24 @@ export const MapScript = String.raw`(function () {
     window.addEventListener('pointerup', dragEnd);
     window.addEventListener('pointercancel', function () { if (dragging || turning) { dragging = null; turning = null; draw(); } });
     //  The thing selected: marked on the map, and its panel
+    //  the bar's paint brush and resizer (10d): a thing clicked is painted or
+    //  resized, its own colour and size, not chosen
+    var brush = 'red', shiftHeld = false;
+    window.addEventListener('keydown', function (e) { shiftHeld = e.shiftKey; });
+    window.addEventListener('keyup', function (e) { shiftHeld = e.shiftKey; });
+    window.addEventListener('pointerdown', function (e) { shiftHeld = e.shiftKey; }, true);
     function select(id) {
+        if (id && 0 === id.indexOf('built:') && ('paint' === armed || 'resize' === armed) && building.on) {
+            var thing = state && state.entities.get(id), tid = id.replace(/^built:/, '');
+            if ('paint' === armed) {
+                edit({ op: 'facts', thing: tid, colour: brush });
+            } else if (thing) {
+                var b0 = thing.size || KindSizes[thing.kind] || KindSizes.decoration, k = shiftHeld ? 0.8 : 1.25;
+                var r2 = function (v) { return Math.round(v * k * 100) / 100; };
+                edit({ op: 'facts', thing: tid, size: { x: r2(b0.x), y: r2(b0.y), z: r2(b0.z) } });
+            }
+            return;
+        }
         selected = id;
         fillPanel();
         if (state) { draw(); }
@@ -2952,6 +3055,13 @@ export const MapScript = String.raw`(function () {
             buildPanel.appendChild(l);
             return s;
         };
+        //  its own colour, and what play may change of it (10d)
+        var colour0 = '';
+        Object.keys(Colours).forEach(function (n) { if (Colours[n] === t.colour) { colour0 = n; } });
+        var ownColour = choice('Colour', colour0 || (t.colour ? 'custom' : ''), [['', 'its own (none set)']].concat(Object.keys(Colours).map(function (n) { return [n, n]; })).concat(t.colour && !colour0 ? [['custom', t.colour]] : []));
+        var ch0 = t.changes || {};
+        var paintBy = choice('Painted in play by', ch0.colour || 'none', [['none', 'no one'], ['own', 'this place’s builders'], ['any', 'anyone']]);
+        var sizeBy = choice('Resized in play by', ch0.size || 'none', [['none', 'no one'], ['own', 'this place’s builders'], ['any', 'anyone']]);
         var carry0 = t.carry || { by: 'none', leaves: 'home' };
         var leaves0 = Array.isArray(carry0.leaves) ? 'list' : carry0.leaves;
         var carryBy = choice('Picked up by', carry0.by, [['none', 'no one'], ['own', 'this place’s builders'], ['any', 'anyone']]);
@@ -2990,6 +3100,10 @@ export const MapScript = String.raw`(function () {
                 if (isFinite(v) && v !== phys0[i]) { pf[pk[i]] = v; pchanged = true; }
             });
             if (pchanged) { edit(pf); }
+            if ('custom' !== ownColour.value && ownColour.value !== colour0) { edit({ op: 'facts', thing: id, colour: ownColour.value }); }
+            if (paintBy.value !== (ch0.colour || 'none') || sizeBy.value !== (ch0.size || 'none')) {
+                edit({ op: 'facts', thing: id, changes: { colour: paintBy.value, size: sizeBy.value } });
+            }
             if (carryBy.value !== carry0.by || carryTo.value !== leaves0) {
                 edit({ op: 'facts', thing: id, carry: { by: carryBy.value, leaves: 'list' === carryTo.value ? carry0.leaves : carryTo.value } });
             }
@@ -3188,6 +3302,8 @@ export const MapScript = String.raw`(function () {
         walkTo: function (at) { send('walk', { x: Math.round(at.x * 10) / 10, z: Math.round(at.z * 10) / 10 }); },
         throwAim: function () { return throwAim; },
         throwAt: throwAt,
+        useAim: function () { return useAim; },
+        useOn: useOn,
         coarse: coarse,
         //  each kind's size box, for things with none of their own (5b)
         kindSizes: KindSizes,

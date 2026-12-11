@@ -111,6 +111,8 @@ const WallHeight = 3;
 //  Building (build_building.md §9): the builder's camera, round the room,
 //  at this angle above it to start with, and as low and high as it goes
 //  (radians); the grid things snap to, and their turning steps
+//  how far in front a grabber holds a thing out (building.ts GrabAhead)
+const GrabAhead3d = 2;
 const BuildPitch = 0.8;
 const BuildPitchLow = 0.12;
 const BuildPitchHigh = 1.45;
@@ -853,6 +855,11 @@ class View3D {
                 }
                 return;
             }
+            //  a tool aimed (10d): this thing
+            if ('built' === d.kind && here && this.map.useAim && this.map.useAim()) {
+                this.map.useOn(d.id);
+                return;
+            }
             if ('object' === d.kind || 'built' === d.kind) {
                 const mob = here && this.map.mobsAt(this.map.zone().id).some(m => m.id === d.id);
                 if (go && mob) {
@@ -1363,11 +1370,13 @@ class View3D {
             }
             want.set(t.id, {
                 item: t,
-                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0]),
+                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool]),
                 make: () => {
                     const group = new Group();
+                    //  its colour, as play changed it (10d)
+                    const tint = (t.play && t.play.colour) || t.colour || c.line;
                     //  in a draft (step 3b): see-through, as it isn't real yet
-                    const stuff = new MeshLambertMaterial(t.draft ? { color: c.line, transparent: true, opacity: 0.45 } : { color: c.line });
+                    const stuff = new MeshLambertMaterial(t.draft ? { color: tint, transparent: true, opacity: 0.45 } : { color: tint });
                     const parts = [];
                     if ('seat' === t.kind) {
                         const seat = new Mesh(new BoxGeometry(0.5, 0.45, 0.5), stuff);
@@ -1381,6 +1390,14 @@ class View3D {
                         const panel = new Mesh(new BoxGeometry(0.8, 0.5, 0.04), stuff);
                         panel.position.set(0, 0, 0.02);
                         parts.push(panel);
+                    } else if ('tool' === t.kind) {
+                        //  a tool (10d): a body and a barrel, pointing ahead
+                        const body = new Mesh(new BoxGeometry(0.12, 0.14, 0.22), stuff);
+                        body.position.set(0, 0.07, -0.09);
+                        const barrel = new Mesh(new CylinderGeometry(0.03, 0.04, 0.2, 10), new MeshLambertMaterial({ color: 'paint' === t.tool ? c.warn : 'grab' === t.tool ? c.build : c.dim }));
+                        barrel.rotation.x = Math.PI / 2;
+                        barrel.position.set(0, 0.1, 0.1);
+                        parts.push(body, barrel);
                     } else if ('light' === t.kind) {
                         const post = new Mesh(new CylinderGeometry(0.03, 0.05, 1.4, 10), stuff);
                         post.position.y = 0.7;
@@ -1395,7 +1412,10 @@ class View3D {
                     //  its facts and lean (5b): the shape fitted to its size box,
                     //  turned to its look's front, the lot leaning about its foot
                     const def = this.kindSize(t.kind);
-                    const box = t.size || def;
+                    //  as big as play made it (10d)
+                    const grown = (t.play && t.play.scale) || 1;
+                    const own = t.size || def;
+                    const box = { x: own.x * grown, y: own.y * grown, z: own.z * grown };
                     const lean = new Group();
                     lean.userData.lean = true;
                     if (t.tilt) {
@@ -2425,6 +2445,11 @@ class View3D {
     //  unturned); null if they aren't drawn here
     inHand(item, zone) {
         const by = this.movers.get(item.heldBy);
+        if (by && item.grabbed) {
+            //  held out by a grabber (10d): in front, at chest height
+            const g = by.group, yaw = g.rotation.y;
+            return { x: g.position.x + Math.sin(yaw) * GrabAhead3d, y: g.position.y + 1.2, z: g.position.z + Math.cos(yaw) * GrabAhead3d };
+        }
         if (by) {
             const g = by.group, yaw = g.rotation.y;
             return {

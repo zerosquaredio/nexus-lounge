@@ -60,9 +60,14 @@ export const Commands = [
     'kit',
     'kits',
     'physics',
+    'paint',
+    'inflate',
+    'deflate',
+    'changes',
     'take',
     'drop',
     'throw',
+    'grab',
     'home',
     'exit',
     'builders',
@@ -129,10 +134,11 @@ export const EditOps = [
     'items',
     'throw',
     'reset',
+    'use',
 ] as const;
 //  the edits anyone in the world may make, not only builders: picking
 //  things up and putting them down (§10, step 10a)
-const CarryOps: readonly string[] = ['take', 'drop', 'home', 'throw'];
+const CarryOps: readonly string[] = ['take', 'drop', 'home', 'throw', 'use'];
 //  a thing's weight when it says none (kg), how hard one throws (m/s for
 //  a thing of 1 kg, less for heavier, never above the hub's cap), and
 //  throws a minute
@@ -146,7 +152,10 @@ export const throwSpeed = (kg: number) => Math.min(ThrowMaxSpeed, ArmSpeed / Mat
 //  program, in 10e); sent from 10b though nothing listens yet
 export interface ThingEvent {
     thing: string;
-    event: 'taken' | 'dropped' | 'thrown' | 'landed' | 'home';
+    event: 'taken' | 'dropped' | 'thrown' | 'landed' | 'home' | 'changed';
+    //  for changed: what (colour, size) and to what
+    what?: string;
+    to?: unknown;
     by: string | null;
     place: string;
     at: Point;
@@ -224,6 +233,14 @@ export interface EditOp {
     now?: boolean;
     every?: number;
     empty?: number;
+    //  step 10d: for make, a tool's kind; for facts, its colour (a name or
+    //  #rrggbb) and what play may change (colour, size: none, own or
+    //  any); for use (a tool held, on |thing|), the colour to paint, and
+    //  whether to grow (or shrink)
+    tool?: string;
+    colour?: string;
+    changes?: { colour?: CarryBy; size?: CarryBy };
+    grow?: boolean;
 }
 
 //  Who may carry a thing (none, its place's builders, anyone in the
@@ -252,7 +269,61 @@ export const KindSizes: Record<string, { x: number; y: number; z: number }> = {
     sign: { x: 0.8, y: 0.5, z: 0.05 },
     seat: { x: 0.5, y: 0.95, z: 0.5 },
     light: { x: 0.3, y: 1.6, z: 0.3 },
+    tool: { x: 0.15, y: 0.2, z: 0.4 },
 };
+
+//  ---- tools and colours (step 10d, §10.9)
+
+//  The tools that need no code: a paint gun (a thing's colour), an
+//  inflator (its size), a grabber (holding a thing from afar, and
+//  launching it)
+export const Tools = ['paint', 'inflate', 'grab'] as const;
+export type Tool = (typeof Tools)[number];
+const ToolTitles: Record<Tool, string> = { paint: 'paint gun', inflate: 'inflator', grab: 'grabber' };
+//  how far a tool reaches, a grabber holds out in front, and how much
+//  harder it launches; an inflator's step, and the sizes play may give
+const ToolReach = 12;
+export const GrabAhead = 2;
+const GrabBoost = 1.5;
+const InflateStep = 1.25;
+const MinScale = 0.25;
+const MaxScale = 4;
+//  The colours one paints with, by name
+export const Colours: Record<string, string> = {
+    red: '#d33b3b',
+    orange: '#e8892c',
+    yellow: '#e9d04a',
+    green: '#4caf50',
+    teal: '#26a69a',
+    blue: '#3b7dd8',
+    purple: '#8e5bd0',
+    pink: '#e06aa8',
+    brown: '#8d6e4f',
+    black: '#222222',
+    grey: '#8a8a8a',
+    white: '#f2f2f2',
+};
+//  A colour as said or sent: a name, or #rrggbb; null if not one
+export function colourOf(text: string): string | null {
+    const s = text.trim().toLowerCase().replace(/^gray$/, 'grey');
+    return Colours[s] ?? (/^#[0-9a-f]{6}$/.test(s) ? s : null);
+}
+//  The name of the colour nearest |hex|
+export function colourName(hex: string): string {
+    const rgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    const [r, g, b] = rgb(hex);
+    let best = 'grey';
+    let far = Infinity;
+    for (const [name, c] of Object.entries(Colours)) {
+        const [x, y, z] = rgb(c);
+        const d = (r! - x!) ** 2 + (g! - y!) ** 2 + (b! - z!) ** 2;
+        if (d < far) {
+            far = d;
+            best = name;
+        }
+    }
+    return best;
+}
 //  sizes kept between these (metres), and so many seats and holds
 export const MinThing = 0.02;
 export const MaxAnchors = 8;
@@ -263,7 +334,7 @@ export const MaxKits = 500;
 export const MaxKitSizes = 8;
 const SizeNameRe = /^[a-z][a-z0-9-]{0,23}$/;
 //  what an instance of a kit says to have none of what its kit has
-const Neutral: Record<string, unknown> = { description: '', text: '', front: 0, tilt: { forward: 0, side: 0 }, seats: [], holds: [], carry: { by: 'none', leaves: 'home' } };
+const Neutral: Record<string, unknown> = { description: '', text: '', front: 0, tilt: { forward: 0, side: 0 }, seats: [], holds: [], carry: { by: 'none', leaves: 'home' }, changes: {} };
 const isBuilt = (i: Instance) => i.type.startsWith('kind:') || i.type.startsWith('kit:');
 
 //  A kit as views are told of it (space.building's kits)
@@ -342,6 +413,12 @@ const Done = new Set([
     'build.reset',
     'build.reset.done',
     'build.reset.set',
+    'build.facts.colour',
+    'build.facts.changes',
+    'tool.painted',
+    'tool.grown',
+    'tool.shrunk',
+    'tool.grabbed',
     'build.dug',
     'build.exit.added',
     'build.exit.removed',
@@ -429,6 +506,8 @@ export function checkOp(raw: unknown): EditOp | string {
         ['kit', 60],
         ['sized', 24],
         ['rule', 8],
+        ['tool', 16],
+        ['colour', 24],
     ];
     for (const [k, max] of strings) {
         const v = m[k];
@@ -450,7 +529,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         op[k] = v;
     }
-    for (const k of ['up', 'here', 'remove', 'on', 'now'] as const) {
+    for (const k of ['up', 'here', 'remove', 'on', 'now', 'grow'] as const) {
         const v = m[k];
         if (undefined === v) {
             continue;
@@ -517,6 +596,13 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         op.carry = { by: c.by as CarryBy, leaves: (leaves ?? 'home') as Carry['leaves'] };
     }
+    if (undefined !== m.changes) {
+        const c = m.changes as Record<string, unknown> | null;
+        if (!c || 'object' !== typeof c || Array.isArray(c) || Object.entries(c).some(([k, v]) => !['colour', 'size'].includes(k) || !CarryWho.includes(v as CarryBy))) {
+            return 'changes';
+        }
+        op.changes = { ...(c.colour ? { colour: c.colour as CarryBy } : {}), ...(c.size ? { size: c.size as CarryBy } : {}) };
+    }
     if (undefined !== m.items) {
         const c = m.items as Record<string, unknown> | null;
         if (
@@ -573,6 +659,14 @@ export interface BuiltEntity {
     flight?: Piece[];
     since?: string;
     physics?: { damping: number };
+    //  step 10d: its colour (#rrggbb), what play may change of it, for a
+    //  tool which; what play changed (its colour, its size times scale);
+    //  held out by a grabber
+    colour?: string;
+    changes?: { colour?: CarryBy; size?: CarryBy };
+    tool?: string;
+    play?: { colour?: string; scale?: number };
+    grabbed?: boolean;
     weight?: number;
     bounce?: number;
     drag?: number;
@@ -802,7 +896,7 @@ export class Building {
             const now = l ? this.whereNow(i, l) : null;
             const place = this.deps.world.place(now ? now.place : i.place);
             const e = place ? this.entityOf(now ? now.i : i, place, lang) : null;
-            if (!e) {
+            if (!e || !place) {
                 continue;
             }
             if (l) {
@@ -819,6 +913,25 @@ export class Building {
                 if (l.held) {
                     e.heldBy = `person:${l.held}`;
                     e.said = this.deps.strings.t(lang, 'carry.heldSaid', { who: this.nameOf(l.held), thing: withArticle(e.title, 'a') });
+                    if (l.play?.attrs?.grabbed) {
+                        e.grabbed = true;
+                    }
+                }
+                //  what play changed of it (10d): over its own
+                const pc = l.play?.attrs?.colour;
+                const ps = l.play?.attrs?.scale;
+                if ('string' === typeof pc || 'number' === typeof ps) {
+                    e.play = { ...('string' === typeof pc ? { colour: pc } : {}), ...('number' === typeof ps ? { scale: ps } : {}) };
+                    if ('string' === typeof pc && !l.held) {
+                        e.said = this.sentence(lang, { ...i, place: place.id, data: { ...this.resolve(now!.i).data, colour: pc } }, place, true);
+                    }
+                }
+                //  away only if moved, held or flying: a thing painted where it
+                //  stands is still at home
+                const homeAt = i.data.at as Point | undefined;
+                if (!l.held && !l.play?.legs?.length && l.place === i.place && homeAt && Math.hypot(l.at.x - homeAt.x, l.at.z - homeAt.z) < 0.01) {
+                    delete e.away;
+                    delete e.home;
                 }
             }
             out.push(e);
@@ -876,6 +989,9 @@ export class Building {
             ...('number' === typeof i.data.weight ? { weight: i.data.weight } : {}),
             ...('number' === typeof i.data.bounce ? { bounce: i.data.bounce } : {}),
             ...('number' === typeof i.data.drag ? { drag: i.data.drag, physics: { damping: i.data.drag } } : {}),
+            ...('string' === typeof i.data.colour ? { colour: i.data.colour } : {}),
+            ...(i.data.changes && Object.keys(i.data.changes as object).length ? { changes: i.data.changes as { colour?: CarryBy; size?: CarryBy } } : {}),
+            ...('string' === typeof i.data.tool ? { tool: i.data.tool } : {}),
             ...(draft ? { draft: true } : {}),
             said: this.sentence(lang, i, place, true),
         };
@@ -1066,6 +1182,17 @@ export class Building {
         const real = world.place(standing.place);
         if (!real) {
             return r('build.notInWorld');
+        }
+        //  a tool in hand (10d): /paint, /inflate, /deflate use it; /grab
+        //  needs a grabber. Without one, painting and sizing are building
+        if ('line' in input && ['paint', 'inflate', 'deflate', 'grab'].includes(name)) {
+            const held = this.loose.heldBy(did);
+            const heldRaw = held ? this.store.byId(held.id) : null;
+            const tool = heldRaw ? this.resolve(heldRaw).data.tool : null;
+            const wants = 'deflate' === name ? 'inflate' : name;
+            if ('grab' === name || tool === wants) {
+                return this.carryEdit(did, 'use', 'deflate' === name ? `deflate ${rest}` : rest, input, real, t);
+            }
         }
         //  picking up and putting down: anyone in the world (step 10a)
         if (CarryOps.includes(name)) {
@@ -1290,7 +1417,12 @@ export class Building {
                 if (this.thingsBy(did) >= limits.thingsPerBuilder) {
                     return r('build.limit.mine', { max: limits.thingsPerBuilder });
                 }
-                const name = (op.title ?? '').trim() || kit?.data.title || kind;
+                //  a tool (10d): which, its name its own by default
+                const tool = 'tool' === kind ? ((op.tool ?? 'paint').toLowerCase() as Tool) : null;
+                if (tool && !Tools.includes(tool)) {
+                    return r('tool.unknown', { tool: op.tool ?? '', tools: Tools.join(', ') });
+                }
+                const name = (op.title ?? '').trim() || kit?.data.title || (tool ? ToolTitles[tool] : kind);
                 if (name.length > MaxTitle) {
                     return r('build.name.long', { max: MaxTitle });
                 }
@@ -1327,7 +1459,14 @@ export class Building {
                               `made ${name} (kit ${kit.name})`
                           )
                       )
-                    : this.sp.add(`kind:${kind}`, place.id, { kind, title: name, at, facing, ...(rough ? { rough } : {}), by: did }, did, `made ${name} (${kind})`);
+                    : this.sp.add(
+                          `kind:${kind}`,
+                          place.id,
+                          //  a tool is carried by anyone, about the hub's places
+                          { kind, title: name, ...(tool ? { tool, carry: { by: 'any', leaves: 'hub' } } : {}), at, facing, ...(rough ? { rough } : {}), by: did },
+                          did,
+                          `made ${name} (${kind})`
+                      );
                 this.remember(did, { place: place.id, versions: { [place.id]: this.sp.versionOf(place.id) }, thing: { before: null, id: made.id } });
                 this.last.set(did, made.id);
                 this.deps.changed?.();
@@ -1376,6 +1515,11 @@ export class Building {
                 const turnedToo = undefined !== op.toward || undefined !== op.facing;
                 const note = moved ? 'moved' : turnedToo ? 'turned' : 'tilted';
                 const after = this.change(did, place.id, thing, data, `${note} ${title(thing)}`);
+                //  placed, turned or leaned by its builders: it's where they
+                //  put it, even where it was already (§10.9)
+                if (this.sp === this.store) {
+                    this.loose.forget(thing.id);
+                }
                 if (!moved && !turnedToo) {
                     const tl = after.data.tilt as Tilt | undefined;
                     return tl ? r('build.tilted', { thing: the(after), forward: tl.forward, side: tl.side }) : r('build.level', { thing: the(after) });
@@ -1392,7 +1536,7 @@ export class Building {
                     return op.thing ? r('build.thing.unknown', { name: op.thing }) : r('build.usage.facts');
                 }
                 const physical = undefined !== op.weight || undefined !== op.bounce || undefined !== op.drag;
-                if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.carry && !physical) {
+                if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.carry && !physical && undefined === op.colour && !op.changes) {
                     return r('build.usage.facts');
                 }
                 const data: Record<string, unknown> = { ...thing.data };
@@ -1453,7 +1597,28 @@ export class Building {
                 if (undefined !== op.drag) {
                     data.drag = Math.round(Math.min(5, Math.max(0, op.drag)) * 100) / 100;
                 }
-                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics'].filter(Boolean) as string[];
+                //  its colour, and what play may change of it (10d)
+                if (undefined !== op.colour) {
+                    const c = op.colour ? colourOf(op.colour) : '';
+                    if (null === c) {
+                        return r('tool.colour.unknown', { colour: op.colour, colours: Object.keys(Colours).join(', ') });
+                    }
+                    if (c) {
+                        data.colour = c;
+                    } else {
+                        delete data.colour;
+                    }
+                }
+                if (op.changes) {
+                    const next = { ...((data.changes as object | undefined) ?? {}), ...op.changes } as Record<string, CarryBy>;
+                    for (const k of Object.keys(next)) {
+                        if ('none' === next[k]) {
+                            delete next[k];
+                        }
+                    }
+                    data.changes = next;
+                }
+                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes'].filter(Boolean) as string[];
                 const after = this.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
                 if (1 === given.length && sz && op.size) {
@@ -1467,6 +1632,13 @@ export class Building {
                 }
                 if (1 === given.length && op.holds) {
                     return r('build.facts.holds', { thing: the(after), count: ((after.data.holds as unknown[]) ?? []).length });
+                }
+                if (1 === given.length && undefined !== op.colour) {
+                    return r('build.facts.colour', { thing: the(after), colour: after.data.colour ? colourName(String(after.data.colour)) : t('tool.colour.none') });
+                }
+                if (1 === given.length && op.changes) {
+                    const ch = (after.data.changes ?? {}) as Record<string, CarryBy>;
+                    return r('build.facts.changes', { thing: the(after), colour: t(`carry.by.${ch.colour ?? 'none'}`), size: t(`carry.by.${ch.size ?? 'none'}`) });
                 }
                 if (1 === given.length && physical) {
                     return r('build.facts.physics', {
@@ -1754,15 +1926,61 @@ export class Building {
                         if (sized) {
                             more = more.slice(1);
                         }
-                        //  no name of its own: straight to where it goes
-                        const lead = more.join(' ');
-                        const bare = new RegExp(`^(?:${Prepositions.join('|')}|up$)`, 'i').test(lead);
-                        const { head, tail, up } = bare ? { ...splitAt(`- ${lead}`), head: '' } : splitAt(lead);
+                        const { head, tail, up } = splitNamed(more.join(' '));
                         return { op: 'make', kit: kit.id, ...(sized ? { sized } : {}), ...(unquote(head) ? { title: unquote(head) } : {}), ...(tail ? { near: tail } : {}), ...(up ? { up } : {}) };
                     }
                 }
-                const { head, tail, up } = splitAt(m[2] ?? '');
-                return { op: 'make', kind, title: unquote(head), ...(tail ? { near: tail } : {}), ...(up ? { up } : {}) };
+                //  a tool: /make tool paint|inflate|grab ["NAME"] [by FEATURE]
+                let more = m[2] ?? '';
+                let tool: string | undefined;
+                if ('tool' === kind) {
+                    const w = /^(paint|inflate|inflator|grab|grabber)\b\s*(.*)$/i.exec(more);
+                    tool = w ? w[1]!.toLowerCase().replace(/^inflator$/, 'inflate').replace(/^grabber$/, 'grab') : 'paint';
+                    more = w ? w[2]! : more;
+                }
+                const { head, tail, up } = splitNamed(more);
+                return { op: 'make', kind, ...(tool ? { tool } : {}), title: unquote(head), ...(tail ? { near: tail } : {}), ...(up ? { up } : {}) };
+            }
+            case 'paint': {
+                //  /paint THING COLOUR: its own colour (10d; a paint gun in
+                //  hand paints in play instead)
+                const m = /^(.+?)\s+(\S+)$/.exec(rest);
+                const thing = m ? this.findThing(did, place.id, m[1]!) : null;
+                if (!m) {
+                    return r('build.usage.paint', { colours: Object.keys(Colours).join(', ') });
+                }
+                if (!thing) {
+                    return r('build.thing.unknown', { name: unquote(m[1]!) });
+                }
+                return { op: 'facts', thing: thing.id, colour: /^(none|plain)$/i.test(m[2]!) ? '' : m[2]! };
+            }
+            case 'inflate':
+            case 'deflate': {
+                //  its own size, a quarter bigger or smaller (10d)
+                const thing = this.findThing(did, place.id, rest);
+                if (!thing) {
+                    return rest ? r('build.thing.unknown', { name: unquote(rest) }) : r('build.usage.inflate');
+                }
+                const box = (thing.data.size as { x: number; y: number; z: number } | undefined) ?? KindSizes[String(thing.data.kind)] ?? KindSizes.decoration!;
+                const k = 'inflate' === name ? InflateStep : 1 / InflateStep;
+                return { op: 'facts', thing: thing.id, size: { x: cm(box.x * k), y: cm(box.y * k), z: cm(box.z * k) } };
+            }
+            case 'changes': {
+                //  /changes THING colour any, size own: what play may change
+                const m = /^(.+?)\s+((?:colour|color|size)\b.*)$/i.exec(rest);
+                const thing = m ? this.findThing(did, place.id, m[1]!) : null;
+                if (!m) {
+                    return r('build.usage.changes');
+                }
+                if (!thing) {
+                    return r('build.thing.unknown', { name: unquote(m[1]!) });
+                }
+                const changes: { colour?: CarryBy; size?: CarryBy } = {};
+                for (const x of m[2]!.toLowerCase().matchAll(/(colou?r|size)\s+(any|anyone|own|builders|none|no one)/g)) {
+                    const by: CarryBy = /^any/.test(x[2]!) ? 'any' : /^(own|builders)$/.test(x[2]!) ? 'own' : 'none';
+                    changes[/^colo/.test(x[1]!) ? 'colour' : 'size'] = by;
+                }
+                return Object.keys(changes).length ? { op: 'facts', thing: thing.id, changes } : r('build.usage.changes');
             }
             case 'physics': {
                 //  /physics THING weight N [kg], bounce N, drag N (10b)
@@ -2538,9 +2756,23 @@ export class Building {
             }
         }
         const after = this.sp.update(thing.id, placeId, this.ownOf(raw.type, full), did, note);
-        //  changed by its builders: it's where they put it (step 10a)
+        //  changed by its builders (§10.9): moved, turned or leaned, it's
+        //  where they put it; its colour or size, play's change of that goes
         if (this.sp === this.store) {
-            this.loose.forget(thing.id);
+            const l = this.loose.get(thing.id);
+            const differs = (k: string) => stableKey(raw.data[k]) !== stableKey(full[k]);
+            if (l && (differs('at') || differs('facing') || differs('tilt'))) {
+                this.loose.forget(thing.id);
+            } else if (l?.play?.attrs && (differs('colour') || differs('size'))) {
+                const attrs = { ...l.play.attrs };
+                if (differs('colour')) {
+                    delete attrs.colour;
+                }
+                if (differs('size')) {
+                    delete attrs.scale;
+                }
+                this.loose.set({ ...l, play: { ...l.play, attrs } });
+            }
         }
         this.remember(did, { place: placeId, versions: { [placeId]: this.sp.versionOf(placeId) }, thing: { before: raw, id: thing.id } });
         this.last.set(did, thing.id);
@@ -2599,7 +2831,7 @@ export class Building {
     private kitFields(kit: Kit, sized?: unknown): Record<string, unknown> {
         const d = kit.data;
         const out: Record<string, unknown> = { kind: d.kind, title: d.title };
-        for (const k of ['description', 'text', 'front', 'tilt', 'seats', 'holds', 'carry', 'weight', 'bounce', 'drag'] as const) {
+        for (const k of ['description', 'text', 'front', 'tilt', 'seats', 'holds', 'carry', 'weight', 'bounce', 'drag', 'colour', 'changes', 'tool'] as const) {
             if (undefined !== d[k]) {
                 out[k] = d[k];
             }
@@ -2761,6 +2993,9 @@ export class Building {
             ...('number' === typeof d.weight ? { weight: d.weight } : {}),
             ...('number' === typeof d.bounce ? { bounce: d.bounce } : {}),
             ...('number' === typeof d.drag ? { drag: d.drag } : {}),
+            ...('string' === typeof d.colour ? { colour: d.colour } : {}),
+            ...(d.changes && Object.keys(d.changes as object).length ? { changes: d.changes as KitData['changes'] } : {}),
+            ...('string' === typeof d.tool ? { tool: d.tool } : {}),
             ...(kit?.data.sizes ? { sizes: kit.data.sizes } : {}),
             by: kit ? kit.data.by : did,
             from: { thing: thing.id, place: root, version: this.store.versionOf(root) },
@@ -2918,7 +3153,21 @@ export class Building {
         };
         const text = 'line' in input ? rest.replace(/^up\s+/i, '') : input.op.thing;
         const the = (i: Instance) => withArticle(title(i), 'the');
+        if ('use' === name) {
+            return this.useTool(did, input, rest, place, here, pick, t);
+        }
         if ('drop' === name) {
+            //  what a grabber holds out goes first (10d), where it is
+            const grabbed = this.loose.grabbedBy(did);
+            if (grabbed) {
+                const g = this.store.byId(grabbed.id);
+                const at = this.grabAt(did) ?? grabbed.at;
+                const { grabbed: _, ...attrs } = grabbed.play?.attrs ?? {};
+                this.loose.set({ ...grabbed, at: point(at.x, at.z, 0), held: null, since: this.now(), play: { attrs } });
+                this.event({ thing: grabbed.id, event: 'dropped', by: did, place: grabbed.place, at });
+                this.deps.changed?.();
+                return r('carry.dropped', { thing: g ? the(this.resolve(g)) : t('carry.something') });
+            }
             const held = this.loose.heldBy(did);
             const thing = held ? this.store.byId(held.id) : null;
             if (!held || !thing) {
@@ -3040,6 +3289,153 @@ export class Building {
         this.deps.changed?.();
     }
 
+    //  Where a grabber holds a thing out (10d): in front of its holder, the
+    //  way they face
+    private grabAt(did: string): Point | null {
+        const s = this.deps.world.where.get(did);
+        if (!s) {
+            return null;
+        }
+        const p = this.deps.world.whereNow(s);
+        const f = ((s.facing ?? 0) * Math.PI) / 180;
+        const box = this.deps.world.physicsIn(s.place).box;
+        return point(Math.max(-box.hx, Math.min(box.hx, p.x + Math.sin(f) * GrabAhead)), Math.max(-box.hz, Math.min(box.hz, p.z - Math.cos(f) * GrabAhead)), p.y ?? 0);
+    }
+
+    //  Whether |did| may change |what| (colour, size) of thing |i| in play
+    //  (10d): as it says, none by default; its place's builders for own
+    private mayChange(did: string, i: Instance, what: 'colour' | 'size'): boolean {
+        const by = ((i.data.changes ?? {}) as Record<string, CarryBy>)[what] ?? 'none';
+        const home = this.store.byId(i.id)?.place ?? i.place;
+        return 'any' === by || ('own' === by && this.deps.rights.mayBuild({ did }, home));
+    }
+
+    //  Play changed |what| of |i| (its row made where there's none: it's at
+    //  home, changed); events and the room told
+    private imposeOn(did: string, i: Instance, change: Record<string, unknown>): void {
+        const l = this.loose.get(i.id);
+        const raw = this.store.byId(i.id)!;
+        const base: Loose = l ?? { id: i.id, place: raw.place, at: raw.data.at as Point, facing: Number(raw.data.facing ?? 0), held: null, since: this.now() };
+        const attrs = { ...(base.play?.attrs ?? {}), ...change };
+        for (const k of Object.keys(attrs)) {
+            if (undefined === attrs[k]) {
+                delete attrs[k];
+            }
+        }
+        this.loose.set({ ...base, play: { ...(base.play ?? {}), attrs } });
+        for (const [what, to] of Object.entries(change)) {
+            this.event({ thing: i.id, event: 'changed', by: did, place: base.place, at: base.at, what, to });
+        }
+        this.deps.changed?.();
+    }
+
+    //  Using the tool one holds on a thing (10d, §10.9): a paint gun
+    //  paints it, an inflator grows or shrinks it, a grabber takes hold of
+    //  it from afar. Within reach, as the thing allows, within the hub's
+    //  limits; the room told
+    private useTool(
+        did: string,
+        input: Input,
+        rest: string,
+        place: Place,
+        here: Instance[],
+        pick: (text: string | undefined, list: Instance[]) => Instance | null,
+        t: T
+    ): EditReply {
+        const r = replier(t);
+        const held = this.loose.heldBy(did);
+        const toolRaw = held ? this.store.byId(held.id) : null;
+        const tool = toolRaw ? (this.resolve(toolRaw).data.tool as Tool | undefined) : undefined;
+        if (!tool || !Tools.includes(tool)) {
+            return r('tool.none');
+        }
+        //  as sent, or as typed: /paint THING COLOUR, /inflate THING,
+        //  /deflate THING, /grab THING (read before this into |rest|)
+        let op: EditOp;
+        if ('line' in input) {
+            op = { op: 'use' };
+            let words = rest.trim();
+            if ('paint' === tool) {
+                const m = /^(.*?)\s+(\S+)$/.exec(words);
+                if (m && colourOf(m[2]!)) {
+                    op.colour = m[2]!;
+                    words = m[1]!;
+                }
+            }
+            if (/^deflate\b/i.test(words)) {
+                op.grow = false;
+                words = words.replace(/^deflate\s*/i, '');
+            }
+            op.thing = words;
+        } else {
+            op = input.op;
+        }
+        const target = pick(op.thing, here.filter(i => i.id !== held!.id));
+        if (!target) {
+            return op.thing ? r('build.thing.unknown', { name: unquote(op.thing) }) : r(`tool.usage.${tool}`);
+        }
+        const s = this.deps.world.where.get(did)!;
+        const me = this.deps.world.whereNow(s);
+        const at = target.data.at as Point;
+        if (Math.hypot(me.x - at.x, me.z - at.z) > ToolReach) {
+            return r('tool.far', { thing: withArticle(title(target), 'the'), reach: ToolReach });
+        }
+        const l = this.loose.get(target.id);
+        if (l && legAt(l, this.now())) {
+            return r('carry.inAir', { thing: cap(withArticle(title(target), 'the')) });
+        }
+        const theT = withArticle(title(target), 'the');
+        const tell = (key: string, args: Record<string, string | number>) =>
+            this.tellRoom(did, place.id, null, accept => this.deps.strings.t(this.deps.strings.choose([], accept), key, { who: this.nameOf(did), thing: theT, ...args }));
+        if ('paint' === tool) {
+            const c = colourOf(op.colour ?? String(this.resolve(toolRaw!).data.colour ?? ''));
+            if (!c) {
+                return r('tool.colour.unknown', { colour: op.colour ?? '', colours: Object.keys(Colours).join(', ') });
+            }
+            if (!this.mayChange(did, target, 'colour')) {
+                return r('tool.mayNot.colour', { thing: cap(theT) });
+            }
+            this.imposeOn(did, target, { colour: c });
+            tell('tool.room.painted', { colour: colourName(c) });
+            return r('tool.painted', { thing: cap(theT), colour: colourName(c) });
+        }
+        if ('inflate' === tool) {
+            if (!this.mayChange(did, target, 'size')) {
+                return r('tool.mayNot.size', { thing: cap(theT) });
+            }
+            const grow = false !== op.grow;
+            const was = Number(l?.play?.attrs?.scale ?? 1);
+            const box = (target.data.size as { x: number; y: number; z: number } | undefined) ?? KindSizes[String(target.data.kind)] ?? KindSizes.decoration!;
+            const top = place.height ?? DefaultHeight;
+            //  never past the hub's limits, nor bigger than the room
+            const most = Math.min(MaxScale, Math.max(place.size.x, place.size.z) / Math.max(box.x, box.z), top / box.y);
+            const scale = Math.round(Math.min(most, Math.max(MinScale, was * (grow ? InflateStep : 1 / InflateStep))) * 100) / 100;
+            if (Math.abs(scale - was) < 0.005) {
+                return r(grow ? 'tool.biggest' : 'tool.smallest', { thing: cap(theT) });
+            }
+            this.imposeOn(did, target, { scale: 1 === scale ? undefined : scale });
+            tell(grow ? 'tool.room.grown' : 'tool.room.shrunk', {});
+            return r(grow ? 'tool.grown' : 'tool.shrunk', { thing: cap(theT), scale: Math.round(scale * 100) });
+        }
+        //  grab: what may be carried, free, one at a time
+        const raw = this.store.byId(target.id)!;
+        if (!this.mayCarry(did, target.data.carry as Carry | undefined, raw.place)) {
+            return r('carry.cannot', { thing: cap(theT) });
+        }
+        if (this.loose.grabbedBy(did)) {
+            return r('tool.grabbing');
+        }
+        if (l?.held) {
+            return r('carry.held', { thing: cap(theT), who: this.nameOf(l.held) });
+        }
+        const attrs = { ...(l?.play?.attrs ?? {}), grabbed: true };
+        this.loose.set({ id: target.id, place: place.id, at, facing: l?.facing ?? Number(raw.data.facing ?? 0), held: did, since: this.now(), play: { attrs } });
+        this.event({ thing: target.id, event: 'taken', by: did, place: place.id, at });
+        tell('tool.room.grabbed', {});
+        this.deps.changed?.();
+        return r('tool.grabbed', { thing: theT });
+    }
+
     //  Throwing what one holds (10b, §10.2): toward a spot (the map: it
     //  lands there, or as near as it can), or a way, up so far and so hard
     //  (3D, text). The view says what it means; the hub works out the
@@ -3048,7 +3444,9 @@ export class Building {
     private throwHeld(did: string, input: Input, rest: string, place: Place, t: T): EditReply {
         const r = replier(t);
         const world = this.deps.world;
-        const held = this.loose.heldBy(did);
+        //  a grabber launches what it holds out (10d), harder, from in front
+        const grabbed = this.loose.grabbedBy(did);
+        const held = grabbed ?? this.loose.heldBy(did);
         const raw = held ? this.store.byId(held.id) : null;
         if (!held || !raw) {
             return r('carry.nothing.throw');
@@ -3097,8 +3495,9 @@ export class Building {
             ...('number' === typeof thing.data.drag ? { damping: thing.data.drag as number } : {}),
         };
         const physics = { ...roomPhysics, ...own };
-        const top = throwSpeed('number' === typeof thing.data.weight ? (thing.data.weight as number) : Weight);
-        const from = point(me.x, me.z, (me.y ?? 0) + HandHeight);
+        const top = Math.min(ThrowMaxSpeed, throwSpeed('number' === typeof thing.data.weight ? (thing.data.weight as number) : Weight) * (grabbed ? GrabBoost : 1));
+        const ahead = grabbed ? this.grabAt(did) : null;
+        const from = ahead ? point(ahead.x, ahead.z, (me.y ?? 0) + HandHeight) : point(me.x, me.z, (me.y ?? 0) + HandHeight);
         let v: { x: number; y: number; z: number };
         let facing = s.facing ?? held.facing;
         if (op.at) {
@@ -3137,8 +3536,8 @@ export class Building {
         const start = this.now();
         const played: PlayLeg[] = legs.map(leg => ({ place: leg.place, start: start + leg.startMs, end: start + leg.endMs, at: leg.at, pieces: leg.pieces }));
         const last = played[played.length - 1]!;
-        const attrs = held.play?.attrs;
-        this.loose.set({ id: held.id, place: last.place, at: point(last.at.x, last.at.z, 0), facing, held: null, since: last.end, play: { legs: played, ...(attrs ? { attrs } : {}) } });
+        const { grabbed: _, ...attrs } = held.play?.attrs ?? {};
+        this.loose.set({ id: held.id, place: last.place, at: point(last.at.x, last.at.z, 0), facing, held: null, since: last.end, play: { legs: played, ...(Object.keys(attrs).length ? { attrs } : {}) } });
         this.event({ thing: held.id, event: 'thrown', by: did, place: place.id, at: from });
         //  the model again as each leg begins, and when it lands
         const later = this.deps.later ?? ((ms: number, fn: () => void) => void setTimeout(fn, ms).unref?.());
@@ -3170,10 +3569,12 @@ export class Building {
     //  left by the door where it may not (§10.3); left where they were if
     //  they leave the world
     private carried(m: Move): void {
-        const held = this.loose.heldBy(m.did);
-        if (!held) {
-            return;
+        for (const held of this.loose.allHeldBy(m.did)) {
+            this.carriedOne(m, held);
         }
+    }
+
+    private carriedOne(m: Move, held: Loose): void {
         if (!m.to || !m.from) {
             const p = m.from ? this.deps.world.whereNow(m.from) : held.at;
             this.loose.set({ ...held, at: point(p.x, p.z, 0), held: null, since: this.now() });
@@ -3627,7 +4028,10 @@ export class Building {
     //  The line `look` shows for a thing
     sentence(lang: string, i: Instance, place: Place, withText = false): string {
         const t = (key: string, args?: Record<string, string | number>) => this.deps.strings.t(lang, key, args);
-        const thing = cap(withArticle(String(i.data.title ?? i.data.kind), 'a'));
+        //  its colour said, where it has one its name doesn't (10d)
+        const name = String(i.data.title ?? i.data.kind);
+        const colour = 'string' === typeof i.data.colour ? colourName(i.data.colour) : '';
+        const thing = cap(withArticle(colour && !name.toLowerCase().includes(colour) ? `${colour} ${name}` : name, 'a'));
         const line = `${thing} ${this.whereIn(lang, i, place, t)}.`;
         const text = withText && i.data.text ? ` ${t('place.reads', { text: String(i.data.text) })}` : '';
         return line + text;
@@ -3687,6 +4091,13 @@ export function splitAt(text: string): { head: string; tail: string; up: boolean
         }
     }
     return { head: s, tail: '', up };
+}
+
+//  As splitAt, but no name at all when it begins with where it goes
+//  ("by the door")
+function splitNamed(text: string): { head: string; tail: string; up: boolean } {
+    const bare = new RegExp(`^(?:${Prepositions.join('|')}) |^up$`, 'i').test(text.trim().replace(/\s+/g, ' '));
+    return bare ? { ...splitAt(`- ${text.trim()}`), head: '' } : splitAt(text);
 }
 
 export const unquote = (s: string) => s.trim().replace(/^["“”']+|["“”']+$/g, '').trim();

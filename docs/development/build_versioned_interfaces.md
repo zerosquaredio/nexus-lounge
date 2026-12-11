@@ -262,6 +262,11 @@ and `drag` on the `built` entity. Additions only, a minor version.
 version. `world.place` (a board's room record) gains `items`, `mobs` and
 `reset`, all optional; a hub that doesn't know them ignores them.
 
+**`space` 1.7** (2026-12-11): tools (build_building.md §10.14): the `use`
+edit, `tool` on `make`, `colour` and `changes` on `facts`, the kind
+`tool`, and `colour`, `changes`, `tool`, `play` and `grabbed` on the
+`built` entity. Additions only, a minor version.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the

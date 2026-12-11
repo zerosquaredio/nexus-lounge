@@ -12,7 +12,7 @@
 import { point, type Point } from './space.ts';
 import { facingOf } from './world.ts';
 
-export const Kinds = ['decoration', 'sign', 'seat', 'light'] as const;
+export const Kinds = ['decoration', 'sign', 'seat', 'light', 'tool'] as const;
 export type Kind = (typeof Kinds)[number];
 
 export type Wall = 'north' | 'east' | 'south' | 'west';

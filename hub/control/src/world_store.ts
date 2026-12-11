@@ -83,6 +83,11 @@ export interface KitData {
     weight?: number;
     bounce?: number;
     drag?: number;
+    //  step 10d: its colour, what play may change of it and by whom, and
+    //  for a tool, which
+    colour?: string;
+    changes?: { colour?: string; size?: string };
+    tool?: string;
     //  named sizes (small, large), each a size box
     sizes?: Record<string, { x: number; y: number; z: number }>;
     //  who made it, credited; and what it was made from, witnessed (the hub

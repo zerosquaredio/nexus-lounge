@@ -778,7 +778,8 @@
             "sign",
             "seat",
             "light"
-          ]
+          ],
+          "description": " (1.7: tool)"
         },
         "title": {
           "type": "string",
@@ -902,6 +903,28 @@
         "drag": {
           "type": "unknown",
           "description": "Its slowing where there's no gravity, where set (1.5)."
+        },
+        "colour": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Its own colour, #rrggbb, where set (1.7)."
+        },
+        "changes": {
+          "type": "unknown",
+          "description": "What play may change of it, as space.edit's changes (1.7)."
+        },
+        "tool": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "A tool's kind: paint, inflate, grab (1.7)."
+        },
+        "play": {
+          "type": "unknown",
+          "description": "What play changed of it, over its own: {colour (#rrggbb), scale (its size times)} (1.7)."
+        },
+        "grabbed": {
+          "type": "boolean",
+          "description": "Held out by a grabber, in front of heldBy (1.7)."
         }
       }
     }

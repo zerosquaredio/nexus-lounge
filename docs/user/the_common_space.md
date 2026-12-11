@@ -198,6 +198,22 @@ bounce (a builder sets them in the panel's Physics, or `/physics ball
 weight 200 g, bounce 0.6`) and the place's gravity, through a gate only
 if it may go there.
 
+**Tools:** a paint gun, an inflator and a grabber are things you pick
+up. Holding one, its panel has **Paint…** (choose a colour), **Grow…**
+and **Shrink…**, or **Grab…**: then click the thing. Typed: `/paint ball
+red`, `/inflate ball`, `/deflate ball`, `/grab ball` (then `/throw` to
+launch it, `/drop` to let it go). A thing can only be painted or resized
+if its builders allow it (its panel's **Painted in play by** and
+**Resized in play by**, or `/changes ball colour any, size any`). A
+reset puts it back as it was.
+
+**Building with them:** in build mode the bar has **Paint** (pick a
+colour, then click things) and **Resize** (click to grow, Shift-click to
+shrink). These change a thing's own colour and size, as any building
+does. Typed by a builder without a tool in hand: `/paint ball blue`,
+`/inflate ball`. Builders make tools from the bar too (Paint gun,
+Inflator, Grabber) or with `/make tool paint`.
+
 **Resets:** a place's owners can put it back as built: `/build reset
 now` sends everything back where it belongs (what anyone holds stays in
 their hands). They can also set it to happen by itself: `/build reset

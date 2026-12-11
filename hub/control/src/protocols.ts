@@ -56,8 +56,10 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  home, items; facts' carry; the built entity's carry, away, heldBy
         //  and home: §10); 1.5: throwing and a thing's physics (throw; facts'
         //  weight, bounce and drag; the built entity's flight: §10.9); 1.6:
-        //  resets (reset: §10.4)
-        version: '1.6',
+        //  resets (reset: §10.4); 1.7: tools (use; make's tool; facts' colour
+        //  and changes; the built entity's colour, changes, tool, play and
+        //  grabbed: §10.9)
+        version: '1.7',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

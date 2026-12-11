@@ -1442,7 +1442,7 @@ As the owner widened it (2026-12-11, §10.9 and §10.10):
   (§10.10) from here on, though nothing listens yet.
 - **10c** (built), resets (a thing's, a room's, a room's schedule: each clears
   the play layer) and boards' room records (`items`, `mobs`, `reset`).
-- **10d**, tools and what may be changed in play (§10.9).
+- **10d** (built), tools and what may be changed in play (§10.9).
 - **10e**, events and reactions: programs (and later visual scripts)
   answering a thing's events (§10.10).
 - **10f**, the test room: a place to try and show every mechanic,
@@ -1653,3 +1653,50 @@ colour when thrown, or lights up, a lamp that toggles when used.
   1 more, `admin_page.test.ts` 1 more; the fork's `atproto_places.test.js`
   1 more); 1141 hub tests pass. Not tried in a browser: the local test
   hub has no admin page.
+
+### 10.14 As built: 10d, tools, in play and in build mode (2026-12-11)
+
+- **`space` 1.7** (a minor version): the `use` edit (`thing`, and
+  `colour` or `grow`); `make` takes `tool` (kind `tool`); `facts` takes
+  `colour` and `changes`; the `built` entity gains `colour`, `changes`,
+  `tool`, `play` ({colour, scale}: what play changed, over its own) and
+  `grabbed`. No schema change: a thing's colour and `changes` are in its
+  data (and kits), play's in the play layer's `attrs`.
+- **Colour:** a thing's own colour, a name from twelve (red, orange,
+  yellow, green, teal, blue, purple, pink, brown, black, grey, white)
+  or #rrggbb, said in text ("A red ball stands by the fountain."), the
+  map's marker and 3D's shape in it.
+- **What play may change:** `changes: { colour, size }`, each none (the
+  default), own (its place's builders) or any. Build panel (Painted in
+  play by, Resized in play by) or `/changes ball colour any, size own`.
+- **Tools**, a new kind (`tool`): a **paint gun**, an **inflator**, a
+  **grabber**; made from the bar (each its own button) or `/make tool
+  paint|inflate|grab`; carried by anyone about the hub's places. Held,
+  its panel has **Paint…** (with a colour), **Grow…** and **Shrink…**,
+  or **Grab…**, then a click on a thing (map or 3D) within 12 m. Typed:
+  `/paint ball red`, `/inflate ball`, `/deflate ball`, `/grab ball`.
+  The inflator works in quarter steps, from a quarter of its size to
+  four times, never larger than the room. A grabber holds a thing out
+  2 m in front (one at a time, besides the grabber itself); `/throw`
+  launches it half as hard again (never above the cap), `/drop` lets it
+  go where it is. Others are told; events say `changed` (with what and
+  to what), `taken`, `thrown`.
+- **In build mode** (§10.9's two places a change goes): the bar's
+  **Paint** (with a colour) and **Resize** (Shift: smaller) change a
+  thing's own colour and size by a click, as edits (drafts, Undo,
+  history); typed without a tool in hand, `/paint THING COLOUR`,
+  `/inflate THING` and `/deflate THING` do the same. A tool in hand
+  makes them play's.
+- **A builders' change** clears play's for that attribute only: its
+  colour, play's colour; its size, play's scale; moved, turned or
+  leaned, the thing goes home. (10a's "any change sends it home" is so
+  narrowed: a change to who may carry it leaves it where it lies.)
+- **Not yet:** textures (with looks, step 6); an eyedropper; a grabber
+  in build mode (dragging does it); tools on a phone in 3D (Paint… then
+  a tap works); a thing's own say in which colours.
+- **Tried in a browser** on a local hub: a blue ball anyone may paint
+  and resize, a paint gun from the bar, picked up, the ball painted red
+  in play (map and its words); then in build mode the bar's Paint
+  (green, clearing play's red) and Resize; in 3D, the green ball a
+  quarter bigger, the gun in hand.
+- **Tests:** `building.test.ts` (1 more); 1142 pass.
