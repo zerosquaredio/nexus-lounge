@@ -56,6 +56,7 @@ export const Commands = [
     'dig',
     'size',
     'tilt',
+    'undig',
     'carry',
     'kit',
     'kits',
@@ -139,6 +140,7 @@ export const EditOps = [
     'reset',
     'use',
     'touch',
+    'undig',
 ] as const;
 //  the edits anyone in the world may make, not only builders: picking
 //  things up and putting them down (§10, step 10a)
@@ -250,6 +252,8 @@ export interface EditOp {
     reacts?: Reaction[];
     lift?: number;
     drift?: number;
+    //  for exit: a way out's new name, the door kept where it stands
+    rename?: string;
 }
 
 //  Who may carry a thing (none, its place's builders, anyone in the
@@ -500,6 +504,9 @@ const Done = new Set([
     'carry.home',
     'carry.thrown',
     'build.facts.physics',
+    'build.renamed.place',
+    'build.exit.renamed',
+    'build.undug',
     'build.reset',
     'build.reset.done',
     'build.reset.set',
@@ -601,6 +608,7 @@ export function checkOp(raw: unknown): EditOp | string {
         ['rule', 8],
         ['tool', 16],
         ['colour', 24],
+        ['rename', 24],
     ];
     for (const [k, max] of strings) {
         const v = m[k];
@@ -1887,6 +1895,16 @@ export class Building {
                 //  /kit NAME: what one kit is
                 return this.kitsSaid(did, op.name ?? '', t);
             case 'set': {
+                if (op.here && undefined !== op.title) {
+                    //  the place's own name, its builders'
+                    const name = op.title.trim();
+                    if (!name || name.length > MaxTitle) {
+                        return r('build.name.long', { max: MaxTitle });
+                    }
+                    const was = placeName;
+                    await this.changePlaces(did, place, raw => ({ ...raw, title: name }), 'renamed');
+                    return r('build.renamed.place', { old: was, name });
+                }
                 if (op.here) {
                     if (undefined === op.description) {
                         return r('build.usage.describe');
@@ -2053,12 +2071,113 @@ export class Building {
                 );
                 return r('build.dug', { way, title: titleText, x: sx, z: sz }, [id]);
             }
+            case 'undig': {
+                //  the place a way out of here leads to, and the way, gone:
+                //  only one of the hub's own, empty of people and things, with
+                //  no other way in or out; kept as versions, so it can come back
+                if (drafting) {
+                    return r('build.undig.draft');
+                }
+                const way = (op.exit ?? '').trim().toLowerCase();
+                const exit = place.exits.find(e => e.name === way);
+                if (!way || !exit) {
+                    return way ? r('build.exit.unknown', { name: way }) : r('build.usage.undig');
+                }
+                const there = this.deps.world.place(exit.to);
+                if (!there || exit.board || there.owner || there.draftOf) {
+                    return r('build.undig.notOne', { way });
+                }
+                const title = there.title;
+                if (0 === this.store.rawPlaces().findIndex(x => (x as { id?: string }).id === there.id)) {
+                    return r('build.undig.entry');
+                }
+                if (!this.deps.rights.mayBuild(me, there.id)) {
+                    return r('build.mayNot', { place: title });
+                }
+                const raws = this.sp.rawPlaces() as Record<string, unknown>[];
+                //  any other way in or out but the one back here
+                const others = raws.filter(x => x.id !== place.id && x.id !== there.id && ((x.exits ?? []) as { to?: string }[]).some(e => e.to === there.id));
+                const itsOwn = ((raws.find(x => x.id === there.id)?.exits ?? []) as { to?: string }[]).filter(e => e.to !== place.id);
+                if (others.length || itsOwn.length || there.gates?.length) {
+                    return r('build.undig.joined', { place: title });
+                }
+                if (this.store.instances(there.id).filter(isBuilt).length) {
+                    return r('build.undig.things', { place: title });
+                }
+                if ([...this.deps.world.where.values()].some(s => s.place === there.id)) {
+                    return r('build.undig.people', { place: title });
+                }
+                await this.setPlaces(
+                    did,
+                    place.id,
+                    raws
+                        .filter(x => x.id !== there.id)
+                        .map(x => {
+                            if (x.id !== place.id) {
+                                return x;
+                            }
+                            const spots = { ...((x.spots ?? {}) as Record<string, unknown>) };
+                            delete spots[`exit:${way}`];
+                            const { spots: _, ...rest } = x;
+                            return {
+                                ...rest,
+                                exits: ((x.exits ?? []) as { to?: string }[]).filter(e => e.to !== there.id),
+                                ...(Object.keys(spots).length ? { spots } : {}),
+                            };
+                        }),
+                    `undug ${way}: ${there.id}`,
+                    [place.id]
+                );
+                return r('build.undug', { way, place: title });
+            }
             case 'exit': {
                 const exitName = (op.name ?? '').trim().toLowerCase();
-                if (!exitName || (!op.remove && !op.to)) {
+                if (!exitName || (!op.remove && !op.to && !op.rename)) {
                     return r('build.usage.exit');
                 }
                 const raws = this.sp.rawPlaces() as Record<string, unknown>[];
+                if (op.rename) {
+                    //  a way out renamed, its door where it stands: this place's
+                    //  own exit, or the way back another place's exit gave it
+                    const to = op.rename.trim().toLowerCase();
+                    if (!/^[a-z0-9][a-z0-9 -]{0,23}$/.test(to)) {
+                        return r('build.usage.exit');
+                    }
+                    if (place.exits.some(e => e.name === to)) {
+                        return r('build.exit.taken', { name: to });
+                    }
+                    const mine = raws.find(x => x.id === place.id)!;
+                    const own = ((mine.exits ?? []) as { name?: string }[]).some(e => e.name === exitName);
+                    const fromBack = raws.find(x => ((x.exits ?? []) as { to?: string; back?: string }[]).some(e => e.to === place.id && e.back === exitName));
+                    if (!own && !fromBack) {
+                        return r('build.exit.unknown', { name: exitName });
+                    }
+                    const spots = { ...((mine.spots ?? {}) as Record<string, unknown>) };
+                    if (spots[`exit:${exitName}`]) {
+                        spots[`exit:${to}`] = spots[`exit:${exitName}`];
+                        delete spots[`exit:${exitName}`];
+                    }
+                    await this.setPlaces(
+                        did,
+                        place.id,
+                        raws.map(x => {
+                            if (x.id === place.id) {
+                                return {
+                                    ...x,
+                                    ...(own ? { exits: ((x.exits ?? []) as { name?: string }[]).map(e => (e.name === exitName ? { ...e, name: to } : e)) } : {}),
+                                    ...(Object.keys(spots).length ? { spots } : {}),
+                                };
+                            }
+                            if (!own && x === fromBack) {
+                                return { ...x, exits: ((x.exits ?? []) as { to?: string; back?: string }[]).map(e => (e.to === place.id && e.back === exitName ? { ...e, back: to } : e)) };
+                            }
+                            return x;
+                        }),
+                        `exit ${exitName} renamed ${to}`,
+                        [place.id, ...(fromBack && !own ? [String(fromBack.id)] : [])]
+                    );
+                    return r('build.exit.renamed', { name: exitName, to });
+                }
                 if (!op.remove) {
                     const to = this.placeNamed(op.to!);
                     if (!to) {
@@ -2430,6 +2549,11 @@ export class Building {
                 return found ? { op: 'set', thing: found.thing.id, description: found.rest } : r('build.usage.describe');
             }
             case 'rename': {
+                //  /rename here "NAME": the place itself
+                const here = /^here\s+(.+)$/i.exec(rest.trim());
+                if (here) {
+                    return { op: 'set', here: true, title: unquote(here[1]!) };
+                }
                 const found = this.thingAndRest(did, place.id, rest);
                 return found ? { op: 'set', thing: found.thing.id, title: unquote(found.rest) } : r('build.usage.rename');
             }
@@ -2486,6 +2610,11 @@ export class Building {
                 if (!titleText || null === x || null === z) {
                     return r('build.usage.dig');
                 }
+                //  "/dig north 5 by 4": a size, not a name; it needs one
+                const sized = /^(\S+)\s+(?:by|x)\s+(\S+)$/i.exec(titleText);
+                if (!/^["“]/.test(m[2]!.trim()) && sized && null !== lengthOf(sized[1]!, units) && null !== lengthOf(sized[2]!, units)) {
+                    return r('build.dig.noName', { way: m[1]!.toLowerCase(), size: titleText });
+                }
                 return { op: 'dig', exit: m[1]!.toLowerCase(), title: titleText, x, z };
             }
             case 'exit': {
@@ -2501,7 +2630,16 @@ export class Building {
                 if (remove) {
                     return { op: 'exit', name: unquote(remove[1]!).toLowerCase(), remove: true };
                 }
+                //  /exit rename OLD NEW
+                const renaming = /^rename\s+("[^"]+"|\S+)\s+(?:to\s+)?("[^"]+"|.+)$/i.exec(rest.trim());
+                if (renaming) {
+                    return { op: 'exit', name: unquote(renaming[1]!).toLowerCase(), rename: unquote(renaming[2]!).toLowerCase() };
+                }
                 return r('build.usage.exit');
+            }
+            case 'undig': {
+                //  /undig WAY: the place that way, and its door, gone
+                return rest.trim() ? { op: 'undig', exit: rest.trim().toLowerCase() } : r('build.usage.undig');
             }
             case 'builders': {
                 if (!rest) {

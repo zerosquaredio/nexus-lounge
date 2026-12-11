@@ -268,7 +268,10 @@ commands work in a board's door.
 | `/remove armchair` | take it away |
 | `/feature "fireplace"` | name the spot you stand on, so you and others can put things by it |
 | `/features` | what you can name here: the walls, corners, middle, exits, boards, things and named spots |
-| `/dig north "The Reading Room" 12 by 8` | a new place beyond a new exit, with the way back |
+| `/dig north "The Reading Room" 12 by 8` | a new place beyond a new exit, with the way back (the name first, in quotes; without one, it asks) |
+| `/rename here "The Library"` | this place's name |
+| `/exit rename north upstairs` | a way out's name, its door where it was |
+| `/undig north` | the place that way, and the way to it, taken away: only when it's empty of people and things, with no other way in or out (it stays in the history, so an admin can bring it back) |
 | `/size here 12 by 8` | the place's size; `30 ft by 20 ft` works too, and a bare number is in your own units |
 | `/exit add east to The Lane`, `/exit remove east` | exits between places you may build in |
 | `/builders @ana.example group:keepers` | (owners) who may build here |

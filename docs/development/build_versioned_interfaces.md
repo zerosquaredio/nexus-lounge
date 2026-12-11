@@ -272,6 +272,10 @@ edit, `tool` on `make`, `colour` and `changes` on `facts`, the kind
 `drift` on `facts` and the `built` entity, `play.glow`, and `g` in the
 entity's `physics`. Additions only, a minor version.
 
+**`space` 1.9** (2026-12-11): renaming and taking away places: the
+`undig` edit, `rename` on `exit`, and `title` on `set` with `here`.
+Additions only, a minor version.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the

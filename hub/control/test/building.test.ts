@@ -964,10 +964,49 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal(world.where.has(HubActor), false, 'the hub out of the world again');
     });
 
+    it('renames a place and a way out, takes away an empty place dug off this one, and asks for a name when /dig gets a size', async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        assert.match(await building.say(Ana, '/dig north 5 by 4', 'en', 'metric'), /Name the new place: \/dig north "The Shed" 5 by 4/);
+        assert.match(await building.say(Ana, '/dig north "The Shed" 5 by 4', 'en', 'metric'), /The Shed/);
+        const shed = world.place('garden')!.exits.find(e => 'north' === e.name)!.to;
+        world.go(Ana, 'north');
+        assert.match(await building.say(Ana, '/rename here "The Potting Shed"'), /The Shed is now called The Potting Shed/);
+        assert.equal(world.place(shed)!.title, 'The Potting Shed');
+        //  a way back another place's exit gave: renamed there
+        assert.match(await building.say(Ana, '/exit rename south out'), /The south way is now called out/);
+        assert.ok(world.place(shed)!.exits.some(e => 'out' === e.name && 'garden' === e.to));
+        //  the garden has other ways in: not taken away from here
+        assert.match(await building.say(Ana, '/undig out'), /The Garden has other ways in or out/);
+        world.go(Ana, 'out');
+        assert.match(await building.say(Ana, '/exit rename north shed'), /The north way is now called shed/);
+        assert.match(await building.say(Ana, '/undig south'), /The entryway can't be taken away/);
+        //  only empty: of things, then of people
+        world.go(Ana, 'shed');
+        await building.say(Ana, '/make seat stool');
+        world.go(Ana, 'out');
+        assert.match(await building.say(Ana, '/undig shed'), /has things built in it/);
+        world.go(Ana, 'shed');
+        await building.say(Ana, '/remove stool');
+        world.go(Ana, 'out');
+        world.go(Ben, 'shed');
+        assert.match(await building.say(Ana, '/undig shed'), /Someone's in The Potting Shed/);
+        world.go(Ben, 'out');
+        assert.match(await building.say(Ben, '/undig shed'), /can't build in The Garden/);
+        assert.match(await building.say(Ana, '/undig shed'), /The shed way is gone, and The Potting Shed with it/);
+        assert.equal(world.place(shed), null);
+        assert.ok(!world.place('garden')!.exits.some(e => 'shed' === e.name));
+        assert.ok(!(store.rawPlaces() as { id: string }[]).some(p => p.id === shed));
+        assert.ok(store.history(shed).length, 'kept in its history');
+    });
+
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.8', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.9', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool']);
     });
@@ -979,7 +1018,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'take', 'drop', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'take', 'drop', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });

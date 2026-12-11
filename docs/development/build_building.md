@@ -1785,3 +1785,21 @@ dog fetching built things with them (its program on test2 changes too).
 - **Tests:** `world_apply.test.ts` (new: the Workshop made by hubctl; a
   refused edit stops it, saying which and why), `building.test.ts` (1
   more: the file applied, its things checked); 1148 pass.
+
+### 10.17 Renaming and taking away places (2026-12-11)
+
+The owner, digging `/dig north 5 by 4`, got a place called "5 by 4"
+and no way to rename or remove it (and `/undo` had gone with a
+restart). So: **`/rename here "NAME"`** (`set` with `here` and
+`title`); **`/exit rename NAME NEW`** (`exit` with `rename`: this
+place's own exit, or the way back another place's exit gave it, its
+door kept where it stands); **`/undig WAY`** (`undig`): the place that
+way and the way to it taken away, only one of the hub's own places
+(not the entryway, a board's room or a draft's), empty of people and of
+built things, with no other way in or out, by those who may build
+there; kept as versions, so `hubctl world revert` brings it back.
+**`/dig`** with a size where the name goes (no quotes) is refused,
+with an example. `space` 1.9. The owner's "5 by 4" was taken away on
+the public hub with hubctl the same evening. Tests: `building.test.ts`
+(1 more); 1152 pass.
+

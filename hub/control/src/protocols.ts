@@ -59,8 +59,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  resets (reset: §10.4); 1.7: tools (use; make's tool; facts' colour
         //  and changes; the built entity's colour, changes, tool, play and
         //  grabbed: §10.9); 1.8: reactions and shaped flights (touch; facts'
-        //  reacts, lift and drift: §10.10)
-        version: '1.8',
+        //  reacts, lift and drift: §10.10); 1.9: renaming and taking away
+        //  places (undig; exit's rename; set here's title)
+        version: '1.9',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },
