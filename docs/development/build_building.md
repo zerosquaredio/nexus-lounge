@@ -1428,13 +1428,25 @@ The three yeses of build_mobs.md §8, for people as for mobs:
 
 ### 10.7 The order
 
-Three parts, as step 5 was: **10a**, carrying (`carry`, picking up,
-holding, putting down, sending home, where things lie kept, leaving a
-room with or without it, a place's `items`); **10b**, throwing (from
-the hand, the hub working out the flight; a gate a thing may not pass
-bouncing it; mobs taking and dropping built things by the same rule);
-**10c**, resets (a thing's, a room's, a room's schedule) and boards'
-room records (`items`, `mobs`, `reset`).
+As the owner widened it (2026-12-11, §10.9 and §10.10):
+
+- **10a**, carrying (built): `carry`, picking up, holding, putting
+  down, sending home, where things lie kept, leaving a room with or
+  without it, a place's `items`.
+- **10b**, the play layer, each thing's physics, and throwing: what
+  play imposes on a thing kept apart from its defaults, for any
+  attribute (§10.9); a thing's weight, bounce and drag, the room's
+  where it says none; throwing from the hand, the hub working out the
+  flight; a gate a thing may not pass bouncing it; mobs taking and
+  dropping built things by the same rule. The hub sends things' events
+  (§10.10) from here on, though nothing listens yet.
+- **10c**, resets (a thing's, a room's, a room's schedule: each clears
+  the play layer) and boards' room records (`items`, `mobs`, `reset`).
+- **10d**, tools and what may be changed in play (§10.9).
+- **10e**, events and reactions: programs (and later visual scripts)
+  answering a thing's events (§10.10).
+- **10f**, the test room: a place to try and show every mechanic,
+  built from kits as each part lands.
 
 ### 10.8 As built: 10a, carrying (2026-12-11)
 
@@ -1479,3 +1491,71 @@ room records (`items`, `mobs`, `reset`).
   build panel, picked up from across the room (walked over), carried
   on the map and in 3D, put down.
 - **Tests:** `building.test.ts` (2 more); 1136 pass.
+
+### 10.9 The play layer, and tools (the owner's, 2026-12-11)
+
+The owner's view: a thing has fixed attributes, its looks and colours
+among them, sent when it's made; play may impose others on it, from
+people or other things. A thrown ball already works so: its default
+position, facing and stillness, and those its thrower imposes. So:
+
+- **Two layers.** Its **defaults** are what building set (and its kit):
+  look, colour, size, lean, home position, physics. Its **play layer**
+  holds what play imposed on it, attribute by attribute: where it is,
+  who holds it, its velocity, and in time its colour, size, glow, on or
+  off. What a view shows is the play layer over the defaults. Building
+  edits the defaults only; a builders' change to an attribute clears
+  play's for it. **Resets clear the play layer**, putting a thing back
+  as built. 10a's `world_loose` is its first part (position and
+  holding); 10b makes it general.
+- **Each thing's physics:** weight, bounce and drag as its own facts
+  (in kits too), the room's where it says none; the hub works out how
+  far a throw goes from them.
+- **Tools** are things one holds whose verb acts on another thing: one
+  aims, the hub checks, one attribute changes within limits. First as
+  **built-in kinds that need no code**, as seats and lights are: a
+  **paint gun** (its colour, a simple tint until looks come), an
+  **inflator** (its size, kept inside the room and the hub's limits),
+  a **grabber** (holding a thing at a distance, and launching it: the
+  holding and throwing of 10a and 10b, from afar). Tools made with
+  programs or visual scripts later, approved as any program is.
+- **What may be changed, and by whom:** each thing says which of its
+  attributes play may change, and who may (none, its place's
+  builders, anyone), as `carry` says who may pick it up: a ball anyone
+  may paint but no one resize. The hub keeps every change within its
+  limits, as it does throws.
+- **Every level says it:** text says "The ball is red now."; the map
+  colours its marker; 3D its shape.
+
+### 10.10 Events and reactions (the owner's, 2026-12-11)
+
+Things may have code that runs when people or other things act on
+them: a paper airplane that drifts when thrown, a ball that changes
+colour when thrown, or lights up, a lamp that toggles when used.
+
+- **Events:** the hub tells a thing what happens to it: taken, put
+  down, thrown, landed, used, changed by a tool, sat on. Sent from 10b,
+  whether or not anything listens.
+- **Reactions:** a thing's program (approved, as now; later a visual
+  script, step 10 of §3) answers with changes to its own play layer
+  (colour, glow, size, on or off), within the same limits as tools,
+  or a line said; within the compute limits for each owner and person.
+- **Shaped flights:** every view draws one path, so code doesn't steer
+  a thing frame by frame. Thrown, its program may say how it flies:
+  the pieces of its path (glides that drift, a slow fall) or settings
+  (lift, drift, a seed for its randomness). The hub checks them (speed
+  caps, inside the room, a time limit), works out the path and sends it
+  as any throw, so every viewer sees the same wobbles. Without a
+  program, it flies by its own physics, or the room's.
+- **Without code:** the built-in kinds' verbs (a light's on and off)
+  need none, as now.
+
+### 10.11 Decisions for the owner (2026-12-11)
+
+| # | Question | Recommended |
+|---|---|---|
+| 1 | **The play layer** (accepted) | Defaults from building, a play layer over them for any attribute; builders' changes clear play's for that attribute; resets clear it all |
+| 2 | **Tools** (accepted) | Built-in kinds first (paint gun, inflator, grabber), each thing saying which attributes play may change and by whom; programmed tools later |
+| 3 | **Shaped flights** (accepted) | Programs describe a flight when thrown (pieces or settings and a seed); the hub checks and sends it; no steering frame by frame |
+| 4 | **The order** (accepted) | 10b play layer, physics and throwing (events sent); 10c resets; 10d tools; 10e reactions; 10f the test room |
+| 5 | **The test room** | Our own room and look, with each mechanic to try: the bone and the dog, a paper plane, a ball that changes colour when thrown, a lamp, the tools |
