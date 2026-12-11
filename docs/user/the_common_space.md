@@ -85,7 +85,7 @@ your changes go: straight into the place, or into a draft. In the bar:
   spot to rename or remove it.
 - **New exit**: click near the wall where its door goes, then name the
   way out and the new place beyond it.
-- **Undo**, **Done**; in a draft, **Share**, **Team**, **Publish**,
+- **Undo**, **Stop building** (back to walking); in a draft, **Share**, **Team**, **Publish**,
   **Discard**, and **Conflicts** when there are any.
 
 Click a thing to select it, and a panel under the map sets its name,

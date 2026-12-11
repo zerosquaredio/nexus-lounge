@@ -198,7 +198,7 @@ body:has(.map-stage.full) { overflow: hidden; }
 <div id="build-bar" class="build-bar" hidden><p class="said" id="build-said" role="status"></p><span id="build-kinds"></span><span id="build-tools" class="tools"></span>
 <button type="button" id="build-undo">Undo</button><button type="button" id="build-conflicts" hidden>Conflicts</button>
 <button type="button" id="build-share" hidden>Share</button><button type="button" id="build-team" hidden>Team</button><button type="button" id="build-publish" hidden>Publish</button>
-<button type="button" id="build-discard" hidden>Discard</button><button type="button" id="build-done">Done</button>
+<button type="button" id="build-discard" hidden>Discard</button><button type="button" id="build-done" title="Leave build mode: clicks walk again">Stop building</button>
 <form id="build-ask" class="ask" hidden><span id="build-ask-label"></span><span id="build-ask-fields" class="ask"></span>
 <button type="submit">OK</button><button type="button" id="build-ask-cancel">Cancel</button></form></div>
 <svg id="map" class="map" viewBox="0 0 800 520" role="img" aria-label="Map of the common space" hidden></svg>
