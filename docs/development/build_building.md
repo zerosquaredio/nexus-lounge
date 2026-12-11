@@ -1096,6 +1096,10 @@ teams, folding, notices); 3D is mostly a new front end, plus the facts.
   and **orbits** the room: drag to go round, the wheel or a pinch to come
   nearer, a right-drag or two fingers to slide; **Back to me** returns
   it. One's figure stays put; hold to walk, and keys walk, as on the map.
+  **Keys** (the owner's, 2026-12-10): Q and R orbit it left and right
+  round the room, Page Up and Page Down tilt it, and **C** switches what
+  it circles between the room's middle and one's figure (Back to me
+  does the same); the arrows and WASD still walk.
 - **Selecting a thing** shows its **handles**:
   - drag **the thing** across the floor (25 cm steps; Alt, the cm);
   - drag **an arrow up** for its height (25 cm steps, to the room's
@@ -1150,11 +1154,11 @@ H35 decision 4's facts, set by hand rather than by numbers:
 
 | # | Question | Recommended |
 |---|---|---|
-| 1 | **One bar and panel** | The map's bar, panel and Build button shown over the 3D view as well, the same buttons doing the same things |
-| 2 | **A builder's camera** | In build mode the camera orbits the room, off one's figure, with Back to me; hold or keys to walk |
-| 3 | **Our own handles** | Drag the thing, an arrow for height, a ring to turn, snapped; not a general gizmo |
-| 4 | **Where facts are kept** | On each thing for now (its own size, front, seats, holds); a kit copies them, and its instances follow the kit |
-| 5 | **Tilt** | Yes, in 5b: forward and sideways in 15° steps, kept by the map |
-| 6 | **Whose kits** | The place's owner's (the hub's kits for its places), offered in every place of that owner; people's own kits come with their personal library (step 11) |
-| 7 | **Each level's rules** | By default every level may do what it can now; an owner may narrow it, place by place |
-| 8 | **The order** | 5a, then 5b, then 5c, each tried on a phone and a computer |
+| 1 | **One bar and panel** (accepted, 2026-12-10) | The map's bar, panel and Build button shown over the 3D view as well, the same buttons doing the same things |
+| 2 | **A builder's camera** (accepted, 2026-12-10, to try) | In build mode the camera orbits the room, off one's figure, with Back to me; hold or keys to walk. The owner's: Q and R orbit it, C switches between the room's middle and one's figure |
+| 3 | **Our own handles** (accepted, 2026-12-10) | Drag the thing, an arrow for height, a ring to turn, snapped; not a general gizmo |
+| 4 | **Where facts are kept** (accepted, 2026-12-10) | On each thing for now (its own size, front, seats, holds); a kit copies them, and its instances follow the kit |
+| 5 | **Tilt** (accepted, 2026-12-10) | Yes, in 5b: forward and sideways in 15° steps (Alt, the degree), all the way round; a second ring in 3D, `/tilt THING forward 15` in text, `tilt` on `move`; the map marks it and keeps it. How a thing is drawn only: which surface it rests on and where down is come with surfaces |
+| 6 | **Whose kits** (accepted, 2026-12-10) | The place's owner's (the hub's kits for its places), offered in every place of that owner, credited to the builder who made it; changed or removed by the owner or that builder; made in a draft, it exists only there until published. People's own kits come with their personal library (step 11) |
+| 7 | **Each level's rules** (accepted, 2026-12-10, to try) | By default every level may do what it can now; an owner may narrow it, place by place ("exact only": no placing or moving from text; "kits only from text"), with `/build rules` or the admin page's Places; a refusal names the view that can |
+| 8 | **The order** (accepted, 2026-12-10) | 5a, then 5b, then 5c, each tried on a phone and a computer |
