@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { BuildRights } from '../src/build_rights.ts';
-import { Building, freshId, lengthOf, splitAt, type BuildingState } from '../src/building.ts';
+import { applyEdits, Building, freshId, HubActor, lengthOf, splitAt, type BuildingState } from '../src/building.ts';
+import { readFileSync } from 'node:fs';
 import { makeConfig } from '../src/config.ts';
 import type { GroupPerson, GroupSet } from '../src/groups.ts';
 import { facingFrom, featuresOf, findFeature, placeByRule, whereWords } from '../src/placement.ts';
@@ -928,6 +929,39 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.ok(Math.abs(p.physics!.g! - 9.8 * 0.2) < 0.01, 'drawn with the lighter gravity');
         const xs = new Set(p.flight!.map(x => Math.round(x.v.x * 100)));
         assert.ok(xs.size > 2, 'it wanders');
+    });
+
+    it('applies a file of edits as the hub (10f): the Workshop, dug off the Garden and furnished, its things by their titles', async () => {
+        const config = makeConfig({
+            space: {
+                enabled: true,
+                places: [
+                    { id: 'entry', title: 'The Entryway', exits: [{ name: 'north', to: 'garden', back: 'south' }] },
+                    { id: 'garden', title: 'The Garden', size: [12, 8] },
+                ],
+            },
+        });
+        const registry = new Registry(':memory:', config.registration);
+        const store = new WorldStore(registry.db);
+        const world = new World(store.configFor(config));
+        world.later = (_ms, fn) => fn();
+        const rights = new BuildRights({ store, config, inAny, isAdmin: d => d === HubActor });
+        const building = new Building({ config, store, rights, world, strings: Strings.fromDir(LocalesDir), later: (_ms, fn) => fn() });
+        const file = JSON.parse(readFileSync(new URL('../examples/workshop.json', import.meta.url), 'utf8')) as { edits: Record<string, unknown>[] };
+        const done = await applyEdits(building, file.edits);
+        assert.equal(done.refused, null, done.said.join('\n'));
+        assert.equal(done.done, file.edits.length);
+        assert.ok(done.places, 'a place dug: the hub restarts to take it up');
+        const workshop = world.place('workshop')!;
+        assert.deepEqual([workshop.title, workshop.size, workshop.height, workshop.reset], ['The Workshop', { x: 20, z: 14 }, 6, { every: 6, empty: 15 }]);
+        const things = store.instances('workshop');
+        const named = (t: string) => things.find(i => i.data.title === t)!;
+        assert.equal(things.length, 19);
+        assert.deepEqual([named('white plane').data.lift, (named('white plane').data.at as { y: number }).y], [0.85, 0.75]);
+        assert.deepEqual(named('statue').data.changes, { colour: 'any', size: 'any' });
+        assert.deepEqual([named('paint gun').data.tool, (named('paint gun').data.carry as { leaves: string }).leaves], ['paint', 'home']);
+        assert.ok(String(named('tool sign').data.text).startsWith('Tools: pick one up'));
+        assert.equal(world.where.has(HubActor), false, 'the hub out of the world again');
     });
 
     it('names its version, its ops and the kinds, for tools and help', () => {

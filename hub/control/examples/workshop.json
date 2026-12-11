@@ -1,0 +1,56 @@
+{
+    "about": "The Workshop (build_building.md step 10f): a place to try and show what things can do. Made with: hubctl world apply examples/workshop.json (then restart the hub, as it digs a new place east of the Garden).",
+    "edits": [
+        { "in": "garden", "op": "dig", "exit": "east", "title": "The Workshop", "x": 20, "z": 14 },
+        { "in": "workshop", "op": "size", "x": 20, "z": 14, "height": 6 },
+        { "op": "set", "here": true, "description": "A long, bright room with a high ceiling, set out in stations: things to carry and throw, paper planes on a table, a statue to paint, a rack of tools, and lamps. Click anything to see what you can do with it." },
+        { "op": "reset", "every": 6, "empty": 15 },
+
+        { "op": "feature", "name": "the throwing line", "at": { "x": -6, "z": 3 } },
+        { "op": "feature", "name": "the plane table", "at": { "x": 0, "z": -4 } },
+        { "op": "feature", "name": "the paint corner", "at": { "x": 6, "z": -4 } },
+        { "op": "feature", "name": "the tool rack", "at": { "x": 6, "z": 4 } },
+
+        { "op": "make", "kind": "sign", "title": "welcome sign", "at": { "x": -9.95, "y": 1.6, "z": -2.5 }, "facing": 90 },
+        { "op": "set", "thing": "welcome sign", "text": "The Workshop: try what things can do. Click a thing to see what you can do with it. Everything goes back where it belongs once the room has been empty a while." },
+
+        { "op": "make", "kind": "decoration", "title": "bone", "at": { "x": -7, "z": 5 }, "facing": 30 },
+        { "op": "facts", "thing": "bone", "size": { "x": 0.35, "y": 0.08, "z": 0.1 }, "weight": 0.3, "bounce": 0.3, "colour": "white", "carry": { "by": "any", "leaves": "home" } },
+        { "op": "make", "kind": "decoration", "title": "ball", "at": { "x": -5, "z": 5 } },
+        { "op": "facts", "thing": "ball", "size": { "x": 0.25, "y": 0.25, "z": 0.25 }, "weight": 0.25, "bounce": 0.75, "colour": "orange", "carry": { "by": "any", "leaves": "home" } },
+        { "op": "make", "kind": "sign", "title": "throwing sign", "near": "the throwing line" },
+        { "op": "set", "thing": "throwing sign", "text": "Carrying and throwing: click the bone or the ball, then Pick up (or /take ball). Throw: Throw, then click where it should land; in 3D, hold T and let go. The ball bounces; the bone doesn't." },
+
+        { "op": "make", "kind": "decoration", "title": "table", "at": { "x": 0, "z": -5 } },
+        { "op": "facts", "thing": "table", "size": { "x": 2, "y": 0.75, "z": 0.9 }, "colour": "brown" },
+        { "op": "make", "kind": "decoration", "title": "white plane", "at": { "x": -0.7, "y": 0.75, "z": -5 } },
+        { "op": "facts", "thing": "white plane", "size": { "x": 0.3, "y": 0.06, "z": 0.25 }, "weight": 0.02, "lift": 0.85, "drift": 2, "colour": "white", "carry": { "by": "any", "leaves": "home" }, "reacts": [{ "on": "landed", "do": "say", "value": "Wheee!" }] },
+        { "op": "make", "kind": "decoration", "title": "blue plane", "at": { "x": 0.7, "y": 0.75, "z": -5 } },
+        { "op": "facts", "thing": "blue plane", "size": { "x": 0.3, "y": 0.06, "z": 0.25 }, "weight": 0.02, "lift": 0.9, "drift": 2.5, "colour": "blue", "carry": { "by": "any", "leaves": "home" } },
+        { "op": "make", "kind": "sign", "title": "plane sign", "near": "the plane table" },
+        { "op": "set", "thing": "plane sign", "text": "Paper planes fall slowly and wander. Take one from the table and throw it high: in 3D, look up a little and hold T." },
+
+        { "op": "make", "kind": "decoration", "title": "statue", "at": { "x": 7, "z": -5 } },
+        { "op": "facts", "thing": "statue", "size": { "x": 0.8, "y": 1.6, "z": 0.8 }, "colour": "grey", "changes": { "colour": "any", "size": "any" } },
+        { "op": "make", "kind": "decoration", "title": "mood ball", "at": { "x": 5, "z": -3 } },
+        { "op": "facts", "thing": "mood ball", "size": { "x": 0.3, "y": 0.3, "z": 0.3 }, "weight": 0.25, "bounce": 0.6, "colour": "purple", "carry": { "by": "any", "leaves": "home" }, "changes": { "colour": "any" }, "reacts": [{ "on": "thrown", "do": "colour", "value": "random" }] },
+        { "op": "make", "kind": "sign", "title": "colour sign", "near": "the paint corner" },
+        { "op": "set", "thing": "colour sign", "text": "The mood ball changes colour when it's thrown. Anyone may paint the statue, or make it bigger or smaller: take a tool from the rack." },
+
+        { "op": "make", "kind": "decoration", "title": "tool rack", "at": { "x": 6, "z": 5 } },
+        { "op": "facts", "thing": "tool rack", "size": { "x": 1.8, "y": 1, "z": 0.4 }, "colour": "brown" },
+        { "op": "make", "kind": "tool", "tool": "paint", "title": "paint gun", "at": { "x": 5.4, "y": 1, "z": 5 } },
+        { "op": "facts", "thing": "paint gun", "colour": "red", "carry": { "by": "any", "leaves": "home" } },
+        { "op": "make", "kind": "tool", "tool": "inflate", "title": "inflator", "at": { "x": 6, "y": 1, "z": 5 } },
+        { "op": "facts", "thing": "inflator", "carry": { "by": "any", "leaves": "home" } },
+        { "op": "make", "kind": "tool", "tool": "grab", "title": "grabber", "at": { "x": 6.6, "y": 1, "z": 5 } },
+        { "op": "facts", "thing": "grabber", "carry": { "by": "any", "leaves": "home" } },
+        { "op": "make", "kind": "sign", "title": "tool sign", "near": "the tool rack" },
+        { "op": "set", "thing": "tool sign", "text": "Tools: pick one up, then use it from its panel. Paint gun: pick a colour, Paint, click a thing. Inflator: Grow or Shrink. Grabber: Grab, then Throw to launch it. The tools stay in the Workshop." },
+
+        { "op": "make", "kind": "light", "title": "north lamp", "at": { "x": -9, "z": -6 } },
+        { "op": "make", "kind": "light", "title": "south lamp", "at": { "x": -9, "z": 6 } },
+        { "op": "make", "kind": "sign", "title": "lamp sign", "near": "the north lamp" },
+        { "op": "set", "thing": "lamp sign", "text": "Lamps: click one, then Switch (stand near it)." }
+    ]
+}

@@ -29,7 +29,9 @@ import { atClient, claimedHandle } from './atproto.ts';
 import { Directory } from './directory.ts';
 import { fetchPublicJson } from './net.ts';
 import { isDid } from './rules.ts';
-import { PlaceIdRe } from './world.ts';
+import { PlaceIdRe, World } from './world.ts';
+import { applyEdits, Building, HubActor } from './building.ts';
+import { LocalesDir, Strings } from './strings.ts';
 import { describeSubject, Moderation, parseDuration, parseSubject, setActor, currentActor, type Block } from './moderation.ts';
 import { userInfo } from 'node:os';
 import { mobId } from './mobs.ts';
@@ -276,6 +278,9 @@ the first time). Changes to places are used when the hub restarts
   world places           the hub's places, in order (the first is the entryway)
   world export [FILE]    the places as JSON, as space.places had them
   world import FILE      make FILE's places the hub's, checked; each change kept
+  world apply FILE       build as the hub from FILE's list of edits (the edit
+                         API's, each "in" a place; things by their titles),
+                         as examples/workshop.json; stops at one refused
   world things [PLACE]   what's placed: each instance, its id, type and place
   world history PLACE    a place's versions, newest first
   world revert PLACE VERSION
@@ -1667,7 +1672,7 @@ ${Usage}`);
                 //  boards' rooms: as the running hub last saved them; what
                 //  the admin says, the running hub does (its log says)
                 const moderation = new Moderation(registry.db);
-                const what = need(positional, 1, 'rooms, approve, refuse, suspend, restore, door, places, export, import, things, history, revert, owners or builders');
+                const what = need(positional, 1, 'rooms, approve, refuse, suspend, restore, door, places, export, import, apply, things, history, revert, owners or builders');
                 const store = new WorldStore(registry.db);
                 const restart = 'Restart the hub to use them: sudo systemctl restart hub-control';
                 if ('owners' === what || 'builders' === what) {
@@ -1730,6 +1735,33 @@ ${Usage}`);
                         done.removed.length ? `removed ${done.removed.join(', ')}` : '',
                     ].filter(Boolean);
                     console.log(said.length ? `${said.join('; ')}. ${restart}` : 'Nothing changed.');
+                    return;
+                }
+                if ('apply' === what) {
+                    //  building as the hub, from a file of edits (step 10f)
+                    const path = need(positional, 2, 'FILE');
+                    let file: unknown;
+                    try {
+                        file = JSON.parse(readFileSync(path, 'utf8'));
+                    } catch (e) {
+                        throw new HubError('usage', `Can't read ${path} as JSON: ${(e as Error).message}`);
+                    }
+                    const edits = (file as { edits?: unknown })?.edits;
+                    if (!Array.isArray(edits) || edits.some(x => !x || 'object' !== typeof x)) {
+                        throw new HubError('usage', `${path} must hold { "edits": [ ... ] }, each an edit as the map sends`);
+                    }
+                    const world = new World(store.configFor(config));
+                    world.later = (_ms, fn) => fn();
+                    const rights = new BuildRights({ store, config, inAny: () => false, isAdmin: did => did === HubActor });
+                    const building = new Building({ config, store, rights, world, strings: Strings.fromDir(LocalesDir), later: (_ms, fn) => fn() });
+                    const done = await applyEdits(building, edits as Record<string, unknown>[]);
+                    for (const line of done.said) {
+                        console.log(plain(line));
+                    }
+                    if (done.refused) {
+                        throw new HubError('usage', `${done.done} of ${edits.length} edits made; then ${done.refused}${done.places ? `. ${restart}` : ''}`);
+                    }
+                    console.log(`All ${edits.length} edits made.${done.places ? ` ${restart}` : ' The running hub shows them at once.'}`);
                     return;
                 }
                 if ('things' === what) {

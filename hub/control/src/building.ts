@@ -281,6 +281,52 @@ export const KindSizes: Record<string, { x: number; y: number; z: number }> = {
     tool: { x: 0.15, y: 0.2, z: 0.4 },
 };
 
+//  The hub building itself (hubctl world apply, step 10f): an admin, not
+//  held to a builder's limits
+export const HubActor = 'hubctl';
+
+//  A list of edits, as `hubctl world apply` reads it: each the edit API's
+//  (§8.7), and `in`, the place it's made in (else the last one's, or the
+//  entryway); a thing named by its title where an edit wants its id
+export interface ApplyEdit {
+    in?: string;
+    [k: string]: unknown;
+}
+
+//  Apply |edits| as the hub (|building|'s world standing it where each is
+//  made); stops at the first refused. Returns what each said, and whether
+//  the hub's places changed (a restart takes them up)
+export async function applyEdits(building: Building, edits: ApplyEdit[]): Promise<{ done: number; said: string[]; refused: string | null; places: boolean }> {
+    const world = building.deps.world;
+    const said: string[] = [];
+    const before = JSON.stringify(building.store.rawPlaces());
+    let at = world.entry.id;
+    for (const [n, raw] of edits.entries()) {
+        const { in: place, ...op } = raw;
+        at = 'string' === typeof place ? place : at;
+        if (!world.place(at)) {
+            return { done: n, said, refused: `edit ${n + 1}: there's no place "${at}"`, places: JSON.stringify(building.store.rawPlaces()) !== before };
+        }
+        if (!world.where.has(HubActor)) {
+            world.enter(HubActor);
+        }
+        if (world.where.get(HubActor)!.place !== at) {
+            world.move(HubActor, at, null, HubActor);
+        }
+        //  a thing by its title
+        if ('string' === typeof op.thing && !/^i\d+$/.test(op.thing)) {
+            op.thing = building.thingNamed(at, op.thing) ?? op.thing;
+        }
+        const r = await building.edit(HubActor, op, 'en', 'metric');
+        said.push(`${n + 1}. ${r.said}`);
+        if (!r.ok) {
+            return { done: n, said, refused: `edit ${n + 1} (${String(op.op)}): ${r.said}`, places: JSON.stringify(building.store.rawPlaces()) !== before };
+        }
+    }
+    world.leave(HubActor);
+    return { done: edits.length, said, refused: null, places: JSON.stringify(building.store.rawPlaces()) !== before };
+}
+
 //  ---- tools and colours (step 10d, §10.9)
 
 //  The tools that need no code: a paint gun (a thing's colour), an
@@ -1520,7 +1566,7 @@ export class Building {
             return this.undo(did, place, t);
         }
         //  every edit counts against the minute's limit
-        if (this.recent(did) >= limits.editsPerMinute) {
+        if (HubActor !== did && this.recent(did) >= limits.editsPerMinute) {
             return r('build.limit.edits', { max: limits.editsPerMinute });
         }
         this.edits.set(did, [...(this.edits.get(did) ?? []), this.now()]);
@@ -1568,7 +1614,7 @@ export class Building {
                 if (thingsHere >= limits.thingsPerPlace) {
                     return r('build.limit.things', { place: placeName, max: limits.thingsPerPlace });
                 }
-                if (this.thingsBy(did) >= limits.thingsPerBuilder) {
+                if (HubActor !== did && this.thingsBy(did) >= limits.thingsPerBuilder) {
                     return r('build.limit.mine', { max: limits.thingsPerBuilder });
                 }
                 //  a tool (10d): which, its name its own by default
@@ -1966,7 +2012,7 @@ export class Building {
                     return r('build.usage.dig');
                 }
                 const drafted = (this.deps.drafts?.of(did) ?? []).reduce((n, d) => n + Object.keys(d.places ?? {}).length, 0);
-                if (this.store.placesMadeBy(did) + drafted >= limits.placesPerBuilder) {
+                if (HubActor !== did && this.store.placesMadeBy(did) + drafted >= limits.placesPerBuilder) {
                     return r('build.limit.places', { max: limits.placesPerBuilder });
                 }
                 if (place.exits.some(e => e.name === way)) {
@@ -2903,6 +2949,11 @@ export class Building {
     }
 
     //  ---- things
+
+    //  The id of the thing in |placeId| titled |text| (as typed), if any
+    thingNamed(placeId: string, text: string): string | null {
+        return this.findThing(HubActor, placeId, text)?.id ?? null;
+    }
 
     //  The things built in |placeId|, each as it is (a kit's, with what it
     //  follows of its kit)

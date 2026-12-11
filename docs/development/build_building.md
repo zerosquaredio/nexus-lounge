@@ -1446,8 +1446,8 @@ As the owner widened it (2026-12-11, §10.9 and §10.10):
 - **10e** (built), events and reactions: without code for now (§10.15);
   programs (and later visual scripts) answering a thing's events come
   with programs from drafts (§10.10).
-- **10f**, the test room: a place to try and show every mechanic,
-  built from kits as each part lands.
+- **10f** (built), the test room: the Workshop (§10.16), made by
+  `hubctl world apply` from a file.
 
 ### 10.8 As built: 10a, carrying (2026-12-11)
 
@@ -1746,3 +1746,41 @@ dog fetching built things with them (its program on test2 changes too).
   from its panel; a reaction listed as soon as it's added.
 - **Tests:** `building.test.ts` (2 more), `physics.test.ts` (1 more);
   1145 pass.
+
+### 10.16 As built: 10f, the Workshop (2026-12-11)
+
+- **`hubctl world apply FILE`:** building as the hub from a file of
+  edits, `{ "edits": [ ... ] }`, each the edit API's as the map sends it
+  (§8.7), with `in` the place it's made in (else the last one's), and a
+  thing named by its title where an edit wants its id. It says what each
+  edit did and stops at the first refused. The hub (`hubctl`, an admin)
+  isn't held to a builder's limits; its edits are kept as versions like
+  anyone's. Things show in the running hub at once; a place dug or
+  changed needs a restart. `applyEdits` in building.ts, used by hubctl
+  and the tests.
+- **The Workshop** (`hub/control/examples/workshop.json`, 44 edits): dug
+  east of the Garden, 20 × 14 m and 6 m high, with gravity; reset every
+  6 hours and once empty 15 minutes; named spots for its stations, a
+  sign at each saying what to do:
+  - **carrying and throwing:** a bone (light, hardly bouncing) and an
+    orange ball (bouncy), anyone's to pick up;
+  - **paper planes:** a white plane (says "Wheee!" when it lands) and a
+    blue one, on a table, with lift and drift;
+  - **colour:** a purple mood ball that turns a random colour when
+    thrown, and a grey statue anyone may paint and resize;
+  - **the tool rack:** a paint gun (red), an inflator and a grabber, on
+    a rack;
+  - **lamps:** two, switched by hand.
+  
+  Everything stays in the Workshop (taken only about its own place),
+  so nothing wanders off. The hub's admins own it; no one else builds
+  there unless named.
+- **Not yet:** the dog (with programs from drafts); kits for the
+  Workshop's things, so builders can make their own.
+- **Tried in a browser** on a local hub that applied the file as it
+  started: the Garden's new east exit, the Workshop's description,
+  stations, signs and lamps on the map, and the room in 3D; the welcome
+  sign moved off the door, and the planes apart, after the first look.
+- **Tests:** `world_apply.test.ts` (new: the Workshop made by hubctl; a
+  refused edit stops it, saying which and why), `building.test.ts` (1
+  more: the file applied, its things checked); 1148 pass.

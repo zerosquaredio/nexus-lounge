@@ -315,6 +315,7 @@ entrances, boards' objects and mobs are each kept there as an
 | `hubctl world places` | The hub's places, in order; the first is the entryway. |
 | `hubctl world export [FILE]` | The places as JSON, to `FILE` or the screen. |
 | `hubctl world import FILE` | Make `FILE`'s places the hub's, checked as `hub.json`'s were; says which were added, changed or removed, each kept as a version. |
+| `hubctl world apply FILE` | Build as the hub from `FILE`'s list of edits, `{ "edits": [ ... ] }`: each an edit as the map sends it (build_building.md §8.7), with `"in"` the place it's made in (else the last one's), and a thing named by its title where an edit wants its id. Says what each did; stops at the first refused, saying which and why. The hub isn't held to a builder's limits. `examples/workshop.json` makes the Workshop. Things show in the running hub at once; a place dug or changed needs a restart. |
 | `hubctl world things [PLACE]` | What's placed, in one place or all: each instance's id, place, kind and type. |
 | `hubctl world history PLACE` | A place's versions, newest first: when, by whom, and why. The last 20 are kept. |
 | `hubctl world revert PLACE VERSION` | Put a place back as it was at `VERSION`: its own settings, and its instances where they stood then (things placed in it since are taken away). |

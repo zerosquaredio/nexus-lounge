@@ -214,6 +214,12 @@ does. Typed by a builder without a tool in hand: `/paint ball blue`,
 `/inflate ball`. Builders make tools from the bar too (Paint gun,
 Inflator, Grabber) or with `/make tool paint`.
 
+**The Workshop** (east of the Garden, on hubs that have it) is a place
+to try all of this: things to carry and throw, paper planes, a ball
+that changes colour, a statue anyone may paint and resize, a rack of
+tools, and lamps. A sign at each station says what to do, and the room
+puts itself back once it's been empty a while.
+
 **Reactions:** a builder can make a thing react when something
 happens to it, in its panel's **Reactions** (choose when, and what it
 does, then Add) or typed: `/react ball when thrown colour random; when
