@@ -126,7 +126,7 @@ it, as the item's own page said on the date in each heading: check
 again when fetching, and keep the licence file (or a saved copy of the
 page) beside what's made from it, as `hub/control/looks/` does.
 
-**Status:** **in** (in the library); **next** (CC0, suits, to add);
+**Status:** **in** (in the library); **next** (chosen or CC0 and suited, to add); **later** (kept in mind for some other use);
 **credit** (CC BY: fine, with the author's name kept in the variant's
 credit); **check** (looks usable, terms not yet read in full);
 **no** (can't go in, and why).
@@ -148,6 +148,12 @@ credit); **check** (looks usable, terms not yet read in full);
 | [Cyber City](https://papptimus.itch.io/cyber-city), [HoverCars](https://papptimus.itch.io/hovercars) (papptimus) | CC BY 4.0 | Low-poly modular cyberpunk buildings and cars, pixel-art textures | **credit** |
 | [Sketchfab: K3NMA's Cyberpunk collection](https://sketchfab.com/K3NMA/collections/cyberpunk-45b1756eb6ef413fb739f63041d1a4c9) | Per model: of 1,001, **760 downloadable CC BY**, none CC0; the rest NC, SA, ND, Sketchfab's Standard or Editorial, or not downloadable | Signs, neon, vending machines, consoles, street lamps, shop fronts, buildings; 310 of the CC BY ones under 15,000 faces | **credit**, one by one: skip fan art of others' work (a game's or a show's characters, logos, named products) whatever its upload licence says |
 | [Poly Pizza](https://poly.pizza) | Per model: mostly CC BY, some CC0 (Google Poly's archive among them) | Low-poly everything | **credit** / **next**, per model |
+| [Robotic Cat](https://sketchfab.com/3d-models/3fb895c3c5e04d67916213176611fbba) (thibsert, Sketchfab) | CC BY | A robot cat, 57k faces, 2 animations: the robot pets' cat | **next** (chosen 2026-12-11) |
+| [Botdog](https://poly.pizza/m/1l7swaPrFcx) (Nikki Morin, Poly Pizza) | CC BY | A low-poly robot dog, see-through panels and wheel feet; not animated (a bob and waddle in code, or gliding) | **next** (chosen 2026-12-11) |
+| [Catbot (rigged)](https://sketchfab.com/3d-models/35d1de79e6da46e6b79adacf4ccc280d) (gwim, Sketchfab) | CC BY | A rigged robot cat, 102k faces, 2 animations | **later**: kept in mind for something else |
+| [Robocat](https://poly.pizza/m/d78wyEWCmTC) (Jordan Hill, Poly Pizza, from Google Poly) | CC BY | A cat piloting a mech suit | **later**: kept in mind |
+| Robot dogs and cats not to use | — | Models of real products or characters (Unitree Go1, Spot, Aibo, K9, Hi-Fi Rush's 808, VOTOMS); [Inspection Hound](https://droneshotsbynb-byte.itch.io/inspection-hound-free-sample) (no licence stated: ask its author, it's ideal: 2,608 triangles, 7 clips); [Mechanical Wildlife](https://johnprod08.itch.io/mechanical-wildlife-free) (no redistribution) | **no** |
+| [Doginx](https://tomate-salat.itch.io/doginx-assets) (Tomate Salat) | CC0 | A dog and a cat, low-poly, idle and walk | **check**: animated pets, not robots |
 | [Poly Haven models](https://polyhaven.com/models) | CC0 | Realistic props | **check** for style and size |
 | [Smithsonian Open Access](https://www.si.edu/openaccess) 3D | CC0 where marked | Museum scans | **check**: heavy; a statue for a garden |
 | [Monogon / Max Parata's voxel packs](https://maxparata.itch.io/cyberpunkcity-monogon) (cyberpunk city, buildings, street, characters, cars) | CC BY-**ND** 4.0 | Hundreds of voxel cyberpunk pieces | **no**: no derivatives, and we convert and trim. Ask the author for an exception if wanted |
