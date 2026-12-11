@@ -1281,7 +1281,8 @@ holds (5b). Planned as a step after 5c, before looks.
 
 ### 10.2 Holding, dropping and throwing
 
-- **Holding:** one thing in each hand for now (pockets and bags later).
+- **Holding:** one thing at a time, for people and mobs alike (the
+  owner's, 2026-12-11; both hands, pockets and bags later).
   The thing's first hand hold goes in the hand, so 3D and VR draw it
   held right; with no hold, it's held by its middle. Text says it
   ("Ana is holding a bone"); the map draws it at its holder.
@@ -1358,5 +1359,5 @@ The three yeses of build_mobs.md §8, for people as for mobs:
 | 2 | **The hub works out throws** (accepted, 2026-12-11) | Views send a direction and strength; the hub caps, limits and computes the flight |
 | 3 | **Carried where it may not go** (accepted, 2026-12-11) | Dropped by the door; the person is never stopped |
 | 4 | **Resets** (accepted, 2026-12-11) | One thing, a whole room, and a schedule (every N hours, when empty after a wait, never); never by default; things in hand left alone |
-| 5 | **How much one holds** | One thing in each hand; pockets and bags later |
+| 5 | **How much one holds** (the owner's, 2026-12-11) | One thing at a time, people and mobs; more later |
 | 6 | **Boards' rooms** | Later |
