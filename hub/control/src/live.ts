@@ -583,7 +583,14 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
             ...[...people.values()].sort(byId).map(p => (p.did && s.drafting?.(p.did) ? { ...p, drafting: true } : p)),
             ...objects.sort(byId),
             ...things,
-            ...(s.built?.() ?? []).sort(byId),
+            //  built things, each wearing the hub's look for its kind
+            //  (build_looks_content.md decision 3), where it has one
+            ...(s.built?.() ?? [])
+                .map(b => {
+                    const m = s.looks?.pick(null, [...(b.tool ? [`thing:${b.kind}:${b.tool}`] : []), `thing:${b.kind}`]);
+                    return m && !b.model ? { ...b, model: m } : b;
+                })
+                .sort(byId),
         ],
         presence: presence.sort(byId),
         groups,

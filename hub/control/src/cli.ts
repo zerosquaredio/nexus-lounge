@@ -11,7 +11,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { basename, dirname, join } from 'node:path';
-import { HubLooks, lookLimits, SlotNames } from './looks.ts';
+import { HubLooks, lookLimits, SlotNames, type LibraryCredit, type LibraryName } from './looks.ts';
 import { BoardFiles } from './board_files.ts';
 import { chatScopes, HubAccount, HubAccountCallbackPath } from './hub_account.ts';
 import { AdminNotices, hubChat } from './admin_notices.ts';
@@ -157,6 +157,24 @@ seconds, for people as they next arrive somewhere)
   look offer FILE --title TEXT
                          a look (a .glb) people may choose for themselves
   look withdraw SHA256   take an offered look back (its first 12 digits do)
+
+The hub's library of named looks (build_looks_content.md decisions 4 and
+11): each name ("plaster", "armchair") with numbered variants, reviewed
+before they're offered; places and things keep the name and number
+  library                its names, what each suits, and their variants
+  library add NAME FILE --words TEXT --credit TEXT --licence ID
+      [--url URL] [--licence-url URL] [--suits KIND,...] [--about TEXT]
+      [--colour #RRGGBB] [--tags TAG,...]
+                         a variant added (the name made, the first time,
+                         with what it suits: decoration, seat, sign, light,
+                         tool, floor, wall, room), reviewed, as the admin
+                         adds it; a .glb, or for floors and walls a picture
+  library import FILE    many at once, from a list (FILE's "names", each
+                         with its variants' files beside FILE); those there
+                         already left as they are
+  library review|default|withdraw|restore NAME N
+                         a variant offered, made the default, withdrawn
+                         (kept for what uses it), or offered again
 
 What boards may run (takes effect within half a minute; over hub.json's
 compute settings, which stay the base)
@@ -1054,6 +1072,70 @@ export async function run(argv: string[]): Promise<void> {
                     return;
                 }
                 throw new HubError('usage', `Unknown look command "${what}"\n\n${Usage}`);
+            }
+            case 'library': {
+                const looks = hubLooksOf(config);
+                const what = positional[1];
+                const list = (l: LibraryName) =>
+                    `${l.name}  (${l.suits.join(', ')})  ${l.about}\n` +
+                    l.variants.map(v => `    ${v.n}. ${plain(v.words)}${v.n === l.default ? ' (the default)' : ''}  ${v.status}  ${sizeText(v.size)}  ${plain(v.credit.text)}, ${plain(v.credit.licence)}`).join('\n');
+                if (!what) {
+                    const all = looks.library();
+                    console.log(all.length ? all.map(list).join('\n') : 'The library is empty: hubctl library add or import.');
+                    return;
+                }
+                if ('add' === what) {
+                    const name = need(positional, 2, 'NAME');
+                    const file = need(positional, 3, 'FILE');
+                    const v = looks.addVariant(name, readFileSync(file), {
+                        words: options.words ?? '',
+                        ...(options.about ? { about: options.about } : {}),
+                        ...(options.suits ? { suits: options.suits.split(',') } : {}),
+                        ...(options.tags ? { tags: options.tags.split(',').map(t => t.trim()).filter(Boolean) } : {}),
+                        ...(options.colour ? { colour: options.colour.toLowerCase() } : {}),
+                        credit: { text: options.credit ?? '', licence: options.licence ?? '', ...(options.url ? { url: options.url } : {}), ...(options['licence-url'] ? { licenceUrl: options['licence-url'] } : {}) },
+                        by: 'hubctl',
+                        reviewed: true,
+                    });
+                    console.log(`"${name}" ${v.n}: ${v.words} (${v.sha256.slice(0, 12)}, ${sizeText(v.size)}), reviewed.`);
+                    return;
+                }
+                if ('import' === what) {
+                    const path = need(positional, 2, 'FILE');
+                    let given: { names?: { name: string; about?: string; suits?: string[]; tags?: string[]; default?: number; variants?: { file: string; words: string; colour?: string; credit: LibraryCredit }[] }[] };
+                    try {
+                        given = JSON.parse(readFileSync(path, 'utf8'));
+                    } catch (e) {
+                        throw new HubError('usage', `Can't read ${path} as JSON: ${(e as Error).message}`);
+                    }
+                    let added = 0;
+                    let kept = 0;
+                    for (const n of given.names ?? []) {
+                        for (const v of n.variants ?? []) {
+                            const body = readFileSync(join(dirname(path), v.file));
+                            const had = looks.variant(n.name)?.name.variants ?? [];
+                            if (had.some(x => x.words === v.words)) {
+                                kept++;
+                                continue;
+                            }
+                            looks.addVariant(n.name, body, { words: v.words, about: n.about ?? n.name, suits: n.suits ?? [], tags: n.tags ?? [], ...(v.colour ? { colour: v.colour } : {}), credit: v.credit, by: 'hubctl', reviewed: true });
+                            added++;
+                        }
+                        if (n.default && looks.variant(n.name, n.default)) {
+                            looks.reviewVariant(n.name, n.default, 'default');
+                        }
+                    }
+                    console.log(`${added} variants added${kept ? `, ${kept} there already` : ''}.`);
+                    return;
+                }
+                if (['review', 'default', 'withdraw', 'restore'].includes(what)) {
+                    const name = need(positional, 2, 'NAME');
+                    const n = Number(need(positional, 3, 'N'));
+                    const l = looks.reviewVariant(name, n, what as 'review' | 'default' | 'withdraw' | 'restore');
+                    console.log(list(l));
+                    return;
+                }
+                throw new HubError('usage', `Unknown library command "${what}"\n\n${Usage}`);
             }
             case 'compute': {
                 const access = new Access(registry.db);

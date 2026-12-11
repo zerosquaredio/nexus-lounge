@@ -118,3 +118,36 @@ pieces.
 - **Tests:** the vendored file checked as the others are
   (`viewer_files.test.ts`); 1148 pass.
 
+## 6. As built: (b), the library and the kinds' looks, before the content (2026-12-11)
+
+- **The library** (decisions 4 and 11), in the hub's own looks
+  (`hub-looks/looks.json`, files by hash): each name (1 to 40 lower-case
+  letters, digits, spaces or dashes) with its words, what it suits
+  (decoration, seat, sign, light, tool, floor, wall, room), tags, a
+  default, and up to 20 numbered variants, each with its file (a model,
+  or for floors and walls a picture, checked as slots' files are), its
+  words, its colour on the map, its credit and licence, and its status:
+  reviewed, proposed (its proposer's alone) or withdrawn (kept and
+  still found by number for what uses it, not offered). Numbers are
+  never reused. The first reviewed variant is the default until one is
+  chosen. The public manifest lists the reviewed variants.
+- **`hubctl library`**, `library add NAME FILE --words … --credit …
+  --licence …` (reviewed, as the admin adds it), `library import FILE`
+  (a list, its files beside it; those with the same words there already
+  left as they are), `library review|default|withdraw|restore NAME N`.
+- **The kinds' slots** (decision 3): `thing:<kind>` and
+  `thing:tool:<tool>`, set with `hubctl look set thing:seat FILE`; the
+  live model gives each built thing the hub's look for its kind, and the
+  3D view wears it in place of the shape, fitted to the kind's box and
+  then to the thing's own size, front and lean, casting shadows.
+- **Stick figures** (the owner's, 2026-12-11): a small arrow on the floor
+  at a figure's foot shows which way they face; a figure wearing a
+  model has none.
+- **Waiting on the content:** Kenney's and KayKit's downloads are given
+  out to a visitor's browser (Kenney's signed link, itch.io's page), so
+  the owner downloads the packs; then they're chosen from, made smaller,
+  credited and imported (`hub/looks/library/`), and the box-made starter
+  looks replaced.
+- **Tests:** `looks.test.ts` (2 more), `library_cli.test.ts` (new);
+  1151 pass.
+

@@ -995,6 +995,14 @@ class View3D {
             for (const h of hide) {
                 h.visible = false;
             }
+            //  casting the sun's shadows, at Standard and Full
+            if (this.shadows()) {
+                model.traverse(o => {
+                    if (o.isMesh) {
+                        o.castShadow = true;
+                    }
+                });
+            }
             const clips = gltf.animations || [];
             if (clips.length && !this.still && !frozen) {
                 const mixer = new AnimationMixer(model);
@@ -1335,12 +1343,19 @@ class View3D {
         face.scale.set(0.6, 0.6, 1);
         face.position.y = 1.45;
         group.add(face);
+        //  which way they face: a small arrow on the floor at their foot,
+        //  pointing ahead (a figure faces +z), turned with them
+        const ahead = new Mesh(new ConeGeometry(0.1, 0.28, 3), new MeshBasicMaterial({ color: colour }));
+        ahead.rotation.x = Math.PI / 2;
+        ahead.position.set(0, 0.03, 0.22);
+        group.add(ahead);
         const tag = label(person.label, colour, 0.26);
         tag.position.y = 1.95;
         group.add(tag);
         group.userData = { kind: 'person', id: person.id };
-        //  their look, in place of the post and the picture; the name stays
-        this.wear(group, person.model, SlotBoxes.person, [post, face], group.userData);
+        //  their look, in place of the post, the picture and the arrow; the
+        //  name stays
+        this.wear(group, person.model, SlotBoxes.person, [post, face, ahead], group.userData);
         return group;
     }
 
@@ -1403,7 +1418,7 @@ class View3D {
             }
             want.set(t.id, {
                 item: t,
-                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.detail ? [t.since, t.heldBy] : 0]),
+                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url]),
                 make: () => {
                     const group = new Group();
                     //  its colour, as play changed it (10d)
@@ -1473,6 +1488,10 @@ class View3D {
                     fit.add(body);
                     lean.add(fit);
                     group.add(lean);
+                    //  the hub's look for its kind (build_looks_content.md
+                    //  decision 3), in place of the shape: fitted to the kind's
+                    //  box, then to its own size, front and lean as the shape is
+                    this.wear(body, t.model, { w: def.x, h: def.y, d: def.z }, parts, { kind: 'built', id: t.id });
                     //  where one sits and holds it, in build mode: dragged
                     //  (their right is -x here)
                     if (this.build.on) {

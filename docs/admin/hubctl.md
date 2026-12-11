@@ -150,6 +150,10 @@ in `hub/looks/` (made by `hub/control/test/starter_looks.ts`).
 | `hubctl look clear SLOT` | Back to the built-in shape. |
 | `hubctl look offer FILE --title TEXT` | A look (a `.glb`) people may choose for themselves on `/me`. At most 12. |
 | `hubctl look withdraw SHA256` | Take an offered look back; its first 12 digits do. |
+| `hubctl library` | The hub's library of named looks (build_looks_content.md decisions 4 and 11): each name, what it suits, and its numbered variants, with which is the default, whether each is reviewed, proposed or withdrawn, its size, credit and licence. |
+| `hubctl library add NAME FILE --words TEXT --credit TEXT --licence ID` | A variant added to `NAME` (made, the first time, with `--suits`: decoration, seat, sign, light, tool, floor, wall, room; and `--about`), reviewed, as the admin adds it. Also `--url`, `--licence-url`, `--colour #rrggbb` (its colour on the map), `--tags`. A `.glb` is checked by the model checker; for floors and walls, a PNG or JPEG. |
+| `hubctl library import FILE` | Many at once from a list, `{ "names": [ { "name", "about", "suits", "variants": [ { "file", "words", "colour", "credit": { "text", "licence", "url" } } ] } ] }`, the files beside `FILE`; a variant with the same words there already is left as it is. |
+| `hubctl library review\|default\|withdraw\|restore NAME N` | A variant offered, made the name's default, withdrawn (kept, and still found by number, for what uses it; not offered), or offered again. |
 
 ## What boards may run (live objects)
 

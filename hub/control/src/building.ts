@@ -774,6 +774,8 @@ export interface BuiltEntity {
     tool?: string;
     play?: { colour?: string; scale?: number; glow?: boolean };
     grabbed?: boolean;
+    //  the look it wears (looks' LookRef): the hub's for its kind, for now
+    model?: unknown;
     //  step 10e: its reactions, and how it flies
     reacts?: Reaction[];
     lift?: number;

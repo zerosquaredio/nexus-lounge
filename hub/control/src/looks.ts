@@ -59,6 +59,14 @@ export const Slots = {
         box: { w: 0.6, h: 1.2, d: 0.6 },
     },
     sound: { kind: 'sound', about: 'a loop played in a room, quietly, when the viewer has sound on' },
+    //  built things (build_looks_content.md decision 3): the hub's look for
+    //  each kind, "thing:seat", "thing:tool:paint", over the built-in
+    //  shapes; fitted to each thing's own size box
+    thing: {
+        kind: 'model',
+        about: 'a thing builders made, of a kind (thing:seat, thing:light, thing:tool:paint…), fitted to its size',
+        box: { w: 0.6, h: 0.8, d: 0.6 },
+    },
 } as const satisfies Record<string, SlotInfo>;
 
 export type BaseSlot = keyof typeof Slots;
@@ -66,13 +74,13 @@ export const SlotNames = Object.keys(Slots) as BaseSlot[];
 
 //  A slot's name: one of the list, or "object:<type>" for objects of one
 //  type, which falls back to "object"
-export const SlotRe = new RegExp(`^(?:${SlotNames.join('|')}|object:[a-z0-9][a-z0-9-]{0,31})$`);
+export const SlotRe = new RegExp(`^(?:${SlotNames.join('|')}|object:[a-z0-9][a-z0-9-]{0,31}|thing:[a-z]{1,16}(?::[a-z]{1,16})?)$`);
 
 export function slotInfo(slot: string): SlotInfo | null {
     if (!SlotRe.test(slot)) {
         return null;
     }
-    return Slots[(slot.startsWith('object:') ? 'object' : slot) as BaseSlot];
+    return Slots[(slot.startsWith('object:') ? 'object' : slot.startsWith('thing:') ? 'thing' : slot) as BaseSlot];
 }
 
 //  The slot a manifest file fills, from its "for" ("slot:door"); null if
@@ -205,6 +213,54 @@ export interface OfferedLook extends LookFile {
 interface State {
     slots: Record<string, LookFile>;
     offered: OfferedLook[];
+    library: Record<string, LibraryName>;
+}
+
+//  ---- the library (build_looks_content.md decisions 4 and 11): named
+//  looks, each with a short numbered list of variants, reviewed by the
+//  hub's curators, complete at every level before they're offered; a
+//  place or thing keeps the name and number, not the file
+
+export const LibraryNameRe = /^[a-z0-9][a-z0-9 -]{0,39}$/;
+//  what a name suits: built things' kinds, and a room's surfaces and shell
+export const LibrarySuits = ['decoration', 'seat', 'sign', 'light', 'tool', 'floor', 'wall', 'room'] as const;
+export type LibrarySuit = (typeof LibrarySuits)[number];
+export const MaxVariants = 20;
+export const MaxLibraryNames = 500;
+
+export interface LibraryCredit {
+    text: string;
+    url?: string;
+    licence: string;
+    licenceUrl?: string;
+}
+
+export interface LibraryVariant {
+    n: number;
+    sha256: string;
+    size: number;
+    kind: SlotKind;
+    mediaType: string;
+    //  the variant in words, for the text views: "smooth white plaster"
+    words: string;
+    //  on the map: its colour
+    colour?: string;
+    credit: LibraryCredit;
+    //  reviewed: offered to everyone; proposed: its proposer's alone, until
+    //  a curator reviews it; withdrawn: kept for what uses it, not offered
+    status: 'reviewed' | 'proposed' | 'withdrawn';
+    by: string;
+    addedAt: string;
+}
+
+export interface LibraryName {
+    name: string;
+    //  the name in words: "plaster, on a wall"
+    about: string;
+    suits: LibrarySuit[];
+    tags: string[];
+    default: number;
+    variants: LibraryVariant[];
 }
 
 //  What the hub's defaults say of themselves, in its public manifest: the
@@ -214,6 +270,13 @@ export interface DefaultsManifest {
     slots: Record<string, { kind: SlotKind; about: string }>;
     files: { sha256: string; size: number; kind: FileKind; mediaType: string; for: string; url: string }[];
     offered: { sha256: string; size: number; title: string; url: string }[];
+    library?: {
+        name: string;
+        about: string;
+        suits: LibrarySuit[];
+        default: number;
+        variants: { n: number; words: string; kind: SlotKind; sha256: string; size: number; url: string; credit: LibraryCredit }[];
+    }[];
 }
 
 export const assetUrl = (sha256: string): string => `/assets/${sha256}`;
@@ -224,7 +287,7 @@ const ReadEveryMs = 2000;
 //  people. One instance in the hub, which reads looks.json again when it
 //  changes; another in hubctl, which writes it.
 export class HubLooks {
-    private state: State = { slots: {}, offered: [] };
+    private state: State = { slots: {}, offered: [], library: {} };
     private mtime = -1;
     private checkedAt = -Infinity;
 
@@ -258,7 +321,7 @@ export class HubLooks {
         try {
             mtime = statSync(this.indexPath).mtimeMs;
         } catch {
-            this.state = { slots: {}, offered: [] };
+            this.state = { slots: {}, offered: [], library: {} };
             this.mtime = -1;
             return;
         }
@@ -276,7 +339,13 @@ export class HubLooks {
             const offered = (Array.isArray(value.offered) ? value.offered : []).filter(
                 f => f && /^[0-9a-f]{64}$/.test(f.sha256)
             );
-            this.state = { slots, offered };
+            const library: Record<string, LibraryName> = {};
+            for (const [name, l] of Object.entries(value.library ?? {})) {
+                if (LibraryNameRe.test(name) && l && Array.isArray(l.variants)) {
+                    library[name] = { ...l, variants: l.variants.filter(v => v && /^[0-9a-f]{64}$/.test(v.sha256)) };
+                }
+            }
+            this.state = { slots, offered, library };
             this.mtime = mtime;
         } catch {
             //  half-written, or spoiled: keep what was read last
@@ -308,7 +377,10 @@ export class HubLooks {
 
     //  files no slot or offer names any more
     private prune(): void {
-        const named = new Set([...Object.values(this.state.slots), ...this.state.offered].map(f => f.sha256));
+        const named = new Set([
+            ...[...Object.values(this.state.slots), ...this.state.offered].map(f => f.sha256),
+            ...Object.values(this.state.library).flatMap(l => l.variants.map(v => v.sha256)),
+        ]);
         let files: string[] = [];
         try {
             files = readdirSync(join(this.dir, 'files'));
@@ -416,8 +488,131 @@ export class HubLooks {
         this.load();
         const f =
             Object.values(this.state.slots).find(x => x.sha256 === sha256) ??
-            this.state.offered.find(x => x.sha256 === sha256);
+            this.state.offered.find(x => x.sha256 === sha256) ??
+            Object.values(this.state.library)
+                .flatMap(l => l.variants)
+                .find(v => v.sha256 === sha256);
         return f ? { path: this.path(sha256), type: f.mediaType } : null;
+    }
+
+    //  ---- the library
+
+    library(): LibraryName[] {
+        this.load();
+        return Object.values(this.state.library).sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    //  A name's variant |n|, or its default; withdrawn ones still found by
+    //  number (kept for what uses them); null if none
+    variant(name: string, n?: number): { name: LibraryName; variant: LibraryVariant } | null {
+        this.load();
+        const l = this.state.library[name.trim().toLowerCase()];
+        if (!l) {
+            return null;
+        }
+        const v = l.variants.find(x => x.n === (n ?? l.default));
+        return v ? { name: l, variant: v } : null;
+    }
+
+    //  A variant added to |name| (the name made, the first time): its file
+    //  checked as a slot's of its kind; reviewed when a curator adds it,
+    //  proposed otherwise
+    addVariant(
+        name: string,
+        body: Buffer,
+        given: { words: string; kind?: SlotKind; about?: string; suits?: string[]; tags?: string[]; colour?: string; credit: LibraryCredit; by: string; reviewed: boolean }
+    ): LibraryVariant {
+        const key = name.trim().toLowerCase().replace(/\s+/g, ' ');
+        if (!LibraryNameRe.test(key)) {
+            throw new HubError('usage', `A name in the library is 1 to 40 lower-case letters, digits, spaces or dashes, not "${name}".`);
+        }
+        const words = given.words.trim().replace(/\s+/g, ' ');
+        if (!words || words.length > 120 || /[\p{Cc}\p{Cf}]/u.test(words)) {
+            throw new HubError('usage', 'A variant needs its words (--words), 1 to 120 characters: "smooth white plaster".');
+        }
+        if (!given.credit.text.trim() || !given.credit.licence.trim()) {
+            throw new HubError('usage', 'A variant needs its credit (--credit) and its licence (--licence), even where the licence asks for none.');
+        }
+        if (given.colour && !/^#[0-9a-f]{6}$/.test(given.colour)) {
+            throw new HubError('usage', 'A colour is #rrggbb.');
+        }
+        this.load(true);
+        let l = this.state.library[key];
+        const suits = (given.suits ?? []).map(s => s.trim().toLowerCase()).filter(Boolean);
+        const odd = suits.find(s => !(LibrarySuits as readonly string[]).includes(s));
+        if (odd) {
+            throw new HubError('usage', `"${odd}" isn't something a look suits: ${LibrarySuits.join(', ')}.`);
+        }
+        if (!l) {
+            if (Object.keys(this.state.library).length >= MaxLibraryNames) {
+                throw new HubError('usage', `The library has ${MaxLibraryNames} names already.`);
+            }
+            if (!suits.length) {
+                throw new HubError('usage', `A new name says what it suits (--suits): ${LibrarySuits.join(', ')}.`);
+            }
+            l = { name: key, about: (given.about ?? key).trim().slice(0, 120), suits: suits as LibrarySuit[], tags: (given.tags ?? []).slice(0, 10), default: 1, variants: [] };
+        }
+        if (l.variants.length >= MaxVariants) {
+            throw new HubError('usage', `"${key}" has ${MaxVariants} variants already.`);
+        }
+        const kind: SlotKind = given.kind ?? (l.suits.every(s => 'floor' === s || 'wall' === s) ? 'picture' : 'model');
+        const checked = checkLook(kind, body, this.maxBytes()[kind]);
+        if (l.variants.some(v => v.sha256 === checked.sha256)) {
+            throw new HubError('usage', `That file is "${key}" already.`);
+        }
+        this.keep(checked);
+        const variant: LibraryVariant = {
+            n: l.variants.reduce((m, v) => Math.max(m, v.n), 0) + 1,
+            sha256: checked.sha256,
+            size: checked.body.length,
+            kind,
+            mediaType: checked.mediaType,
+            words,
+            ...(given.colour ? { colour: given.colour } : {}),
+            credit: {
+                text: given.credit.text.trim().slice(0, 200),
+                licence: given.credit.licence.trim().slice(0, 40),
+                ...(given.credit.url ? { url: given.credit.url } : {}),
+                ...(given.credit.licenceUrl ? { licenceUrl: given.credit.licenceUrl } : {}),
+            },
+            status: given.reviewed ? 'reviewed' : 'proposed',
+            by: given.by,
+            addedAt: new Date(this.now()).toISOString(),
+        };
+        l.variants.push(variant);
+        //  the first reviewed variant is the default until one is chosen
+        if (given.reviewed && !l.variants.some(v => v.n === l!.default && 'reviewed' === v.status)) {
+            l.default = variant.n;
+        }
+        this.state.library[key] = l;
+        this.save();
+        return variant;
+    }
+
+    //  A curator's say on variant |n| of |name|: reviewed (offered), the
+    //  default, withdrawn (kept for what uses it, not offered), or back
+    reviewVariant(name: string, n: number, what: 'review' | 'default' | 'withdraw' | 'restore'): LibraryName {
+        this.load(true);
+        const l = this.state.library[name.trim().toLowerCase()];
+        const v = l?.variants.find(x => x.n === n);
+        if (!l || !v) {
+            throw new HubError('usage', `The library has no "${name}" ${n}.`);
+        }
+        if ('review' === what || 'restore' === what) {
+            v.status = 'reviewed';
+        } else if ('withdraw' === what) {
+            if (l.default === n && l.variants.filter(x => 'reviewed' === x.status && x.n !== n).length) {
+                l.default = l.variants.find(x => 'reviewed' === x.status && x.n !== n)!.n;
+            }
+            v.status = 'withdrawn';
+        } else {
+            if ('reviewed' !== v.status) {
+                throw new HubError('usage', `"${l.name}" ${n} isn't reviewed: review it first.`);
+            }
+            l.default = n;
+        }
+        this.save();
+        return l;
     }
 
     manifest(): DefaultsManifest {
@@ -441,6 +636,16 @@ export class HubLooks {
                 size: f.size,
                 title: f.title,
                 url: assetUrl(f.sha256),
+            })),
+            //  the library's reviewed variants, for tools and other hubs
+            library: this.library().map(l => ({
+                name: l.name,
+                about: l.about,
+                suits: l.suits,
+                default: l.default,
+                variants: l.variants
+                    .filter(v => 'reviewed' === v.status)
+                    .map(v => ({ n: v.n, words: v.words, kind: v.kind, sha256: v.sha256, size: v.size, url: assetUrl(v.sha256), credit: v.credit })),
             })),
         };
     }

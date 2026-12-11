@@ -400,3 +400,51 @@ test("what someone wears: their choice while it's offered, else their first boar
         s.done();
     }
 });
+
+test('the library (build_looks_content.md decisions 4 and 11): names with numbered variants, reviewed, kept by number', () => {
+    const { looks, done } = setup();
+    try {
+        const credit = { text: 'Kenney', licence: 'CC0-1.0', url: 'https://kenney.nl' };
+        const one = looks.addVariant('Armchair', figure(), { words: 'a deep red armchair', suits: ['seat'], about: 'an armchair', credit, by: 'hubctl', reviewed: true });
+        assert.deepEqual([one.n, one.status, one.kind], [1, 'reviewed', 'model']);
+        const two = looks.addVariant('armchair', door(), { words: 'a tall wing chair', credit, by: 'did:plc:someone', reviewed: false });
+        assert.deepEqual([two.n, two.status], [2, 'proposed']);
+        assert.equal(looks.variant('armchair')!.variant.n, 1, 'the default: the first reviewed');
+        assert.equal(looks.variant('armchair', 2)!.variant.words, 'a tall wing chair');
+        assert.throws(() => looks.reviewVariant('armchair', 2, 'default'), /isn't reviewed/);
+        looks.reviewVariant('armchair', 2, 'review');
+        looks.reviewVariant('armchair', 2, 'default');
+        assert.equal(looks.variant('armchair')!.variant.n, 2);
+        //  withdrawn: kept for what uses it, its number still found; not in the manifest
+        looks.reviewVariant('armchair', 2, 'withdraw');
+        assert.equal(looks.variant('armchair')!.variant.n, 1, 'the default moves to one still offered');
+        assert.equal(looks.variant('armchair', 2)!.variant.status, 'withdrawn');
+        const listed = looks.manifest().library!.find(l => 'armchair' === l.name)!;
+        assert.deepEqual(listed.variants.map(v => v.n), [1]);
+        assert.ok(looks.file(two.sha256), 'its file still served');
+        //  rules
+        assert.throws(() => looks.addVariant('Bad/Name', figure(), { words: 'x', suits: ['seat'], credit, by: 'hubctl', reviewed: true }), /1 to 40 lower-case/);
+        assert.throws(() => looks.addVariant('stool', figure(), { words: 'a stool', credit, by: 'hubctl', reviewed: true }), /says what it suits/);
+        assert.throws(() => looks.addVariant('stool', figure(), { words: 'a stool', suits: ['throne'], credit, by: 'hubctl', reviewed: true }), /isn't something a look suits/);
+        assert.throws(() => looks.addVariant('stool', figure(), { words: 'a stool', suits: ['seat'], credit: { text: '', licence: '' }, by: 'hubctl', reviewed: true }), /credit/);
+        assert.throws(() => looks.addVariant('armchair', figure(), { words: 'again', credit, by: 'hubctl', reviewed: true }), /already/);
+        //  a floor's: a picture
+        const oak = looks.addVariant('oak', makePng({ width: 4, height: 4 }), { words: 'pale oak boards', suits: ['floor'], colour: '#c8a165', credit, by: 'hubctl', reviewed: true });
+        assert.deepEqual([oak.kind, oak.colour], ['picture', '#c8a165']);
+    } finally {
+        done();
+    }
+});
+
+test("the kinds' slots: thing:seat and thing:tool:paint, the hub's look for each kind of built thing", () => {
+    const { looks, done } = setup();
+    try {
+        assert.equal(slotInfo('thing:seat')!.kind, 'model');
+        assert.equal(slotInfo('thing:tool:paint')!.kind, 'model');
+        assert.equal(slotInfo('thing:'), null);
+        looks.set('thing:seat', figure(), 'chair.glb');
+        assert.ok(looks.slots()['thing:seat']);
+    } finally {
+        done();
+    }
+});
