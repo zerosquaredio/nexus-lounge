@@ -56,6 +56,11 @@ body:has(.map-stage.full) { overflow: hidden; }
 .build-bar[hidden], .build-panel[hidden] { display: none; }
 .build-bar .said { flex: 1 1 16rem; margin: 0; }
 .build-bar .said.refused { color: var(--warn); font-weight: bold; }
+/* a question in the bar (a name to give): only it while it's asked */
+.build-bar.asking > :not(.ask) { display: none; }
+.build-bar .ask { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; flex: 1 1 100%; margin: 0; }
+.build-bar .ask[hidden] { display: none; }
+.build-bar .ask input { flex: 1 1 10rem; min-width: 8rem; font: inherit; padding: .2rem .4rem; }
 .map-stage.building .build-bar { padding-right: 8.5rem; }
 .build-bar button, .build-panel button { margin: 0; padding: .1rem .5rem; font-size: .8rem; }
 .build-bar button[aria-pressed="true"] { font-weight: bold; border-color: var(--build); }
@@ -193,7 +198,9 @@ body:has(.map-stage.full) { overflow: hidden; }
 <div id="build-bar" class="build-bar" hidden><p class="said" id="build-said" role="status"></p><span id="build-kinds"></span><span id="build-tools" class="tools"></span>
 <button type="button" id="build-undo">Undo</button><button type="button" id="build-conflicts" hidden>Conflicts</button>
 <button type="button" id="build-share" hidden>Share</button><button type="button" id="build-team" hidden>Team</button><button type="button" id="build-publish" hidden>Publish</button>
-<button type="button" id="build-discard" hidden>Discard</button><button type="button" id="build-done">Done</button></div>
+<button type="button" id="build-discard" hidden>Discard</button><button type="button" id="build-done">Done</button>
+<form id="build-ask" class="ask" hidden><span id="build-ask-label"></span><span id="build-ask-fields" class="ask"></span>
+<button type="submit">OK</button><button type="button" id="build-ask-cancel">Cancel</button></form></div>
 <svg id="map" class="map" viewBox="0 0 800 520" role="img" aria-label="Map of the common space" hidden></svg>
 <button type="button" id="map-full" class="full-btn" title="Full screen (F)" hidden>Full screen</button>
 <button type="button" id="build-btn" class="build-btn" aria-pressed="false" hidden>Build</button>
@@ -709,9 +716,9 @@ export const MapScript = String.raw`(function () {
             floor.addEventListener('click', function (e) {
                 //  a click walks there (facing.md), and readies the map for
                 //  keys and controllers (decision 11)
-                if (!touchy(e)) { svg.focus(); }
-                //  in build mode, the map's own handlers take it (floorTap)
+                //  in build mode, the map's own handlers take it (floor taps)
                 if (building.on) { return; }
+                if (!touchy(e)) { svg.focus(); }
                 walkTo(e);
             });
             function walkTo(e) {
@@ -2389,7 +2396,7 @@ export const MapScript = String.raw`(function () {
         buildBtn.title = buildAvail && 'full' === buildAvail.mode ? buildAvail.why || 'No room to build now' : 'Build here: place, move and change things';
         stage.classList.toggle('building', !!building.on);
         buildBar.hidden = !building.on || threeD;
-        if (!building.on) { armed = null; selected = null; buildPanel.hidden = true; return; }
+        if (!building.on) { armed = null; selected = null; buildPanel.hidden = true; if (asking) { endAsk(); } return; }
         //  with a tool picked, what to do next, where it will be seen
         //  (the last answer, for a while; a refusal until the next step)
         var recent = lastSaid && !armed && (!lastSaid.ok || Date.now() - lastSaid.at < 8000) ? lastSaid : null;
@@ -2454,18 +2461,64 @@ export const MapScript = String.raw`(function () {
     byId('build-done').addEventListener('click', function () { edit({ op: 'mode', on: false }); });
     byId('build-undo').addEventListener('click', function () { edit({ op: 'undo' }); });
     byId('build-publish').addEventListener('click', function () { edit({ op: 'publish' }); });
+    //  A question in the bar: the names asked for, in fields a phone's
+    //  keyboard doesn't correct (a pop-up's would), inside the map's frame
+    //  so it shows in full screen too; |done| with what was given, unless
+    //  cancelled
+    var asking = null;
+    function ask(label, fields, done) {
+        var form = byId('build-ask'), box = byId('build-ask-fields');
+        byId('build-ask-label').textContent = label;
+        while (box.firstChild) { box.removeChild(box.firstChild); }
+        var inputs = fields.map(function (f) {
+            var i = document.createElement('input');
+            i.type = 'text';
+            i.value = f.value || '';
+            i.placeholder = f.placeholder || '';
+            i.maxLength = f.max || 60;
+            i.setAttribute('aria-label', f.placeholder || label);
+            i.setAttribute('autocomplete', 'off');
+            i.setAttribute('autocorrect', 'off');
+            i.setAttribute('autocapitalize', 'off');
+            i.spellcheck = false;
+            box.appendChild(i);
+            return i;
+        });
+        asking = { done: done, inputs: inputs };
+        buildBar.classList.add('asking');
+        form.hidden = false;
+        //  once the tap that asked is over (its own focus on the map lands
+        //  after this), so what's typed goes into the field, not the keys
+        inputs[0].focus();
+        setTimeout(function () { if (asking && document.activeElement !== inputs[0] && inputs.indexOf(document.activeElement) < 0) { inputs[0].focus(); } }, 60);
+    }
+    function endAsk() {
+        asking = null;
+        buildBar.classList.remove('asking');
+        byId('build-ask').hidden = true;
+    }
+    byId('build-ask').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var a = asking;
+        endAsk();
+        svg.focus();
+        if (a) { a.done(a.inputs.map(function (i) { return i.value.trim(); })); }
+    });
+    byId('build-ask-cancel').addEventListener('click', function () { endAsk(); svg.focus(); });
+    byId('build-ask').addEventListener('keydown', function (e) { if ('Escape' === e.key) { e.preventDefault(); endAsk(); svg.focus(); } });
+    function setsFrom(text) {
+        var words = text.split(/[\s,]+/).filter(Boolean);
+        return 1 === words.length && 'none' === words[0].toLowerCase() ? [] : words;
+    }
     byId('build-share').addEventListener('click', function () {
-        var now = (building.shared || []).join(' ');
-        var given = window.prompt('Share your draft with (@handles or groups, separated by spaces; "none" for no one):', now);
-        if (null === given) { return; }
-        var words = given.trim().split(/[\s,]+/).filter(Boolean);
-        edit({ op: 'share', sets: 1 === words.length && 'none' === words[0].toLowerCase() ? [] : words });
+        ask('Share your draft with:', [{ value: (building.shared || []).join(' '), placeholder: '@handles or groups, or none', max: 500 }], function (v) {
+            edit({ op: 'share', sets: setsFrom(v[0]) });
+        });
     });
     byId('build-team').addEventListener('click', function () {
-        var given = window.prompt('Build this draft with (@handles or groups, separated by spaces; "none" for no one). A builder of the place on its team can publish it:', '');
-        if (null === given) { return; }
-        var words = given.trim().split(/[\s,]+/).filter(Boolean);
-        edit({ op: 'team', sets: 1 === words.length && 'none' === words[0].toLowerCase() ? [] : words });
+        ask('Build this draft with (a builder here can publish it):', [{ placeholder: '@handles or groups, or none', max: 500 }], function (v) {
+            edit({ op: 'team', sets: setsFrom(v[0]) });
+        });
     });
     byId('build-conflicts').addEventListener('click', showConflicts);
     //  The draft's clashes with changes made since it began, each with its
@@ -2524,16 +2577,15 @@ export const MapScript = String.raw`(function () {
         armed = null;
         showBuild();
         if ('feature' === kind) {
-            var name = window.prompt('Name this spot, as people will say it (the fireplace, the stage):', '');
-            if (name && name.trim()) { edit({ op: 'feature', name: name.trim(), at: { x: at.x, z: at.z } }); }
+            ask('Name this spot:', [{ placeholder: 'as people will say it: the fireplace' }], function (v) {
+                if (v[0]) { edit({ op: 'feature', name: v[0], at: { x: at.x, z: at.z } }); }
+            });
             return;
         }
         if ('dig' === kind) {
-            var way = window.prompt('The new way out is called (east, the cellar, upstairs):', '');
-            if (!way || !way.trim()) { return; }
-            var title = window.prompt('And the new place beyond it (The Reading Room):', '');
-            if (!title || !title.trim()) { return; }
-            edit({ op: 'dig', exit: way.trim(), title: title.trim(), at: { x: at.x, z: at.z } });
+            ask('New exit:', [{ placeholder: 'the way out: east, upstairs', max: 24 }, { placeholder: 'the place beyond: The Reading Room' }], function (v) {
+                if (v[0] && v[1]) { edit({ op: 'dig', exit: v[0], title: v[1], at: { x: at.x, z: at.z } }); }
+            });
             return;
         }
         edit({ op: 'make', kind: kind, at: { x: at.x, z: at.z }, facing: 0 }, function (r) {
@@ -2687,6 +2739,22 @@ export const MapScript = String.raw`(function () {
             buildPanel.hidden = false;
             buildPanel.appendChild(html('p', 'The spot "' + fname + '": things and people can be by it. Drag it to move it.'));
             var frow = html('div', undefined, 'row');
+            var rn = html('button', 'Rename');
+            rn.type = 'button';
+            rn.addEventListener('click', function () {
+                var z = state && shownZone(), was = z && z.features && z.features[fname];
+                ask('Rename the spot "' + fname + '" to:', [{ value: fname }], function (v) {
+                    if (!v[0] || v[0] === fname || !was) { return; }
+                    //  the new name where the old one was, then the old one gone
+                    edit({ op: 'feature', name: v[0], at: { x: was.x, z: was.z } }, function (r) {
+                        if (r.ok) {
+                            edit({ op: 'feature', name: fname, remove: true });
+                            select(null);
+                        }
+                    });
+                });
+            });
+            frow.appendChild(rn);
             var rm = html('button', 'Remove');
             rm.type = 'button';
             rm.addEventListener('click', function () { edit({ op: 'feature', name: fname, remove: true }); select(null); });

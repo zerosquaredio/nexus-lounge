@@ -80,8 +80,9 @@ your changes go: straight into the place, or into a draft. In the bar:
 
 - **Decoration**, **Sign**, **Seat**, **Light**: pick one, then click (or
   tap) the floor where it goes.
-- **Name a spot**: click the floor, then give the spot a name (the
-  fireplace, the stage), so things and people can be by it.
+- **Name a spot**: click the floor, then type the spot's name in the bar
+  (the fireplace, the stage), so things and people can be by it. Tap a
+  spot to rename or remove it.
 - **New exit**: click near the wall where its door goes, then name the
   way out and the new place beyond it.
 - **Undo**, **Done**; in a draft, **Share**, **Team**, **Publish**,
