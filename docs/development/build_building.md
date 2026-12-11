@@ -1425,3 +1425,57 @@ The three yeses of build_mobs.md §8, for people as for mobs:
 | 4 | **Resets** (accepted, 2026-12-11) | One thing, a whole room, and a schedule (every N hours, when empty after a wait, never); never by default; things in hand left alone |
 | 5 | **How much one holds** (the owner's, 2026-12-11) | One thing at a time, people and mobs; more later |
 | 6 | **Boards' rooms** (the owner's, 2026-12-11) | Covered from the start: by default they take no things from outside; a board's own things move among its rooms; the board's records may say otherwise (`items`, `mobs`, `reset`) |
+
+### 10.7 The order
+
+Three parts, as step 5 was: **10a**, carrying (`carry`, picking up,
+holding, putting down, sending home, where things lie kept, leaving a
+room with or without it, a place's `items`); **10b**, throwing (from
+the hand, the hub working out the flight; a gate a thing may not pass
+bouncing it; mobs taking and dropping built things by the same rule);
+**10c**, resets (a thing's, a room's, a room's schedule) and boards'
+room records (`items`, `mobs`, `reset`).
+
+### 10.8 As built: 10a, carrying (2026-12-11)
+
+- **`space` 1.4** (a minor version): the edits `take` (thing), `drop`
+  and `home` (thing), for anyone in the world, not only builders;
+  `items` (owners); `facts` takes `carry` {by, leaves}; the `built`
+  entity gains `carry`, `away`, `heldBy` (a person's id) and `home`
+  (its home's zone). Lexicons in the vision repo.
+- **Where things are now** (schema 38, `world_loose`, `carrying.ts`): a
+  row for each built thing away from home (lying elsewhere, or held),
+  apart from its home, kept across a restart; none: at home. A
+  builders' change to a thing, or removing it, puts it home.
+- **`carry`** on any thing (and in kits): picked up by none (the
+  default), own (its home place's builders) or any (anyone in the
+  world); taken only about its home place (the default), anywhere in
+  the hub's places, anywhere that takes it, or to the places named.
+  Set in the build panel (Picked up by, Taken) or `/carry THING any [to
+  the hub|anywhere|home|PLACE, PLACE]`.
+- **Picking up:** one thing at a time; farther than 1.5 m, one walks to
+  it and takes it on arriving (told if someone took it first). Others
+  in the room are told. **Putting down:** at one's feet, on the floor,
+  facing as one does. Leaving the world (or a restart): put down where
+  one was.
+- **Leaving a room with it** (§10.3): it goes with them where the thing,
+  the room left and the room entered all agree; else it's left by the
+  way out, and they're told why. Its home always takes it back. A
+  place's `items` (`out`, `in`, `max` from elsewhere, 20 by default;
+  `/build items in yes|no out yes|no max N`, owners): all allowed by
+  default. A board's rooms take nothing from outside (their records
+  come in 10c).
+- **Home:** `/home THING` (or Send home) by the place's owners, whoever
+  made it, the admins, or whoever holds it; after a day lying away, it
+  goes by itself (the site sweeps every 5 minutes).
+- **The map:** a thing that may be carried (or is away) opens its panel
+  when clicked, with **Pick up**, **Put down** or **Send home**; one held
+  is drawn beside its holder as they walk. **3D:** held in the holder's
+  right hand. **Text:** `/take`, `/drop`, `/home`; `look` says "@ana is
+  holding a bone."
+- **Not yet:** throwing (10b); mobs taking built things (10b); resets
+  and boards' records (10c); a thing's own weight and bounce.
+- **Tried in a browser** on a local hub: a bone made carryable in the
+  build panel, picked up from across the room (walked over), carried
+  on the map and in 3D, put down.
+- **Tests:** `building.test.ts` (2 more); 1136 pass.

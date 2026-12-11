@@ -172,6 +172,24 @@ things; the map and 3D do) or `/build rules all`. `/build rules` says
 what it is now. Names, descriptions and signs are always typed. Admins
 set it on the admin page's Places too.
 
+### Carrying things
+
+A builder can let a thing be picked up: in its panel, **Picked up by**
+(no one, this place's builders, or anyone) and **Taken** (only about its
+own place, anywhere in the hub's places, or anywhere that takes it); or
+`/carry bone any to the hub`.
+
+Click such a thing on the map (or in 3D) for **Pick up**: you walk over
+and take it. You hold one thing at a time; it goes where you go, if it
+may, and is left by the door if it may not (you're told why). **Put
+down** leaves it at your feet. Typing: `/take bone`, `/drop`.
+
+**Send home** (`/home bone`) puts it back where it was built: its
+place's owners, whoever made it, or whoever holds it can. Left away
+from home for a day, it goes home by itself. A place's owners say what
+may be carried in and out of it: `/build items in no`, `out no`, `max
+10`.
+
 Others in the place get one line once you stop for a few seconds, such
 as "@ana changed The Garden: 5 edits", rather than one for every change.
 A quick run of your changes is kept as one entry in the history.

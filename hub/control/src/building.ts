@@ -33,7 +33,8 @@ import { inside, layoutOf, point, type Layout, type Point } from './space.ts';
 import { DefaultHeight } from './physics.ts';
 import { Protocols } from './protocols.ts';
 import type { Strings, UnitSystem } from './strings.ts';
-import { facingOf, FeatureNameRe, placesOf, TextRules, type OwnExit, type Place, type TextRule, type World } from './world.ts';
+import { DefaultItems, facingOf, FeatureNameRe, placesOf, TextRules, type Move, type OwnExit, type Place, type TextRule, type World } from './world.ts';
+import { AwayMs, LooseThings, ReachM, type Loose } from './carrying.ts';
 import type { Instance, Kit, KitData, WorldStore } from './world_store.ts';
 import { afterPublish, DraftSpace, mergeDraft, withSetting, type Clash, type DraftData, type Drafts, type Space } from './drafts.ts';
 import { parseSet } from './groups.ts';
@@ -54,8 +55,12 @@ export const Commands = [
     'dig',
     'size',
     'tilt',
+    'carry',
     'kit',
     'kits',
+    'take',
+    'drop',
+    'home',
     'exit',
     'builders',
     'undo',
@@ -115,7 +120,14 @@ export const EditOps = [
     'kit',
     'kits',
     'rules',
+    'take',
+    'drop',
+    'home',
+    'items',
 ] as const;
+//  the edits anyone in the world may make, not only builders: picking
+//  things up and putting them down (§10, step 10a)
+const CarryOps: readonly string[] = ['take', 'drop', 'home'];
 
 //  One edit. Where a thing goes is said one of two ways: |near| a feature
 //  (placed by the hub's rules, and rough) or |at| a point (exact); with
@@ -171,6 +183,21 @@ export interface EditOp {
     kit?: string;
     sized?: string;
     rule?: string;
+    //  step 10a: for facts, who may carry it and where it may go; for
+    //  items, what the place lets be carried out and in, and how many
+    //  things from elsewhere it holds
+    carry?: Carry;
+    items?: { in?: boolean; out?: boolean; max?: number };
+}
+
+//  Who may carry a thing (none, its place's builders, anyone in the
+//  world) and where it may go: its home place, the hub's own places,
+//  anywhere that takes it, or the places named (§10.1, §10.3)
+export type CarryBy = 'none' | 'own' | 'any';
+export const CarryWho: readonly CarryBy[] = ['none', 'own', 'any'];
+export interface Carry {
+    by: CarryBy;
+    leaves: 'home' | 'hub' | 'any' | string[];
 }
 
 export interface Tilt {
@@ -200,7 +227,7 @@ export const MaxKits = 500;
 export const MaxKitSizes = 8;
 const SizeNameRe = /^[a-z][a-z0-9-]{0,23}$/;
 //  what an instance of a kit says to have none of what its kit has
-const Neutral: Record<string, unknown> = { description: '', text: '', front: 0, tilt: { forward: 0, side: 0 }, seats: [], holds: [] };
+const Neutral: Record<string, unknown> = { description: '', text: '', front: 0, tilt: { forward: 0, side: 0 }, seats: [], holds: [], carry: { by: 'none', leaves: 'home' } };
 const isBuilt = (i: Instance) => i.type.startsWith('kind:') || i.type.startsWith('kit:');
 
 //  A kit as views are told of it (space.building's kits)
@@ -267,6 +294,13 @@ const Done = new Set([
     'build.kits.none',
     'build.rules',
     'build.rules.set',
+    'build.items',
+    'build.items.set',
+    'build.facts.carry',
+    'carry.taken',
+    'carry.going',
+    'carry.dropped',
+    'carry.home',
     'build.dug',
     'build.exit.added',
     'build.exit.removed',
@@ -433,6 +467,28 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         op.sets = [...(m.sets as string[])];
     }
+    if (undefined !== m.carry) {
+        const c = m.carry as Record<string, unknown> | null;
+        const leaves = c?.leaves;
+        const placeList = Array.isArray(leaves) && leaves.length <= 20 && leaves.every(x => 'string' === typeof x && x.length <= 40);
+        if (!c || 'object' !== typeof c || !CarryWho.includes(c.by as CarryBy) || !(undefined === leaves || ['home', 'hub', 'any'].includes(leaves as string) || placeList)) {
+            return 'carry';
+        }
+        op.carry = { by: c.by as CarryBy, leaves: (leaves ?? 'home') as Carry['leaves'] };
+    }
+    if (undefined !== m.items) {
+        const c = m.items as Record<string, unknown> | null;
+        if (
+            !c ||
+            'object' !== typeof c ||
+            (undefined !== c.in && 'boolean' !== typeof c.in) ||
+            (undefined !== c.out && 'boolean' !== typeof c.out) ||
+            (undefined !== c.max && !(Number.isInteger(c.max) && (c.max as number) >= 0 && (c.max as number) <= 50))
+        ) {
+            return 'items';
+        }
+        op.items = { ...(undefined !== c.in ? { in: c.in as boolean } : {}), ...(undefined !== c.out ? { out: c.out as boolean } : {}), ...(undefined !== c.max ? { max: c.max as number } : {}) };
+    }
     return op;
 }
 
@@ -463,6 +519,13 @@ export interface BuiltEntity {
     //  the kit it follows, by name, and its named size (step 5c)
     kit?: string;
     sized?: string;
+    //  step 10a: who may carry it and where it may go, where carrying is
+    //  allowed; away from home (lying elsewhere, or held: by whom, a
+    //  person's id), and its home place's zone
+    carry?: Carry;
+    away?: boolean;
+    heldBy?: string;
+    home?: string;
     //  in a draft, seen only by its builder and those they shared it with
     draft?: boolean;
     //  where it is, in words, for the text views
@@ -540,10 +603,23 @@ export class Building {
     //  draft over it, for as long as the command runs
     private sp: Space;
 
+    //  built things away from home (§10): where each lies, or who holds it
+    loose: LooseThings;
+
     constructor(deps: BuildingDeps) {
         this.deps = deps;
         this.now = deps.now ?? Date.now;
         this.sp = deps.store;
+        this.loose = new LooseThings(deps.store.db);
+        //  what someone holds goes with them, where it may (step 10a)
+        deps.world.onMove?.(m => {
+            try {
+                this.carried(m);
+            } catch (e) {
+                //  (the hub closing: its database already shut)
+                deps.log?.(`building: carrying, as ${m.did} moved: ${(e as Error).message}`);
+            }
+        });
         //  build mode follows its builder from place to place, and ends
         //  when they leave the world
         deps.world.onMove?.(m => {
@@ -646,14 +722,34 @@ export class Building {
     //  The things builders made, as the live model shows them
     entities(lang = 'en'): BuiltEntity[] {
         const out: BuiltEntity[] = [];
+        const loose = new Map(this.loose.all().map(l => [l.id, l]));
         for (const i of this.store.instances()) {
-            const place = this.deps.world.place(i.place);
-            const e = place ? this.entityOf(i, place, lang) : null;
-            if (e) {
-                out.push(e);
+            const l = loose.get(i.id);
+            const now = l ? this.whereNow(i, l) : null;
+            const place = this.deps.world.place(now ? now.place : i.place);
+            const e = place ? this.entityOf(now ? now.i : i, place, lang) : null;
+            if (!e) {
+                continue;
             }
+            if (l) {
+                e.away = true;
+                e.home = `zone:${i.place}`;
+                if (l.held) {
+                    e.heldBy = `person:${l.held}`;
+                    e.said = this.deps.strings.t(lang, 'carry.heldSaid', { who: this.nameOf(l.held), thing: withArticle(e.title, 'a') });
+                }
+            }
+            out.push(e);
         }
         return out;
+    }
+
+    //  |i| as it is now, away from home: in the place it lies in, or its
+    //  holder's, where they stand
+    private whereNow(i: Instance, l: Loose): { place: string; i: Instance } {
+        const s = l.held ? this.deps.world.where.get(l.held) : null;
+        const at = s ? this.deps.world.whereNow(s) : l.at;
+        return { place: l.place, i: { ...i, place: l.place, data: { ...i.data, at, facing: l.facing } } };
     }
 
     private entityOf(raw: Instance, place: Place, lang: string, draft = false): BuiltEntity | null {
@@ -694,6 +790,7 @@ export class Building {
             ...(d.holds?.length ? { holds: d.holds } : {}),
             ...(kit ? { kit: kit.name } : {}),
             ...(kit && 'string' === typeof i.data.sized ? { sized: i.data.sized } : {}),
+            ...((i.data.carry as Carry | undefined) && 'none' !== (i.data.carry as Carry).by ? { carry: i.data.carry as Carry } : {}),
             ...(draft ? { draft: true } : {}),
             said: this.sentence(lang, i, place, true),
         };
@@ -716,7 +813,11 @@ export class Building {
     //  Where a built thing stands now, for approaching or facing it
     pointOf(id: string): Point | null {
         const i = this.store.byId(id.replace(/^built:/, ''));
-        return i && isBuilt(i) ? ((i.data.at as Point | undefined) ?? null) : null;
+        if (!i || !isBuilt(i)) {
+            return null;
+        }
+        const l = this.loose.get(i.id);
+        return l ? (this.whereNow(i, l).i.data.at as Point) : ((i.data.at as Point | undefined) ?? null);
     }
 
     //  One line as typed (without its leading slash), by |did|: what it
@@ -859,6 +960,11 @@ export class Building {
                 name = 'rules';
                 rest = rest.replace(/^rules\s*/i, '');
             }
+            //  /build items [in yes|no] [out yes|no] [max N] (step 10a)
+            if ('build' === name && /^items\b/i.test(rest)) {
+                name = 'items';
+                rest = rest.replace(/^items\s*/i, '');
+            }
         } else {
             name = 'status' === input.op.op ? 'build' : input.op.op;
         }
@@ -870,6 +976,10 @@ export class Building {
         const real = world.place(standing.place);
         if (!real) {
             return r('build.notInWorld');
+        }
+        //  picking up and putting down: anyone in the world (step 10a)
+        if (CarryOps.includes(name)) {
+            return this.carryEdit(did, name, rest, input, real, t);
         }
         //  in a place dug in a draft: only its builder and their team build,
         //  in that draft
@@ -969,6 +1079,47 @@ export class Building {
             this.store.setPlaceRules(this.deps.config, root, rule as TextRule, did);
             this.reload();
             return r('build.rules.set', { place: rootTitle, rule: t(`build.rules.${rule}`) });
+        }
+        if ('items' === name) {
+            //  what may be carried out of and into it (§10.3), its owners'
+            const root = place.draftOf?.place ?? place.id;
+            const real = this.deps.world.place(root);
+            const rootTitle = real?.title ?? placeName;
+            let given: { in?: boolean; out?: boolean; max?: number } | null = null;
+            if ('line' in input) {
+                if (rest) {
+                    const words = rest.toLowerCase().split(/[\s,]+/).filter(Boolean);
+                    given = {};
+                    for (let i = 0; i < words.length; i += 2) {
+                        const k = words[i]!;
+                        const v = words[i + 1] ?? '';
+                        const yes = /^(yes|on|true|allowed)$/.test(v);
+                        const no = /^(no|off|false|none)$/.test(v);
+                        if (('in' === k || 'out' === k) && (yes || no)) {
+                            given[k] = yes;
+                        } else if ('max' === k && /^\d{1,2}$/.test(v) && Number(v) <= 50) {
+                            given.max = Number(v);
+                        } else {
+                            return r('build.usage.items');
+                        }
+                    }
+                }
+            } else if (input.op.items) {
+                given = input.op.items;
+            }
+            const now = { ...DefaultItems, ...(real?.items ?? {}) };
+            const words = (x: typeof now) => ({ place: rootTitle, out: t(x.out ? 'build.items.yes' : 'build.items.no'), in: t(x.in ? 'build.items.yes' : 'build.items.no'), max: x.max });
+            if (!given) {
+                return r('build.items', words(now));
+            }
+            if (!this.deps.rights.owns(me, root)) {
+                return r('build.items.owners', { place: rootTitle });
+            }
+            const next = { ...now, ...given };
+            const same = next.out === DefaultItems.out && next.in === DefaultItems.in && next.max === DefaultItems.max;
+            this.store.setPlaceSetting(this.deps.config, root, 'items', same ? undefined : next, did, `items: out ${next.out}, in ${next.in}, max ${next.max}`);
+            this.reload();
+            return r('build.items.set', words(next));
         }
         const builds = this.deps.rights.mayBuild(me, place.id);
         const limits = this.deps.config.space.building.limits;
@@ -1146,7 +1297,7 @@ export class Building {
                 if (!thing) {
                     return op.thing ? r('build.thing.unknown', { name: op.thing }) : r('build.usage.facts');
                 }
-                if (!op.size && undefined === op.front && !op.seats && !op.holds) {
+                if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.carry) {
                     return r('build.usage.facts');
                 }
                 const data: Record<string, unknown> = { ...thing.data };
@@ -1189,7 +1340,15 @@ export class Building {
                         delete data[k];
                     }
                 }
-                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds'].filter(Boolean) as string[];
+                //  who may carry it, and where it may go (step 10a)
+                if (op.carry) {
+                    if ('none' === op.carry.by && 'home' === op.carry.leaves) {
+                        delete data.carry;
+                    } else {
+                        data.carry = op.carry;
+                    }
+                }
+                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry'].filter(Boolean) as string[];
                 const after = this.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
                 if (1 === given.length && sz && op.size) {
@@ -1203,6 +1362,9 @@ export class Building {
                 }
                 if (1 === given.length && op.holds) {
                     return r('build.facts.holds', { thing: the(after), count: ((after.data.holds as unknown[]) ?? []).length });
+                }
+                if (1 === given.length && op.carry) {
+                    return r('build.facts.carry', { thing: the(after), by: t(`carry.by.${op.carry.by}`), leaves: this.leavesWords(op.carry.leaves, t) });
                 }
                 return r('build.facts', { thing: the(after) });
             }
@@ -1269,6 +1431,9 @@ export class Building {
                     return op.thing ? r('build.thing.unknown', { name: op.thing }) : r('build.usage.remove');
                 }
                 this.sp.removeId(thing.id, did, `removed ${title(thing)}`);
+                if (this.sp === this.store) {
+                    this.loose.forget(thing.id);
+                }
                 this.remember(did, { place: place.id, versions: { [place.id]: this.sp.versionOf(place.id) }, thing: { before: thing, id: thing.id } });
                 this.deps.changed?.();
                 return r('build.removed', { thing: the(thing) });
@@ -1485,6 +1650,37 @@ export class Building {
                 }
                 const { head, tail, up } = splitAt(m[2] ?? '');
                 return { op: 'make', kind, title: unquote(head), ...(tail ? { near: tail } : {}), ...(up ? { up } : {}) };
+            }
+            case 'carry': {
+                //  /carry THING any|own|none [to home|hub|anywhere|PLACE, PLACE]
+                const m = /^(.+?)\s+(any|anyone|everyone|own|builders|none|no one|nobody)(?:\s+to\s+(.+))?$/i.exec(rest);
+                if (!m) {
+                    return r('build.usage.carry');
+                }
+                const thing = this.findThing(did, place.id, m[1]!);
+                if (!thing) {
+                    return r('build.thing.unknown', { name: unquote(m[1]!) });
+                }
+                const w = m[2]!.toLowerCase();
+                const by: CarryBy = /^(any|anyone|everyone)$/.test(w) ? 'any' : /^(own|builders)$/.test(w) ? 'own' : 'none';
+                const to = (m[3] ?? '').trim().toLowerCase();
+                let leaves: Carry['leaves'] = 'home';
+                if (/^(anywhere|any)$/.test(to)) {
+                    leaves = 'any';
+                } else if (/^(the hub|hub|the hub's places|hub places)$/.test(to)) {
+                    leaves = 'hub';
+                } else if (to && !/^(home|its room|here)$/.test(to)) {
+                    const ids: string[] = [];
+                    for (const name of to.split(/\s*(?:,|\band\b)\s*/).filter(Boolean)) {
+                        const p = this.placeNamed(unquote(name));
+                        if (!p) {
+                            return r('build.place.unknown', { name: unquote(name) });
+                        }
+                        ids.push(p.id);
+                    }
+                    leaves = ids;
+                }
+                return { op: 'facts', thing: thing.id, carry: { by, leaves } };
             }
             case 'kit': {
                 //  /kit NAME from THING; /kit NAME size SIZE W by H by D, or
@@ -2203,6 +2399,10 @@ export class Building {
             }
         }
         const after = this.sp.update(thing.id, placeId, this.ownOf(raw.type, full), did, note);
+        //  changed by its builders: it's where they put it (step 10a)
+        if (this.sp === this.store) {
+            this.loose.forget(thing.id);
+        }
         this.remember(did, { place: placeId, versions: { [placeId]: this.sp.versionOf(placeId) }, thing: { before: raw, id: thing.id } });
         this.last.set(did, thing.id);
         this.deps.changed?.();
@@ -2260,7 +2460,7 @@ export class Building {
     private kitFields(kit: Kit, sized?: unknown): Record<string, unknown> {
         const d = kit.data;
         const out: Record<string, unknown> = { kind: d.kind, title: d.title };
-        for (const k of ['description', 'text', 'front', 'tilt', 'seats', 'holds'] as const) {
+        for (const k of ['description', 'text', 'front', 'tilt', 'seats', 'holds', 'carry'] as const) {
             if (undefined !== d[k]) {
                 out[k] = d[k];
             }
@@ -2418,6 +2618,7 @@ export class Building {
             ...(tilt && (tilt.forward || tilt.side) ? { tilt } : {}),
             ...((d.seats as Anchor[] | undefined)?.length ? { seats: d.seats as Anchor[] } : {}),
             ...((d.holds as Anchor[] | undefined)?.length ? { holds: d.holds as Anchor[] } : {}),
+            ...((d.carry as Carry | undefined) && 'none' !== (d.carry as Carry).by ? { carry: d.carry as Carry } : {}),
             ...(kit?.data.sizes ? { sizes: kit.data.sizes } : {}),
             by: kit ? kit.data.by : did,
             from: { thing: thing.id, place: root, version: this.store.versionOf(root) },
@@ -2491,6 +2692,258 @@ export class Building {
         const key = this.draftKey(owner, place);
         for (const k of this.store.kits().filter(x => x.draft === key)) {
             this.store.removeKit(k.id);
+        }
+    }
+
+    //  ---- carrying (§10, step 10a)
+
+    //  The built things in |placeId| now, as they are: lying there, at home
+    //  or away, or held by someone there; real ones only (not a draft's)
+    private thingsNowIn(placeId: string): Instance[] {
+        const loose = new Map(this.loose.all().map(l => [l.id, l]));
+        return this.store
+            .instances()
+            .filter(isBuilt)
+            .flatMap(i => {
+                const l = loose.get(i.id);
+                if (!l) {
+                    return i.place === placeId ? [this.resolve(i)] : [];
+                }
+                return l.place === placeId ? [this.resolve(this.whereNow(i, l).i)] : [];
+            });
+    }
+
+    //  Whether |did| may pick up a thing whose home is |home|
+    private mayCarry(did: string, carry: Carry | undefined, home: string): boolean {
+        const by = carry?.by ?? 'none';
+        return 'any' === by || ('own' === by && this.deps.rights.mayBuild({ did }, home));
+    }
+
+    //  Why thing |i| (at home in |home|) may not go from |from| into |to|,
+    //  as a string key; null if it may. Three yeses (§10.3): the thing, the
+    //  place it leaves and the place it enters. Home always takes it back
+    private mayGo(i: Instance, home: string, from: string, to: string): string | null {
+        if (to === home) {
+            return null;
+        }
+        const there = this.deps.world.place(to);
+        const here = this.deps.world.place(from);
+        if (!there || there.draftOf) {
+            return 'carry.stays.thing';
+        }
+        const leaves = ((i.data.carry as Carry | undefined)?.leaves ?? 'home') as Carry['leaves'];
+        const goes = 'any' === leaves || ('hub' === leaves && !there.owner) || (Array.isArray(leaves) && leaves.includes(to));
+        if (!goes) {
+            return 'carry.stays.thing';
+        }
+        if (here && !(here.items ?? DefaultItems).out) {
+            return 'carry.stays.out';
+        }
+        //  a board's rooms take nothing from outside until its records say
+        //  so (§10.3; step 10c)
+        if (there.owner || !(there.items ?? DefaultItems).in) {
+            return 'carry.stays.in';
+        }
+        const homes = new Map(this.store.instances().map(x => [x.id, x.place]));
+        const visiting = this.loose.in(to).filter(l => l.id !== i.id && homes.get(l.id) !== to).length;
+        return visiting >= (there.items ?? DefaultItems).max ? 'carry.stays.full' : null;
+    }
+
+    //  Where a thing may go, in words
+    private leavesWords(leaves: Carry['leaves'], t: T): string {
+        if (Array.isArray(leaves)) {
+            return leaves.map(id => this.deps.world.place(id)?.title ?? id).join(', ');
+        }
+        return t(`carry.leaves.${leaves}`);
+    }
+
+    //  Picking up, putting down and sending home (anyone in the world;
+    //  sending home, its keepers)
+    private carryEdit(did: string, name: string, rest: string, input: Input, place: Place, t: T): EditReply {
+        const r = replier(t);
+        const world = this.deps.world;
+        const here = this.thingsNowIn(place.id);
+        const pick = (text: string | undefined, list: Instance[]): Instance | null => {
+            const want = plainName(unquote(text ?? ''));
+            if (!want) {
+                return null;
+            }
+            if ('it' === want) {
+                return list.find(i => i.id === this.last.get(did)) ?? null;
+            }
+            const named = (i: Instance) => plainName(String(i.data.title ?? ''));
+            return list.find(i => i.id === want) ?? list.find(i => named(i) === want) ?? list.find(i => named(i).startsWith(want)) ?? null;
+        };
+        const text = 'line' in input ? rest.replace(/^up\s+/i, '') : input.op.thing;
+        const the = (i: Instance) => withArticle(title(i), 'the');
+        if ('drop' === name) {
+            const held = this.loose.heldBy(did);
+            const thing = held ? this.store.byId(held.id) : null;
+            if (!held || !thing) {
+                return r('carry.nothing');
+            }
+            this.putDown(did, held);
+            const it = this.resolve(thing);
+            this.tellRoom(did, held.place, null, accept => this.deps.strings.t(this.deps.strings.choose([], accept), 'carry.room.dropped', { who: this.nameOf(did), thing: the(it) }));
+            return r('carry.dropped', { thing: the(it) });
+        }
+        if ('home' === name) {
+            //  away from home: lying here, or whose home is here
+            const homed = this.store
+                .instances(place.id)
+                .filter(isBuilt)
+                .map(i => this.resolve(i));
+            const thing = pick(text, [...here, ...homed.filter(h => !here.some(x => x.id === h.id))]);
+            if (!thing) {
+                return text ? r('build.thing.unknown', { name: unquote(text) }) : r('carry.usage.home');
+            }
+            const raw = this.store.byId(thing.id)!;
+            const l = this.loose.get(thing.id);
+            if (!l) {
+                return r('carry.atHome', { thing: cap(the(thing)) });
+            }
+            //  its keepers: the place's owners, who made it, the admins; and
+            //  whoever holds it may send it home too
+            if (!(this.deps.rights.owns({ did }, raw.place) || raw.data.by === did || l.held === did)) {
+                return r('carry.home.mayNot', { thing: the(thing) });
+            }
+            this.loose.forget(thing.id);
+            if (l.held && l.held !== did) {
+                this.deps.tell?.(l.held, accept => this.deps.strings.t(this.deps.strings.choose([], accept), 'carry.sentHome', { thing: the(thing) }));
+            }
+            this.deps.changed?.();
+            return r('carry.home', { thing: cap(the(thing)), place: this.deps.world.place(raw.place)?.title ?? raw.place });
+        }
+        //  take
+        const thing = pick(text, here);
+        if (!thing) {
+            return text ? r('build.thing.unknown', { name: unquote(text) }) : r('carry.usage.take');
+        }
+        const raw = this.store.byId(thing.id)!;
+        if (!this.mayCarry(did, thing.data.carry as Carry | undefined, raw.place)) {
+            return r('carry.cannot', { thing: cap(the(thing)) });
+        }
+        const l = this.loose.get(thing.id);
+        if (l?.held === did) {
+            return r('carry.already', { thing: the(thing) });
+        }
+        if (l?.held) {
+            return r('carry.held', { thing: cap(the(thing)), who: this.nameOf(l.held) });
+        }
+        const mine = this.loose.heldBy(did);
+        if (mine) {
+            const other = this.store.byId(mine.id);
+            return r('carry.full', { thing: other ? the(this.resolve(other)) : t('carry.something') });
+        }
+        this.last.set(did, thing.id);
+        const s = world.where.get(did)!;
+        const me = world.whereNow(s);
+        const at = thing.data.at as Point;
+        if (Math.hypot(me.x - at.x, me.z - at.z) > ReachM) {
+            //  too far: walk to it, and take it on arriving
+            const why = world.approach(did, `built:${thing.id}`, new Set([`built:${thing.id}`]));
+            if (why) {
+                return said('carry.cannot.reach', why);
+            }
+            const walking = world.where.get(did)!;
+            const later = this.deps.later ?? ((ms: number, fn: () => void) => void setTimeout(fn, ms).unref?.());
+            later(Math.max(0, world.arrivesAt(walking) - this.now()), () => {
+                const now = world.where.get(did);
+                if (!now || now.place !== place.id || !this.takeNow(did, thing.id, place.id)) {
+                    this.deps.tell?.(did, accept => this.deps.strings.t(this.deps.strings.choose([], accept), 'carry.missed', { thing: the(thing) }));
+                }
+            });
+            return r('carry.going', { thing: the(thing) });
+        }
+        this.takeNow(did, thing.id, place.id);
+        return r('carry.taken', { thing: the(thing) });
+    }
+
+    //  |did| picks up |id| in |placeId|, if it's still free and they hold
+    //  nothing; the room told
+    private takeNow(did: string, id: string, placeId: string): boolean {
+        const l = this.loose.get(id);
+        const s = this.deps.world.where.get(did);
+        const raw = this.store.byId(id);
+        if (!s || !raw || (l && l.held) || this.loose.heldBy(did)) {
+            return false;
+        }
+        const at = l ? l.at : (raw.data.at as Point);
+        if (l ? l.place !== placeId : raw.place !== placeId) {
+            return false;
+        }
+        this.loose.set({ id, place: placeId, at, facing: l?.facing ?? Number(raw.data.facing ?? 0), held: did, since: this.now() });
+        const thing = this.resolve(raw);
+        this.tellRoom(did, placeId, null, accept => this.deps.strings.t(this.deps.strings.choose([], accept), 'carry.room.taken', { who: this.nameOf(did), thing: withArticle(title(thing), 'the') }));
+        this.deps.changed?.();
+        return true;
+    }
+
+    //  What |held| is, put down at its holder's feet (or where it was, if
+    //  they've gone): on the floor, facing as they do
+    private putDown(did: string, held: Loose): void {
+        const s = this.deps.world.where.get(did);
+        const p = s && s.place === held.place ? this.deps.world.whereNow(s) : held.at;
+        this.loose.set({ ...held, at: point(p.x, p.z, 0), facing: s?.facing ?? held.facing, held: null, since: this.now() });
+        this.deps.changed?.();
+    }
+
+    //  Someone moved: what they hold goes with them where it may, and is
+    //  left by the door where it may not (§10.3); left where they were if
+    //  they leave the world
+    private carried(m: Move): void {
+        const held = this.loose.heldBy(m.did);
+        if (!held) {
+            return;
+        }
+        if (!m.to || !m.from) {
+            const p = m.from ? this.deps.world.whereNow(m.from) : held.at;
+            this.loose.set({ ...held, at: point(p.x, p.z, 0), held: null, since: this.now() });
+            this.deps.changed?.();
+            return;
+        }
+        if (m.to.place === held.place) {
+            return;
+        }
+        const raw = this.store.byId(held.id);
+        if (!raw) {
+            this.loose.forget(held.id);
+            return;
+        }
+        const thing = this.resolve(raw);
+        const why = this.mayGo(thing, raw.place, held.place, m.to.place);
+        if (why) {
+            const p = this.deps.world.whereNow(m.from);
+            this.loose.set({ ...held, place: m.from.place, at: point(p.x, p.z, 0), held: null, since: this.now() });
+            const from = this.deps.world.place(m.from.place)?.title ?? m.from.place;
+            const to = this.deps.world.place(m.to.place)?.title ?? m.to.place;
+            this.deps.tell?.(m.did, accept => this.deps.strings.t(this.deps.strings.choose([], accept), why, { thing: 'carry.stays.thing' === why ? cap(withArticle(title(thing), 'the')) : withArticle(title(thing), 'the'), from, to }));
+        } else {
+            this.loose.set({ ...held, place: m.to.place, at: this.deps.world.whereNow(m.to) });
+        }
+        this.deps.changed?.();
+    }
+
+    //  Now and then (the site's timer): things left away from home a day go
+    //  home; what someone no longer in the world held (a restart), put down
+    //  where it was; and those whose thing has gone, forgotten
+    sweep(): void {
+        let changed = false;
+        for (const l of this.loose.all()) {
+            const raw = this.store.byId(l.id);
+            if (!raw) {
+                this.loose.forget(l.id);
+                changed = true;
+            } else if (l.held && !this.deps.world.where.has(l.held)) {
+                this.loose.set({ ...l, at: point(l.at.x, l.at.z, 0), held: null, since: this.now() });
+                changed = true;
+            } else if (!l.held && this.now() - l.since >= AwayMs) {
+                this.loose.forget(l.id);
+                changed = true;
+            }
+        }
+        if (changed) {
+            this.deps.changed?.();
         }
     }
 

@@ -165,6 +165,10 @@ export interface Place {
     //  make only kits (kits), or nothing that places, moves or shapes
     //  things (exact: the map and 3D do that)
     rules?: { text: TextRule };
+    //  the things it lets be carried out and in, and how many from
+    //  elsewhere it holds (build_building.md §10.3); all, and MaxItems,
+    //  where it doesn't say. A thing's own rule says where it may go
+    items?: Items;
     //  spots its builders named (build_building.md decision 12d): the
     //  fireplace, the stage; each a point in the place, for text to aim at
     features?: Record<string, Point>;
@@ -198,6 +202,13 @@ export interface Portal {
 //  whose keeper is in one
 export type MobVisitors = 'none' | 'own' | 'any' | string[];
 export type TextRule = 'all' | 'kits' | 'exact';
+export interface Items {
+    out: boolean;
+    in: boolean;
+    max: number;
+}
+export const MaxItems = 20;
+export const DefaultItems: Readonly<Items> = { out: true, in: true, max: MaxItems };
 export const TextRules: readonly TextRule[] = ['all', 'kits', 'exact'];
 export const DefaultPlaceMobs = { visitors: 'own' as MobVisitors, max: 5 };
 
@@ -530,6 +541,22 @@ export function placesOf(config: HubConfig): Place[] {
                 rules = { text: r.text as TextRule };
             }
         }
+        let items: Items | undefined;
+        if (undefined !== p.items) {
+            const r = p.items as Record<string, unknown> | null;
+            const ok =
+                !!r &&
+                'object' === typeof r &&
+                !Array.isArray(r) &&
+                Object.keys(r).every(k => ['in', 'out', 'max'].includes(k)) &&
+                (undefined === r.in || 'boolean' === typeof r.in) &&
+                (undefined === r.out || 'boolean' === typeof r.out) &&
+                (undefined === r.max || (Number.isInteger(r.max) && (r.max as number) >= 0 && (r.max as number) <= 50));
+            if (!ok) {
+                throw bad(`${id}'s items are { "in": true | false, "out": true | false, "max": 0 to 50 }`);
+            }
+            items = { out: false !== r!.out, in: false !== r!.in, max: undefined === r!.max ? MaxItems : (r!.max as number) };
+        }
         places.push({
             id,
             title,
@@ -546,6 +573,7 @@ export function placesOf(config: HubConfig): Place[] {
             ...(owners.length ? { owners } : {}),
             ...(build.length ? { build } : {}),
             ...(rules ? { rules } : {}),
+            ...(items ? { items } : {}),
             ...(Object.keys(features).length ? { features } : {}),
         });
     }

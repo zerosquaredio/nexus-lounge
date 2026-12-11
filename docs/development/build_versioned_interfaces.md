@@ -247,6 +247,11 @@ gets 1.2 and ignores what it doesn't know.
 and `sized` on `make` and on the `built` entity, and `kits` on
 `space.building` and `space.edited`. Additions only, a minor version.
 
+**`space` 1.4** (2026-12-11): carrying (build_building.md §10.8): the
+`take`, `drop`, `home` and `items` edits, `carry` on `facts`, and
+`carry`, `away`, `heldBy` and `home` on the `built` entity. Additions
+only, a minor version.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the

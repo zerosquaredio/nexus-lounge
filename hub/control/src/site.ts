@@ -578,6 +578,17 @@ export function createSite(deps: SiteDeps): Site {
             building: (did, state) => live?.building(did, state),
             nameOf: did => (profiles?.get(did)?.handle ? `@${profiles.get(did)!.handle}` : did),
         });
+        //  things left away from home go home after a day; what someone
+        //  held before a restart is put down (carrying, step 10a)
+        const sweep = () => {
+            try {
+                building?.sweep();
+            } catch (e) {
+                log(`building: sweeping carried things: ${(e as Error).message}`);
+            }
+        };
+        setTimeout(sweep, 60_000).unref();
+        setInterval(sweep, 5 * 60_000).unref();
     }
     if (liveObjects) {
         liveObjects.mobs = mobs;

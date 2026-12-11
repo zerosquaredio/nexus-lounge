@@ -1429,7 +1429,8 @@ export const MapScript = String.raw`(function () {
         if (!shown) { return; }
         var o = state && state.entities.get(shown.id);
         if (!o) { closeObject(); return; }
-        shown.words.textContent = describe(o);
+        //  a built thing: where it is (or who holds it), and what it is
+        shown.words.textContent = 'built' === o.type ? [o.said, o.description || ''].join(' ').trim() : describe(o);
         var squares = gridSquares(o), board = shown.board;
         if (board && squares) {
             var v = o.values || {};
@@ -1465,10 +1466,28 @@ export const MapScript = String.raw`(function () {
         //  what can be done with it is for those in the world (who have
         //  the chat open), as the hub's rules say; others only look
         var inWorld = canAct();
-        var said = JSON.stringify([o.actions || [], inWorld]);
+        var said = JSON.stringify([o.actions || [], inWorld, o.carry || null, o.heldBy || null, !!o.away]);
         if (said !== shown.actions) {
             shown.actions = said;
             while (shown.forms.firstChild) { shown.forms.removeChild(shown.forms.firstChild); }
+            //  a built thing that may be carried (10a): picked up, put down,
+            //  or sent home by its keepers (the hub says who may)
+            if (inWorld && 'built' === o.type && (o.carry || o.away)) {
+                var row = html('div', undefined, 'row'), tid = o.id.replace(/^built:/, '');
+                var act = function (label, tip, op) {
+                    var b = html('button', label);
+                    b.type = 'button';
+                    b.title = tip;
+                    b.addEventListener('click', function () {
+                        edit({ op: op, thing: tid }, function (r) { if (shown) { shown.said.textContent = String(r.said || ''); } });
+                    });
+                    row.appendChild(b);
+                };
+                if (o.heldBy === you) { act('Put down', 'Put it down where you stand', 'drop'); }
+                else if (o.carry && !o.heldBy) { act('Pick up', 'Pick it up (you walk over to it if it’s far); one thing at a time', 'take'); }
+                if (o.away) { act('Send home', 'Back where it was built (for its keepers: its place’s owners, whoever made it)', 'home'); }
+                shown.forms.appendChild(row);
+            }
             if (inWorld) {
                 (o.actions || []).forEach(function (a) { shown.forms.appendChild(actionForm(o, a)); });
             } else if ((o.actions || []).length) {
@@ -1793,10 +1812,16 @@ export const MapScript = String.raw`(function () {
         //  faces, its title; walked up to or faced as anything else
         state.entities.forEach(function (t) {
             if ('built' !== t.type || t.zone !== zone.id) { return; }
-            var q = project(zone, t.at), b = el('g', { class: 'built' + (t.rough ? ' rough' : '') + (t.draft ? ' draft' : '') + (selected === t.id ? ' sel' : ''), 'data-built': t.id });
+            //  in someone's hands (10a): drawn with them, as they walk
+            var by = null;
+            if (t.heldBy) {
+                state.presence.forEach(function (x) { if (x.person === t.heldBy && 'world' === x.source && x.place === zone.id && x.at) { by = x; } });
+            }
+            var q = by ? project(zone, posAt(by, zone)) : project(zone, t.at), b = el('g', { class: 'built' + (t.rough ? ' rough' : '') + (t.draft ? ' draft' : '') + (selected === t.id ? ' sel' : ''), 'data-built': t.id });
             if (dragging && 'thing' === dragging.kind && dragging.id === t.id && dragging.moved) { b.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
             //  its footprint, where its size is set (5b), turned as it faces
-            if (t.size) {
+            if (by) { q = { x: q.x + 7, y: q.y - 7 }; }
+            if (t.size && !by) {
                 var sc = scaleOf(zone), fa = (t.facing || 0) * Math.PI / 180, w2 = t.size.x / 2 * sc, d2 = t.size.z / 2 * sc;
                 var rx = Math.cos(fa), ry = Math.sin(fa), ax = Math.sin(fa), ay = -Math.cos(fa);
                 var corner = function (i, j) { return (q.x + i * w2 * rx + j * d2 * ax) + ',' + (q.y + i * w2 * ry + j * d2 * ay); };
@@ -1812,6 +1837,12 @@ export const MapScript = String.raw`(function () {
                 //  on a touch screen, a target a finger can find (4c)
                 if (coarse) { b.appendChild(el('circle', { class: 'grip', cx: q.x, cy: q.y, r: 16 })); }
                 buildThing(b, t, zone);
+            } else if (here && (t.carry || t.away)) {
+                //  one that may be carried (10a): its panel, with Pick up
+                b.setAttribute('tabindex', '0');
+                b.setAttribute('role', 'button');
+                b.setAttribute('aria-label', t.title);
+                pressable(b, function () { openObject(t.id); }, function () { openObject(t.id); });
             } else if (here) { pressPerson(box, t.id); }
             g.appendChild(b);
             //  the thing selected: a handle on the way it faces, dragged round
@@ -2871,6 +2902,24 @@ export const MapScript = String.raw`(function () {
         var tilt0 = t.tilt || { forward: 0, side: 0 };
         var leans = numbers('Leans, degrees:', [['forward', tilt0.forward, 15], ['to its right', tilt0.side, 15]]);
         var fronts = numbers('Its look’s front, degrees round:', [['', t.front || 0, 15]]);
+        //  who may pick it up and where it may be taken (10a)
+        var choice = function (label, now, options) {
+            var l = html('label', label + ' ');
+            var s = document.createElement('select');
+            options.forEach(function (o) {
+                var op = html('option', o[1]);
+                op.value = o[0];
+                if (o[0] === now) { op.selected = true; }
+                s.appendChild(op);
+            });
+            l.appendChild(s);
+            buildPanel.appendChild(l);
+            return s;
+        };
+        var carry0 = t.carry || { by: 'none', leaves: 'home' };
+        var leaves0 = Array.isArray(carry0.leaves) ? 'list' : carry0.leaves;
+        var carryBy = choice('Picked up by', carry0.by, [['none', 'no one'], ['own', 'this place’s builders'], ['any', 'anyone']]);
+        var carryTo = choice('Taken', leaves0, [['home', 'only about its own place'], ['hub', 'anywhere in the hub’s places'], ['any', 'anywhere that takes it']].concat('list' === leaves0 ? [['list', 'to the places typed (/carry)']] : []));
         var seats = t.seats || [], holds = t.holds || [];
         buildPanel.appendChild(html('p', (seats.length ? seats.length + (1 === seats.length ? ' seat' : ' seats') : 'No seats') + ', ' + (holds.length ? holds.length + (1 === holds.length ? ' hand hold' : ' hand holds') : 'no hand holds') + (seats.length + holds.length ? ' (drag them in 3D)' : '') + '.', 'dim'));
         var row = html('div', undefined, 'row');
@@ -2899,6 +2948,9 @@ export const MapScript = String.raw`(function () {
             if (isFinite(fr) && fr !== (t.front || 0)) { edit({ op: 'facts', thing: id, front: fr }); }
             var tl = leans.map(function (i) { return parseFloat(i.value) || 0; });
             if (tl[0] !== tilt0.forward || tl[1] !== tilt0.side) { edit({ op: 'move', thing: id, tilt: { forward: tl[0], side: tl[1] } }); }
+            if (carryBy.value !== carry0.by || carryTo.value !== leaves0) {
+                edit({ op: 'facts', thing: id, carry: { by: carryBy.value, leaves: 'list' === carryTo.value ? carry0.leaves : carryTo.value } });
+            }
         });
         //  seats and hand holds (5b): added in the middle of its box, then
         //  dragged into place in 3D

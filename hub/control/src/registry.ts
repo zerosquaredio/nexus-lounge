@@ -80,7 +80,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 37;
+const SchemaVersion = 38;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -207,6 +207,18 @@ CREATE TABLE IF NOT EXISTS world_kit (
     changed_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS world_kit_name ON world_kit (owner, name);
+
+--  built things away from home (schema 38; carrying.ts, build_building.md
+--  §10): where one lies now or who holds it, kept across a restart; at
+--  and facing as it lies, since when (ms), held by a DID
+CREATE TABLE IF NOT EXISTS world_loose (
+    id         TEXT PRIMARY KEY,
+    place      TEXT NOT NULL,
+    at         TEXT NOT NULL,
+    facing     REAL NOT NULL DEFAULT 0,
+    held       TEXT,
+    since      INTEGER NOT NULL
+);
 
 --  builders' drafts (schema 36; building.ts, build_building.md step 3b):
 --  one a person and place, its draft of the place and of what stands in

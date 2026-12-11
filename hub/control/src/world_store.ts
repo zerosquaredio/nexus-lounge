@@ -76,6 +76,8 @@ export interface KitData {
     tilt?: { forward: number; side: number };
     seats?: { at: { x: number; y: number; z: number }; facing?: number }[];
     holds?: { at: { x: number; y: number; z: number }; facing?: number }[];
+    //  who may carry it and where it may go (build_building.md §10)
+    carry?: { by: string; leaves: string | string[] };
     //  named sizes (small, large), each a size box
     sizes?: Record<string, { x: number; y: number; z: number }>;
     //  who made it, credited; and what it was made from, witnessed (the hub
@@ -250,6 +252,12 @@ export class WorldStore {
     //  it can (the default, kept as nothing), kits only, or nothing that
     //  places or shapes things. Returns whether it changed
     setPlaceRules(config: HubConfig, id: string, text: 'all' | 'kits' | 'exact', by: string): boolean {
+        return this.setPlaceSetting(config, id, 'rules', 'all' === text ? undefined : { text }, by, `typing: ${text}`);
+    }
+
+    //  One of place |id|'s settings |value| (none: taken out), checked as
+    //  hub.json's were; returns whether it changed
+    setPlaceSetting(config: HubConfig, id: string, key: string, value: unknown, by: string, note: string): boolean {
         const raw = this.rawPlaces() as Record<string, unknown>[];
         if (!raw.some(p => p?.id === id)) {
             throw new HubError('not-found', `${id} isn't one of the hub's places: hubctl world places lists them`);
@@ -258,10 +266,10 @@ export class WorldStore {
             if (p?.id !== id) {
                 return p;
             }
-            const { rules: _, ...rest } = p;
-            return 'all' === text ? rest : { ...rest, rules: { text } };
+            const { [key]: _, ...rest } = p;
+            return undefined === value ? rest : { ...rest, [key]: value };
         });
-        return this.importPlaces(config, next, by, `typing: ${text}`).changed.length > 0;
+        return this.importPlaces(config, next, by, note).changed.length > 0;
     }
 
     //  ---- instances

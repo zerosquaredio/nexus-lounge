@@ -2364,7 +2364,7 @@ class View3D {
         let me = null;
         if (zone && zone.layout) {
             for (const [id, m] of this.movers) {
-                let p = this.map.posAt(m.item, zone);
+                let p = (m.item.heldBy && this.inHand(m.item, zone)) || this.map.posAt(m.item, zone);
                 const held = this.heldAt(id, p);
                 if (held) {
                     p = held;
@@ -2402,6 +2402,32 @@ class View3D {
             this.frames = 0;
             this.fpsAt = now;
         }
+    }
+
+    //  Where a thing someone holds is (step 10a): in its holder's right
+    //  hand, as they walk (a figure faces +z, its right is -x when
+    //  unturned); null if they aren't drawn here
+    inHand(item, zone) {
+        const by = this.movers.get(item.heldBy);
+        if (by) {
+            const g = by.group, yaw = g.rotation.y;
+            return {
+                x: g.position.x + Math.sin(yaw) * 0.25 - Math.cos(yaw) * 0.35,
+                y: g.position.y + 0.6,
+                z: g.position.z + Math.cos(yaw) * 0.25 + Math.sin(yaw) * 0.35,
+            };
+        }
+        let found = null;
+        this.map.state().presence.forEach(x => {
+            if (x.person === item.heldBy && 'world' === x.source && x.place === zone.id && x.at) {
+                found = x;
+            }
+        });
+        if (!found) {
+            return null;
+        }
+        const p = this.map.posAt(found, zone);
+        return { x: p.x, y: (p.y || 0) + 0.6, z: p.z };
     }
 
     //  A figure turns, not at once, to the way it faces (facing.md): one's

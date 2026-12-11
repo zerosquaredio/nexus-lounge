@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "object",
-      "description": "One structured edit (build_building.md §8.7), the one way every view builds: the text commands are a translation into it, and the map, 3D, tools and scripts send it as it is. Answered by space.edited with the same ref. Where a thing goes is said one of two ways: near a feature (placed by the hub's rules, and marked rough) or at a point (exact); with neither, where the builder stands (rough). Also x, z and height, metres, for size (and x and z for dig): numbers with a fraction, which Lexicon has no type for. Also size, tilt, seats and holds (1.2: a thing's facts and lean, set in 3D or typed). Also kit, sized and rule (1.3: kits, and each level's rules). Part of the space protocol since 1.1: new ops and optional fields are a minor version of it, a change of meaning its next major.",
+      "description": "One structured edit (build_building.md §8.7), the one way every view builds: the text commands are a translation into it, and the map, 3D, tools and scripts send it as it is. Answered by space.edited with the same ref. Where a thing goes is said one of two ways: near a feature (placed by the hub's rules, and marked rough) or at a point (exact); with neither, where the builder stands (rough). Also x, z and height, metres, for size (and x and z for dig): numbers with a fraction, which Lexicon has no type for. Also size, tilt, seats and holds (1.2: a thing's facts and lean, set in 3D or typed). Also kit, sized and rule (1.3: kits, and each level's rules). Part of the space protocol since 1.1: new ops and optional fields are a minor version of it, a change of meaning its next major. Also carry and items (1.4: carrying things).",
       "required": [
         "op"
       ],
@@ -49,9 +49,13 @@
             "facts",
             "kit",
             "kits",
-            "rules"
+            "rules",
+            "take",
+            "drop",
+            "home",
+            "items"
           ],
-          "description": "What to do. make (kind, title, near or at, facing, up); move (thing, and near or at, and/or facing or toward, and/or tilt); set (thing or here; title, description, text); remove (thing); feature (name, at, remove); size (x, z, height); dig (exit, title, x, z); exit (name, to, back, or remove); builders (sets, or none to list); undo; and the draft's: draft, publish, conflicts, keep (which, name), discard, share and team (sets), drafts; status, features and history ask; mode (on) turns build mode on or off (space.building); door (name, at) slides a door along its wall; facts (thing, and size, front, seats, holds) sets a thing's facts (1.2). kit (name, and thing: a kit made of the thing, or the kit made like it, the thing following it; or sized and size: a named size set, or with remove taken away; or remove: the kit taken away, what was made from it keeping its shape) (1.3); kits (name, or none: the kits there are, listed in space.edited's kits); rules (rule, or none to ask): what typing may do in the place, set by its owners (1.3). make takes kit and sized (1.3)."
+          "description": "What to do. make (kind, title, near or at, facing, up); move (thing, and near or at, and/or facing or toward, and/or tilt); set (thing or here; title, description, text); remove (thing); feature (name, at, remove); size (x, z, height); dig (exit, title, x, z); exit (name, to, back, or remove); builders (sets, or none to list); undo; and the draft's: draft, publish, conflicts, keep (which, name), discard, share and team (sets), drafts; status, features and history ask; mode (on) turns build mode on or off (space.building); door (name, at) slides a door along its wall; facts (thing, and size, front, seats, holds) sets a thing's facts (1.2). kit (name, and thing: a kit made of the thing, or the kit made like it, the thing following it; or sized and size: a named size set, or with remove taken away; or remove: the kit taken away, what was made from it keeping its shape) (1.3); kits (name, or none: the kits there are, listed in space.edited's kits); rules (rule, or none to ask): what typing may do in the place, set by its owners (1.3). make takes kit and sized (1.3). take (thing): pick it up, walking to it if it's far, one thing at a time; drop: put down what one holds; home (thing): send it back where it was built (its keepers); these three for anyone in the world, not only builders (1.4). items (items, or none to ask): what may be carried out of and into the place, its owners' (1.4). facts takes carry (1.4)."
         },
         "thing": {
           "type": "string",
@@ -201,6 +205,14 @@
             "exact"
           ],
           "description": "For rules: what typed commands may do in the place: all they can; make only kits, and not size or lean things; or not place, move or shape things at all. Edits sent as they are (the map, 3D, tools) are exact, and always may (1.3)."
+        },
+        "carry": {
+          "type": "unknown",
+          "description": "For facts: who may pick it up and where it may be taken (1.4): {by: none | own (its place's builders) | any, leaves: home (only about its place) | hub (the hub's own places) | any (anywhere that takes it) | [place ids]}."
+        },
+        "items": {
+          "type": "unknown",
+          "description": "For items: {in, out (booleans), max (0 to 50, things from elsewhere it holds)}, each optional (1.4)."
         }
       }
     }

@@ -52,8 +52,10 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  1.1: building (build, commands, the built entity, drafts; edit,
         //  edited, editing: build_building.md §8.7); 1.2: a thing's facts and
         //  lean (facts, tilt: §9.3); 1.3: kits and each level's rules (kit,
-        //  kits, rules; make's kit and sized: §9.4)
-        version: '1.3',
+        //  kits, rules; make's kit and sized: §9.4); 1.4: carrying (take, drop,
+        //  home, items; facts' carry; the built entity's carry, away, heldBy
+        //  and home: §10)
+        version: '1.4',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },
