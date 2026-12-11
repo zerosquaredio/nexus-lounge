@@ -1322,7 +1322,16 @@ The three yeses of build_mobs.md §8, for people as for mobs:
   plainly. A room that's full or takes nothing is the same.
 - **Thrown at a gate it may not pass:** it bounces off the opening as
   off the wall (today things fly through gates).
-- **Into boards' rooms:** later.
+- **Boards' rooms** (the owner's, 2026-12-11): covered from the start.
+  The hub already keeps where mobs are in a board's rooms, and keeps
+  things there the same way; what a board adds is its rules. **By
+  default a board's rooms take no things from outside**, and a board's
+  own things move freely among its own rooms, as its mobs do. A board
+  may say otherwise in its room records (`items`, and with it the
+  rooms' `mobs` rule, which today is always the default). A board
+  room's reset is set by the board, in its records, as a hub place's
+  by its owner; its sysop may reset it, and send home things lying
+  there, as a place's owner may.
 
 ### 10.4 Resets
 
@@ -1347,6 +1356,8 @@ The three yeses of build_mobs.md §8, for people as for mobs:
   where it is now and who holds it: a minor version, with lexicons.
 - The world store keeps where carryable things are now (a schema bump,
   the DB backed up first).
+- A board's room records (build_board_places.md §2) gain `items`,
+  `mobs` and `reset`, in the board's lexicon.
 - build_mobs.md §8's "people carrying things comes later, if at all"
   becomes this; build_places_physics.md's "people carrying and throwing
   things of their own" too.
@@ -1360,4 +1371,4 @@ The three yeses of build_mobs.md §8, for people as for mobs:
 | 3 | **Carried where it may not go** (accepted, 2026-12-11) | Dropped by the door; the person is never stopped |
 | 4 | **Resets** (accepted, 2026-12-11) | One thing, a whole room, and a schedule (every N hours, when empty after a wait, never); never by default; things in hand left alone |
 | 5 | **How much one holds** (the owner's, 2026-12-11) | One thing at a time, people and mobs; more later |
-| 6 | **Boards' rooms** | Later |
+| 6 | **Boards' rooms** (the owner's, 2026-12-11) | Covered from the start: by default they take no things from outside; a board's own things move among its rooms; the board's records may say otherwise (`items`, `mobs`, `reset`) |
