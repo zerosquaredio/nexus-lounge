@@ -4,8 +4,9 @@ Status: drafted 2026-12-11 for the owner, at the start of "looks and
 content" in the order after building (hub plan, "After building"):
 models and textures making the current level look as good as it can,
 H35's core ([build_asset_levels.md](build_asset_levels.md)) and H36
-step 6 (looks in building). Decisions below are recommendations until
-the owner says.
+step 6 (looks in building). **All decisions accepted** by the owner,
+2026-12-11 (2, 4, 5 and 11 revised with them). Next: (a), light and
+shading.
 
 ## What there is now
 
