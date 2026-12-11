@@ -1526,6 +1526,17 @@ position, facing and stillness, and those its thrower imposes. So:
   limits, as it does throws.
 - **Every level says it:** text says "The ball is red now."; the map
   colours its marker; 3D its shape.
+- **The same tools in build mode** (the owner's, 2026-12-11): one set of
+  tools, two places a change goes. In play, to the play layer
+  (passing: a reset clears it). In build mode, to the thing's defaults,
+  as an edit: by those who may build, into a draft when drafting, undone
+  with Undo, kept in the place's history. In build mode they're in the
+  bar beside Shape, nothing held: a **brush** (colour, then textures
+  from the builder's looks once step 6 comes; from a palette, or taken
+  from another thing), a **sizer** (the inflator, snapped as the size
+  knobs are), a **grabber** (placing from afar); in VR later, held in
+  the hand. Each has its typed form (`/paint ball red`). 10d builds
+  both.
 
 ### 10.10 Events and reactions (the owner's, 2026-12-11)
 
@@ -1558,6 +1569,7 @@ colour when thrown, or lights up, a lamp that toggles when used.
 | 2 | **Tools** (accepted) | Built-in kinds first (paint gun, inflator, grabber), each thing saying which attributes play may change and by whom; programmed tools later |
 | 3 | **Shaped flights** (accepted) | Programs describe a flight when thrown (pieces or settings and a seed); the hub checks and sends it; no steering frame by frame |
 | 4 | **The order** (accepted) | 10b play layer, physics and throwing (events sent); 10c resets; 10d tools; 10e reactions; 10f the test room |
+| 6 | **Tools in build mode** (accepted) | The same tools edit a thing's defaults in build mode (in the bar, beside Shape), its play layer in play; 10d builds both |
 | 5 | **The test room** | Our own room and look, with each mechanic to try: the bone and the dog, a paper plane, a ball that changes colour when thrown, a lamp, the tools |
 
 ### 10.12 As built: 10b, the play layer, a thing's physics, and throwing (2026-12-11)
