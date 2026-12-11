@@ -1255,6 +1255,59 @@ H35 decision 4's facts, set by hand rather than by numbers:
   map's footprint and "(tilted)".
 - **Tests:** `building.test.ts` (2 more); 1129 pass.
 
+### 9.8 As built: 5c, kits and each level's rules (2026-12-11)
+
+- **`space` 1.3** (a minor version): the `kit` edit (`name`, and `thing`;
+  or `sized` with `size` or `remove`; or `remove`), `kits` (asks; the
+  reply's `kits`), `rules` (`rule`: all, kits or exact; none asks);
+  `make` takes `kit` (id or name) and `sized`; the `built` entity
+  `kit` (its name) and `sized`; `space.building` the `kits` one may
+  make there. Lexicons in the vision repo.
+- **Kits** (schema 37, `world_kit`; decision 12b, decision 6 of §9.5):
+  a thing's kind, name, description, sign's words, size, front, lean,
+  seats and holds saved under a name, with named sizes; the hub's (its
+  places' owner), credited to the builder who made it, with where it
+  was made from (decision 4's provenance, witnessed). The thing it was
+  made from becomes one of it. **Its instances** are of type
+  `kit:<id>` and keep only what's their own (their place, a name
+  given, a part changed); the rest they follow, so changing the kit
+  changes them. A part taken away (its seats, its lean) is kept as
+  none, so the kit's doesn't show through. Ids are never reused.
+- **Who:** anyone who may build (or draft) here makes one; its maker
+  and the hub's admins change or remove it. **Made in a draft**, it
+  exists only there (its builder and team make from it) until the draft
+  is published (renamed "NAME 2" if the name was taken meanwhile), and
+  goes if it's discarded; a published kit isn't changed from inside a
+  draft. **Removed,** what was made from it keeps its shape as its own,
+  as things of its kind (decision 4 says an instance falls back to the
+  nearest ancestor; keeping its shape seemed kinder when the owner
+  removes it), and that isn't undone. Making or changing one is undone
+  with `/undo`. Limits: 50 a builder, 500 on the hub, 8 sizes a kit.
+- **Typed:** `/kit NAME from THING` (made, or changed to be like it),
+  `/kit NAME size SIZE W by H by D` (or `remove`), `/kit NAME remove`,
+  `/kit NAME` (what it is), `/kits`; `/make NAME [SIZE] [by FEATURE]`.
+- **The map and 3D:** the kits in the bar after the kinds (dashed), each
+  named size its own button; a thing's panel says which kit it's from,
+  with **Make a kit of this** (asks its name) or **Update the kit**.
+- **Each level's rules** (decision 7 of §9.5): a place's `rules: { text:
+  all | kits | exact }`, kept in its settings (a version, like owners).
+  `kits`: typing makes only kits, and doesn't size or lean things;
+  `exact`: typing doesn't place, move, turn, lean or size things at
+  all; words (names, descriptions, signs), removing, spots and digging
+  are still typed. Edits sent as they are (the map, 3D, tools) are
+  exact and always may. A refusal names the views that can. Set with
+  `/build rules all|kits|exact` (owners) or the admin page's Places
+  ("Typing may"); `/build rules` says it.
+- **Not yet:** kits of kits (a kit is one level under the kinds); a
+  person's own kits (the personal library, step 11); looks in kits
+  (with step 6); a thing put back to following its kit in a part it
+  changed (change the kit from it instead).
+- **Tried in a browser** on a local hub: a seat made a kit from its
+  panel, widened and the kit updated from it, then made from the bar on
+  the map and in 3D, each 1.6 m wide and saying its kit.
+- **Tests:** `building.test.ts` (4 more), `admin_page.test.ts` (1
+  more); 1134 pass.
+
 ## 10. Carrying, throwing and resets: the plan (for the owner, 2026-12-11)
 
 The owner's question (2026-12-11): a bone built into a room for the dogs

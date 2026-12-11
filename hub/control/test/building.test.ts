@@ -506,11 +506,137 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal((await building.edit(Ana, { op: 'move', thing: 'i1', tilt: { forward: 'x' } } as never)).code, 'edit.bad');
     });
 
+    it('makes a kit of a thing (5c): more made from it follow it, at its named sizes, unless they changed that part', async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.edit(Ana, { op: 'make', kind: 'seat', title: 'armchair', at: { x: 0, z: 0 } });
+        await building.edit(Ana, { op: 'facts', thing: 'i1', size: { x: 0.9, y: 1, z: 0.8 }, holds: [{ at: { x: 0, y: 1, z: -0.3 } }] });
+        const kit = await building.edit(Ana, { op: 'kit', name: 'Armchair', thing: 'i1' });
+        assert.deepEqual(pick(kit), [true, 'build.kit.made']);
+        //  the thing now follows the kit, keeping only its place
+        const i1 = store.byId('i1')!;
+        assert.equal(i1.type, 'kit:k1');
+        assert.deepEqual([i1.data.title, i1.data.size, i1.data.holds], [undefined, undefined, undefined]);
+        assert.deepEqual(store.kit('k1')!.data.from, { thing: 'i1', place: 'garden', version: store.versionOf('garden') - 1 }, 'where it was made from, witnessed');
+        //  typed by its name; told to views in build mode, for the palette
+        assert.match(await building.say(Ana, '/make armchair by the east wall', 'en', 'metric'), /An armchair \(i2\) now stands/);
+        assert.equal(store.byId('i2')!.type, 'kit:k1');
+        const e2 = () => building.entities('en').find(x => 'built:i2' === x.id)!;
+        assert.deepEqual([e2().kit, e2().size, e2().holds?.length, e2().kind], ['armchair', { x: 0.9, y: 1, z: 0.8 }, 1, 'seat']);
+        //  a named size, and one made at it
+        assert.match(await building.say(Ana, '/kit armchair size small 50 cm by 80 cm by 50 cm', 'en', 'metric'), /now comes small: 0\.5 m wide, 0\.8 m high/);
+        const small = await building.edit(Ana, { op: 'make', kit: 'armchair', sized: 'small', at: { x: 2, z: 2 } });
+        assert.deepEqual(pick(small), [true, 'build.made']);
+        const e3 = () => building.entities('en').find(x => 'built:i3' === x.id)!;
+        assert.deepEqual([e3().sized, e3().size], ['small', { x: 0.5, y: 0.8, z: 0.5 }]);
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'make', kit: 'armchair', sized: 'huge', at: { x: 1, z: 1 } })), [false, 'build.kit.sizeUnknown']);
+        //  one changed itself keeps its own; the rest follow a change to the kit
+        await building.edit(Ana, { op: 'facts', thing: 'i2', size: { x: 1.5, y: 1, z: 0.8 } });
+        assert.deepEqual(store.byId('i2')!.data.size, { x: 1.5, y: 1, z: 0.8 });
+        await building.edit(Ana, { op: 'facts', thing: 'i1', size: { x: 1, y: 1.2, z: 0.9 } });
+        const updated = await building.edit(Ana, { op: 'kit', name: 'armchair', thing: 'i1' });
+        assert.deepEqual(pick(updated), [true, 'build.kit.updated']);
+        assert.match(updated.said, /3 things follow it/);
+        assert.equal(store.byId('i1')!.data.size, undefined, 'follows it again');
+        assert.deepEqual([e2().size, e3().size], [{ x: 1.5, y: 1, z: 0.8 }, { x: 0.5, y: 0.8, z: 0.5 }]);
+        //  taking away what the kit has keeps it away
+        await building.edit(Ana, { op: 'facts', thing: 'i3', holds: [] });
+        assert.equal(e3().holds, undefined);
+        assert.equal(building.entities('en').find(x => 'built:i1' === x.id)!.holds?.length, 1);
+        //  listed; undone; refused to others; and of its own kind only
+        assert.match(await building.say(Ana, '/kits'), /Kits: armchair \(seat: small\)/);
+        assert.match(await building.say(Ana, '/kit armchair'), /a seat, made by @ana; 3 things made from it\. Sizes: small \(0\.5 × 0\.8 × 0\.5 m\)/);
+        await building.edit(Ana, { op: 'make', kind: 'sign', title: 'notice', at: { x: -2, z: 0 } });
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'kit', name: 'armchair', thing: 'i4' })), [false, 'build.kit.kind']);
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'kit', name: 'Bad/Name', thing: 'i4' })), [false, 'build.kit.badName']);
+        //  taken away: what was made from it keeps its shape, as plain seats
+        const gone = await building.edit(Ana, { op: 'kit', name: 'armchair', remove: true });
+        assert.deepEqual(pick(gone), [true, 'build.kit.removed']);
+        assert.equal(store.kit('k1'), null);
+        const baked = store.byId('i3')!;
+        assert.deepEqual([baked.type, baked.data.title, baked.data.size, baked.data.sized, baked.data.holds], ['kind:seat', 'armchair', { x: 0.5, y: 0.8, z: 0.5 }, undefined, []]);
+        assert.match(await building.say(Ana, '/kits'), /no kits yet/);
+    });
+
+    it('undoes making a kit: the thing back as it was, the kit gone', async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.edit(Ana, { op: 'make', kind: 'light', title: 'lamp', at: { x: 0, z: 0 } });
+        await building.say(Ana, '/kit lamp from lamp');
+        assert.equal(store.byId('i1')!.type, 'kit:k1');
+        assert.match(await building.say(Ana, '/undo'), /Undone/);
+        assert.deepEqual([store.byId('i1')!.type, store.byId('i1')!.data.title, store.kit('k1')], ['kind:light', 'lamp', null]);
+    });
+
+    it("keeps a kit made in a draft there: its builder's to make from, published or discarded with it", async () => {
+        const { building, world, store } = made();
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.say(Ben, '/draft');
+        await building.say(Ben, '/make seat stool by the east wall');
+        assert.match(await building.say(Ben, '/kit stool from stool'), /The stool is now the kit "stool"/);
+        assert.equal(store.kit('k1')!.draft, `${Ben} garden`);
+        assert.match(await building.say(Ben, '/kits'), /stool \(seat, in your draft\)/);
+        assert.match(await building.say(Ana, '/kits'), /no kits yet/, 'unseen outside it');
+        assert.match(await building.say(Ana, '/make stool'), /no kind "stool"/);
+        assert.match(await building.say(Ben, '/make stool by the west wall'), /A stool \(d2\) now stands/);
+        await building.say(Ben, '/discard');
+        assert.equal(store.kit('k1'), null, 'gone with the draft');
+        //  again, published by an owner on its team
+        await building.say(Ben, '/draft');
+        await building.say(Ben, '/make seat stool by the east wall');
+        await building.say(Ben, '/kit stool from stool');
+        await building.say(Ben, '/make stool by the west wall');
+        await building.say(Ben, `/team ${Ana}`);
+        assert.match(await building.say(Ana, '/publish'), /now The Garden for everyone/);
+        const kit = store.kits()[0]!;
+        assert.deepEqual([kit.name, kit.draft], ['stool', null]);
+        assert.deepEqual(store.instances('garden').map(i => i.type), [`kit:${kit.id}`, `kit:${kit.id}`]);
+        assert.match(await building.say(Ana, '/kits'), /Kits: stool \(seat\)/);
+        //  Ben's: Ana, not an admin, may make from it but not change it
+        assert.match(await building.say(Ana, '/make stool by the north wall'), /A stool \(i\d+\) now stands/);
+        assert.match(await building.say(Ana, '/kit stool remove'), /is @ben's: only they and the hub's admins change it/);
+    });
+
+    it("lets a place's owners say what typing may do there (5c): all, kits only, or nothing that places or shapes things", async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        assert.match(await building.say(Ana, '/build rules'), /In The Garden, typing may do all it can/);
+        await building.say(Ana, '/make seat armchair by the east wall');
+        await building.say(Ana, '/kit armchair from armchair');
+        assert.match(await building.say(Ben, '/build rules exact'), /Only The Garden's owners say what typing may do/);
+        assert.match(await building.say(Ana, '/build rules sideways'), /\/build rules says what typing may do here/);
+        const set = await building.edit(Ana, { op: 'rules', rule: 'kits' });
+        assert.deepEqual(pick(set), [true, 'build.rules.set']);
+        assert.deepEqual((store.rawPlaces() as { id: string; rules?: unknown }[]).find(p => 'garden' === p.id)!.rules, { text: 'kits' });
+        assert.match(await building.say(Ana, '/make seat stool'), /In The Garden, typing makes only kits \(armchair\)/);
+        assert.match(await building.say(Ana, '/size armchair 1 m by 1 m by 1 m'), /typing makes only kits/);
+        assert.match(await building.say(Ana, '/make armchair by the west wall'), /An armchair \(i2\) now stands/);
+        assert.match(await building.say(Ana, '/move armchair by the north wall'), /now stands/);
+        //  the map and tools, exact, may still
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'make', kind: 'seat', title: 'stool', at: { x: 1, z: 1 } })), [true, 'build.made']);
+        await building.say(Ana, '/build rules exact');
+        assert.match(await building.say(Ana, '/make armchair'), /placed, moved and shaped on the map or in 3D, not by typing/);
+        assert.match(await building.say(Ana, '/turn stool east'), /not by typing/);
+        assert.match(await building.say(Ana, '/rename stool footstool'), /footstool/, 'words are still typed');
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'move', thing: 'i1', at: { x: 2, z: 2 } })), [true, 'build.moved']);
+        await building.say(Ana, '/build rules all');
+        assert.equal((store.rawPlaces() as { id: string; rules?: unknown }[]).find(p => 'garden' === p.id)!.rules, undefined);
+        assert.throws(() => store.setPlaceRules(makeConfig({ space: { enabled: true } }), 'nowhere', 'kits', 'test'), /isn't one of the hub's places/);
+    });
+
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.2', "the space protocol's version, which the edit API is part of");
-        assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts'));
+        assert.equal(caps.space, '1.3', "the space protocol's version, which the edit API is part of");
+        assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light']);
     });
 });
@@ -521,7 +647,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'kit', 'kits', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });

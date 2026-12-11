@@ -242,6 +242,11 @@ version on opening the stream, with build mode.
 `built` entity. Additions only, so a minor version; a view saying 1.1
 gets 1.2 and ignores what it doesn't know.
 
+**`space` 1.3** (2026-12-11): kits and each level's rules
+(build_building.md §9.8): the `kit`, `kits` and `rules` edits, `kit`
+and `sized` on `make` and on the `built` entity, and `kits` on
+`space.building` and `space.edited`. Additions only, a minor version.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the

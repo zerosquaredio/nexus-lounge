@@ -590,4 +590,18 @@ describe("the admin page's places (build_building.md step 2)", () => {
         assert.match(shown.body, /Bluesky list can(&#39;|')t give power/);
         assert.doesNotMatch(shown.body, /name="build" size="48" value="list:/);
     });
+
+    it('sets what typing may do in a place (step 5c)', async () => {
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        const page = await call('GET', '/admin/places', alice);
+        assert.match(page.body, /<option value="all" selected>do all it can/);
+        const set = await act(alice, { what: 'place', id: 'garden', act: 'set', rules: 'kits' });
+        assert.equal(set.status, 303);
+        const after = await call('GET', set.location!, alice);
+        assert.match(after.body, /<option value="kits" selected>make only kits/);
+        assert.ok(new Moderation(registry.db).latest(5).some(e => 'place-rules' === e.action && 'garden' === e.subject));
+        const bad = await act(alice, { what: 'place', id: 'garden', act: 'set', rules: 'loose' });
+        const shown = bad.location ? await call('GET', bad.location, alice) : bad;
+        assert.match(shown.body, /all, kits or exact, not &quot;loose&quot;|all, kits or exact, not "loose"/);
+    });
 });

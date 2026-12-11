@@ -145,6 +145,33 @@ By typing: `/size THING 80 cm by 1 m by 80 cm` (wide by high by deep),
 `/tilt THING forward 15` (or back, left, right), and `/tilt THING
 level`.
 
+### Kits
+
+A **kit** is a thing saved to make more like it: its kind, name,
+description, size, lean, seats and hand holds. In a thing's panel,
+**Make a kit of this** asks for a name; the kit then appears in the bar
+after the kinds (with a dashed border), and everything made from it
+follows it. Change one and press **Update the kit**, and the others
+change too, except in any part they changed themselves.
+
+By typing: `/kit armchair from chair` makes one (or changes yours to be
+like that chair), `/make armchair by the fireplace` makes one from it,
+`/kit hole size small 1 m by 20 cm by 1 m` gives it a named size
+(`/make hole small by the door`), `/kits` lists them and `/kit armchair
+remove` takes it away (what was made from it keeps its shape). A kit
+made in a draft stays in it until the draft is published. Kits are the
+hub's, for all its places; the person who made one and the hub's admins
+change it.
+
+### What typing may do
+
+A place's owners can say what typed commands may do there:
+`/build rules kits` (typing makes only kits, and doesn't size or lean
+things), `/build rules exact` (typing doesn't place, move or shape
+things; the map and 3D do) or `/build rules all`. `/build rules` says
+what it is now. Names, descriptions and signs are always typed. Admins
+set it on the admin page's Places too.
+
 Others in the place get one line once you stop for a few seconds, such
 as "@ana changed The Garden: 5 edits", rather than one for every change.
 A quick run of your changes is kept as one entry in the history.

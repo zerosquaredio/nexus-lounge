@@ -51,6 +51,51 @@ export interface Instance {
     data: Record<string, unknown>;
 }
 
+//  A kit (build_building.md step 5c, decision 12b): a type its owner (the
+//  hub, for its places) offers, a thing's kind, look and facts saved under a
+//  name. Its instances are of type `kit:<id>` and keep only what's their
+//  own; the rest they follow. |draft|: the draft ("owner place") it exists
+//  only in, until published
+export interface Kit {
+    id: string;
+    owner: string;
+    name: string;
+    draft: string | null;
+    data: KitData;
+    madeAt: string;
+    changedAt: string;
+}
+
+export interface KitData {
+    kind: string;
+    title: string;
+    description?: string;
+    text?: string;
+    size?: { x: number; y: number; z: number };
+    front?: number;
+    tilt?: { forward: number; side: number };
+    seats?: { at: { x: number; y: number; z: number }; facing?: number }[];
+    holds?: { at: { x: number; y: number; z: number }; facing?: number }[];
+    //  named sizes (small, large), each a size box
+    sizes?: Record<string, { x: number; y: number; z: number }>;
+    //  who made it, credited; and what it was made from, witnessed (the hub
+    //  wrote it: decision 4's provenance)
+    by: string;
+    from?: { thing: string; place: string; version: number };
+}
+
+type KitRow = { id: number; owner: string; name: string; draft: string | null; data: string; made_at: string; changed_at: string };
+const kitOf = (r: KitRow): Kit => ({
+    id: `k${r.id}`,
+    owner: r.owner,
+    name: r.name,
+    draft: r.draft,
+    data: JSON.parse(r.data) as KitData,
+    madeAt: r.made_at,
+    changedAt: r.changed_at,
+});
+const kitIdOf = (id: string): number | null => (/^k[0-9]+$/.test(id) ? Number(id.slice(1)) : null);
+
 export interface Version {
     place: string;
     version: number;
@@ -199,6 +244,24 @@ export class WorldStore {
         const what = 'owners' === field ? 'owners' : 'builders';
         const done = this.importPlaces(config, next, by, sets.length ? `${what}: ${sets.join(', ')}` : `no ${what}`);
         return done.changed.length > 0;
+    }
+
+    //  What typing may do in place |id| (build_building.md step 5c): all
+    //  it can (the default, kept as nothing), kits only, or nothing that
+    //  places or shapes things. Returns whether it changed
+    setPlaceRules(config: HubConfig, id: string, text: 'all' | 'kits' | 'exact', by: string): boolean {
+        const raw = this.rawPlaces() as Record<string, unknown>[];
+        if (!raw.some(p => p?.id === id)) {
+            throw new HubError('not-found', `${id} isn't one of the hub's places: hubctl world places lists them`);
+        }
+        const next = raw.map(p => {
+            if (p?.id !== id) {
+                return p;
+            }
+            const { rules: _, ...rest } = p;
+            return 'all' === text ? rest : { ...rest, rules: { text } };
+        });
+        return this.importPlaces(config, next, by, `typing: ${text}`).changed.length > 0;
     }
 
     //  ---- instances
@@ -458,6 +521,59 @@ export class WorldStore {
             throw e;
         }
         return null;
+    }
+
+    //  ---- kits (step 5c)
+
+    //  Every kit of |owner|'s, real and drafted, by name
+    kits(owner = 'hub'): Kit[] {
+        return (this.db.prepare('SELECT * FROM world_kit WHERE owner = ? ORDER BY name, id').all(owner) as KitRow[]).map(kitOf);
+    }
+
+    kit(id: string): Kit | null {
+        const n = kitIdOf(id);
+        const row = null === n ? undefined : (this.db.prepare('SELECT * FROM world_kit WHERE id = ?').get(n) as KitRow | undefined);
+        return row ? kitOf(row) : null;
+    }
+
+    addKit(name: string, data: KitData, draft: string | null, owner = 'hub'): Kit {
+        const at = new Date(this.now()).toISOString();
+        const row = this.db
+            .prepare('INSERT INTO world_kit (owner, name, draft, data, made_at, changed_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id')
+            .get(owner, name, draft, JSON.stringify(data), at, at) as { id: number };
+        return this.kit(`k${row.id}`)!;
+    }
+
+    updateKit(id: string, fields: { name?: string; data?: KitData; draft?: string | null }): Kit {
+        const was = this.kit(id);
+        if (!was) {
+            throw new HubError('not-found', `There's no kit ${id}.`);
+        }
+        this.db
+            .prepare('UPDATE world_kit SET name = ?, draft = ?, data = ?, changed_at = ? WHERE id = ?')
+            .run(
+                fields.name ?? was.name,
+                undefined === fields.draft ? was.draft : fields.draft,
+                JSON.stringify(fields.data ?? was.data),
+                new Date(this.now()).toISOString(),
+                kitIdOf(id)
+            );
+        return this.kit(id)!;
+    }
+
+    removeKit(id: string): boolean {
+        const n = kitIdOf(id);
+        return null !== n && Number(this.db.prepare('DELETE FROM world_kit WHERE id = ?').run(n).changes) > 0;
+    }
+
+    //  A kit put back as it was (undo), under its own id
+    restoreKit(k: Kit): void {
+        this.db
+            .prepare(
+                'INSERT INTO world_kit (id, owner, name, draft, data, made_at, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?) ' +
+                    'ON CONFLICT (id) DO UPDATE SET name = excluded.name, draft = excluded.draft, data = excluded.data, changed_at = excluded.changed_at'
+            )
+            .run(kitIdOf(k.id), k.owner, k.name, k.draft, JSON.stringify(k.data), k.madeAt, k.changedAt);
     }
 
     //  Several changes kept as one version of each place they touched (a

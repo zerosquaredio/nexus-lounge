@@ -80,7 +80,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 36;
+const SchemaVersion = 37;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -192,6 +192,21 @@ CREATE TABLE IF NOT EXISTS world_version (
     note       TEXT NOT NULL DEFAULT '',
     UNIQUE (place, version)
 );
+
+--  kits (schema 37; building.ts, build_building.md step 5c): types the
+--  places' owner offers (the hub's, for its places), each a thing's kind,
+--  look and facts saved under a name; draft, a draft's "owner place" while
+--  it exists only there. Ids are never reused
+CREATE TABLE IF NOT EXISTS world_kit (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner      TEXT NOT NULL,
+    name       TEXT NOT NULL,
+    draft      TEXT,
+    data       TEXT NOT NULL,
+    made_at    TEXT NOT NULL,
+    changed_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS world_kit_name ON world_kit (owner, name);
 
 --  builders' drafts (schema 36; building.ts, build_building.md step 3b):
 --  one a person and place, its draft of the place and of what stands in

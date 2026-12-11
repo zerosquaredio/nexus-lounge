@@ -75,6 +75,58 @@
           "type": "string",
           "maxLength": 1000,
           "description": "The same in a sentence, in their language, for text views and screen readers."
+        },
+        "kits": {
+          "type": "array",
+          "maxLength": 500,
+          "items": {
+            "type": "ref",
+            "ref": "#kit"
+          },
+          "description": "The kits they may make here (1.3), for the palette: the hub's, and those made in their draft. Left out where there are none."
+        }
+      }
+    },
+    "kit": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "title",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "k3"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "As people make it: /make armchair."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "What things made from it are called, unless named."
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "sizes": {
+          "type": "array",
+          "maxLength": 8,
+          "items": {
+            "type": "string",
+            "maxLength": 24
+          },
+          "description": "Its named sizes: small, large."
+        },
+        "draft": {
+          "type": "boolean",
+          "description": "Made in their draft: it exists only there until published."
         }
       }
     }

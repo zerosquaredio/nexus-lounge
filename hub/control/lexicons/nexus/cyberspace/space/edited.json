@@ -63,6 +63,15 @@
             "ref": "#clash"
           },
           "description": "In answer to conflicts: each clash between the draft and changes made since it began."
+        },
+        "kits": {
+          "type": "array",
+          "maxLength": 500,
+          "items": {
+            "type": "ref",
+            "ref": "nexus.cyberspace.space.building#kit"
+          },
+          "description": "In answer to kits: the kits one may make here (1.3)."
         }
       }
     },

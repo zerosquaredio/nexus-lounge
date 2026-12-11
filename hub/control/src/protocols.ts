@@ -51,8 +51,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
     space: {
         //  1.1: building (build, commands, the built entity, drafts; edit,
         //  edited, editing: build_building.md §8.7); 1.2: a thing's facts and
-        //  lean (facts, tilt: §9.3)
-        version: '1.2',
+        //  lean (facts, tilt: §9.3); 1.3: kits and each level's rules (kit,
+        //  kits, rules; make's kit and sized: §9.4)
+        version: '1.3',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

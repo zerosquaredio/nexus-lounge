@@ -687,7 +687,7 @@ ${table}`
 //  builders). Sets as DIDs, group:NAME, board:NAME or board:NAME/sysop;
 //  hubctl also takes @handles
 export function placesBody(
-    places: { id: string; title: string; owners: string[]; build: string[] }[],
+    places: { id: string; title: string; owners: string[]; build: string[]; rules?: string }[],
     hubBuilders: string[],
     notice?: { ok: boolean; text: string }
 ): string {
@@ -696,10 +696,23 @@ export function placesBody(
 <input type="hidden" name="what" value="place"><input type="hidden" name="id" value="${esc(id)}"><input type="hidden" name="act" value="set">
 <label>${esc(label)} <input name="${name}" size="48" value="${esc(sets.join(', '))}" placeholder="none"></label>
 <button>Save</button></form>`;
+    //  what typing may do there (build_building.md step 5c; /build rules)
+    const typing = (id: string, now: string) =>
+        `<form method="post" action="${AdminActPath}" class="add">
+<input type="hidden" name="what" value="place"><input type="hidden" name="id" value="${esc(id)}"><input type="hidden" name="act" value="set">
+<label>Typing may <select name="rules">${[
+            ['all', 'do all it can'],
+            ['kits', 'make only kits, not size or lean things'],
+            ['exact', 'not place, move or shape things'],
+        ]
+            .map(([v, l]) => `<option value="${v}"${v === now ? ' selected' : ''}>${esc(l!)}</option>`)
+            .join('')}</select></label>
+<button>Save</button></form>`;
     const rows = places.map(
         (p, i) => `<div class="item"><h3>${esc(p.title)} <span class="dim">${esc(p.id)}${0 === i ? ', the entryway' : ''}</span></h3>
 ${field(p.id, 'owners', p.owners, 'Owners')}
-${field(p.id, 'build', p.build, 'Builders')}</div>`
+${field(p.id, 'build', p.build, 'Builders')}
+${typing(p.id, p.rules ?? 'all')}</div>`
     );
     return frame(
         'places',
@@ -710,7 +723,8 @@ only ever those the hub lets build (<code>space.building.builders</code>: ${esc(
 Name people by DID, or <code>group:NAME</code>, <code>board:NAME</code> or <code>board:NAME/sysop</code>,
 separated by commas; leave empty for none. Not Bluesky lists: a list never gives power over the hub's places.
 <code>hubctl world owners</code> and <code>builders</code> also take @handles. Each change is kept as a version
-(<code>hubctl world history</code>).</p>
+(<code>hubctl world history</code>). What typing may do there is each place's too (an owner's <code>/build rules</code>):
+the map and 3D always place, move and shape things exactly.</p>
 ${rows.join('\n') || '<p>The hub has one place, the lounge, until its places are set.</p>'}`
     );
 }

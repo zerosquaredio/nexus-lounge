@@ -67,6 +67,7 @@ body:has(.map-stage.full) { overflow: hidden; }
 .map-stage.building .build-bar { padding-right: 8.5rem; }
 .build-bar button, .build-panel button { margin: 0; padding: .1rem .5rem; font-size: .8rem; }
 .build-bar button[aria-pressed="true"] { font-weight: bold; border-color: var(--build); }
+.build-bar button.kit { border-style: dashed; }
 .build-panel { margin: .3rem 0 0; padding: .4rem .6rem; border-left: 5px solid var(--build); background: var(--bg); font-size: .85rem; }
 .build-panel label { display: block; margin: .2rem 0; }
 .build-panel input, .build-panel textarea { width: 100%; box-sizing: border-box; font: inherit; }
@@ -2428,7 +2429,7 @@ export const MapScript = String.raw`(function () {
         var saidEl = byId('build-said');
         saidEl.textContent = 'feature' === armed ? 'Now tap (or click) the spot on the floor to name it.'
             : 'dig' === armed ? 'Now tap (or click) the floor by the wall where the new door goes.'
-            : armed ? 'Now tap (or click) the floor where the ' + armed + ' goes.'
+            : armed ? 'Now tap (or click) the floor where the ' + armedName() + ' goes.'
             : recent ? recent.text
             : building.said || '';
         saidEl.className = 'said' + (recent && !recent.ok ? ' refused' : '');
@@ -2466,21 +2467,36 @@ export const MapScript = String.raw`(function () {
         var box = byId('build-kinds');
         while (box.firstChild) { box.removeChild(box.firstChild); }
         if ('full' !== building.mode && building.mode) {
-            kinds.forEach(function (k) {
-                var b = html('button', k[0].toUpperCase() + k.slice(1));
+            //  the kinds, then the kits (5c), each named size its own
+            var palette = kinds.map(function (k) { return [k, k, 'Place a ' + k + ': then click where it goes', '']; });
+            (building.kits || []).forEach(function (k) {
+                var tip = ' (a kit, a ' + k.kind + (k.draft ? ', in your draft' : '') + '): then click where it goes';
+                palette.push(['kit:' + k.id, k.name, 'Place a ' + k.name + tip, 'kit']);
+                (k.sizes || []).forEach(function (s) {
+                    palette.push(['kit:' + k.id + ':' + s, k.name + ' (' + s + ')', 'Place a ' + s + ' ' + k.name + tip, 'kit']);
+                });
+            });
+            palette.forEach(function (x) {
+                var b = html('button', x[1].charAt(0).toUpperCase() + x[1].slice(1), x[3] || undefined);
                 b.type = 'button';
-                b.setAttribute('aria-pressed', armed === k ? 'true' : 'false');
-                b.title = 'Place a ' + k + ': then click where it goes';
+                b.setAttribute('aria-pressed', armed === x[0] ? 'true' : 'false');
+                b.title = x[2];
                 b.addEventListener('click', function () {
-                    armed = armed === k ? null : k;
+                    armed = armed === x[0] ? null : x[0];
                     lastSaid = null;
                     showBuild();
-                    if (armed) { setStatus('Click the floor where the ' + k + ' goes.'); }
+                    if (armed) { setStatus('Click the floor where the ' + armedName() + ' goes.'); }
                     focusView();
                 });
                 box.appendChild(b);
             });
         }
+    }
+    //  what's picked to place, as people say it: a kind, or a kit (at a size)
+    function armedName() {
+        if (!armed || 0 !== armed.indexOf('kit:')) { return armed; }
+        var p = armed.split(':'), k = (building.kits || []).filter(function (x) { return x.id === p[1]; })[0];
+        return (p[2] ? p[2] + ' ' : '') + (k ? k.name : 'kit');
     }
     buildBtn.addEventListener('click', function () { edit({ op: 'mode', on: true }); });
     byId('build-done').addEventListener('click', function () { edit({ op: 'mode', on: false }); });
@@ -2620,9 +2636,16 @@ export const MapScript = String.raw`(function () {
             });
             return;
         }
-        edit({ op: 'make', kind: kind, at: { x: at.x, z: at.z }, facing: 0 }, function (r) {
+        var made = function (r) {
             if (r.ok && r.ids && r.ids[0]) { select('built:' + r.ids[0]); }
-        });
+        };
+        if (0 === kind.indexOf('kit:')) {
+            var p = kind.split(':'), m = { op: 'make', kit: p[1], at: { x: at.x, z: at.z }, facing: 0 };
+            if (p[2]) { m.sized = p[2]; }
+            edit(m, made);
+            return;
+        }
+        edit({ op: 'make', kind: kind, at: { x: at.x, z: at.z }, facing: 0 }, made);
     }
     //  a built thing in build mode: dragged to move it, clicked to select it
     function buildThing(node, t, zone) {
@@ -2813,7 +2836,7 @@ export const MapScript = String.raw`(function () {
             buildPanel.appendChild(l);
             return f;
         };
-        buildPanel.appendChild(html('p', t.kind + (t.rough ? ' (placed roughly: drag it to place it exactly)' : '') + (t.draft ? ' in the draft' : ''), 'dim'));
+        buildPanel.appendChild(html('p', t.kind + (t.kit ? ', from the kit "' + t.kit + '"' + (t.sized ? ' (' + t.sized + ')' : '') : '') + (t.rough ? ' (placed roughly: drag it to place it exactly)' : '') + (t.draft ? ' in the draft' : ''), 'dim'));
         var title = field('Name', t.title, 60, false);
         var about = field('Description', t.description, 1000, true);
         var text = 'sign' === t.kind ? field('What it reads', t.text, 280, true) : null;
@@ -2894,6 +2917,19 @@ export const MapScript = String.raw`(function () {
         if ('light' !== t.kind) {
             button('⟲ Turn', 'Turn it 15° to the left', function () { edit({ op: 'move', thing: id, facing: ((t.facing || 0) + 345) % 360 }); });
             button('Turn ⟳', 'Turn it 15° to the right', function () { edit({ op: 'move', thing: id, facing: ((t.facing || 0) + 15) % 360 }); });
+        }
+        //  kits (5c): this one saved to make more like it, or its kit made
+        //  like it
+        if (t.kit) {
+            button('Update the kit', 'Make the kit "' + t.kit + '" like this one: everything made from it follows, but for what each changed itself', function () {
+                edit({ op: 'kit', name: t.kit, thing: id });
+            });
+        } else {
+            button('Make a kit of this', 'Save it as a kit, to make more like it (from the bar, or /make NAME)', function () {
+                ask('Name the kit:', [{ value: String(t.title || '').toLowerCase(), placeholder: 'as people will make it: armchair', max: 40 }], function (v) {
+                    if (v[0]) { edit({ op: 'kit', name: v[0], thing: id }); }
+                });
+            });
         }
         button('Remove', 'Take it away (Undo brings it back)', function () { edit({ op: 'remove', thing: id }); select(null); });
         button('Close', 'Deselect it', function () { select(null); });

@@ -33,8 +33,8 @@ import { inside, layoutOf, point, type Layout, type Point } from './space.ts';
 import { DefaultHeight } from './physics.ts';
 import { Protocols } from './protocols.ts';
 import type { Strings, UnitSystem } from './strings.ts';
-import { facingOf, FeatureNameRe, placesOf, type OwnExit, type Place, type World } from './world.ts';
-import type { Instance, WorldStore } from './world_store.ts';
+import { facingOf, FeatureNameRe, placesOf, TextRules, type OwnExit, type Place, type TextRule, type World } from './world.ts';
+import type { Instance, Kit, KitData, WorldStore } from './world_store.ts';
 import { afterPublish, DraftSpace, mergeDraft, withSetting, type Clash, type DraftData, type Drafts, type Space } from './drafts.ts';
 import { parseSet } from './groups.ts';
 import type { LiveState } from './live.ts';
@@ -54,6 +54,8 @@ export const Commands = [
     'dig',
     'size',
     'tilt',
+    'kit',
+    'kits',
     'exit',
     'builders',
     'undo',
@@ -110,6 +112,9 @@ export const EditOps = [
     'mode',
     'door',
     'facts',
+    'kit',
+    'kits',
+    'rules',
 ] as const;
 
 //  One edit. Where a thing goes is said one of two ways: |near| a feature
@@ -159,6 +164,13 @@ export interface EditOp {
     front?: number;
     seats?: Anchor[];
     holds?: Anchor[];
+    //  step 5c: for make, a kit (by name or id, k3) and one of its named
+    //  sizes; for kit, the kit's name (name), and a named size (sized) to
+    //  set (size) or take away (remove); for rules, what typing may do
+    //  here: all, kits or exact
+    kit?: string;
+    sized?: string;
+    rule?: string;
 }
 
 export interface Tilt {
@@ -181,6 +193,25 @@ export const KindSizes: Record<string, { x: number; y: number; z: number }> = {
 //  sizes kept between these (metres), and so many seats and holds
 export const MinThing = 0.02;
 export const MaxAnchors = 8;
+//  kits (step 5c): so many each builder makes, on the hub, and named sizes
+//  a kit has
+export const MaxKitsEach = 50;
+export const MaxKits = 500;
+export const MaxKitSizes = 8;
+const SizeNameRe = /^[a-z][a-z0-9-]{0,23}$/;
+//  what an instance of a kit says to have none of what its kit has
+const Neutral: Record<string, unknown> = { description: '', text: '', front: 0, tilt: { forward: 0, side: 0 }, seats: [], holds: [] };
+const isBuilt = (i: Instance) => i.type.startsWith('kind:') || i.type.startsWith('kit:');
+
+//  A kit as views are told of it (space.building's kits)
+export interface KitInfo {
+    id: string;
+    name: string;
+    title: string;
+    kind: string;
+    sizes?: string[];
+    draft?: boolean;
+}
 
 //  What an edit did: |ok| or refused, |code| the reason (a string key,
 //  stable), |said| the sentence in the builder's language, and the ids of
@@ -196,6 +227,8 @@ export interface EditReply {
     build?: { mode: 'live' | 'draft' | 'full'; why?: string };
     //  to conflicts: each clash, named as keep takes it, both sides in words
     clashes?: { name: string; thing: boolean; mine: string; theirs: string }[];
+    //  to kits: the kits one may make here
+    kits?: KitInfo[];
 }
 
 //  the codes that mean done (or answered); every other one refuses
@@ -224,6 +257,16 @@ const Done = new Set([
     'build.facts.front',
     'build.facts.seats',
     'build.facts.holds',
+    'build.kit.made',
+    'build.kit.updated',
+    'build.kit.sized',
+    'build.kit.unsized',
+    'build.kit.removed',
+    'build.kit.about',
+    'build.kits',
+    'build.kits.none',
+    'build.rules',
+    'build.rules.set',
     'build.dug',
     'build.exit.added',
     'build.exit.removed',
@@ -308,6 +351,9 @@ export function checkOp(raw: unknown): EditOp | string {
         ['to', 100],
         ['back', 24],
         ['which', 8],
+        ['kit', 60],
+        ['sized', 24],
+        ['rule', 8],
     ];
     for (const [k, max] of strings) {
         const v = m[k];
@@ -414,6 +460,9 @@ export interface BuiltEntity {
     tilt?: Tilt;
     seats?: Anchor[];
     holds?: Anchor[];
+    //  the kit it follows, by name, and its named size (step 5c)
+    kit?: string;
+    sized?: string;
     //  in a draft, seen only by its builder and those they shared it with
     draft?: boolean;
     //  where it is, in words, for the text views
@@ -462,15 +511,19 @@ export interface BuildingState {
     mayPublish?: boolean;
     why?: string;
     said?: string;
+    //  the kits they may make here (step 5c), for the palette
+    kits?: KitInfo[];
 }
 
 interface Undo {
     place: string;
     //  the versions of the places it touched, just after it
     versions: Record<string, number>;
-    //  what to put back: the hub's places as they were, or a thing
+    //  what to put back: the hub's places as they were, or a thing; and a
+    //  kit as it was (none: one made by it, taken away)
     places?: unknown[];
     thing?: { before: Instance | null; id: string };
+    kit?: { before: Kit | null; id: string };
 }
 
 export class Building {
@@ -530,13 +583,13 @@ export class Building {
         const found = this.draftFor(did, root.id);
         if (found) {
             const clashes = mergeDraft(this.store, found.data).clashes.length;
-            const more = { ...(clashes ? { clashes } : {}), shared: [...found.data.shared], mayPublish: this.deps.rights.mayBuild({ did }, root.id) };
+            const more = { ...(clashes ? { clashes } : {}), shared: [...found.data.shared], mayPublish: this.deps.rights.mayBuild({ did }, root.id), ...this.kitsField(did) };
             return found.owner === did
                 ? { on: true, mode: 'draft', place, drafting: true, ...more, said: t('build.mode.draft', { place: root.title }) }
                 : { on: true, mode: 'draft', place, drafting: true, lead: found.owner, ...more, said: t('build.mode.team', { place: root.title, lead: this.nameOf(found.owner) }) };
         }
         if (this.deps.rights.mayBuild({ did }, root.id)) {
-            return { on: true, mode: 'live', place, said: t('build.mode.live', { place: root.title }) };
+            return { on: true, mode: 'live', place, ...this.kitsField(did), said: t('build.mode.live', { place: root.title }) };
         }
         if (!this.deps.drafts) {
             return none;
@@ -544,7 +597,7 @@ export class Building {
         const full = this.draftsFull(did, t);
         return full
             ? { on: true, mode: 'full', place, why: full.said, said: full.said }
-            : { on: true, mode: 'draft', place, drafting: false, said: t('build.mode.newDraft', { place: root.title }) };
+            : { on: true, mode: 'draft', place, drafting: false, ...this.kitsField(did), said: t('build.mode.newDraft', { place: root.title }) };
     }
 
     //  Build mode on or off, by the mode edit
@@ -603,11 +656,13 @@ export class Building {
         return out;
     }
 
-    private entityOf(i: Instance, place: Place, lang: string, draft = false): BuiltEntity | null {
+    private entityOf(raw: Instance, place: Place, lang: string, draft = false): BuiltEntity | null {
+        const i = this.resolve(raw);
         const kind = i.data.kind as Kind;
-        if (!i.type.startsWith('kind:') || !Kinds.includes(kind)) {
+        if (!isBuilt(i) || !Kinds.includes(kind)) {
             return null;
         }
+        const kit = this.kitOfType(i.type);
         const d = i.data as {
             title?: string;
             description?: string;
@@ -634,9 +689,11 @@ export class Building {
             ...(d.rough ? { rough: true } : {}),
             ...(d.size ? { size: d.size } : {}),
             ...(d.front ? { front: d.front } : {}),
-            ...(d.tilt ? { tilt: d.tilt } : {}),
+            ...(d.tilt && (d.tilt.forward || d.tilt.side) ? { tilt: d.tilt } : {}),
             ...(d.seats?.length ? { seats: d.seats } : {}),
             ...(d.holds?.length ? { holds: d.holds } : {}),
+            ...(kit ? { kit: kit.name } : {}),
+            ...(kit && 'string' === typeof i.data.sized ? { sized: i.data.sized } : {}),
             ...(draft ? { draft: true } : {}),
             said: this.sentence(lang, i, place, true),
         };
@@ -659,7 +716,7 @@ export class Building {
     //  Where a built thing stands now, for approaching or facing it
     pointOf(id: string): Point | null {
         const i = this.store.byId(id.replace(/^built:/, ''));
-        return i && i.type.startsWith('kind:') ? ((i.data.at as Point | undefined) ?? null) : null;
+        return i && isBuilt(i) ? ((i.data.at as Point | undefined) ?? null) : null;
     }
 
     //  One line as typed (without its leading slash), by |did|: what it
@@ -797,6 +854,11 @@ export class Building {
             const space = line.search(/\s/);
             name = (space < 0 ? line : line.slice(0, space)).toLowerCase();
             rest = space < 0 ? '' : line.slice(space + 1).trim();
+            //  /build rules [all|kits|exact] (step 5c)
+            if ('build' === name && /^rules\b/i.test(rest)) {
+                name = 'rules';
+                rest = rest.replace(/^rules\s*/i, '');
+            }
         } else {
             name = 'status' === input.op.op ? 'build' : input.op.op;
         }
@@ -887,7 +949,27 @@ export class Building {
         if (place.owner) {
             return r('build.boardRoom', { board: place.owner });
         }
+        if ('kits' === name) {
+            return this.kitsSaid(did, 'line' in input ? unquote(rest) : (input.op.name ?? ''), t);
+        }
         const owns = this.deps.rights.owns(me, place.id);
+        if ('rules' === name) {
+            const rule = ('line' in input ? (rest.split(/\s+/)[0] ?? '') : (input.op.rule ?? '')).toLowerCase();
+            const root = place.draftOf?.place ?? place.id;
+            const rootTitle = this.deps.world.place(root)?.title ?? placeName;
+            if (!rule) {
+                return r('build.rules', { place: rootTitle, rule: t(`build.rules.${this.textRule(root)}`) });
+            }
+            if (!(TextRules as readonly string[]).includes(rule)) {
+                return r('build.usage.rules');
+            }
+            if (!this.deps.rights.owns(me, root)) {
+                return r('build.rules.owners', { place: rootTitle });
+            }
+            this.store.setPlaceRules(this.deps.config, root, rule as TextRule, did);
+            this.reload();
+            return r('build.rules.set', { place: rootTitle, rule: t(`build.rules.${rule}`) });
+        }
         const builds = this.deps.rights.mayBuild(me, place.id);
         const limits = this.deps.config.space.building.limits;
         const thingsHere = this.thingsIn(place.id).length;
@@ -922,17 +1004,40 @@ export class Building {
             return parsed;
         }
         const op = parsed;
+        //  what typing may do here (step 5c, decision 7 of §9.5)
+        if ('line' in input) {
+            const refused = this.byRule(did, place, op, t);
+            if (refused) {
+                return refused;
+            }
+        }
         //  a thing here by its id
         const thingOf = (id: string | undefined): Instance | null => (id ? (this.thingsIn(place.id).find(i => i.id === id) ?? null) : null);
         const the = (i: Instance) => cap(withArticle(title(i), 'the'));
         switch (op.op) {
             case 'make': {
-                const kind = String(op.kind ?? '').toLowerCase() as Kind;
+                //  of a kit (step 5c): by name or id, or a kind that's none
+                let kit: Kit | null = null;
+                if (op.kit) {
+                    kit = this.kitNamed(did, op.kit);
+                    if (!kit) {
+                        return r('build.kit.unknown', { name: unquote(op.kit) });
+                    }
+                } else if (op.kind && !Kinds.includes(op.kind.toLowerCase() as Kind)) {
+                    kit = this.kitNamed(did, op.kind);
+                }
+                const kind = (kit ? kit.data.kind : String(op.kind ?? '').toLowerCase()) as Kind;
                 if (!kind) {
                     return r('build.usage.make', { kinds: Kinds.join(', ') });
                 }
                 if (!Kinds.includes(kind)) {
                     return r('build.kind.unknown', { kind, kinds: Kinds.join(', ') });
+                }
+                const sized = op.sized?.toLowerCase();
+                if (sized && !kit?.data.sizes?.[sized]) {
+                    return kit
+                        ? r('build.kit.sizeUnknown', { kit: kit.name, size: sized, sizes: Object.keys(kit.data.sizes ?? {}).join(', ') || t('build.none') })
+                        : r('build.usage.make', { kinds: Kinds.join(', ') });
                 }
                 if (thingsHere >= limits.thingsPerPlace) {
                     return r('build.limit.things', { place: placeName, max: limits.thingsPerPlace });
@@ -940,7 +1045,7 @@ export class Building {
                 if (this.thingsBy(did) >= limits.thingsPerBuilder) {
                     return r('build.limit.mine', { max: limits.thingsPerBuilder });
                 }
-                const name = (op.title ?? '').trim() || kind;
+                const name = (op.title ?? '').trim() || kit?.data.title || kind;
                 if (name.length > MaxTitle) {
                     return r('build.name.long', { max: MaxTitle });
                 }
@@ -966,7 +1071,18 @@ export class Building {
                     facing = undefined !== op.facing ? norm(op.facing) : spot.facing;
                     rough = true;
                 }
-                const made = this.sp.add(`kind:${kind}`, place.id, { kind, title: name, at, facing, ...(rough ? { rough } : {}), by: did }, did, `made ${name} (${kind})`);
+                //  a kit's keeps only what's its own: its place, and a name given
+                const made = kit
+                    ? this.resolve(
+                          this.sp.add(
+                              `kit:${kit.id}`,
+                              place.id,
+                              { kind, ...((op.title ?? '').trim() ? { title: name } : {}), ...(sized ? { sized } : {}), at, facing, ...(rough ? { rough } : {}), by: did },
+                              did,
+                              `made ${name} (kit ${kit.name})`
+                          )
+                      )
+                    : this.sp.add(`kind:${kind}`, place.id, { kind, title: name, at, facing, ...(rough ? { rough } : {}), by: did }, did, `made ${name} (${kind})`);
                 this.remember(did, { place: place.id, versions: { [place.id]: this.sp.versionOf(place.id) }, thing: { before: null, id: made.id } });
                 this.last.set(did, made.id);
                 this.deps.changed?.();
@@ -1090,6 +1206,11 @@ export class Building {
                 }
                 return r('build.facts', { thing: the(after) });
             }
+            case 'kit':
+                return this.kitEdit(did, op, place, thingOf, t, drafting);
+            case 'kits':
+                //  /kit NAME: what one kit is
+                return this.kitsSaid(did, op.name ?? '', t);
             case 'set': {
                 if (op.here) {
                     if (undefined === op.description) {
@@ -1341,8 +1462,58 @@ export class Building {
                 if (!m || !kind) {
                     return r('build.usage.make', { kinds: Kinds.join(', ') });
                 }
+                //  a kit's name (step 5c), the longest start of the words that
+                //  names one, then one of its sizes: /make hole small by the door
+                if (!Kinds.includes(kind as Kind)) {
+                    const words = rest.trim().split(/\s+/);
+                    for (let n = Math.min(words.length, 6); n >= 1; n--) {
+                        const kit = this.kitsFor(did).find(k => k.name === plainName(words.slice(0, n).join(' ')));
+                        if (!kit) {
+                            continue;
+                        }
+                        let more = words.slice(n);
+                        const sized = more[0] && kit.data.sizes?.[more[0].toLowerCase()] ? more[0].toLowerCase() : undefined;
+                        if (sized) {
+                            more = more.slice(1);
+                        }
+                        //  no name of its own: straight to where it goes
+                        const lead = more.join(' ');
+                        const bare = new RegExp(`^(?:${Prepositions.join('|')}|up$)`, 'i').test(lead);
+                        const { head, tail, up } = bare ? { ...splitAt(`- ${lead}`), head: '' } : splitAt(lead);
+                        return { op: 'make', kit: kit.id, ...(sized ? { sized } : {}), ...(unquote(head) ? { title: unquote(head) } : {}), ...(tail ? { near: tail } : {}), ...(up ? { up } : {}) };
+                    }
+                }
                 const { head, tail, up } = splitAt(m[2] ?? '');
                 return { op: 'make', kind, title: unquote(head), ...(tail ? { near: tail } : {}), ...(up ? { up } : {}) };
+            }
+            case 'kit': {
+                //  /kit NAME from THING; /kit NAME size SIZE W by H by D, or
+                //  remove; /kit NAME remove; /kit NAME (what it is)
+                const from = /^(.+?)\s+from\s+(.+)$/i.exec(rest);
+                if (from) {
+                    const thing = this.findThing(did, place.id, from[2]!);
+                    if (!thing) {
+                        return r('build.thing.unknown', { name: unquote(from[2]!) });
+                    }
+                    return { op: 'kit', name: unquote(from[1]!), thing: thing.id };
+                }
+                const sz = /^(.+?)\s+size\s+(\S+)\s+(.+)$/i.exec(rest);
+                if (sz) {
+                    if (/^remove$/i.test(sz[3]!.trim())) {
+                        return { op: 'kit', name: unquote(sz[1]!), sized: sz[2]!.toLowerCase(), remove: true };
+                    }
+                    const three = /^(\d+(?:\.\d+)?\s*[a-z'"]*)\s+(?:by|x)\s+(\d+(?:\.\d+)?\s*[a-z'"]*)\s+(?:by|x)\s+(\d+(?:\.\d+)?\s*[a-z'"]*)$/i.exec(sz[3]!.trim());
+                    const [x, y, z] = three ? [three[1]!, three[2]!, three[3]!].map(v => lengthOf(v, units)) : [null, null, null];
+                    if (null == x || null == y || null == z) {
+                        return r('build.usage.kit');
+                    }
+                    return { op: 'kit', name: unquote(sz[1]!), sized: sz[2]!.toLowerCase(), size: { x, y, z } };
+                }
+                const gone = /^(.+?)\s+remove$/i.exec(rest);
+                if (gone) {
+                    return { op: 'kit', name: unquote(gone[1]!), remove: true };
+                }
+                return rest ? { op: 'kits', name: unquote(rest) } : r('build.usage.kit');
             }
             case 'move': {
                 //  /move THING up N: its height above the floor (4b)
@@ -1606,6 +1777,7 @@ export class Building {
         if ('discard' === name) {
             const had = Object.keys(draft.places ?? {}).length > 0;
             drafts.remove(did, place.id);
+            this.dropKits(did, place.id);
             this.undos.delete(`${did} draft`);
             if (had) {
                 this.reload();
@@ -1679,6 +1851,7 @@ export class Building {
                 return r('draft.publish.allClash', { count: m.clashes.length, list: clashList });
             }
             drafts.remove(lead, place.id);
+            this.publishKits(lead, place.id);
             this.undos.delete(`${did} draft`);
             this.deps.changed?.();
             return r('draft.publish.same', { place: place.title });
@@ -1717,6 +1890,9 @@ export class Building {
                     store.removeId(a.id, did, note);
                 } else if (!a.theirs) {
                     store.restore(a.mine, did, note);
+                } else if (a.mine.type !== a.theirs.type) {
+                    //  made a kit's in the draft (step 5c)
+                    store.restore(a.mine, did, note);
                 } else {
                     store.update(a.id, a.mine.place, a.mine.data, did, note);
                 }
@@ -1728,7 +1904,7 @@ export class Building {
                 let list = takenIn.get(id);
                 if (!list) {
                     list = [
-                        ...store.instances(id).filter(i => i.type.startsWith('kind:') && i.data.at).map(i => i.data.at as Point),
+                        ...store.instances(id).filter(i => isBuilt(i) && i.data.at).map(i => i.data.at as Point),
                         ...Object.values(layoutOf(shape.size, shape.exits.map(e => e.name), this.deps.world.boardsIn(id), shape.spots, (shape.portals ?? []).map(x => x.name)).spots),
                     ];
                     takenIn.set(id, list);
@@ -1752,6 +1928,8 @@ export class Building {
                 store.add(add.type, where, data, did, note);
             }
         });
+        //  its kits are published with it (step 5c)
+        this.publishKits(lead, place.id);
         if (m.clashes.length) {
             afterPublish(store, draft, m);
             drafts.save(lead, draft);
@@ -1844,7 +2022,7 @@ export class Building {
     private clashName(c: Clash): string {
         if (c.thing) {
             const i = (c.mine ?? c.theirs) as Instance | null;
-            return i ? title(i) : c.key;
+            return i ? title(this.resolve(i)) : c.key;
         }
         if ('title' === c.key) {
             return 'name';
@@ -1858,7 +2036,7 @@ export class Building {
     //  One side of a clash, in words
     private clashWords(thing: boolean, v: unknown, place: Place, lang: string, t: (key: string, args?: Record<string, string | number>) => string): string {
         if (thing) {
-            const i = v as Instance | null;
+            const i = v ? this.resolve(v as Instance) : null;
             if (!i) {
                 return t('draft.clash.gone');
             }
@@ -1945,12 +2123,14 @@ export class Building {
 
     //  ---- things
 
+    //  The things built in |placeId|, each as it is (a kit's, with what it
+    //  follows of its kit)
     private thingsIn(placeId: string): Instance[] {
-        return this.sp.instances(placeId).filter(i => i.type.startsWith('kind:'));
+        return this.sp.instances(placeId).filter(isBuilt).map(i => this.resolve(i));
     }
 
     private thingsBy(did: string): number {
-        return this.sp.instances().filter(i => i.type.startsWith('kind:') && i.data.by === did).length;
+        return this.sp.instances().filter(i => isBuilt(i) && i.data.by === did).length;
     }
 
     //  |text| as one of the things here: `it`, an id, or a title
@@ -2008,12 +2188,339 @@ export class Building {
         return out;
     }
 
+    //  |thing| (as it is) now |data|: a kit's keeps only what differs from
+    //  its kit, and what was taken away (its seats, its lean) as none, so
+    //  the kit's doesn't show through
     private change(did: string, placeId: string, thing: Instance, data: Record<string, unknown>, note: string): Instance {
-        const after = this.sp.update(thing.id, placeId, data, did, note);
-        this.remember(did, { place: placeId, versions: { [placeId]: this.sp.versionOf(placeId) }, thing: { before: thing, id: thing.id } });
+        const raw = this.sp.byId(thing.id) ?? thing;
+        const kit = this.kitOfType(raw.type);
+        const full = { ...data };
+        if (kit) {
+            for (const k of Object.keys(this.kitFields(kit, full.sized))) {
+                if (!(k in full) && k in Neutral) {
+                    full[k] = Neutral[k];
+                }
+            }
+        }
+        const after = this.sp.update(thing.id, placeId, this.ownOf(raw.type, full), did, note);
+        this.remember(did, { place: placeId, versions: { [placeId]: this.sp.versionOf(placeId) }, thing: { before: raw, id: thing.id } });
         this.last.set(did, thing.id);
         this.deps.changed?.();
-        return after;
+        return this.resolve(after);
+    }
+
+    //  ---- kits (step 5c, decision 12b; whose, decision 6 of §9.5)
+
+    //  A draft's key, for the kits made in it
+    private draftKey(owner: string, place: string): string {
+        return `${owner} ${place}`;
+    }
+
+    //  The kits |did| may make where they stand: the hub's, and those made
+    //  in the draft they build in there
+    kitsFor(did: string | null): Kit[] {
+        const s = did ? this.deps.world.where.get(did) : null;
+        const real = s ? this.deps.world.place(s.place) : null;
+        const root = real ? (real.draftOf?.place ?? real.id) : null;
+        const found = did && root ? this.draftFor(did, root) : null;
+        const key = found && root ? this.draftKey(found.owner, root) : null;
+        return this.store.kits().filter(k => !k.draft || k.draft === key);
+    }
+
+    private kitInfo(did: string): KitInfo[] {
+        return this.kitsFor(did).map(k => ({
+            id: k.id,
+            name: k.name,
+            title: k.data.title,
+            kind: k.data.kind,
+            ...(k.data.sizes && Object.keys(k.data.sizes).length ? { sizes: Object.keys(k.data.sizes) } : {}),
+            ...(k.draft ? { draft: true } : {}),
+        }));
+    }
+
+    //  For space.building: the kits, where there are any
+    private kitsField(did: string): { kits?: KitInfo[] } {
+        const kits = this.kitInfo(did);
+        return kits.length ? { kits } : {};
+    }
+
+    //  A kit |did| may make, by id (k3) or name (or the start of one)
+    private kitNamed(did: string, text: string): Kit | null {
+        const want = plainName(unquote(text));
+        const kits = this.kitsFor(did);
+        return kits.find(k => k.id === want) ?? kits.find(k => k.name === want) ?? kits.find(k => k.name.startsWith(want)) ?? null;
+    }
+
+    private kitOfType(type: string): Kit | null {
+        return type.startsWith('kit:') ? this.store.kit(type.slice(4)) : null;
+    }
+
+    //  What an instance of |kit| has unless it says otherwise: at a named
+    //  size, that size
+    private kitFields(kit: Kit, sized?: unknown): Record<string, unknown> {
+        const d = kit.data;
+        const out: Record<string, unknown> = { kind: d.kind, title: d.title };
+        for (const k of ['description', 'text', 'front', 'tilt', 'seats', 'holds'] as const) {
+            if (undefined !== d[k]) {
+                out[k] = d[k];
+            }
+        }
+        const size = ('string' === typeof sized ? d.sizes?.[sized] : undefined) ?? d.size;
+        if (size) {
+            out.size = size;
+        }
+        return out;
+    }
+
+    //  |i| as it is: its kit's under what's its own. A kit gone leaves it
+    //  what it has, down to its kind (decision 4)
+    private resolve(i: Instance): Instance {
+        const kit = this.kitOfType(i.type);
+        return kit ? { ...i, data: { ...this.kitFields(kit, i.data.sized), ...i.data } } : i;
+    }
+
+    //  |data| as an instance of |type| keeps it: what's the same as its
+    //  kit's left out, so it follows the kit there
+    private ownOf(type: string, data: Record<string, unknown>): Record<string, unknown> {
+        const kit = this.kitOfType(type);
+        if (!kit) {
+            return data;
+        }
+        const out = { ...data };
+        for (const [k, v] of Object.entries(this.kitFields(kit, data.sized))) {
+            if ('kind' !== k && k in out && stableKey(out[k]) === stableKey(v)) {
+                delete out[k];
+            }
+        }
+        return out;
+    }
+
+    //  Who may change or remove |kit|: its maker, and the hub's admins (the
+    //  places' owner, for the hub's kits)
+    private mayChangeKit(did: string, kit: Kit): boolean {
+        return kit.data.by === did || this.deps.rights.deps.isAdmin(did);
+    }
+
+    //  /kits, or one kit's: what there is to make
+    private kitsSaid(did: string, name: string, t: T): EditReply {
+        const r = replier(t);
+        const kits = this.kitsFor(did);
+        const info = this.kitInfo(did);
+        if (name) {
+            const kit = this.kitNamed(did, name);
+            if (!kit) {
+                return r('build.kit.unknown', { name });
+            }
+            const count = this.store.instances().filter(i => i.type === `kit:${kit.id}`).length;
+            const sizes = Object.entries(kit.data.sizes ?? {}).map(([n, s]) => `${n} (${s.x} × ${s.y} × ${s.z} m)`);
+            return {
+                ...r('build.kit.about', {
+                    kit: kit.name,
+                    kind: kit.data.kind,
+                    who: this.nameOf(kit.data.by),
+                    count,
+                    sizes: sizes.join(', ') || t('build.none'),
+                }),
+                kits: info.filter(k => k.id === kit.id),
+            };
+        }
+        if (!kits.length) {
+            return r('build.kits.none');
+        }
+        const list = kits.map(k => `${k.name} (${k.data.kind}${k.data.sizes && Object.keys(k.data.sizes).length ? `: ${Object.keys(k.data.sizes).join(', ')}` : ''}${k.draft ? `, ${t('build.kit.inYourDraft')}` : ''})`);
+        return { ...r('build.kits', { list: list.join(', ') }), kits: info };
+    }
+
+    //  The kit edit: a kit made from a thing, or changed to be like it; a
+    //  named size set or taken away; or the kit taken away
+    private kitEdit(did: string, op: EditOp, place: Place, thingOf: (id: string | undefined) => Instance | null, t: T, drafting: boolean): EditReply {
+        const r = replier(t);
+        const name = plainName(unquote(op.name ?? ''));
+        if (!name) {
+            return r('build.usage.kit');
+        }
+        if (!FeatureNameRe.test(name)) {
+            return r('build.kit.badName', { name: short(op.name ?? '', 40) });
+        }
+        const root = place.draftOf?.place ?? place.id;
+        const found = drafting ? this.draftFor(did, root) : null;
+        const key = found ? this.draftKey(found.owner, root) : null;
+        const kit = this.kitsFor(did).find(k => k.name === name) ?? null;
+        if (kit && !this.mayChangeKit(did, kit)) {
+            return r('build.kit.notYours', { kit: name, who: this.nameOf(kit.data.by) });
+        }
+        //  a published kit isn't changed from inside a draft
+        if (kit && !kit.draft && drafting) {
+            return r('build.kit.inDraft', { kit: name });
+        }
+        if (op.remove && !op.sized) {
+            return kit ? this.unkit(did, kit, t) : r('build.kit.unknown', { name });
+        }
+        if (op.sized) {
+            if (!kit) {
+                return r('build.kit.unknown', { name });
+            }
+            const size = op.sized.toLowerCase();
+            if (!SizeNameRe.test(size)) {
+                return r('build.usage.kit');
+            }
+            const sizes = { ...(kit.data.sizes ?? {}) };
+            if (op.remove) {
+                if (!sizes[size]) {
+                    return r('build.kit.sizeUnknown', { kit: name, size, sizes: Object.keys(sizes).join(', ') || t('build.none') });
+                }
+                delete sizes[size];
+            } else {
+                if (!op.size) {
+                    return r('build.usage.kit');
+                }
+                if (!sizes[size] && Object.keys(sizes).length >= MaxKitSizes) {
+                    return r('build.kit.sizes.limit', { max: MaxKitSizes });
+                }
+                sizes[size] = { x: cm(Math.max(MinThing, op.size.x)), y: cm(Math.max(MinThing, op.size.y)), z: cm(Math.max(MinThing, op.size.z)) };
+            }
+            const { sizes: _, ...rest } = kit.data;
+            this.store.updateKit(kit.id, { data: Object.keys(sizes).length ? { ...rest, sizes } : rest });
+            this.remember(did, { place: place.id, versions: {}, kit: { before: kit, id: kit.id } });
+            this.deps.changed?.();
+            const s = sizes[size];
+            return op.remove ? r('build.kit.unsized', { kit: name, size }) : r('build.kit.sized', { kit: name, size, x: s!.x, y: s!.y, z: s!.z });
+        }
+        const thing = thingOf(op.thing);
+        if (!thing) {
+            return op.thing ? r('build.thing.unknown', { name: op.thing }) : r('build.usage.kit');
+        }
+        const kind = String(thing.data.kind);
+        if (kit && kit.data.kind !== kind) {
+            return r('build.kit.kind', { kit: name, kind: kit.data.kind, thing: cap(withArticle(title(thing), 'the')) });
+        }
+        if (!kit) {
+            const all = this.store.kits();
+            if (all.filter(k => k.data.by === did).length >= MaxKitsEach) {
+                return r('build.kit.limit', { max: MaxKitsEach });
+            }
+            if (all.length >= MaxKits) {
+                return r('build.kit.hubFull');
+            }
+        }
+        const d = thing.data as Record<string, unknown> & { sized?: string };
+        const raw = this.sp.byId(thing.id) ?? thing;
+        //  one made at a named size leaves the kit's own size as it was
+        const atSize = kit && raw.type === `kit:${kit.id}` && 'string' === typeof d.sized;
+        const tilt = d.tilt as Tilt | undefined;
+        const data: KitData = {
+            kind,
+            title: String(d.title ?? kind),
+            ...(d.description ? { description: String(d.description) } : {}),
+            ...(d.text ? { text: String(d.text) } : {}),
+            ...(atSize ? (kit!.data.size ? { size: kit!.data.size } : {}) : d.size ? { size: d.size as KitData['size'] } : {}),
+            ...(d.front ? { front: Number(d.front) } : {}),
+            ...(tilt && (tilt.forward || tilt.side) ? { tilt } : {}),
+            ...((d.seats as Anchor[] | undefined)?.length ? { seats: d.seats as Anchor[] } : {}),
+            ...((d.holds as Anchor[] | undefined)?.length ? { holds: d.holds as Anchor[] } : {}),
+            ...(kit?.data.sizes ? { sizes: kit.data.sizes } : {}),
+            by: kit ? kit.data.by : did,
+            from: { thing: thing.id, place: root, version: this.store.versionOf(root) },
+        };
+        const made = kit ? this.store.updateKit(kit.id, { data }) : this.store.addKit(name, data, key);
+        //  the thing now follows it, keeping only its place (and its size's name)
+        const type = `kit:${made.id}`;
+        const own = this.ownOf(type, { ...d, ...(atSize ? {} : { sized: undefined }) });
+        delete own.sized;
+        if (atSize) {
+            own.sized = d.sized;
+        }
+        this.sp.restore({ ...raw, type, data: own }, did, `${kit ? 'kit changed' : 'kit made'}: ${name}`);
+        this.remember(did, { place: place.id, versions: { [place.id]: this.sp.versionOf(place.id) }, thing: { before: raw, id: raw.id }, kit: { before: kit, id: made.id } });
+        this.last.set(did, thing.id);
+        this.deps.changed?.();
+        if (kit) {
+            const count = this.store.instances().filter(i => i.type === type).length;
+            return r('build.kit.updated', { kit: name, count });
+        }
+        return r('build.kit.made', { kit: name, thing: cap(withArticle(title(thing), 'the')) });
+    }
+
+    //  A kit taken away: what was made from it keeps its look and facts as
+    //  its own, as things of its kind (not undone)
+    private unkit(did: string, kit: Kit, t: T): EditReply {
+        const type = `kit:${kit.id}`;
+        const space: Space = kit.draft ? this.sp : this.store;
+        const made = space.instances().filter(i => i.type === type);
+        const bake = (i: Instance): Instance => {
+            const { sized: _, ...data } = this.resolve(i).data;
+            return { ...i, type: `kind:${kit.data.kind}`, data };
+        };
+        if (space === this.store) {
+            this.store.batch(did, `kit removed: ${kit.name}`, () => {
+                for (const i of made) {
+                    this.store.restore(bake(i), did, `kit removed: ${kit.name}`);
+                }
+            });
+        } else {
+            for (const i of made) {
+                space.restore(bake(i), did, `kit removed: ${kit.name}`);
+            }
+        }
+        this.store.removeKit(kit.id);
+        //  undoing an edit that made or changed it can't bring it back
+        for (const [k, list] of this.undos) {
+            this.undos.set(k, list.filter(u => u.kit?.id !== kit.id));
+        }
+        this.deps.changed?.();
+        return replier(t)('build.kit.removed', { kit: kit.name, count: made.length });
+    }
+
+    //  The kits made in a draft, published with it: under their names, or
+    //  "NAME 2" where one has been taken meanwhile
+    private publishKits(owner: string, place: string): void {
+        const key = this.draftKey(owner, place);
+        const real = new Set(this.store.kits().filter(k => !k.draft).map(k => k.name));
+        for (const k of this.store.kits().filter(x => x.draft === key)) {
+            let name = k.name;
+            for (let n = 2; real.has(name); n++) {
+                name = `${k.name.slice(0, 36)} ${n}`;
+            }
+            real.add(name);
+            this.store.updateKit(k.id, { name, draft: null });
+        }
+    }
+
+    //  The kits made in a draft, gone with it
+    private dropKits(owner: string, place: string): void {
+        const key = this.draftKey(owner, place);
+        for (const k of this.store.kits().filter(x => x.draft === key)) {
+            this.store.removeKit(k.id);
+        }
+    }
+
+    //  ---- each level's rules (step 5c, decision 7 of §9.5)
+
+    //  What typing may do in |placeId| (a place dug in a draft: as drafted)
+    private textRule(placeId: string): TextRule {
+        const raw = (this.sp.rawPlaces() as Record<string, unknown>[]).find(p => p.id === placeId);
+        const text = (raw?.rules as { text?: unknown } | undefined)?.text;
+        return TextRules.includes(text as TextRule) ? (text as TextRule) : 'all';
+    }
+
+    //  Why typing may not do |op| in |place|, naming the view that can; null
+    //  if it may
+    private byRule(did: string, place: Place, op: EditOp, t: T): EditReply | null {
+        const rule = this.textRule(place.draftOf?.place ?? place.id);
+        if ('all' === rule) {
+            return null;
+        }
+        const r = replier(t);
+        const shapes = 'facts' === op.op || ('move' === op.op && !!op.tilt) || ('kit' === op.op && !!op.size);
+        const places = 'make' === op.op || ('move' === op.op && (!!op.at || !!op.near || undefined !== op.facing || undefined !== op.toward));
+        if ('exact' === rule && (places || shapes)) {
+            return r('build.rules.exactOnly', { place: place.title });
+        }
+        if ('kits' === rule && (shapes || ('make' === op.op && !op.kit))) {
+            const kits = this.kitsFor(did).map(k => k.name);
+            return r('build.rules.kitsOnly', { place: place.title, kits: kits.join(', ') || t('build.none') });
+        }
+        return null;
     }
 
     //  ---- places
@@ -2232,6 +2739,14 @@ export class Building {
                 this.sp.restore(u.thing.before, did, 'undone');
             } else {
                 this.sp.removeId(u.thing.id, did, 'undone');
+            }
+            this.deps.changed?.();
+        }
+        if (u.kit) {
+            if (u.kit.before) {
+                this.store.restoreKit(u.kit.before);
+            } else {
+                this.store.removeKit(u.kit.id);
             }
             this.deps.changed?.();
         }

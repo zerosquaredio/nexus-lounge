@@ -160,6 +160,11 @@ export interface Place {
     //  owners, its owners its builders
     owners?: string[];
     build?: string[];
+    //  what each level may do there (build_building.md step 5c, decision
+    //  7 of §9.5): typed commands do all they can (none said), place and
+    //  make only kits (kits), or nothing that places, moves or shapes
+    //  things (exact: the map and 3D do that)
+    rules?: { text: TextRule };
     //  spots its builders named (build_building.md decision 12d): the
     //  fireplace, the stage; each a point in the place, for text to aim at
     features?: Record<string, Point>;
@@ -192,6 +197,8 @@ export interface Portal {
 //  or the sets of people (build_groups.md) whose mobs it takes: a mob
 //  whose keeper is in one
 export type MobVisitors = 'none' | 'own' | 'any' | string[];
+export type TextRule = 'all' | 'kits' | 'exact';
+export const TextRules: readonly TextRule[] = ['all', 'kits', 'exact'];
 export const DefaultPlaceMobs = { visitors: 'own' as MobVisitors, max: 5 };
 
 export interface Channel {
@@ -513,6 +520,16 @@ export function placesOf(config: HubConfig): Place[] {
         }
         const owners = undefined === p.owners ? [] : buildSets(p.owners, `space.places: ${id}'s owners`);
         const build = undefined === p.build ? [] : buildSets(p.build, `space.places: ${id}'s build`);
+        let rules: Place['rules'];
+        if (undefined !== p.rules) {
+            const r = p.rules as Record<string, unknown> | null;
+            if (!r || 'object' !== typeof r || Array.isArray(r) || Object.keys(r).some(k => 'text' !== k) || !TextRules.includes(r.text as TextRule)) {
+                throw bad(`${id}'s rules are { "text": "all" | "kits" | "exact" }`);
+            }
+            if ('all' !== r.text) {
+                rules = { text: r.text as TextRule };
+            }
+        }
         places.push({
             id,
             title,
@@ -528,6 +545,7 @@ export function placesOf(config: HubConfig): Place[] {
             ...(gates.length ? { gates } : {}),
             ...(owners.length ? { owners } : {}),
             ...(build.length ? { build } : {}),
+            ...(rules ? { rules } : {}),
             ...(Object.keys(features).length ? { features } : {}),
         });
     }

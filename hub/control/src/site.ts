@@ -1170,6 +1170,14 @@ export function createSite(deps: SiteDeps): Site {
                 if (!buildRights) {
                     throw new HubError('not-found', "This hub's common space is off.");
                 }
+                //  what typing may do there (build_building.md step 5c)
+                if (form.has('rules')) {
+                    const rule = text('rules');
+                    const changed = buildRights.setRules(id, rule, `web:${who.did}`);
+                    adminLog().log('place-rules', id, rule);
+                    log(`admin page: ${id}'s typing ${changed ? 'now' : 'already'} ${rule}`);
+                    return ['set', id];
+                }
                 const field = form.has('owners') ? 'owners' : 'build';
                 const sets = setsFromText(text(field));
                 const changed =

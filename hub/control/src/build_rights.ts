@@ -17,7 +17,8 @@
 
 import type { HubConfig } from './config.ts';
 import { parseSet, type GroupPerson, type GroupSet } from './groups.ts';
-import { buildSets } from './world.ts';
+import { HubError } from './errors.ts';
+import { buildSets, TextRules, type TextRule } from './world.ts';
 import type { WorldStore } from './world_store.ts';
 
 export interface BuildRightsDeps {
@@ -32,6 +33,8 @@ export interface PlaceRights {
     title: string;
     owners: string[];
     build: string[];
+    //  what typing may do there (step 5c): all, kits or exact
+    rules: TextRule;
 }
 
 export class BuildRights {
@@ -48,6 +51,7 @@ export class BuildRights {
             title: String(p.title ?? ''),
             owners: Array.isArray(p.owners) ? (p.owners as string[]) : [],
             build: Array.isArray(p.build) ? (p.build as string[]) : [],
+            rules: TextRules.includes((p.rules as { text?: TextRule } | undefined)?.text as TextRule) ? (p.rules as { text: TextRule }).text : 'all',
         }));
     }
 
@@ -94,6 +98,15 @@ export class BuildRights {
     setOwners(placeId: string, sets: string[], by: string): boolean {
         const checked = buildSets(sets, `${placeId}'s owners`);
         return this.deps.store.setPlaceSets(this.deps.config, placeId, 'owners', checked, by);
+    }
+
+    //  What typing may do there (build_building.md step 5c), set by its
+    //  owners or the admins; returns whether it changed
+    setRules(placeId: string, text: string, by: string): boolean {
+        if (!TextRules.includes(text as TextRule)) {
+            throw new HubError('usage', `What typing may do is all, kits or exact, not "${text}"`);
+        }
+        return this.deps.store.setPlaceRules(this.deps.config, placeId, text as TextRule, by);
     }
 
     //  Its owners (or the admins) name its builders
