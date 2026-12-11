@@ -612,6 +612,17 @@ class View3D {
         this.syncMovers();
     }
 
+    //  A pointer's moves and lift sent to the view, wherever it goes; a
+    //  browser that no longer counts it (a quick tap, already over) says
+    //  so by throwing, which mustn't stop the press being taken
+    capture(id) {
+        try {
+            this.canvas.setPointerCapture?.(id);
+        } catch (e) {
+            //  not captured: its lift may come elsewhere, or not at all
+        }
+    }
+
     //  nearer (-1) or farther (1), behind oneself
     zoom(way) {
         if (this.build.on) {
@@ -643,7 +654,7 @@ class View3D {
                 return;
             }
             down = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, moved: false, at: performance.now() };
-            this.canvas.setPointerCapture?.(e.pointerId);
+            this.capture(e.pointerId);
         });
         this.on(this.canvas, 'pointermove', e => {
             if (this.build.on) {
@@ -697,6 +708,13 @@ class View3D {
             down = null;
             if (was && !was.moved && performance.now() - was.at >= hold) {
                 this.click({ clientX: was.x, clientY: was.y, pointerType: e.pointerType }, 'use');
+            }
+        });
+        //  a finger the view no longer hears from (it comes after a lift
+        //  too, when it's already gone): not counted any more
+        this.on(this.canvas, 'lostpointercapture', e => {
+            if (this.fingers.delete(e.pointerId) && this.fingers.size < 2) {
+                this.pinch = null;
             }
         });
     }
@@ -1660,8 +1678,15 @@ class View3D {
     }
 
     buildDown(e) {
+        //  the first finger of a new touch (or the mouse): any finger still
+        //  counted from before was lifted without a word (over a button,
+        //  or the browser took it), so it isn't a pinch
+        if (e.isPrimary) {
+            this.fingers.clear();
+            this.pinch = null;
+        }
         this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        this.canvas.setPointerCapture?.(e.pointerId);
+        this.capture(e.pointerId);
         //  a second finger: zoom and slide, whatever the first was doing
         if (this.fingers.size >= 2) {
             this.cancelDrag();
