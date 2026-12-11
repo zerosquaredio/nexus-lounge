@@ -67,6 +67,7 @@ import { LocalesDir, Source, Strings, unitSystemOf, type Args, type UnitSystem }
 import { WorldStore } from './world_store.ts';
 import { BuildRights, setsFromText } from './build_rights.ts';
 import { Building } from './building.ts';
+import { LooseThings, resetIn, ResetTimes } from './carrying.ts';
 import { Drafts } from './drafts.ts';
 type LivePicture = PersonEntity['picture'];
 import { pageOf as liveObjectPage, type LiveObjects } from './live_objects.ts';
@@ -588,7 +589,7 @@ export function createSite(deps: SiteDeps): Site {
             }
         };
         setTimeout(sweep, 60_000).unref();
-        setInterval(sweep, 5 * 60_000).unref();
+        setInterval(sweep, 60_000).unref();
     }
     if (liveObjects) {
         liveObjects.mobs = mobs;
@@ -1181,6 +1182,15 @@ export function createSite(deps: SiteDeps): Site {
                 if (!buildRights) {
                     throw new HubError('not-found', "This hub's common space is off.");
                 }
+                //  when it's reset (build_building.md step 10c)
+                if (form.has('reset-every') || form.has('reset-empty')) {
+                    const every = Number(text('reset-every') || 0);
+                    const empty = Number(text('reset-empty') || 0);
+                    buildRights.setReset(id, every, empty, `web:${who.did}`);
+                    building?.reload();
+                    adminLog().log('place-reset', id, `every ${every || 'never'} hours, empty ${empty || 'never'} minutes`);
+                    return ['set', id];
+                }
                 //  what typing may do there (build_building.md step 5c)
                 if (form.has('rules')) {
                     const rule = text('rules');
@@ -1196,6 +1206,19 @@ export function createSite(deps: SiteDeps): Site {
                 adminLog().log(`place-${'owners' === field ? 'owners' : 'builders'}`, id, sets.join(', ') || 'none');
                 log(`admin page: ${id}'s ${'owners' === field ? 'owners' : 'builders'} ${changed ? 'now' : 'already'} ${sets.join(', ') || 'none'}`);
                 return ['set', id];
+            }
+            //  a place put back as built now (build_building.md step 10c)
+            if ('place' === what && 'reset' === act) {
+                if (!worldStore) {
+                    throw new HubError('not-found', "This hub's common space is off.");
+                }
+                //  (no one walking the world here: straight in the store)
+                const n = building
+                    ? building.resetPlace(id, `web:${who.did}`)
+                    : resetIn(new LooseThings(worldStore.db), new ResetTimes(worldStore.db), new Map(worldStore.instances().map(i => [i.id, i.place])), id, now()).length;
+                adminLog().log('place-reset-now', id, `${n} home`);
+                log(`admin page: ${id} reset: ${n} things home`);
+                return ['reset', id];
             }
             if ('nodes' === what && 'set' === act && 'limits' === id) {
                 const set = setNodeLimits(

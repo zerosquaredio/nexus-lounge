@@ -33,8 +33,8 @@ import { inside, layoutOf, point, type Layout, type Point } from './space.ts';
 import { DefaultHeight, flight, type Physics } from './physics.ts';
 import { Protocols } from './protocols.ts';
 import type { Strings, UnitSystem } from './strings.ts';
-import { DefaultItems, facingOf, FeatureNameRe, HandHeight, placesOf, TextRules, ThrowMaxSpeed, type Move, type OwnExit, type Place, type TextRule, type World } from './world.ts';
-import { AwayMs, legAt, LooseThings, ReachM, type Loose, type PlayLeg } from './carrying.ts';
+import { BoardItems, DefaultItems, facingOf, FeatureNameRe, HandHeight, placesOf, TextRules, ThrowMaxSpeed, type Move, type OwnExit, type Place, type TextRule, type World } from './world.ts';
+import { AwayMs, legAt, LooseThings, ReachM, resetIn, ResetTimes, type Loose, type PlayLeg } from './carrying.ts';
 import type { Piece } from './physics.ts';
 import type { Instance, Kit, KitData, WorldStore } from './world_store.ts';
 import { afterPublish, DraftSpace, mergeDraft, withSetting, type Clash, type DraftData, type Drafts, type Space } from './drafts.ts';
@@ -128,6 +128,7 @@ export const EditOps = [
     'home',
     'items',
     'throw',
+    'reset',
 ] as const;
 //  the edits anyone in the world may make, not only builders: picking
 //  things up and putting them down (§10, step 10a)
@@ -218,6 +219,11 @@ export interface EditOp {
     weight?: number;
     bounce?: number;
     drag?: number;
+    //  step 10c, for reset: now, or its schedule: every so many hours,
+    //  when empty so many minutes (remove: never)
+    now?: boolean;
+    every?: number;
+    empty?: number;
 }
 
 //  Who may carry a thing (none, its place's builders, anyone in the
@@ -333,6 +339,9 @@ const Done = new Set([
     'carry.home',
     'carry.thrown',
     'build.facts.physics',
+    'build.reset',
+    'build.reset.done',
+    'build.reset.set',
     'build.dug',
     'build.exit.added',
     'build.exit.removed',
@@ -431,7 +440,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         (op as unknown as Record<string, unknown>)[k] = v;
     }
-    for (const k of ['facing', 'x', 'z', 'height', 'front', 'pitch', 'strength', 'weight', 'bounce', 'drag'] as const) {
+    for (const k of ['facing', 'x', 'z', 'height', 'front', 'pitch', 'strength', 'weight', 'bounce', 'drag', 'every', 'empty'] as const) {
         const v = m[k];
         if (undefined === v) {
             continue;
@@ -441,7 +450,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         op[k] = v;
     }
-    for (const k of ['up', 'here', 'remove', 'on'] as const) {
+    for (const k of ['up', 'here', 'remove', 'on', 'now'] as const) {
         const v = m[k];
         if (undefined === v) {
             continue;
@@ -650,6 +659,11 @@ export class Building {
     private thingListeners: ((e: ThingEvent) => void)[] = [];
     //  each person's throws in the last minute
     private throws = new Map<string, number[]>();
+    //  resets (§10.4): when each place was last reset; since when each
+    //  has been empty, and whether it was reset since
+    resets: ResetTimes;
+    private emptySince = new Map<string, number>();
+    private resetWhileEmpty = new Set<string>();
 
     onThing(listener: (e: ThingEvent) => void): void {
         this.thingListeners.push(listener);
@@ -670,6 +684,7 @@ export class Building {
         this.now = deps.now ?? Date.now;
         this.sp = deps.store;
         this.loose = new LooseThings(deps.store.db);
+        this.resets = new ResetTimes(deps.store.db);
         //  what someone holds goes with them, where it may (step 10a)
         deps.world.onMove?.(m => {
             try {
@@ -1035,6 +1050,11 @@ export class Building {
                 name = 'items';
                 rest = rest.replace(/^items\s*/i, '');
             }
+            //  /build reset [now|every N hours|when empty [after N minutes]|never] (10c)
+            if ('build' === name && /^reset\b/i.test(rest)) {
+                name = 'reset';
+                rest = rest.replace(/^reset\s*/i, '');
+            }
         } else {
             name = 'status' === input.op.op ? 'build' : input.op.op;
         }
@@ -1050,6 +1070,10 @@ export class Building {
         //  picking up and putting down: anyone in the world (step 10a)
         if (CarryOps.includes(name)) {
             return this.carryEdit(did, name, rest, input, real, t);
+        }
+        //  resets: a place's owners (a board's rooms, its sysop), any room
+        if ('reset' === name) {
+            return this.resetEdit(did, rest, input, real, t);
         }
         //  in a place dug in a draft: only its builder and their team build,
         //  in that draft
@@ -2857,9 +2881,9 @@ export class Building {
         if (here && !(here.items ?? DefaultItems).out) {
             return 'carry.stays.out';
         }
-        //  a board's rooms take nothing from outside until its records say
-        //  so (§10.3; step 10c)
-        if (there.owner || !(there.items ?? DefaultItems).in) {
+        //  a board's rooms take nothing from outside unless its records say
+        //  so (§10.3; step 10c: their items)
+        if (!(there.items ?? (there.owner ? BoardItems : DefaultItems)).in) {
             return 'carry.stays.in';
         }
         const homes = new Map(this.store.instances().map(x => [x.id, x.place]));
@@ -3178,10 +3202,125 @@ export class Building {
         this.deps.changed?.();
     }
 
-    //  Now and then (the site's timer): things left away from home a day go
-    //  home; what someone no longer in the world held (a restart), put down
-    //  where it was; and those whose thing has gone, forgotten
+    //  ---- resets (§10.4, step 10c)
+
+    //  Place |placeId| put back as built: everything whose home it is, and
+    //  everything lying in it from elsewhere, goes home (flights stop); what
+    //  someone holds stays in their hands. Returns how many went
+    resetPlace(placeId: string, by: string): number {
+        const homes = new Map(this.store.instances().map(i => [i.id, i.place]));
+        const went = resetIn(this.loose, this.resets, homes, placeId, this.now());
+        for (const l of went) {
+            const home = homes.get(l.id);
+            const raw = home ? this.store.byId(l.id) : null;
+            this.event({ thing: l.id, event: 'home', by, place: home ?? placeId, at: (raw?.data.at as Point | undefined) ?? l.at });
+        }
+        if (went.length) {
+            this.deps.changed?.();
+        }
+        return went.length;
+    }
+
+    //  A reset's rule, in words
+    private resetWords(rule: { every?: number; empty?: number } | undefined, t: T): string {
+        return t('build.reset.rule', { every: rule?.every ?? 0, empty: rule?.empty ?? 0 });
+    }
+
+    //  /build reset: what it is; now; or its schedule (owners)
+    private resetEdit(did: string, rest: string, input: Input, place: Place, t: T): EditReply {
+        const r = replier(t);
+        const root = place.draftOf ? this.deps.world.place(place.draftOf.place) : place;
+        if (!root) {
+            return r('build.notInWorld');
+        }
+        let op: { now?: boolean; every?: number; empty?: number; never?: boolean } = {};
+        if ('line' in input) {
+            for (const part of rest.toLowerCase().split(/\s+and\s+|\s*,\s*/).filter(Boolean)) {
+                const every = /^every\s+(\d+)\s*(hours?|hrs?|h|days?|d)?$/.exec(part);
+                const empty = /^when\s+empty(?:\s+(?:after|for)\s+(\d+)\s*(minutes?|mins?|m|hours?|h)?)?$/.exec(part);
+                if ('now' === part) {
+                    op.now = true;
+                } else if ('never' === part || 'off' === part) {
+                    op.never = true;
+                } else if (every) {
+                    op.every = Number(every[1]) * (/^d/.test(every[2] ?? '') ? 24 : 1);
+                } else if (empty) {
+                    op.empty = empty[1] ? Number(empty[1]) * (/^h/.test(empty[2] ?? '') ? 60 : 1) : 10;
+                } else {
+                    return r('build.usage.reset');
+                }
+            }
+        } else {
+            const o = input.op;
+            op = { ...(o.now ? { now: true } : {}), ...(undefined !== o.every ? { every: o.every } : {}), ...(undefined !== o.empty ? { empty: o.empty } : {}), ...(o.remove ? { never: true } : {}) };
+        }
+        if (!op.now && !op.never && undefined === op.every && undefined === op.empty) {
+            return r('build.reset', { place: root.title, rule: this.resetWords(root.reset, t) });
+        }
+        if (!this.deps.rights.owns({ did }, root.id)) {
+            return r('build.reset.owners', { place: root.title });
+        }
+        if (op.now) {
+            const n = this.resetPlace(root.id, did);
+            this.tellRoom(did, root.id, null, accept => this.deps.strings.t(this.deps.strings.choose([], accept), 'build.room.reset', { who: this.nameOf(did), place: root.title }));
+            return r('build.reset.done', { place: root.title, count: n });
+        }
+        //  a board's rooms say their own, in their records
+        if (root.owner) {
+            return r('build.reset.boardRecords', { board: root.owner });
+        }
+        const whole = (n: number | undefined, max: number) => undefined === n || (Number.isInteger(n) && n >= 1 && n <= max);
+        if (!whole(op.every, 720) || !whole(op.empty, 1440)) {
+            return r('build.usage.reset');
+        }
+        const next = op.never ? {} : { ...(root.reset ?? {}), ...(undefined !== op.every ? { every: op.every } : {}), ...(undefined !== op.empty ? { empty: op.empty } : {}) };
+        const words = this.resetWords(next, t);
+        this.store.setPlaceSetting(this.deps.config, root.id, 'reset', Object.keys(next).length ? next : undefined, did, `reset: ${words}`);
+        //  a schedule of hours counts from now
+        this.resets.set(root.id, this.now());
+        this.reload();
+        return r('build.reset.set', { place: root.title, rule: words });
+    }
+
+    //  The places' reset schedules (§10.4): every so many hours, and once
+    //  one has been empty so many minutes (once each time it empties)
+    private scheduledResets(): void {
+        const now = this.now();
+        const occupied = new Set([...this.deps.world.where.values()].map(s => s.place));
+        for (const p of this.deps.world.places) {
+            if (!p.reset || p.draftOf) {
+                continue;
+            }
+            if (p.reset.every) {
+                const last = this.resets.get(p.id);
+                if (null === last) {
+                    this.resets.set(p.id, now);
+                } else if (now - last >= p.reset.every * 60 * 60_000) {
+                    this.resetPlace(p.id, 'the hub');
+                }
+            }
+            if (p.reset.empty) {
+                if (occupied.has(p.id)) {
+                    this.emptySince.delete(p.id);
+                    this.resetWhileEmpty.delete(p.id);
+                    continue;
+                }
+                const since = this.emptySince.get(p.id) ?? now;
+                this.emptySince.set(p.id, since);
+                if (!this.resetWhileEmpty.has(p.id) && now - since >= p.reset.empty * 60_000) {
+                    this.resetPlace(p.id, 'the hub');
+                    this.resetWhileEmpty.add(p.id);
+                }
+            }
+        }
+    }
+
+    //  Now and then (the site's timer, each minute): the places' reset
+    //  schedules; things left away from home a day go home; what someone
+    //  no longer in the world held (a restart), put down where it was; and
+    //  those whose thing has gone, forgotten
     sweep(): void {
+        this.scheduledResets();
         let changed = false;
         for (const l of this.loose.all()) {
             const raw = this.store.byId(l.id);

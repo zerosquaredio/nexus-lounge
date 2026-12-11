@@ -169,6 +169,10 @@ export interface Place {
     //  elsewhere it holds (build_building.md §10.3); all, and MaxItems,
     //  where it doesn't say. A thing's own rule says where it may go
     items?: Items;
+    //  when what play changed in it is put back as built (§10.4): every
+    //  so many hours, and/or once it's been empty so many minutes; never
+    //  where it doesn't say
+    reset?: ResetRule;
     //  spots its builders named (build_building.md decision 12d): the
     //  fireplace, the stage; each a point in the place, for text to aim at
     features?: Record<string, Point>;
@@ -209,6 +213,45 @@ export interface Items {
 }
 export const MaxItems = 20;
 export const DefaultItems: Readonly<Items> = { out: true, in: true, max: MaxItems };
+//  a board's rooms take nothing from outside unless their records say so
+export const BoardItems: Readonly<Items> = { out: true, in: false, max: MaxItems };
+export interface ResetRule {
+    every?: number;
+    empty?: number;
+}
+export const MaxResetHours = 720;
+export const MaxEmptyMinutes = 1440;
+//  A reset rule as given (a place's settings, a board's room record), or
+//  null if it isn't one
+export function resetRuleOf(v: unknown): ResetRule | null {
+    const r = v as Record<string, unknown> | null;
+    const whole = (n: unknown, max: number) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= max;
+    if (
+        !r ||
+        'object' !== typeof r ||
+        Array.isArray(r) ||
+        Object.keys(r).some(k => 'every' !== k && 'empty' !== k) ||
+        (undefined === r.every && undefined === r.empty) ||
+        (undefined !== r.every && !whole(r.every, MaxResetHours)) ||
+        (undefined !== r.empty && !whole(r.empty, MaxEmptyMinutes))
+    ) {
+        return null;
+    }
+    return { ...(undefined !== r.every ? { every: r.every as number } : {}), ...(undefined !== r.empty ? { empty: r.empty as number } : {}) };
+}
+//  A board room's items or mobs as its record gives them, or null
+export function itemsOf(v: unknown, given: Items): Items | null {
+    const r = v as Record<string, unknown> | null;
+    const ok =
+        !!r &&
+        'object' === typeof r &&
+        !Array.isArray(r) &&
+        Object.keys(r).every(k => ['in', 'out', 'max'].includes(k)) &&
+        (undefined === r.in || 'boolean' === typeof r.in) &&
+        (undefined === r.out || 'boolean' === typeof r.out) &&
+        (undefined === r.max || (Number.isInteger(r.max) && (r.max as number) >= 0 && (r.max as number) <= 50));
+    return ok ? { out: undefined === r!.out ? given.out : (r!.out as boolean), in: undefined === r!.in ? given.in : (r!.in as boolean), max: undefined === r!.max ? given.max : (r!.max as number) } : null;
+}
 export const TextRules: readonly TextRule[] = ['all', 'kits', 'exact'];
 export const DefaultPlaceMobs = { visitors: 'own' as MobVisitors, max: 5 };
 
@@ -541,6 +584,14 @@ export function placesOf(config: HubConfig): Place[] {
                 rules = { text: r.text as TextRule };
             }
         }
+        let reset: ResetRule | undefined;
+        if (undefined !== p.reset) {
+            const r = resetRuleOf(p.reset);
+            if (!r) {
+                throw bad(`${id}'s reset is { "every": hours, 1 to ${MaxResetHours}, "empty": minutes, 1 to ${MaxEmptyMinutes} }, one or both`);
+            }
+            reset = r;
+        }
         let items: Items | undefined;
         if (undefined !== p.items) {
             const r = p.items as Record<string, unknown> | null;
@@ -574,6 +625,7 @@ export function placesOf(config: HubConfig): Place[] {
             ...(build.length ? { build } : {}),
             ...(rules ? { rules } : {}),
             ...(items ? { items } : {}),
+            ...(reset ? { reset } : {}),
             ...(Object.keys(features).length ? { features } : {}),
         });
     }

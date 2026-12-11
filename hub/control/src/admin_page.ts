@@ -134,7 +134,8 @@ export type AdminAct =
     | 'revoke'
     | 'set'
     | 'ban'
-    | 'unban';
+    | 'unban'
+    | 'reset';
 
 //  Which page an act is on, to go back to
 export function viewOf(what: AdminWhat): AdminView {
@@ -687,7 +688,7 @@ ${table}`
 //  builders). Sets as DIDs, group:NAME, board:NAME or board:NAME/sysop;
 //  hubctl also takes @handles
 export function placesBody(
-    places: { id: string; title: string; owners: string[]; build: string[]; rules?: string }[],
+    places: { id: string; title: string; owners: string[]; build: string[]; rules?: string; reset?: { every?: number; empty?: number } }[],
     hubBuilders: string[],
     notice?: { ok: boolean; text: string }
 ): string {
@@ -708,11 +709,22 @@ export function placesBody(
             .map(([v, l]) => `<option value="${v}"${v === now ? ' selected' : ''}>${esc(l!)}</option>`)
             .join('')}</select></label>
 <button>Save</button></form>`;
+    //  when it's put back as built (step 10c; /build reset), and now
+    const resets = (id: string, r: { every?: number; empty?: number }) =>
+        `<form method="post" action="${AdminActPath}" class="add">
+<input type="hidden" name="what" value="place"><input type="hidden" name="id" value="${esc(id)}"><input type="hidden" name="act" value="set">
+<label>Reset every <input name="reset-every" type="number" min="0" max="720" size="4" value="${r.every ?? ''}" placeholder="never"> hours</label>
+<label>and when empty for <input name="reset-empty" type="number" min="0" max="1440" size="4" value="${r.empty ?? ''}" placeholder="never"> minutes</label>
+<button>Save</button></form>
+<form method="post" action="${AdminActPath}" class="add">
+<input type="hidden" name="what" value="place"><input type="hidden" name="id" value="${esc(id)}"><input type="hidden" name="act" value="reset">
+<button>Reset now</button> <span class="dim">things go back where they belong; what anyone holds stays in their hands</span></form>`;
     const rows = places.map(
         (p, i) => `<div class="item"><h3>${esc(p.title)} <span class="dim">${esc(p.id)}${0 === i ? ', the entryway' : ''}</span></h3>
 ${field(p.id, 'owners', p.owners, 'Owners')}
 ${field(p.id, 'build', p.build, 'Builders')}
-${typing(p.id, p.rules ?? 'all')}</div>`
+${typing(p.id, p.rules ?? 'all')}
+${resets(p.id, p.reset ?? {})}</div>`
     );
     return frame(
         'places',

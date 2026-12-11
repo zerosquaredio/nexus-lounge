@@ -1440,7 +1440,7 @@ As the owner widened it (2026-12-11, §10.9 and §10.10):
   flight; a gate a thing may not pass bouncing it; mobs taking and
   dropping built things by the same rule. The hub sends things' events
   (§10.10) from here on, though nothing listens yet.
-- **10c**, resets (a thing's, a room's, a room's schedule: each clears
+- **10c** (built), resets (a thing's, a room's, a room's schedule: each clears
   the play layer) and boards' room records (`items`, `mobs`, `reset`).
 - **10d**, tools and what may be changed in play (§10.9).
 - **10e**, events and reactions: programs (and later visual scripts)
@@ -1617,3 +1617,39 @@ colour when thrown, or lights up, a lamp that toggles when used.
   wall.
 - **Tests:** `building.test.ts` (1 more), `physics.test.ts` (1 more);
   1138 pass.
+
+### 10.13 As built: 10c, resets and boards' room records (2026-12-11)
+
+- **`space` 1.6** (a minor version): the `reset` edit (`now`; or
+  `every` hours and/or `empty` minutes, `remove` for never; none:
+  asks). Lexicons in the vision repo, and `world.place` gains `items`,
+  `mobs` and `reset`.
+- **A reset** puts a place back as built: everything whose home it is
+  (wherever it lies, other rooms too) and everything lying in it from
+  elsewhere goes home, flights and all; what anyone holds stays in
+  their hands. It clears the play layer's row, so whatever play changed
+  goes with it. Others in the room are told. Things go home sent as an
+  event (`home`).
+- **Who:** a place's owners (and the admins): `/build reset now`, or
+  the admin page's Places, **Reset now**. A board's rooms: its sysop,
+  now only; their schedule is the board's, in their records.
+- **Schedules** (a place's `reset: { every, empty }`): every so many
+  hours (1 to 720), and/or once it has been empty so many minutes (1 to
+  1440; once each time it empties). `/build reset every 6 hours and when
+  empty after 15 minutes`, `/build reset never`, or the admin page.
+  Never by default. When each place was last reset is kept (schema 40,
+  `world_reset`), so hours count across a restart; a schedule set
+  counts from then. The site's sweep now runs each minute.
+- **Boards' room records** (the fork's `atProto.publishing.places`, the
+  hub's `board_places.ts`): `items` ({in, out, max}; by default out,
+  not in, 20), `mobs` ({visitors: none, own, any or sets, max}: the
+  rule every board room had fixed until now) and `reset`. The fork
+  checks them as it publishes and says why it can't; the hub reads them
+  into the room's place.
+- **Not yet:** a thing's own "home after" time (a day, for every thing);
+  a person putting a room back by voting; a reset clearing one
+  attribute and not another (all, for now).
+- **Tried:** the tests (`building.test.ts` 1 more, `board_places.test.ts`
+  1 more, `admin_page.test.ts` 1 more; the fork's `atproto_places.test.js`
+  1 more); 1141 hub tests pass. Not tried in a browser: the local test
+  hub has no admin page.

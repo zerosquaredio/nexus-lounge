@@ -257,6 +257,11 @@ only, a minor version.
 `drag` on `facts`, and `flight`, `since`, `physics`, `weight`, `bounce`
 and `drag` on the `built` entity. Additions only, a minor version.
 
+**`space` 1.6** (2026-12-11): resets (build_building.md §10.13): the
+`reset` edit with `now`, `every` and `empty`. Additions only, a minor
+version. `world.place` (a board's room record) gains `items`, `mobs` and
+`reset`, all optional; a hub that doesn't know them ignores them.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the

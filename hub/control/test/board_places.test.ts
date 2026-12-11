@@ -56,6 +56,19 @@ describe("a board's room records", () => {
         assert.ok(roomRecordOf('coolbbs', 'reading', { ...reading, spots: { 'exit:out': [0, 6], 'exit:east': [9, 0] } }, Limits));
     });
 
+    it('takes what may be carried in and out, the mobs it takes, and its resets (10c), and gives them its place', () => {
+        const r = roomRecordOf('coolbbs', 'reading', { ...reading, items: { in: true, max: 5 }, mobs: { visitors: 'any', max: 3 }, reset: { empty: 30 } }, Limits)!;
+        assert.deepEqual([r.items, r.mobs, r.reset], [{ out: true, in: true, max: 5 }, { visitors: 'any', max: 3 }, { empty: 30 }]);
+        const [p] = placesOf([r], 'entry');
+        assert.deepEqual([p!.items, p!.mobs, p!.reset], [{ out: true, in: true, max: 5 }, { visitors: 'any', max: 3 }, { empty: 30 }]);
+        //  none said: nothing from outside, the default mobs, never reset
+        const [plain] = placesOf([roomRecordOf('coolbbs', 'reading', reading, Limits)!], 'entry');
+        assert.deepEqual([plain!.items, plain!.mobs.visitors, plain!.reset], [{ out: true, in: false, max: 20 }, 'own', undefined]);
+        for (const bad of [{ items: { in: 'yes' } }, { items: { max: 99 } }, { mobs: { visitors: 'some' } }, { reset: {} }, { reset: { every: 0 } }, { reset: { empty: 2000 } }]) {
+            assert.equal(roomRecordOf('coolbbs', 'reading', { ...reading, ...bad }, Limits), null, JSON.stringify(bad));
+        }
+    });
+
     it("takes a room's own model and sound by hash, and carries them to its place", () => {
         const m = 'a'.repeat(64);
         const o = 'b'.repeat(64);

@@ -18,7 +18,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { AtClient } from './atproto.ts';
 import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
-import { DefaultPlaceMobs, PlaceIdRe, type Exit, type Place } from './world.ts';
+import { BoardItems, DefaultPlaceMobs, itemsOf, PlaceIdRe, resetRuleOf, type Exit, type Items, type MobVisitors, type Place, type ResetRule } from './world.ts';
 import { DefaultSize, MaxSize, MinSize, pairOf, point, type Point } from './space.ts';
 import { recordSets } from './groups.ts';
 import { roomSettingOf, type Granted } from './access.ts';
@@ -53,6 +53,12 @@ export interface BoardRoom {
     //  hash: files the board serves, listed in its manifest, checked when
     //  they're first worn (looks.ts)
     own?: RoomOwn;
+    //  build_building.md §10.3 and §10.4 (step 10c): what may be carried
+    //  out and in (by default nothing from outside), the mobs it takes,
+    //  and when what play changed in it is put back
+    items?: Items;
+    mobs?: { visitors: MobVisitors; max: number };
+    reset?: ResetRule;
 }
 
 //  A room's own looks by slot: its model fills "room", its sound "sound",
@@ -235,6 +241,29 @@ export function roomRecordOf(
     if (undefined !== v.door && !door) {
         return null;
     }
+    //  carrying, its mobs and resets (step 10c)
+    const items = undefined === v.items ? undefined : itemsOf(v.items, BoardItems);
+    const reset = undefined === v.reset ? undefined : resetRuleOf(v.reset);
+    let mobs: BoardRoom['mobs'];
+    if (undefined !== v.mobs) {
+        const m = obj(v.mobs);
+        const visitors =
+            undefined === m.visitors
+                ? DefaultPlaceMobs.visitors
+                : 'string' === typeof m.visitors && ['none', 'own', 'any'].includes(m.visitors)
+                  ? (m.visitors as MobVisitors)
+                  : Array.isArray(m.visitors)
+                    ? recordSets(m.visitors, did)
+                    : null;
+        const max = undefined === m.max ? DefaultPlaceMobs.max : m.max;
+        if (!visitors || !Number.isInteger(max) || (max as number) < 0 || (max as number) > 50) {
+            return null;
+        }
+        mobs = { visitors, max: max as number };
+    }
+    if (null === items || null === reset) {
+        return null;
+    }
     const spots: Record<string, Point> = {};
     if (undefined !== v.spots) {
         for (const [k, p] of Object.entries(obj(v.spots))) {
@@ -261,6 +290,9 @@ export function roomRecordOf(
         door,
         ...(enter?.length ? { enter } : {}),
         ...(portals.length ? { portals } : {}),
+        ...(items ? { items } : {}),
+        ...(mobs ? { mobs } : {}),
+        ...(reset ? { reset } : {}),
         ...(model || sound
             ? {
                   own: {
@@ -319,7 +351,9 @@ export function placesOf(rooms: BoardRoom[], host: string): Place[] {
                 ...r.exits.map(e => ({ name: e.name, to: placeIdOf(r.bbs, e.to) })),
             ],
             entry: false,
-            mobs: { ...DefaultPlaceMobs },
+            mobs: r.mobs ?? { ...DefaultPlaceMobs },
+            items: r.items ?? { ...BoardItems },
+            ...(r.reset ? { reset: r.reset } : {}),
             size: r.size ?? { ...DefaultSize },
             spots: r.spots,
             owner: r.bbs,

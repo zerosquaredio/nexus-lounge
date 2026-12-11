@@ -67,6 +67,40 @@ export function legAt(l: Loose, now: number): PlayLeg | null {
     return leg;
 }
 
+//  When each place was last reset (§10.4), kept across a restart
+export class ResetTimes {
+    db: DatabaseSync;
+
+    constructor(db: DatabaseSync) {
+        this.db = db;
+    }
+
+    get(place: string): number | null {
+        const r = this.db.prepare('SELECT at FROM world_reset WHERE place = ?').get(place) as { at: number } | undefined;
+        return r ? r.at : null;
+    }
+
+    set(place: string, at: number): void {
+        this.db.prepare('INSERT INTO world_reset (place, at) VALUES (?, ?) ON CONFLICT (place) DO UPDATE SET at = excluded.at').run(place, at);
+    }
+}
+
+//  Place |placeId| put back as built (§10.4): every thing not in someone's
+//  hands whose home it is (|homes|: instance id to home place), or lying in
+//  it, home again; the time kept. Returns those that went
+export function resetIn(loose: LooseThings, times: ResetTimes, homes: Map<string, string>, placeId: string, now: number): Loose[] {
+    const went: Loose[] = [];
+    for (const l of loose.all()) {
+        if (l.held || (homes.get(l.id) !== placeId && l.place !== placeId)) {
+            continue;
+        }
+        loose.forget(l.id);
+        went.push(l);
+    }
+    times.set(placeId, now);
+    return went;
+}
+
 export class LooseThings {
     db: DatabaseSync;
 

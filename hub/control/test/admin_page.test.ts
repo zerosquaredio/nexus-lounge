@@ -591,6 +591,22 @@ describe("the admin page's places (build_building.md step 2)", () => {
         assert.doesNotMatch(shown.body, /name="build" size="48" value="list:/);
     });
 
+    it('sets when a place is reset, and resets it now (step 10c)', async () => {
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        const set = await act(alice, { what: 'place', id: 'garden', act: 'set', 'reset-every': '6', 'reset-empty': '' });
+        assert.equal(set.status, 303);
+        const after = await call('GET', set.location!, alice);
+        assert.match(after.body, /name="reset-every" type="number" min="0" max="720" size="4" value="6"/);
+        const now = await act(alice, { what: 'place', id: 'garden', act: 'reset' });
+        assert.equal(now.status, 303, now.body);
+        const moderation = new Moderation(registry.db).latest(5);
+        assert.ok(moderation.some(e => 'place-reset' === e.action && 'garden' === e.subject));
+        assert.ok(moderation.some(e => 'place-reset-now' === e.action && 'garden' === e.subject));
+        const bad = await act(alice, { what: 'place', id: 'garden', act: 'set', 'reset-every': '9999', 'reset-empty': '' });
+        const shown = bad.location ? await call('GET', bad.location, alice) : bad;
+        assert.match(shown.body, /every 1 to 720 hours/);
+    });
+
     it('sets what typing may do in a place (step 5c)', async () => {
         const alice = await as({ did: Root, handle: 'alice.example' });
         const page = await call('GET', '/admin/places', alice);

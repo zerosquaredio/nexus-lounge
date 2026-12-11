@@ -18,7 +18,7 @@
 import type { HubConfig } from './config.ts';
 import { parseSet, type GroupPerson, type GroupSet } from './groups.ts';
 import { HubError } from './errors.ts';
-import { buildSets, TextRules, type TextRule } from './world.ts';
+import { buildSets, resetRuleOf, TextRules, type TextRule } from './world.ts';
 import type { WorldStore } from './world_store.ts';
 
 export interface BuildRightsDeps {
@@ -35,6 +35,9 @@ export interface PlaceRights {
     build: string[];
     //  what typing may do there (step 5c): all, kits or exact
     rules: TextRule;
+    //  when it's reset (step 10c): every so many hours, when empty so many
+    //  minutes
+    reset: { every?: number; empty?: number };
 }
 
 export class BuildRights {
@@ -52,6 +55,7 @@ export class BuildRights {
             owners: Array.isArray(p.owners) ? (p.owners as string[]) : [],
             build: Array.isArray(p.build) ? (p.build as string[]) : [],
             rules: TextRules.includes((p.rules as { text?: TextRule } | undefined)?.text as TextRule) ? (p.rules as { text: TextRule }).text : 'all',
+            reset: (resetRuleOf(p.reset) ?? {}) as { every?: number; empty?: number },
         }));
     }
 
@@ -107,6 +111,17 @@ export class BuildRights {
             throw new HubError('usage', `What typing may do is all, kits or exact, not "${text}"`);
         }
         return this.deps.store.setPlaceRules(this.deps.config, placeId, text as TextRule, by);
+    }
+
+    //  When it's reset (build_building.md step 10c): every |every| hours
+    //  and/or once empty |empty| minutes (0 or none: not), set by its
+    //  owners or the admins; returns whether it changed
+    setReset(placeId: string, every: number, empty: number, by: string): boolean {
+        const rule = { ...(every ? { every } : {}), ...(empty ? { empty } : {}) };
+        if (Object.keys(rule).length && !resetRuleOf(rule)) {
+            throw new HubError('usage', 'A reset is every 1 to 720 hours, and/or when empty 1 to 1440 minutes');
+        }
+        return this.deps.store.setPlaceSetting(this.deps.config, placeId, 'reset', Object.keys(rule).length ? rule : undefined, by, 'reset schedule');
     }
 
     //  Its owners (or the admins) name its builders

@@ -766,10 +766,61 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal((await building.edit(Ana, { op: 'throw', pitch: 'up' } as never)).code, 'edit.bad');
     });
 
+    it('resets a place (10c): now by its owners, every so many hours, or once it has been empty a while; what is held stays held', async () => {
+        const { building, world, store, quiet } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'ball', at: { x: 0, z: 0 } });
+        await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'bone', at: { x: 2, z: 0 } });
+        await building.say(Ana, '/carry ball any to the hub');
+        await building.say(Ana, '/carry bone any');
+        await building.say(Ana, '/take ball');
+        await building.say(Ben, '/take bone');
+        quiet();
+        world.go(Ana, 'south');
+        await building.say(Ana, '/drop');
+        world.go(Ana, 'north');
+        assert.match(await building.say(Ana, '/build reset'), /In The Garden, what play changes stays until its keepers send things home/);
+        assert.match(await building.say(Ben, '/build reset now'), /Only The Garden's owners reset it/);
+        const done = await building.edit(Ana, { op: 'reset', now: true });
+        assert.deepEqual(pick(done), [true, 'build.reset.done']);
+        assert.match(done.said, /1 thing went home\. What anyone holds stays/);
+        assert.equal(building.loose.get('i1'), null, 'the ball, lying in the entry, is home');
+        assert.equal(building.loose.get('i2')!.held, Ben, 'the bone stays in Ben’s hands');
+        //  a schedule
+        assert.match(await building.say(Ana, '/build reset every 6 hours and when empty after 15 minutes'), /put back every 6 hours, and once it has been empty 15 minutes/);
+        assert.deepEqual((store.rawPlaces() as { id: string; reset?: unknown }[]).find(p => 'garden' === p.id)!.reset, { every: 6, empty: 15 });
+        await building.say(Ben, '/drop');
+        world.go(Ana, 'south');
+        world.go(Ben, 'south');
+        const start = Date.now();
+        building.now = () => start;
+        building.sweep();
+        assert.ok(building.loose.get('i2'), 'empty, not long enough yet');
+        building.now = () => start + 16 * 60_000;
+        building.sweep();
+        assert.equal(building.loose.get('i2'), null, 'empty 15 minutes: put back');
+        //  every 6 hours, people there or not
+        world.go(Ben, 'north');
+        await building.say(Ben, '/take bone');
+        quiet();
+        await building.say(Ben, '/drop');
+        building.now = () => start + 7 * 60 * 60_000;
+        building.sweep();
+        assert.equal(building.loose.get('i2'), null, 'six hours on: put back');
+        assert.equal(building.resets.get('garden'), start + 7 * 60 * 60_000);
+        world.go(Ana, 'north');
+        assert.match(await building.say(Ana, '/build reset never'), /stays until its keepers send things home/);
+        assert.equal((store.rawPlaces() as { id: string; reset?: unknown }[]).find(p => 'garden' === p.id)!.reset, undefined);
+        assert.match(await building.say(Ana, '/build reset sometimes'), /\/build reset says when/);
+    });
+
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.5', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.6', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light']);
     });

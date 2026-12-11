@@ -80,7 +80,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 39;
+const SchemaVersion = 40;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -219,6 +219,13 @@ CREATE TABLE IF NOT EXISTS world_loose (
     held       TEXT,
     since      INTEGER NOT NULL,
     play       TEXT
+);
+
+--  when each place was last reset (schema 40; build_building.md §10.4):
+--  ms, so a schedule of hours survives a restart
+CREATE TABLE IF NOT EXISTS world_reset (
+    place      TEXT PRIMARY KEY,
+    at         INTEGER NOT NULL
 );
 
 --  builders' drafts (schema 36; building.ts, build_building.md step 3b):

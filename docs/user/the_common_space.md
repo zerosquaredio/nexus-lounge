@@ -198,6 +198,13 @@ bounce (a builder sets them in the panel's Physics, or `/physics ball
 weight 200 g, bounce 0.6`) and the place's gravity, through a gate only
 if it may go there.
 
+**Resets:** a place's owners can put it back as built: `/build reset
+now` sends everything back where it belongs (what anyone holds stays in
+their hands). They can also set it to happen by itself: `/build reset
+every 6 hours`, `/build reset when empty after 15 minutes` (both, with
+"and"), or `/build reset never` (the default). `/build reset` says what
+it is now. The admin page's Places has the same, and Reset now.
+
 Others in the place get one line once you stop for a few seconds, such
 as "@ana changed The Garden: 5 edits", rather than one for every change.
 A quick run of your changes is kept as one entry in the history.
