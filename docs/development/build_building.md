@@ -1162,3 +1162,49 @@ H35 decision 4's facts, set by hand rather than by numbers:
 | 6 | **Whose kits** (accepted, 2026-12-10) | The place's owner's (the hub's kits for its places), offered in every place of that owner, credited to the builder who made it; changed or removed by the owner or that builder; made in a draft, it exists only there until published. People's own kits come with their personal library (step 11) |
 | 7 | **Each level's rules** (accepted, 2026-12-10, to try) | By default every level may do what it can now; an owner may narrow it, place by place ("exact only": no placing or moving from text; "kits only from text"), with `/build rules` or the admin page's Places; a refusal names the view that can |
 | 8 | **The order** (accepted, 2026-12-10) | 5a, then 5b, then 5c, each tried on a phone and a computer |
+
+### 9.6 As built: 5a, build mode in 3D (2026-12-10)
+
+- **One bar and panel** (decision 1): when the 3D view opens, the map
+  page hands it its Build button (put with the view's buttons), its bar
+  (above the view) and its panel (below), and takes them back on going
+  to 2D; so the same code runs both, and they're inside the 3D view's
+  full screen. The view has a frame of its own (`.view`) for this; the
+  orange border is on the 3D canvas too. `window.hubMap` gives the view
+  `building()`, `armed()`, `selected()`, `select()`, `edit()`,
+  `buildAt()` (a floor tap: the kind picked goes there), `walkTo()` and
+  `coarse`.
+- **The builder's camera** (decision 2): in build mode it goes round the
+  room's middle (or, with **Back to me** or C, round oneself), drag on
+  empty space, Q and R, Page Up and Page Down; the wheel, − and +, or a
+  pinch, nearer and farther; a right-drag, Shift-drag, middle-drag or two
+  fingers, sliding. Its turning is the camera's only: **one's facing
+  isn't sent while building** (the map page's steering leaves it out),
+  and keys walk the way the camera looks, one's figure facing the way it
+  walks. C, which goes down where one flies, goes round instead in build
+  mode; V (first person) does nothing in it.
+- **Handles** (decision 3), on the thing chosen: drag the thing across
+  the floor (at its height; 25 cm, Alt the cm), the ring round its foot
+  to turn it (15°, Alt the degree; not for lights), the arrow beside it
+  to raise it (25 cm, up to the room's height). A thing let go is kept
+  where it was put until the hub's answer comes, and drawn back if it's
+  refused. Doors slide along their walls, named spots (diamonds) move,
+  the post at the room's corner resizes it (to the half metre, Alt the
+  cm), each measured at the height it was taken. Taps: on a thing chose
+  it, on a spot opens its panel, on the floor places the kind picked (or
+  chooses nothing); a hold or a right-click on the floor walks there, a
+  hold on a door goes through it.
+- **Placed roughly:** in build mode a thing placed by rule has an orange
+  ring and "(placed roughly)" by its name.
+- **Phones:** larger handles on a touch screen; in build mode First
+  person, − and + are put away (fingers do them) so the view's buttons
+  fit on one row, and the help is shorter.
+- **Fixed on the map:** dragging a raised thing kept it on the floor; it
+  now keeps its height.
+- **Tried in a browser** on a local hub: placing a sign and moving,
+  raising and turning it; naming a spot and dragging it; sliding a door;
+  the room resized from its corner; C, Q, right-click to walk; full
+  screen; Stop building and back to 2D. On an emulated phone (390 px):
+  a tap placing a seat, one finger dragging it, a pinch zooming.
+- **Tests:** 1127 pass (the view has no unit tests; it was tried by
+  hand as above).

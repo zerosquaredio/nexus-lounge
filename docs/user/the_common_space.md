@@ -99,6 +99,31 @@ goes with you: in each place the bar says where your changes go there,
 and a draft you left open is still there when you come back. It works in full screen and
 on a phone.
 
+### In 3D
+
+The same **Build** button is among the 3D view's buttons, with the same
+bar above the view and the same panel below it. While you build, the
+camera stops following you and goes round the room:
+
+- Drag empty space (or press Q and R, Page Up and Page Down) to go round
+  it; the wheel, − and +, or two fingers, to come nearer or go back;
+  right-drag, Shift-drag or two fingers to slide it.
+- **Back to me** (or C) makes it go round you instead of the room's
+  middle, and back again.
+- Pick a kind in the bar, then click the floor where it goes. Click a
+  thing to choose it: drag it to move it, drag the ring round its foot to
+  turn it, and drag the arrow beside it to raise or lower it. Alt is
+  finer, as on the map.
+- Drag a door along its wall, a named spot (a diamond) to move it, and
+  the post at the room's corner to resize the room.
+- To walk, hold the floor where you want to go (or right-click it); your
+  keys still walk you, the way the camera looks. While you build, C goes
+  round you instead of taking you down where you can fly.
+
+Something the hub placed by its rules (from a typed command) has an
+orange ring and "placed roughly" while you build, until someone moves it
+by hand.
+
 Others in the place get one line once you stop for a few seconds, such
 as "@ana changed The Garden: 5 edits", rather than one for every change.
 A quick run of your changes is kept as one entry in the history.

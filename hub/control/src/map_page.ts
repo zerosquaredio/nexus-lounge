@@ -47,8 +47,9 @@ export function mapPane(listHtml: string): string {
 body:has(.map-stage.full) { overflow: hidden; }
 .map-stage:fullscreen, .map-stage.full { flex-direction: column; align-items: stretch; }
 .map-stage:fullscreen .map, .map-stage.full .map { flex: 1; min-height: 0; }
-.map-stage { --build: #d96a00; }
-@media (prefers-color-scheme: dark) { .map-stage { --build: #ff9a3c; } }
+.map-stage, .space-3d { --build: #d96a00; }
+@media (prefers-color-scheme: dark) { .map-stage, .space-3d { --build: #ff9a3c; } }
+.map[hidden] { display: none; }
 .map-stage .build-btn { position: absolute; top: .3rem; left: .3rem; margin: 0; padding: .1rem .6rem; font-size: .8rem; opacity: .9; }
 .map-stage .build-btn[aria-pressed="true"] { font-weight: bold; border-color: var(--build); }
 .map-stage.building .map { outline: 5px solid var(--build); outline-offset: -5px; }
@@ -175,11 +176,17 @@ body:has(.map-stage.full) { overflow: hidden; }
 .space-3d .stage { position: relative; background: var(--bg); }
 .space-3d .stage.full { position: fixed; inset: 0; z-index: 50; }
 .space-3d .stage:fullscreen, .space-3d .stage.full { width: 100%; height: 100%; }
+.space-3d .view { position: relative; }
+.space-3d .stage:fullscreen, .space-3d .stage.full { display: flex; flex-direction: column; }
+.space-3d .stage:fullscreen .view, .space-3d .stage.full .view { flex: 1 1 0; min-height: 0; overflow: hidden; }
+.space-3d .stage:fullscreen .build-panel, .space-3d .stage.full .build-panel { max-height: 40%; overflow: auto; }
+.space-3d .stage.building canvas, .space-3d .stage.building canvas:focus { outline: 5px solid var(--build); outline-offset: -5px; }
+.space-3d .stage .build-bar { margin: 0; }
 .space-3d canvas { display: block; width: 100%; touch-action: none; border: 1px solid var(--line); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .space-3d canvas:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
-.space-3d .tools { position: absolute; top: .3rem; left: .3rem; display: flex; gap: .25rem; }
-.space-3d .tools button { padding: .1rem .5rem; font-size: .8rem; opacity: .85; }
-.space-3d .tools button[aria-pressed="true"] { font-weight: bold; }
+.space-3d .view > .tools { position: absolute; top: .3rem; left: .3rem; display: flex; gap: .25rem; }
+.space-3d .view > .tools button { padding: .1rem .5rem; font-size: .8rem; opacity: .85; }
+.space-3d .view > .tools button[aria-pressed="true"] { font-weight: bold; }
 .space-3d .fps { position: absolute; top: .3rem; right: .5rem; font-size: .75rem; color: var(--dim); }
 .space-3d .by { position: absolute; left: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .85rem; background: var(--bg); opacity: .85; }
 .space-3d .told { position: absolute; top: 2.2rem; left: 50%; transform: translateX(-50%); max-width: 80%; margin: 0; padding: .3rem .6rem; font-size: .9rem; background: var(--bg); opacity: .9; border-radius: 4px; }
@@ -2219,8 +2226,9 @@ export const MapScript = String.raw`(function () {
         }
         var v = turned(wanted()), q = function (n) { return Math.round(n * 4) / 4; };
         //  the 3D view has a forward of its own: one faces it while moving
-        //  any way (strafing, backing) (facing.md)
-        var facing = null === viewYaw ? null : roundFace(viewYaw * 180 / Math.PI);
+        //  any way (strafing, backing) (facing.md); not while building, when
+        //  its camera goes round the room (one faces the way one walks)
+        var facing = null === viewYaw || (building && building.on) ? null : roundFace(viewYaw * 180 / Math.PI);
         var moving = Math.abs(v.x) + Math.abs(v.y) + Math.abs(v.z) >= 0.1;
         var key = moving ? [q(v.x), q(v.y), q(v.z), v.run, facing].join(',') : 'stop';
         if (key === sentKey) {
@@ -2390,12 +2398,13 @@ export const MapScript = String.raw`(function () {
     }
     function showBuild() {
         var z = state && shownZone(), mine = state && standing();
-        var here = !!(z && z.layout && mine && mine.place === z.id) && !threeD;
+        var here = !!(z && z.layout && mine && mine.place === z.id);
         buildBtn.hidden = !here || building.on || !buildAvail;
         buildBtn.disabled = !!(buildAvail && 'full' === buildAvail.mode);
         buildBtn.title = buildAvail && 'full' === buildAvail.mode ? buildAvail.why || 'No room to build now' : 'Build here: place, move and change things';
         stage.classList.toggle('building', !!building.on);
-        buildBar.hidden = !building.on || threeD;
+        buildBar.hidden = !building.on;
+        if (view3d && view3d.showBuild) { view3d.showBuild(); }
         if (!building.on) { armed = null; selected = null; buildPanel.hidden = true; if (asking) { endAsk(); } return; }
         //  with a tool picked, what to do next, where it will be seen
         //  (the last answer, for a while; a refusal until the next step)
@@ -2433,7 +2442,7 @@ export const MapScript = String.raw`(function () {
                     lastSaid = null;
                     showBuild();
                     if (armed) { setStatus('feature' === armed ? 'Click the spot to name.' : 'Click the wall where the new door goes.'); }
-                    svg.focus();
+                    focusView();
                 });
                 tools.appendChild(b);
             });
@@ -2451,7 +2460,7 @@ export const MapScript = String.raw`(function () {
                     lastSaid = null;
                     showBuild();
                     if (armed) { setStatus('Click the floor where the ' + k + ' goes.'); }
-                    svg.focus();
+                    focusView();
                 });
                 box.appendChild(b);
             });
@@ -2501,11 +2510,13 @@ export const MapScript = String.raw`(function () {
         e.preventDefault();
         var a = asking;
         endAsk();
-        svg.focus();
+        focusView();
         if (a) { a.done(a.inputs.map(function (i) { return i.value.trim(); })); }
     });
-    byId('build-ask-cancel').addEventListener('click', function () { endAsk(); svg.focus(); });
-    byId('build-ask').addEventListener('keydown', function (e) { if ('Escape' === e.key) { e.preventDefault(); endAsk(); svg.focus(); } });
+    byId('build-ask-cancel').addEventListener('click', function () { endAsk(); focusView(); });
+    byId('build-ask').addEventListener('keydown', function (e) { if ('Escape' === e.key) { e.preventDefault(); endAsk(); focusView(); } });
+    //  keys and taps back to the view one is building in
+    function focusView() { if (threeD && view3d && view3d.focus) { view3d.focus(); } else { svg.focus(); } }
     function setsFrom(text) {
         var words = text.split(/[\s,]+/).filter(Boolean);
         return 1 === words.length && 'none' === words[0].toLowerCase() ? [] : words;
@@ -2572,7 +2583,12 @@ export const MapScript = String.raw`(function () {
     function buildFloor(e, zone) {
         if (!armed) { select(null); return; }
         var at = floorAt(e, zone, e.altKey);
-        if (!at) { return; }
+        if (at) { buildAt(at); }
+    }
+    //  ... at a point on the floor (metres from the middle), from the map
+    //  or the 3D view
+    function buildAt(at) {
+        if (!armed) { select(null); return; }
         var kind = armed;
         armed = null;
         showBuild();
@@ -2690,8 +2706,10 @@ export const MapScript = String.raw`(function () {
         var at = where;
         if (!at) { draw(); return; }
         select(d.id);
-        //  the hub's answer moves it (or, refused, it's drawn back)
-        edit({ op: 'move', thing: d.id.replace(/^built:/, ''), at: { x: at.x, z: at.z } });
+        //  the hub's answer moves it (or, refused, it's drawn back), at the
+        //  height it was
+        var was = state && state.entities.get(d.id), y = was && was.at && was.at.y;
+        edit({ op: 'move', thing: d.id.replace(/^built:/, ''), at: y ? { x: at.x, y: y, z: at.z } : { x: at.x, z: at.z } });
     }
     //  A tap on the floor in build mode, taken on the map itself (which a
     //  redraw never replaces, as it does the floor between a finger going
@@ -2967,6 +2985,16 @@ export const MapScript = String.raw`(function () {
         keyTurn: keyTurn,
         controls: function () { return controls; },
         inWorld: inWorld,
+        //  building in 3D (build_building.md §9): the same build mode, bar
+        //  and panel; the view sends its edits through here
+        building: function () { return building; },
+        armed: function () { return armed; },
+        selected: function () { return selected; },
+        select: function (id) { select(id); },
+        edit: edit,
+        buildAt: function (at) { buildAt(at); },
+        walkTo: function (at) { send('walk', { x: Math.round(at.x * 10) / 10, z: Math.round(at.z * 10) / 10 }); },
+        coarse: coarse,
     };
     var switchBox = byId('space-switch'), box3d = byId('space-3d');
     //  shown where there are places to draw, and the browser draws WebGL
@@ -2995,13 +3023,24 @@ export const MapScript = String.raw`(function () {
         import('/web/space_3d.js').then(function (m) {
             if (!threeD) { return; }
             view3d = m.start(box3d, window.hubMap);
+            //  build mode's bar, button and panel, in the 3D view's frame
+            //  (so in its full screen too)
+            if (view3d.adopt) { view3d.adopt(buildBar, buildBtn, buildPanel); }
+            showBuild();
         }).catch(function () {
             setStatus('The 3D view could not load; showing the map.');
             to2d();
         });
     }
     function to2d() {
-        if (view3d) { view3d.stop(); view3d = null; }
+        if (view3d) {
+            //  build mode's parts back where they were
+            stage.insertBefore(buildBar, stage.firstChild);
+            stage.appendChild(buildBtn);
+            stage.appendChild(buildPanel);
+            view3d.stop();
+            view3d = null;
+        }
         threeD = false;
         viewYaw = null;
         drawn = [];

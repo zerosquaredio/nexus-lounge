@@ -35,6 +35,10 @@ import {
     Mesh,
     MeshBasicMaterial,
     MeshLambertMaterial,
+    ConeGeometry,
+    OctahedronGeometry,
+    Plane,
+    RingGeometry,
     PerspectiveCamera,
     PlaneGeometry,
     Raycaster,
@@ -103,10 +107,37 @@ const FollowRadPerSecond = (540 * Math.PI) / 180;
 const PitchSpeed = 1.4;
 const MaxPitch = 1.25;
 const WallHeight = 3;
+//  Building (build_building.md §9): the builder's camera, round the room,
+//  at this angle above it to start with, and as low and high as it goes
+//  (radians); the grid things snap to, and their turning steps
+const BuildPitch = 0.8;
+const BuildPitchLow = 0.12;
+const BuildPitchHigh = 1.45;
+const Grid = 0.25;
+const TurnStep = 15;
+const snapTo = (v, fine) => (fine ? Math.round(v * 100) / 100 : Math.round(v / Grid) * Grid);
+//  facing as the hub has it (degrees clockwise from north, north -z) from
+//  a way across the floor, and a figure's turn for it (looks face +z)
+const facingTo = (dx, dz) => ((((Math.atan2(dx, -dz) * 180) / Math.PI) % 360) + 360) % 360;
+const turnOf = facing => Math.PI - (facing * Math.PI) / 180;
+
+const WalkHelp =
+    'Drag, or ← → and Page Up / Page Down, to look around; the wheel or - + to come nearer; V first person; F full screen; Q R or the arrows to turn; click or tap to turn and walk to a spot, someone or something; hold, right-click or E to use it (open it, go through, face someone).';
+const BuildHelp =
+    'Building: drag empty space, or Q R and Page Up / Page Down, to go round the room; the wheel, - + or two fingers to come nearer; right-drag, Shift-drag or two fingers to slide; C circles yourself or the room. Click a thing to choose it, drag it to move it, its ring to turn it, its arrow to raise it (Alt: finer). Hold or right-click the floor to walk there; keys walk too.';
+const BuildHelpTouch =
+    'Building: drag empty space to go round the room, two fingers to come nearer and slide. Tap a thing to choose it; drag it, its ring or its arrow to move, turn or raise it. Hold the floor to walk there.';
 
 export function start(box, map) {
     const view = new View3D(box, map);
-    return { stop: () => view.stop() };
+    return {
+        stop: () => view.stop(),
+        //  build mode's bar, Build button and panel (the map page's), shown
+        //  in this view's frame
+        adopt: (bar, button, panel) => view.adopt(bar, button, panel),
+        showBuild: () => view.showBuild(),
+        focus: () => view.canvas?.focus(),
+    };
 }
 
 //  The page's colours, so the view follows the page theme
@@ -120,6 +151,7 @@ function colours() {
         line: get('--line', '#404050'),
         accent: get('--accent', '#40e0ff'),
         warn: get('--warn', '#ffb040'),
+        build: get('--build', '#ff8c1a'),
     };
 }
 
@@ -248,6 +280,8 @@ class View3D {
         this.box = box;
         this.map = map;
         this.colours = colours();
+        //  build mode's colour, the map's (set on the view's box)
+        this.colours.build = getComputedStyle(box).getPropertyValue('--build').trim() || this.colours.build;
         this.still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
         this.yaw = 0;
         this.pitch = 0;
@@ -276,6 +310,23 @@ class View3D {
         this.fpsAt = performance.now();
         this.last = performance.now();
         this.listeners = [];
+        //  build mode (build_building.md §9): the camera round the room
+        //  (what it circles: the room's middle or oneself), what's being
+        //  dragged, a dragged thing kept where it was let go until the hub
+        //  answers, the handles on the thing selected, the room's own
+        //  (its spots, its corner), and the fingers down
+        this.build = { on: false, focus: 'room', pitch: BuildPitch, dist: 14, pan: new Vector3() };
+        this.press = null;
+        this.drag = null;
+        this.settle = null;
+        this.handles = null;
+        this.handlesKey = '';
+        this.turner = null;
+        this.buildLayer = null;
+        this.buildLayerKey = '';
+        this.sizeOutline = null;
+        this.fingers = new Map();
+        this.pinch = null;
 
         //  the page's parts: a line of help, then the stage (the canvas,
         //  its buttons over it, the frame rate, and in full screen the
@@ -283,8 +334,7 @@ class View3D {
         box.textContent = '';
         const help = document.createElement('p');
         help.className = 'bar dim';
-        help.textContent =
-            'Drag, or ← → and Page Up / Page Down, to look around; the wheel or - + to come nearer; V first person; F full screen; Q R or the arrows to turn; click or tap to turn and walk to a spot, someone or something; hold, right-click or E to use it (open it, go through, face someone).';
+        help.textContent = WalkHelp;
         this.stage = document.createElement('div');
         this.stage.className = 'stage';
         const tools = document.createElement('div');
@@ -309,6 +359,9 @@ class View3D {
         this.zoomButtons = [button('−', 'Camera farther (-)', () => this.zoom(1)), button('+', 'Camera nearer (+)', () => this.zoom(-1))];
         this.soundButton = button('Sound', "Play the room's sound, if it has one", () => this.toggleSound());
         this.soundButton.setAttribute('aria-pressed', this.soundOn ? 'true' : 'false');
+        //  build mode: what the camera circles (C)
+        this.backButton = button('Back to me', 'Circle round yourself (C)', () => this.toggleFocus());
+        this.backButton.hidden = true;
         this.canvas = document.createElement('canvas');
         this.canvas.tabIndex = 0;
         this.canvas.setAttribute('role', 'img');
@@ -331,7 +384,14 @@ class View3D {
         this.told.className = 'told';
         this.told.setAttribute('role', 'status');
         this.told.hidden = true;
-        this.stage.append(this.canvas, tools, this.fps, this.by, this.soundCredit, this.told);
+        //  the view itself, its buttons over it; build mode's bar goes above
+        //  it and its panel below (adopt)
+        this.view = document.createElement('div');
+        this.view.className = 'view';
+        this.view.append(this.canvas, tools, this.fps, this.by, this.soundCredit, this.told);
+        this.stage.append(this.view);
+        this.tools = tools;
+        this.help = help;
         box.append(help, this.stage);
 
         try {
@@ -353,6 +413,7 @@ class View3D {
         this.resizer = new ResizeObserver(() => this.size());
         this.resizer.observe(box);
         this.resizer.observe(this.stage);
+        this.resizer.observe(this.view);
         this.on(document, 'fullscreenchange', () => this.fullChanged());
         //  no sound from a tab out of sight
         this.on(document, 'visibilitychange', () => this.playSound());
@@ -360,7 +421,8 @@ class View3D {
         //  moving: the map's keys on the canvas, but the arrows left and
         //  right turn, Page Up and Page Down look up and down
         const looks = { ArrowLeft: 'left', ArrowRight: 'right', PageUp: 'up', PageDown: 'down' };
-        map.keysOn(this.canvas, code => code in looks);
+        //  (C, which goes down where one flies, circles in build mode)
+        map.keysOn(this.canvas, code => code in looks || (this.build.on && 'KeyC' === code));
         this.on(this.canvas, 'keydown', e => {
             if (e.ctrlKey || e.metaKey || e.altKey) {
                 return;
@@ -373,7 +435,9 @@ class View3D {
             if (e.repeat) {
                 return;
             }
-            if ('KeyV' === e.code) {
+            if ('KeyC' === e.code && this.build.on) {
+                this.toggleFocus();
+            } else if ('KeyV' === e.code && !this.build.on) {
                 this.toggleFirstPerson(this.fpButton);
             } else if ('KeyF' === e.code) {
                 this.toggleFull();
@@ -434,8 +498,8 @@ class View3D {
     size() {
         let w, h;
         if (this.full()) {
-            w = Math.max(200, this.stage.clientWidth || window.innerWidth);
-            h = Math.max(150, this.stage.clientHeight || window.innerHeight);
+            w = Math.max(200, this.view.clientWidth || this.stage.clientWidth || window.innerWidth);
+            h = Math.max(150, this.view.clientHeight || this.stage.clientHeight || window.innerHeight);
         } else {
             w = Math.max(200, this.box.clientWidth || 600);
             h = Math.round(Math.min(w * 0.65, window.innerHeight * 0.7));
@@ -550,6 +614,10 @@ class View3D {
 
     //  nearer (-1) or farther (1), behind oneself
     zoom(way) {
+        if (this.build.on) {
+            this.build.dist = Math.min(80, Math.max(2, this.build.dist * (way > 0 ? 1.15 : 1 / 1.15)));
+            return;
+        }
         this.behind = Math.min(FarBehind, Math.max(NearBehind, this.behind * (way > 0 ? 1.15 : 1 / 1.15)));
     }
 
@@ -564,6 +632,11 @@ class View3D {
         let down = null;
         this.on(this.canvas, 'pointerdown', e => {
             this.canvas.focus();
+            if (this.build.on) {
+                down = null;
+                this.buildDown(e);
+                return;
+            }
             //  the main button, a finger or a pen: a right-click is the
             //  menu's (use), not a drag
             if ('mouse' === e.pointerType && 0 !== e.button) {
@@ -573,6 +646,10 @@ class View3D {
             this.canvas.setPointerCapture?.(e.pointerId);
         });
         this.on(this.canvas, 'pointermove', e => {
+            if (this.build.on) {
+                this.buildMove(e);
+                return;
+            }
             if (!down) {
                 return;
             }
@@ -589,6 +666,10 @@ class View3D {
         });
         const hold = this.map.holdMs || 450;
         this.on(this.canvas, 'pointerup', e => {
+            if (this.build.on) {
+                this.buildUp(e);
+                return;
+            }
             const was = down;
             down = null;
             if (was && !was.moved && !was.used) {
@@ -599,11 +680,19 @@ class View3D {
         //  away (used when it lifts, or here if the browser takes the touch)
         this.on(this.canvas, 'contextmenu', e => {
             e.preventDefault();
+            //  in build mode a right-click is taken as it's let go (buildUp)
+            if (this.build.on) {
+                return;
+            }
             if ('mouse' === e.pointerType || !e.pointerType) {
                 this.click(e, 'use');
             }
         });
         this.on(this.canvas, 'pointercancel', e => {
+            if (this.build.on) {
+                this.buildCancel(e);
+                return;
+            }
             const was = down;
             down = null;
             if (was && !was.moved && performance.now() - was.at >= hold) {
@@ -714,7 +803,7 @@ class View3D {
                 }
                 return;
             }
-            if ('object' === d.kind) {
+            if ('object' === d.kind || 'built' === d.kind) {
                 const mob = here && this.map.mobsAt(this.map.zone().id).some(m => m.id === d.id);
                 if (go && mob) {
                     this.map.send('approach', { near: d.id });
@@ -772,6 +861,8 @@ class View3D {
             this.boards.clear();
         }
         if (zone && zone.layout) {
+            this.showBuild(true);
+            this.syncBuild(zone);
             this.syncBoards(zone);
             this.syncMovers();
         }
@@ -1222,7 +1313,7 @@ class View3D {
             }
             want.set(t.id, {
                 item: t,
-                key: JSON.stringify(['built', t.kind, t.title, !!t.draft]),
+                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on)]),
                 make: () => {
                     const group = new Group();
                     //  in a draft (step 3b): see-through, as it isn't real yet
@@ -1254,10 +1345,19 @@ class View3D {
                     for (const p of parts) {
                         group.add(p);
                     }
-                    const tag = label(t.title + (t.draft ? ' (draft)' : ''), c.dim, 0.22);
+                    //  placed by rule (decision 12e): marked in build mode until
+                    //  someone places it by hand
+                    const rough = !!(t.rough && this.build.on);
+                    if (rough) {
+                        const mark = new Mesh(new RingGeometry(0.5, 0.56, 24, 1), new MeshBasicMaterial({ color: c.warn, transparent: true, opacity: 0.8, side: DoubleSide, depthWrite: false }));
+                        mark.rotation.x = -Math.PI / 2;
+                        mark.position.y = 0.03;
+                        group.add(mark);
+                    }
+                    const tag = label(t.title + (t.draft ? ' (draft)' : '') + (rough ? ' (placed roughly)' : ''), rough ? c.warn : c.dim, 0.22);
                     tag.position.y = 'sign' === t.kind ? 0.45 : 1.25;
                     group.add(tag);
-                    group.userData = { kind: 'object', id: t.id };
+                    group.userData = { kind: 'built', id: t.id };
                     return group;
                 },
             });
@@ -1303,6 +1403,562 @@ class View3D {
         }
     }
 
+    //  ── Building (build_building.md §9) ───────────────────────────────
+
+    //  The map page's bar (above the view), Build button (with the view's
+    //  buttons) and panel (below), so they're in full screen too
+    adopt(bar, button, panel) {
+        this.stage.insertBefore(bar, this.view);
+        this.tools.prepend(button);
+        this.stage.append(panel);
+        this.showBuild();
+    }
+
+    //  In build mode or not, as the hub says (space.building) and one is in
+    //  the place shown: the orange border, the builder's camera; |quiet|
+    //  from sync, which draws the rest itself
+    showBuild(quiet = false) {
+        if (this.stopped) {
+            return;
+        }
+        const b = this.map.building ? this.map.building() : null;
+        const zone = this.map.zone();
+        const on = !!(b && b.on && zone && zone.layout && this.map.here());
+        if (on !== this.build.on) {
+            this.build.on = on;
+            this.press = null;
+            this.drag = null;
+            this.pinch = null;
+            if (on) {
+                //  from where one was looking, the whole room in sight
+                const size = Math.max(zone.layout.size.x, zone.layout.size.z);
+                this.build.dist = Math.min(80, Math.max(5, size * 0.7 + 2));
+                this.build.pitch = BuildPitch;
+                this.build.pan.set(0, 0, 0);
+                this.build.focus = 'room';
+            } else {
+                //  one faces where one looks again
+                this.setYaw(this.yaw);
+            }
+            //  the buttons that do nothing here (first person: the camera
+            //  goes round the room) or that fingers do (nearer and farther)
+            //  put away, so a phone's row of them fits
+            this.backButton.hidden = !on;
+            this.fpButton.hidden = on;
+            for (const b of this.zoomButtons) {
+                b.hidden = on ? !!this.map.coarse : this.firstPerson;
+            }
+            this.stage.classList.toggle('building', on);
+            this.help.textContent = on ? (this.map.coarse ? BuildHelpTouch : BuildHelp) : WalkHelp;
+            this.showFocus();
+            if (!quiet) {
+                this.syncMovers();
+                const z = this.map.zone();
+                if (z && z.layout) {
+                    this.syncBuild(z);
+                }
+            }
+        }
+        this.canvas.style.cursor = on && this.map.armed() ? 'crosshair' : '';
+    }
+
+    toggleFocus() {
+        this.build.focus = 'room' === this.build.focus ? 'me' : 'room';
+        this.build.pan.set(0, 0, 0);
+        this.showFocus();
+    }
+
+    showFocus() {
+        const me = 'me' === this.build.focus;
+        this.backButton.textContent = me ? 'Room’s middle' : 'Back to me';
+        this.backButton.title = me ? 'Circle round the middle of the room (C)' : 'Circle round yourself (C)';
+        this.backButton.setAttribute('aria-label', this.backButton.title);
+    }
+
+    //  The room's parts for building (its named spots, the corner that
+    //  sizes it) and the handles on the thing selected: made again when
+    //  what they show changes
+    syncBuild(zone) {
+        const c = this.colours;
+        const big = this.map.coarse ? 1.5 : 1;
+        const layerKey = this.build.on ? JSON.stringify([zone.id, zone.layout.size, zone.features || {}, big]) : '';
+        if (layerKey !== this.buildLayerKey) {
+            this.buildLayerKey = layerKey;
+            if (this.buildLayer) {
+                this.scene.remove(this.buildLayer);
+                this.dispose(this.buildLayer);
+                this.buildLayer = null;
+                this.sizeOutline = null;
+            }
+            if (layerKey) {
+                const layer = new Group();
+                const features = zone.features || {};
+                for (const name of Object.keys(features)) {
+                    const f = features[name];
+                    const spot = new Group();
+                    spot.position.set(f.x, 0, f.z);
+                    const gem = new Mesh(new OctahedronGeometry(0.32 * big), new MeshBasicMaterial({ color: c.build, transparent: true, opacity: 0.85 }));
+                    gem.position.y = 0.5;
+                    spot.add(gem);
+                    spot.add(lines([0, 0.02, 0, 0, 0.3, 0], c.build, 0.8));
+                    const tag = label(name, c.build, 0.24);
+                    tag.position.y = 0.95;
+                    spot.add(tag);
+                    spot.userData = { kind: 'feature', name };
+                    layer.add(spot);
+                }
+                //  the corner: dragged out or in, about the middle
+                const hx = zone.layout.size.x / 2;
+                const hz = zone.layout.size.z / 2;
+                const corner = new Group();
+                corner.position.set(hx, 0, hz);
+                const post = new Mesh(new CylinderGeometry(0.08 * big, 0.08 * big, 1.2, 10), new MeshBasicMaterial({ color: c.build }));
+                post.position.y = 0.6;
+                const knob = new Mesh(new SphereGeometry(0.3 * big, 14, 10), new MeshBasicMaterial({ color: c.build }));
+                knob.position.y = 1.25;
+                corner.add(post, knob);
+                corner.userData = { kind: 'corner' };
+                layer.add(corner);
+                //  the room's new outline while the corner is dragged
+                const outline = lines([-1, 0.05, -1, 1, 0.05, -1, 1, 0.05, -1, 1, 0.05, 1, 1, 0.05, 1, -1, 0.05, 1, -1, 0.05, 1, -1, 0.05, -1], c.build, 1);
+                outline.visible = false;
+                layer.add(outline);
+                this.sizeOutline = outline;
+                this.buildLayer = layer;
+                this.scene.add(layer);
+            }
+        }
+        //  the handles: a ring round the thing's foot to turn it (not a
+        //  light), an arrow beside it to raise it, a mark that it's chosen
+        const sel = this.build.on ? this.map.selected() : null;
+        const t = sel && this.map.state().entities.get(sel);
+        const handlesKey = t && 'built' === t.type ? JSON.stringify([t.id, t.kind, big]) : '';
+        if (handlesKey !== this.handlesKey) {
+            this.handlesKey = handlesKey;
+            if (this.handles) {
+                this.scene.remove(this.handles);
+                this.dispose(this.handles);
+                this.handles = null;
+                this.turner = null;
+            }
+            if (handlesKey) {
+                const h = new Group();
+                h.userData = { id: t.id };
+                const chosen = new Mesh(new RingGeometry(0.6, 0.66, 32, 1), new MeshBasicMaterial({ color: c.build, side: DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }));
+                chosen.rotation.x = -Math.PI / 2;
+                chosen.position.y = 0.025;
+                h.add(chosen);
+                if ('light' !== t.kind) {
+                    const turner = new Group();
+                    const ring = new Mesh(new RingGeometry(0.75, 0.75 + 0.35 * big, 40, 1), new MeshBasicMaterial({ color: c.build, side: DoubleSide, transparent: true, opacity: 0.45, depthWrite: false }));
+                    ring.rotation.x = -Math.PI / 2;
+                    ring.position.y = 0.03;
+                    ring.userData = { kind: 'turn' };
+                    turner.add(ring);
+                    //  its knob, the way it faces
+                    const knob = new Mesh(new SphereGeometry(0.17 * big, 14, 10), new MeshBasicMaterial({ color: c.build }));
+                    knob.position.set(0, 0.06, 0.75 + 0.18 * big);
+                    knob.userData = { kind: 'turn' };
+                    turner.add(knob);
+                    h.add(turner);
+                    this.turner = turner;
+                }
+                const lift = new Group();
+                lift.position.set(1.3 + 0.35 * big, 0, 0);
+                const shaft = new Mesh(new CylinderGeometry(0.07 * big, 0.07 * big, 1, 8), new MeshBasicMaterial({ color: c.build }));
+                shaft.position.y = 0.5;
+                const head = new Mesh(new ConeGeometry(0.2 * big, 0.35, 14), new MeshBasicMaterial({ color: c.build }));
+                head.position.y = 1.15;
+                lift.add(shaft, head);
+                lift.userData = { kind: 'lift' };
+                const liftTag = label('height', c.build, 0.18);
+                liftTag.position.y = 1.5;
+                lift.add(liftTag);
+                h.add(lift);
+                this.handles = h;
+                this.scene.add(h);
+            }
+        }
+    }
+
+    //  The handles kept with their thing (as it moves, or is dragged)
+    placeHandles() {
+        const h = this.handles;
+        if (!h) {
+            return;
+        }
+        const m = this.movers.get(h.userData.id);
+        if (!m) {
+            h.visible = false;
+            return;
+        }
+        h.visible = true;
+        h.position.copy(m.group.position);
+        if (this.turner) {
+            this.turner.rotation.y = m.group.rotation.y;
+        }
+    }
+
+    //  Where a thing being dragged (or just let go, until the hub's answer
+    //  comes) is drawn, in place of where the hub has it
+    heldAt(id, p) {
+        const d = this.drag;
+        if (d && d.id === id && d.moved && d.preview) {
+            return d.preview;
+        }
+        const s = this.settle;
+        if (s && s.id === id) {
+            const q = s.preview;
+            const arrived = Math.abs(p.x - q.x) < 0.02 && Math.abs(p.z - q.z) < 0.02 && Math.abs((p.y || 0) - (q.y || 0)) < 0.02;
+            const m = this.movers.get(id);
+            const turned = undefined === q.facing || (m && 'number' === typeof m.item.facing && Math.abs(m.item.facing - q.facing) < 0.5);
+            if ((arrived && turned) || performance.now() > s.until) {
+                this.settle = null;
+                return null;
+            }
+            return q;
+        }
+        return null;
+    }
+
+    //  The ray under a pointer
+    rayAt(e) {
+        const r = this.canvas.getBoundingClientRect();
+        const at = new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+        this.raycaster.setFromCamera(at, this.camera);
+        return this.raycaster.ray;
+    }
+
+    //  Where the pointer meets the level |y| (the floor, or a thing's height)
+    onLevel(e, y = 0) {
+        const hit = new Vector3();
+        return this.rayAt(e).intersectPlane(new Plane(new Vector3(0, 1, 0), -y), hit) ? hit : null;
+    }
+
+    //  What a press in build mode is on: a handle, a thing built, a door,
+    //  a named spot, the corner, or the floor (with where)
+    pick(e) {
+        this.rayAt(e);
+        const parts = [this.handles, this.buildLayer, ...[...this.movers.values()].map(m => m.group), this.room].filter(Boolean);
+        for (const hit of this.raycaster.intersectObjects(parts, true)) {
+            let o = hit.object;
+            while (o && !o.userData.kind) {
+                o = o.parent;
+            }
+            if (!o) {
+                continue;
+            }
+            const k = o.userData.kind;
+            if ('turn' === k || 'lift' === k || 'corner' === k || 'feature' === k || 'door' === k || 'built' === k) {
+                return { kind: k, o, point: hit.point };
+            }
+            if ('floor' === k) {
+                return { kind: 'floor', point: hit.point };
+            }
+        }
+        return { kind: null, point: this.onLevel(e, 0) };
+    }
+
+    buildDown(e) {
+        this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        this.canvas.setPointerCapture?.(e.pointerId);
+        //  a second finger: zoom and slide, whatever the first was doing
+        if (this.fingers.size >= 2) {
+            this.cancelDrag();
+            this.press = null;
+            this.pinch = this.span();
+            return;
+        }
+        const mouse = 'mouse' === e.pointerType;
+        //  the right or middle button, or Shift: slide the camera (or, a
+        //  right-click not moved, walk there as it's let go)
+        if (mouse && (2 === e.button || 1 === e.button || e.shiftKey)) {
+            e.preventDefault();
+            this.press = { x: e.clientX, y: e.clientY, moved: false, at: performance.now(), slide: true, button: e.button, pan: this.build.pan.clone() };
+            return;
+        }
+        if (mouse && 0 !== e.button) {
+            return;
+        }
+        const hit = this.pick(e);
+        this.press = { x: e.clientX, y: e.clientY, moved: false, at: performance.now(), hit, yaw: this.yaw, pitch: this.build.pitch };
+        const sel = this.map.selected();
+        const t = sel && this.map.state().entities.get(sel);
+        const mover = t && this.movers.get(t.id);
+        //  dragging what's under it
+        if ('built' === hit.kind) {
+            const id = hit.o.userData.id;
+            const m = this.movers.get(id);
+            const p = m ? m.group.position.clone() : new Vector3();
+            const level = this.onLevel(e, p.y);
+            this.drag = { kind: 'thing', id, from: p, grab: level ? level.sub(p) : new Vector3(), moved: false };
+        } else if ('turn' === hit.kind && mover) {
+            this.drag = { kind: 'turn', id: t.id, from: mover.group.position.clone(), facing: t.facing || 0, moved: false };
+        } else if ('lift' === hit.kind && mover) {
+            this.drag = { kind: 'lift', id: t.id, from: mover.group.position.clone(), y0: e.clientY, moved: false };
+        } else if ('door' === hit.kind || 'feature' === hit.kind || 'corner' === hit.kind) {
+            //  held where it was taken, at the height it was taken (the
+            //  pointer measured there, not on the floor below)
+            const level = hit.point ? hit.point.y : 0;
+            const taken = this.onLevel(e, level);
+            this.drag = {
+                kind: 'corner' === hit.kind ? 'size' : hit.kind,
+                name: hit.o.userData.name,
+                o: hit.o,
+                from: hit.o.position.clone(),
+                level,
+                grab: taken ? taken.sub(hit.o.position).setY(0) : new Vector3(),
+                moved: false,
+            };
+        } else {
+            this.drag = null;
+        }
+    }
+
+    //  Where a dragged part of the room is to go: the pointer, at the
+    //  height it was taken, less where on it it was taken
+    grabbed(e, d) {
+        const at = this.onLevel(e, d.level || 0);
+        return at ? at.sub(d.grab).setY(0) : null;
+    }
+
+    //  two fingers: how far apart, and their middle
+    span() {
+        const [a, b] = [...this.fingers.values()];
+        return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, dist: this.build.dist, pan: this.build.pan.clone() };
+    }
+
+    //  slid by a pointer's move of |dx|, |dy| pixels, from |pan|
+    slide(pan, dx, dy) {
+        const k = this.build.dist * 0.0018;
+        const right = new Vector3(Math.cos(this.yaw), 0, Math.sin(this.yaw));
+        const ahead = new Vector3(Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+        this.build.pan.copy(pan).addScaledVector(right, -dx * k).addScaledVector(ahead, dy * k);
+    }
+
+    buildMove(e) {
+        if (this.fingers.has(e.pointerId)) {
+            this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+        if (this.pinch && this.fingers.size >= 2) {
+            const now = this.span();
+            this.build.dist = Math.min(80, Math.max(2, (this.pinch.dist * this.pinch.d) / now.d));
+            this.slide(this.pinch.pan, now.x - this.pinch.x, now.y - this.pinch.y);
+            return;
+        }
+        const p = this.press;
+        if (!p) {
+            return;
+        }
+        const dx = e.clientX - p.x;
+        const dy = e.clientY - p.y;
+        if (Math.abs(dx) + Math.abs(dy) > 6) {
+            p.moved = true;
+        }
+        if (!p.moved) {
+            return;
+        }
+        if (p.slide) {
+            this.slide(p.pan, dx, dy);
+            return;
+        }
+        const d = this.drag;
+        const zone = this.map.zone();
+        if (!d || !zone || !zone.layout) {
+            //  round the room
+            this.setYaw(p.yaw + dx * 0.006, true);
+            this.build.pitch = Math.min(BuildPitchHigh, Math.max(BuildPitchLow, p.pitch + dy * 0.005));
+            return;
+        }
+        d.moved = true;
+        const fine = e.altKey;
+        const hx = zone.layout.size.x / 2;
+        const hz = zone.layout.size.z / 2;
+        if ('thing' === d.kind) {
+            const at = this.onLevel(e, d.from.y);
+            if (at) {
+                at.sub(d.grab);
+                d.preview = { x: Math.max(-hx, Math.min(hx, snapTo(at.x, fine))), y: d.from.y, z: Math.max(-hz, Math.min(hz, snapTo(at.z, fine))) };
+            }
+        } else if ('turn' === d.kind) {
+            const at = this.onLevel(e, d.from.y);
+            if (at) {
+                const f = facingTo(at.x - d.from.x, at.z - d.from.z);
+                d.facing = (((fine ? Math.round(f) : Math.round(f / TurnStep) * TurnStep) % 360) + 360) % 360;
+                d.preview = { x: d.from.x, y: d.from.y, z: d.from.z, facing: d.facing };
+            }
+        } else if ('lift' === d.kind) {
+            //  up the screen is up, about as fast as the arrow seems to go
+            //  at this distance
+            const k = this.camera.position.distanceTo(d.from) / (this.h || 500);
+            const y = Math.max(0, Math.min(this.ceiling || WallHeight, d.from.y + (d.y0 - e.clientY) * k * 1.2));
+            d.preview = { x: d.from.x, y: snapTo(y, fine), z: d.from.z };
+        } else if ('door' === d.kind) {
+            //  along its own wall only
+            const at = this.grabbed(e, d);
+            if (at) {
+                const onX = Math.abs(Math.abs(d.from.x) - hx) < 0.01;
+                if (onX) {
+                    d.o.position.z = Math.max(-hz + 0.7, Math.min(hz - 0.7, snapTo(at.z, fine)));
+                } else {
+                    d.o.position.x = Math.max(-hx + 0.7, Math.min(hx - 0.7, snapTo(at.x, fine)));
+                }
+            }
+        } else if ('feature' === d.kind) {
+            const at = this.grabbed(e, d);
+            if (at) {
+                d.o.position.set(Math.max(-hx, Math.min(hx, snapTo(at.x, fine))), 0, Math.max(-hz, Math.min(hz, snapTo(at.z, fine))));
+            }
+        } else if ('size' === d.kind) {
+            //  to the half metre (Alt: the cm), about the middle, as the map
+            const at = this.grabbed(e, d);
+            if (at && this.sizeOutline) {
+                const half = v => (fine ? Math.round(v * 200) / 200 : Math.max(0.5, Math.round(v * 4) / 4));
+                d.x = half(Math.abs(at.x));
+                d.z = half(Math.abs(at.z));
+                this.sizeOutline.visible = true;
+                this.sizeOutline.scale.set(d.x, 1, d.z);
+                d.o.position.set(d.x, 0, d.z);
+            }
+        }
+    }
+
+    buildUp(e) {
+        this.fingers.delete(e.pointerId);
+        if (this.pinch) {
+            //  the last finger up ends it, doing nothing else
+            if (!this.fingers.size) {
+                this.pinch = null;
+            }
+            return;
+        }
+        const p = this.press;
+        const d = this.drag;
+        this.press = null;
+        this.drag = null;
+        if (!p) {
+            return;
+        }
+        const zone = this.map.zone();
+        if (!zone || !zone.layout) {
+            return;
+        }
+        const held = performance.now() - p.at >= (this.map.holdMs || 450);
+        if (p.slide) {
+            //  a right-click: walk there
+            if (!p.moved && 2 === p.button) {
+                const at = this.onLevel(e, 0);
+                if (at) {
+                    this.map.walkTo(at);
+                }
+            }
+            return;
+        }
+        if (d && d.moved) {
+            this.finishDrag(d);
+            return;
+        }
+        if (p.moved) {
+            //  went round the room
+            return;
+        }
+        //  not dragged: a tap
+        const hit = p.hit || { kind: null };
+        if ('door' === hit.kind) {
+            //  held: through it, as outside build mode
+            if (held) {
+                this.map.send('go', { exit: hit.o.userData.name });
+            }
+            return;
+        }
+        if ('built' === hit.kind) {
+            this.map.select(hit.o.userData.id);
+            return;
+        }
+        if ('feature' === hit.kind) {
+            this.map.select('feature:' + hit.o.userData.name);
+            return;
+        }
+        if ('turn' === hit.kind || 'lift' === hit.kind || 'corner' === hit.kind) {
+            return;
+        }
+        const at = hit.point;
+        if (!at) {
+            this.map.select(null);
+            return;
+        }
+        if (held) {
+            this.map.walkTo(at);
+            return;
+        }
+        const hx = zone.layout.size.x / 2;
+        const hz = zone.layout.size.z / 2;
+        this.map.buildAt({ x: Math.max(-hx, Math.min(hx, snapTo(at.x, e.altKey))), z: Math.max(-hz, Math.min(hz, snapTo(at.z, e.altKey))) });
+        this.showBuild();
+    }
+
+    //  A drag let go: its edit sent; the thing kept where it was put until
+    //  the hub's answer comes (drawn back if it's refused)
+    finishDrag(d) {
+        const id = d.id ? d.id.replace(/^built:/, '') : null;
+        const until = performance.now() + 2000;
+        if ('thing' === d.kind && d.preview) {
+            const at = d.preview.y > 0.001 ? { x: d.preview.x, y: d.preview.y, z: d.preview.z } : { x: d.preview.x, z: d.preview.z };
+            this.settle = { id: d.id, preview: d.preview, until };
+            this.map.select(d.id);
+            this.map.edit({ op: 'move', thing: id, at }, r => this.answered(r));
+        } else if ('turn' === d.kind && d.preview) {
+            this.settle = { id: d.id, preview: d.preview, until };
+            this.map.edit({ op: 'move', thing: id, facing: d.facing }, r => this.answered(r));
+        } else if ('lift' === d.kind && d.preview) {
+            this.settle = { id: d.id, preview: d.preview, until };
+            this.map.edit({ op: 'move', thing: id, at: { x: d.from.x, y: d.preview.y, z: d.from.z } }, r => this.answered(r));
+        } else if ('door' === d.kind) {
+            this.map.edit({ op: 'door', name: d.name, at: { x: d.o.position.x, z: d.o.position.z } }, r => this.answered(r, true));
+        } else if ('feature' === d.kind) {
+            this.map.edit({ op: 'feature', name: d.name, at: { x: d.o.position.x, z: d.o.position.z } }, r => this.answered(r, true));
+        } else if ('size' === d.kind && d.x) {
+            this.map.edit({ op: 'size', x: d.x * 2, z: d.z * 2 }, r => this.answered(r, true));
+        } else {
+            this.cancelDrag(d);
+        }
+    }
+
+    //  The hub's answer to a drag: refused, all put back as the hub has it
+    answered(r, room = false) {
+        if (r && r.ok) {
+            return;
+        }
+        this.settle = null;
+        if (room) {
+            this.redrawRoom();
+        }
+    }
+
+    //  the room and its parts drawn again from what the hub says
+    redrawRoom() {
+        this.roomKey = '';
+        this.buildLayerKey = '';
+        this.sync();
+    }
+
+    //  a drag given up: what it moved put back
+    cancelDrag(d = this.drag) {
+        this.drag = null;
+        if (d && d.moved && ('door' === d.kind || 'feature' === d.kind || 'size' === d.kind)) {
+            this.redrawRoom();
+        }
+    }
+
+    buildCancel(e) {
+        this.fingers.delete(e.pointerId);
+        if (!this.fingers.size) {
+            this.pinch = null;
+        }
+        this.press = null;
+        this.cancelDrag();
+    }
+
     //  ── Each frame ────────────────────────────────────────────────────
 
     tick(now) {
@@ -1332,14 +1988,23 @@ class View3D {
                 }
             }
         }
-        if (turn) {
+        if (this.build.on) {
+            //  round the room, saying nothing to the hub: one's figure
+            //  stays as it is (keys still walk, forward as the camera looks)
+            if (turn) {
+                this.setYaw(this.yaw + turn * TurnSpeed * dt, true);
+            }
+            if (look) {
+                this.build.pitch = Math.min(BuildPitchHigh, Math.max(BuildPitchLow, this.build.pitch - look * PitchSpeed * dt));
+            }
+        } else if (turn) {
             this.yawTarget = null;
             this.setYaw(this.yaw + turn * TurnSpeed * dt);
         } else {
             this.followFacing();
             this.turnToTarget(dt);
         }
-        if (look) {
+        if (look && !this.build.on) {
             this.setPitch(this.pitch + look * PitchSpeed * dt);
         }
 
@@ -1347,8 +2012,16 @@ class View3D {
         let me = null;
         if (zone && zone.layout) {
             for (const [id, m] of this.movers) {
-                const p = this.map.posAt(m.item, zone);
-                this.face(m, p, dt, id === this.map.you());
+                let p = this.map.posAt(m.item, zone);
+                const held = this.heldAt(id, p);
+                if (held) {
+                    p = held;
+                    if (undefined !== held.facing) {
+                        m.group.rotation.y = turnOf(held.facing);
+                    }
+                } else {
+                    this.face(m, p, dt, id === this.map.you() && !this.build.on);
+                }
                 m.group.position.set(p.x, p.y || 0, p.z);
                 m.shadow.visible = (p.y || 0) > 0.05;
                 m.shadow.position.set(p.x, 0.02, p.z);
@@ -1364,6 +2037,7 @@ class View3D {
             }
         }
         this.me = me;
+        this.placeHandles();
         for (const mixer of this.mixers) {
             mixer.update(dt);
         }
@@ -1416,6 +2090,16 @@ class View3D {
 
     placeCamera(zone, me, dt) {
         const forward = new Vector3(Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+        if (this.build.on && zone && zone.layout) {
+            //  round what it circles, from above
+            const b = this.build;
+            const at = 'me' === b.focus && me ? new Vector3(me.x, (me.y || 0) + 0.8, me.z) : new Vector3(0, 0.5, 0);
+            at.add(b.pan);
+            const level = Math.cos(b.pitch) * b.dist;
+            this.camera.position.set(at.x - forward.x * level, Math.max(0.3, at.y + Math.sin(b.pitch) * b.dist), at.z - forward.z * level);
+            this.camera.lookAt(at);
+            return;
+        }
         if (me) {
             const y = me.y || 0;
             if (this.firstPerson) {
