@@ -13,6 +13,7 @@
 //  the browser appears there (H14's first source). Names only ever reach
 //  the page as text.
 
+import { KindSizes, MaxAnchors } from './building.ts';
 import { Protocols } from './protocols.ts';
 
 export const MapScriptPath = '/space/map.js';
@@ -39,6 +40,7 @@ export function mapPane(listHtml: string): string {
 .map ellipse.shadow { fill: var(--fg); opacity: 0.18; }
 .map .built rect { fill: var(--bg); stroke: var(--dim); stroke-width: 1.5; }
 .map .built.rough rect { stroke-dasharray: 3 2; }
+.map .built polygon.footprint { fill: none; stroke: var(--dim); stroke-width: 1; stroke-dasharray: 4 3; }
 .map .built.draft { opacity: 0.5; }
 .map-stage { position: relative; }
 .map-stage .full-btn { position: absolute; top: .3rem; right: .3rem; margin: 0; padding: .1rem .5rem; font-size: .8rem; opacity: .85; }
@@ -69,6 +71,9 @@ body:has(.map-stage.full) { overflow: hidden; }
 .build-panel label { display: block; margin: .2rem 0; }
 .build-panel input, .build-panel textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .build-panel .row { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .3rem; }
+.build-panel .trio { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: center; margin: .2rem 0; }
+.build-panel .trio label { display: inline-flex; gap: .3rem; align-items: center; margin: 0; }
+.build-panel .trio input { width: 5.5em; }
 .map .built.sel rect { stroke: var(--build); stroke-width: 3; }
 .map .turner line { stroke: var(--build); stroke-width: 2; }
 .map .feature path { fill: var(--bg); stroke: var(--build); stroke-width: 1.5; }
@@ -239,6 +244,8 @@ ${chat ? '<p><a href="/space">The whole space</a> · <a href="/space/chat">Chat<
 export const MapScript = String.raw`(function () {
     'use strict';
     var SpaceVersion = '${Protocols.space.version}';
+    //  each kind's size box when a thing has none of its own (5b)
+    var KindSizes = ${JSON.stringify(KindSizes)}, MaxAnchors = ${MaxAnchors};
     var NS = 'http://www.w3.org/2000/svg';
     var W = 800, H = 520, MaxNames = 3;
     var byId = function (id) { return document.getElementById(id); };
@@ -1787,11 +1794,19 @@ export const MapScript = String.raw`(function () {
             if ('built' !== t.type || t.zone !== zone.id) { return; }
             var q = project(zone, t.at), b = el('g', { class: 'built' + (t.rough ? ' rough' : '') + (t.draft ? ' draft' : '') + (selected === t.id ? ' sel' : ''), 'data-built': t.id });
             if (dragging && 'thing' === dragging.kind && dragging.id === t.id && dragging.moved) { b.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
+            //  its footprint, where its size is set (5b), turned as it faces
+            if (t.size) {
+                var sc = scaleOf(zone), fa = (t.facing || 0) * Math.PI / 180, w2 = t.size.x / 2 * sc, d2 = t.size.z / 2 * sc;
+                var rx = Math.cos(fa), ry = Math.sin(fa), ax = Math.sin(fa), ay = -Math.cos(fa);
+                var corner = function (i, j) { return (q.x + i * w2 * rx + j * d2 * ax) + ',' + (q.y + i * w2 * ry + j * d2 * ay); };
+                b.appendChild(el('polygon', { class: 'footprint', points: [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)].join(' ') }));
+            }
             var box = el('rect', { x: q.x - 5, y: q.y - 5, width: 10, height: 10 });
             box.appendChild(el('title', {}, t.said));
             b.appendChild(box);
             if ('light' !== t.kind) { b.appendChild(pointer(q, 5, turning && turning.id === t.id ? turning.facing : (t.facing || 0), '')); }
-            b.appendChild(el('text', { x: q.x + 9, y: q.y + 4 }, clip(t.title, 18) + heightText((t.at && t.at.y) || 0) + (t.draft ? ' (draft)' : '')));
+            //  leaning (5b) is set in 3D, its panel or by typing; said here
+            b.appendChild(el('text', { x: q.x + 9, y: q.y + 4 }, clip(t.title, 18) + heightText((t.at && t.at.y) || 0) + (t.tilt ? ' (tilted)' : '') + (t.draft ? ' (draft)' : '')));
             if (here && building.on) {
                 //  on a touch screen, a target a finger can find (4c)
                 if (coarse) { b.appendChild(el('circle', { class: 'grip', cx: q.x, cy: q.y, r: 16 })); }
@@ -2811,6 +2826,30 @@ export const MapScript = String.raw`(function () {
         height.value = String((t.at && t.at.y) || 0);
         hl.appendChild(height);
         buildPanel.appendChild(hl);
+        //  its facts and lean (5b): set here, by the handles in 3D, or typed
+        var numbers = function (title, fields) {
+            var line = html('div', undefined, 'trio');
+            line.appendChild(html('span', title));
+            var out = fields.map(function (f) {
+                var l = html('label', f[0]);
+                var i = document.createElement('input');
+                i.type = 'number';
+                i.step = String(f[2]);
+                i.value = String(f[1]);
+                l.appendChild(i);
+                line.appendChild(l);
+                return i;
+            });
+            buildPanel.appendChild(line);
+            return out;
+        };
+        var box0 = t.size || KindSizes[t.kind] || KindSizes.decoration;
+        var sizes = numbers('Size, metres:', [['wide', box0.x, 0.05], ['high', box0.y, 0.05], ['deep', box0.z, 0.05]]);
+        var tilt0 = t.tilt || { forward: 0, side: 0 };
+        var leans = numbers('Leans, degrees:', [['forward', tilt0.forward, 15], ['to its right', tilt0.side, 15]]);
+        var fronts = numbers('Its look’s front, degrees round:', [['', t.front || 0, 15]]);
+        var seats = t.seats || [], holds = t.holds || [];
+        buildPanel.appendChild(html('p', (seats.length ? seats.length + (1 === seats.length ? ' seat' : ' seats') : 'No seats') + ', ' + (holds.length ? holds.length + (1 === holds.length ? ' hand hold' : ' hand holds') : 'no hand holds') + (seats.length + holds.length ? ' (drag them in 3D)' : '') + '.', 'dim'));
         var row = html('div', undefined, 'row');
         var button = function (label, tip, fn) {
             var b = html('button', label);
@@ -2829,7 +2868,29 @@ export const MapScript = String.raw`(function () {
             if (isFinite(y) && Math.abs(y - ((t.at && t.at.y) || 0)) > 0.001) {
                 edit({ op: 'move', thing: id, at: { x: t.at.x, y: Math.max(0, y), z: t.at.z } });
             }
+            var sz = sizes.map(function (i) { return parseFloat(i.value); });
+            if (sz.every(function (v) { return isFinite(v) && v > 0; }) && (sz[0] !== box0.x || sz[1] !== box0.y || sz[2] !== box0.z)) {
+                edit({ op: 'facts', thing: id, size: { x: sz[0], y: sz[1], z: sz[2] } });
+            }
+            var fr = parseFloat(fronts[0].value);
+            if (isFinite(fr) && fr !== (t.front || 0)) { edit({ op: 'facts', thing: id, front: fr }); }
+            var tl = leans.map(function (i) { return parseFloat(i.value) || 0; });
+            if (tl[0] !== tilt0.forward || tl[1] !== tilt0.side) { edit({ op: 'move', thing: id, tilt: { forward: tl[0], side: tl[1] } }); }
         });
+        //  seats and hand holds (5b): added in the middle of its box, then
+        //  dragged into place in 3D
+        if ('seat' === t.kind && seats.length < MaxAnchors) {
+            button('Add a seat', 'A place to sit on it, then drag it in 3D', function () {
+                edit({ op: 'facts', thing: id, seats: seats.concat([{ at: { x: 0, y: Math.min(0.45, box0.y), z: 0 }, facing: 0 }]) });
+            });
+        }
+        if (holds.length < MaxAnchors) {
+            button('Add a hand hold', 'Where a hand holds it, then drag it in 3D', function () {
+                edit({ op: 'facts', thing: id, holds: holds.concat([{ at: { x: 0, y: Math.round(box0.y * 60) / 100, z: Math.round(box0.z * 50) / 100 } }]) });
+            });
+        }
+        if (seats.length) { button('No seats', 'Take its seats away', function () { edit({ op: 'facts', thing: id, seats: [] }); }); }
+        if (holds.length) { button('No hand holds', 'Take its hand holds away', function () { edit({ op: 'facts', thing: id, holds: [] }); }); }
         if ('light' !== t.kind) {
             button('⟲ Turn', 'Turn it 15° to the left', function () { edit({ op: 'move', thing: id, facing: ((t.facing || 0) + 345) % 360 }); });
             button('Turn ⟳', 'Turn it 15° to the right', function () { edit({ op: 'move', thing: id, facing: ((t.facing || 0) + 15) % 360 }); });
@@ -2996,6 +3057,8 @@ export const MapScript = String.raw`(function () {
         buildAt: function (at) { buildAt(at); },
         walkTo: function (at) { send('walk', { x: Math.round(at.x * 10) / 10, z: Math.round(at.z * 10) / 10 }); },
         coarse: coarse,
+        //  each kind's size box, for things with none of their own (5b)
+        kindSizes: KindSizes,
     };
     var switchBox = byId('space-switch'), box3d = byId('space-3d');
     //  shown where there are places to draw, and the browser draws WebGL

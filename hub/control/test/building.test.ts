@@ -456,11 +456,61 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.match(bad.said, /"\u{1F3E0} shed" can't be a spot's name/u);
     });
 
+    it("sets a thing's facts (5b): its size, front, seats and holds, sent or typed, kept in its box", async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.edit(Ana, { op: 'make', kind: 'seat', title: 'armchair', at: { x: 0, z: 0 } });
+        const sized = await building.edit(Ana, { op: 'facts', thing: 'i1', size: { x: 0.8, y: 1.004, z: 0.8 } }, 'en', 'metric');
+        assert.deepEqual(pick(sized), [true, 'build.facts.size']);
+        assert.match(sized.said, /The armchair is now 0.8 m wide, 1 m high and 0.8 m deep/);
+        assert.deepEqual(store.byId('i1')!.data.size, { x: 0.8, y: 1, z: 0.8 });
+        //  typed: width by height by depth, in cm, feet or inches
+        assert.match(await building.say(Ana, '/size armchair 90 cm by 1.1 m by 85cm', 'en', 'metric'), /0\.9 m wide, 1\.1 m high and 0\.9 m deep/);
+        assert.deepEqual(store.byId('i1')!.data.size, { x: 0.9, y: 1.1, z: 0.85 });
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'facts', thing: 'i1', size: { x: 30, y: 1, z: 1 } })), [false, 'build.facts.big']);
+        //  its front, a quarter turn round; 0 takes it away
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'facts', thing: 'i1', front: 450 })), [true, 'build.facts.front']);
+        assert.equal(store.byId('i1')!.data.front, 90);
+        await building.edit(Ana, { op: 'facts', thing: 'i1', front: 0 });
+        assert.equal(store.byId('i1')!.data.front, undefined);
+        //  seats inside its box; an empty list takes them away
+        const seat = await building.edit(Ana, { op: 'facts', thing: 'i1', seats: [{ at: { x: 3, y: 0.45, z: 0 }, facing: 370 }] });
+        assert.deepEqual(pick(seat), [true, 'build.facts.seats']);
+        assert.deepEqual(store.byId('i1')!.data.seats, [{ at: { x: 0.55, y: 0.45, z: 0 }, facing: 10 }], 'kept to its box (a hand beyond the edge)');
+        await building.edit(Ana, { op: 'facts', thing: 'i1', holds: [{ at: { x: 0, y: 1, z: -0.4 } }] });
+        await building.edit(Ana, { op: 'facts', thing: 'i1', seats: [] });
+        assert.equal(store.byId('i1')!.data.seats, undefined);
+        assert.equal((store.byId('i1')!.data.holds as unknown[]).length, 1);
+        //  in the live model, for the views
+        const e = building.entities('en').find(x => 'built:i1' === x.id)!;
+        assert.deepEqual([e.size, e.holds?.length], [{ x: 0.9, y: 1.1, z: 0.85 }, 1]);
+        assert.deepEqual(pick(await building.edit(Ana, { op: 'facts', thing: 'i1' })), [false, 'build.usage.facts']);
+        assert.equal((await building.edit(Ana, { op: 'facts', thing: 'i1', seats: [{ at: { x: 'a' } }] } as never)).code, 'edit.bad');
+    });
+
+    it('leans a thing (5b), sent or typed, kept when it moves, and stands it level again', async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.edit(Ana, { op: 'make', kind: 'sign', title: 'notice', at: { x: 0, z: 0 } });
+        const leant = await building.edit(Ana, { op: 'move', thing: 'i1', tilt: { forward: 15, side: 370 } });
+        assert.deepEqual(pick(leant), [true, 'build.tilted']);
+        assert.deepEqual(store.byId('i1')!.data.tilt, { forward: 15, side: 10 });
+        await building.edit(Ana, { op: 'move', thing: 'i1', at: { x: 1, z: 1 } });
+        assert.deepEqual(store.byId('i1')!.data.tilt, { forward: 15, side: 10 }, 'kept when moved');
+        assert.match(await building.say(Ana, '/tilt notice back 30', 'en', 'metric'), /leans -30° forward and 10° to its right/);
+        assert.match(await building.say(Ana, '/tilt notice left', 'en', 'metric'), /leans -30° forward and -15° to its right/);
+        assert.match(await building.say(Ana, '/tilt notice level', 'en', 'metric'), /The notice now stands level/);
+        assert.equal(store.byId('i1')!.data.tilt, undefined);
+        assert.equal((await building.edit(Ana, { op: 'move', thing: 'i1', tilt: { forward: 'x' } } as never)).code, 'edit.bad');
+    });
+
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.1', "the space protocol's version, which the edit API is part of");
-        assert.ok(caps.ops.includes('make') && caps.ops.includes('publish'));
+        assert.equal(caps.space, '1.2', "the space protocol's version, which the edit API is part of");
+        assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light']);
     });
 });
@@ -471,7 +521,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });

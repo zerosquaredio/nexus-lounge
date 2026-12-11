@@ -53,6 +53,7 @@ export const Commands = [
     'features',
     'dig',
     'size',
+    'tilt',
     'exit',
     'builders',
     'undo',
@@ -108,6 +109,7 @@ export const EditOps = [
     'drafts',
     'mode',
     'door',
+    'facts',
 ] as const;
 
 //  One edit. Where a thing goes is said one of two ways: |near| a feature
@@ -146,7 +148,39 @@ export interface EditOp {
     which?: string;
     //  for mode: build mode on or off
     on?: boolean;
+    //  for move: how a thing leans (step 5b), degrees forward and to its
+    //  right; both 0 stands it level
+    tilt?: Tilt;
+    //  for facts (step 5b, H35 decision 4): a thing's size box (metres:
+    //  across, up, front to back), which way its look's front is (degrees
+    //  round from where the thing faces), and where one sits on it or
+    //  holds it (in its own frame: x to its right, y up, z ahead)
+    size?: { x: number; y: number; z: number };
+    front?: number;
+    seats?: Anchor[];
+    holds?: Anchor[];
 }
+
+export interface Tilt {
+    forward: number;
+    side: number;
+}
+
+export interface Anchor {
+    at: { x: number; y: number; z: number };
+    facing?: number;
+}
+
+//  a thing's size box when none is set, by kind (what the views draw)
+export const KindSizes: Record<string, { x: number; y: number; z: number }> = {
+    decoration: { x: 0.6, y: 0.8, z: 0.6 },
+    sign: { x: 0.8, y: 0.5, z: 0.05 },
+    seat: { x: 0.5, y: 0.95, z: 0.5 },
+    light: { x: 0.3, y: 1.6, z: 0.3 },
+};
+//  sizes kept between these (metres), and so many seats and holds
+export const MinThing = 0.02;
+export const MaxAnchors = 8;
 
 //  What an edit did: |ok| or refused, |code| the reason (a string key,
 //  stable), |said| the sentence in the builder's language, and the ids of
@@ -183,6 +217,13 @@ const Done = new Set([
     'build.feature.named',
     'build.door.moved',
     'build.sized',
+    'build.tilted',
+    'build.level',
+    'build.facts',
+    'build.facts.size',
+    'build.facts.front',
+    'build.facts.seats',
+    'build.facts.holds',
     'build.dug',
     'build.exit.added',
     'build.exit.removed',
@@ -218,6 +259,12 @@ const replier =
         said(key, t(key, args), ids);
 const isReply = (x: unknown): x is EditReply => !!x && 'object' === typeof x && 'code' in x;
 const norm = (deg: number) => ((Math.round(deg) % 360) + 360) % 360;
+//  a lean, whole degrees between -180 and 180
+const lean = (deg: number) => {
+    const d = norm(deg);
+    return d > 180 ? d - 360 : d;
+};
+const cm = (n: number) => Math.round(n * 100) / 100;
 
 //  |at| on the nearest wall of a place |size| across, inside it; |along|:
 //  on the wall |now| is on, only sliding along it
@@ -272,7 +319,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         (op as unknown as Record<string, unknown>)[k] = v;
     }
-    for (const k of ['facing', 'x', 'z', 'height'] as const) {
+    for (const k of ['facing', 'x', 'z', 'height', 'front'] as const) {
         const v = m[k];
         if (undefined === v) {
             continue;
@@ -299,6 +346,40 @@ export function checkOp(raw: unknown): EditOp | string {
             return 'at';
         }
         op.at = { x: a.x as number, z: a.z as number, ...(undefined !== a.y ? { y: a.y as number } : {}) };
+    }
+    const num = (v: unknown, max = 10_000) => 'number' === typeof v && Number.isFinite(v) && Math.abs(v) <= max;
+    if (undefined !== m.tilt) {
+        const a = m.tilt as Record<string, unknown> | null;
+        if (!a || 'object' !== typeof a || !num(a.forward, 1000) || !num(a.side, 1000)) {
+            return 'tilt';
+        }
+        op.tilt = { forward: a.forward as number, side: a.side as number };
+    }
+    if (undefined !== m.size) {
+        const a = m.size as Record<string, unknown> | null;
+        if (!a || 'object' !== typeof a || !num(a.x, 1000) || !num(a.y, 1000) || !num(a.z, 1000) || [a.x, a.y, a.z].some(v => (v as number) <= 0)) {
+            return 'size';
+        }
+        op.size = { x: a.x as number, y: a.y as number, z: a.z as number };
+    }
+    for (const k of ['seats', 'holds'] as const) {
+        const v = m[k];
+        if (undefined === v) {
+            continue;
+        }
+        if (!Array.isArray(v) || v.length > MaxAnchors) {
+            return k;
+        }
+        const list: Anchor[] = [];
+        for (const one of v as unknown[]) {
+            const a = one as Record<string, unknown> | null;
+            const at = a && 'object' === typeof a ? (a.at as Record<string, unknown> | null) : null;
+            if (!at || 'object' !== typeof at || !num(at.x, 1000) || !num(at.y, 1000) || !num(at.z, 1000) || (undefined !== a!.facing && !num(a!.facing, 1000))) {
+                return k;
+            }
+            list.push({ at: { x: at.x as number, y: at.y as number, z: at.z as number }, ...(undefined !== a!.facing ? { facing: a!.facing as number } : {}) });
+        }
+        op[k] = list;
     }
     if (undefined !== m.sets) {
         if (!Array.isArray(m.sets) || m.sets.length > 50 || m.sets.some(s => 'string' !== typeof s || !s || s.length > 300)) {
@@ -327,6 +408,12 @@ export interface BuiltEntity {
     at: Point;
     facing: number;
     rough?: boolean;
+    //  its facts and lean, where set (step 5b): see EditOp
+    size?: { x: number; y: number; z: number };
+    front?: number;
+    tilt?: Tilt;
+    seats?: Anchor[];
+    holds?: Anchor[];
     //  in a draft, seen only by its builder and those they shared it with
     draft?: boolean;
     //  where it is, in words, for the text views
@@ -521,7 +608,19 @@ export class Building {
         if (!i.type.startsWith('kind:') || !Kinds.includes(kind)) {
             return null;
         }
-        const d = i.data as { title?: string; description?: string; text?: string; at?: Point; facing?: number; rough?: boolean };
+        const d = i.data as {
+            title?: string;
+            description?: string;
+            text?: string;
+            at?: Point;
+            facing?: number;
+            rough?: boolean;
+            size?: { x: number; y: number; z: number };
+            front?: number;
+            tilt?: Tilt;
+            seats?: Anchor[];
+            holds?: Anchor[];
+        };
         return {
             id: `built:${i.id}`,
             type: 'built',
@@ -533,6 +632,11 @@ export class Building {
             at: d.at ?? point(0, 0),
             facing: d.facing ?? 0,
             ...(d.rough ? { rough: true } : {}),
+            ...(d.size ? { size: d.size } : {}),
+            ...(d.front ? { front: d.front } : {}),
+            ...(d.tilt ? { tilt: d.tilt } : {}),
+            ...(d.seats?.length ? { seats: d.seats } : {}),
+            ...(d.holds?.length ? { holds: d.holds } : {}),
             ...(draft ? { draft: true } : {}),
             said: this.sentence(lang, i, place, true),
         };
@@ -898,13 +1002,93 @@ export class Building {
                     data = { ...data, facing: snap15(facingOf(f.at.x - at.x, f.at.z - at.z)) };
                 } else if (undefined !== op.facing) {
                     data = { ...data, facing: norm(op.facing) };
-                } else if (!moved) {
+                } else if (!moved && !op.tilt) {
                     return r('build.usage.move');
                 }
-                const after = this.change(did, place.id, thing, data, `${moved ? 'moved' : 'turned'} ${title(thing)}`);
+                //  leaning (step 5b): kept as it is when moved or turned
+                if (op.tilt) {
+                    const forward = lean(op.tilt.forward);
+                    const side = lean(op.tilt.side);
+                    const { tilt: _, ...level } = data;
+                    data = forward || side ? { ...level, tilt: { forward, side } } : level;
+                }
+                const turnedToo = undefined !== op.toward || undefined !== op.facing;
+                const note = moved ? 'moved' : turnedToo ? 'turned' : 'tilted';
+                const after = this.change(did, place.id, thing, data, `${note} ${title(thing)}`);
+                if (!moved && !turnedToo) {
+                    const tl = after.data.tilt as Tilt | undefined;
+                    return tl ? r('build.tilted', { thing: the(after), forward: tl.forward, side: tl.side }) : r('build.level', { thing: the(after) });
+                }
                 return moved
                     ? r('build.moved', { thing: the(after), where: this.whereIn(lang, after, place, t) })
                     : r('build.turned', { thing: the(after), faces: this.facesIn(after, place, t) });
+            }
+            case 'facts': {
+                //  a thing's facts (step 5b, H35 decision 4), each kept on
+                //  the thing for now (decision 4 of §9.5)
+                const thing = thingOf(op.thing);
+                if (!thing) {
+                    return op.thing ? r('build.thing.unknown', { name: op.thing }) : r('build.usage.facts');
+                }
+                if (!op.size && undefined === op.front && !op.seats && !op.holds) {
+                    return r('build.usage.facts');
+                }
+                const data: Record<string, unknown> = { ...thing.data };
+                const top = place.height ?? DefaultHeight;
+                const widest = Math.max(place.size.x, place.size.z);
+                if (op.size) {
+                    const { x, y, z } = op.size;
+                    if (x > widest || z > widest || y > top) {
+                        return r('build.facts.big', { thing: the(thing) });
+                    }
+                    data.size = { x: cm(Math.max(MinThing, x)), y: cm(Math.max(MinThing, y)), z: cm(Math.max(MinThing, z)) };
+                }
+                if (undefined !== op.front) {
+                    const f = norm(op.front);
+                    if (f) {
+                        data.front = f;
+                    } else {
+                        delete data.front;
+                    }
+                }
+                //  seats and holds inside its box (a little outside, for a
+                //  hand round its edge)
+                const box = (data.size as { x: number; y: number; z: number } | undefined) ?? KindSizes[String(thing.data.kind)] ?? KindSizes.decoration!;
+                const inBox = (a: Anchor): Anchor => ({
+                    at: {
+                        x: cm(Math.max(-box.x / 2 - 0.1, Math.min(box.x / 2 + 0.1, a.at.x))),
+                        y: cm(Math.max(-box.y, Math.min(box.y + 0.1, a.at.y))),
+                        z: cm(Math.max(-box.z / 2 - 0.1, Math.min(box.z / 2 + 0.1, a.at.z))),
+                    },
+                    ...(undefined !== a.facing ? { facing: norm(a.facing) } : {}),
+                });
+                for (const k of ['seats', 'holds'] as const) {
+                    const list = op[k];
+                    if (!list) {
+                        continue;
+                    }
+                    if (list.length) {
+                        data[k] = list.map(inBox);
+                    } else {
+                        delete data[k];
+                    }
+                }
+                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds'].filter(Boolean) as string[];
+                const after = this.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
+                const sz = after.data.size as { x: number; y: number; z: number } | undefined;
+                if (1 === given.length && sz && op.size) {
+                    return r('build.facts.size', { thing: the(after), x: sz.x, y: sz.y, z: sz.z });
+                }
+                if (1 === given.length && undefined !== op.front) {
+                    return r('build.facts.front', { thing: the(after), front: Number(after.data.front ?? 0) });
+                }
+                if (1 === given.length && op.seats) {
+                    return r('build.facts.seats', { thing: the(after), count: ((after.data.seats as unknown[]) ?? []).length });
+                }
+                if (1 === given.length && op.holds) {
+                    return r('build.facts.holds', { thing: the(after), count: ((after.data.holds as unknown[]) ?? []).length });
+                }
+                return r('build.facts', { thing: the(after) });
             }
             case 'set': {
                 if (op.here) {
@@ -1210,6 +1394,33 @@ export class Building {
                 }
                 return r('build.usage.turn');
             }
+            case 'tilt': {
+                //  /tilt THING forward|back|left|right N, or level (step 5b)
+                const lv = /^(.+?)\s+(?:level|upright|straight)$/i.exec(rest);
+                const by = /^(.+?)\s+(forwards?|back(?:wards?)?|left|right)(?:\s+(-?\d+)(?:\s*(?:°|degrees?))?)?$/i.exec(rest);
+                const found = lv ?? by;
+                if (!found) {
+                    return r('build.usage.tilt');
+                }
+                const thing = this.findThing(did, place.id, found[1]!);
+                if (!thing) {
+                    return r('build.thing.unknown', { name: unquote(found[1]!) });
+                }
+                if (lv) {
+                    return { op: 'move', thing: thing.id, tilt: { forward: 0, side: 0 } };
+                }
+                const was = (thing.data.tilt as Tilt | undefined) ?? { forward: 0, side: 0 };
+                const n = by![3] ? Number(by![3]) : 15;
+                const way = by![2]!.toLowerCase();
+                const tilt = /^forward/.test(way)
+                    ? { forward: n, side: was.side }
+                    : /^back/.test(way)
+                      ? { forward: -n, side: was.side }
+                      : 'right' === way
+                        ? { forward: was.forward, side: n }
+                        : { forward: was.forward, side: -n };
+                return { op: 'move', thing: thing.id, tilt };
+            }
             case 'describe': {
                 const m = /^(\S+)\s+([\s\S]+)$/.exec(rest);
                 if (m && 'here' === m[1]!.toLowerCase()) {
@@ -1242,6 +1453,19 @@ export class Building {
                 return { op: 'feature', name: fname, ...(m?.[2] ? { remove: true } : {}) };
             }
             case 'size': {
+                //  a thing's (step 5b): WIDTH by HEIGHT by DEPTH
+                const three = /^(.+?)\s+(\d+(?:\.\d+)?\s*[a-z'"]*)\s+(?:by|x)\s+(\d+(?:\.\d+)?\s*[a-z'"]*)\s+(?:by|x)\s+(\d+(?:\.\d+)?\s*[a-z'"]*)$/i.exec(rest);
+                if (three && 'here' !== three[1]!.toLowerCase()) {
+                    const thing = this.findThing(did, place.id, three[1]!);
+                    if (!thing) {
+                        return r('build.thing.unknown', { name: unquote(three[1]!) });
+                    }
+                    const [x, y, z] = [three[2]!, three[3]!, three[4]!].map(v => lengthOf(v, units));
+                    if (null == x || null == y || null == z) {
+                        return r('build.usage.sizeThing');
+                    }
+                    return { op: 'facts', thing: thing.id, size: { x, y, z } };
+                }
                 const m = /^here\s+(.+?)\s+(?:by|x)\s+(.+?)(?:\s+(?:high|tall)\s+(.+))?$/i.exec(rest);
                 const x = m ? lengthOf(m[1]!, units) : null;
                 const z = m ? lengthOf(m[2]!, units) : null;
@@ -2113,14 +2337,14 @@ const title = (i: Instance) => String(i.data.title ?? i.data.kind);
 //  A length as typed, in metres: "12 m", "30 ft", "30 feet", "4.5"; a bare
 //  number in the person's own units (decision 12f). null if not one
 export function lengthOf(text: string, system: UnitSystem = 'metric'): number | null {
-    const m = /^(\d+(?:\.\d+)?)\s*(m|metres?|meters?|ft|feet|foot|')?$/i.exec(text.trim());
+    const m = /^(\d+(?:\.\d+)?)\s*(m|metres?|meters?|cm|centimetres?|centimeters?|ft|feet|foot|'|in|inch|inches|")?$/i.exec(text.trim());
     if (!m) {
         return null;
     }
     const n = Number(m[1]);
     const unit = (m[2] ?? '').toLowerCase();
     const feet = unit ? /^(ft|feet|foot|')$/.test(unit) : 'imperial' === system;
-    const metres = feet ? n * 0.3048 : n;
+    const metres = /^(cm|centi)/.test(unit) ? n / 100 : /^(in|inch|inches|")$/.test(unit) ? n * 0.0254 : feet ? n * 0.3048 : n;
     return metres > 0 && metres <= 500 ? metres : null;
 }
 

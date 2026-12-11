@@ -1208,3 +1208,49 @@ H35 decision 4's facts, set by hand rather than by numbers:
   a tap placing a seat, one finger dragging it, a pinch zooming.
 - **Tests:** 1127 pass (the view has no unit tests; it was tried by
   hand as above).
+
+### 9.7 As built: 5b, a thing's facts and lean (2026-12-11)
+
+- **`space` 1.2** (a minor version): the `facts` edit (`thing`, and
+  `size` {x, y, z} metres across, up and front to back; `front`,
+  degrees round from where the thing faces; `seats` and `holds`, each
+  `{at, facing}` in the thing's own frame, x to its right, y up, z
+  ahead, up to 8 of each, an empty list taking them away), and `tilt`
+  {forward, side} on `move` (whole degrees, read round to between -180
+  and 180; both 0 stands it level; kept when it's moved or turned). The
+  lexicons (`space.edit`, `space.defs#built`, `space.editing`) in the
+  vision repo and the hub's copy. Kept on each thing (decision 4).
+- **Checks:** a size no larger than the room (`build.facts.big`), at
+  least 2 cm; seats and holds kept to the thing's box (a hand's width
+  beyond its edges allowed). Each kind has a size box when none is set
+  (`KindSizes`, the shapes the views draw).
+- **Typed:** `/size THING W by H by D` (width, height, depth; in m, cm,
+  ft or inches), `/tilt THING forward|back|left|right [N]` (15 if not
+  said) and `/tilt THING level`; `/help` shows both.
+- **The panel** (map and 3D): Size (wide, high, deep), Leans (forward,
+  to its right), Its look's front; Add a seat (seats), Add a hand hold,
+  No seats, No hand holds; and how many there are.
+- **The map:** a thing with a size of its own has its footprint drawn,
+  dashed, turned as it faces; a leaning thing says "(tilted)"; dragging
+  keeps its lean.
+- **3D:** things drawn to their size box, their look turned to its front
+  and then fitted to the box, the whole leaning about its foot. In
+  build mode, seats (flat squares) and hand holds (dots) are shown and
+  dragged. **Shape** (with the view's buttons, while a thing is chosen)
+  swaps the move, turn and raise handles for: its size box with a knob
+  on its right, top and front faces (5 cm steps, Alt the cm); an arrow
+  on the floor for its look's front (15°, Alt the degree); two rings,
+  across and along it, to lean it forward and to the side (15°).
+  Handles are drawn over the thing (seen through it) and a press takes
+  a handle before the thing itself.
+- **Fixed in 3D:** a line counted as clicked from a metre away (three.js's
+  default), so a door's outline near the camera took clicks meant for
+  other things; now 5 cm.
+- **Not yet:** turning a seat (each faces the thing's way until a later
+  step); sitting, and VR hands, which will use seats and holds.
+- **Tried in a browser** on a local hub: size, lean, a seat and a hand
+  hold from the panel; in Shape, the top and side knobs, the front
+  arrow, the forward ring and a seat dragged; a bench 1.6 m long with
+  its look turned a quarter round; a sign leaning 30° up on a wall; the
+  map's footprint and "(tilted)".
+- **Tests:** `building.test.ts` (2 more); 1129 pass.

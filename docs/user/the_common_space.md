@@ -124,6 +124,27 @@ Something the hub placed by its rules (from a typed command) has an
 orange ring and "placed roughly" while you build, until someone moves it
 by hand.
 
+### A thing's size, front, lean, seats and hand holds
+
+The panel (on the map or in 3D) sets a thing's **size** (wide, high and
+deep, in metres), how it **leans** (forward and to its right, in
+degrees), and which way **its look's front** is, for a model that faces
+the wrong way. **Add a seat** (on a seat) and **Add a hand hold** put a
+place to sit or to hold it in the middle of it; drag them into place in
+3D. On the map, a thing with its own size shows its footprint, and one
+that leans says "tilted".
+
+In 3D, choose a thing and press **Shape** (with the view's buttons): its
+size box appears with a knob on its right, top and front faces, to
+drag; an orange arrow on the floor turns its look's front; two rings
+round it lean it forward and back, or to the side. Seats (flat squares)
+and hand holds (dots) are dragged where they go. Press Shape again for
+the move, turn and raise handles.
+
+By typing: `/size THING 80 cm by 1 m by 80 cm` (wide by high by deep),
+`/tilt THING forward 15` (or back, left, right), and `/tilt THING
+level`.
+
 Others in the place get one line once you stop for a few seconds, such
 as "@ana changed The Garden: 5 edits", rather than one for every change.
 A quick run of your changes is kept as one entry in the history.

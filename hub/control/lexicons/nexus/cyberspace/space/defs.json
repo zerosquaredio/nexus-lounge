@@ -815,6 +815,36 @@
         "draft": {
           "type": "boolean",
           "description": "In a draft (build_building.md step 3b): sent only to its builder and those they shared it with."
+        },
+        "size": {
+          "type": "unknown",
+          "description": "Its size box {x, y, z} in metres, where set (1.2); none: its kind's."
+        },
+        "front": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360,
+          "description": "Which way its look's front is, degrees round from its facing (1.2)."
+        },
+        "tilt": {
+          "type": "unknown",
+          "description": "How it leans, {forward, side} in degrees (1.2); none: level."
+        },
+        "seats": {
+          "type": "array",
+          "maxLength": 8,
+          "items": {
+            "type": "unknown"
+          },
+          "description": "Where one sits on it (1.2), as space.edit has them."
+        },
+        "holds": {
+          "type": "array",
+          "maxLength": 8,
+          "items": {
+            "type": "unknown"
+          },
+          "description": "Where a hand holds it (1.2), as space.edit has them."
         }
       }
     }

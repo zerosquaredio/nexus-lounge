@@ -236,6 +236,12 @@ every space message does, `editing` naming the full version. Doors
 saying `space=1.0` get 1.1 (the same major). Next: views saying their
 version on opening the stream, with build mode.
 
+**`space` 1.2** (2026-12-11): a thing's facts and lean
+(build_building.md §9.7): the `facts` edit and its fields (`size`,
+`front`, `seats`, `holds`), `tilt` on `move`, and the same on the
+`built` entity. Additions only, so a minor version; a view saying 1.1
+gets 1.2 and ignores what it doesn't know.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the

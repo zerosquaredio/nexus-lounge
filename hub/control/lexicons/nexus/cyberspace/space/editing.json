@@ -25,7 +25,7 @@
         "space": {
           "type": "string",
           "maxLength": 16,
-          "description": "The space protocol's full version the hub speaks, major.minor: 1.1. The edits and fields of a minor not yet known to a tool are left alone by it."
+          "description": "The space protocol's full version the hub speaks, major.minor: 1.2. The edits and fields of a minor not yet known to a tool are left alone by it."
         },
         "ops": {
           "type": "array",

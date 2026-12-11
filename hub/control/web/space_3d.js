@@ -26,6 +26,7 @@ import {
     Color,
     CylinderGeometry,
     DoubleSide,
+    EdgesGeometry,
     Float32BufferAttribute,
     Group,
     HemisphereLight,
@@ -120,6 +121,11 @@ const snapTo = (v, fine) => (fine ? Math.round(v * 100) / 100 : Math.round(v / G
 //  a way across the floor, and a figure's turn for it (looks face +z)
 const facingTo = (dx, dz) => ((((Math.atan2(dx, -dz) * 180) / Math.PI) % 360) + 360) % 360;
 const turnOf = facing => Math.PI - (facing * Math.PI) / 180;
+const rad = deg => (deg * Math.PI) / 180;
+//  a handle's stuff, drawn over the thing it's on (seen through it)
+const onTop = (color, opacity = 1) => new MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false });
+//  what a press takes before the thing itself or the floor: its handles
+const HandleKinds = /^(turn|lift|corner|anchor|front|leanF|leanS|sizeX|sizeY|sizeZ)$/;
 
 const WalkHelp =
     'Drag, or ← → and Page Up / Page Down, to look around; the wheel or - + to come nearer; V first person; F full screen; Q R or the arrows to turn; click or tap to turn and walk to a spot, someone or something; hold, right-click or E to use it (open it, go through, face someone).';
@@ -327,6 +333,9 @@ class View3D {
         this.sizeOutline = null;
         this.fingers = new Map();
         this.pinch = null;
+        //  shape mode (5b): the chosen thing's facts and lean, by hand
+        this.shape = false;
+        this.shapeParts = null;
 
         //  the page's parts: a line of help, then the stage (the canvas,
         //  its buttons over it, the frame rate, and in full screen the
@@ -362,6 +371,9 @@ class View3D {
         //  build mode: what the camera circles (C)
         this.backButton = button('Back to me', 'Circle round yourself (C)', () => this.toggleFocus());
         this.backButton.hidden = true;
+        this.shapeButton = button('Shape', 'Set its size, its front, how it leans, its seats and hand holds', () => this.toggleShape());
+        this.shapeButton.setAttribute('aria-pressed', 'false');
+        this.shapeButton.hidden = true;
         this.canvas = document.createElement('canvas');
         this.canvas.tabIndex = 0;
         this.canvas.setAttribute('role', 'img');
@@ -407,6 +419,10 @@ class View3D {
         this.scene.add(new HemisphereLight(0xffffff, 0x404060, 2.2));
         this.camera = new PerspectiveCamera(65, 1.5, 0.1, 400);
         this.raycaster = new Raycaster();
+        //  a line counts as clicked only right on it (three.js takes a metre
+        //  either side, so a door's outline near the camera took every
+        //  click); all one clicks has a surface too
+        this.raycaster.params.Line.threshold = 0.05;
         this.textures = new TextureLoader();
 
         this.size();
@@ -1331,7 +1347,7 @@ class View3D {
             }
             want.set(t.id, {
                 item: t,
-                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on)]),
+                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0]),
                 make: () => {
                     const group = new Group();
                     //  in a draft (step 3b): see-through, as it isn't real yet
@@ -1360,8 +1376,48 @@ class View3D {
                         block.position.y = 0.4;
                         parts.push(block);
                     }
+                    //  its facts and lean (5b): the shape fitted to its size box,
+                    //  turned to its look's front, the lot leaning about its foot
+                    const def = this.kindSize(t.kind);
+                    const box = t.size || def;
+                    const lean = new Group();
+                    lean.userData.lean = true;
+                    if (t.tilt) {
+                        lean.rotation.x = rad(t.tilt.forward);
+                        lean.rotation.z = rad(t.tilt.side);
+                    }
+                    //  the look turned to its front, then fitted to the box in the
+                    //  thing's own frame (its turned footprint measured)
+                    const turn = rad(t.front || 0);
+                    const cw = Math.abs(Math.cos(turn));
+                    const sw = Math.abs(Math.sin(turn));
+                    const fit = new Group();
+                    fit.scale.set(box.x / (cw * def.x + sw * def.z), box.y / def.y, box.z / (sw * def.x + cw * def.z));
+                    const body = new Group();
+                    body.rotation.y = -turn;
                     for (const p of parts) {
-                        group.add(p);
+                        body.add(p);
+                    }
+                    fit.add(body);
+                    lean.add(fit);
+                    group.add(lean);
+                    //  where one sits and holds it, in build mode: dragged
+                    //  (their right is -x here)
+                    if (this.build.on) {
+                        const big = this.map.coarse ? 1.5 : 1;
+                        (t.seats || []).forEach((a, index) => {
+                            const mark = new Mesh(new BoxGeometry(0.3 * big, 0.05, 0.3 * big), onTop(c.build, 0.85));
+                            mark.position.set(-a.at.x, a.at.y, a.at.z);
+                            mark.rotation.y = -rad(a.facing || 0);
+                            mark.userData = { kind: 'anchor', which: 'seats', index, id: t.id };
+                            lean.add(mark);
+                        });
+                        (t.holds || []).forEach((a, index) => {
+                            const mark = new Mesh(new SphereGeometry(0.07 * big, 12, 8), onTop(c.warn));
+                            mark.position.set(-a.at.x, a.at.y, a.at.z);
+                            mark.userData = { kind: 'anchor', which: 'holds', index, id: t.id };
+                            lean.add(mark);
+                        });
                     }
                     //  placed by rule (decision 12e): marked in build mode until
                     //  someone places it by hand
@@ -1373,7 +1429,7 @@ class View3D {
                         group.add(mark);
                     }
                     const tag = label(t.title + (t.draft ? ' (draft)' : '') + (rough ? ' (placed roughly)' : ''), rough ? c.warn : c.dim, 0.22);
-                    tag.position.y = 'sign' === t.kind ? 0.45 : 1.25;
+                    tag.position.y = 'sign' === t.kind ? box.y / 2 + 0.2 : box.y + 0.3;
                     group.add(tag);
                     group.userData = { kind: 'built', id: t.id };
                     return group;
@@ -1550,7 +1606,8 @@ class View3D {
         //  light), an arrow beside it to raise it, a mark that it's chosen
         const sel = this.build.on ? this.map.selected() : null;
         const t = sel && this.map.state().entities.get(sel);
-        const handlesKey = t && 'built' === t.type ? JSON.stringify([t.id, t.kind, big]) : '';
+        this.shapeButton.hidden = !(t && 'built' === t.type);
+        const handlesKey = t && 'built' === t.type ? JSON.stringify([t.id, t.kind, big, this.shape, this.shape ? [t.size, t.front, t.tilt] : 0]) : '';
         if (handlesKey !== this.handlesKey) {
             this.handlesKey = handlesKey;
             if (this.handles) {
@@ -1558,6 +1615,7 @@ class View3D {
                 this.dispose(this.handles);
                 this.handles = null;
                 this.turner = null;
+                this.shapeParts = null;
             }
             if (handlesKey) {
                 const h = new Group();
@@ -1566,7 +1624,9 @@ class View3D {
                 chosen.rotation.x = -Math.PI / 2;
                 chosen.position.y = 0.025;
                 h.add(chosen);
-                if ('light' !== t.kind) {
+                if (this.shape) {
+                    this.makeShape(t, h, big);
+                } else if ('light' !== t.kind) {
                     const turner = new Group();
                     const ring = new Mesh(new RingGeometry(0.75, 0.75 + 0.35 * big, 40, 1), new MeshBasicMaterial({ color: c.build, side: DoubleSide, transparent: true, opacity: 0.45, depthWrite: false }));
                     ring.rotation.x = -Math.PI / 2;
@@ -1582,6 +1642,7 @@ class View3D {
                     this.turner = turner;
                 }
                 const lift = new Group();
+                lift.visible = !this.shape;
                 lift.position.set(1.3 + 0.35 * big, 0, 0);
                 const shaft = new Mesh(new CylinderGeometry(0.07 * big, 0.07 * big, 1, 8), new MeshBasicMaterial({ color: c.build }));
                 shaft.position.y = 0.5;
@@ -1614,6 +1675,18 @@ class View3D {
         h.position.copy(m.group.position);
         if (this.turner) {
             this.turner.rotation.y = m.group.rotation.y;
+        }
+        //  shape mode's frame turns with the thing, and leans with it but
+        //  while its lean is being dragged
+        const s = this.shapeParts;
+        if (s) {
+            s.frame.rotation.y = m.group.rotation.y;
+            const d = this.drag;
+            if (!(d && ('leanF' === d.kind || 'leanS' === d.kind) && d.moved)) {
+                const t = this.map.state().entities.get(h.userData.id);
+                s.lean.rotation.x = rad((t && t.tilt && t.tilt.forward) || 0);
+                s.lean.rotation.z = rad((t && t.tilt && t.tilt.side) || 0);
+            }
         }
     }
 
@@ -1658,7 +1731,18 @@ class View3D {
     pick(e) {
         this.rayAt(e);
         const parts = [this.handles, this.buildLayer, ...[...this.movers.values()].map(m => m.group), this.room].filter(Boolean);
-        for (const hit of this.raycaster.intersectObjects(parts, true)) {
+        const hits = this.raycaster.intersectObjects(parts, true);
+        //  a handle anywhere under the pointer first, even behind its thing
+        for (const hit of hits) {
+            let o = hit.object;
+            while (o && !o.userData.kind) {
+                o = o.parent;
+            }
+            if (o && HandleKinds.test(o.userData.kind)) {
+                return { kind: o.userData.kind, o, point: hit.point };
+            }
+        }
+        for (const hit of hits) {
             let o = hit.object;
             while (o && !o.userData.kind) {
                 o = o.parent;
@@ -1667,7 +1751,7 @@ class View3D {
                 continue;
             }
             const k = o.userData.kind;
-            if ('turn' === k || 'lift' === k || 'corner' === k || 'feature' === k || 'door' === k || 'built' === k) {
+            if (/^(turn|lift|corner|feature|door|built|anchor|front|leanF|leanS|sizeX|sizeY|sizeZ)$/.test(k)) {
                 return { kind: k, o, point: hit.point };
             }
             if ('floor' === k) {
@@ -1711,7 +1795,10 @@ class View3D {
         const t = sel && this.map.state().entities.get(sel);
         const mover = t && this.movers.get(t.id);
         //  dragging what's under it
-        if ('built' === hit.kind) {
+        const shaped = this.shapeDrag(hit, e, t && 'built' === t.type ? t : null);
+        if (shaped) {
+            this.drag = shaped;
+        } else if ('built' === hit.kind) {
             const id = hit.o.userData.id;
             const m = this.movers.get(id);
             const p = m ? m.group.position.clone() : new Vector3();
@@ -1796,6 +1883,10 @@ class View3D {
             return;
         }
         d.moved = true;
+        if (/^(anchor|shape|front|leanF|leanS)$/.test(d.kind)) {
+            this.shapeMove(d, e);
+            return;
+        }
         const fine = e.altKey;
         const hx = zone.layout.size.x / 2;
         const hz = zone.layout.size.z / 2;
@@ -1904,7 +1995,11 @@ class View3D {
             this.map.select('feature:' + hit.o.userData.name);
             return;
         }
-        if ('turn' === hit.kind || 'lift' === hit.kind || 'corner' === hit.kind) {
+        if ('anchor' === hit.kind) {
+            this.map.select(hit.o.userData.id);
+            return;
+        }
+        if (/^(turn|lift|corner|front|leanF|leanS|sizeX|sizeY|sizeZ)$/.test(hit.kind)) {
             return;
         }
         const at = hit.point;
@@ -1925,6 +2020,10 @@ class View3D {
     //  A drag let go: its edit sent; the thing kept where it was put until
     //  the hub's answer comes (drawn back if it's refused)
     finishDrag(d) {
+        if (/^(anchor|shape|front|leanF|leanS)$/.test(d.kind)) {
+            this.shapeFinish(d);
+            return;
+        }
         const id = d.id ? d.id.replace(/^built:/, '') : null;
         const until = performance.now() + 2000;
         if ('thing' === d.kind && d.preview) {
@@ -1982,6 +2081,234 @@ class View3D {
         }
         this.press = null;
         this.cancelDrag();
+    }
+
+    //  ── A thing's facts and lean (build_building.md §9.3, step 5b) ─────
+
+    //  a kind's size box when a thing has none of its own (the hub's)
+    kindSize(kind) {
+        const s = this.map.kindSizes || {};
+        return s[kind] || s.decoration || { x: 0.6, y: 0.8, z: 0.6 };
+    }
+
+    toggleShape() {
+        this.shape = !this.shape;
+        this.shapeButton.setAttribute('aria-pressed', this.shape ? 'true' : 'false');
+        this.handlesKey = '';
+        const zone = this.map.zone();
+        if (zone && zone.layout) {
+            this.syncBuild(zone);
+        }
+    }
+
+    //  Shape mode's handles on thing |t|, in |h|: its size box with a knob
+    //  on its right, top and front faces; an arrow on the floor for its
+    //  look's front; two rings to lean it, forward and to the side
+    makeShape(t, h, big) {
+        const c = this.colours;
+        const box = t.size || this.kindSize(t.kind);
+        //  a sign hangs about its middle, the rest stand on their foot
+        const base = 'sign' === t.kind ? -box.y / 2 : 0;
+        const frame = new Group();
+        const lean = new Group();
+        if (t.tilt) {
+            lean.rotation.x = rad(t.tilt.forward);
+            lean.rotation.z = rad(t.tilt.side);
+        }
+        frame.add(lean);
+        const wire = new LineSegments(new EdgesGeometry(new BoxGeometry(1, 1, 1)), new LineBasicMaterial({ color: c.build }));
+        lean.add(wire);
+        const knob = kind => {
+            const k = new Mesh(new SphereGeometry(0.11 * big, 12, 8), onTop(c.build));
+            k.renderOrder = 10;
+            k.userData = { kind };
+            lean.add(k);
+            return k;
+        };
+        this.shapeParts = { frame, lean, wire, base, kx: knob('sizeX'), ky: knob('sizeY'), kz: knob('sizeZ') };
+        this.reshape(box);
+        //  the look's front: an arrow on the floor, turned round the thing
+        const front = new Group();
+        front.rotation.y = -rad(t.front || 0);
+        const reach = Math.max(box.z / 2, 0.3) + 0.4;
+        const arrow = new Mesh(new ConeGeometry(0.14 * big, 0.38, 12), onTop(c.warn));
+        arrow.renderOrder = 10;
+        arrow.rotation.x = Math.PI / 2;
+        arrow.position.set(0, 0.06, reach);
+        arrow.userData = { kind: 'front' };
+        front.add(arrow, lines([0, 0.06, 0, 0, 0.06, reach], c.warn, 0.9));
+        const frontTag = label('front', c.warn, 0.16);
+        frontTag.position.set(0, 0.35, reach);
+        front.add(frontTag);
+        frame.add(front);
+        this.shapeParts.front = front;
+        //  leaning: a ring standing across it (forward and back) and one
+        //  along it (to either side), round its middle
+        const r = Math.max(box.x, box.y, box.z) / 2 + 0.35;
+        const middle = base + box.y / 2;
+        for (const [kind, turn] of [['leanF', Math.PI / 2], ['leanS', 0]]) {
+            const ring = new Mesh(new RingGeometry(r, r + 0.1 * big, 48, 1), new MeshBasicMaterial({ color: c.accent, side: DoubleSide, transparent: true, opacity: 0.5, depthWrite: false }));
+            ring.rotation.y = turn;
+            ring.position.y = middle;
+            ring.userData = { kind };
+            frame.add(ring);
+        }
+        this.shapeParts.middle = middle;
+        h.add(frame);
+    }
+
+    //  the size box drawn |box| (metres), its knobs on its faces
+    reshape(box) {
+        const s = this.shapeParts;
+        s.wire.scale.set(box.x, box.y, box.z);
+        s.wire.position.set(0, s.base + box.y / 2, 0);
+        //  its right is -x here (figures face +z)
+        s.kx.position.set(-box.x / 2, s.base + box.y / 2, 0);
+        s.ky.position.set(0, s.base + box.y, 0);
+        s.kz.position.set(0, s.base + box.y / 2, box.z / 2);
+    }
+
+    //  How far along the line from |origin| the way |dir| (a unit vector)
+    //  the pointer is: the nearest point of that line to the pointer's ray
+    along(e, origin, dir) {
+        const ray = this.rayAt(e);
+        const w0 = ray.origin.clone().sub(origin);
+        const b = ray.direction.dot(dir);
+        const den = 1 - b * b;
+        if (Math.abs(den) < 1e-6) {
+            return null;
+        }
+        return (dir.dot(w0) - b * ray.direction.dot(w0)) / den;
+    }
+
+    //  a thing's own lean frame, as drawn: where its seats and holds are
+    leanOf(id) {
+        const m = this.movers.get(id);
+        return m ? m.group.children.find(o => o.userData.lean) || null : null;
+    }
+
+    //  Shape mode's drags, begun (buildDown): its size, front, lean, or a
+    //  seat or hold; null if |hit| isn't one
+    shapeDrag(hit, e, t) {
+        const k = hit.kind;
+        if ('anchor' === k) {
+            const lean = this.leanOf(hit.o.userData.id);
+            const v = new Vector3();
+            hit.o.getWorldPosition(v);
+            return lean ? { kind: 'anchor', id: hit.o.userData.id, which: hit.o.userData.which, index: hit.o.userData.index, o: hit.o, lean, level: v.y, moved: false } : null;
+        }
+        if (!t || !this.shapeParts) {
+            return null;
+        }
+        if ('sizeX' === k || 'sizeY' === k || 'sizeZ' === k) {
+            const box = { ...(t.size || this.kindSize(t.kind)) };
+            return { kind: 'shape', axis: k.slice(4).toLowerCase(), id: t.id, box0: box, box: { ...box }, moved: false };
+        }
+        if ('front' === k) {
+            return { kind: 'front', id: t.id, front: t.front || 0, moved: false };
+        }
+        if ('leanF' === k || 'leanS' === k) {
+            return { kind: k, id: t.id, tilt: { ...(t.tilt || { forward: 0, side: 0 }) }, moved: false };
+        }
+        return null;
+    }
+
+    //  ... carried on as the pointer moves (buildMove)
+    shapeMove(d, e) {
+        const fine = e.altKey;
+        const step = v => (fine ? Math.round(v * 100) / 100 : Math.round(v * 20) / 20);
+        const s = this.shapeParts;
+        if ('anchor' === d.kind) {
+            const at = this.onLevel(e, d.level);
+            if (at) {
+                const local = d.lean.worldToLocal(at);
+                d.o.position.set(step(local.x), d.o.position.y, step(local.z));
+            }
+            return;
+        }
+        if (!s) {
+            return;
+        }
+        s.frame.updateMatrixWorld(true);
+        if ('shape' === d.kind) {
+            const dir = new Vector3('x' === d.axis ? -1 : 0, 'y' === d.axis ? 1 : 0, 'z' === d.axis ? 1 : 0).transformDirection(s.lean.matrixWorld);
+            const from = s.lean.localToWorld(new Vector3(0, 'y' === d.axis ? s.base : s.base + d.box0.y / 2, 0));
+            const n = this.along(e, from, dir);
+            if (null !== n) {
+                const v = Math.max(0.02, step('y' === d.axis ? n : 2 * n));
+                d.box = { ...d.box0, [d.axis]: v };
+                this.reshape(d.box);
+            }
+        } else if ('front' === d.kind) {
+            const base = new Vector3();
+            s.frame.getWorldPosition(base);
+            const at = this.onLevel(e, base.y);
+            if (at) {
+                const local = s.frame.worldToLocal(at);
+                const a = (Math.atan2(-local.x, local.z) * 180) / Math.PI;
+                d.front = ((((fine ? Math.round(a) : Math.round(a / TurnStep) * TurnStep) % 360) + 360) % 360);
+                s.front.rotation.y = -rad(d.front);
+            }
+        } else if ('leanF' === d.kind || 'leanS' === d.kind) {
+            const middle = s.frame.localToWorld(new Vector3(0, s.middle, 0));
+            const normal = new Vector3('leanF' === d.kind ? 1 : 0, 0, 'leanS' === d.kind ? 1 : 0).transformDirection(s.frame.matrixWorld);
+            const hit = new Vector3();
+            if (!this.rayAt(e).intersectPlane(new Plane().setFromNormalAndCoplanarPoint(normal, middle), hit)) {
+                return;
+            }
+            const local = s.frame.worldToLocal(hit);
+            const up = local.y - s.middle;
+            const a = (Math.atan2('leanF' === d.kind ? local.z : -local.x, up) * 180) / Math.PI;
+            const deg = fine ? Math.round(a) : Math.round(a / TurnStep) * TurnStep;
+            d.tilt = 'leanF' === d.kind ? { ...d.tilt, forward: deg } : { ...d.tilt, side: deg };
+            s.lean.rotation.x = rad(d.tilt.forward);
+            s.lean.rotation.z = rad(d.tilt.side);
+            const lean = this.leanOf(d.id);
+            if (lean) {
+                lean.rotation.x = s.lean.rotation.x;
+                lean.rotation.z = s.lean.rotation.z;
+            }
+        }
+    }
+
+    //  ... and let go (finishDrag): its edit sent
+    shapeFinish(d) {
+        const id = d.id.replace(/^built:/, '');
+        const back = r => {
+            //  refused: drawn again as the hub has it
+            if (!(r && r.ok)) {
+                this.remake(d.id);
+            }
+        };
+        if ('anchor' === d.kind) {
+            const t = this.map.state().entities.get(d.id);
+            const list = ((t && t[d.which]) || []).map(a => ({ ...a, at: { ...a.at } }));
+            if (!list[d.index]) {
+                return;
+            }
+            //  their right is -x here
+            list[d.index].at = { x: -d.o.position.x, y: d.o.position.y, z: d.o.position.z };
+            this.map.edit({ op: 'facts', thing: id, [d.which]: list }, back);
+        } else if ('shape' === d.kind) {
+            this.map.edit({ op: 'facts', thing: id, size: d.box }, back);
+        } else if ('front' === d.kind) {
+            this.map.edit({ op: 'facts', thing: id, front: d.front }, back);
+        } else if ('leanF' === d.kind || 'leanS' === d.kind) {
+            this.map.edit({ op: 'move', thing: id, tilt: d.tilt }, back);
+        }
+    }
+
+    //  a thing and its handles made again from what the hub has
+    remake(id) {
+        const m = this.movers.get(id);
+        if (m) {
+            this.scene.remove(m.group);
+            this.scene.remove(m.shadow);
+            this.dispose(m.group);
+            this.movers.delete(id);
+        }
+        this.handlesKey = '';
+        this.sync();
     }
 
     //  ── Each frame ────────────────────────────────────────────────────

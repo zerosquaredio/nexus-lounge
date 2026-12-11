@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "object",
-      "description": "One structured edit (build_building.md §8.7), the one way every view builds: the text commands are a translation into it, and the map, 3D, tools and scripts send it as it is. Answered by space.edited with the same ref. Where a thing goes is said one of two ways: near a feature (placed by the hub's rules, and marked rough) or at a point (exact); with neither, where the builder stands (rough). Also x, z and height, metres, for size (and x and z for dig): numbers with a fraction, which Lexicon has no type for. Part of the space protocol since 1.1: new ops and optional fields are a minor version of it, a change of meaning its next major.",
+      "description": "One structured edit (build_building.md §8.7), the one way every view builds: the text commands are a translation into it, and the map, 3D, tools and scripts send it as it is. Answered by space.edited with the same ref. Where a thing goes is said one of two ways: near a feature (placed by the hub's rules, and marked rough) or at a point (exact); with neither, where the builder stands (rough). Also x, z and height, metres, for size (and x and z for dig): numbers with a fraction, which Lexicon has no type for. Also size, tilt, seats and holds (1.2: a thing's facts and lean, set in 3D or typed). Part of the space protocol since 1.1: new ops and optional fields are a minor version of it, a change of meaning its next major.",
       "required": [
         "op"
       ],
@@ -44,9 +44,11 @@
             "share",
             "team",
             "drafts",
-            "mode"
+            "mode",
+            "door",
+            "facts"
           ],
-          "description": "What to do. make (kind, title, near or at, facing, up); move (thing, and near or at, and/or facing or toward); set (thing or here; title, description, text); remove (thing); feature (name, at, remove); size (x, z, height); dig (exit, title, x, z); exit (name, to, back, or remove); builders (sets, or none to list); undo; and the draft's: draft, publish, conflicts, keep (which, name), discard, share and team (sets), drafts; status, features and history ask; mode (on) turns build mode on or off (space.building)."
+          "description": "What to do. make (kind, title, near or at, facing, up); move (thing, and near or at, and/or facing or toward, and/or tilt); set (thing or here; title, description, text); remove (thing); feature (name, at, remove); size (x, z, height); dig (exit, title, x, z); exit (name, to, back, or remove); builders (sets, or none to list); undo; and the draft's: draft, publish, conflicts, keep (which, name), discard, share and team (sets), drafts; status, features and history ask; mode (on) turns build mode on or off (space.building); door (name, at) slides a door along its wall; facts (thing, and size, front, seats, holds) sets a thing's facts (1.2)."
         },
         "thing": {
           "type": "string",
@@ -146,6 +148,36 @@
         "on": {
           "type": "boolean",
           "description": "For mode: build mode on or off."
+        },
+        "tilt": {
+          "type": "unknown",
+          "description": "For move (1.2): how a thing leans, {forward, side}, whole degrees between -180 and 180: forward tips its top the way it faces, side to its right. Both 0 stands it level. Kept when it's moved or turned."
+        },
+        "size": {
+          "type": "unknown",
+          "description": "For facts (1.2): the thing's size box {x, y, z} in metres: across, up, front to back. Its look is fitted into it. No larger than the room."
+        },
+        "front": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360,
+          "description": "For facts (1.2): which way its look's front is, degrees round from the way the thing faces (0: the look's own front)."
+        },
+        "seats": {
+          "type": "array",
+          "maxLength": 8,
+          "items": {
+            "type": "unknown"
+          },
+          "description": "For facts (1.2): where one sits on it, each {at, facing}: a point {x, y, z} in metres in the thing's own frame (x to its right, y up from where it stands, z ahead), and facing, degrees round from the thing's. An empty list takes them all away."
+        },
+        "holds": {
+          "type": "array",
+          "maxLength": 8,
+          "items": {
+            "type": "unknown"
+          },
+          "description": "For facts (1.2): where a hand holds it, each {at}: a point {x, y, z} in metres in the thing's own frame (x to its right, y up from where it stands, z ahead), and facing, degrees round from the thing's. An empty list takes them all away."
         }
       }
     }
