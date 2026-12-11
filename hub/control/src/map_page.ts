@@ -684,8 +684,9 @@ export const MapScript = String.raw`(function () {
     function draw() {
         var p = places(), all = p.rooms.concat(p.leaves), at = {};
         while (svg.firstChild) { svg.removeChild(svg.firstChild); }
-        svg.hidden = !all.length || threeD;
-        fullBtn.hidden = svg.hidden;
+        //  (an svg has no hidden property: the attribute itself)
+        svg.toggleAttribute('hidden', !all.length || threeD);
+        fullBtn.hidden = svg.hasAttribute('hidden');
         //  the room in the middle, boards around it
         p.rooms.forEach(function (r, i) { at[r.id] = { x: W / 2 + i * 140, y: H / 2 }; });
         var ring = p.rooms.length ? 1 : 0;
@@ -3015,7 +3016,7 @@ export const MapScript = String.raw`(function () {
         threeD = true;
         pressedOf(true);
         if (isFull()) { toggleFull(); }
-        svg.hidden = true;
+        svg.setAttribute('hidden', '');
         fullBtn.hidden = true;
         showBuild();
         box3d.hidden = false;
