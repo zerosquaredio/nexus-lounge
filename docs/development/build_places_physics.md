@@ -372,7 +372,10 @@ resetting.
   permissions in places (§6.5, 6).
 - People carrying and throwing things of their own (build_mobs.md §8):
   planned in build_building.md §10 (2026-12-11).
-- Level 2 (walls), then level 3 (things colliding), §6.6 stages 4 and 5.
+- Level 2 (walls), then level 3 (things colliding), §6.6 stages 4 and 5:
+  with an existing engine, **Rapier** (Jolt second), and levels set by
+  what each hub can do and its load (the owner's, 2026-12-11;
+  build_places.md §6.3, "The engine, and degrading").
 - **test2's dog in the Void** (offered 2026-12-07, small, test2's
   config): its program roams the garden and entry only, so it doesn't
   follow a ball through the ring. Adding the Void to its places would

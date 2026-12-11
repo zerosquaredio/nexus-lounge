@@ -376,6 +376,53 @@ views can rely on:
    from the live model's changes: people elsewhere get only the place's
    rest state.
 
+**The engine, and degrading by what a hub can do** (the owner's,
+2026-12-11). Level 1 stays our own formulas (build_places_physics.md):
+for a thing in an empty box they're enough, and every view draws a
+flight from a few numbers. Levels 2 and 3 use an existing engine, not
+more of our own:
+
+- **Rapier** (Rust, Apache-2.0; WebAssembly with official JavaScript
+  packages) is the choice: the same engine in the hub (Node) and, if
+  ever wanted, in a browser; deterministic across platforms when built
+  for it, so the same inputs give the same results everywhere; and the
+  engine of the Bevy world, which suits the Bevy trial (H42). **Jolt
+  Physics** (C++, MIT, a WebAssembly port) is the second choice:
+  capable and deterministic, though (as understood in 2026-12) only on
+  the same build and kind of machine. Not PhysX (heavy, awkward on the
+  web), nor cannon-es or ammo.js (not deterministic; ammo.js old). Its
+  JavaScript packages and determinism option are checked before it's
+  taken up.
+- **First use, before streaming:** a throw worked out by the engine in
+  the hub against the room and its furniture (bounces off tables,
+  rolling, tumbling, friction), sent as a path: positions and turns
+  sampled over time, which views follow. Views still simulate nothing,
+  and everyone sees the same. A paper plane's drift becomes small seeded
+  forces in it. Then level 3: live pushing and stacking, by streaming,
+  or views running the same deterministic engine on the same inputs.
+  Carrying, throwing, the play layer, resets, tools and reactions sit
+  above it unchanged; only working out the flight changes.
+- **Degrading, as this section says:** the hub decides the level, for
+  each throw, never each viewer, so a lower level is simpler but still
+  shared; a flight in the air keeps the level it began with. The level
+  is the lowest of the hub's highest (its admin's setting, for its
+  machine), the place's own choice (an owner may want less), and what
+  load allows: a budget of physics time a minute, and a cap on how many
+  things move at once; over it, the hub steps down, and back up later
+  after a wait, so it doesn't flicker.
+- **Every level still makes sense:** where things don't meet furniture
+  (level 1), the hub checks where one lands and lifts or nudges it so it
+  never rests inside a table.
+- **Places that need physics** (a puzzle, a game) say the least level
+  they need; on a hub that can't give it, the place says why rather than
+  half-working.
+- **People are told,** briefly ("simple physics right now", on the map
+  and in 3D), and views and tools read the level in the place's zone
+  and the hub's capabilities.
+- **Later, elsewhere:** heavier physics run on a resource node, as
+  nodes run programs for boards now, so a small hub can still offer a
+  rich room (§6.4's hosting).
+
 ### 6.4 Hosting: boards and leaves
 
 **A low-power hub runs the lower levels and leaves realism to those who
