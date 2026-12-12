@@ -259,6 +259,18 @@ others); what's kept here is how.
   custom expressions, for face tracking later), lookAt, the maker's terms
   as meta, and materials' alpha modes (Blender's "hashed" comes out
   blended, drawing an opaque body in the wrong order).
+- **Spring bones from VRChat's PhysBones** (`springs` in the
+  description): each spring named by its root bone, split into chains
+  where the bones fork and stopped where another spring begins. The
+  avatar's 21 PhysBones were read from its Unity scene; the scene names
+  their bones only by Unity's internal numbers (from a hash we didn't
+  reproduce), so each was matched to its bones by its name and settings,
+  by hand. Settings translated roughly: VRChat's pull × 4 as VRM's
+  stiffness, 1 − its spring (bounciness) as drag, gravity as is. 17 came
+  across, as 24 chains of 88 joints (tail, tail feathers, ears, head
+  feathers, wings, tongue); one moved only when pushed (VRM has no such
+  setting) and one is on an optional part not exported. Colliders not
+  yet. Tried in the 3D view: the tail swings out on a turn and settles.
 - **The checker, for avatars' shape keys:** a sparse accessor unpacks
   to many times its bytes, as it should, so it no longer counts against
   "no more vertex data than twice the file holds"; sparse data drawn is

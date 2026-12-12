@@ -12,6 +12,12 @@
 //                       "custom": { "<name>": [ "<shape key>" ] } }
 //      "lookAt":      { "type": "expression" | "bone", "offsetFromHeadBone": [x, y, z] }
 //      "alphaModes":  { "<material>": "OPAQUE" | "MASK" | "BLEND" }
+//      "springs":     [ { "name", "root": "<node name>", "stiffness",
+//                         "dragForce", "gravityPower", "hitRadius" }, ... ]
+//  A spring (VRMC_springBone) sways the bones from its root down: a chain
+//  for each line of them, split where the bones fork (the root leads the
+//  chain when it has one child, or else each child its own) and stopped
+//  where another spring's root begins.
 //  A shape key is looked for in each mesh by its name (Blender's exporter
 //  keeps them in a mesh's extras.targetNames); one missing is said, not
 //  fatal. Each binds at weight 1.
@@ -110,5 +116,47 @@ const vrm: Json = {
 };
 json.extensions = { ...(json.extensions ?? {}), VRMC_vrm: vrm };
 json.extensionsUsed = [...new Set([...(json.extensionsUsed ?? []), 'VRMC_vrm'])];
+
+if (Array.isArray(d.springs) && d.springs.length) {
+    const roots = new Set<number>();
+    for (const s of d.springs as Json[]) {
+        const node = nodeByName.get(s.root);
+        if (undefined === node) {
+            throw new Error(`no node named "${s.root}" for the spring ${s.name}`);
+        }
+        roots.add(node);
+    }
+    //  the lines of bones from |at| down, each a list, stopped at another root
+    const lines = (at: number): number[][] => {
+        const kids: number[] = (nodes[at]!.children ?? []).filter((c: number) => !roots.has(c));
+        if (!kids.length) {
+            return [[at]];
+        }
+        if (1 === kids.length) {
+            return lines(kids[0]!).map((line, i) => (0 === i ? [at, ...line] : line));
+        }
+        return kids.flatMap(lines);
+    };
+    const springs: Json[] = [];
+    for (const s of d.springs as Json[]) {
+        const root = nodeByName.get(s.root)!;
+        const joint = (node: number) => ({
+            node,
+            hitRadius: s.hitRadius ?? 0,
+            stiffness: s.stiffness ?? 1,
+            gravityPower: s.gravityPower ?? 0,
+            gravityDir: [0, -1, 0],
+            dragForce: s.dragForce ?? 0.4,
+        });
+        lines(root).forEach((line, i, all) => {
+            if (line.length > 1) {
+                springs.push({ name: all.length > 1 ? `${s.name} ${i + 1}` : s.name, joints: line.map(joint) });
+            }
+        });
+    }
+    json.extensions.VRMC_springBone = { specVersion: '1.0', springs };
+    json.extensionsUsed = [...new Set([...json.extensionsUsed, 'VRMC_springBone'])];
+    console.log(`${springs.length} spring chains, ${springs.reduce((n, s) => n + s.joints.length, 0)} joints`);
+}
 writeFileSync(output, packGlb(json, bin));
 console.log(`${output}: ${Object.keys(humanBones).length} bones, ${Object.keys(vrm.expressions?.preset ?? {}).length} preset and ${Object.keys(vrm.expressions?.custom ?? {}).length} custom expressions`);
