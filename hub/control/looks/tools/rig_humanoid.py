@@ -16,7 +16,18 @@ from mathutils import Vector, Quaternion, Matrix
 
 argv = sys.argv[sys.argv.index('--') + 1:]
 src, out, shots = argv[0], argv[1], argv[2]
+#  optional: a rigged model whose joints to place ours at, instead of measuring
+like = argv[argv.index('--like') + 1] if '--like' in argv else None
 bpy.ops.wm.read_factory_settings(use_empty=True)
+ref_joints = None
+if like:
+    bpy.ops.import_scene.gltf(filepath=like)
+    ref = next(o for o in bpy.context.scene.objects if o.type == 'ARMATURE')
+    ref_joints = {b.name: (ref.matrix_world @ b.head_local, ref.matrix_world @ b.tail_local) for b in ref.data.bones}
+    for o in list(bpy.context.scene.objects):
+        bpy.data.objects.remove(o)
+    for a in list(bpy.data.actions):
+        bpy.data.actions.remove(a)
 bpy.ops.import_scene.gltf(filepath=src)
 
 meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH' and len(o.data.polygons) > 0]
@@ -177,6 +188,26 @@ for n, sgn in (('L', 1), ('R', -1)):
     bone('thigh.' + n, top, knee, 'hips')
     bone('shin.' + n, knee, ankle, 'thigh.' + n, True)
     bone('foot.' + n, ankle, Vector((leg_x[n], toe_y, minz + 0.01 * H)), 'shin.' + n, True)
+# joints placed as the reference's (bones named as KayKit's figures are)
+if ref_joints:
+    r = lambda name, end: ref_joints[name][end]
+    PLACE = {
+        'hips': (r('hips', 0), r('hips', 1)), 'spine': (r('spine', 0), r('spine', 1)), 'chest': (r('chest', 0), r('chest', 1)),
+        'neck': (r('chest', 1), r('head', 0)), 'head': (r('head', 0), r('head', 1)),
+    }
+    for n, l in (('L', 'l'), ('R', 'r')):
+        PLACE.update({
+            'upper_arm.' + n: (r('upperarm.' + l, 0), r('upperarm.' + l, 1)), 'forearm.' + n: (r('lowerarm.' + l, 0), r('lowerarm.' + l, 1)),
+            'hand.' + n: (r('wrist.' + l, 0), r('hand.' + l, 1)),
+            'thigh.' + n: (r('upperleg.' + l, 0), r('upperleg.' + l, 1)), 'shin.' + n: (r('lowerleg.' + l, 0), r('lowerleg.' + l, 1)),
+            'foot.' + n: (r('foot.' + l, 0), r('toes.' + l, 1)),
+        })
+    for name in ['hips', 'spine', 'chest', 'neck', 'head'] + [k for k in PLACE if '.' in k]:
+        eb[name].use_connect = False
+    for name, (h, t) in PLACE.items():
+        eb[name].head, eb[name].tail = h, t
+        eb[name].roll = 0
+    neck_z = PLACE['neck'][0].z
 bpy.ops.object.mode_set(mode='OBJECT')
 print('JOINTS crotch %.3f arms-top %.3f neck %.3f half %.3f legs %.3f %.3f H %.3f' % (crotch - minz, arm_top - minz, neck_z - minz, half, leg_x['L'] - cx, leg_x['R'] - cx, H))
 
@@ -256,6 +287,23 @@ for o in meshes:
             hg.add(ids, 1.0, 'REPLACE')
             headed += len(ids)
 print('HEAD-PIECES', headed)
+
+# nothing above the hip joints follows the thighs: a stride would bend the
+# belt and the body with it. Their share there goes to the hips
+for o in meshes:
+    for n in ('L', 'R'):
+        tg = o.vertex_groups.get('thigh.' + n)
+        if not tg:
+            continue
+        top = (rig.matrix_world @ arm.bones['thigh.' + n].head_local).z
+        hg = o.vertex_groups.get('hips') or o.vertex_groups.new(name='hips')
+        for v in o.data.vertices:
+            if (o.matrix_world @ v.co).z > top:
+                for g in v.groups:
+                    if g.group == tg.index and g.weight > 0:
+                        hg.add([v.index], g.weight, 'ADD')
+                        tg.remove([v.index])
+                        break
 
 # weights smoothed a little across neighbours, so a bend shares out over
 # the skin around a joint instead of pulling at one ring of it
