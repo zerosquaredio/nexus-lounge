@@ -541,7 +541,7 @@ describe('the model checker: hostile models', () => {
 
     it('refuses accessors it cannot hold against the bytes', () => {
         const wrongs: [(json: Json) => void, RegExp][] = [
-            [json => (json.accessors[0].sparse = { count: 1 }), /sparse accessor/],
+            [json => (json.accessors[0].sparse = { count: 1 }), /sparse accessor.*Use Sparse Accessor if Better unticked/],
             [json => delete json.accessors[0].bufferView, /accessor with no buffer view/],
             [json => (json.accessors[0].componentType = 5124), /unknown component type/],
             [json => (json.accessors[0].componentType = 'constructor'), /unknown component type/],
@@ -985,11 +985,29 @@ describe('the model checker: pictures and cleaning', () => {
             return packGlb(json, bin);
         };
         refused(other(Buffer.from('GIF89a')), /neither a PNG nor a JPEG/);
-        refused(other(Buffer.from('RIFF\0\0\0\0WEBPVP8 ')), /neither a PNG nor a JPEG/);
+        refused(other(Buffer.from('RIFF\0\0\0\0WEBPVP8 ')), /a WebP image.*export the textures as PNG or JPEG/);
         refused(other(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')), /neither a PNG nor a JPEG/);
         refused(
             edited(json => delete json.images[0].bufferView),
             /image with no buffer view/
+        );
+        //  a picture given only through an extension the hub doesn't take
+        //  (Blender's WebP export): said, with how to export it again
+        refused(
+            edited(json => {
+                json.extensionsUsed = ['EXT_texture_webp'];
+                json.textures[0].extensions = { EXT_texture_webp: { source: json.textures[0].source } };
+                delete json.textures[0].source;
+            }),
+            /a texture only in WebP \(EXT_texture_webp\).*export the textures as PNG or JPEG/
+        );
+        //  mesh compression: how to export without it
+        refused(
+            edited(json => {
+                json.extensionsUsed = ['KHR_draco_mesh_compression'];
+                json.extensionsRequired = ['KHR_draco_mesh_compression'];
+            }),
+            /\(KHR_draco_mesh_compression\): export it again without mesh compression/
         );
     });
 
@@ -1154,6 +1172,10 @@ describe('the model checker: what the viewer would do with it', () => {
                 delete json.textures[0].source;
                 json.textures[0].extensions = { EXT_texture_webp: { source: 0 } };
             }),
+            /a texture only in WebP/
+        );
+        refused(
+            edited(json => delete json.textures[0].source),
             /texture with no image/
         );
     });

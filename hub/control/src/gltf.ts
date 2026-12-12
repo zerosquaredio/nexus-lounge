@@ -141,6 +141,23 @@ export function budgetForLevel(level: string | null | undefined, fileBytes: numb
 //  the transcoder (WebAssembly in a worker) its pages allow
 export const BasisTextures = 'KHR_texture_basisu';
 
+//  How to export again, for the extensions models most often require that
+//  the hub doesn't take (Resonite's importing guide meets the same)
+const ExportHints: Readonly<Record<string, string>> = {
+    KHR_draco_mesh_compression: ': export it again without mesh compression (in Blender, Data, Mesh, Compression unticked)',
+    EXT_meshopt_compression: ': export it again without mesh compression',
+    EXT_texture_webp: ': export the textures as PNG or JPEG',
+    KHR_texture_basisu: ': export the textures as PNG or JPEG (the hub makes its own compressed copies)',
+};
+
+//  pictures given only through an extension, by what they are
+const TextureFormats: Readonly<Record<string, string>> = {
+    EXT_texture_webp: 'in WebP',
+    EXT_texture_avif: 'in AVIF',
+    KHR_texture_basisu: 'in KTX2',
+    MSFT_texture_dds: 'in DDS',
+};
+
 //  The ceilings for the hub's own cut-down copy at |level|: that level's,
 //  with its pictures in KTX2
 export function hubCopyBudget(level: string | null | undefined, fileBytes: number): ModelBudget {
@@ -941,6 +958,9 @@ function cleanPicture(data: Buffer, admit: Admit, profiles: ProfileAllowance, kt
     if (ktx2 && data.length >= 12 && data.subarray(0, 12).equals(Ktx2Signature)) {
         return checkKtx2(data, admit);
     }
+    if (data.length >= 12 && startsWith(data, 'RIFF') && 'WEBP' === data.subarray(8, 12).toString('latin1')) {
+        refuse('a WebP image, where the hub takes only PNG and JPEG (export the textures as PNG or JPEG)');
+    }
     refuse('an image that is neither a PNG nor a JPEG');
 }
 
@@ -1108,9 +1128,22 @@ function examine(json: Json, chunk: Buffer | undefined, budget: ModelBudget): Ex
                 refuse('an extension whose name is not text');
             }
             if (!budget.extensions.includes(name)) {
-                refuse(`a model that requires an extension the hub does not take (${quoted(name)})`);
+                refuse(`a model that requires an extension the hub does not take (${quoted(name)})${ExportHints[name] ?? ''}`);
             }
         }
+    }
+    //  textures whose only picture is in a format an extension gives, which
+    //  goes with the extension: said by name, with how to export it again
+    const textureFormats = new Map<number, string>();
+    if (Array.isArray(json.textures)) {
+        json.textures.forEach((t, i) => {
+            const ext = isObject(t) && isObject(t.extensions) ? t.extensions : null;
+            for (const name of Object.keys(ext ?? {})) {
+                if (!budget.extensions.includes(name) && TextureFormats[name]) {
+                    textureFormats.set(i, name);
+                }
+            }
+        });
     }
     withoutExtensions(json, budget.extensions);
 
@@ -1180,7 +1213,9 @@ function examine(json: Json, chunk: Buffer | undefined, budget: ModelBudget): Ex
 
     const accessors: Accessor[] = accessorDefs.map(def => {
         if (undefined !== def.sparse) {
-            refuse('a sparse accessor, which the hub does not take yet');
+            refuse(
+                "a sparse accessor, which the hub does not take yet (from Blender, export again with Data, Shape Keys, Optimize Shape Keys, Use Sparse Accessor if Better unticked)"
+            );
         }
         if (undefined === def.bufferView) {
             refuse('an accessor with no buffer view');
@@ -1313,7 +1348,8 @@ function examine(json: Json, chunk: Buffer | undefined, budget: ModelBudget): Ex
         //  a texture with no image is one an extension would have given a
         //  picture of another kind; without it, there is nothing to show
         if (undefined === def.source && undefined === ktx2Source) {
-            refuse('a texture with no image');
+            const format = textureFormats.get(textureDefs.indexOf(def));
+            refuse(format ? `a texture only ${TextureFormats[format]} (${quoted(format)}), where the hub takes PNG and JPEG (export the textures as PNG or JPEG)` : 'a texture with no image');
         }
         for (const source of [def.source, ktx2Source]) {
             if (undefined !== source) {

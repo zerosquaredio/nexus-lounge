@@ -83,6 +83,11 @@ allows.
 
 ## To keep in mind
 
+- **Shape keys from Blender** often come as sparse accessors, which the
+  checker refuses (saying how to export again without them, 2026-12-12,
+  from Resonite's importing guide); phase 2 makes the checker expand them
+  into plain ones as it cleans the model, since expressions are made of
+  shape keys.
 - **Until phase 1**, a VRM file is taken as a plain model: the checker
   strips extensions it doesn't know, so its avatar parts and its licence
   in `meta` are dropped, safely.
