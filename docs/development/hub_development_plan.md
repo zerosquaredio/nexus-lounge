@@ -976,6 +976,15 @@ serves a library baked by the admin):
 | Done when | People choose up to three badges on `/me` and wear them by their name in chat, on name tags in the map and 3D, and in ANSI in the text views; the pride flags are every hub's first set |
 | Status | Drafted 2026-12-09 at the owner's request; decisions accepted the same day |
 
+### H43. Avatars: a person's look as a body
+
+| | |
+|---|---|
+| Implements | [build_avatars.md](build_avatars.md): from reading Resonite's avatar construct (2026-12-12) |
+| Depends on | H34 and H35 (people's looks, the checker, levels); H37 for mouth shapes from voice; a VR view for phase 3 |
+| Done when | Phase 1: a VRM 1.0 look's humanoid bone map and licence are read and kept, things held sit in its hands and clips are shared between avatars; then expressions (phase 2) and bodies in VR (phase 3) |
+| Status | Noted 2026-12-12 at the owner's request; the direction (VRM) the owner's; not designed, nothing built |
+
 ### Ideas from the reviews, not yet planned
 
 From the Resonite and Vircadia reviews (2026-12-09 and 10). Each lesson
