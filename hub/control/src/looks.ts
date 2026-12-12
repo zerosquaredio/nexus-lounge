@@ -1007,7 +1007,8 @@ export class WorldLooks {
         const files = this.deps.files;
         const live = new Set<string>();
         for (const [key, c] of this.checked) {
-            const raw = key.slice(key.indexOf(':') + 1);
+            //  the key is kind:level:hash
+            const raw = key.slice(key.lastIndexOf(':') + 1);
             if (!files?.has(raw)) {
                 this.checked.delete(key);
             } else if (!('failed' in c)) {

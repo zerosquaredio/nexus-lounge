@@ -394,6 +394,12 @@ test("a board's look that fails its check, or is blocked, isn't used: the hub's 
         assert.equal(s.world.pick('cool', ['door']), null);
         assert.equal(s.world.file(theirs.sha256), null);
         s.blocked.clear();
+        //  a prune keeps what's still kept and used (the key holds the
+        //  level, which the hash isn't read from)
+        const stand = s.world.pick('cool', ['door'])!;
+        s.world.prune();
+        assert.ok(s.world.file(stand.sha256), 'still served after a prune');
+        assert.ok(readdirSync(join(s.dir, 'board-looks')).length > 0);
         //  the board's files let go: its cleaned copies too
         s.files.sweep([]);
         s.world.prune();
