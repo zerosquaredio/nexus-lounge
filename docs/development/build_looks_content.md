@@ -6,9 +6,9 @@ models and textures making the current level look as good as it can,
 H35's core ([build_asset_levels.md](build_asset_levels.md)) and H36
 step 6 (looks in building). **All decisions accepted** by the owner,
 2026-12-11 (2, 4, 5 and 11 revised with them). Built: (a) light and
-shading (§5), (b) the library and its content (§§6, 7), and the first
-part of (c), a thing's own look and shape (§8). Next: rooms' floors and
-walls by name.
+shading (§5), (b) the library and its content (§§6, 7), and (c), a
+thing's own look and shape (§8) and rooms' floors and walls (§9). Next:
+(d), builders' uploads.
 
 ## What there is now
 
@@ -232,3 +232,41 @@ cones: a built thing had only its kind's slot, and a kind with none
   gives a Workshop made before them the same, and the library's table
   and wide bookcase (it needs the starter library imported). `hubctl
   world apply` now has the hub's library.
+
+## 9. As built: (c), rooms' floors and walls (2026-12-11)
+
+- **By name and variant** (decision 6): `/floor wood 2`, `/walls
+  plaster`, `none` for the hub's own again; or **Floor & walls** in
+  build mode's bar, the floor's and the walls' names with each one's
+  variants. Kept with the place as `floor` and `walls`, `{name, n}`,
+  over a board's and the hub's looks; in drafts as every place change
+  is; a place's builders choose them.
+- **What the library has, in words** (decision 11's "?"): `/floor ?`
+  lists the floors' names, `/floor wood ?` its variants ("1: warm oak
+  strips (the default); 2: pale pine boards…"); `/walls ?` the same. Anyone
+  may ask, builders or not (the `library` edit).
+- **Pictures in the library:** a name suiting only floors and walls
+  holds pictures; each says how many metres one copy covers as it
+  repeats (`metres`, `hubctl library add --metres`), so a brick is
+  brick-sized in any room.
+- **The 3D view** draws them lit as the room is at Standard and Full
+  (shaded, shadows on the floor), plain at Light, as before at Debug.
+  A wall of its own is seen from inside only: from outside (the camera
+  behind someone near a wall, or building from above) one sees through
+  it into the room.
+- **The first floors and walls:** 22 variants under 11 names, from
+  ambientCG's CC0 textures, each 512 pixels a side (1.1 MB in all),
+  made by `looks/tools/build_surfaces.py`: wood (4), tiles (3), carpet
+  (2), concrete (2), marble (2), cobbles, grating; plaster (3), brick
+  (2), planks, wallpaper. Tiles, concrete, marble and grating suit walls
+  too. Only their colour maps: normal and roughness maps come with
+  H35's levels (e).
+- **The edit API:** `surface` (surface, look, variant) and `library`
+  (suits, name); the zone's `floor` and `walls`; a look's `metres`;
+  `space.building`'s library entries say `kind`, model or picture
+  (`space` 1.11).
+- **Tried in a browser** on a local hub with the library imported: the
+  Garden given wood and rough plaster, then dark tiles and yellow brick,
+  from the bar, seen from inside and from above.
+- **Not yet:** a sky (Poly Haven's, for the light), and the map showing
+  a floor's colour; both with the map's icons (f) or the levels (e).

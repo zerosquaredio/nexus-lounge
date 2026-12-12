@@ -6,7 +6,7 @@ and share; credit given anyway). See
 
 | Folder | What | From |
 |---|---|---|
-| `library/` | The library of named looks: 38 names, 93 variants (seats, lamps, tables, plants, trees, rocks, food, ten animated pets…), `library.json` listing each with its words, map colour and credit | Kenney: Furniture Kit, Nature Kit, Food Kit, Cube Pets |
+| `library/` | The library of named looks: 38 names, 93 variants of models (seats, lamps, tables, plants, trees, rocks, food, ten animated pets…), and 11 names, 22 variants of floors and walls (wood, tiles, carpet, concrete, marble, cobbles, grating, plaster, brick, planks, wallpaper); `library.json` listing each with its words, map colour, a picture's metres, and its credit | Kenney: Furniture Kit, Nature Kit, Food Kit, Cube Pets; ambientCG's textures |
 | `figures/` | Twelve figures people may choose, each with its walk, run and idle animations; `figures.json` their titles and credits | KayKit Adventurers with KayKit Character Animations (Kay Lousberg); Kenney Mini Characters |
 
 Each pack's licence file is kept beside its files (`LICENSE-*.txt`).
@@ -35,3 +35,10 @@ leaving out tracks that never move (the hub takes at most 64 a clip);
 `keep_anims.py` keeps 16 of a model's clips (the hub's limit), renamed;
 `glbinfo.py` says what a model holds. Every file was checked by the hub's
 own model checker before it was kept.
+
+`build_surfaces.py ZIPS LIBRARY` makes the floors and walls from
+ambientCG's downloads as they come (`ID_1K-JPG.zip`, from
+`https://ambientcg.com/get?file=ID_1K-JPG.zip`): each one's colour map,
+512 pixels a side, and its entry in `library.json` (the names it makes
+replaced, the rest kept). The textures it takes, their words and their
+metres are listed at its top.

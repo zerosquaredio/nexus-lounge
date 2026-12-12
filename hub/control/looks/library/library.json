@@ -1,5 +1,5 @@
 {
-  "about": "The hub's starter library (build_looks_content.md step b): made by build_starter.py from CC0 packs by Kenney; import with hubctl library import.",
+  "about": "The hub's starter library (build_looks_content.md steps b and c): made by build_starter.py from CC0 packs by Kenney, and build_surfaces.py from ambientCG's CC0 textures; import with hubctl library import.",
   "names": [
     {
       "name": "chair",
@@ -1342,6 +1342,373 @@
           "credit": {
             "text": "Kenney, Cube Pets",
             "url": "https://kenney.nl/assets/cube-pets",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "wood",
+      "about": "wooden boards, on a floor",
+      "suits": [
+        "floor"
+      ],
+      "variants": [
+        {
+          "file": "wood-1.jpg",
+          "words": "warm oak strips",
+          "colour": "#9b7b5d",
+          "metres": 2,
+          "credit": {
+            "text": "WoodFloor051, ambientCG",
+            "url": "https://ambientcg.com/a/WoodFloor051",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "wood-2.jpg",
+          "words": "pale pine boards",
+          "colour": "#b78755",
+          "metres": 1,
+          "credit": {
+            "text": "WoodFloor040, ambientCG",
+            "url": "https://ambientcg.com/a/WoodFloor040",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "wood-3.jpg",
+          "words": "dark, worn boards",
+          "colour": "#664625",
+          "metres": 1,
+          "credit": {
+            "text": "WoodFloor043, ambientCG",
+            "url": "https://ambientcg.com/a/WoodFloor043",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "wood-4.jpg",
+          "words": "parquet",
+          "colour": "#59360e",
+          "metres": 1,
+          "credit": {
+            "text": "WoodFloor070, ambientCG",
+            "url": "https://ambientcg.com/a/WoodFloor070",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "tiles",
+      "about": "tiles, on a floor or a wall",
+      "suits": [
+        "floor",
+        "wall"
+      ],
+      "variants": [
+        {
+          "file": "tiles-1.jpg",
+          "words": "small white tiles",
+          "colour": "#d3cbc3",
+          "metres": 1,
+          "credit": {
+            "text": "Tiles141, ambientCG",
+            "url": "https://ambientcg.com/a/Tiles141",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "tiles-2.jpg",
+          "words": "sandy stone tiles",
+          "colour": "#d9b48e",
+          "metres": 1.2,
+          "credit": {
+            "text": "Tiles143, ambientCG",
+            "url": "https://ambientcg.com/a/Tiles143",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "tiles-3.jpg",
+          "words": "dark stone tiles",
+          "colour": "#504c48",
+          "metres": 1.2,
+          "credit": {
+            "text": "Tiles140, ambientCG",
+            "url": "https://ambientcg.com/a/Tiles140",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "carpet",
+      "about": "carpet",
+      "suits": [
+        "floor"
+      ],
+      "variants": [
+        {
+          "file": "carpet-1.jpg",
+          "words": "navy carpet",
+          "colour": "#343b48",
+          "metres": 1,
+          "credit": {
+            "text": "Carpet012, ambientCG",
+            "url": "https://ambientcg.com/a/Carpet012",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "carpet-2.jpg",
+          "words": "red carpet",
+          "colour": "#753337",
+          "metres": 1,
+          "credit": {
+            "text": "Fabric026, ambientCG",
+            "url": "https://ambientcg.com/a/Fabric026",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "concrete",
+      "about": "concrete, on a floor or a wall",
+      "suits": [
+        "floor",
+        "wall"
+      ],
+      "variants": [
+        {
+          "file": "concrete-1.jpg",
+          "words": "smooth pale concrete",
+          "colour": "#b8b8b8",
+          "metres": 2,
+          "credit": {
+            "text": "Concrete034, ambientCG",
+            "url": "https://ambientcg.com/a/Concrete034",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "concrete-2.jpg",
+          "words": "rough grey concrete",
+          "colour": "#7a6f63",
+          "metres": 2,
+          "credit": {
+            "text": "Concrete049, ambientCG",
+            "url": "https://ambientcg.com/a/Concrete049",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "marble",
+      "about": "marble, on a floor or a wall",
+      "suits": [
+        "floor",
+        "wall"
+      ],
+      "variants": [
+        {
+          "file": "marble-1.jpg",
+          "words": "white marble",
+          "colour": "#adaeb6",
+          "metres": 2,
+          "credit": {
+            "text": "Marble012, ambientCG",
+            "url": "https://ambientcg.com/a/Marble012",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "marble-2.jpg",
+          "words": "black marble",
+          "colour": "#3d3f3e",
+          "metres": 2,
+          "credit": {
+            "text": "Marble016, ambientCG",
+            "url": "https://ambientcg.com/a/Marble016",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "cobbles",
+      "about": "cobblestones, on a floor",
+      "suits": [
+        "floor"
+      ],
+      "variants": [
+        {
+          "file": "cobbles-1.jpg",
+          "words": "mossy cobbles",
+          "colour": "#97906f",
+          "metres": 1,
+          "credit": {
+            "text": "PavingStones138, ambientCG",
+            "url": "https://ambientcg.com/a/PavingStones138",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "grating",
+      "about": "steel grating, on a floor or a wall",
+      "suits": [
+        "floor",
+        "wall"
+      ],
+      "variants": [
+        {
+          "file": "grating-1.jpg",
+          "words": "steel grating with round holes",
+          "colour": "#707174",
+          "metres": 1,
+          "credit": {
+            "text": "MetalPlates017A, ambientCG",
+            "url": "https://ambientcg.com/a/MetalPlates017A",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "plaster",
+      "about": "plaster, on a wall",
+      "suits": [
+        "wall"
+      ],
+      "variants": [
+        {
+          "file": "plaster-1.jpg",
+          "words": "smooth white plaster",
+          "colour": "#d7d3cf",
+          "metres": 2,
+          "credit": {
+            "text": "Plaster001, ambientCG",
+            "url": "https://ambientcg.com/a/Plaster001",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "plaster-2.jpg",
+          "words": "rough, weathered plaster",
+          "colour": "#bfbeb7",
+          "metres": 2,
+          "credit": {
+            "text": "Plaster007, ambientCG",
+            "url": "https://ambientcg.com/a/Plaster007",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "plaster-3.jpg",
+          "words": "pale painted plaster",
+          "colour": "#bebfbb",
+          "metres": 2,
+          "credit": {
+            "text": "PaintedPlaster017, ambientCG",
+            "url": "https://ambientcg.com/a/PaintedPlaster017",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "brick",
+      "about": "brick and stone, on a wall",
+      "suits": [
+        "wall"
+      ],
+      "variants": [
+        {
+          "file": "brick-1.jpg",
+          "words": "yellow brick",
+          "colour": "#b9946b",
+          "metres": 2,
+          "credit": {
+            "text": "Bricks105, ambientCG",
+            "url": "https://ambientcg.com/a/Bricks105",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        },
+        {
+          "file": "brick-2.jpg",
+          "words": "grey stone blocks",
+          "colour": "#7f7463",
+          "metres": 1,
+          "credit": {
+            "text": "Bricks113A, ambientCG",
+            "url": "https://ambientcg.com/a/Bricks113A",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "planks",
+      "about": "wooden boards, on a wall",
+      "suits": [
+        "wall"
+      ],
+      "variants": [
+        {
+          "file": "planks-1.jpg",
+          "words": "pale wooden boards",
+          "colour": "#9a8476",
+          "metres": 2,
+          "credit": {
+            "text": "Planks040, ambientCG",
+            "url": "https://ambientcg.com/a/Planks040",
+            "licence": "CC0-1.0",
+            "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "wallpaper",
+      "about": "wallpaper",
+      "suits": [
+        "wall"
+      ],
+      "variants": [
+        {
+          "file": "wallpaper-1.jpg",
+          "words": "green mottled wallpaper",
+          "colour": "#b3b2a7",
+          "metres": 1,
+          "credit": {
+            "text": "Wallpaper002C, ambientCG",
+            "url": "https://ambientcg.com/a/Wallpaper002C",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           }

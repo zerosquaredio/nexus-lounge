@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkLook, HubLooks, isOggAudio, MaxSoundSeconds, oggSeconds, slotInfo, slotOfFor, SlotNames, WorldLooks } from '../src/looks.ts';
+import { checkLook, HubLooks, isOggAudio, libraryOf, MaxSoundSeconds, oggSeconds, slotInfo, slotOfFor, SlotNames, WorldLooks } from '../src/looks.ts';
 import { BoardFiles } from '../src/board_files.ts';
 import { manifestSlots } from '../src/board_manifests.ts';
 import type { Chat } from '../src/chat.ts';
@@ -402,7 +402,7 @@ test("what someone wears: their choice while it's offered, else their first boar
 });
 
 test('the library (build_looks_content.md decisions 4 and 11): names with numbered variants, reviewed, kept by number', () => {
-    const { looks, done } = setup();
+    const { looks, dir, done } = setup();
     try {
         const credit = { text: 'Kenney', licence: 'CC0-1.0', url: 'https://kenney.nl' };
         const one = looks.addVariant('Armchair', figure(), { words: 'a deep red armchair', suits: ['seat'], about: 'an armchair', credit, by: 'hubctl', reviewed: true });
@@ -429,8 +429,22 @@ test('the library (build_looks_content.md decisions 4 and 11): names with number
         assert.throws(() => looks.addVariant('stool', figure(), { words: 'a stool', suits: ['seat'], credit: { text: '', licence: '' }, by: 'hubctl', reviewed: true }), /credit/);
         assert.throws(() => looks.addVariant('armchair', figure(), { words: 'again', credit, by: 'hubctl', reviewed: true }), /already/);
         //  a floor's: a picture
-        const oak = looks.addVariant('oak', makePng({ width: 4, height: 4 }), { words: 'pale oak boards', suits: ['floor'], colour: '#c8a165', credit, by: 'hubctl', reviewed: true });
-        assert.deepEqual([oak.kind, oak.colour], ['picture', '#c8a165']);
+        const oak = looks.addVariant('oak', makePng({ width: 4, height: 4 }), { words: 'pale oak boards', suits: ['floor'], colour: '#c8a165', metres: 1.5, credit, by: 'hubctl', reviewed: true });
+        assert.deepEqual([oak.kind, oak.colour, oak.metres], ['picture', '#c8a165', 1.5]);
+        assert.throws(() => looks.addVariant('oak', makePng({ width: 5, height: 5 }), { words: 'huge', metres: 50, credit, by: 'hubctl', reviewed: true }), /0\.1 to 20 metres/);
+        //  a place's floor and walls chosen from it (step c), over the hub's own
+        looks.set('floor', makePng({ width: 2, height: 2 }), 'floor.png');
+        const world = new WorldLooks({ hub: looks, files: null, slotsOf: () => ({}), maxBytes: () => Limits }, join(dir, 'board'));
+        assert.equal(world.place(null).floor!.sha256, looks.slots().floor!.sha256, "the hub's, where none is chosen");
+        const chosen = world.place(null, undefined, { floor: { name: 'oak', n: 1 }, walls: { name: 'oak', n: 9 } });
+        assert.deepEqual([chosen.floor!.sha256, chosen.floor!.metres], [oak.sha256, 1.5]);
+        assert.equal(chosen.wall, undefined, 'a variant it lacks: the hub\'s (none here)');
+        assert.equal(world.libraryLook('oak', 1), null, 'a picture is no model');
+        //  building's view of it: a name is models or pictures
+        const { library, libraryList } = libraryOf(looks);
+        assert.equal(library('oak', 1, 'picture')!.words, 'pale oak boards');
+        assert.equal(library('oak', 1), null);
+        assert.deepEqual(libraryList().map(l => [l.name, l.kind]), [['armchair', 'model'], ['oak', 'picture']]);
     } finally {
         done();
     }

@@ -1005,7 +1005,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
 
     it("gives a thing its own look from the hub's library, by name and number, or a plain shape (looks step c)", async () => {
         const { building, world, store } = made();
-        const library = [{ name: 'table', about: 'a table', suits: ['decoration'], default: 1, variants: [{ n: 1, words: 'wooden' }, { n: 2, words: 'glass' }] }];
+        const library = [{ name: 'table', about: 'a table', suits: ['decoration'], kind: 'model' as const, default: 1, variants: [{ n: 1, words: 'wooden' }, { n: 2, words: 'glass' }] }];
         building.deps.library = (name, n) => {
             const l = library.find(x => x.name === name);
             const v = l?.variants.find(x => x.n === (n ?? l.default));
@@ -1039,10 +1039,55 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal(store.byId('i1')!.data.shape, 'dart');
     });
 
+    it("chooses a place's floor and walls from the library by name and number, and says what it has (looks step c)", async () => {
+        const { building, world, store } = made();
+        const library = [
+            { name: 'table', about: 'a table', suits: ['decoration'], kind: 'model' as const, default: 1, variants: [{ n: 1, words: 'wooden' }] },
+            { name: 'wood', about: 'boards', suits: ['floor'], kind: 'picture' as const, default: 1, variants: [{ n: 1, words: 'warm oak strips' }, { n: 2, words: 'pale pine boards' }] },
+            { name: 'plaster', about: 'plaster', suits: ['wall'], kind: 'picture' as const, default: 1, variants: [{ n: 1, words: 'smooth white plaster' }] },
+        ];
+        building.deps.library = (name, n, kind = 'model') => {
+            const l = library.find(x => x.name === name && x.kind === kind);
+            const v = l?.variants.find(x => x.n === (n ?? l.default));
+            return l && v ? { name, n: v.n, words: v.words, suits: l.suits } : null;
+        };
+        building.deps.libraryList = () => library;
+        const raw = () => (store.rawPlaces() as { id: string; floor?: unknown; walls?: unknown }[]).find(p => 'garden' === p.id)!;
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        //  what there is, in words: anyone may ask
+        assert.match(await building.say(Ana, '/floor ?'), /for floor: wood\. Add a \?/);
+        assert.match(await building.say(Ana, '/floor wood ?'), /wood: 1: warm oak strips \(the default\); 2: pale pine boards/);
+        assert.match(await building.say(Ana, '/walls ?'), /for wall: plaster/);
+        assert.match(await building.say(Ana, '/walls stone ?'), /no "stone"/);
+        //  chosen, kept by name and number with the place
+        assert.match(await building.say(Ana, '/floor wood 2'), /The Garden's floor is now pale pine boards \(wood 2\)/);
+        assert.deepEqual(raw().floor, { name: 'wood', n: 2 });
+        assert.deepEqual(world.place('garden')!.floor, { name: 'wood', n: 2 }, 'the world has it at once');
+        assert.match(await building.say(Ana, '/walls plaster'), /walls are now smooth white plaster \(plaster 1\)/);
+        assert.deepEqual(raw().walls, { name: 'plaster', n: 1 });
+        //  a wall's on a floor, a model, a number it lacks: refused
+        assert.match(await building.say(Ana, '/floor plaster'), /no floor "plaster"/);
+        assert.match(await building.say(Ana, '/floor table'), /no floor "table"/);
+        assert.match(await building.say(Ana, '/floor wood 9'), /no floor "wood" 9/);
+        //  only builders choose; back to the hub's
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        assert.match(await building.say(Ben, '/floor wood 1'), /can't build/);
+        assert.match(await building.say(Ana, '/floor none'), /The Garden's floor is the hub's again/);
+        assert.equal(raw().floor, undefined);
+        //  the edit API's fields
+        const r = await building.edit(Ana, { op: 'surface', surface: 'floor', look: 'wood', variant: 1 });
+        assert.ok(r.ok, r.code);
+        assert.deepEqual(raw().floor, { name: 'wood', n: 1 });
+        const asked = await building.edit(Ben, { op: 'library', suits: 'wall' });
+        assert.match(asked.said, /plaster/);
+    });
+
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.10', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.11', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool']);
     });
@@ -1054,7 +1099,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'take', 'drop', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'floor', 'walls', 'take', 'drop', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });

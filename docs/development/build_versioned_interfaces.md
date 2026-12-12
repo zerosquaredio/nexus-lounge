@@ -281,6 +281,11 @@ Additions only, a minor version.
 `look` and `shape` on the `built` entity, and `library` on
 `space.building`. Additions only, a minor version.
 
+**`space` 1.11** (2026-12-11): a place's floor and walls
+(build_looks_content.md §9): the `surface` and `library` edits, `floor`
+and `walls` on the zone, `metres` on a look, and `kind` on a library
+entry. Additions only, a minor version.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the

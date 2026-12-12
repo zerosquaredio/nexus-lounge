@@ -269,7 +269,17 @@
         },
         "looks": {
           "type": "unknown",
-          "description": "The place's looks, by slot (room, floor, wall, door, gate, portal, sound): each a #look, its board's over the hub's. A slot left out is the viewer's built-in shape."
+          "description": "The place's looks, by slot (room, floor, wall, door, gate, portal, sound): each a #look, its builders' floor and walls from the library over its board's, over the hub's. A slot left out is the viewer's built-in shape."
+        },
+        "floor": {
+          "type": "ref",
+          "ref": "#libraryPick",
+          "description": "Its floor from the hub's library, by name and variant, where its builders chose one (1.11); its look is looks.floor."
+        },
+        "walls": {
+          "type": "ref",
+          "ref": "#libraryPick",
+          "description": "Its walls from the hub's library, where chosen (1.11); their look is looks.wall."
         }
       }
     },
@@ -611,6 +621,10 @@
           "type": "string",
           "minLength": 64,
           "maxLength": 64
+        },
+        "metres": {
+          "type": "unknown",
+          "description": "A library picture's: how many metres of floor or wall one copy covers as it repeats; 1 where left out (1.11)."
         }
       }
     },

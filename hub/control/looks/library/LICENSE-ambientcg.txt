@@ -1,0 +1,17 @@
+The floors and walls here (wood-*, tiles-*, carpet-*, concrete-*, marble-*,
+cobbles-*, grating-*, plaster-*, brick-*, planks-*, wallpaper-*.jpg) are made
+from textures by ambientCG (https://ambientcg.com), each named in its credit
+in library.json, made smaller by build_surfaces.py.
+
+ambientCG's licence, as https://docs.ambientcg.com/license/ said on
+2026-12-11:
+
+  "All ambientCG assets are provided under the Creative Commons CC0 1.0
+  Universal License."
+
+  You may "copy, modify, distribute and perform the assets, even for
+  commercial purposes, all without asking permission." Credit isn't
+  required: "Created using <asset name> from ambientCG.com, licensed under
+  the Creative Commons CC0 1.0 Universal License."
+
+CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/

@@ -69,6 +69,8 @@ export const Commands = [
     'flight',
     'model',
     'shape',
+    'floor',
+    'walls',
     'take',
     'drop',
     'throw',
@@ -91,7 +93,7 @@ export const Commands = [
 
 //  the commands and edits that change a place (or a draft), told to the
 //  room as a run
-const Changes = new Set(['make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'size', 'dig', 'exit', 'undo', 'set', 'keep']);
+const Changes = new Set(['make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'size', 'dig', 'exit', 'undo', 'set', 'keep', 'floor', 'walls', 'surface']);
 //  how long a run waits for another edit before the room is told of it
 export const QuietMs = 10_000;
 //  the commands about drafts themselves
@@ -143,6 +145,8 @@ export const EditOps = [
     'use',
     'touch',
     'undig',
+    'surface',
+    'library',
 ] as const;
 //  the edits anyone in the world may make, not only builders: picking
 //  things up and putting them down (§10, step 10a)
@@ -261,6 +265,11 @@ export interface EditOp {
     look?: string;
     variant?: number;
     shape?: string;
+    //  for surface: the floor or the walls (with look and variant); for
+    //  library: the names suiting a floor, a wall or a kind (with name:
+    //  one name's variants)
+    surface?: string;
+    suits?: string;
 }
 
 //  Who may carry a thing (none, its place's builders, anyone in the
@@ -379,6 +388,8 @@ export interface LibraryEntry {
     name: string;
     about: string;
     suits: string[];
+    //  models (for things) or pictures (for floors and walls)
+    kind: 'model' | 'picture';
     default: number;
     variants: { n: number; words: string }[];
 }
@@ -531,6 +542,12 @@ const Done = new Set([
     'build.facts.physics',
     'build.renamed.place',
     'build.facts.look',
+    'build.floor.set',
+    'build.walls.set',
+    'build.floor.none',
+    'build.walls.none',
+    'build.library.names',
+    'build.library.variants',
     'build.facts.shape',
     'build.exit.renamed',
     'build.undug',
@@ -638,6 +655,8 @@ export function checkOp(raw: unknown): EditOp | string {
         ['rename', 24],
         ['look', 40],
         ['shape', 16],
+        ['surface', 8],
+        ['suits', 16],
     ];
     for (const [k, max] of strings) {
         const v = m[k];
@@ -841,7 +860,7 @@ export interface BuildingDeps {
     resolveHandle?: (handle: string) => Promise<string>;
     //  the hub's library (looks step c): a reviewed variant by name and
     //  number (its default without one), and the whole of it for the panel
-    library?: (name: string, n?: number) => LibraryPick | null;
+    library?: (name: string, n?: number, kind?: 'model' | 'picture') => LibraryPick | null;
     libraryList?: () => LibraryEntry[];
     //  something changed: the live model shows it
     changed?: () => void;
@@ -1592,6 +1611,12 @@ export class Building {
             this.reload();
             return r('build.items.set', words(next));
         }
+        //  what the library has (decision 11's "?"): anyone may ask
+        const asking = 'line' in input ? ('floor' === name || 'walls' === name) && /\?\s*$/.test(rest) : 'library' === input.op.op;
+        if (asking) {
+            const ask = 'line' in input ? { suits: 'floor' === name ? 'floor' : 'wall', name: unquote(rest.replace(/\?\s*$/, '')).trim().toLowerCase() } : { suits: input.op.suits ?? '', name: (input.op.name ?? '').trim().toLowerCase() };
+            return this.librarySaid(ask.suits, ask.name, t);
+        }
         const builds = this.deps.rights.mayBuild(me, place.id);
         const limits = this.deps.config.space.building.limits;
         const thingsHere = this.thingsIn(place.id).length;
@@ -2089,6 +2114,29 @@ export class Building {
                 }), `door ${name} moved`);
                 return r('build.door.moved', { name });
             }
+            case 'surface': {
+                //  the floor or the walls from the library (decision 6): kept
+                //  by name and number, as a thing's look is
+                const which = op.surface;
+                if ('floor' !== which && 'walls' !== which) {
+                    return r('build.usage.floor');
+                }
+                const name = (op.look ?? '').trim().toLowerCase();
+                if (!name || 'none' === name) {
+                    await this.changePlaces(did, place, raw => {
+                        const next = { ...raw };
+                        delete next[which];
+                        return next;
+                    }, `${which} as the hub's`);
+                    return r(`build.${which}.none`, { place: placeName });
+                }
+                const picked = this.deps.library?.(name, op.variant, 'picture') ?? null;
+                if (!picked || !picked.suits.includes('floor' === which ? 'floor' : 'wall')) {
+                    return r(`build.${which}.unknown`, { name, n: picked ? 0 : (op.variant ?? 0) });
+                }
+                await this.changePlaces(did, place, raw => ({ ...raw, [which]: { name: picked.name, n: picked.n } }), `${which}: ${picked.name} ${picked.n}`);
+                return r(`build.${which}.set`, { place: placeName, words: picked.words, name: picked.name, n: picked.n });
+            }
             case 'size': {
                 const { x, z, height } = op;
                 if (undefined === x || undefined === z) {
@@ -2397,6 +2445,16 @@ export class Building {
                     return r('build.usage.model');
                 }
                 return { op: 'facts', thing: found.thing.id, look: m[1]!, ...(m[2] ? { variant: Number(m[2]) } : {}) };
+            }
+            case 'floor':
+            case 'walls': {
+                //  /floor NAME [N], /walls NAME [N], none for the hub's (the
+                //  "?" forms are answered before here)
+                const m = /^(.+?)(?:\s+(\d{1,2}))?$/.exec(unquote(rest).trim());
+                if (!m) {
+                    return r(`build.usage.${name}`);
+                }
+                return { op: 'surface', surface: name, look: m[1]!, ...(m[2] ? { variant: Number(m[2]) } : {}) };
             }
             case 'shape': {
                 //  /shape THING ball|box|cylinder|rod|cone|dart|none
@@ -3317,6 +3375,23 @@ export class Building {
             ...(k.data.sizes && Object.keys(k.data.sizes).length ? { sizes: Object.keys(k.data.sizes) } : {}),
             ...(k.draft ? { draft: true } : {}),
         }));
+    }
+
+    //  The library in words (decision 11): the names suiting |suits| (a
+    //  floor, a wall, a kind; all where it's empty), or |name|'s variants
+    private librarySaid(suits: string, name: string, t: T): EditReply {
+        const list = (this.deps.libraryList?.() ?? []).filter(l => !suits || l.suits.includes(suits));
+        if (name) {
+            const l = list.find(x => x.name === name);
+            if (!l) {
+                return said('build.library.unknown', t('build.library.unknown', { name }));
+            }
+            const lines = l.variants.map(v => t(v.n === l.default ? 'build.library.default' : 'build.library.variant', { n: v.n, words: v.words }));
+            return said('build.library.variants', t('build.library.variants', { name: l.name, list: lines.join('; ') }));
+        }
+        return list.length
+            ? said('build.library.names', t('build.library.names', { what: suits || 'everything', list: list.map(l => l.name).join(', ') }))
+            : said('build.library.none', t('build.library.none'));
     }
 
     //  For space.building: the library, where the hub has one

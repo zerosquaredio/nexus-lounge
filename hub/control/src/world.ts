@@ -176,6 +176,10 @@ export interface Place {
     //  spots its builders named (build_building.md decision 12d): the
     //  fireplace, the stage; each a point in the place, for text to aim at
     features?: Record<string, Point>;
+    //  its floor and walls, by name and variant from the hub's library
+    //  (build_looks_content.md decision 6): over the hub's own looks
+    floor?: SurfacePick;
+    walls?: SurfacePick;
     //  ways into text worlds (build_places.md §5, stage 3): going through
     //  one opens its board's terminal; stood by as "portal:<name>"
     portals?: Portal[];
@@ -186,6 +190,12 @@ export interface Place {
     //  builder's, in their draft of |place|; seen and entered only by them
     //  and those they share it with
     draftOf?: { owner: string; place: string };
+}
+
+//  A floor's or walls' look: a name in the hub's library and its variant
+export interface SurfacePick {
+    name: string;
+    n: number;
 }
 
 //  A way out only someone drafting has (into a place dug in their
@@ -523,6 +533,19 @@ export function placesOf(config: HubConfig): Place[] {
                 features[k] = point(xz[0], xz[1]);
             }
         }
+        //  its floor and walls from the library: { "name": ..., "n": ... }
+        const surface = (v: unknown, what: string): SurfacePick | undefined => {
+            if (undefined === v) {
+                return undefined;
+            }
+            const s = (v && 'object' === typeof v ? v : {}) as Record<string, unknown>;
+            if ('string' !== typeof s.name || !FeatureNameRe.test(s.name) || !Number.isInteger(s.n) || (s.n as number) < 1 || (s.n as number) > 99) {
+                throw bad(`${id}'s ${what} is { "name": ..., "n": ... }, a name and variant in the hub's library`);
+            }
+            return { name: s.name, n: s.n as number };
+        };
+        const floor = surface(p.floor, 'floor');
+        const walls = surface(p.walls, 'walls');
         const physics = physicsOf(p.physics, id);
         let height = DefaultHeight;
         if (undefined !== p.height) {
@@ -627,6 +650,8 @@ export function placesOf(config: HubConfig): Place[] {
             ...(items ? { items } : {}),
             ...(reset ? { reset } : {}),
             ...(Object.keys(features).length ? { features } : {}),
+            ...(floor ? { floor } : {}),
+            ...(walls ? { walls } : {}),
         });
     }
     const byId = new Map(places.map(p => [p.id, p]));

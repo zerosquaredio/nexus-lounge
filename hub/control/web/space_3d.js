@@ -26,6 +26,7 @@ import {
     Color,
     CylinderGeometry,
     DoubleSide,
+    FrontSide,
     EdgesGeometry,
     Float32BufferAttribute,
     Group,
@@ -1023,12 +1024,16 @@ class View3D {
 
     //  |look|'s picture tiled over |mesh|, |across| by |up| tiles (a metre
     //  a tile)
-    tile(mesh, look, across, up) {
+    tile(mesh, look, across, up, side = DoubleSide) {
         const url = 'debug' === this.detail ? null : lookUrl(look);
         if (!url) {
             return;
         }
-        const material = new MeshBasicMaterial({ side: DoubleSide });
+        //  lit as the room is (Standard and Full: shaded, its shadows on
+        //  it), plain in the 3D Light view as before
+        const material = 'light' === this.detail ? new MeshBasicMaterial({ side }) : this.stuff({ side, roughness: 0.9 });
+        //  a library picture says how many metres one copy covers
+        const metres = (look && look.metres) || 1;
         this.textures.load(url, t => {
             if (mesh.userData.gone) {
                 t.dispose();
@@ -1037,7 +1042,8 @@ class View3D {
             t.colorSpace = SRGBColorSpace;
             t.wrapS = RepeatWrapping;
             t.wrapT = RepeatWrapping;
-            t.repeat.set(across, up);
+            t.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+            t.repeat.set(across / metres, up / metres);
             material.map = t;
             material.needsUpdate = true;
             mesh.material.dispose();
@@ -1105,7 +1111,10 @@ class View3D {
             m.rotation.y = turn;
             room.add(m);
             shell.push(m);
-            this.tile(m, looks.wall, w, wall);
+            //  a wall of its own is seen from inside only: from outside (the
+            //  camera behind someone by a wall, or building from above) one
+            //  sees through it into the room
+            this.tile(m, looks.wall, w, wall, FrontSide);
         }
         for (const y of [wall]) {
             edges.push(-hx, y, -hz, hx, y, -hz, hx, y, -hz, hx, y, hz, hx, y, hz, -hx, y, hz, -hx, y, hz, -hx, y, -hz);

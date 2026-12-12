@@ -2533,7 +2533,7 @@ export const MapScript = String.raw`(function () {
     //  it and where edits go (space.building); the map shows it (an orange
     //  border, a bar) and sends structured edits (space.edit)
     var buildBtn = byId('build-btn'), buildBar = byId('build-bar'), buildPanel = byId('build-panel');
-    var building = { on: false }, buildAvail = null, statusZone = null, kinds = [], armed = null, selected = null;
+    var building = { on: false }, buildAvail = null, statusZone = null, kinds = [], armed = null, selected = null, surfacesOpen = false;
     var editRefs = {}, editSeq = 0, dragging = null, turning = null, lastSaid = null;
     //  a touch screen: larger handles (4c)
     var coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
@@ -2605,6 +2605,54 @@ export const MapScript = String.raw`(function () {
                 });
                 tools.appendChild(b);
             });
+            //  the place's floor and walls from the library (looks step c)
+            var pictures = (building.library || []).filter(function (l) { return 'picture' === l.kind; });
+            if (pictures.length) {
+                var sb = html('button', 'Floor & walls');
+                sb.type = 'button';
+                sb.title = 'Choose this place’s floor and walls from the hub’s library';
+                sb.setAttribute('aria-pressed', surfacesOpen ? 'true' : 'false');
+                sb.addEventListener('click', function () { surfacesOpen = !surfacesOpen; showBuild(); });
+                tools.appendChild(sb);
+            }
+            if (surfacesOpen && pictures.length) {
+                var zone = shownZone();
+                [['floor', 'floor', 'Floor'], ['walls', 'wall', 'Walls']].forEach(function (x) {
+                    var lib = pictures.filter(function (l) { return (l.suits || []).indexOf(x[1]) >= 0; });
+                    var cur = zone && zone[x[0]];
+                    var wrap = html('label', x[2] + ' ', 'surface');
+                    var nameSel = document.createElement('select');
+                    nameSel.title = 'The ' + x[0] + ' by name';
+                    [['', 'the hub’s']].concat(lib.map(function (l) { return [l.name, l.name]; })).forEach(function (o) {
+                        var op = html('option', o[1]);
+                        op.value = o[0];
+                        if (o[0] === (cur ? cur.name : '')) { op.selected = true; }
+                        nameSel.appendChild(op);
+                    });
+                    var nSel = document.createElement('select');
+                    nSel.title = 'Which ' + x[0];
+                    var fill = function () {
+                        while (nSel.firstChild) { nSel.removeChild(nSel.firstChild); }
+                        var l = lib.filter(function (e) { return e.name === nameSel.value; })[0];
+                        nSel.hidden = !l;
+                        (l ? l.variants : []).forEach(function (v) {
+                            var op = html('option', v.n + ': ' + v.words);
+                            op.value = String(v.n);
+                            if (cur && cur.name === l.name ? cur.n === v.n : l.default === v.n) { op.selected = true; }
+                            nSel.appendChild(op);
+                        });
+                    };
+                    fill();
+                    var send = function () {
+                        edit(nameSel.value ? { op: 'surface', surface: x[0], look: nameSel.value, variant: Number(nSel.value) } : { op: 'surface', surface: x[0], look: 'none' });
+                    };
+                    nameSel.addEventListener('change', function () { fill(); send(); });
+                    nSel.addEventListener('change', send);
+                    wrap.appendChild(nameSel);
+                    wrap.appendChild(nSel);
+                    tools.appendChild(wrap);
+                });
+            }
             //  the brush's colour (10d)
             if ('paint' === armed) {
                 var pick = document.createElement('select');
@@ -3122,7 +3170,7 @@ export const MapScript = String.raw`(function () {
             return s;
         };
         //  its look from the library, or a built-in shape (looks step c)
-        var lib = (building.library || []).filter(function (l) { return (l.suits || []).indexOf(t.kind) >= 0 || 'decoration' === t.kind; });
+        var lib = (building.library || []).filter(function (l) { return 'picture' !== l.kind && ((l.suits || []).indexOf(t.kind) >= 0 || 'decoration' === t.kind); });
         var look0 = t.look ? t.look.name : '';
         var lookSel = choice('Look', look0, [['', 'its kind’s']].concat(lib.map(function (l) { return [l.name, l.name]; })).concat(look0 && !lib.some(function (l) { return l.name === look0; }) ? [[look0, look0]] : []));
         var variantSel = document.createElement('select');

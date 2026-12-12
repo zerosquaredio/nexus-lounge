@@ -245,6 +245,9 @@ export interface LibraryVariant {
     words: string;
     //  on the map: its colour
     colour?: string;
+    //  a picture's: how many metres of floor or wall one copy of it
+    //  covers, as it repeats (1 where it doesn't say)
+    metres?: number;
     credit: LibraryCredit;
     //  reviewed: offered to everyone; proposed: its proposer's alone, until
     //  a curator reviews it; withdrawn: kept for what uses it, not offered
@@ -520,7 +523,7 @@ export class HubLooks {
     addVariant(
         name: string,
         body: Buffer,
-        given: { words: string; kind?: SlotKind; about?: string; suits?: string[]; tags?: string[]; colour?: string; credit: LibraryCredit; by: string; reviewed: boolean }
+        given: { words: string; kind?: SlotKind; about?: string; suits?: string[]; tags?: string[]; colour?: string; metres?: number; credit: LibraryCredit; by: string; reviewed: boolean }
     ): LibraryVariant {
         const key = name.trim().toLowerCase().replace(/\s+/g, ' ');
         if (!LibraryNameRe.test(key)) {
@@ -535,6 +538,9 @@ export class HubLooks {
         }
         if (given.colour && !/^#[0-9a-f]{6}$/.test(given.colour)) {
             throw new HubError('usage', 'A colour is #rrggbb.');
+        }
+        if (undefined !== given.metres && !(Number.isFinite(given.metres) && given.metres >= 0.1 && given.metres <= 20)) {
+            throw new HubError('usage', 'A picture covers 0.1 to 20 metres (--metres) as it repeats.');
         }
         this.load(true);
         let l = this.state.library[key];
@@ -569,6 +575,7 @@ export class HubLooks {
             mediaType: checked.mediaType,
             words,
             ...(given.colour ? { colour: given.colour } : {}),
+            ...('picture' === kind && given.metres ? { metres: Math.round(given.metres * 100) / 100 } : {}),
             credit: {
                 text: given.credit.text.trim().slice(0, 200),
                 licence: given.credit.licence.trim().slice(0, 40),
@@ -655,18 +662,21 @@ export class HubLooks {
 //  variant by name and number (its default without one), and the whole of
 //  it for the build panel. One withdrawn is still worn where it was chosen
 export function libraryOf(hub: HubLooks): {
-    library: (name: string, n?: number) => { name: string; n: number; words: string; suits: string[] } | null;
-    libraryList: () => { name: string; about: string; suits: string[]; default: number; variants: { n: number; words: string }[] }[];
+    library: (name: string, n?: number, kind?: 'model' | 'picture') => { name: string; n: number; words: string; suits: string[] } | null;
+    libraryList: () => { name: string; about: string; suits: string[]; kind: 'model' | 'picture'; default: number; variants: { n: number; words: string }[] }[];
 } {
+    //  a name's models, or its pictures (a floor's, a wall's): a name is one
+    //  or the other, by what it suits
+    const kindOf = (l: LibraryName): 'model' | 'picture' => (l.suits.every(s => 'floor' === s || 'wall' === s) ? 'picture' : 'model');
     return {
-        library: (name, n) => {
+        library: (name, n, kind = 'model') => {
             const f = hub.variant(name, n);
-            return f && 'reviewed' === f.variant.status && 'model' === f.variant.kind ? { name: f.name.name, n: f.variant.n, words: f.variant.words, suits: f.name.suits } : null;
+            return f && 'reviewed' === f.variant.status && kind === f.variant.kind ? { name: f.name.name, n: f.variant.n, words: f.variant.words, suits: f.name.suits } : null;
         },
         libraryList: () =>
             hub
                 .library()
-                .map(l => ({ name: l.name, about: l.about, suits: l.suits, default: l.default, variants: l.variants.filter(v => 'reviewed' === v.status && 'model' === v.kind).map(v => ({ n: v.n, words: v.words })) }))
+                .map(l => ({ name: l.name, about: l.about, suits: l.suits, kind: kindOf(l), default: l.default, variants: l.variants.filter(v => 'reviewed' === v.status && kindOf(l) === v.kind).map(v => ({ n: v.n, words: v.words })) }))
                 .filter(l => l.variants.length),
     };
 }
@@ -686,6 +696,8 @@ export interface LookRef {
     //  who made it, for a room's own model or sound that says (its
     //  record's modelCredit or soundCredit)
     credit?: FileCredit;
+    //  a library picture's: the metres one copy covers as it repeats
+    metres?: number;
 }
 
 //  Credit for a file a room uses (world.place#fileCredit): the words
@@ -735,13 +747,18 @@ export class WorldLooks {
     //  A variant from the hub's library (build_looks_content.md decision
     //  11), by name and number (its default without one), as a look; its
     //  credit with it. Withdrawn variants still found, for what uses them
-    libraryLook(name: string, n?: number): LookRef | null {
+    libraryLook(name: string, n?: number, kind: SlotKind = 'model'): LookRef | null {
         const found = this.deps.hub?.variant(name, n);
-        if (!found || 'model' !== found.variant.kind || this.deps.blocked?.(found.variant.sha256)) {
+        if (!found || kind !== found.variant.kind || this.deps.blocked?.(found.variant.sha256)) {
             return null;
         }
         const v = found.variant;
-        return { url: assetUrl(v.sha256), sha256: v.sha256, credit: { text: v.credit.text, ...(v.credit.url ? { url: v.credit.url } : {}), licence: v.credit.licence, ...(v.credit.licenceUrl ? { licenceUrl: v.credit.licenceUrl } : {}) } };
+        return {
+            url: assetUrl(v.sha256),
+            sha256: v.sha256,
+            credit: { text: v.credit.text, ...(v.credit.url ? { url: v.credit.url } : {}), licence: v.credit.licence, ...(v.credit.licenceUrl ? { licenceUrl: v.credit.licenceUrl } : {}) },
+            ...(v.metres ? { metres: v.metres } : {}),
+        };
     }
 
     private hubLook(slot: string): LookRef | null {
@@ -850,9 +867,17 @@ export class WorldLooks {
     //  A place's own looks: a board's room's own model and sound (|own|, by
     //  hash, from its record: decision 11), over its owner board's, over
     //  the hub's
-    place(owner: string | null, own?: RoomOwn): Record<string, LookRef> {
+    place(owner: string | null, own?: RoomOwn, chosen?: { floor?: { name: string; n: number }; walls?: { name: string; n: number } }): Record<string, LookRef> {
         const out: Record<string, LookRef> = {};
         for (const slot of PlaceSlots) {
+            //  its builders' floor and walls from the library (looks step c),
+            //  over everything
+            const pick = 'floor' === slot ? chosen?.floor : 'wall' === slot ? chosen?.walls : undefined;
+            const picked = pick ? this.libraryLook(pick.name, pick.n, 'picture') : null;
+            if (picked) {
+                out[slot] = picked;
+                continue;
+            }
             const mine = owner && own && ('room' === slot || 'sound' === slot) ? own[slot] : undefined;
             const theirs = mine ? this.checkedLook(owner!, slot, { kind: slotInfo(slot)!.kind, sha256: mine }) : null;
             const credit = 'room' === slot || 'sound' === slot ? own?.credits?.[slot] : undefined;

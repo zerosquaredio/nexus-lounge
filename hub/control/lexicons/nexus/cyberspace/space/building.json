@@ -101,6 +101,7 @@
       "required": ["name", "suits", "default", "variants"],
       "properties": {
         "name": { "type": "string", "maxLength": 40 },
+        "kind": { "type": "string", "knownValues": ["model", "picture"], "description": "Models, for things; pictures, for floors and walls (1.11)." },
         "about": { "type": "string", "maxLength": 200 },
         "suits": {
           "type": "array",

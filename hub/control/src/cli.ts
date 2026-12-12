@@ -164,11 +164,13 @@ before they're offered; places and things keep the name and number
   library                its names, what each suits, and their variants
   library add NAME FILE --words TEXT --credit TEXT --licence ID
       [--url URL] [--licence-url URL] [--suits KIND,...] [--about TEXT]
-      [--colour #RRGGBB] [--tags TAG,...]
+      [--colour #RRGGBB] [--tags TAG,...] [--metres M]
                          a variant added (the name made, the first time,
                          with what it suits: decoration, seat, sign, light,
                          tool, floor, wall, room), reviewed, as the admin
                          adds it; a .glb, or for floors and walls a picture
+                         (--metres: how much of the floor or wall one copy
+                         covers as it repeats, 1 where it doesn't say)
   library import FILE    many at once, from a list (FILE's "names", each
                          with its variants' files beside FILE); those there
                          already left as they are
@@ -1093,6 +1095,7 @@ export async function run(argv: string[]): Promise<void> {
                         ...(options.suits ? { suits: options.suits.split(',') } : {}),
                         ...(options.tags ? { tags: options.tags.split(',').map(t => t.trim()).filter(Boolean) } : {}),
                         ...(options.colour ? { colour: options.colour.toLowerCase() } : {}),
+                        ...(options.metres ? { metres: Number(options.metres) } : {}),
                         credit: { text: options.credit ?? '', licence: options.licence ?? '', ...(options.url ? { url: options.url } : {}), ...(options['licence-url'] ? { licenceUrl: options['licence-url'] } : {}) },
                         by: 'hubctl',
                         reviewed: true,
@@ -1102,7 +1105,7 @@ export async function run(argv: string[]): Promise<void> {
                 }
                 if ('import' === what) {
                     const path = need(positional, 2, 'FILE');
-                    let given: { names?: { name: string; about?: string; suits?: string[]; tags?: string[]; default?: number; variants?: { file: string; words: string; colour?: string; credit: LibraryCredit }[] }[] };
+                    let given: { names?: { name: string; about?: string; suits?: string[]; tags?: string[]; default?: number; variants?: { file: string; words: string; colour?: string; metres?: number; credit: LibraryCredit }[] }[] };
                     try {
                         given = JSON.parse(readFileSync(path, 'utf8'));
                     } catch (e) {
@@ -1118,7 +1121,7 @@ export async function run(argv: string[]): Promise<void> {
                                 kept++;
                                 continue;
                             }
-                            looks.addVariant(n.name, body, { words: v.words, about: n.about ?? n.name, suits: n.suits ?? [], tags: n.tags ?? [], ...(v.colour ? { colour: v.colour } : {}), credit: v.credit, by: 'hubctl', reviewed: true });
+                            looks.addVariant(n.name, body, { words: v.words, about: n.about ?? n.name, suits: n.suits ?? [], tags: n.tags ?? [], ...(v.colour ? { colour: v.colour } : {}), ...(v.metres ? { metres: v.metres } : {}), credit: v.credit, by: 'hubctl', reviewed: true });
                             added++;
                         }
                         if (n.default && looks.variant(n.name, n.default)) {
