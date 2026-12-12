@@ -267,7 +267,7 @@ function layers() {
     files.name('cool', named);
     files.put(named[0]!.sha256, boardDoor);
     files.put(named[1]!.sha256, Junk);
-    const slots: Record<string, Record<string, { sha256: string; kind: 'model' }>> = {
+    const slots: Record<string, Record<string, { sha256: string; kind: 'model'; level?: string; levels?: Record<string, { sha256: string }> }>> = {
         cool: {
             door: { sha256: named[0]!.sha256, kind: 'model' },
             mob: { sha256: named[1]!.sha256, kind: 'model' },
@@ -314,6 +314,34 @@ test("looks by layer: a board's own over the hub's, the hub's over the built-in 
         s.slots.cool!.object = s.slots.cool!.door!;
         assert.equal(s.world.pick('cool', ['object:cat', 'object'])!.sha256, theirs.sha256);
         assert.notEqual(s.world.pick(null, ['object:cat', 'object']), null);
+    } finally {
+        s.done();
+    }
+});
+
+test("a board's look carries its hand-made 3d-low model as its low version, once kept and passed (asset levels, step 5)", () => {
+    const s = layers();
+    try {
+        const full = buildGlb({ meshes: [{ primitives: [box(1, 2, 0.1)] }], nodes: [{ mesh: 0 }] });
+        const light = buildGlb({ meshes: [{ primitives: [box(1, 2, 0.12)] }], nodes: [{ mesh: 0 }] });
+        s.slots.cool!.person = { sha256: sha(full), kind: 'model', level: '3d', levels: { '3d': { sha256: sha(full) }, '3d-low': { sha256: sha(light) } } };
+        s.files.name('cool', [
+            { sha256: sha(full), size: full.length, kind: 'model' },
+            { sha256: sha(light), size: light.length, kind: 'model' },
+        ]);
+        s.files.put(sha(full), full);
+        assert.equal(s.world.boardLook('cool', 'person')!.low, undefined, 'the low one not kept yet');
+        s.files.put(sha(light), light);
+        const look = s.world.boardLook('cool', 'person')!;
+        assert.ok(look.low && look.low.sha256 !== look.sha256);
+        assert.equal(look.low.url, `/assets/${look.low.sha256}`);
+        assert.ok(s.world.file(look.low.sha256), 'served, cleaned');
+        //  a slot whose only model is 3d-low: drawn at every Detail, no low of its own
+        s.slots.cool!.person = { sha256: sha(light), kind: 'model', level: '3d-low', levels: { '3d-low': { sha256: sha(light) } } };
+        assert.equal(s.world.boardLook('cool', 'person')!.low, undefined);
+        //  a low one that fails its check: the look without it
+        s.slots.cool!.person = { sha256: sha(full), kind: 'model', level: '3d', levels: { '3d-low': { sha256: sha(Junk) } } };
+        assert.equal(s.world.boardLook('cool', 'person')!.low, undefined);
     } finally {
         s.done();
     }

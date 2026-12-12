@@ -785,6 +785,10 @@ export interface LookRef {
     credit?: FileCredit;
     //  a library picture's: the metres one copy covers as it repeats
     metres?: number;
+    //  a model's lighter version made by hand (`3d-low`, build_asset_levels
+    //  decision 3), where its board gave one: drawn at the viewer's Low,
+    //  and in place of this one when a room is over its Detail's total
+    low?: { url: string; sha256: string };
 }
 
 //  Credit for a file a room uses (world.place#fileCredit): the words
@@ -804,7 +808,7 @@ export interface WorldLooksDeps {
     hub: HubLooks | null;
     files: BoardFiles | null;
     //  the slots a board's manifest fills with files the hub took
-    slotsOf: (board: string) => Record<string, { sha256: string; kind: SlotKind; level?: string }>;
+    slotsOf: (board: string) => Record<string, { sha256: string; kind: SlotKind; level?: string; levels?: Partial<Record<string, { sha256: string }>> }>;
     //  a file the admin blocked (asset_blocks.ts), by the hash it was
     //  offered by or the one it's served by
     blocked?: (sha256: string) => boolean;
@@ -853,10 +857,21 @@ export class WorldLooks {
         return f && !this.deps.blocked?.(f.sha256) ? { url: assetUrl(f.sha256), sha256: f.sha256 } : null;
     }
 
-    //  |board|'s own look for |slot|, if its file is kept and passed
+    //  |board|'s own look for |slot|, if its file is kept and passed, with
+    //  its `3d-low` model as its low version where the board gave one and
+    //  that passed too (viewers choosing, build_asset_levels step 5)
     boardLook(board: string, slot: string): LookRef | null {
         const f = this.deps.slotsOf(board)[slot];
-        return f ? this.checkedLook(board, slot, f) : null;
+        if (!f) {
+            return null;
+        }
+        const look = this.checkedLook(board, slot, f);
+        const low = 'model' === f.kind && '3d-low' !== f.level ? f.levels?.['3d-low'] : undefined;
+        if (!look || !low || low.sha256 === f.sha256) {
+            return look;
+        }
+        const lighter = this.checkedLook(board, slot, { kind: f.kind, sha256: low.sha256, level: '3d-low' });
+        return lighter ? { ...look, low: { url: lighter.url, sha256: lighter.sha256 } } : look;
     }
 
     //  A board's file |f| as a look for |slot|: checked for its kind the
@@ -867,7 +882,8 @@ export class WorldLooks {
         if (!files || this.deps.blocked?.(f.sha256)) {
             return null;
         }
-        const key = `${f.kind}:${f.sha256}`;
+        //  by its level too, which sets the checker's ceilings
+        const key = `${f.kind}:${f.level ?? ''}:${f.sha256}`;
         let c = this.checked.get(key);
         if (!c) {
             const body = files.read(f.sha256);

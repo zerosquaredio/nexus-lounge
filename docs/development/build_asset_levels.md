@@ -208,10 +208,10 @@ manifest gave a level; as it is now:
   hub keeps** ("12 triangles, within its budget", or what's over), and
   over budget told to the admins once in their notices. **Reported, not
   refused:** refusing comes with each hub's rules (step 4).
-- **Not yet:** viewers choosing by level (step 5), the hub filling lower
-  levels (step 6), a library variant with a file for each level, and
+- **Not yet:** the hub filling lower levels (step 6), a library variant
+  with a file for each level, the map drawing `map` looks for slots, and
   the size check against a record's size (decision 4) for records'
-  models.
+  models. Viewers choosing, the 3D view's part: §9.
 - **The viewer's Detail renamed** Low, Medium, High (from Light,
   Standard, Full), so it doesn't share names with the levels; a choice
   kept in a browser under the old names is read as the new.
@@ -361,3 +361,40 @@ after them.
   node** serving it, as boards serve their manifests (big packs, the
   storage theirs, as files from boards and nodes are); **any web
   address** only later and opt-in, being an outside service.
+
+## 9. As built: viewers choosing, the 3D view's part (step 5, 2026-12-12)
+
+- **A look's low version** (`space` 1.13): where a board's slot has a
+  `3d-low` model besides its `3d` one, the look the live model carries
+  gains `low` (its URL and hash), once that file too is kept and passes
+  the checker at `3d-low`'s ceilings; a slot whose only model is
+  `3d-low` is drawn as that at every Detail (decision 9, a lower level
+  of the same family). The hub's own slots, the library and records'
+  models have one file each, so no `low` yet.
+- **The 3D view chooses** (decision 9): at **Low** it draws a look's
+  `low` where there is one; at Medium and High, the look. Cut-down
+  copies where an author made no `low` come with the hub filling
+  (step 6).
+- **Starting, and stepping down** (§7): every device starts at
+  **Medium** until the person chooses (touch screens started at Low
+  before). Every three seconds, once settled five seconds after a
+  redraw, the view takes its frames' gaps; when the slowest 5% are over
+  20 ms, or a quarter over the screen's own pace if that's slower (a
+  phone saving power holds pages to 30 fps), in two windows running, it
+  steps down (High to Medium, Medium to Low) and says so over the view.
+  Never up again by itself, and never once the person has chosen;
+  a step down isn't kept as their choice.
+- **The room as a whole, a first version** (§7): every three seconds,
+  the last frame's draw calls and triangles against its Detail's total
+  (`RoomLimits` in the viewer: Low 600 and 300,000, Medium 1,000 and
+  700,000, High 1,400 and 1,000,000; about three quarters of what the
+  owner's phone held), and when over it, the heaviest look with a `low`
+  (its triangles times how often it's drawn) is drawn as that, one a
+  time, until within or none is left; kept until the room changes. Until
+  the hub makes cut-down copies (step 6), only looks whose maker made a
+  `low` can be lightened this way.
+- **Tried:** in a browser, the view starting at Medium with no choice
+  kept, and with frames slowed on purpose, stepping to Low within about
+  ten seconds and saying so, not kept; the live model carrying `low` by
+  unit test; the view's drawing it, and the room's total, only by
+  reading so far, as no board serves a `3d-low` model yet.

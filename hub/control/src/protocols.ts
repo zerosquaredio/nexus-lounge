@@ -68,8 +68,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  place's floor and walls from the library (surface; library, the
         //  library in words; the zone's floor and walls; a look's metres);
         //  1.12: builders' own looks (space.building's uploads, a library
-        //  variant's mine)
-        version: '1.12',
+        //  variant's mine); 1.13: a look's low version (viewers choosing
+        //  by Detail: build_asset_levels.md step 5)
+        version: '1.13',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

@@ -83,6 +83,28 @@ const SlotBoxes = {
 const isLook = look => !!look && 'string' === typeof look.url && /^\/assets\/[0-9a-f]{64}$/.test(look.url);
 const lookUrl = look => (isLook(look) ? look.url : null);
 
+//  What a room may draw at each Detail before its heaviest looks are drawn
+//  as their low versions (build_asset_levels.md §7): about three quarters
+//  of what a recent phone held at 60 fps on the bench (1,700 to 1,800 draw
+//  calls, 1.3 million triangles). Provisional, until more devices are tried
+const RoomLimits = {
+    low: { calls: 600, triangles: 300_000 },
+    medium: { calls: 1000, triangles: 700_000 },
+    high: { calls: 1400, triangles: 1_000_000 },
+};
+
+//  The triangles a model draws
+function triangles(model) {
+    let n = 0;
+    model.traverse(o => {
+        if (o.isMesh && o.geometry) {
+            const g = o.geometry;
+            n += Math.floor((g.index ? g.index.count : g.attributes.position ? g.attributes.position.count : 0) / 3);
+        }
+    });
+    return n;
+}
+
 //  |model| scaled to fit in a box of |w| by |h| by |d|, on the floor, in
 //  the middle
 function fit(model, [w, h, d]) {
@@ -398,7 +420,18 @@ class View3D {
         //  how much it draws: debug, low, medium, high
         const was = map.detail ? map.detail() : null;
         const kept = OldDetails[was] || was;
-        this.detail = Details.includes(kept) ? kept : map.coarse ? 'low' : 'medium';
+        //  every device starts at Medium (a recent phone draws a busy room
+        //  at High: build_asset_levels.md §7), stepping down if frames are
+        //  slow, unless the person chose (adapt)
+        this.detailChosen = Details.includes(kept);
+        this.detail = this.detailChosen ? kept : 'medium';
+        this.gaps = [];
+        this.adaptAt = 0;
+        this.settleUntil = 0;
+        this.slowWindows = 0;
+        this.pace = 0;
+        //  looks drawn as their low version as the room is over its total
+        this.lowered = new Set();
         this.detailButton = button('Detail: ' + DetailNames[this.detail], 'How much the view draws: Debug, Low, Medium, High', () => this.cycleDetail());
         //  the bench (build_asset_levels.md §7), from the debug view
         this.bench = null;
@@ -928,6 +961,8 @@ class View3D {
         const key =zone && zone.layout ? JSON.stringify([zone.id, zone.layout, zone.gates, zone.exits, zone.portals, zone.physics, zone.looks]) : '';
         if (key !== this.roomKey) {
             this.roomKey = key;
+            this.lowered.clear();
+            this.settleUntil = performance.now() + 5000;
             this.playSound();
             if (this.room) {
                 this.scene.remove(this.room);
@@ -980,7 +1015,7 @@ class View3D {
     //  idle animation plays unless the viewer asked for less motion, or it
     //  is |frozen| (an object not run here: decision 9)
     wear(group, look, size, hide = [], clickAs = null, frozen = false) {
-        const url = 'debug' === this.detail ? null : lookUrl(look);
+        const url = 'debug' === this.detail ? null : lookUrl(this.version(look));
         if (!url) {
             return;
         }
@@ -1000,6 +1035,9 @@ class View3D {
             if (clickAs) {
                 model.userData = { ...clickAs, shared: true };
             }
+            //  for the room's total (roomCheck): whose look, how heavy
+            model.userData.wornLook = look;
+            model.userData.wornTriangles = triangles(model);
             group.add(model);
             for (const h of hide) {
                 h.visible = false;
@@ -1628,6 +1666,91 @@ class View3D {
             this.scene.add(shadow);
             this.scene.add(group);
             this.movers.set(id, { key: w.key, item: w.item, group, shadow });
+        }
+    }
+
+    //  ── Choosing by Detail (build_asset_levels.md step 5) ─────────────
+
+    //  The version of |look| to draw: its hand-made low one at Low, or
+    //  where the room is more than this Detail draws and it was lowered
+    version(look) {
+        if (isLook(look) && look.low && ('low' === this.detail || this.lowered.has(look.sha256))) {
+            return look.low;
+        }
+        return look;
+    }
+
+    //  Say |text| over the view for a while
+    say(text) {
+        clearTimeout(this.toldTimer);
+        this.told.textContent = text;
+        this.told.hidden = false;
+        this.toldTimer = setTimeout(() => {
+            this.told.hidden = true;
+        }, 8000);
+    }
+
+    //  Each frame's gap, for stepping down when frames slow: where the
+    //  person hasn't chosen a Detail, every three seconds, once settled
+    //  after a redraw; and every two, the room's total against its
+    //  Detail's (RoomLimits)
+    adapt(now, gap) {
+        if (this.bench || 'debug' === this.detail || now < this.settleUntil) {
+            this.gaps.length = 0;
+            this.adaptAt = now;
+            return;
+        }
+        this.gaps.push(gap);
+        if (now - this.adaptAt < 3000) {
+            return;
+        }
+        this.adaptAt = now;
+        const gaps = this.gaps.sort((a, b) => a - b);
+        this.gaps = [];
+        if (gaps.length < 20) {
+            return;
+        }
+        //  the screen's own pace, as the quick frames show it (a phone
+        //  saving power may hold every page to 30)
+        const quick = gaps[Math.floor(gaps.length * 0.1)];
+        this.pace = Math.min(this.pace || Infinity, quick);
+        const slow = gaps.slice(Math.floor(gaps.length * 0.95));
+        const slowest = slow.reduce((s, g) => s + g, 0) / slow.length;
+        this.slowWindows = slowest > Math.max(20, this.pace * 1.25) ? this.slowWindows + 1 : 0;
+        if (this.slowWindows >= 2 && !this.detailChosen && 'low' !== this.detail) {
+            this.slowWindows = 0;
+            this.detail = 'high' === this.detail ? 'medium' : 'low';
+            this.detailButton.textContent = 'Detail: ' + DetailNames[this.detail];
+            this.say(`Frames were slow here, so the view now draws less (Detail: ${DetailNames[this.detail]}). Detail changes it.`);
+            this.applyDetail();
+            return;
+        }
+        this.roomCheck();
+    }
+
+    //  The room against its Detail's total: over it, the heaviest look
+    //  with a hand-made low version is drawn as that instead, one at a
+    //  time, until the room is within it or none is left (the room as a
+    //  whole, build_asset_levels.md §7). Kept until the room changes
+    roomCheck() {
+        const limit = RoomLimits[this.detail];
+        const drawn = this.renderer.info.render;
+        if (!limit || (drawn.calls <= limit.calls && drawn.triangles <= limit.triangles)) {
+            return;
+        }
+        const worn = new Map();
+        this.scene.traverse(o => {
+            const look = o.userData.wornLook;
+            if (look && look.low && !this.lowered.has(look.sha256)) {
+                const had = worn.get(look.sha256) || { look, weight: 0 };
+                had.weight += o.userData.wornTriangles || 0;
+                worn.set(look.sha256, had);
+            }
+        });
+        const heaviest = [...worn.values()].sort((a, b) => b.weight - a.weight)[0];
+        if (heaviest) {
+            this.lowered.add(heaviest.look.sha256);
+            this.applyDetail();
         }
     }
 
@@ -2745,6 +2868,7 @@ class View3D {
         if (this.bench && this.bench.sampling) {
             this.bench.gaps.push(now - this.last);
         }
+        this.adapt(now, now - this.last);
         this.last = now;
 
         //  turning and looking up and down: the keys, or a standard
@@ -2990,6 +3114,8 @@ class View3D {
     //  |rebuild|, everything drawn again in its new materials
     applyDetail(rebuild = true) {
         const r = this.renderer;
+        //  frames redrawn and looks read again: not judged for a while
+        this.settleUntil = performance.now() + 5000;
         const lit = 'medium' === this.detail || 'high' === this.detail;
         //  true colours: tone mapped, but for the debug view's plain look
         r.toneMapping = 'debug' === this.detail ? NoToneMapping : NeutralToneMapping;
@@ -3034,6 +3160,7 @@ class View3D {
     //  The next detail, kept in this browser
     cycleDetail() {
         this.detail = Details[(Details.indexOf(this.detail) + 1) % Details.length];
+        this.detailChosen = true;
         //  kept by the map page, as its other settings are
         if (this.map.setDetail) {
             this.map.setDetail(this.detail);

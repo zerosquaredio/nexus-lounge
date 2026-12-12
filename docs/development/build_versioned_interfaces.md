@@ -297,6 +297,11 @@ revised), before any board's manifest had given one, so 1.1 stayed 1.1.
 `POST /space/library/upload`) and `mine` on a library variant.
 Additions only, a minor version.
 
+**`space` 1.13** (2026-12-12): a look's `low`, its board's hand-made
+`3d-low` model, which a viewer draws at Low and in place of the look when
+a room is more than its Detail draws (build_asset_levels.md §9).
+Additions only, a minor version.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the

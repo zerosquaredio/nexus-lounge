@@ -625,6 +625,30 @@
         "metres": {
           "type": "unknown",
           "description": "A library picture's: how many metres of floor or wall one copy covers as it repeats; 1 where left out (1.11)."
+        },
+        "low": {
+          "type": "ref",
+          "ref": "#lowLook",
+          "description": "A model's lighter version made by hand (level 3d-low, build_asset_levels.md decision 3), where its board gave one: drawn at a viewer's Low Detail, and in place of this one when a room is more than the viewer's Detail draws (1.13)."
+        }
+      }
+    },
+    "lowLook": {
+      "type": "object",
+      "description": "A look's lighter version, by its hash (1.13).",
+      "required": [
+        "url",
+        "sha256"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
         }
       }
     },

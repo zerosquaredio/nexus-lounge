@@ -215,10 +215,13 @@ does. Typed by a builder without a tool in hand: `/paint ball blue`,
 Inflator, Grabber) or with `/make tool paint`.
 
 **Detail in 3D:** the 3D view's **Detail** button chooses how much it
-draws: **Low** (quick, for phones), **Medium** (soft light and
-shadows), **High** (sharper shadows), or **Debug**, the plain look with
+draws: **Low** (quick), **Medium** (soft light and shadows), **High**
+(sharper shadows), or **Debug**, the plain look with
 each thing's box, its id and a thrown thing's path shown. Your choice is
-kept in this browser.
+kept in this browser. Until you choose, the view starts at Medium and
+draws less on its own if frames are slow, saying so. At Low, a look
+whose maker also made a lighter version is drawn as that, and in a
+crowded room the heaviest such looks are drawn lighter first.
 
 **Bench:** in the Debug view, **Bench** measures how your device draws
 the room you're in at Low, Medium and High, first as it is and then with
