@@ -173,8 +173,11 @@ withdrawn board room does now.
   acts on (10e's reactions naming other things), its kit and the things
   made from it, its home spot. A link shows how busy it is, never what
   passes (vision.md, as decided). The same lines at Debug for the things
-  near one. To design: which links the world records today, and what a
-  viewer may see of another's.
+  near one. **Waits for terminals** (the owner's, 2026-12-12): what the
+  world records today is a thing's kit, its home spot, and a board
+  object's board and where its program runs; reactions act only on the
+  thing itself, and no terminals exist yet, so the tracer's purpose,
+  showing data flowing, comes with them.
 - **Doors that arrive at a door, choose, or sort** (the owner's,
   2026-12-10). Today every exit gets its own way back, so ten exits into
   a hall make ten doors in it. Later:
