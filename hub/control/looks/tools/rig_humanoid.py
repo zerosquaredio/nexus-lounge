@@ -182,6 +182,23 @@ print('JOINTS crotch %.3f arms-top %.3f neck %.3f half %.3f legs %.3f %.3f H %.3
 
 # bound by Blender's heat weights; any vertex left without a weight goes
 # to its nearest bone
+# The glTF import splits a mesh along its texture seams, leaving islands
+# that only touch; weighted apart, they part when bones move. So vertices in
+# the same place are made one first (Blender keeps the texture coordinates
+# on each face's corners, so the seams stay, and the export splits them again)
+merged_verts = 0
+for o in meshes:
+    before = len(o.data.vertices)
+    bpy.ops.object.select_all(action='DESELECT')
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.remove_doubles(threshold=1e-5 * H)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    merged_verts += before - len(o.data.vertices)
+print('MERGED', merged_verts)
+
 bpy.ops.object.select_all(action='DESELECT')
 for o in meshes:
     o.select_set(True)
@@ -239,6 +256,18 @@ for o in meshes:
             hg.add(ids, 1.0, 'REPLACE')
             headed += len(ids)
 print('HEAD-PIECES', headed)
+
+# weights smoothed a little across neighbours, so a bend shares out over
+# the skin around a joint instead of pulling at one ring of it
+for o in meshes:
+    bpy.ops.object.select_all(action='DESELECT')
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.mode_set(mode='WEIGHT_PAINT')
+    bpy.ops.object.vertex_group_smooth(group_select_mode='ALL', factor=0.5, repeat=3)
+    bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit=4)
+    bpy.ops.object.vertex_group_normalize_all(group_select_mode='ALL', lock_active=False)
+    bpy.ops.object.mode_set(mode='OBJECT')
 
 # ---- the clips ----
 pb = rig.pose.bones
