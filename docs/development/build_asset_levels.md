@@ -283,6 +283,25 @@ minutes, each half minute's figures, for heat. The desktop: work 1 to
 500,000 triangles at Low, 1,769 and 1,070,000 at Medium and High),
 slipping at 192 (23 to 36 ms).
 
+**The owner's phone, for headroom** (the same iPhone, Chrome, landscape,
+1610 by 736, from a corner seeing the whole Workshop): work 2.1 to 3.8 ms
+a frame; with a crowd of 12, 313 draw calls and 172,000 triangles at
+Medium and High, all at 60 fps; **the largest crowd held: 192+ at Low
+(1,807 draw calls, 1.29 million triangles), 96 at Medium and High (1,741
+and 1.29 million), slipping at 192 (25, 26 ms)**: about five times the
+busy Workshop. **What follows, provisionally:** (1) draw calls are the
+likely limit on both devices, near 1,700 to 1,800 at 60 fps, so
+Resonite's 1,000 meshes for a desktop is about right, if cautious; (2)
+starting every touch screen at Low wastes such phones: start at Medium
+and drop when the slowest frames pass about 20 ms for a few seconds
+(with step 5, viewers choosing); (3) `3d`'s person budget times a busy
+room (12 times 150,000 triangles, 1.8 million) is past what this phone
+held, so a look within its budget isn't enough: the room as a whole
+(above) is needed. **Caveats:** the crowd's copies share one figure's
+model and textures, so twelve different people would cost more texture
+memory and materials; heat not yet measured; and a 2023 flagship, not
+the mid-range phone four years old that Low is for.
+
 **Then the viewer's counts,** kept by the hub, never anything about a
 person: how many sessions use each way of seeing and each Detail; how
 often people change Detail, and which way; frame rate in bands for each
