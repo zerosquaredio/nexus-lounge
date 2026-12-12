@@ -335,6 +335,22 @@ export class BoardFiles {
 //  once it's kept (board_manifests.ts, onKept)
 export class NotKeptYet extends Error {}
 
+//  A file a record names, only from the hub's store, where it's kept once
+//  its board serves it (board_manifests.ts): for the readers of models,
+//  whose files never come from an account's blobs (an account holds small
+//  records only, the owner's, 2026-12-07). Not kept yet: NotKeptYet, and
+//  the record is read again once it is
+export function keptFile(files: BoardFiles | null | undefined, file: { sha256: string }, maxBytes: number): Buffer {
+    const kept = files?.read(file.sha256);
+    if (!kept) {
+        throw new NotKeptYet(`its file ${file.sha256.slice(0, 12)} isn't here yet: the hub takes it once its board serves it`);
+    }
+    if (kept.length > maxBytes) {
+        throw new Error(`its file is ${kept.length} bytes, more than the ${maxBytes} this hub takes`);
+    }
+    return kept;
+}
+
 //  A file a record names, from the hub's store when it's kept there, else
 //  its blob from the board's account: for the readers of models, art and
 //  programs, so a board's files come from the board once it serves them

@@ -18,9 +18,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join } from 'node:path';
 import { ShortIdLength } from './assets.ts';
 import type { AtClient } from './atproto.ts';
-import { fileOrBlob, NotKeptYet, type BoardFiles } from './board_files.ts';
+import { keptFile, NotKeptYet, type BoardFiles } from './board_files.ts';
 import type { HubConfig } from './config.ts';
-import { checkGlb, checkPreviewPng, LightBudget, type ModelFigures } from './gltf.ts';
+import { budgetForLevel, checkGlb, checkPreviewPng, type ModelFigures } from './gltf.ts';
+import { modelBytes } from './levels.ts';
 import type { Bbs } from './registry.ts';
 import type { Granted } from './access.ts';
 import { recordNames } from './nsids.ts';
@@ -41,8 +42,8 @@ export const ModelType = 'model/gltf-binary';
 //  records for new ones is then held to that, and told so in the log.
 
 export interface BoardModelsDeps {
-    //  boards' files kept by the hub (board_files.ts): taken from there
-    //  before any blob, once a board serves them itself
+    //  boards' files kept by the hub (board_files.ts): a model's and its
+    //  preview's taken only from there, once its board serves them
     files?: BoardFiles | null;
     config: HubConfig;
     list: () => Bbs[];
@@ -188,6 +189,14 @@ export class BoardModels {
         return this.deps.config.assets.models;
     }
 
+    //  The most bytes a model may be: a record's model is `3d`'s, as a
+    //  board's manifest file is (build_asset_levels.md decision 8), within
+    //  the hub's limits for these and for any board's model
+    get maxBytes(): number {
+        const config = this.deps.config.assets;
+        return Math.min(this.settings.maxBytes, config.boardFiles.maxBytes.model, modelBytes(config.levels.budgets, '3d'));
+    }
+
     allowed(bbs: Bbs): boolean {
         return (
             this.settings.enabled &&
@@ -316,7 +325,7 @@ export class BoardModels {
         const published = new Map<string, { record: ModelRecord; cid: string }>();
         let over = false;
         for (const entry of records) {
-            const model = modelRecordOf(entry.rkey, entry.value, this.settings.maxBytes);
+            const model = modelRecordOf(entry.rkey, entry.value, this.maxBytes);
             if (
                 !model ||
                 !this.deps.config.directory.ratings.includes(model.rating) ||
@@ -365,7 +374,7 @@ export class BoardModels {
     //  Count |bytes| against what the BBS may have fetched this hour; refuse
     //  if it would go over
     private spend(bbs: Bbs, bytes: number): void {
-        this.follow.spend(bbs, bytes, 2 * this.settings.perBoard * (this.settings.maxBytes + MaxPreviewBytes));
+        this.follow.spend(bbs, bytes, 2 * this.settings.perBoard * (this.maxBytes + MaxPreviewBytes));
     }
 
     //  A model kept whose record changed: what it says of the model is read
@@ -415,7 +424,7 @@ export class BoardModels {
             throw new Error(`no room: the hub keeps ${this.settings.totalBytes} bytes of models in all`);
         }
         this.spend(bbs, record.image.size);
-        const picture = await fileOrBlob(this.deps.files, this.deps.at!, bbs.bbsDid!, record.image, MaxPreviewBytes);
+        const picture = keptFile(this.deps.files, record.image, MaxPreviewBytes);
         if (picture.length !== record.image.size || sha256Of(picture) !== record.image.sha256) {
             throw new Error("the preview picture isn't the file its record names");
         }
@@ -427,18 +436,17 @@ export class BoardModels {
     }
 
     async take(bbs: Bbs, record: ModelRecord, cid: string): Promise<void> {
-        const at = this.deps.at!;
         const room = this.settings.totalBytes - this.totalBytes();
         //  what the BBS says the files are; the hub's own copies are no larger
         if (record.model.size + record.image.size > room) {
             throw new Error(`no room: the hub keeps ${this.settings.totalBytes} bytes of models in all`);
         }
         this.spend(bbs, record.model.size);
-        const body = await fileOrBlob(this.deps.files, at, bbs.bbsDid!, record.model, this.settings.maxBytes);
+        const body = keptFile(this.deps.files, record.model, this.maxBytes);
         if (body.length !== record.model.size || sha256Of(body) !== record.model.sha256) {
             throw new Error("the model isn't the file its record names");
         }
-        const checked = checkGlb(body, { ...LightBudget, fileBytes: this.settings.maxBytes });
+        const checked = checkGlb(body, budgetForLevel('3d', this.maxBytes));
         if (this.isBlocked(checked.sha256)) {
             throw new Error('the model is blocked on this hub');
         }

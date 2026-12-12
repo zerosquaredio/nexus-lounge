@@ -135,6 +135,19 @@ describe('the models BBSes publish', () => {
             return body;
         },
     };
+    //  the files its board serves, as the hub keeps them (board_files.ts):
+    //  here, what it published, found by hash; a read noted by its cid
+    const served = {
+        read(hash: string): Buffer | null {
+            for (const [cid, body] of blobs) {
+                if (sha(body) === hash) {
+                    fetched.push(cid);
+                    return body;
+                }
+            }
+            return null;
+        },
+    };
     const board = (extra: Partial<Bbs> = {}) =>
         ({ name: 'coolbbs', state: 'active', connected: true, bbsDid: Did, ...extra }) as Bbs;
     const publish = (model: Buffer, image: Buffer, extra: Record<string, unknown> = {}) => {
@@ -154,6 +167,7 @@ describe('the models BBSes publish', () => {
                 }),
                 list: () => list,
                 at: at as never,
+                files: served as never,
                 linked: () => linked,
                 blocked: hash => blocked.has(hash),
                 refused: did => refused.has(did),
@@ -210,15 +224,12 @@ describe('the models BBSes publish', () => {
         assert.equal(make().items()[0]?.id, item!.id);
     });
 
-    it('takes a model whose record has no blobs from the files kept from its board, waiting for one not kept yet', async () => {
+    it('takes a model only from the files kept from its board, never its blobs, waiting for one not kept yet', async () => {
         const kept = new Map<string, Buffer>([[sha(animatedPng), animatedPng]]);
         const files = { read: (hash: string) => kept.get(hash) ?? null };
         const models = new BoardModels({ ...make().deps, files: files as never }, join(dir, 'board-models'));
-        const r = record(animated, animatedPng);
-        for (const v of r.value.versions as Record<string, unknown>[]) {
-            delete v.blob;
-        }
-        records.push(r);
+        //  its blobs on the account, which the hub never asks for
+        publish(animated, animatedPng);
         await models.refresh();
         assert.deepEqual(models.items(), [], 'the model not kept yet');
         assert.deepEqual(logs, [], 'not a failure');
@@ -228,6 +239,20 @@ describe('the models BBSes publish', () => {
         await models.refresh();
         assert.equal(models.items()[0]?.id, checkGlb(animated).sha256, 'taken at the next reading, not an hour on');
         assert.deepEqual(fetched, []);
+    });
+
+    it("holds a record's model to 3D's file size, as a board's manifest file is (asset levels, decision 8)", () => {
+        const mb = 1024 * 1024;
+        assert.equal(make().maxBytes, 32 * mb, '3d: 32 MB');
+        assert.equal(make({ maxBytes: 4 * mb }).maxBytes, 4 * mb, "the admin's lower limit for these");
+        const tight = new BoardModels(
+            {
+                ...make().deps,
+                config: makeConfig({ assets: { boardArt: ['coolbbs'], models: { enabled: true }, levels: { budgets: { '3d': { fileBytes: 2 * mb } } } } as never }),
+            },
+            join(dir, 'board-models')
+        );
+        assert.equal(tight.maxBytes, 2 * mb, "3d's own, set lower");
     });
 
     it('withdraws a model whose record is gone, and deletes its files', async () => {
@@ -334,13 +359,17 @@ describe('the models BBSes publish', () => {
         await models.refresh();
         assert.ok(fetched.length > tries);
 
+        //  a store giving other bytes than the hash it was asked for
         records = [];
-        const r = publish(animated, animatedPng);
-        blobs.set(r.value.versions[1]!.blob.ref.$link, stillPng);
+        publish(animated, animatedPng);
+        const wrong = new BoardModels(
+            { ...make().deps, files: { read: (hash: string) => (hash === sha(animatedPng) ? stillPng : hash === sha(animated) ? animated : null) } as never },
+            join(dir, 'board-models-2')
+        );
         logs.length = 0;
-        await models.refresh();
+        await wrong.refresh();
         assert.ok(logs.some(line => /preview picture isn't the file/.test(line)));
-        assert.deepEqual(models.items(), []);
+        assert.deepEqual(wrong.items(), []);
     });
 
     it('reads a record again when it changes: its words, and its preview if that is another picture', async () => {
@@ -508,7 +537,8 @@ describe("a model's pages", () => {
             {
                 config,
                 list: () => [{ name: 'coolbbs', state: 'active', bbsDid: Did } as Bbs],
-                at: { listRecords: async () => [r], getBlob: async (_d: string, cid: string) => blobs.get(cid)! } as never,
+                at: { listRecords: async () => [r] } as never,
+                files: { read: (hash: string) => [...blobs.values()].find(b => sha(b) === hash) ?? null } as never,
                 linked: () => true,
             },
             join(dir, 'board-models')

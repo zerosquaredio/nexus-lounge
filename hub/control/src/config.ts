@@ -464,7 +464,8 @@ export const Defaults: HubConfig = {
         font: '',
         boardPieces: 50,
         //  provisional numbers (trials.md §2)
-        models: { enabled: false, maxBytes: 8 * 1024 * 1024, perBoard: 5, totalBytes: 200 * 1024 * 1024 },
+        //  a model's own limit is also its level's (levels.ts): `3d`'s
+        models: { enabled: false, maxBytes: 32 * 1024 * 1024, perBoard: 5, totalBytes: 200 * 1024 * 1024 },
         members: { enabled: false, maxFiles: 500, maxBytes: 20 * 1024 * 1024 },
         //  set to rise with higher-resolution models (the owner, 2026-12-07)
         boardFiles: {

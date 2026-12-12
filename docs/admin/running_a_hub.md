@@ -784,9 +784,12 @@ only from the BBSes in `assets.boardArt`:
 "assets": { "boardArt": ["coolbbs"], "models": { "enabled": true } }
 ```
 
-with `maxBytes` (the largest model file, 8 MB), `perBoard` (5) and
-`totalBytes` (200 MB for all of them) beside `enabled` if you want others.
-The hub checks each model and its preview picture, keeps cleaned copies in
+with `maxBytes` (the largest model file, 32 MB, and never more than
+3D's `fileBytes` below), `perBoard` (5) and `totalBytes` (200 MB for all
+of them) beside `enabled` if you want others. A model's record is small
+and lives on the BBS's account; its files come only from the BBS itself,
+as it serves them through its manifest, never from the account's blob
+storage. The hub checks each model and its preview picture, keeps cleaned copies in
 `board-models/` beside the database, lists them in the gallery by their
 picture, and gives each a page (`/art/` and the first 12 digits of its
 hash) where people can turn it and play its animations. `hubctl assets`

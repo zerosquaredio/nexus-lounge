@@ -183,8 +183,15 @@ manifest gave a level; as it is now:
 - **A model's file size by level:** each 3D level's budget has
   `fileBytes`, `3d` 32 MB and `3d-low` 8 MB, refused over it; the hub's
   limit for any model (`assets.boardFiles.maxBytes.model`) raised from
-  8 MB to 32 MB to match, and `/protocol` says both. A record's own model
-  (`assets.models.maxBytes`) keeps its 8 MB.
+  8 MB to 32 MB to match, and `/protocol` says both.
+- **A record's own model** (`assets.models`, a board's `asset.item`
+  record) is `3d` too: checked against `3d`'s ceilings and held to its
+  `fileBytes` (`assets.models.maxBytes` raised to 32 MB, the lesser
+  applying). Its model and preview now come **only from the files the
+  board serves**, never from its account's blobs, as an account holds
+  small records only (the owner's, 2026-12-07); one not kept yet waits,
+  and is taken once the board's manifest has it fetched. ANSI art and
+  programs still fall back to blobs, to be changed the same way.
 - **The library:** each variant says its level and how it was made
   (`hubctl library add --level --made`, and in `library.json`), and the
   hub's public manifest lists them; the starter content is `3d`, made
