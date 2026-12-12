@@ -206,5 +206,33 @@ allows.
   with their terms (the VRM Public License, redistribution allowed), and
   two small expression and MToon tests; unit tests for each refusal, 0.x's
   terms, MToon and sparse accessors.
-- **Next:** (b) `three-vrm` vendored and the viewers loading VRM looks.
+- **Next:** (b) `three-vrm` vendored and the viewers loading VRM looks
+  (below).
+
+## As built: phase 1 (b), the viewers drawing VRM (2026-12-12)
+
+- **`three-vrm` 3.6.1** (pixiv, MIT): its minified module build copied
+  into `vendor/three/examples/jsm/libs/` beside three.js, its 57 imports
+  of `three` pointed at the hub's copy, recorded with its hash and licence
+  in that folder's README, served from the hub. Loaded with the viewer's
+  scripts (164 KB; a page's scripts may not import while running, so not
+  only when a look is VRM, as first planned).
+- **Read with every model** (`model_load.js`): `VRMLoaderPlugin`
+  registered with the glTF loader, so a VRM look comes with its skeleton,
+  MToon materials, spring bones and expressions; a 0.x one turned to face
+  as 1.0's do.
+- **In the 3D view:** a VRM look is one of its own for each who wears it
+  (read again, from the browser's cache: its spring bones and
+  expressions are the copy's), updated each frame, let go when its wearer
+  goes; drawn at its own height in metres (as VRM is made), unless that's
+  outside 0.3 to 2.5 m, and one with no clips of its own stands with its
+  arms down (`restingPose`, through its normalized bones) rather than as
+  it was made, until shared clips (e). The model page and the preview
+  page the same.
+- **Tried in a browser:** Seed-san as the hub's person look: two people
+  wearing it, toon-shaded, life-sized, arms down, seen from behind and
+  the side, nothing in the console. Its robotic arm, an accessory on
+  bones of its own, stays as it was made.
+- **Next:** (c) things held in the hand bones, seats at the hips; (d) the
+  terms enforced where looks are offered; (e) shared clips.
 

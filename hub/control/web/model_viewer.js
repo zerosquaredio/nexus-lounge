@@ -76,7 +76,7 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { OrbitControls } from '../vendor/three/examples/jsm/controls/OrbitControls.js';
 import { animationLabel } from './model_file.js';
-import { freeModel, parseGlb, useRenderer } from './model_load.js';
+import { freeModel, parseGlb, restingPose, useRenderer } from './model_load.js';
 
 //  the camera's angle of view, top to bottom, in degrees
 const FieldOfView = 40;
@@ -133,6 +133,9 @@ export function createModelViewer(container, url, options = {}) {
     let resizeWatch = null;
     let root = null;
     let mixer = null;
+    //  a VRM avatar's own (H43): its spring bones and expressions, moved
+    //  each frame
+    let vrm = null;
     let clips = [];
     let current = -1;
     let playing = false;
@@ -482,6 +485,10 @@ export function createModelViewer(container, url, options = {}) {
             mixer.update(Math.min(elapsed, 250) / 1000);
             needsDraw = true;
         }
+        if (vrm) {
+            vrm.update(Math.min(elapsed, 250) / 1000);
+            needsDraw = true;
+        }
         controls.update();
         if (!needsDraw) {
             lastDrawn = false;
@@ -541,6 +548,7 @@ export function createModelViewer(container, url, options = {}) {
             }
             mixer = null;
         }
+        vrm = null;
         if (root) {
             freeModel(root);
             root = null;
@@ -705,6 +713,10 @@ export function createModelViewer(container, url, options = {}) {
             clips = gltf.animations || [];
             if (clips.length > 0) {
                 mixer = new AnimationMixer(root);
+            }
+            vrm = (gltf.userData && gltf.userData.vrm) || null;
+            if (vrm && !clips.length) {
+                restingPose(vrm);
             }
             makeButtons();
             doc.addEventListener('fullscreenchange', onFullscreenChange);

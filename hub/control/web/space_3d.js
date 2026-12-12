@@ -65,7 +65,7 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
-import { fetchGlb, freeModel, useRenderer } from './model_load.js';
+import { fetchGlb, freeModel, restingPose, useRenderer } from './model_load.js';
 
 //  Looks (looks.ts, build_board_manifest.md decision 12): what the hub
 //  says to draw for a slot, in place of the shape built in here. A model is
@@ -118,6 +118,24 @@ function fit(model, [w, h, d]) {
     model.position.z -= middle.z;
     model.position.y -= fitted.min.y;
 }
+
+//  A VRM avatar (H43) at its own size: made in metres, as tall as its
+//  maker meant (its arms and anything it carries left out of it), unless
+//  that's not a person's height, when it's made one; stood on the floor
+function fitAvatar(vrm, model) {
+    const head = vrm.humanoid && vrm.humanoid.getRawBoneNode('head');
+    const box = new Box3().setFromObject(model);
+    model.updateWorldMatrix(true, true);
+    const top = head ? head.getWorldPosition(new Vector3()).y + 0.15 : box.max.y;
+    const tall = top - box.min.y;
+    if (tall < AvatarMetres[0] || tall > AvatarMetres[1]) {
+        model.scale.multiplyScalar(1.7 / (tall || 1));
+    }
+    const fitted = new Box3().setFromObject(model);
+    model.position.y -= fitted.min.y;
+}
+//  the heights an avatar is drawn at as made
+const AvatarMetres = [0.3, 2.5];
 
 //  how far the camera sits behind someone, in metres: from the start, and
 //  as near or as far as the wheel and - + take it
@@ -351,6 +369,9 @@ class View3D {
         //  model, null if it couldn't be), and those playing
         this.models = new Map();
         this.mixers = new Set();
+        //  the VRM avatars worn (H43), each updated each frame: its spring
+        //  bones, its expressions
+        this.vrms = new Set();
         //  the room's sound (its "sound" look, decision 11): played, quietly
         //  and looped, only once the viewer turns sound on; off again on
         //  the next visit, since nothing is kept about the person
@@ -1076,26 +1097,61 @@ class View3D {
         if (!url) {
             return;
         }
-        this.loadModel(url).then(gltf => {
-            if (!gltf || !gltf.scene || this.stopped || group.userData.gone) {
+        this.loadModel(url).then(async read => {
+            if (!read || !read.scene || this.stopped || group.userData.gone) {
                 return;
             }
-            const model = cloneModel(gltf.scene);
+            //  a VRM avatar (H43): one of its own for each who wears it, as
+            //  its spring bones and expressions are the copy's own (read
+            //  again: the browser has the file); not shared
+            let gltf = read;
+            let vrm = null;
+            if (read.userData && read.userData.vrm) {
+                try {
+                    gltf = (await fetchGlb(url)).gltf;
+                } catch {
+                    return;
+                }
+                vrm = gltf.userData.vrm;
+                if (this.stopped || group.userData.gone) {
+                    freeModel(gltf.scene);
+                    return;
+                }
+            }
+            const model = vrm ? gltf.scene : cloneModel(gltf.scene);
             //  its geometry and materials are the read model's, shared:
             //  given back when the view stops, not when this is taken away
-            model.traverse(o => {
-                o.userData.shared = true;
-            });
-            if (size) {
+            if (!vrm) {
+                model.traverse(o => {
+                    o.userData.shared = true;
+                });
+            }
+            //  an avatar with no clips of its own lowers its arms first, so
+            //  its size is its standing one
+            if (vrm && !(gltf.animations || []).length) {
+                restingPose(vrm);
+            }
+            if (vrm) {
+                fitAvatar(vrm, model);
+            } else if (size) {
                 fit(model, size);
             }
             if (clickAs) {
-                model.userData = { ...clickAs, shared: true };
+                model.userData = { ...clickAs, shared: !vrm };
             }
             //  for the room's total (roomCheck): whose look, how heavy
             model.userData.wornLook = look;
             model.userData.wornTriangles = triangles(model);
             group.add(model);
+            if (vrm) {
+                model.userData.vrm = vrm;
+                this.vrms.add(vrm);
+                //  its springs start from where it now stands
+                if (vrm.springBoneManager) {
+                    model.updateWorldMatrix(true, true);
+                    vrm.springBoneManager.reset();
+                }
+            }
             for (const h of hide) {
                 h.visible = false;
             }
@@ -3006,6 +3062,9 @@ class View3D {
         for (const mixer of this.mixers) {
             mixer.update(dt);
         }
+        for (const vrm of this.vrms) {
+            vrm.update(dt);
+        }
         this.placeCamera(zone, me, dt);
         this.renderer.render(this.scene, this.camera);
         if (this.bench && this.bench.sampling) {
@@ -3285,6 +3344,9 @@ class View3D {
             if (o.userData.mixer) {
                 this.mixers.delete(o.userData.mixer);
             }
+            if (o.userData.vrm) {
+                this.vrms.delete(o.userData.vrm);
+            }
             //  a look's model: the read model's own, kept for others
             if (o.userData.shared) {
                 return;
@@ -3324,6 +3386,7 @@ class View3D {
         }
         //  the looks' models, read once and shared
         this.mixers.clear();
+        this.vrms.clear();
         for (const p of this.models.values()) {
             p.then(gltf => gltf && gltf.scene && freeModel(gltf.scene));
         }

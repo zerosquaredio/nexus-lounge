@@ -19,6 +19,7 @@
 import { LoadingManager, TextureLoader } from '../vendor/three/build/three.module.js';
 import { GLTFLoader } from '../vendor/three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from '../vendor/three/examples/jsm/loaders/KTX2Loader.js';
+import { VRMLoaderPlugin, VRMUtils } from '../vendor/three/examples/jsm/libs/three-vrm.module.min.js';
 import { addressesNamed, modelJson } from './model_file.js';
 
 //  KTX2 textures need to know what the graphics card takes, so the loader
@@ -91,6 +92,9 @@ export async function parseGlb(data) {
     });
     const loader = new GLTFLoader(manager);
     loader.register(useImageElements);
+    //  avatars (H43): a VRM look's skeleton, toon materials, spring bones
+    //  and expressions, as the hub's checker kept them (vrm.ts)
+    loader.register(parser => new VRMLoaderPlugin(parser));
     if (ktx2) {
         loader.setKTX2Loader(ktx2);
     }
@@ -101,7 +105,26 @@ export async function parseGlb(data) {
         }
         throw outside;
     }
+    //  a VRM 0.x faces the other way from 1.0 and from glTF's front
+    if (gltf.userData && gltf.userData.vrm) {
+        VRMUtils.rotateVRM0(gltf.userData.vrm);
+    }
     return gltf;
+}
+
+//  A VRM avatar with no clips of its own stands with its arms down, not
+//  out in the pose it was made in (its normalized bones: the same for
+//  every VRM)
+export function restingPose(vrm) {
+    const set = (bone, z) => {
+        const node = vrm.humanoid && vrm.humanoid.getNormalizedBoneNode(bone);
+        if (node) {
+            node.rotation.z = z;
+        }
+    };
+    set('leftUpperArm', -1.2);
+    set('rightUpperArm', 1.2);
+    vrm.update(0);
 }
 
 //  A model fetched from the hub and read; |signal| stops it

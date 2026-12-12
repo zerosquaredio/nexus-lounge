@@ -34,6 +34,8 @@ export const VendoredScripts = [
     'examples/jsm/math/ColorSpaces.js',
     'examples/jsm/libs/basis/basis_transcoder.js',
     'examples/jsm/libs/basis/basis_transcoder.wasm',
+    //  avatars (H43): pixiv's three-vrm, which reads VRM looks
+    'examples/jsm/libs/three-vrm.module.min.js',
 ];
 
 const Files = new Map<string, string>([

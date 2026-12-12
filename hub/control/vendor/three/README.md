@@ -36,6 +36,8 @@ the tarball.
 | `examples/jsm/libs/zstddec.module.js` | Imported by the KTX2 loader: Zstandard, which the hub's copies don't use (their textures are BasisLZ), so it's never started | `5cbf818e842628a4464e748594a6deae18ceddda3c2f541e7b3a0ff5fc7611e2` |
 | `examples/jsm/math/ColorSpaces.js` | Imported by the KTX2 loader; with the change below | `f2f73ec9d4ba7831cf618ae93739896471701e2c4cbb6d8bc693b3e937e5ad8f` |
 | `examples/jsm/libs/basis/basis_transcoder.js` | Basis Universal's transcoder (Apache-2.0, Binomial), which the KTX2 loader fetches and runs in its workers: **not the package's** but built by the hub, below | `24ef1b0c2d32eeee8b21d7d42d5f5c0b8ba391b69743164728d67fe292160577` |
+| `examples/jsm/libs/three-vrm.module.min.js` | pixiv's [three-vrm](https://github.com/pixiv/three-vrm) 3.6.1 (`@pixiv/three-vrm` on npm, tarball SHA-256 `d0d05ac76ba315e5979697ac06129c249380f8959f2399cf990881ad26e8b31f`; MIT, see `three-vrm.LICENSE`), its `lib/three-vrm.module.min.js`, for avatars in VRM (H43; build_avatars.md); added 2026-12-12, with its 57 imports of `three` changed as below | `3bb1eeaf34562993c4b9856941f28d3b66aecde47f18fdc8faf3966f4145eb2c` |
+| `examples/jsm/libs/three-vrm.LICENSE` | three-vrm's licence, from the same package | `279ec82987aec7e72ecb9850bb704a87e352d577bc7581454c30f3551a88ea92` |
 | `examples/jsm/libs/basis/basis_transcoder.wasm` | The transcoder's WebAssembly, built with it | `ee5bd7f0833df45683de55d43cbb7e7d7c74d45806ed0c62779d47a3f1dc1048` |
 
 This release of the package has no minified build (`build/` holds only
@@ -56,8 +58,9 @@ is changed to:
     } from '../../../build/three.module.js';
 
 Nothing else is changed. `LICENSE`, the two files under `build/`, `utils/WorkerPool.js` and the
-files under `libs/` but the transcoder's two are byte for byte the
-package's (the package's `libs/basis/README.md` isn't copied). The line
+files under `libs/` but the transcoder's two and three-vrm (its imports
+of `three` changed as above, all 57, in its one line) are byte for byte
+the package's (the package's `libs/basis/README.md` isn't copied). The line
 ends are the package's (LF), which the repo's `.gitattributes` keeps.
 
 ## The transcoder, built by the hub

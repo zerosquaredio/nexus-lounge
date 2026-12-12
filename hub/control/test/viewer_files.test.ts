@@ -194,7 +194,9 @@ describe('the viewer and the copy of three.js', () => {
     it('name no web address in their code', () => {
         //  an XML namespace is a name, not somewhere to fetch from: the
         //  library makes its elements with it
-        const namesOnly = new Set(['http://www.w3.org/1999/xhtml']);
+        //  and the VRM Public License's address, which three-vrm compares a
+        //  model's terms with (its acceptLicenseUrls), never fetched
+        const namesOnly = new Set(['http://www.w3.org/1999/xhtml', 'https://vrm.dev/licenses/1.0/']);
         for (const script of scripts) {
             const code = codeOf(script);
             code.forEach((line, index) => {

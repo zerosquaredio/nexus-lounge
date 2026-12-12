@@ -25,7 +25,7 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { OrbitControls } from '../vendor/three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
-import { fetchGlb, freeModel, useRenderer } from './model_load.js';
+import { fetchGlb, freeModel, restingPose, useRenderer } from './model_load.js';
 
 const PreviewPath = '/looks/preview';
 const $ = id => document.getElementById(id);
@@ -86,6 +86,7 @@ function setUp() {
             camera.aspect = c.clientWidth / Math.max(1, c.clientHeight);
             camera.updateProjectionMatrix();
             s.mixer?.update(dt);
+            s.vrm?.update(dt);
             s.renderer.render(s.scene, camera);
         }
     };
@@ -101,6 +102,12 @@ function put(n, gltf) {
     }
     s.model = gltf ? gltf.scene : null;
     s.clips = gltf ? gltf.animations : [];
+    //  an avatar (H43): its arms down where it has no clips, and its
+    //  spring bones moved each frame
+    s.vrm = (gltf && gltf.userData && gltf.userData.vrm) || null;
+    if (s.vrm && !s.clips.length) {
+        restingPose(s.vrm);
+    }
     s.mixer = s.model && s.clips.length ? new AnimationMixer(s.model) : null;
     if (s.model) {
         s.scene.add(s.model);
