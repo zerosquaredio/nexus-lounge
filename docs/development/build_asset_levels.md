@@ -259,15 +259,18 @@ fps at every Detail, slowest frames 6 to 7 ms; 31 to 50 draw calls and
 10,000 to 21,000 triangles as the room is, 151 to 278 and 79,000 to
 160,000 crowded; texture memory 6, 10 and 21 MB. Far within any target:
 the phone and the laptop are what will tell. **The owner's phone**
-(an iPhone 15 Pro Max, "Apple GPU"; the Workshop, full screen, portrait,
+(an iPhone 15 Pro Max, "Apple GPU", in Chrome, which on iPhone is
+Safari's engine, WebKit, as every iPhone browser must be; the Workshop,
+full screen, portrait,
 third person; 860 by 1502 pixels): 60 fps at every Detail, crowded or
 not, slowest frames 17 ms (18 at Medium crowded); 31 to 68 draw calls and
 7,000 to 16,000 triangles as the room is, 96 to 229 and 54,000 to
 143,000 crowded; 22 textures, 7, 11 and 22 MB. So a recent flagship phone
 draws a busy room at High; starting every touch screen at Low is too
-cautious for such phones. **What it can't say:** Safari holds a page to
-60 fps, so every row is at the cap, and five seconds is too short to see
-a phone slow as it warms. Wanted next in the bench: doubling the crowd
+cautious for such phones. **What it can't say:** WebKit on iPhone holds a
+page to 60 fps, so every row is at the cap, and five seconds is too short to see
+a phone slow as it warms. An Android phone, whose Chrome is its own
+engine, is a different case and still wanted. Wanted next in the bench: doubling the crowd
 until frames slip, to find the headroom; each frame's own drawing time;
 and an optional long run for heat.
 
