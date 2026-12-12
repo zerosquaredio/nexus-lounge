@@ -286,6 +286,10 @@ Additions only, a minor version.
 and `walls` on the zone, `metres` on a look, and `kind` on a library
 entry. Additions only, a minor version.
 
+**`leaf` 1.1** (2026-12-12): a manifest's files say their `level` and
+`made` (build_asset_levels.md §6). Additions only, a minor version;
+the fork's boards speak it.
+
 **`space` 1.12** (2026-12-11): builders' own looks
 (build_looks_content.md §10): `uploads` on `space.building` (sent to
 `POST /space/library/upload`) and `mine` on a library variant.

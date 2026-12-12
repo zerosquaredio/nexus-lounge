@@ -157,6 +157,8 @@ import type { AssetLibrary, PublicItem } from './assets.ts';
 import type { Pictures } from './pictures.ts';
 import { claimsOf, type MemberAssets } from './member_assets.ts';
 import { sizeText, type BoardFiles } from './board_files.ts';
+import type { BoardManifests } from './board_manifests.ts';
+import { LevelNames } from './levels.ts';
 import type { HubLooks, LibraryName, LibraryVariant, LookRef, WorldLooks } from './looks.ts';
 import { LibrarySuits, libraryOf, lookLimits } from './looks.ts';
 import type { UploadRoom } from './building.ts';
@@ -276,6 +278,9 @@ export interface SiteDeps {
     memberAssets?: MemberAssets | null;
     //  the files boards serve for the hub to keep (board_files.ts)
     boardFiles?: BoardFiles | null;
+    //  boards' manifests, read: their look files by level, and how each
+    //  measures (asset levels, steps 1 and 2)
+    boardManifests?: BoardManifests | null;
     //  the hub's own looks (looks.ts)
     hubLooks?: HubLooks | null;
     //  whether the admin blocked a file, by its hash (asset_blocks.ts)
@@ -2071,10 +2076,31 @@ straight away; its daily usage totals; and any abuse reports or moderation recor
                           .map(f => `<li><code>${esc(f.sha256.slice(0, 12))}</code> (${esc(String(f.kind))}): it ${esc(f.reason)}</li>`)
                           .join('')}</ul>${refused.length > 50 ? `<p class="dim">And ${refused.length - 50} more.</p>` : ''}`
                     : '';
+                //  its looks at each level, and how each measures against this
+                //  hub's budget for it (asset levels, steps 1 and 2)
+                const measures = deps.boardManifests?.measures(b.name) ?? [];
+                const unmeasured = (deps.boardManifests?.lookFiles(b.name) ?? []).filter(f => !measures.some(m => m.file.sha256 === f.sha256 && m.file.level === f.level));
+                const looks =
+                    measures.length || unmeasured.length
+                        ? `<p>Its looks, each at its level:</p><ul>${[
+                              ...measures.map(
+                                  m =>
+                                      `<li><code>${esc(m.file.sha256.slice(0, 12))}</code> ${esc(m.file.slot ? `slot ${m.file.slot}` : 'a record')}, ${esc(m.file.level ? LevelNames[m.file.level] : 'a level this hub does not know')}${m.file.said ? '' : ' (said by none: its kind’s)'}, ${'checked' === m.file.made ? 'drafted by a tool and checked' : 'made by hand'}: ${esc(m.measured)}${
+                                          m.over.length ? `. <strong>Over this hub's budget:</strong> ${esc(m.over.join('; '))}` : ', within its budget'
+                                      }</li>`
+                              ),
+                              ...unmeasured.map(
+                                  f =>
+                                      `<li><code>${esc(f.sha256.slice(0, 12))}</code> ${esc(f.slot ? `slot ${f.slot}` : 'a record')}, ${esc(f.level ? LevelNames[f.level] : 'a level this hub does not know')}: ${f.level ? 'not fetched yet' : 'kept, not drawn'}</li>`
+                              ),
+                          ]
+                              .slice(0, 50)
+                              .join('')}</ul><p class="dim">Over budget is reported, not refused, for now.</p>`
+                        : '';
                 return `<h3>${esc(b.name)}</h3>
 <p>${u.files} file(s) taken from its manifest, ${esc(sizeText(u.bytes))} of the ${esc(sizeText(limits.totalBytes))} this hub keeps for a board;
 ${u.kept} fetched from the board so far.${u.kept < u.files ? ' The rest come while it is connected.' : ''}</p>
-${list}`;
+${list}${looks}`;
             })
             .filter(Boolean);
         return parts.length

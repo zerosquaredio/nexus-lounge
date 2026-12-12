@@ -112,6 +112,36 @@ export const LightBudget: ModelBudget = {
     ],
 };
 
+//  The ceilings for a model made for a higher 3D level (build_asset_levels
+//  step 1): larger than 3D Light's, as a level's budget is, but still a
+//  hard limit that keeps a viewer safe. What a model is measured against
+//  and reported for is the hub's budget for its level (levels.ts)
+export const StandardBudget: ModelBudget = {
+    ...LightBudget,
+    triangles: 300_000,
+    drawCalls: 128,
+    textureBytes: 16 * 1024 * 1024,
+    textureSide: 2048,
+    texturePixels: 32 * 1024 * 1024,
+    bones: 128,
+};
+export const FullBudget: ModelBudget = {
+    ...LightBudget,
+    triangles: 600_000,
+    drawCalls: 256,
+    textureBytes: 32 * 1024 * 1024,
+    textureSide: 4096,
+    texturePixels: 64 * 1024 * 1024,
+    bones: 256,
+};
+
+//  The checker's ceilings for a model made for |level| (a 3D level; 3D
+//  Light's for anything else), its file no larger than |fileBytes|
+export function budgetForLevel(level: string | null | undefined, fileBytes: number): ModelBudget {
+    const base = '3d-full' === level ? FullBudget : '3d-standard' === level ? StandardBudget : LightBudget;
+    return { ...base, fileBytes };
+}
+
 export interface ModelFigures {
     bytes: number; //  of the cleaned file
     triangles: number;

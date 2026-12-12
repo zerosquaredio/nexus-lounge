@@ -586,6 +586,27 @@ button shows greyed, saying why) until some are published or discarded;
 later, people's nodes will hold their drafts instead. Neither owners, builders nor `builders` take a
 Bluesky list: a person's list never gives power over the hub's places.
 
+**Looks at each level** (build_asset_levels.md): a board's manifest may
+give a look a file for each level it's made for (3D Light, Standard,
+Full; the map), and the hub measures each against its level's budget,
+showing it on the board's page and telling you once of what's over
+(not refused, for now). The budgets are yours, in `hub.json`; these
+are the defaults:
+
+```json
+"assets": {
+  "levels": {
+    "budgets": {
+      "3d-light": { "person": 10000, "object": 5000, "room": 30000, "textureSide": 1024 },
+      "3d-standard": { "person": 70000, "object": 20000, "room": 100000, "textureSide": 2048 },
+      "3d-full": { "person": 150000, "object": 50000, "room": 300000, "textureSide": 4096 },
+      "map": { "iconSide": 128, "sheetSide": 2048 },
+      "ansi": { "columns": 80 }
+    }
+  }
+}
+```
+
 **Builders' own looks** (build_looks_content.md decision 5): anyone who
 builds in one of the hub's places may upload a model for things (a
 `.glb`) or a picture for floors and walls (PNG or JPEG), from the map in

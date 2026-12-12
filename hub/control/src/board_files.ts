@@ -66,6 +66,9 @@ interface KeptFile {
 interface Index {
     boards: Record<string, BoardEntry>;
     kept: Record<string, KeptFile>;
+    //  measures over a level's budget the admin was told of (asset
+    //  levels, step 2), as "board/sha256/level/reason", so each is told once
+    toldMeasures?: string[];
 }
 
 export type BoardFilesSettings = HubConfig['assets']['boardFiles'];
@@ -95,7 +98,7 @@ export class BoardFiles {
         const path = this.indexPath();
         if (existsSync(path)) {
             const read = JSON.parse(readFileSync(path, 'utf8')) as Partial<Index>;
-            this.index = { boards: read.boards ?? {}, kept: read.kept ?? {} };
+            this.index = { boards: read.boards ?? {}, kept: read.kept ?? {}, ...(read.toldMeasures ? { toldMeasures: read.toldMeasures } : {}) };
         }
         //  a file on the index whose bytes went missing is fetched again
         for (const sha256 of Object.keys(this.index.kept)) {
@@ -196,6 +199,19 @@ export class BoardFiles {
         return Object.entries(this.index.boards).flatMap(([board, entry]) =>
             entry.refused.filter(f => !f.told).map(file => ({ board, file }))
         );
+    }
+
+    //  Whether the admin was told of measure |key|, and telling them
+    measureTold(key: string): boolean {
+        return (this.index.toldMeasures ?? []).includes(key);
+    }
+    markMeasuresTold(keys: string[]): void {
+        if (!keys.length) {
+            return;
+        }
+        //  the latest thousand, enough to tell each once
+        this.index.toldMeasures = [...new Set([...(this.index.toldMeasures ?? []), ...keys])].slice(-1000);
+        this.save();
     }
 
     //  The admin told of |items|

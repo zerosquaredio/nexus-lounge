@@ -20,6 +20,63 @@ import { obj } from './input.ts';
 import { recordNames } from './nsids.ts';
 import type { Bbs } from './registry.ts';
 import { slotInfo, slotOfFor, SlotFileKinds, type SlotKind } from './looks.ts';
+import { budgetForLevel, checkGlb } from './gltf.ts';
+import { classOfSlot, defaultLevel, levelOfFile, LevelNames, levelsFor, overBudget, type Level, type Made } from './levels.ts';
+import { pictureSize } from './pictures.ts';
+
+//  A look file a manifest names (build_asset_levels.md step 1): a slot's or
+//  a record's, at the level it says (or its kind's), and how it was made.
+//  level null: one this hub doesn't know, kept but not drawn
+export interface LookFile {
+    sha256: string;
+    kind: string;
+    for: string;
+    slot: string | null;
+    level: Level | null;
+    made: Made;
+    //  whether the manifest said its level
+    said: boolean;
+}
+
+//  A slot's file, the one drawn now (its kind's level, else the first),
+//  and every level's (step 1: kept, not drawn differently yet)
+export interface SlotFile {
+    sha256: string;
+    kind: SlotKind;
+    level: Level;
+    made: Made;
+    levels: Partial<Record<Level, { sha256: string; made: Made }>>;
+}
+
+//  How a look file measures against its level's budget (step 2)
+export interface Measure {
+    board: string;
+    file: LookFile;
+    //  in words: "4,200 triangles, textures up to 1,024 pixels"
+    measured: string;
+    //  what's over the budget, in words; none: within it
+    over: string[];
+}
+
+//  The look files a manifest names: what has a level (models, pictures,
+//  ANSI), for a slot or a record
+export function manifestLooks(value: unknown): LookFile[] {
+    const files = obj(value)?.files;
+    if (!Array.isArray(files)) {
+        return [];
+    }
+    const out: LookFile[] = [];
+    for (const f of files.slice(0, 10_000)) {
+        const e = obj(f);
+        if (!e || 'string' !== typeof e.sha256 || !/^[0-9a-fA-F]{64}$/.test(e.sha256) || 'string' !== typeof e.kind || !levelsFor(e.kind).length) {
+            continue;
+        }
+        const slot = slotOfFor(e.for);
+        const { level, made, said } = levelOfFile(e, e.kind, slot);
+        out.push({ sha256: e.sha256.toLowerCase(), kind: e.kind, for: 'string' === typeof e.for ? e.for : '', slot, level, made, said });
+    }
+    return out;
+}
 
 export interface BoardManifestsDeps {
     config: HubConfig;
@@ -60,22 +117,29 @@ export function manifestFiles(value: unknown): NamedFile[] {
 }
 
 //  The slots a manifest's files fill (build_board_manifest.md decision 12):
-//  each slot once, by the first file for it of the kind the slot takes
-export function manifestSlots(value: unknown): Record<string, { sha256: string; kind: SlotKind }> {
-    const files = obj(value)?.files;
-    const out: Record<string, { sha256: string; kind: SlotKind }> = {};
-    if (!Array.isArray(files)) {
-        return out;
-    }
-    for (const f of files.slice(0, 10_000)) {
-        const e = obj(f);
-        const slot = slotOfFor(e?.for);
-        if (!e || !slot || out[slot] || 'string' !== typeof e.sha256 || !/^[0-9a-fA-F]{64}$/.test(e.sha256)) {
+//  each slot's files of the kind it takes, one a level (the first for
+//  each); the one drawn is at its kind's level, else the first given
+//  (build_asset_levels.md step 1: nothing is drawn differently yet)
+export function manifestSlots(value: unknown): Record<string, SlotFile> {
+    const out: Record<string, SlotFile> = {};
+    for (const f of manifestLooks(value)) {
+        if (!f.slot || !f.level) {
             continue;
         }
-        const kind = slotInfo(slot)!.kind;
-        if (SlotFileKinds[kind] === e.kind) {
-            out[slot] = { sha256: e.sha256.toLowerCase(), kind };
+        const kind = slotInfo(f.slot)!.kind;
+        if (SlotFileKinds[kind] !== f.kind) {
+            continue;
+        }
+        const had = out[f.slot];
+        if (!had) {
+            out[f.slot] = { sha256: f.sha256, kind, level: f.level, made: f.made, levels: { [f.level]: { sha256: f.sha256, made: f.made } } };
+            continue;
+        }
+        had.levels[f.level] ??= { sha256: f.sha256, made: f.made };
+        //  the kind's own level drawn, where a later file is at it
+        const usual = defaultLevel(f.kind, f.slot);
+        if (had.level !== usual && f.level === usual) {
+            Object.assign(had, { sha256: f.sha256, level: f.level, made: f.made });
         }
     }
     return out;
@@ -88,8 +152,11 @@ export class BoardManifests {
     log: (line: string) => void;
     now: () => number;
     //  each board's slots, from its manifest as last read, of the files it
-    //  took
-    private slots = new Map<string, Record<string, { sha256: string; kind: SlotKind }>>();
+    //  took; and its look files, each at its level
+    private slots = new Map<string, Record<string, SlotFile>>();
+    private looks = new Map<string, LookFile[]>();
+    //  measures by file and level, as the file's bytes don't change
+    private measured = new Map<string, { measured: string; over: string[] }>();
 
     constructor(deps: BoardManifestsDeps, files: BoardFiles) {
         this.deps = deps;
@@ -111,8 +178,67 @@ export class BoardManifests {
 
     //  Read each board's manifest (or only those named), then fetch
     //  The slots |board|'s manifest fills with files the hub took
-    slotFiles(board: string): Record<string, { sha256: string; kind: SlotKind }> {
+    slotFiles(board: string): Record<string, SlotFile> {
         return this.slots.get(board) ?? {};
+    }
+
+    //  |board|'s look files, each at its level (step 1)
+    lookFiles(board: string): LookFile[] {
+        return this.looks.get(board) ?? [];
+    }
+
+    //  How each of |board|'s look files kept so far measures against its
+    //  level's budget (step 2): reported, not refused
+    measures(board: string): Measure[] {
+        const out: Measure[] = [];
+        const budgets = this.deps.config.assets.levels.budgets;
+        const maxBytes = this.deps.config.assets.boardFiles.maxBytes;
+        for (const file of this.lookFiles(board)) {
+            if (!file.level || ('model' !== file.kind && 'picture' !== file.kind)) {
+                continue;
+            }
+            const key = `${file.sha256}/${file.level}/${file.slot ?? ''}`;
+            let m = this.measured.get(key);
+            if (!m) {
+                const body = this.files.read(file.sha256);
+                if (!body) {
+                    continue;
+                }
+                const n = (v: number) => v.toLocaleString('en-US');
+                if ('model' === file.kind) {
+                    try {
+                        const f = checkGlb(body, budgetForLevel(file.level, maxBytes.model)).measured;
+                        m = {
+                            measured: `${n(f.triangles)} triangles${f.maxTextureSide ? `, textures up to ${n(f.maxTextureSide)} pixels` : ''}`,
+                            over: overBudget(budgets, file.level, classOfSlot(file.slot), { triangles: f.triangles, textureSide: f.maxTextureSide }),
+                        };
+                    } catch (e) {
+                        m = { measured: 'not a model this hub can draw', over: [`it isn't drawn at ${LevelNames[file.level]}: ${(e as Error).message}`] };
+                    }
+                } else {
+                    const size = pictureSize(body);
+                    m = size
+                        ? { measured: `${n(size.width)} by ${n(size.height)} pixels`, over: overBudget(budgets, file.level, classOfSlot(file.slot), size) }
+                        : { measured: 'not a PNG or JPEG', over: ['it is not a picture this hub draws'] };
+                }
+                this.measured.set(key, m);
+            }
+            out.push({ board, file, ...m });
+        }
+        return out;
+    }
+
+    //  Measures over budget the admin hasn't been told of (admin_notices.ts)
+    unnoticedMeasures(): Measure[] {
+        return [...this.looks.keys()].flatMap(board => this.measures(board).filter(m => m.over.length && !this.files.measureTold(this.toldKey(m))));
+    }
+
+    markMeasuresNoticed(items: Measure[]): void {
+        this.files.markMeasuresTold(items.map(m => this.toldKey(m)));
+    }
+
+    private toldKey(m: Measure): string {
+        return `${m.board}/${m.file.sha256}/${m.file.level}/${m.over.join('; ')}`;
     }
 
     refresh(only?: string[]): Promise<void> {
@@ -132,6 +258,7 @@ export class BoardManifests {
             const gone = this.files.sweep(bbses.filter(b => this.allowed(b)).map(b => b.name));
             for (const g of gone) {
                 this.slots.delete(g);
+                this.looks.delete(g);
             }
             if (gone.length) {
                 this.log(`board files: let go of ${gone.join(', ')}'s files`);
@@ -150,6 +277,7 @@ export class BoardManifests {
         for (const bbs of this.deps.list().filter(b => !only || only.includes(b.name))) {
             if (!this.allowed(bbs)) {
                 this.slots.delete(bbs.name);
+                this.looks.delete(bbs.name);
                 continue;
             }
             //  not linked to its account just now: what it named stays,
@@ -167,11 +295,26 @@ export class BoardManifests {
             }
             const { taken, refused } = this.files.name(bbs.name, record ? manifestFiles(record.value) : []);
             const took = new Set(taken.map(t => t.sha256));
-            const slots = Object.entries(record ? manifestSlots(record.value) : {}).filter(([, v]) => took.has(v.sha256));
+            //  each slot's files taken, by level; drawn: the usual one if it
+            //  was taken, else the first taken
+            const slots: [string, SlotFile][] = [];
+            for (const [slot, v] of Object.entries(record ? manifestSlots(record.value) : {})) {
+                const levels = Object.fromEntries(Object.entries(v.levels).filter(([, f]) => took.has(f!.sha256))) as SlotFile['levels'];
+                const drawn = took.has(v.sha256) ? { sha256: v.sha256, level: v.level, made: v.made } : (Object.entries(levels).map(([level, f]) => ({ sha256: f!.sha256, level: level as Level, made: f!.made }))[0] ?? null);
+                if (drawn) {
+                    slots.push([slot, { ...v, ...drawn, levels }]);
+                }
+            }
             if (slots.length) {
                 this.slots.set(bbs.name, Object.fromEntries(slots));
             } else {
                 this.slots.delete(bbs.name);
+            }
+            const looks = (record ? manifestLooks(record.value) : []).filter(f => took.has(f.sha256));
+            if (looks.length) {
+                this.looks.set(bbs.name, looks);
+            } else {
+                this.looks.delete(bbs.name);
             }
             if (record) {
                 this.log(

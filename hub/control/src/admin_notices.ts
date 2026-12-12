@@ -14,6 +14,7 @@ import type { Waiting } from './compute_grants.ts';
 import { askText, type AccessRequest } from './access.ts';
 import type { HubAccount } from './hub_account.ts';
 import type { RefusedNotice } from './board_files.ts';
+import type { Measure } from './board_manifests.ts';
 import { ChatService } from './hub_account.ts';
 import { plainText } from './object_actions.ts';
 
@@ -57,13 +58,16 @@ export function noticeText(
     items: Waiting[],
     adminPage = false,
     asks: AccessRequest[] = [],
-    files: RefusedNotice[] = []
+    files: RefusedNotice[] = [],
+    measures: Measure[] = []
 ): string {
     const waiting = items.length + asks.length;
     const lines = [
         waiting
             ? `${domain}: ${waiting} waiting for you.`
-            : `${domain}: ${files.length} board file(s) not kept.`,
+            : files.length
+              ? `${domain}: ${files.length} board file(s) not kept.`
+              : `${domain}: ${measures.length} board look(s) over their level's budget.`,
     ];
     const listed = [
         ...asks.map(r => askText(r)),
@@ -72,6 +76,8 @@ export function noticeText(
             return `${w.kind} ${w.sha256.slice(0, 12)} named by ${w.bbs}${name ? ` ("${name}")` : ''}`;
         }),
         ...files.map(f => `not kept: ${f.board}'s ${f.file.kind} ${f.file.sha256.slice(0, 12)}, which ${plainText(f.file.reason, 120)}`),
+        //  reported, not refused, for now (asset levels, step 2)
+        ...measures.map(m => `over budget: ${m.board}'s ${m.file.kind} ${m.file.sha256.slice(0, 12)} (${m.file.slot ? `slot ${m.file.slot}` : 'a record'}): ${plainText(m.over.join('; '), 160)}`),
     ];
     lines.push(...listed.slice(0, MaxListed));
     if (listed.length > MaxListed) {
@@ -101,6 +107,8 @@ export interface NoticeDeps {
     requests?: { unnoticed(): AccessRequest[]; markNoticed(items: AccessRequest[]): void } | null;
     //  boards' files the hub won't keep (board_files.ts)
     files?: { unnoticed(): RefusedNotice[]; markNoticed(items: RefusedNotice[]): void } | null;
+    //  boards' looks over their level's budget (board_manifests.ts)
+    measures?: { unnoticedMeasures(): Measure[]; markMeasuresNoticed(items: Measure[]): void } | null;
     chat: ChatSender;
     resolveHandle: (handle: string) => Promise<string>;
     log?: (line: string) => void;
@@ -167,7 +175,8 @@ export class AdminNotices {
         const items = this.deps.grants?.unnoticed() ?? [];
         const asks = this.deps.requests?.unnoticed() ?? [];
         const files = this.deps.files?.unnoticed() ?? [];
-        if (!items.length && !asks.length && !files.length) {
+        const measures = this.deps.measures?.unnoticedMeasures() ?? [];
+        if (!items.length && !asks.length && !files.length && !measures.length) {
             return 'nothing';
         }
         if (this.now() - this.lastTry < NoticeWindowMs) {
@@ -177,7 +186,7 @@ export class AdminNotices {
         this.busy = true;
         try {
             const failed = await this.sendAll(
-                noticeText(this.deps.config.domain, items, !!this.deps.config.admins?.page, asks, files)
+                noticeText(this.deps.config.domain, items, !!this.deps.config.admins?.page, asks, files, measures)
             );
             for (const to of this.deps.config.notices.dmTo) {
                 const f = failed.find(x => x.to === to);
@@ -195,6 +204,7 @@ export class AdminNotices {
             this.deps.grants?.markNoticed(items);
             this.deps.requests?.markNoticed(asks);
             this.deps.files?.markNoticed(files);
+            this.deps.measures?.markMeasuresNoticed(measures);
             return 'sent';
         } finally {
             this.busy = false;

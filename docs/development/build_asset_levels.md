@@ -2,7 +2,8 @@
 
 Status: drafted 2026-12-08 from the owner's discussion that day.
 Decisions 1, 2 and 12 are the owner's; 3 to 11 accepted the same day;
-13 (the live link, Resonite's tools) the owner's, 2026-12-09: all settled. Nothing built. Hub plan H35.
+13 (the live link, Resonite's tools) the owner's, 2026-12-09: all settled. Hub plan H35.
+**Steps 1 and 2 built** 2026-12-12 (§6), as looks and content's step (e).
 
 The world is drawn at many levels, from text to full VR, and will gain
 more. A look made for the highest level doesn't shrink into a good one
@@ -143,3 +144,38 @@ Ours:
     for an imported model (a seat point: offered as a `seat`), the author
     confirming. The Unity SDK's MIT shader mappings (Poiyomi, lilToon,
     MToon) are worth reading before the baker translates toon shaders.
+
+## 6. As built: steps 1 and 2, levels and measuring (2026-12-12)
+
+- **Levels in manifests** (decision 6): a manifest's file says its
+  `level` (text, ansi, map, 3d-light, 3d-standard, 3d-full) and `made`
+  (hand, checked); without them, its kind's level and by hand: a model
+  3d-light, a picture the map's (a floor's or a wall's, 3d-light), ANSI
+  ansi. A level the hub doesn't know, or one its kind can't be, is kept
+  but not drawn (`leaf` 1.1). The hub reads them (`board_manifests.ts`,
+  `levels.ts`); a slot keeps a file for each level, and draws the one at
+  its kind's level, as before, else the first given.
+- **The checker's ceilings by level:** a model made for 3D Standard or
+  Full is checked against larger ceilings than 3D Light's (300,000 and
+  600,000 triangles, textures 2048 and 4096 a side), so it isn't refused
+  for being what it was made as; a 3D Full picture may be 4096 a side.
+- **The library:** each variant says its level and how it was made
+  (`hubctl library add --level --made`, and in `library.json`), and the
+  hub's public manifest lists them; the starter content is 3D Light,
+  made by hand.
+- **The fork:** `atProto.publishing.looks` takes a slot's file for each
+  level: `{ "door": { "3d-light": path, "3d-full": { "path": path,
+  "made": "checked" } } }`, a path alone as before; listed with its
+  level and how it was made; the board speaks `leaf` 1.1.
+- **Measuring** (decision 8): each look file kept is measured against its
+  level's budget (`assets.levels.budgets`, the admin's: triangles for a
+  person, an object and a room, the longest texture side; the map's
+  sprite-sheet side), by its class (a person's or a mob's look, a room's
+  shell, else an object). Shown on the board's page under **Files the
+  hub keeps** ("12 triangles, within its budget", or what's over), and
+  over budget told to the admins once in their notices. **Reported, not
+  refused:** refusing comes with each hub's rules (step 4).
+- **Not yet:** viewers choosing by level (step 5), the hub filling lower
+  levels (step 6), a library variant with a file for each level, and
+  the size check against a record's size (decision 4) for records'
+  models.

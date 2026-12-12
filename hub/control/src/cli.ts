@@ -165,6 +165,7 @@ before they're offered; places and things keep the name and number
   library add NAME FILE --words TEXT --credit TEXT --licence ID
       [--url URL] [--licence-url URL] [--suits KIND,...] [--about TEXT]
       [--colour #RRGGBB] [--tags TAG,...] [--metres M]
+      [--level 3d-light|3d-standard|3d-full|map] [--made hand|checked]
                          a variant added (the name made, the first time,
                          with what it suits: decoration, seat, sign, light,
                          tool, floor, wall, room), reviewed, as the admin
@@ -1096,6 +1097,8 @@ export async function run(argv: string[]): Promise<void> {
                         ...(options.tags ? { tags: options.tags.split(',').map(t => t.trim()).filter(Boolean) } : {}),
                         ...(options.colour ? { colour: options.colour.toLowerCase() } : {}),
                         ...(options.metres ? { metres: Number(options.metres) } : {}),
+                        ...(options.level ? { level: options.level } : {}),
+                        ...(options.made ? { made: options.made } : {}),
                         credit: { text: options.credit ?? '', licence: options.licence ?? '', ...(options.url ? { url: options.url } : {}), ...(options['licence-url'] ? { licenceUrl: options['licence-url'] } : {}) },
                         by: 'hubctl',
                         reviewed: true,
@@ -1105,7 +1108,7 @@ export async function run(argv: string[]): Promise<void> {
                 }
                 if ('import' === what) {
                     const path = need(positional, 2, 'FILE');
-                    let given: { names?: { name: string; about?: string; suits?: string[]; tags?: string[]; default?: number; variants?: { file: string; words: string; colour?: string; metres?: number; credit: LibraryCredit }[] }[] };
+                    let given: { names?: { name: string; about?: string; suits?: string[]; tags?: string[]; default?: number; variants?: { file: string; words: string; colour?: string; metres?: number; level?: string; made?: string; credit: LibraryCredit }[] }[] };
                     try {
                         given = JSON.parse(readFileSync(path, 'utf8'));
                     } catch (e) {
@@ -1121,7 +1124,7 @@ export async function run(argv: string[]): Promise<void> {
                                 kept++;
                                 continue;
                             }
-                            looks.addVariant(n.name, body, { words: v.words, about: n.about ?? n.name, suits: n.suits ?? [], tags: n.tags ?? [], ...(v.colour ? { colour: v.colour } : {}), ...(v.metres ? { metres: v.metres } : {}), credit: v.credit, by: 'hubctl', reviewed: true });
+                            looks.addVariant(n.name, body, { words: v.words, about: n.about ?? n.name, suits: n.suits ?? [], tags: n.tags ?? [], ...(v.colour ? { colour: v.colour } : {}), ...(v.metres ? { metres: v.metres } : {}), ...(v.level ? { level: v.level } : {}), ...(v.made ? { made: v.made } : {}), credit: v.credit, by: 'hubctl', reviewed: true });
                             added++;
                         }
                         if (n.default && looks.variant(n.name, n.default)) {

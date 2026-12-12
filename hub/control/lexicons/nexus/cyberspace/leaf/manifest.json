@@ -110,6 +110,28 @@
           "type": "string",
           "maxLength": 512,
           "description": "What it's for: the at:// address of the record it belongs to, 'splash' or 'emblem', or a slot the hub defines, as slot:<name> (slot:door, slot:person)."
+        },
+        "level": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": [
+            "text",
+            "ansi",
+            "map",
+            "3d-light",
+            "3d-standard",
+            "3d-full"
+          ],
+          "description": "The level it was made for (build_asset_levels.md decision 6): a model one of the 3D levels; a picture the map's (an icon, a sprite sheet) or a 3D level's (a texture); ANSI, ansi. Without one, the level its kind is drawn at: a model 3d-light, a picture map (a floor's or a wall's, 3d-light), ANSI ansi. A slot or a record may name a file for each level."
+        },
+        "made": {
+          "type": "string",
+          "maxLength": 16,
+          "knownValues": [
+            "hand",
+            "checked"
+          ],
+          "description": "How it was made at its level: hand, by a person; checked, drafted by a tool and looked over by its author, who changed what needed it. Without one, hand."
         }
       }
     }

@@ -27,7 +27,9 @@ export interface Protocol {
 //  Every protocol at 1.0: what the hub does today, as it is (decision 2)
 export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
     leaf: {
-        version: '1.0',
+        //  1.1: a manifest's files say their level and how they were made
+        //  (build_asset_levels.md step 1)
+        version: '1.1',
         about: 'What every connected program has: a file by its hash, its status, the tunnel\'s rules',
         lexicons: 'nexus.cyberspace.leaf',
     },

@@ -15,7 +15,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { HubError } from './errors.ts';
-import { checkGlb, LightBudget } from './gltf.ts';
+import { budgetForLevel, checkGlb, LightBudget, type ModelFigures } from './gltf.ts';
+import { defaultLevel, isLevel, levelsFor, Mades, type Level, type Made } from './levels.ts';
 import { pictureSize, PictureTypes } from './pictures.ts';
 import type { FileKind } from './config.ts';
 import type { BoardFiles } from './board_files.ts';
@@ -108,6 +109,11 @@ export interface CheckedLook {
     body: Buffer;
     sha256: string;
     mediaType: string;
+    //  a model's figures (triangles, textures), for its level's budget
+    measured?: ModelFigures;
+    //  a picture's size
+    width?: number;
+    height?: number;
 }
 
 const sha = (body: Buffer): string => createHash('sha256').update(body).digest('hex');
@@ -153,7 +159,7 @@ export function isOggAudio(body: Buffer): boolean {
 //  A file checked for a kind of slot, as the hub keeps and serves it: a
 //  model cleaned by the model checker (so named by the cleaned file's hash),
 //  a picture or sound as it is. Throws a HubError saying why not.
-export function checkLook(kind: SlotKind, body: Buffer, maxBytes: number): CheckedLook {
+export function checkLook(kind: SlotKind, body: Buffer, maxBytes: number, level?: string | null): CheckedLook {
     if (body.length > maxBytes) {
         throw new HubError(
             'too_large',
@@ -161,23 +167,22 @@ export function checkLook(kind: SlotKind, body: Buffer, maxBytes: number): Check
         );
     }
     if ('model' === kind) {
-        const checked = checkGlb(body, { ...LightBudget, fileBytes: maxBytes });
-        return { body: checked.cleaned, sha256: checked.sha256, mediaType: 'model/gltf-binary' };
+        //  at its level's ceilings (build_asset_levels.md): a 3D Full model
+        //  may be larger than a 3D Light one
+        const checked = checkGlb(body, budgetForLevel(level, maxBytes));
+        return { body: checked.cleaned, sha256: checked.sha256, mediaType: 'model/gltf-binary', measured: checked.measured };
     }
     if ('picture' === kind) {
         const size = pictureSize(body);
         if (!size) {
             throw new HubError('bad_picture', 'A picture here is a PNG or a JPEG.');
         }
-        if (
-            size.width < 1 ||
-            size.height < 1 ||
-            size.width > MaxPictureSide ||
-            size.height > MaxPictureSide
-        ) {
-            throw new HubError('bad_picture', `A picture here is at most ${MaxPictureSide} pixels a side.`);
+        //  a 3D Full texture may be twice the side of the rest
+        const most = '3d-full' === level ? 2 * MaxPictureSide : MaxPictureSide;
+        if (size.width < 1 || size.height < 1 || size.width > most || size.height > most) {
+            throw new HubError('bad_picture', `A picture here is at most ${most} pixels a side.`);
         }
-        return { body, sha256: sha(body), mediaType: PictureTypes[size.type] };
+        return { body, sha256: sha(body), mediaType: PictureTypes[size.type], width: size.width, height: size.height };
     }
     if (!isOggAudio(body)) {
         throw new HubError('bad_sound', 'A sound here is Ogg Vorbis or Ogg Opus.');
@@ -248,6 +253,10 @@ export interface LibraryVariant {
     //  a picture's: how many metres of floor or wall one copy of it
     //  covers, as it repeats (1 where it doesn't say)
     metres?: number;
+    //  the level it was made for, and how (build_asset_levels.md decision
+    //  6): its kind's level and by hand where it doesn't say
+    level?: Level;
+    made?: Made;
     credit: LibraryCredit;
     //  reviewed: offered to everyone; proposed: its proposer's alone, until
     //  a curator reviews it; withdrawn: kept for what uses it, not offered
@@ -278,7 +287,7 @@ export interface DefaultsManifest {
         about: string;
         suits: LibrarySuit[];
         default: number;
-        variants: { n: number; words: string; kind: SlotKind; sha256: string; size: number; url: string; credit: LibraryCredit }[];
+        variants: { n: number; words: string; kind: SlotKind; sha256: string; size: number; url: string; level: Level; made: Made; credit: LibraryCredit }[];
     }[];
 }
 
@@ -523,7 +532,7 @@ export class HubLooks {
     addVariant(
         name: string,
         body: Buffer,
-        given: { words: string; kind?: SlotKind; about?: string; suits?: string[]; tags?: string[]; colour?: string; metres?: number; credit: LibraryCredit; by: string; reviewed: boolean }
+        given: { words: string; kind?: SlotKind; about?: string; suits?: string[]; tags?: string[]; colour?: string; metres?: number; level?: string; made?: string; credit: LibraryCredit; by: string; reviewed: boolean }
     ): LibraryVariant {
         const key = name.trim().toLowerCase().replace(/\s+/g, ' ');
         if (!LibraryNameRe.test(key)) {
@@ -562,7 +571,15 @@ export class HubLooks {
             throw new HubError('usage', `"${key}" has ${MaxVariants} variants already.`);
         }
         const kind: SlotKind = given.kind ?? (l.suits.every(s => 'floor' === s || 'wall' === s) ? 'picture' : 'model');
-        const checked = checkLook(kind, body, this.maxBytes()[kind]);
+        //  its level (decision 6): one its kind may be, else its kind's
+        const level = given.level ?? defaultLevel(kind, 'picture' === kind ? 'floor' : null);
+        if (!isLevel(level) || !levelsFor(SlotFileKinds[kind]).includes(level)) {
+            throw new HubError('usage', `A ${kind} is made for one of ${levelsFor(SlotFileKinds[kind]).join(', ')} (--level).`);
+        }
+        if (undefined !== given.made && !(Mades as readonly string[]).includes(given.made)) {
+            throw new HubError('usage', 'How it was made (--made) is hand or checked.');
+        }
+        const checked = checkLook(kind, body, this.maxBytes()[kind], level);
         if (l.variants.some(v => v.sha256 === checked.sha256)) {
             throw new HubError('usage', `That file is "${key}" already.`);
         }
@@ -576,6 +593,8 @@ export class HubLooks {
             words,
             ...(given.colour ? { colour: given.colour } : {}),
             ...('picture' === kind && given.metres ? { metres: Math.round(given.metres * 100) / 100 } : {}),
+            level,
+            made: 'checked' === given.made ? 'checked' : 'hand',
             credit: {
                 text: given.credit.text.trim().slice(0, 200),
                 licence: given.credit.licence.trim().slice(0, 40),
@@ -681,7 +700,18 @@ export class HubLooks {
                 default: l.default,
                 variants: l.variants
                     .filter(v => 'reviewed' === v.status)
-                    .map(v => ({ n: v.n, words: v.words, kind: v.kind, sha256: v.sha256, size: v.size, url: assetUrl(v.sha256), credit: v.credit })),
+                    .map(v => ({
+                        n: v.n,
+                        words: v.words,
+                        kind: v.kind,
+                        sha256: v.sha256,
+                        size: v.size,
+                        url: assetUrl(v.sha256),
+                        //  its level and how it was made (asset levels, step 1)
+                        level: v.level ?? defaultLevel(v.kind, 'picture' === v.kind ? 'floor' : null)!,
+                        made: v.made ?? 'hand',
+                        credit: v.credit,
+                    })),
             })),
         };
     }
@@ -766,7 +796,7 @@ export interface WorldLooksDeps {
     hub: HubLooks | null;
     files: BoardFiles | null;
     //  the slots a board's manifest fills with files the hub took
-    slotsOf: (board: string) => Record<string, { sha256: string; kind: SlotKind }>;
+    slotsOf: (board: string) => Record<string, { sha256: string; kind: SlotKind; level?: string }>;
     //  a file the admin blocked (asset_blocks.ts), by the hash it was
     //  offered by or the one it's served by
     blocked?: (sha256: string) => boolean;
@@ -824,7 +854,7 @@ export class WorldLooks {
     //  A board's file |f| as a look for |slot|: checked for its kind the
     //  first time it's wanted, once kept (the check's outcome kept, and a
     //  model's cleaned copy); null until it's kept, or if it failed
-    private checkedLook(board: string, slot: string, f: { kind: SlotKind; sha256: string }): LookRef | null {
+    private checkedLook(board: string, slot: string, f: { kind: SlotKind; sha256: string; level?: string }): LookRef | null {
         const files = this.deps.files;
         if (!files || this.deps.blocked?.(f.sha256)) {
             return null;
@@ -837,7 +867,7 @@ export class WorldLooks {
                 return null; //  not kept yet: asked again next time
             }
             try {
-                const look = checkLook(f.kind, body, this.deps.maxBytes()[f.kind]);
+                const look = checkLook(f.kind, body, this.deps.maxBytes()[f.kind], f.level);
                 let path = files.path(f.sha256) ?? '';
                 if ('model' === f.kind) {
                     //  the cleaned model, which is what's served

@@ -9,15 +9,16 @@ import { BoardFiles, fileOrBlob } from '../src/board_files.ts';
 import { BoardManifests, manifestFiles } from '../src/board_manifests.ts';
 import type { AtClient } from '../src/atproto.ts';
 import type { Bbs } from '../src/registry.ts';
+import { box, buildGlb, makePng } from './glb.ts';
 
 const hash = (body: Buffer) => createHash('sha256').update(body).digest('hex');
 const Model = Buffer.from('a room model');
 const Sound = Buffer.from('a hum');
 const Manifest = 'nexus.cyberspace.leaf.manifest';
 
-function setup(over: { connected?: boolean; files?: unknown[]; refused?: boolean } = {}) {
+function setup(over: { connected?: boolean; files?: unknown[]; refused?: boolean; served?: [Buffer, Buffer][]; budgets?: object } = {}) {
     const dir = mkdtempSync(join(tmpdir(), 'board-manifests-'));
-    const config = makeConfig({ domain: 'hub.example', assets: { boardFiles: { maxBytes: { sound: 3 } } } });
+    const config = makeConfig({ domain: 'hub.example', assets: { boardFiles: { maxBytes: { sound: 3 } }, ...(over.budgets ? { levels: { budgets: over.budgets } } : {}) } });
     const files = new BoardFiles(dir, () => config.assets.boardFiles);
     const board = {
         name: 'cool',
@@ -41,7 +42,7 @@ function setup(over: { connected?: boolean; files?: unknown[]; refused?: boolean
             return { cid: 'c', value: record };
         },
     } as unknown as AtClient;
-    const served = new Map([[hash(Model), Model], [hash(Sound), Sound]]);
+    const served = new Map([[hash(Model), Model], [hash(Sound), Sound], ...(over.served ?? []).map(([k, v]) => [hash(k), v] as [string, Buffer])]);
     const fetched: string[] = [];
     let kept = 0;
     const manifests = new BoardManifests(
@@ -84,6 +85,40 @@ test("a board's manifest read, what fits taken and fetched from the board, the r
         assert.match(s.files.refused('cool')[0]!.reason, /more than this hub keeps for a sound/);
         assert.equal(s.kept(), 1);
         assert.deepEqual(s.files.read(hash(Model)), Model);
+    } finally {
+        s.done();
+    }
+});
+
+test("each look file measured against its level's budget (build_asset_levels.md step 2): reported on its page and to the admin once, not refused", async () => {
+    const door = buildGlb({ meshes: [{ primitives: [box(1, 2, 0.1)] }], nodes: [{ mesh: 0 }] });
+    const sign = makePng({ width: 300, height: 200 });
+    const s = setup({
+        files: [
+            { sha256: hash(door), size: door.length, kind: 'model', for: 'slot:door', level: '3d-standard', made: 'checked' },
+            { sha256: hash(sign), size: sign.length, kind: 'picture', for: 'slot:board' },
+        ],
+        served: [[door, door], [sign, sign]],
+        //  a budget so small a box is over it
+        budgets: { '3d-standard': { object: 5 }, map: { sheetSide: 256 } },
+    });
+    try {
+        await s.manifests.refresh();
+        assert.deepEqual(s.manifests.slotFiles('cool').door!.level, '3d-standard');
+        const m = s.manifests.measures('cool');
+        assert.deepEqual(
+            m.map(x => [x.file.slot, x.file.level, x.file.made, x.measured, x.over]),
+            [
+                ['door', '3d-standard', 'checked', '12 triangles', ["12 triangles, over 3D Standard's 5 for an object"]],
+                ['board', 'map', 'hand', '300 by 200 pixels', ["300 pixels a side, over the map's 256 for a sprite sheet"]],
+            ]
+        );
+        assert.equal(s.files.has(hash(door)), true, 'kept: over budget is reported, not refused');
+        //  the admin told once
+        const told = s.manifests.unnoticedMeasures();
+        assert.equal(told.length, 2);
+        s.manifests.markMeasuresNoticed(told);
+        assert.equal(s.manifests.unnoticedMeasures().length, 0);
     } finally {
         s.done();
     }

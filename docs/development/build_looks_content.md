@@ -8,7 +8,9 @@ step 6 (looks in building). **All decisions accepted** by the owner,
 2026-12-11 (2, 4, 5 and 11 revised with them). Built: (a) light and
 shading (§5), (b) the library and its content (§§6, 7), and (c), a
 thing's own look and shape (§8) and rooms' floors and walls (§9), and
-(d), builders' uploads (§10). Next: (e), H35 steps 1, 2, 5 and 6.
+(d), builders' uploads (§10); of (e), H35's steps 1 and 2, levels and
+measuring (build_asset_levels.md §6). Next: (e)'s viewers choosing by
+level and the hub filling, with KTX2 and meshopt.
 
 ## What there is now
 
