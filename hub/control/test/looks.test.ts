@@ -451,9 +451,11 @@ test("the hub's own looks carry their pictures for the map: its slots', the libr
         assert.equal(s.world.libraryLook('lamp', v.n)!.icon, undefined);
         s.looks.setIcon({ name: 'lamp', n: v.n }, icon);
         assert.equal(s.world.libraryLook('lamp', v.n)!.icon!.sha256, sha(icon));
-        const o = s.looks.offer(figure(), 'A figure', 'fig.glb');
+        const o = s.looks.offer(figure(), 'A figure', 'fig.glb', { text: 'Kenney', licence: 'CC0-1.0', url: 'https://kenney.nl' });
         s.looks.setIcon({ offered: o.sha256.slice(0, 12) }, icon);
         assert.equal(s.world.offeredLook(o.sha256)!.icon!.url, url);
+        //  and whose it is, with it
+        assert.deepEqual(s.world.offeredLook(o.sha256)!.credit, { text: 'Kenney', url: 'https://kenney.nl', licence: 'CC0-1.0' });
         //  served from the hub's store, and kept while named
         assert.equal(s.looks.file(sha(icon))!.type, 'image/png');
         s.looks.setIcon({ slot: 'door' }, null);

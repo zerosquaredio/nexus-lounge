@@ -1709,11 +1709,13 @@ describe('the look someone wears in 3D, chosen on /me (build_board_manifest.md d
                 return { hubLooks: hub, worldLooks };
             });
             registry.add('coolbbs', SysopDid, null, {});
-            const offer = hub!.offer(other, 'Plain figure', 'other.glb');
+            const offer = hub!.offer(other, 'Plain figure', 'other.glb', { text: 'Kenney, Mini Characters', licence: 'CC0-1.0', licenceUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' });
             const cookie = await signedIn({ did: Alice, handle: 'alice.example' }, '/me');
 
             let me = (await call('GET', '/me', { cookie })).body;
             assert.match(me, /<h2>Your look in 3D<\/h2>/);
+            //  whose each look offered is, beside it
+            assert.match(me, /Plain figure<\/button><\/form> <span class="dim">Kenney, Mini Characters, <a href="https:\/\/creativecommons\.org\/publicdomain\/zero\/1\.0\/" rel="nofollow noopener">CC0-1\.0<\/a><\/span>/);
             assert.match(me, /Choose for me \(wearing\)/);
             assert.doesNotMatch(me, /coolbbs's look/, 'not confirmed: not offered');
             assert.equal((await call('POST', '/me/look', { cookie, form: { look: 'board:coolbbs' } })).status, 400);

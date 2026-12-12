@@ -2284,7 +2284,14 @@ ${nodeAskForm(nodeError)}`,
             choose('auto', 'Choose for me', null === from),
             choose('hub', "The hub's look", 'hub' === from),
             ...boards.map(b => choose(`board:${b}`, `${b}'s look`, from === `board:${b}`)),
-            ...offered.map(o => choose(`offer:${o.sha256}`, o.title, from === `offer:${o.sha256}`)),
+            ...offered.map(o => {
+                //  its picture and whose it is, beside the choice
+                const pic = o.icon ? `<img src="/assets/${esc(o.icon.sha256)}" alt="" width="32" height="32"> ` : '';
+                const by = o.credit
+                    ? ` <span class="dim">${esc(o.credit.text)}, ${o.credit.licenceUrl ? `<a href="${esc(o.credit.licenceUrl)}" rel="nofollow noopener">${esc(o.credit.licence)}</a>` : esc(o.credit.licence)}${o.credit.url ? ` (<a href="${esc(o.credit.url)}" rel="nofollow noopener">its source</a>)` : ''}</span>`
+                    : '';
+                return pic + choose(`offer:${o.sha256}`, o.title, from === `offer:${o.sha256}`) + by;
+            }),
         ];
         return `<h2>Your look in 3D</h2>
 ${now}

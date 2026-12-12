@@ -155,12 +155,15 @@ seconds, for people as they next arrive somewhere)
                          a PNG or JPEG, for sound an Ogg file; checked as
                          boards' files are (a model by the model checker)
   look clear SLOT        back to the built-in shape
-  look offer FILE --title TEXT
-                         a look (a .glb) people may choose for themselves
+  look offer FILE --title TEXT --credit TEXT --licence ID [--url URL]
+      [--licence-url URL]
+                         a look (a .glb) people may choose for themselves,
+                         with whose it is and its licence, shown with it
   look withdraw SHA256   take an offered look back (its first 12 digits do)
   look import FILE       people's figures from a list (looks/figures/
                          figures.json): each offered that isn't yet, its
-                         picture for the map set where it gives one
+                         credit and picture for the map set where it
+                         gives them
   look icon SLOT [FILE] | look icon --offered SHA256 [FILE]
                          a look's picture for the 2D map (a PNG or JPEG),
                          drawn there in place of a shape; without FILE,
@@ -1057,7 +1060,7 @@ export async function run(argv: string[]): Promise<void> {
                 const offered = looks.offered();
                 console.log(offered.length ? '\nOffered to people:' : '\nNo looks offered to people.');
                 for (const o of offered) {
-                    console.log(`${o.sha256.slice(0, 12)}  ${plain(o.title)}  ${sizeText(o.size)}  ${plain(o.name)}`);
+                    console.log(`${o.sha256.slice(0, 12)}  ${plain(o.title)}  ${sizeText(o.size)}  ${plain(o.name)}${o.credit ? `  ${plain(o.credit.text)}, ${plain(o.credit.licence)}` : '  (no credit given)'}`);
                 }
                 return;
             }
@@ -1078,7 +1081,8 @@ export async function run(argv: string[]): Promise<void> {
                 }
                 if ('offer' === what) {
                     const file = need(positional, 2, 'FILE');
-                    const o = looks.offer(readFileSync(file), options.title ?? '', options.name ?? basename(file));
+                    const credit = options.credit || options.licence ? { text: options.credit ?? '', licence: options.licence ?? '', ...(options.url ? { url: options.url } : {}), ...(options['licence-url'] ? { licenceUrl: options['licence-url'] } : {}) } : undefined;
+                    const o = looks.offer(readFileSync(file), options.title ?? '', options.name ?? basename(file), credit);
                     console.log(`Offering "${o.title}" (${o.sha256.slice(0, 12)}, ${sizeText(o.size)}) to people.`);
                     return;
                 }
@@ -1101,15 +1105,19 @@ export async function run(argv: string[]): Promise<void> {
                 //  each offered that isn't yet, and its icon set where given
                 if ('import' === what) {
                     const path = need(positional, 2, 'FILE');
-                    const given = JSON.parse(readFileSync(path, 'utf8')) as { figures?: { file: string; title: string; icon?: string }[] };
+                    const given = JSON.parse(readFileSync(path, 'utf8')) as { figures?: { file: string; title: string; icon?: string; credit?: LibraryCredit }[] };
                     let offered = 0;
                     let icons = 0;
+                    let credits = 0;
                     for (const f of given.figures ?? []) {
                         const body = readFileSync(join(dirname(path), f.file));
                         const sha = checkLook('model', body, limitFor(lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets), 'model', '3d'), '3d').sha256;
                         if (!looks.offered().some(o => o.sha256 === sha)) {
-                            looks.offer(body, f.title, f.file);
+                            looks.offer(body, f.title, f.file, f.credit);
                             offered++;
+                        } else if (f.credit && JSON.stringify(looks.offered().find(o => o.sha256 === sha)?.credit) !== JSON.stringify(f.credit)) {
+                            looks.setCredit(sha, f.credit);
+                            credits++;
                         }
                         if (f.icon) {
                             const icon = readFileSync(join(dirname(path), f.icon));
@@ -1120,7 +1128,7 @@ export async function run(argv: string[]): Promise<void> {
                             }
                         }
                     }
-                    console.log(`${offered} figures offered, ${icons} icons set.`);
+                    console.log(`${offered} figures offered, ${icons} icons set${credits ? `, ${credits} credits set` : ''}.`);
                     return;
                 }
                 throw new HubError('usage', `Unknown look command "${what}"\n\n${Usage}`);

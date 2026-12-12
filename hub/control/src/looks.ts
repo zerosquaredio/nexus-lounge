@@ -222,6 +222,8 @@ export interface LookIcon {
 export interface OfferedLook extends LookFile {
     //  shown to people choosing on /me
     title: string;
+    //  whose it is and under what licence, shown with it (2026-12-12)
+    credit?: LibraryCredit;
 }
 
 interface State {
@@ -292,7 +294,7 @@ export interface LibraryName {
 export interface DefaultsManifest {
     slots: Record<string, { kind: SlotKind; about: string }>;
     files: { sha256: string; size: number; kind: FileKind; mediaType: string; for: string; url: string }[];
-    offered: { sha256: string; size: number; title: string; url: string }[];
+    offered: { sha256: string; size: number; title: string; url: string; credit?: LibraryCredit }[];
     library?: {
         name: string;
         about: string;
@@ -465,7 +467,7 @@ export class HubLooks {
     }
 
     //  A look for people to choose on /me (decision 13): a model
-    offer(body: Buffer, title: string, name: string): OfferedLook {
+    offer(body: Buffer, title: string, name: string, credit?: LibraryCredit): OfferedLook {
         const text = title.trim().replace(/\s+/g, ' ');
         if (!text || text.length > 40 || /[\p{Cc}\p{Cf}]/u.test(text)) {
             throw new HubError('usage', 'A look offered needs a --title of 1 to 40 characters.');
@@ -487,6 +489,7 @@ export class HubLooks {
             name: name.slice(0, 100),
             setAt: new Date(this.now()).toISOString(),
             title: text,
+            ...(credit ? { credit: creditOf(credit) } : {}),
         };
         this.state.offered.push(look);
         this.save();
@@ -512,6 +515,19 @@ export class HubLooks {
         const all = [...Object.values(this.state.slots), ...this.state.offered, ...Object.values(this.state.library).flatMap(l => l.variants)];
         const f = all.find(x => x.sha256 === sha256) ?? all.map(x => x.icon).find(i => i?.sha256 === sha256);
         return f ? { path: this.path(sha256), type: f.mediaType } : null;
+    }
+
+    //  Whose an offered look is (by its hash or its first 12 or more
+    //  digits), and under what licence
+    setCredit(offered: string, credit: LibraryCredit): OfferedLook {
+        this.load(true);
+        const o = this.state.offered.find(f => f.sha256 === offered || (offered.length >= 12 && f.sha256.startsWith(offered)));
+        if (!o) {
+            throw new HubError('usage', 'No look offered has that hash.');
+        }
+        o.credit = creditOf(credit);
+        this.save();
+        return o;
     }
 
     //  A picture for the map (build_asset_levels step 5), checked as a
@@ -747,6 +763,7 @@ export class HubLooks {
                 size: f.size,
                 title: f.title,
                 url: assetUrl(f.sha256),
+                ...(f.credit ? { credit: f.credit } : {}),
             })),
             //  the library's reviewed variants, for tools and other hubs
             library: this.library().map(l => ({
@@ -882,6 +899,27 @@ export interface WorldLooksDeps {
 }
 
 type Checked = { sha256: string; mediaType: string; path: string } | { failed: string };
+
+//  a credit as given (hubctl), checked as a library variant's is
+function creditOf(c: LibraryCredit): LibraryCredit {
+    if (!c.text?.trim() || !c.licence?.trim()) {
+        throw new HubError('usage', 'A look offered needs its credit (--credit) and its licence (--licence), even where the licence asks for none.');
+    }
+    for (const u of [c.url, c.licenceUrl]) {
+        if (u && !/^https:\/\/\S{3,300}$/.test(u)) {
+            throw new HubError('usage', 'A link (--url, --licence-url) is https://…');
+        }
+    }
+    return {
+        text: c.text.trim().slice(0, 200),
+        licence: c.licence.trim().slice(0, 60),
+        ...(c.url ? { url: c.url } : {}),
+        ...(c.licenceUrl ? { licenceUrl: c.licenceUrl } : {}),
+    };
+}
+
+//  as a look carries it
+const fileCredit = (c: LibraryCredit): FileCredit => ({ text: c.text, ...(c.url ? { url: c.url } : {}), licence: c.licence, ...(c.licenceUrl ? { licenceUrl: c.licenceUrl } : {}) });
 
 //  a hub look's icon, as a look carries it
 const iconRef = (f: { icon?: LookIcon }): { icon?: { url: string; sha256: string } } => (f.icon ? { icon: { url: assetUrl(f.icon.sha256), sha256: f.icon.sha256 } } : {});
@@ -1042,7 +1080,9 @@ export class WorldLooks {
     //  A look the hub offers people, by its hash
     offeredLook(sha256: string): LookRef | null {
         const f = this.deps.hub?.offered().find(o => o.sha256 === sha256);
-        return f && !this.deps.blocked?.(f.sha256) ? this.withLow({ url: assetUrl(f.sha256), sha256: f.sha256, ...iconRef(f) }, 'model', 'person') : null;
+        return f && !this.deps.blocked?.(f.sha256)
+            ? this.withLow({ url: assetUrl(f.sha256), sha256: f.sha256, ...iconRef(f), ...(f.credit ? { credit: fileCredit(f.credit) } : {}) }, 'model', 'person')
+            : null;
     }
 
     //  What someone wears (decision 13), by their choice (Profile.lookFrom)

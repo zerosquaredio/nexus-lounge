@@ -97,5 +97,19 @@ describe('hubctl library', () => {
         await cli('look', 'import', join(dir, 'figures.json'));
         assert.match(out.at(-1)!, /0 figures offered, 0 icons set\./);
         assert.ok(looks().offered()[0]!.icon);
+        //  its credit, given later: set on the one offered
+        const figureCredit = { text: 'Kenney, Mini Characters', licence: 'CC0-1.0', url: 'https://kenney.nl' };
+        writeFileSync(join(dir, 'figures.json'), JSON.stringify({ figures: [{ file: 'ada.glb', title: 'Ada', icon: 'tree.png', credit: figureCredit }] }));
+        await cli('look', 'import', join(dir, 'figures.json'));
+        assert.match(out.at(-1)!, /0 figures offered, 0 icons set, 1 credits set\./);
+        assert.deepEqual(looks().offered()[0]!.credit, figureCredit);
+        out = [];
+        await cli('looks');
+        assert.match(out.join('\n'), /Ada .*Kenney, Mini Characters, CC0-1\.0/);
+        //  one offered by hand: its credit with it, and refused without a licence
+        writeFileSync(join(dir, 'bea.glb'), buildGlb({ meshes: [{ primitives: [box(0.4, 1.6, 0.3)] }], nodes: [{ mesh: 0 }] }));
+        await assert.rejects(cli('look', 'offer', join(dir, 'bea.glb'), '--title', 'Bea', '--credit', 'Senti'), /its licence/);
+        await cli('look', 'offer', join(dir, 'bea.glb'), '--title', 'Bea', '--credit', 'Sentinel and the Council of Birbs', '--licence', 'free, non-commercial', '--url', 'https://example.com/bea');
+        assert.equal(looks().offered().find(o => 'Bea' === o.title)!.credit!.licence, 'free, non-commercial');
     });
 });
