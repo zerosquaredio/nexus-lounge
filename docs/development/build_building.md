@@ -163,13 +163,18 @@ withdrawn board room does now.
   connections.
 - **A tracer** (the owner's idea, 2026-12-12): a tool, beside the paint
   gun, inflator and grabber, that when used on a thing draws lines from
-  it to what it's connected to, each kind of link its own colour: where
-  it comes from (the board or node that owns it, where its program runs),
-  what it reacts to and acts on (10e's reactions naming other things),
-  its kit and the things made from it, its home spot. The same lines at
-  Debug for the things near one. To design: which links the world records
-  today, and what a viewer may see of another's (a program's links only
-  as far as its board lets them be seen).
+  it to what it's connected to, each kind of link its own colour: its
+  data link to the terminal in the same room it's connected to (the
+  hub's, or one a node placed there: a node is unseen and acts in a room
+  only through a terminal, so a thing's link always ends at a terminal in
+  its room, and only the terminal's link to its node leaves it; vision.md
+  §8.9 and the note of 2026-12-06, whose open question, how to draw that
+  link out of the room, this tool would answer), what it reacts to and
+  acts on (10e's reactions naming other things), its kit and the things
+  made from it, its home spot. A link shows how busy it is, never what
+  passes (vision.md, as decided). The same lines at Debug for the things
+  near one. To design: which links the world records today, and what a
+  viewer may see of another's.
 - **Doors that arrive at a door, choose, or sort** (the owner's,
   2026-12-10). Today every exit gets its own way back, so ten exits into
   a hall make ten doors in it. Later:
