@@ -61,6 +61,13 @@ test("an avatar's terms when it says little: only its author may wear it, not to
     assert.equal(c.measured.vrm!.redistribution, false);
 });
 
+test("an avatar with its maker's own terms beside VRM's: the credit leads to those", () => {
+    const meta = { name: 'Cy', authors: ['Cy'], licenseUrl: 'https://vrm.dev/licenses/1.0/', otherLicenseUrl: 'https://example.com/terms', avatarPermission: 'everyone', allowRedistribution: true };
+    const c = checkGlb(withVrm({ VRMC_vrm: vrm1({ meta }) }), Full);
+    assert.equal(c.measured.vrm!.licence, "VRM Public License and its maker's own terms");
+    assert.equal(c.measured.vrm!.licenceUrl, 'https://example.com/terms');
+});
+
 test('a VRM that does not hold is refused, saying why', () => {
     const refused = (ext: Json, reason: RegExp) => assert.throws(() => checkGlb(withVrm(ext), Full), reason);
     refused({ VRMC_vrm: vrm1({ humanoid: { humanBones: { hips: { node: 99 } } } }) }, /without its spine/);
@@ -130,4 +137,8 @@ test('a sparse accessor (shape keys as avatars come) taken where it holds, refus
     checkGlb(morph([2, 7]), Full);
     assert.throws(() => checkGlb(morph([7, 2]), Full), /indices not each above the last/);
     assert.throws(() => checkGlb(morph([2, 24]), Full), /indices not each above the last and within it/);
+    //  unpacked, it is held to the budget's own ceiling for sparse data,
+    //  not to the file's size (24 vertices of 12 bytes: 288)
+    checkGlb(morph([2, 7]), { ...Full, sparseBytes: 288 });
+    assert.throws(() => checkGlb(morph([2, 7]), { ...Full, sparseBytes: 287 }), /sparse data of 288 bytes as drawn, over the limit of 287/);
 });

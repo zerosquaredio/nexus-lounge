@@ -208,8 +208,8 @@ export function previewPageBody(options: { report?: PreviewReport; title?: strin
 ${esc(LevelNames['3d-low'])} ${n(b['3d-low'].person)}, ${n(b['3d-low'].object)} and ${n(b['3d-low'].room)}, pictures ${n(b['3d-low'].textureSide)}.</p>
 <h2>Try a file</h2>
 <form id="preview-form" class="preview-form">
-<label for="preview-file">A model (.glb, up to ${Math.round(options.maxBytes / 1024 / 1024)} MB)</label>
-<input type="file" id="preview-file" accept=".glb,model/gltf-binary" required>
+<label for="preview-file">A model (.glb or a .vrm avatar, up to ${Math.round(options.maxBytes / 1024 / 1024)} MB)</label>
+<input type="file" id="preview-file" accept=".glb,.vrm,model/gltf-binary" required>
 <label for="preview-class">It's</label>
 <select id="preview-class">${(['object', 'person', 'room'] as LookClass[]).map(c => `<option value="${c}">${ClassNames[c]}</option>`).join('')}</select>
 <button type="submit">See it</button>

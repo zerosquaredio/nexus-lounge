@@ -55,6 +55,9 @@ export interface ModelBudget {
     //  so all of a model's together are held to as many vertices as its
     //  triangles could have, times this
     morphTargets: number;
+    //  Bytes of the accessors given sparse, as the viewer unpacks them:
+    //  morph targets mostly, which a file holds in a small part of that
+    sparseBytes: number;
     //  Attributes of any one primitive, and of any one of its morph
     //  targets: the viewer hands each to the graphics card
     attributes: number;
@@ -98,6 +101,9 @@ export const LightBudget: ModelBudget = {
     //  shapes and the mouth's take that many; the vertices they move all
     //  together are still held (morphTargets above)
     morphTargets: 64,
+    //  (H43, 2026-12-12) a first guess: an avatar of 20,000 vertices with
+    //  ARKit's 52 shapes and the mouth's, their positions only
+    sparseBytes: 16 * 1024 * 1024,
     attributes: 16, //  nor this
     animations: 16,
     animationSeconds: 60,
@@ -133,6 +139,8 @@ export const FullBudget: ModelBudget = {
     texturePixels: 64 * 1024 * 1024,
     bones: 256,
     morphTargets: 128,
+    //  a VRChat-made avatar of 35,000 vertices and 63 shapes needs 25 MB
+    sparseBytes: 64 * 1024 * 1024,
 };
 
 //  The checker's ceilings for a model made for |level|: `3d`'s larger
@@ -1643,15 +1651,27 @@ function examine(json: Json, chunk: Buffer | undefined, budget: ModelBudget): Ex
     //  part of another's elements, or the same ones under two
     //  descriptions); many times over is a file made to cost the viewer
     //  far more than its size.
+    //  An accessor given sparse is the exception: it holds only what it
+    //  changes, and an avatar's shape keys, each moving a few of many
+    //  vertices, are unpacked to many times their bytes as they should be.
+    //  Those are held instead to the budget's own ceiling (sparseBytes).
     const drawnFrom = new Set<Accessor>();
     let vertexBytes = 0;
+    let sparseBytes = 0;
     for (const mesh of shown) {
         for (const from of meshes[mesh]!.used) {
             if (!drawnFrom.has(from)) {
                 drawnFrom.add(from);
-                vertexBytes += from.bytes;
+                if (from.sparse) {
+                    sparseBytes += from.bytes;
+                } else {
+                    vertexBytes += from.bytes;
+                }
             }
         }
+    }
+    if (sparseBytes > budget.sparseBytes) {
+        refuse(`sparse data of ${sparseBytes} bytes as drawn, over the limit of ${budget.sparseBytes}`);
     }
     let pictureBytes = 0;
     for (const at of pictures.keys()) {

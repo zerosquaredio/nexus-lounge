@@ -379,12 +379,20 @@ function termsOf(vrm1: Json | undefined, vrm0: Json | undefined): VrmTerms | nul
     if (vrm1) {
         const m = vrm1.meta as Json;
         const permission = (m.avatarPermission as string | undefined) ?? 'onlyAuthor';
+        //  the maker's own terms, given beside VRM's, are the ones the
+        //  credit should lead to: they are what adds to the file's
+        const own = httpsUrl(m.otherLicenseUrl);
+        const licenceUrl = own ?? httpsUrl(m.licenseUrl);
         return {
             version: '1.0',
             name: m.name as string,
             authors: m.authors as string[],
-            licence: httpsUrl(m.licenseUrl) ? 'VRM Public License (its terms in the file)' : 'its terms in the file',
-            ...(httpsUrl(m.licenseUrl) ? { licenceUrl: httpsUrl(m.licenseUrl)! } : {}),
+            licence: own
+                ? "VRM Public License and its maker's own terms"
+                : httpsUrl(m.licenseUrl)
+                  ? 'VRM Public License (its terms in the file)'
+                  : 'its terms in the file',
+            ...(licenceUrl ? { licenceUrl } : {}),
             authorOnly: 'everyone' !== permission,
             redistribution: true === m.allowRedistribution,
             commercial: 'personalNonProfit' !== ((m.commercialUsage as string | undefined) ?? 'personalNonProfit'),

@@ -236,3 +236,44 @@ allows.
 - **Next:** (c) things held in the hand bones, seats at the hips; (d) the
   terms enforced where looks are offered; (e) shared clips.
 
+
+## As built: an avatar made a VRM from its .blend (2026-12-12)
+
+The first avatar from outside the VRM world: a VRChat and Resonite
+avatar bought by the owner, its .blend made a VRM 1.0 the hub takes. The
+file itself and its add-ons stay the owner's (its maker's terms; add-ons
+sold for one's own copy are never applied to a version offered to
+others); what's kept here is how.
+
+- **`looks/tools/blend_to_glb.py`** (Blender, run with
+  `--disable-autoexec`, as a .blend from elsewhere can carry scripts):
+  pictures relinked to files given (a .blend names its maker's paths),
+  shape keys left out by pattern (the empty dividers, `---.ARKit----`)
+  or all but those listed (`keepKeys`: what the expressions use; the
+  body-shape toggles nothing in the hub drives would be a row of every
+  vertex each), exported as a binary glTF with skins and shape keys
+  (sparse, positions only), no animations.
+- **`looks/tools/make_vrm.ts`:** `VRMC_vrm` written in from a small
+  description: humanoid bones by node name, expressions by shape-key name
+  (presets: the emotions, the five mouth shapes, blinks; ARKit's 52 as
+  custom expressions, for face tracking later), lookAt, the maker's terms
+  as meta, and materials' alpha modes (Blender's "hashed" comes out
+  blended, drawing an opaque body in the wrong order).
+- **The checker, for avatars' shape keys:** a sparse accessor unpacks
+  to many times its bytes, as it should, so it no longer counts against
+  "no more vertex data than twice the file holds"; sparse data drawn is
+  held instead to the budget's own ceiling (`sparseBytes`: 16 MB at
+  `3d-low`, 64 MB at `3d`, first guesses). This avatar's 63 shapes over
+  33,700 vertices come to 25 MB. And where a 1.0 file names its maker's
+  own terms (`otherLicenseUrl`) beside VRM's, the credit links those.
+- **The result:** 64,472 triangles, 162 bones, 5 draw calls, 13 MB with
+  4,096-pixel pictures: taken at `3d` (a person's budget there is 150,000
+  triangles) and drawn on the preview page, textured, arms down, wings and
+  tail as made. Not at `3d-low`: its pictures are over 1,024 a side, and
+  the hub's own lighter copy fails on its bones (162, over 64: tail,
+  feathers and ears have their own) and would drop the VRM parts anyway,
+  the known gap below.
+- **Known gap:** the hub's lighter copies (`cutdown.ts`) drop VRM's
+  extensions, and can't merge away bones; an avatar needs its own lighter
+  copy (fewer bones folded into their parents, the VRM parts carried
+  across) before Low viewers see it as an avatar.

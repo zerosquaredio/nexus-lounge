@@ -748,6 +748,7 @@ describe('the model checker: the budget', () => {
                 bones: 64,
                 nodes: 1000,
                 morphTargets: 64,
+                sparseBytes: 16 * 1024 * 1024,
                 attributes: 16,
                 animations: 16,
                 animationSeconds: 60,
