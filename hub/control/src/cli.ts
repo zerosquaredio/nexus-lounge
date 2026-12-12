@@ -464,7 +464,7 @@ function boardFilesOf(config: HubConfig): BoardFiles {
 
 //  The hub's own looks, as the hub keeps them (looks.ts)
 function hubLooksOf(config: HubConfig): HubLooks {
-    return new HubLooks(join(dirname(config.database), 'hub-looks'), () => lookLimits(config.assets.boardFiles.maxBytes));
+    return new HubLooks(join(dirname(config.database), 'hub-looks'), () => lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets));
 }
 
 function giveNodeAgentConfig(config: HubConfig, name: string, token: string, options: Record<string, string>): void {

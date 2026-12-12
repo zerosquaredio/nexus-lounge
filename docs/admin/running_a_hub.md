@@ -593,16 +593,19 @@ standalone headsets), or the map's. How much a 3D view draws (its
 **Detail**: Low, Medium, High) is each viewer's own setting, not a
 level. The hub measures each file against its level's budget, showing
 it on the board's page and telling you once of what's over (not
-refused, for now). `3d` is the most the hub sends everyone, `3d-low` what
-suits a phone. The budgets are yours, in `hub.json`; these are the
-defaults, provisional until measured on real devices:
+refused, for now), except a model's file size, `fileBytes`: a model
+over its level's is refused, as one over `maxBytes` is. `3d` is the most
+the hub sends everyone, `3d-low` what suits a phone. The budgets are
+yours, in `hub.json`; these are the defaults, provisional until measured
+on real devices (32 MB for `3d` until the hub compresses models, which
+would bring one at that budget to about 10 to 20 MB):
 
 ```json
 "assets": {
   "levels": {
     "budgets": {
-      "3d": { "person": 150000, "object": 50000, "room": 300000, "textureSide": 4096 },
-      "3d-low": { "person": 10000, "object": 5000, "room": 30000, "textureSide": 1024 },
+      "3d": { "person": 150000, "object": 50000, "room": 300000, "textureSide": 4096, "fileBytes": 33554432 },
+      "3d-low": { "person": 10000, "object": 5000, "room": 30000, "textureSide": 1024, "fileBytes": 8388608 },
       "map": { "iconSide": 128, "sheetSide": 2048 },
       "ansi": { "columns": 80 }
     }
@@ -824,14 +827,15 @@ set:
 
 ```json
 "assets": { "boardFiles": { "totalBytes": 104857600, "maxFiles": 500, "keepDays": 30,
-                            "maxBytes": { "model": 8388608, "sound": 4194304 } } }
+                            "maxBytes": { "model": 33554432, "sound": 4194304 } } }
 ```
 
 `totalBytes` (100 MB) and `maxFiles` (500) are for each board; a file two
 boards name is kept once and counted against each. `maxBytes` is the
-largest file of each kind (`model` 8 MB, `sound` 4 MB, `picture` 2 MB,
+largest file of each kind (`model` 32 MB, `sound` 4 MB, `picture` 2 MB,
 `ansi` 64 KB, `program` 1 MB, `source` 256 KB, `type` 16 KB); name only
-the kinds you change. What's over a limit isn't fetched, and the board's
+the kinds you change. A model is also held to its level's `fileBytes`
+(below, under looks at each level): 32 MB for `3d`, 8 MB for `3d-low`. What's over a limit isn't fetched, and the board's
 sysop sees which and why under **Your systems**; you see it with
 `sudo hubctl files [NAME]`, and in the DMs below (once for each file and
 reason). A board's files go when

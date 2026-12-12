@@ -2594,7 +2594,7 @@ the name the system gives, never as your own account.</p>
             return json(res, 400, { error: 'A link to where it comes from is https://…' });
         }
         const picture = 'floor' === suit || 'wall' === suit;
-        const limits = lookLimits(config.assets.boardFiles.maxBytes);
+        const limits = lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets);
         let body: Buffer;
         try {
             body = await readRaw(req, picture ? limits.picture : limits.model);

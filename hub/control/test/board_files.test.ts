@@ -26,7 +26,7 @@ test('the defaults, and sizes set kind by kind', () => {
     assert.equal(d.totalBytes, 100 * 1024 * 1024);
     assert.equal(d.maxFiles, 500);
     assert.equal(d.keepDays, 30);
-    assert.equal(d.maxBytes.model, 8 * 1024 * 1024);
+    assert.equal(d.maxBytes.model, 32 * 1024 * 1024);
     assert.equal(d.maxBytes.sound, 4 * 1024 * 1024);
     const c = makeConfig({ domain: 'hub.example', assets: { boardFiles: { maxBytes: { model: 32 * 1024 * 1024 } } } });
     assert.equal(c.assets.boardFiles.maxBytes.model, 32 * 1024 * 1024);
@@ -168,7 +168,8 @@ test('the hub tells boards its terms in its manifest and on /protocol', () => {
     assert.equal(m.boards.compute, 'none');
     const page = protocolPage(config);
     assert.match(page, /up to 100\.0 MB and 500 files a board/);
-    assert.match(page, /model 8\.0 MB/);
+    assert.match(page, /model 32\.0 MB/);
+    assert.match(page, /one for <code>3d-low<\/code> 8\.0 MB/);
     assert.match(page, /doesn't run boards' programs/);
     const granted = makeConfig({ domain: 'hub.example', compute: { enabled: true, owners: ['test2'] } });
     assert.equal((manifest(granted) as { boards: { compute: string } }).boards.compute, 'approved programs, for boards the admin grants it');

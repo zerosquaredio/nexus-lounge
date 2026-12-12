@@ -472,7 +472,9 @@ export const Defaults: HubConfig = {
             maxFiles: 500,
             keepDays: 30,
             maxBytes: {
-                model: 8 * 1024 * 1024,
+                //  the most fetched for any model; each 3D level's own
+                //  limit is its budget's fileBytes (levels.ts)
+                model: 32 * 1024 * 1024,
                 sound: 4 * 1024 * 1024,
                 picture: 2 * 1024 * 1024,
                 ansi: 64 * 1024,
@@ -866,7 +868,11 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
     }
     for (const [level, figures] of Object.entries(config.assets.levels.budgets)) {
         for (const [k, v] of Object.entries(figures as Record<string, unknown>)) {
-            if (!Number.isInteger(v) || (v as number) < 1 || (v as number) > 10_000_000) {
+            if ('fileBytes' === k) {
+                if (!Number.isInteger(v) || (v as number) < 1024 || (v as number) > 1024 ** 3) {
+                    throw new HubError('config', `assets.levels.budgets.${level}.fileBytes is a whole number of bytes, 1 KB to 1 GB`);
+                }
+            } else if (!Number.isInteger(v) || (v as number) < 1 || (v as number) > 10_000_000) {
                 throw new HubError('config', `assets.levels.budgets.${level}.${k} is a whole number, 1 to 10000000`);
             }
         }

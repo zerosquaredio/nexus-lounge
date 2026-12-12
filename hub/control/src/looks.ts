@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { join } from 'node:path';
 import { HubError } from './errors.ts';
 import { budgetForLevel, checkGlb, LightBudget, type ModelFigures } from './gltf.ts';
-import { defaultLevel, isLevel, levelsFor, Mades, type Level, type Made } from './levels.ts';
+import { defaultLevel, isLevel, levelsFor, Mades, modelBytes, type Level, type LevelBudgets, type Made } from './levels.ts';
 import { pictureSize, PictureTypes } from './pictures.ts';
 import type { FileKind } from './config.ts';
 import type { BoardFiles } from './board_files.ts';
@@ -304,10 +304,10 @@ export class HubLooks {
     private checkedAt = -Infinity;
 
     readonly dir: string;
-    private readonly maxBytes: () => Record<SlotKind, number>;
+    private readonly maxBytes: () => LookLimits;
     private readonly now: () => number;
 
-    constructor(dir: string, maxBytes: () => Record<SlotKind, number>, now: () => number = Date.now) {
+    constructor(dir: string, maxBytes: () => LookLimits, now: () => number = Date.now) {
         this.dir = dir;
         this.maxBytes = maxBytes;
         this.now = now;
@@ -425,7 +425,7 @@ export class HubLooks {
                 `"${slot}" isn't a slot. The slots: ${SlotNames.join(', ')}, and object:<type>.`
             );
         }
-        const checked = checkLook(info.kind, body, this.maxBytes()[info.kind]);
+        const checked = checkLook(info.kind, body, limitFor(this.maxBytes(), info.kind, '3d'), '3d');
         this.keep(checked);
         this.load(true);
         const file: LookFile = {
@@ -460,7 +460,7 @@ export class HubLooks {
             throw new HubError('usage', 'A look offered needs a --title of 1 to 40 characters.');
         }
         this.load(true);
-        const checked = checkLook('model', body, this.maxBytes().model);
+        const checked = checkLook('model', body, limitFor(this.maxBytes(), 'model', '3d'), '3d');
         if (this.state.offered.some(f => f.sha256 === checked.sha256)) {
             throw new HubError('usage', 'That look is offered already.');
         }
@@ -579,7 +579,7 @@ export class HubLooks {
         if (undefined !== given.made && !(Mades as readonly string[]).includes(given.made)) {
             throw new HubError('usage', 'How it was made (--made) is hand or checked.');
         }
-        const checked = checkLook(kind, body, this.maxBytes()[kind], level);
+        const checked = checkLook(kind, body, limitFor(this.maxBytes(), kind, level), level);
         if (l.variants.some(v => v.sha256 === checked.sha256)) {
             throw new HubError('usage', `That file is "${key}" already.`);
         }
@@ -760,10 +760,18 @@ export function libraryOf(
     };
 }
 
-//  The hub's limits for its own looks: the board files' sizes, which the
-//  admin sets in hub.json
-export function lookLimits(maxBytes: Record<FileKind, number>): Record<SlotKind, number> {
-    return { model: maxBytes.model, picture: maxBytes.picture, sound: maxBytes.sound };
+//  The hub's limits for looks: the board files' sizes, which the admin sets
+//  in hub.json, and with |budgets|, each 3D level's for a model
+//  (build_asset_levels.md decision 8)
+export type LookLimits = Record<SlotKind, number> & { budgets?: LevelBudgets };
+export function lookLimits(maxBytes: Record<FileKind, number>, budgets?: LevelBudgets): LookLimits {
+    return { model: maxBytes.model, picture: maxBytes.picture, sound: maxBytes.sound, ...(budgets ? { budgets } : {}) };
+}
+
+//  The most bytes a file of |kind| made for |level| may be: a model's the
+//  lesser of the hub's limit and its level's
+export function limitFor(limits: LookLimits, kind: SlotKind, level?: string | null): number {
+    return 'model' === kind && limits.budgets ? Math.min(limits.model, modelBytes(limits.budgets, level)) : limits[kind];
 }
 
 //  ---- the layers, as the world draws them ----
@@ -800,7 +808,7 @@ export interface WorldLooksDeps {
     //  a file the admin blocked (asset_blocks.ts), by the hash it was
     //  offered by or the one it's served by
     blocked?: (sha256: string) => boolean;
-    maxBytes: () => Record<SlotKind, number>;
+    maxBytes: () => LookLimits;
     log?: (line: string) => void;
 }
 
@@ -867,7 +875,7 @@ export class WorldLooks {
                 return null; //  not kept yet: asked again next time
             }
             try {
-                const look = checkLook(f.kind, body, this.deps.maxBytes()[f.kind], f.level);
+                const look = checkLook(f.kind, body, limitFor(this.deps.maxBytes(), f.kind, f.level), f.level);
                 let path = files.path(f.sha256) ?? '';
                 if ('model' === f.kind) {
                     //  the cleaned model, which is what's served

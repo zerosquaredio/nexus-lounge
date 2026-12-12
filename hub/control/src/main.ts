@@ -221,7 +221,7 @@ setInterval(() => {
 //  files from here before any blob
 //  the hub's own looks (looks.ts): its default for each slot, and the
 //  looks it offers people; set by its admin with hubctl
-const hubLooks = new HubLooks(join(dirname(config.database), 'hub-looks'), () => lookLimits(config.assets.boardFiles.maxBytes));
+const hubLooks = new HubLooks(join(dirname(config.database), 'hub-looks'), () => lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets));
 const boardFiles = new BoardFiles(join(dirname(config.database), 'board-files'), () => config.assets.boardFiles);
 const boardManifests = new BoardManifests(
     {
@@ -256,7 +256,7 @@ const worldLooks = new WorldLooks(
         files: boardFiles,
         slotsOf: board => boardManifests.slotFiles(board),
         blocked,
-        maxBytes: () => lookLimits(config.assets.boardFiles.maxBytes),
+        maxBytes: () => lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets),
         log,
     },
     join(dirname(config.database), 'board-looks')

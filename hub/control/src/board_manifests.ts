@@ -21,7 +21,7 @@ import { recordNames } from './nsids.ts';
 import type { Bbs } from './registry.ts';
 import { slotInfo, slotOfFor, SlotFileKinds, type SlotKind } from './looks.ts';
 import { budgetForLevel, checkGlb } from './gltf.ts';
-import { classOfSlot, defaultLevel, levelOfFile, LevelNames, levelsFor, overBudget, type Level, type Made } from './levels.ts';
+import { classOfSlot, defaultLevel, levelOfFile, LevelNames, levelsFor, modelBytes, overBudget, type Level, type Made } from './levels.ts';
 import { pictureSize } from './pictures.ts';
 
 //  A look file a manifest names (build_asset_levels.md step 1): a slot's or
@@ -207,7 +207,7 @@ export class BoardManifests {
                 const n = (v: number) => v.toLocaleString('en-US');
                 if ('model' === file.kind) {
                     try {
-                        const f = checkGlb(body, budgetForLevel(file.level, maxBytes.model)).measured;
+                        const f = checkGlb(body, budgetForLevel(file.level, Math.min(maxBytes.model, modelBytes(budgets, file.level)))).measured;
                         m = {
                             measured: `${n(f.triangles)} triangles${f.maxTextureSide ? `, textures up to ${n(f.maxTextureSide)} pixels` : ''}`,
                             over: overBudget(budgets, file.level, classOfSlot(file.slot), { triangles: f.triangles, textureSide: f.maxTextureSide }),

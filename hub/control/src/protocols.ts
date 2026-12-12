@@ -257,7 +257,7 @@ function termsSection(config: HubConfig): string {
             ? "This hub doesn't run boards' programs: a board's live objects work here only on its own compute, and are otherwise still."
             : `This hub runs boards' programs it has approved, ${'approved programs, for every board' === t.compute ? 'for every board' : 'for boards its admin grants it'}; a board's live objects can also run on its own compute.`;
     return `<h2>What a board is offered</h2>
-<p>A board serves its own files (models, sounds, pictures, programs) and this hub keeps copies: up to ${esc(sizeText(t.files.totalBytes))} and ${t.files.maxFiles} files a board, a file at most ${kinds}. A board's files are kept while it's registered, and for ${t.files.keepDays} days after it was last seen.</p>
+<p>A board serves its own files (models, sounds, pictures, programs) and this hub keeps copies: up to ${esc(sizeText(t.files.totalBytes))} and ${t.files.maxFiles} files a board, a file at most ${kinds}; a model made for <code>3d</code> (or saying no level) at most ${esc(sizeText(Math.min(t.files.maxBytes.model, config.assets.levels.budgets['3d'].fileBytes)))}, one for <code>3d-low</code> ${esc(sizeText(Math.min(t.files.maxBytes.model, config.assets.levels.budgets['3d-low'].fileBytes)))}. A board's files are kept while it's registered, and for ${t.files.keepDays} days after it was last seen.</p>
 <p>${runs}</p>`;
 }
 

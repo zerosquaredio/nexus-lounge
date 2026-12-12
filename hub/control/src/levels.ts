@@ -71,24 +71,36 @@ export function classOfSlot(slot: string | null | undefined): LookClass {
     return 'person' === slot || 'mob' === slot ? 'person' : 'room' === slot ? 'room' : 'object';
 }
 
-//  Each 3D level's budget (decision 8): triangles by class, and the
-//  longest side of any texture. `3d` is the most a hub sends everyone,
+//  Each 3D level's budget (decision 8): triangles by class, the longest
+//  side of any texture, and a model file's bytes (refused over it, as a
+//  file over the hub's limit is; the others reported, not refused).
+//  A model's bytes are mostly its textures: one 2048 texture is 1 to 3 MB,
+//  a realistic material three or four of them; geometry 30 to 40 bytes a
+//  triangle, before compression. `3d` is the most a hub sends everyone,
 //  aimed at a desktop with its own graphics card; `3d-low` a phone's or a
 //  standalone headset's. Provisional, from world.md §2.2 (VRChat's ranks)
 //  until measured on real devices (§7). The map's, an icon's side; ANSI's,
 //  its columns
 export interface LevelBudgets {
-    '3d': { person: number; object: number; room: number; textureSide: number };
-    '3d-low': { person: number; object: number; room: number; textureSide: number };
+    '3d': { person: number; object: number; room: number; textureSide: number; fileBytes: number };
+    '3d-low': { person: number; object: number; room: number; textureSide: number; fileBytes: number };
     map: { iconSide: number; sheetSide: number };
     ansi: { columns: number };
 }
 export const DefaultBudgets: LevelBudgets = {
-    '3d': { person: 150_000, object: 50_000, room: 300_000, textureSide: 4096 },
-    '3d-low': { person: 10_000, object: 5_000, room: 30_000, textureSide: 1024 },
+    //  32 MB until the hub compresses (meshopt, KTX2), which would bring a
+    //  model at this budget to about 10 to 20 MB
+    '3d': { person: 150_000, object: 50_000, room: 300_000, textureSide: 4096, fileBytes: 32 * 1024 * 1024 },
+    '3d-low': { person: 10_000, object: 5_000, room: 30_000, textureSide: 1024, fileBytes: 8 * 1024 * 1024 },
     map: { iconSide: 128, sheetSide: 2048 },
     ansi: { columns: 80 },
 };
+
+//  The most bytes a model made for |level| may be: `3d`'s, else (`3d-low`,
+//  or where no level is known) `3d-low`'s
+export function modelBytes(budgets: LevelBudgets, level: string | null | undefined): number {
+    return '3d' === level ? budgets['3d'].fileBytes : budgets['3d-low'].fileBytes;
+}
 
 export const LevelNames: Record<Level, string> = {
     text: 'Text',

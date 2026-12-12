@@ -128,8 +128,8 @@ export const FullBudget: ModelBudget = {
 };
 
 //  The checker's ceilings for a model made for |level|: `3d`'s larger
-//  ones, or the light ones for `3d-low` and where no level is given (a
-//  builder's upload), its file no larger than |fileBytes|
+//  ones, or the light ones for `3d-low` and where no level is known, its
+//  file no larger than |fileBytes|
 export function budgetForLevel(level: string | null | undefined, fileBytes: number): ModelBudget {
     const base = '3d' === level ? FullBudget : LightBudget;
     return { ...base, fileBytes };

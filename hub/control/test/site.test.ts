@@ -1524,7 +1524,7 @@ describe("builders' own looks (build_looks_content.md decision 5, looks step d)"
             const building = { builders: [Ann, Cleo], uploads: 'approve', uploadQuota: one.length + 10 };
             //  Cleo the hub's admin, and so a curator
             await start(true, {}, null, null, { admins: { root: Cleo }, space: { enabled: true, places: [{ id: 'garden', title: 'The Garden', size: [10, 8], build: [Ann] }], building } }, (_reg, config) => {
-                hub = new HubLooks(join(dir, 'hub'), () => lookLimits(config.assets.boardFiles.maxBytes));
+                hub = new HubLooks(join(dir, 'hub'), () => lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets));
                 return { hubLooks: hub };
             });
             const ann = await signedIn({ did: Ann, handle: 'ann.example' }, '/me');
@@ -1570,7 +1570,7 @@ describe("builders' own looks (build_looks_content.md decision 5, looks step d)"
         const dir = mkdtempSync(join(tmpdir(), 'site-uploads-'));
         try {
             await start(true, {}, null, null, { space: { enabled: true, places: [{ id: 'garden', title: 'The Garden', build: [Ann] }], building: { builders: [Ann], uploads: 'off' } } }, (_reg, config) => ({
-                hubLooks: new HubLooks(join(dir, 'hub'), () => lookLimits(config.assets.boardFiles.maxBytes)),
+                hubLooks: new HubLooks(join(dir, 'hub'), () => lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets)),
             }));
             const ann = await signedIn({ did: Ann, handle: 'ann.example' }, '/me');
             assert.match((await up(oak, makePng({ width: 4, height: 4 }), ann)).body, /doesn't take builders' own looks/);
@@ -1590,7 +1590,7 @@ describe('the look someone wears in 3D, chosen on /me (build_board_manifest.md d
             const sha = createHash('sha256').update(figure).digest('hex');
             let hub: HubLooks | null = null;
             await start(false, {}, null, null, { space: { enabled: true, live: { enabled: true } } }, (_registry, config) => {
-                const limits = () => lookLimits(config.assets.boardFiles.maxBytes);
+                const limits = () => lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets);
                 const files = new BoardFiles(join(dir, 'files'), () => config.assets.boardFiles);
                 files.name('coolbbs', [{ sha256: sha, kind: 'model', size: figure.length }]);
                 files.put(sha, figure);
