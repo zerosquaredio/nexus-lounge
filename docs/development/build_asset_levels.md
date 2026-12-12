@@ -137,7 +137,9 @@ Ours:
 - **Packs** (§8), after compressed textures (decision 10; the hub's
   copies have them, §10).
 - **The hub filling, the rest** (§10's "not yet"): copies of records'
-  models and members' uploads, KTX2 for `3d` files, Medium's own caps.
+  models and members' uploads, KTX2 for `3d` files, Medium's own caps;
+  merging parts whose materials differ in more than colour (a texture
+  atlas made of their pictures).
 - **Lessons from the Resonite review** (2026-12-09, [resonite_review.md](resonite_review.md)),
   for the steps they belong to:
   - **What the hub generates is the hub's** (§4, the Unity SDK): it may
@@ -421,6 +423,8 @@ after them.
     trial share of 2,000, came to 3,409, looking as the original does;
     a 5,000-triangle sphere reaches 1,000. The vertices no triangle uses
     are left out; skins, morph targets and animations stay as they were.
+  Parts are then merged into fewer draw calls (below, "Fewer draw
+  calls").
   - **pictures** decoded (`pngjs`, `jpeg-js`), made no larger than the
     side (each new pixel the average of those it covers), and encoded as
     Basis Universal ETC1S in KTX2 with all their smaller sizes
@@ -479,11 +483,28 @@ after them.
   the share and the pictures' side changeable, and the figures of each.
   First tried on Khronos's sample models: the damaged helmet's copy at a
   person's share (15,452 to 9,499 triangles, 2048 to 1024 pictures) hard
-  to tell from it; BrainStem's refused, its 59 draw calls over
-  `3d-low`'s 32, since the hub doesn't merge primitives yet.
-- **Not yet:** merging primitives that share a material, so a model of
-  many parts comes within `3d-low`'s draw calls; copies of records'
-  models (`board_models.ts`) and of
+  to tell from it; BrainStem's refused at first, its 59 draw calls over
+  `3d-low`'s 32, which led to the next.
+- **Fewer draw calls** (2026-12-12, the owner's go-ahead): a model over
+  `3d-low`'s draw calls (32) gets a copy too, even within its triangles
+  and pictures. Plain materials (no pictures, no extensions) differing
+  only in colour are made one, each part's colour put on its vertices
+  (`COLOR_0`), and the simplifier weighs those colours as it does
+  coordinates; then, after simplifying, primitives with the same
+  material and attributes are merged: skinned ones of the same skin from
+  the same place, and still ones (no node above them animated) with
+  where they stood worked into their vertices, drawn from a new node at
+  the scene's root (a mirrored node's triangles turned back). Morph
+  targets and animated parts stay as they are; nodes keep their names.
+  Simplifying comes first because the shape's 2% is of each part's own
+  size: merged first, the starter knight reached a 2,000 share but its
+  eyes lost their round (the owner saw it); merged after, 3,409 and the
+  eyes nearly as made, still a little off (the owner's view: likely as
+  good as cutting gets, which is what a hand-made `3d-low` is for). On
+  the samples: BrainStem 59 draw calls to 1 (and 14,482 triangles, over
+  a person's 10,000, within the check's 30,000), the Lantern 3 to 1, the
+  knight 9 to 1, each looked at moving and from the sides.
+- **Not yet:** copies of records' models (`board_models.ts`) and of
   members' uploads; KTX2 for the `3d` file itself (smaller to send and to
   hold, at every Detail); Medium cutting `3d` down to its own caps
   (decision 9); the room's total lightening a look before its copy is

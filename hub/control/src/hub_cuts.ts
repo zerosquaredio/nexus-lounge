@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type { CutFigures, CutTarget } from './cutdown.ts';
-import { checkGlb, hubCopyBudget } from './gltf.ts';
+import { budgetForLevel, checkGlb, hubCopyBudget } from './gltf.ts';
 import type { LevelBudgets, LookClass } from './levels.ts';
 
 const WorkerFile = new URL('./cutdown_worker.ts', import.meta.url);
@@ -123,11 +123,11 @@ export class HubCuts {
     //  `3d-low`'s share for a look of class |cls|
     private target(cls: LookClass): CutTarget {
         const b = this.deps.budgets()['3d-low'];
-        return { triangles: b[cls], textureSide: b.textureSide };
+        return { triangles: b[cls], textureSide: b.textureSide, drawCalls: budgetForLevel('3d-low', b.fileBytes).drawCalls };
     }
 
     private keyOf(source: string, target: CutTarget): string {
-        return `${source}:3d-low:${target.triangles}:${target.textureSide}`;
+        return `${source}:3d-low:${target.triangles}:${target.textureSide}:${target.drawCalls}`;
     }
 
     //  The hub's lighter copy of the served model |source| (whose bytes
@@ -212,7 +212,7 @@ export class HubCuts {
         const short = job.source.slice(0, 12);
         const seconds = ((Date.now() - started) / 1000).toFixed(1);
         if ('sha256' in e) {
-            this.deps.log?.(`looks: made a 3d-low copy of ${short} in ${seconds} s (${e.figures.trianglesBefore} to ${e.figures.trianglesAfter} triangles, ${e.figures.textures} textures)`);
+            this.deps.log?.(`looks: made a 3d-low copy of ${short} in ${seconds} s (${e.figures.trianglesBefore} to ${e.figures.trianglesAfter} triangles, ${e.figures.drawCallsBefore} to ${e.figures.drawCallsAfter} draw calls, ${e.figures.textures} textures)`);
         } else if ('failed' in e) {
             this.deps.log?.(`looks: no 3d-low copy of ${short}: ${e.failed}`);
         }

@@ -360,7 +360,7 @@ test("where its maker made no low version, a model gets the hub's own copy once 
             budgets: () => DefaultBudgets,
             cut: async body => {
                 asked.push(sha(body));
-                return { glb: copy, figures: { trianglesBefore: 12, trianglesAfter: 12, textures: 0 } };
+                return { glb: copy, figures: { trianglesBefore: 12, trianglesAfter: 12, drawCallsBefore: 1, drawCallsAfter: 1, textures: 0 } };
             },
         },
         dir

@@ -19,20 +19,26 @@
 //  preview and the technical view, which show it as the hub's.
 
 import { createRequire } from 'node:module';
-import { NodeIO, type Accessor, type Document, type Primitive, type Texture } from '@gltf-transform/core';
+import { NodeIO, type Accessor, type Document, type Material, type Node, type Primitive, type Texture } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, KHRTextureBasisu } from '@gltf-transform/extensions';
 import jpeg from 'jpeg-js';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { PNG } from 'pngjs';
+import { LightBudget } from './gltf.ts';
 
 export interface CutTarget {
     triangles: number; //  of the whole model, each mesh counted for each node showing it
     textureSide: number; //  pixels, the longer side of any picture
+    //  primitives, each once for each node showing it: `3d-low`'s checker
+    //  ceiling (gltf.ts LightBudget)
+    drawCalls?: number;
 }
 
 export interface CutFigures {
     trianglesBefore: number;
     trianglesAfter: number;
+    drawCallsBefore: number;
+    drawCallsAfter: number;
     textures: number; //  pictures encoded
 }
 
@@ -185,6 +191,7 @@ const Triangles = 4; //  a primitive's mode
 //  against its change of shape as a share of the mesh's size
 const UvWeight = 4;
 const NormalWeight = 0.5;
+const ColourWeight = 1;
 //  The most a primitive's shape may move, as a share of its size: parts
 //  laid close over one another (a helmet over a head) are simplified each
 //  on its own, and past this the one beneath shows through. A model already
@@ -262,18 +269,24 @@ function simplify(doc: Document, prim: Primitive, ratio: number): void {
     //  a collapse that drags a corner into another cell smears its colour
     //  over the face. So the shape gives way first, the coordinates
     //  hardly at all
+    //  (and colours on the vertices, as merged parts have: foldColours)
     const uv = prim.getAttribute('TEXCOORD_0');
     const normal = prim.getAttribute('NORMAL');
-    const attributes = new Float32Array(vertices * 5);
+    const colour = prim.getAttribute('COLOR_0');
+    const attributes = new Float32Array(vertices * 8);
     for (let i = 0; i < vertices; i++) {
         if (uv) {
-            attributes.set(uv.getElement(i, el).slice(0, 2), i * 5);
+            attributes.set(uv.getElement(i, el).slice(0, 2), i * 8);
         }
         if (normal) {
-            attributes.set(normal.getElement(i, el).slice(0, 3), i * 5 + 2);
+            attributes.set(normal.getElement(i, el).slice(0, 3), i * 8 + 2);
+        }
+        if (colour) {
+            attributes.set(colour.getElement(i, el).slice(0, 3), i * 8 + 5);
         }
     }
-    const [out] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, attributes, 5, [UvWeight, UvWeight, NormalWeight, NormalWeight, NormalWeight], null, target, MaxShapeError);
+    const weights = [UvWeight, UvWeight, NormalWeight, NormalWeight, NormalWeight, ColourWeight, ColourWeight, ColourWeight];
+    const [out] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, attributes, 8, weights, null, target, MaxShapeError);
     //  a small part simplified away is kept as it was: a primitive needs
     //  something to draw
     if (out.length < 3) {
@@ -308,6 +321,253 @@ function simplify(doc: Document, prim: Primitive, ratio: number): void {
     letGo(given);
 }
 
+//  ---- fewer draw calls ----
+
+//  A material with no pictures and no extensions, as what it is besides
+//  its colour; null for any other
+function plainKey(m: Material): string | null {
+    if (m.getBaseColorTexture() || m.getMetallicRoughnessTexture() || m.getNormalTexture() || m.getOcclusionTexture() || m.getEmissiveTexture() || m.listExtensions().length > 0) {
+        return null;
+    }
+    const r = (v: number) => Math.round(v * 1000) / 1000;
+    return JSON.stringify([m.getAlphaMode(), r(m.getAlphaCutoff()), m.getDoubleSided(), r(m.getMetallicFactor()), r(m.getRoughnessFactor()), m.getEmissiveFactor().map(r)]);
+}
+
+//  Plain materials differing only in colour, made one: each primitive's
+//  colour put on its vertices (COLOR_0, times any it had), so the parts
+//  can then be drawn together
+function foldColours(doc: Document): void {
+    const prims = new Set(doc.getRoot().listMeshes().flatMap(m => m.listPrimitives()));
+    const groups = new Map<string, Set<Material>>();
+    for (const prim of prims) {
+        const m = prim.getMaterial();
+        const key = m ? plainKey(m) : null;
+        if (m && null !== key) {
+            groups.set(key, (groups.get(key) ?? new Set()).add(m));
+        }
+    }
+    for (const materials of groups.values()) {
+        if (materials.size < 2) {
+            continue;
+        }
+        const shared = [...materials][0]!.clone().setName('colours').setBaseColorFactor([1, 1, 1, 1]);
+        for (const prim of prims) {
+            const m = prim.getMaterial();
+            const position = prim.getAttribute('POSITION');
+            if (!m || !materials.has(m) || !position) {
+                continue;
+            }
+            const colour = m.getBaseColorFactor();
+            const had = prim.getAttribute('COLOR_0');
+            const n = position.getCount();
+            const out = doc.createAccessor().setType('VEC4').setArray(new Float32Array(n * 4)).setBuffer(position.getBuffer());
+            const el: number[] = [];
+            for (let i = 0; i < n; i++) {
+                const c = had ? had.getElement(i, el) : [1, 1, 1, 1];
+                out.setElement(i, [c[0]! * colour[0], c[1]! * colour[1], c[2]! * colour[2], (c[3] ?? 1) * colour[3]]);
+            }
+            prim.setAttribute('COLOR_0', out).setMaterial(shared);
+            letGo(had);
+        }
+    }
+}
+
+//  the draw calls, each primitive once for each node showing it, as the
+//  checker counts them
+function shownDrawCalls(doc: Document): number {
+    return doc
+        .getRoot()
+        .listNodes()
+        .reduce((n, node) => n + (node.getMesh()?.listPrimitives().length ?? 0), 0);
+}
+
+type Mat4 = readonly number[];
+
+//  |m|'s upper 3x3 applied to (x, y, z), with |w| for the translation
+function apply(m: Mat4, v: readonly number[], w: number): [number, number, number] {
+    return [m[0]! * v[0]! + m[4]! * v[1]! + m[8]! * v[2]! + m[12]! * w, m[1]! * v[0]! + m[5]! * v[1]! + m[9]! * v[2]! + m[13]! * w, m[2]! * v[0]! + m[6]! * v[1]! + m[10]! * v[2]! + m[14]! * w];
+}
+
+//  the 3x3's determinant, and its cofactors laid out as a Mat4's columns
+//  (the inverse transpose times the determinant: what turns normals)
+function cofactors(m: Mat4): { det: number; c: Mat4 } {
+    const [a, b, c, d, e, f, g, h, i] = [m[0]!, m[1]!, m[2]!, m[4]!, m[5]!, m[6]!, m[8]!, m[9]!, m[10]!];
+    const det = a * (e * i - f * h) - d * (b * i - c * h) + g * (b * f - c * e);
+    //  columns of the cofactor matrix of [[a d g] [b e h] [c f i]]
+    return { det, c: [e * i - f * h, f * g - d * i, d * h - e * g, 0, c * h - b * i, a * i - c * g, b * g - a * h, 0, b * f - c * e, c * d - a * f, a * e - b * d, 0, 0, 0, 0, 1] };
+}
+
+function unit(v: [number, number, number]): [number, number, number] {
+    const l = Math.hypot(...v) || 1;
+    return [v[0] / l, v[1] / l, v[2] / l];
+}
+
+//  Primitives drawn the same way, made one: those with the same material
+//  and the same attributes, either skinned by the same skin from the same
+//  place, or still (no node above them moved by an animation), these with
+//  where they stand worked into their vertices and drawn from a new node.
+//  Morph targets, other modes, and parts an animation moves stay as they
+//  are. The triangles are the same; each group is one draw call
+function mergeParts(doc: Document): void {
+    const root = doc.getRoot();
+    const scene = root.getDefaultScene() ?? root.listScenes()[0];
+    if (!scene) {
+        return;
+    }
+    const moved = new Set(root.listAnimations().flatMap(a => a.listChannels().map(c => c.getTargetNode())));
+    const animated = (node: Node | null): boolean => {
+        for (let n = node; n; n = n.getParentNode()) {
+            if (moved.has(n)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    type Part = { node: Node; prim: Primitive };
+    const groups = new Map<string, Part[]>();
+    for (const node of root.listNodes()) {
+        for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+            if (Triangles !== prim.getMode() || !prim.getAttribute('POSITION') || prim.listTargets().length > 0) {
+                continue;
+            }
+            const skin = node.getSkin();
+            const place = skin ? `skin ${root.listSkins().indexOf(skin)} ${node.getWorldMatrix().map(v => v.toFixed(5)).join(',')}` : animated(node) ? null : 'still';
+            if (null === place) {
+                continue;
+            }
+            const joints = prim.listSemantics().filter(s => s.startsWith('JOINTS_'));
+            if (joints.some(s => prim.getAttribute(s)!.getArray()!.some(v => v > 65535))) {
+                continue;
+            }
+            const attributes = prim
+                .listSemantics()
+                .sort()
+                .map(s => `${s}:${prim.getAttribute(s)!.getType()}`)
+                .join(',');
+            const key = `${place}|${root.listMaterials().indexOf(prim.getMaterial()!)}|${attributes}`;
+            groups.set(key, [...(groups.get(key) ?? []), { node, prim }]);
+        }
+    }
+    //  what each node keeps, and what's added to it
+    const merged = new Map<Node, Set<Primitive>>();
+    const added = new Map<Node, Primitive[]>();
+    for (const [key, parts] of groups) {
+        if (parts.length < 2) {
+            continue;
+        }
+        const still = key.startsWith('still');
+        const first = parts[0]!.prim;
+        const semantics = first.listSemantics();
+        const vertices = parts.reduce((n, p) => n + p.prim.getAttribute('POSITION')!.getCount(), 0);
+        const triangles = parts.reduce((n, p) => n + (p.prim.getIndices()?.getCount() ?? p.prim.getAttribute('POSITION')!.getCount()), 0);
+        const buffer = first.getAttribute('POSITION')!.getBuffer();
+        const out = new Map<string, Accessor>();
+        for (const s of semantics) {
+            const a = first.getAttribute(s)!;
+            const size = a.getElementSize();
+            const array = s.startsWith('JOINTS_') ? new Uint16Array(vertices * size) : new Float32Array(vertices * size);
+            out.set(s, doc.createAccessor().setType(a.getType()).setArray(array).setBuffer(buffer));
+        }
+        const indices = new Uint32Array(triangles);
+        let base = 0;
+        let at = 0;
+        const el: number[] = [];
+        for (const { node, prim } of parts) {
+            const n = prim.getAttribute('POSITION')!.getCount();
+            const m = still ? node.getWorldMatrix() : null;
+            const turn = m ? cofactors(m) : null;
+            for (const s of semantics) {
+                const from = prim.getAttribute(s)!;
+                const to = out.get(s)!;
+                for (let i = 0; i < n; i++) {
+                    let v = from.getElement(i, el).slice();
+                    if (m && 'POSITION' === s) {
+                        v = apply(m, v, 1);
+                    } else if (m && turn && 'NORMAL' === s) {
+                        v = unit(apply(turn.c, v, 0).map(x => x * Math.sign(turn.det)) as [number, number, number]);
+                    } else if (m && turn && 'TANGENT' === s) {
+                        v = [...unit(apply(m, v, 0)), v[3]! * Math.sign(turn.det)];
+                    }
+                    to.setElement(base + i, v);
+                }
+            }
+            const given = prim.getIndices();
+            const count = given ? given.getCount() : n;
+            //  a mirrored node turns its triangles inside out once worked in
+            const flip = !!turn && turn.det < 0;
+            for (let t = 0; t < count; t += 3) {
+                const tri = [0, 1, 2].map(k => base + (given ? given.getScalar(t + k) : t + k));
+                indices.set(flip ? [tri[0]!, tri[2]!, tri[1]!] : tri, at);
+                at += 3;
+            }
+            base += n;
+            merged.set(node, (merged.get(node) ?? new Set()).add(prim));
+        }
+        const prim = doc
+            .createPrimitive()
+            .setMode(Triangles)
+            .setMaterial(first.getMaterial())
+            .setIndices(doc.createAccessor().setType('SCALAR').setArray(vertices < 65536 ? new Uint16Array(indices) : indices).setBuffer(buffer));
+        for (const [s, a] of out) {
+            prim.setAttribute(s, a);
+        }
+        //  still parts from a node of their own at the scene's root; skinned
+        //  ones from the first part's node, which has the skin
+        const host = still ? doc.createNode('merged') : parts[0]!.node;
+        if (still) {
+            scene.addChild(host);
+        }
+        added.set(host, [...(added.get(host) ?? []), prim]);
+    }
+    for (const node of new Set([...merged.keys(), ...added.keys()])) {
+        const mesh = node.getMesh();
+        const gone = merged.get(node) ?? new Set();
+        const keep = (mesh?.listPrimitives() ?? []).filter(p => !gone.has(p)).map(p => p.clone());
+        const prims = [...keep, ...(added.get(node) ?? [])];
+        if (0 === prims.length) {
+            node.setMesh(null);
+            continue;
+        }
+        const fresh = doc.createMesh(mesh?.getName() ?? 'merged');
+        if (keep.some(p => p.listTargets().length > 0) && mesh) {
+            fresh.setWeights(mesh.getWeights());
+        }
+        for (const p of prims) {
+            fresh.addPrimitive(p);
+        }
+        node.setMesh(fresh);
+    }
+}
+
+//  What nothing uses any more, let go, so it isn't written
+function prune(doc: Document): void {
+    const root = doc.getRoot();
+    const unused = (p: { listParents(): { propertyType: string }[] }) => p.listParents().every(q => 'Root' === q.propertyType);
+    for (const m of root.listMeshes()) {
+        if (unused(m)) {
+            for (const p of m.listPrimitives()) {
+                p.dispose();
+            }
+            m.dispose();
+        }
+    }
+    for (const m of root.listMaterials()) {
+        if (unused(m)) {
+            m.dispose();
+        }
+    }
+    for (const t of root.listTextures()) {
+        if (unused(t)) {
+            t.dispose();
+        }
+    }
+    for (const a of root.listAccessors()) {
+        if (unused(a)) {
+            a.dispose();
+        }
+    }
+}
+
 //  ---- the whole ----
 
 //  The copy of |bytes| within |target|; or none, if it's within already
@@ -320,9 +580,12 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
 
     const trianglesBefore = shownTriangles(doc);
     const largest = Math.max(0, ...doc.getRoot().listTextures().map(t => Math.max(...(t.getSize() ?? [0, 0]))));
-    if (trianglesBefore <= target.triangles && largest <= target.textureSide) {
+    const drawCallsBefore = shownDrawCalls(doc);
+    if (trianglesBefore <= target.triangles && largest <= target.textureSide && drawCallsBefore <= (target.drawCalls ?? LightBudget.drawCalls)) {
         return { fits: true };
     }
+    //  plain colours onto the vertices first, so the simplifier weighs them
+    foldColours(doc);
     if (trianglesBefore > target.triangles) {
         await MeshoptSimplifier.ready;
         //  a little under, as each primitive lands near its own share
@@ -333,6 +596,12 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
             }
         }
     }
+
+    //  then the parts made fewer draw calls: after simplifying, since the
+    //  shape's limit is a share of each part's own size, and of a merged
+    //  whole a small part (an eye) would lose its shape
+    mergeParts(doc);
+    prune(doc);
 
     let textures = 0;
     const basisu = doc.createExtension(KHRTextureBasisu).setRequired(true);
@@ -351,5 +620,5 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
     }
 
     const glb = Buffer.from(await io.writeBinary(doc));
-    return { glb, figures: { trianglesBefore, trianglesAfter: shownTriangles(doc), textures } };
+    return { glb, figures: { trianglesBefore, trianglesAfter: shownTriangles(doc), drawCallsBefore, drawCallsAfter: shownDrawCalls(doc), textures } };
 }

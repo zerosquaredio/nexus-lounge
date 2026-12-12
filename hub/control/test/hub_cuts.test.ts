@@ -54,6 +54,55 @@ test('a copy: triangles simplified, pictures made KTX2 within the side, taken as
     assert.throws(() => checkGlb(made.glb, budgetForLevel('3d-low', 8 * MB)), /requires an extension the hub does not take/);
 });
 
+test('parts made one draw call: plain colours put on the vertices, still parts where they stood, an animated part left alone', async () => {
+    //  40 boxes in 40 plain colours, each on its own node, and one more
+    //  that an animation moves: few triangles, too many draw calls
+    const n = 40;
+    const model = checkGlb(
+        buildGlb({
+            meshes: Array.from({ length: n + 1 }, (_, i) => ({ primitives: [{ ...box(0.5, 0.5, 0.5), material: i }] })),
+            materials: Array.from({ length: n + 1 }, (_, i) => ({ colour: [i / n, 0.5, 1 - i / n, 1] as [number, number, number, number] })),
+            nodes: Array.from({ length: n + 1 }, (_, i) => ({ mesh: i, translation: [i, 0, 0] as [number, number, number] })),
+            animations: [{ channels: [{ node: n, path: 'translation', times: [0, 1], values: [n, 0, 0, n, 1, 0] }] }],
+        }),
+        hubCopyBudget('3d', 32 * MB)
+    ).cleaned;
+    const made = await cutDown(model, { triangles: 10_000, textureSide: 1024, drawCalls: 32 });
+    assert.ok(!('fits' in made), 'over the draw calls: a copy');
+    assert.equal(made.figures.drawCallsBefore, n + 1);
+    assert.equal(made.figures.drawCallsAfter, 2, 'the still ones one, the moving one its own');
+    assert.equal(made.figures.trianglesAfter, made.figures.trianglesBefore);
+    const checked = checkGlb(made.glb, hubCopyBudget('3d-low', 8 * MB));
+    assert.equal(checked.measured.drawCalls, 2);
+    const { json, bin } = readGlb(made.glb);
+    const prims = (json.meshes as { primitives: { attributes: Record<string, number> }[] }[]).flatMap(m => m.primitives);
+    const accessors = json.accessors as { count: number; max?: number[]; min?: number[] }[];
+    //  the merged one: the most vertices
+    const together = prims.sort((x, y) => accessors[y.attributes.POSITION!]!.count - accessors[x.attributes.POSITION!]!.count)[0]!;
+    assert.equal(accessors[together.attributes.POSITION!]!.count, 24 * n);
+    assert.ok(undefined !== together.attributes.COLOR_0, 'the colours on the vertices');
+    //  the last still box stood 39 m along: worked into its vertices
+    assert.ok(Math.abs(accessors[together.attributes.POSITION!]!.max![0]! - (n - 1 + 0.25)) < 1e-4);
+    assert.ok(Math.abs(accessors[together.attributes.POSITION!]!.min![0]! + 0.25) < 1e-4);
+    assert.ok(bin.length > 0);
+});
+
+test('a model within the triangles and side but over the draw calls gets a copy; within all three, none', async () => {
+    const parts = (count: number) =>
+        checkGlb(
+            buildGlb({
+                meshes: [{ primitives: Array.from({ length: count }, () => ({ ...box(), material: 0 })) }],
+                materials: [{ colour: [1, 0, 0, 1] }],
+                nodes: [{ mesh: 0 }],
+            }),
+            hubCopyBudget('3d', 32 * MB)
+        ).cleaned;
+    const over = await cutDown(parts(40), { triangles: 10_000, textureSide: 1024, drawCalls: 32 });
+    assert.ok(!('fits' in over));
+    assert.equal(over.figures.drawCallsAfter, 1);
+    assert.deepEqual(await cutDown(parts(4), { triangles: 10_000, textureSide: 1024, drawCalls: 32 }), { fits: true });
+});
+
 test('a model already within the target: no copy', async () => {
     const light = checkGlb(buildGlb({ meshes: [{ primitives: [box()] }], nodes: [{ mesh: 0 }] })).cleaned;
     assert.deepEqual(await cutDown(light, Target), { fits: true });
@@ -106,7 +155,7 @@ function setup(options: { cut?: (body: Buffer) => Made; enabled?: boolean; at?: 
     const calls: Buffer[] = [];
     const cut: Cutter = async body => {
         calls.push(body);
-        return options.cut ? options.cut(body) : { glb: copy, figures: { trianglesBefore: 50, trianglesAfter: 12, textures: 0 } };
+        return options.cut ? options.cut(body) : { glb: copy, figures: { trianglesBefore: 50, trianglesAfter: 12, drawCallsBefore: 1, drawCallsAfter: 1, textures: 0 } };
     };
     const logged: string[] = [];
     let budgets: LevelBudgets = DefaultBudgets;
@@ -153,7 +202,7 @@ test("a copy is asked for when first wanted, made in the background, then given 
         assert.deepEqual(readFileSync(s.cuts.file(low.sha256)!.path), readFileSync(join(s.dir, low.sha256)));
         assert.equal(s.cuts.file(low.sha256)!.type, 'model/gltf-binary');
         assert.equal(s.cuts.file('b'.repeat(64)), null);
-        assert.match(s.logged[0]!, /made a 3d-low copy of aaaaaaaaaaaa .* \(50 to 12 triangles, 0 textures\)/);
+        assert.match(s.logged[0]!, /made a 3d-low copy of aaaaaaaaaaaa .* \(50 to 12 triangles, 1 to 1 draw calls, 0 textures\)/);
         //  each class its own share: a person's is asked for apart
         assert.equal(s.cuts.low(Source, 'person', () => Body), null);
         await s.cuts.idle();
@@ -191,7 +240,7 @@ test('a model that fits gets none, and one that failed is not tried again until 
 });
 
 test("a copy that doesn't pass the check isn't kept", async () => {
-    const s = setup({ cut: () => ({ glb: Buffer.from('not a model'), figures: { trianglesBefore: 1, trianglesAfter: 1, textures: 0 } }) });
+    const s = setup({ cut: () => ({ glb: Buffer.from('not a model'), figures: { trianglesBefore: 1, trianglesAfter: 1, drawCallsBefore: 1, drawCallsAfter: 1, textures: 0 } }) });
     try {
         s.cuts.low(Source, 'object', () => Body);
         await s.cuts.idle();
