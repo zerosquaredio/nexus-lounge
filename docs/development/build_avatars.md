@@ -60,6 +60,50 @@ free by VRoid Studio, with a maintained three.js loader
    by IK, first-person hiding, hand anchors for tools. Much later, with a
    VR view.
 
+## Ideas from VRCFury (noted 2026-12-12, the owner's find)
+
+[VRCFury](https://vrcfury.com/) is a Unity editor add-on for VRChat
+avatars (non-destructive: it works on a copy just before upload); not
+something we'd run, but three of its ideas fit:
+
+- **Attachments that bring their own setup:** a hat, wings, a tail, a
+  jacket as a small glTF file that names the humanoid bones it follows
+  (phase 1's bone map), so a person combines a base figure with pieces
+  from the library rather than needing a whole model for each outfit.
+- **A look's options:** parts to show or hide (glasses, a coat) and shape
+  keys to set (a smile, a build slider), declared by the look, chosen on
+  `/me` or in the world, carried in the live model as a few names and
+  numbers, with the menu made from the declaration (no hand-made
+  animation).
+- **Originals untouched:** the choices applied as the look is worn, never
+  by changing the maker's file; as the hub's own copies already are
+  (build_asset_levels.md decision 10).
+
+## Faces: expressions and tracking (noted 2026-12-12)
+
+- **Naming is the standard, not the device.** Face tracking drives shape
+  keys by name: ARKit's 52 (`eyeBlinkLeft`, `jawOpen`, `mouthSmileLeft`,
+  ...), Unified Expressions (a larger superset, VRChat's community's), or
+  SRanipal (HTC's); [VRCFaceTracking-Templates](https://github.com/Adjerry91/VRCFaceTracking-Templates)
+  (MIT, Unity) maps between them. VRoid exports ARKit's names ("Perfect
+  Sync"); VRM 1.0 allows custom expressions beside its presets. So: a
+  look's shape keys are read by these names, ARKit's first, with a table
+  from the others.
+- **Tracking in a browser:** there's no headset face-tracking API in
+  WebXR yet, but MediaPipe's Face Landmarker (Apache-2.0) runs in the
+  page on a webcam and gives ARKit's 52 values. Opt-in and off by
+  default; the picture never leaves the device, only the numbers (a few
+  dozen, ten or twenty times a second) go to the hub and on to those who
+  see the person, as the live model carries movement now. A headset's
+  tracking follows if browsers expose it, or through a desktop client.
+- **Without tracking:** blinking, and emotes from chat and the menu
+  (phase 2), drive the same shape keys, so one avatar serves both.
+- **Shaders:** avatars made for VRChat mostly use Poiyomi's toon shader
+  (Unity only; nothing exports it), which is why they look plain
+  elsewhere. VRM's toon material, MToon (`VRMC_materials_mtoon`), keeps a
+  toon look inside glTF and three.js's VRM loader draws it: taking MToon
+  (checked as the rest) is the way to keep those looks, with phase 1.
+
 ## Imports from Unity packages (later, with the baker)
 
 Most avatars and assets sold on Booth, Gumroad and Jinxxy come as a

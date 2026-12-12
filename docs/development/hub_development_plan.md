@@ -982,7 +982,7 @@ serves a library baked by the admin):
 |---|---|
 | Implements | [build_avatars.md](build_avatars.md): from reading Resonite's avatar construct (2026-12-12) |
 | Depends on | H34 and H35 (people's looks, the checker, levels); H37 for mouth shapes from voice; a VR view for phase 3 |
-| Done when | Phase 1: a VRM 1.0 look's humanoid bone map and licence are read and kept, things held sit in its hands and clips are shared between avatars; then expressions (phase 2) and bodies in VR (phase 3) |
+| Done when | Phase 1: a VRM 1.0 look's humanoid bone map and licence are read and kept (and MToon, its toon material), things held sit in its hands and clips are shared between avatars; then expressions, a look's options and attachments, and face tracking by webcam (opt-in, ARKit's names) (phase 2); and bodies in VR (phase 3) |
 | Status | Noted 2026-12-12 at the owner's request; the direction (VRM) the owner's; not designed, nothing built |
 
 ### Ideas from the reviews, not yet planned
