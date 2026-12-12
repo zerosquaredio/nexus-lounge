@@ -60,6 +60,27 @@ free by VRoid Studio, with a maintained three.js loader
    by IK, first-person hiding, hand anchors for tools. Much later, with a
    VR view.
 
+## Imports from Unity packages (later, with the baker)
+
+Most avatars and assets sold on Booth, Gumroad and Jinxxy come as a
+`.unitypackage`: a gzipped tar with a folder for each asset's GUID,
+holding the file, its path and Unity's `.meta`. Two unpackers show the
+first step (noted 2026-12-12, the owner's find):
+[rust-unityextractor](https://github.com/ticpu/rust-unityextractor)
+(BSD 3-Clause, a command-line tool writing each asset to its path) and
+[package-extractor](https://peraperavrc.github.io/package-extractor/)
+(in a browser; its licence isn't stated). Neither converts anything.
+Unpacking is a few dozen lines in Node; the work is after it: the
+models (FBX mostly) to glTF, in Blender as `looks/tools` scripts it; the
+Unity materials (often Poiyomi or lilToon) to glTF's PBR by the shader
+mappings of Resonite's Unity SDK (MIT; resonite_review.md §4), exact
+matches first, then scored guesses the author confirms, then a clear
+failure (build_asset_levels.md §5). It runs on the person's own machine,
+as the baker does (world.md §7), since many packages' licences (Booth's
+VN3 terms, often) limit which apps they may be used in, or forbid
+converting or passing them on: the hub takes only what the licence
+allows.
+
 ## To keep in mind
 
 - **Until phase 1**, a VRM file is taken as a plain model: the checker
