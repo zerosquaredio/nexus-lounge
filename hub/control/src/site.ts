@@ -149,7 +149,7 @@ import {
     modelPageBody,
 } from './art_page.ts';
 import type { BoardModels } from './board_models.ts';
-import { modelPagePolicy, viewerFile } from './model_files.ts';
+import { DrawingModels, DrawingWorkers, modelPagePolicy, viewerFile } from './model_files.ts';
 import { gridText, parseAnsi } from './ansi.ts';
 import { artHtml, ArtStyle } from './art_html.ts';
 import { type View, viewById, viewCss, ViewCookie, ViewPath, viewPicker, Views } from './views.ts';
@@ -2530,7 +2530,7 @@ the name the system gives, never as your own account.</p>
         }
         const socket = config.site.publicUrl.replace(/^http/, 'ws');
         return {
-            'Content-Security-Policy': `default-src 'none'; script-src 'self'; connect-src 'self' ${socket}; style-src 'unsafe-inline'; img-src 'self' blob:; media-src 'self'; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
+            'Content-Security-Policy': `default-src 'none'; script-src 'self' ${DrawingModels}; ${DrawingWorkers}; connect-src 'self' ${socket}; style-src 'unsafe-inline'; img-src 'self' blob:; media-src 'self'; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
         };
     }
 
@@ -5076,7 +5076,7 @@ ${footer()}`,
             }
             res.writeHead(200, {
                 ...headers,
-                'Content-Type': 'text/javascript; charset=utf-8',
+                'Content-Type': script.type,
                 'Content-Length': String(script.body.length),
             });
             return void res.end('HEAD' === req.method ? undefined : script.body);

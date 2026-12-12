@@ -129,7 +129,7 @@ function importsOf(code: string[], script: string): string[] {
 }
 
 //  the scripts a browser is given: where each is, from hub/control
-const scripts = [...viewerPaths, ...VendoredScripts.map(path => `vendor/three/${path}`)];
+const scripts = [...viewerPaths, ...VendoredScripts.filter(path => path.endsWith('.js')).map(path => `vendor/three/${path}`)];
 
 describe('the copy of three.js', () => {
     it('is exactly the files its README lists, each with the SHA-256 recorded', () => {
@@ -146,8 +146,15 @@ describe('the copy of three.js', () => {
     });
 
     it('is the scripts the harness serves, no more and no fewer', () => {
-        const present = filesUnder(vendorDir).filter(path => path.endsWith('.js'));
+        const present = filesUnder(vendorDir).filter(path => path.endsWith('.js') || path.endsWith('.wasm'));
         assert.deepEqual(present, [...VendoredScripts].sort());
+    });
+
+    //  the hub's own build (README.md): the package's would need
+    //  'unsafe-eval', which no page of the hub's allows
+    it("has a KTX2 transcoder that makes no code from strings", () => {
+        const transcoder = readFileSync(join(vendorDir, 'examples', 'jsm', 'libs', 'basis', 'basis_transcoder.js'), 'utf8');
+        assert.doesNotMatch(transcoder, /new\s+Function\b|newFunc\(\s*Function|\beval\s*\(/);
     });
 
     it('carries the MIT licence', () => {
@@ -311,16 +318,19 @@ describe('the viewer', () => {
 
     it("says at its top which directives it needs, all within the model page's policy", () => {
         const head = readFileSync(join(control, ...viewerPath.split('/')), 'utf8').split('\nimport ')[0]!;
-        for (const needed of ["script-src 'self'", "connect-src 'self'", 'img-src blob:']) {
+        for (const needed of ["script-src 'self'", "connect-src 'self'", 'img-src blob:', "'wasm-unsafe-eval'", 'worker-src blob:']) {
             assert.ok(head.includes(needed), `the viewer's opening comment does not name ${needed}`);
         }
-        assert.match(ViewerPolicy, /script-src 'self';/);
+        //  WebAssembly and blob: workers for the KTX2 transcoder (decision
+        //  10), and still no eval, and nothing from any other address
+        assert.match(ViewerPolicy, /script-src 'self' 'wasm-unsafe-eval';/);
+        assert.match(ViewerPolicy, /worker-src blob:;/);
         assert.match(ViewerPolicy, /connect-src 'self';/);
         assert.match(ViewerPolicy, /img-src 'self' blob:;/);
-        assert.doesNotMatch(ViewerPolicy, /unsafe-eval|wasm-unsafe-eval|worker-src|\*|https?:/);
+        assert.doesNotMatch(ViewerPolicy, /'unsafe-eval'|\*|https?:/);
         assert.equal(
             ViewerPolicy,
-            "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'"
+            "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'"
         );
     });
 });

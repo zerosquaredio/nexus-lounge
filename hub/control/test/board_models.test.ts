@@ -617,7 +617,7 @@ describe("a model's pages", () => {
         for (const path of [...ViewerScripts.map(n => `/web/${n}`), ...VendoredScripts.map(p => `/vendor/three/${p}`)]) {
             const reply = await fetch(`${origin}${path}`);
             assert.equal(reply.status, 200, path);
-            assert.equal(reply.headers.get('content-type'), 'text/javascript; charset=utf-8');
+            assert.equal(reply.headers.get('content-type'), path.endsWith('.wasm') ? 'application/wasm' : 'text/javascript; charset=utf-8');
             assert.equal(reply.headers.get('etag'), viewerFile(path)!.etag);
             await reply.arrayBuffer();
             const again = await fetch(`${origin}${path}`, { headers: { 'if-none-match': viewerFile(path)!.etag } });

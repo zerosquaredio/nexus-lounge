@@ -16,7 +16,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { join } from 'node:path';
 import { HubError } from './errors.ts';
 import { budgetForLevel, checkGlb, LightBudget, type ModelFigures } from './gltf.ts';
-import { defaultLevel, isLevel, levelsFor, Mades, modelBytes, type Level, type LevelBudgets, type Made } from './levels.ts';
+import { classOfSlot, defaultLevel, isLevel, levelsFor, Mades, modelBytes, type Level, type LevelBudgets, type Made } from './levels.ts';
+import type { HubCuts } from './hub_cuts.ts';
 import { pictureSize, PictureTypes } from './pictures.ts';
 import type { FileKind } from './config.ts';
 import type { BoardFiles } from './board_files.ts';
@@ -785,10 +786,11 @@ export interface LookRef {
     credit?: FileCredit;
     //  a library picture's: the metres one copy covers as it repeats
     metres?: number;
-    //  a model's lighter version made by hand (`3d-low`, build_asset_levels
-    //  decision 3), where its board gave one: drawn at the viewer's Low,
-    //  and in place of this one when a room is over its Detail's total
-    low?: { url: string; sha256: string };
+    //  a model's lighter version (`3d-low`, build_asset_levels decision 3):
+    //  made by hand, where its board gave one, or else the hub's own copy
+    //  (decision 10, `hub` then true), once made: drawn at the viewer's
+    //  Low, and in place of this one when a room is over its Detail's total
+    low?: { url: string; sha256: string; hub?: true };
 }
 
 //  Credit for a file a room uses (world.place#fileCredit): the words
@@ -813,6 +815,8 @@ export interface WorldLooksDeps {
     //  offered by or the one it's served by
     blocked?: (sha256: string) => boolean;
     maxBytes: () => LookLimits;
+    //  the hub's own lighter copies of models (hub_cuts.ts), if it makes them
+    cuts?: HubCuts;
     log?: (line: string) => void;
 }
 
@@ -844,17 +848,41 @@ export class WorldLooks {
             return null;
         }
         const v = found.variant;
-        return {
-            url: assetUrl(v.sha256),
-            sha256: v.sha256,
-            credit: { text: v.credit.text, ...(v.credit.url ? { url: v.credit.url } : {}), licence: v.credit.licence, ...(v.credit.licenceUrl ? { licenceUrl: v.credit.licenceUrl } : {}) },
-            ...(v.metres ? { metres: v.metres } : {}),
-        };
+        return this.withLow(
+            {
+                url: assetUrl(v.sha256),
+                sha256: v.sha256,
+                credit: { text: v.credit.text, ...(v.credit.url ? { url: v.credit.url } : {}), licence: v.credit.licence, ...(v.credit.licenceUrl ? { licenceUrl: v.credit.licenceUrl } : {}) },
+                ...(v.metres ? { metres: v.metres } : {}),
+            },
+            kind,
+            'object'
+        );
     }
 
     private hubLook(slot: string): LookRef | null {
         const f = this.deps.hub?.slots()[slot];
-        return f && !this.deps.blocked?.(f.sha256) ? { url: assetUrl(f.sha256), sha256: f.sha256 } : null;
+        return f && !this.deps.blocked?.(f.sha256) ? this.withLow({ url: assetUrl(f.sha256), sha256: f.sha256 }, slotInfo(slot)?.kind, slot) : null;
+    }
+
+    //  |look| with the hub's own lighter copy as its low version, where it
+    //  is a model with none of its maker's and the copy is made (asked for
+    //  otherwise: hub_cuts.ts)
+    private withLow(look: LookRef, kind: SlotKind | undefined, slot: string): LookRef {
+        const cuts = this.deps.cuts;
+        if (!cuts || 'model' !== kind || look.low) {
+            return look;
+        }
+        const read = (): Buffer | null => {
+            const f = this.file(look.sha256) ?? this.deps.hub?.file(look.sha256) ?? null;
+            try {
+                return f ? readFileSync(f.path) : null;
+            } catch {
+                return null;
+            }
+        };
+        const low = cuts.low(look.sha256, classOfSlot(slot), read);
+        return low && !this.deps.blocked?.(low.sha256) ? { ...look, low: { ...low, hub: true } } : look;
     }
 
     //  |board|'s own look for |slot|, if its file is kept and passed, with
@@ -867,11 +895,16 @@ export class WorldLooks {
         }
         const look = this.checkedLook(board, slot, f);
         const low = 'model' === f.kind && '3d-low' !== f.level ? f.levels?.['3d-low'] : undefined;
-        if (!look || !low || low.sha256 === f.sha256) {
-            return look;
+        if (!look) {
+            return null;
         }
-        const lighter = this.checkedLook(board, slot, { kind: f.kind, sha256: low.sha256, level: '3d-low' });
-        return lighter ? { ...look, low: { url: lighter.url, sha256: lighter.sha256 } } : look;
+        const lighter = low && low.sha256 !== f.sha256 ? this.checkedLook(board, slot, { kind: f.kind, sha256: low.sha256, level: '3d-low' }) : null;
+        if (lighter) {
+            return { ...look, low: { url: lighter.url, sha256: lighter.sha256 } };
+        }
+        //  the hub's copy, where the board made none: only of a model it
+        //  gave for `3d` (or said nothing of)
+        return '3d-low' === f.level ? look : this.withLow(look, f.kind, slot);
     }
 
     //  A board's file |f| as a look for |slot|: checked for its kind the
@@ -939,7 +972,7 @@ export class WorldLooks {
     //  A look the hub offers people, by its hash
     offeredLook(sha256: string): LookRef | null {
         const f = this.deps.hub?.offered().find(o => o.sha256 === sha256);
-        return f && !this.deps.blocked?.(f.sha256) ? { url: assetUrl(f.sha256), sha256: f.sha256 } : null;
+        return f && !this.deps.blocked?.(f.sha256) ? this.withLow({ url: assetUrl(f.sha256), sha256: f.sha256 }, 'model', 'person') : null;
     }
 
     //  What someone wears (decision 13), by their choice (Profile.lookFrom)
@@ -982,7 +1015,8 @@ export class WorldLooks {
                 continue;
             }
             const mine = owner && own && ('room' === slot || 'sound' === slot) ? own[slot] : undefined;
-            const theirs = mine ? this.checkedLook(owner!, slot, { kind: slotInfo(slot)!.kind, sha256: mine }) : null;
+            const checked = mine ? this.checkedLook(owner!, slot, { kind: slotInfo(slot)!.kind, sha256: mine }) : null;
+            const theirs = checked ? this.withLow(checked, slotInfo(slot)!.kind, slot) : null;
             const credit = 'room' === slot || 'sound' === slot ? own?.credits?.[slot] : undefined;
             const r = (theirs && credit ? { ...theirs, credit } : theirs) ?? this.pick(owner, [slot]);
             if (r) {
@@ -999,7 +1033,8 @@ export class WorldLooks {
                 return { path: c.path, type: c.mediaType };
             }
         }
-        return null;
+        //  or the hub's own lighter copy of one
+        return this.deps.blocked?.(sha256) ? null : (this.deps.cuts?.file(sha256) ?? null);
     }
 
     //  Cleaned models whose board files are gone, let go
@@ -1015,6 +1050,9 @@ export class WorldLooks {
                 live.add(c.sha256);
             }
         }
+        //  the hub's copies of models neither checked here nor the hub's
+        //  own (hub_cuts.ts lets them go once a while unwanted too)
+        this.deps.cuts?.prune(sha256 => live.has(sha256) || !!this.deps.hub?.file(sha256));
         let kept: string[] = [];
         try {
             kept = readdirSync(this.dir);

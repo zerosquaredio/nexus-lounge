@@ -65,8 +65,11 @@ export interface HubConfig {
         //  file of each kind, and the days a board gone is kept for
         boardFiles: { totalBytes: number; maxFiles: number; keepDays: number; maxBytes: Record<FileKind, number> };
         //  looks at every level (build_asset_levels.md, H35): each level's
-        //  budget (decision 8), measured against and reported (step 2)
-        levels: { budgets: LevelBudgets };
+        //  budget (decision 8), measured against and reported (step 2); and
+        //  the hub filling (decision 10, hub_cuts.ts): whether it makes its
+        //  own `3d-low` copies of models made for `3d`, and the longest one
+        //  may take
+        levels: { budgets: LevelBudgets; fill: { enabled: boolean; seconds: number } };
     };
     //  the control plane's own HTTP listener: frp's hooks, Caddy's
     //  certificate check, and handle verification (through the edge).
@@ -484,7 +487,7 @@ export const Defaults: HubConfig = {
                 type: 16 * 1024,
             },
         },
-        levels: { budgets: DefaultBudgets },
+        levels: { budgets: DefaultBudgets, fill: { enabled: true, seconds: 120 } },
     },
     registration: {
         open: true,
@@ -514,12 +517,12 @@ export const Defaults: HubConfig = {
 const DomainRe = /^(?=.{1,200}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/;
 
 //  assets.levels over its defaults, each level's budget figure by figure
-function levelsOf(given: { budgets?: object } | undefined): HubConfig['assets']['levels'] {
+function levelsOf(given: { budgets?: object; fill?: object } | undefined): HubConfig['assets']['levels'] {
     const over = (given?.budgets ?? {}) as Partial<Record<keyof LevelBudgets, object>>;
     const budgets = Object.fromEntries(
         (Object.keys(DefaultBudgets) as (keyof LevelBudgets)[]).map(k => [k, { ...DefaultBudgets[k], ...(over[k] ?? {}) }])
     ) as unknown as LevelBudgets;
-    return { budgets };
+    return { budgets, fill: { ...Defaults.assets.levels.fill, ...(given?.fill ?? {}) } };
 }
 
 //  assets.boardFiles over its defaults, its sizes kind by kind
@@ -585,7 +588,7 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
                 ...((overrides.assets as { members?: object } | undefined)?.members ?? {}),
             },
             boardFiles: boardFilesOf((overrides.assets as { boardFiles?: object } | undefined)?.boardFiles),
-            levels: levelsOf((overrides.assets as { levels?: { budgets?: object } } | undefined)?.levels),
+            levels: levelsOf((overrides.assets as { levels?: { budgets?: object; fill?: object } } | undefined)?.levels),
         },
         registration: { ...Defaults.registration, ...(overrides.registration as object) },
         compute: {
@@ -877,6 +880,13 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
                 throw new HubError('config', `assets.levels.budgets.${level}.${k} is a whole number, 1 to 10000000`);
             }
         }
+    }
+    const fill = config.assets.levels.fill;
+    if ('boolean' !== typeof fill.enabled) {
+        throw new HubError('config', 'assets.levels.fill.enabled is true or false');
+    }
+    if (!Number.isInteger(fill.seconds) || fill.seconds < 5 || fill.seconds > 3600) {
+        throw new HubError('config', 'assets.levels.fill.seconds is a whole number, 5 to 3600');
     }
     const files = config.assets.boardFiles;
     if (!Number.isInteger(files.totalBytes) || files.totalBytes < 0 || files.totalBytes > 100 * 1024 ** 3) {

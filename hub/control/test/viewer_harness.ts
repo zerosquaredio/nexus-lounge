@@ -24,8 +24,10 @@ const control = join(here, '..');
 const modelsDir = join(here, 'fixtures', 'models');
 
 //  the policy the model page is to have (build_3d_slice.md §5)
+//  (and since build_asset_levels step 6, the KTX2 transcoder: WebAssembly
+//  in workers from blob: addresses)
 export const ViewerPolicy =
-    "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'";
+    "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'";
 export const StrictStylesPolicy = ViewerPolicy.replace(" 'unsafe-inline'", '');
 
 //  the viewer's own scripts, in web/, and the copy of three.js, by the
@@ -149,7 +151,7 @@ export function routes(): { served: Map<string, Served>; models: string[] } {
     for (const path of VendoredScripts) {
         served.set(
             `/vendor/three/${path}`,
-            file(join(control, 'vendor', 'three', ...path.split('/')), Types.js)
+            file(join(control, 'vendor', 'three', ...path.split('/')), path.endsWith('.wasm') ? 'application/wasm' : Types.js)
         );
     }
     const models = existsSync(modelsDir)

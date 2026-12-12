@@ -629,7 +629,7 @@
         "low": {
           "type": "ref",
           "ref": "#lowLook",
-          "description": "A model's lighter version made by hand (level 3d-low, build_asset_levels.md decision 3), where its board gave one: drawn at a viewer's Low Detail, and in place of this one when a room is more than the viewer's Detail draws (1.13)."
+          "description": "A model's lighter version: made by hand (level 3d-low, build_asset_levels.md decision 3), where its board gave one (1.13), or else the hub's own cut-down copy once made (decision 10, with hub true; 1.14): drawn at a viewer's Low Detail, and in place of this one when a room is more than the viewer's Detail draws."
         }
       }
     },
@@ -649,6 +649,10 @@
           "type": "string",
           "minLength": 64,
           "maxLength": 64
+        },
+        "hub": {
+          "type": "boolean",
+          "description": "True where the hub made it, from the look itself, and not the look's maker (1.14)."
         }
       }
     },

@@ -10,12 +10,29 @@
 //  is not shown at all.
 //
 //  What it asks of the page's Content-Security-Policy: connect-src 'self'
-//  (the fetch of the model) and img-src blob: (its pictures, through <img>
-//  and not fetch(), which would need connect-src blob:).
+//  (the fetch of the model, and of the KTX2 transcoder's files) and img-src
+//  blob: (its pictures, through <img> and not fetch(), which would need
+//  connect-src blob:); and for KTX2 textures, which only the hub's own
+//  lighter copies have (build_asset_levels decision 10), script-src
+//  'wasm-unsafe-eval' and worker-src blob: (model_files.ts DrawingModels).
 
 import { LoadingManager, TextureLoader } from '../vendor/three/build/three.module.js';
 import { GLTFLoader } from '../vendor/three/examples/jsm/loaders/GLTFLoader.js';
+import { KTX2Loader } from '../vendor/three/examples/jsm/loaders/KTX2Loader.js';
 import { addressesNamed, modelJson } from './model_file.js';
+
+//  KTX2 textures need to know what the graphics card takes, so the loader
+//  is made once a page has its renderer; without one, a model with them
+//  isn't shown
+let ktx2 = null;
+export function useRenderer(renderer) {
+    if (!ktx2) {
+        //  its own manager: it fetches the transcoder from the hub, which
+        //  parseGlb's, allowing blob: addresses only, would refuse
+        ktx2 = new KTX2Loader().setTranscoderPath('/vendor/three/examples/jsm/libs/basis/').setWorkerLimit(2);
+    }
+    ktx2.detectSupport(renderer);
+}
 
 //  the loader's plugin hook, used for one thing: pictures inside the model go
 //  through <img> (img-src blob:) and not fetch() (which would need
@@ -74,6 +91,9 @@ export async function parseGlb(data) {
     });
     const loader = new GLTFLoader(manager);
     loader.register(useImageElements);
+    if (ktx2) {
+        loader.setKTX2Loader(ktx2);
+    }
     const gltf = await loader.parseAsync(data, '');
     if (outside) {
         if (gltf.scene) {

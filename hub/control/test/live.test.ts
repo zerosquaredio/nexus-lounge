@@ -772,7 +772,7 @@ describe('the live model on the site', () => {
         const map = await get('/space', 'alice-session');
         assert.equal(map.status, 200);
         assert.match(map.body, /<script src="\/space\/map\.js" defer>/);
-        assert.match(String(map.headers['content-security-policy']), /script-src 'self'; connect-src 'self' wss:\/\/hub\.test;/);
+        assert.match(String(map.headers['content-security-policy']), /script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self' wss:\/\/hub\.test;/);
         //  the plain list is there for when the script can't run
         assert.match(map.body, /Bob via coolbbs/);
         const script = await get('/space/map.js');
@@ -816,7 +816,7 @@ describe('the live model on the site', () => {
             assert.ok(order.every(i => i > 0), 'all four scripts');
             assert.deepEqual([...order].sort((a, b) => a - b), order, 'in order');
             assert.doesNotMatch(space.body, /<script>/);
-            assert.match(String(space.headers['content-security-policy']), /script-src 'self'; connect-src 'self' wss:\/\/hub\.test;/);
+            assert.match(String(space.headers['content-security-policy']), /script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self' wss:\/\/hub\.test;/);
             //  the 2D / 3D switch (build_3d_view.md), and the 3D view's
             //  script and three.js, served with the space alone
             assert.match(space.body, /id="view-2d" aria-pressed="true">2D<\/button>/);

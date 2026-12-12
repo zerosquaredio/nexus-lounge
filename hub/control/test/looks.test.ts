@@ -18,6 +18,8 @@ import { makeConfig } from '../src/config.ts';
 import { manifest, protocolPage } from '../src/protocols.ts';
 import { box, buildGlb, makePng } from './glb.ts';
 import { DefaultBudgets } from '../src/levels.ts';
+import { HubCuts } from '../src/hub_cuts.ts';
+import { checkGlb, hubCopyBudget } from '../src/gltf.ts';
 
 const Limits = { model: 1024 * 1024, picture: 64 * 1024, sound: 64 * 1024 };
 
@@ -253,7 +255,7 @@ test("a manifest's files at each level (build_asset_levels.md step 1): said or t
     );
 });
 
-function layers() {
+function layers(cuts?: HubCuts) {
     const s = setup();
     const files = new BoardFiles(
         join(s.dir, 'board-files'),
@@ -282,6 +284,7 @@ function layers() {
             slotsOf: b => slots[b] ?? {},
             blocked: h => blocked.has(h),
             maxBytes: () => Limits,
+            ...(cuts ? { cuts } : {}),
             log: l => logged.push(l),
         },
         join(s.dir, 'board-looks')
@@ -344,6 +347,66 @@ test("a board's look carries its hand-made 3d-low model as its low version, once
         assert.equal(s.world.boardLook('cool', 'person')!.low, undefined);
     } finally {
         s.done();
+    }
+});
+
+test("where its maker made no low version, a model gets the hub's own copy once made (asset levels, step 6)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cuts-'));
+    const copy = checkGlb(buildGlb({ meshes: [{ primitives: [box(0.5, 1, 0.05)] }], nodes: [{ mesh: 0 }] }), hubCopyBudget('3d-low', 8 * 1024 * 1024)).cleaned;
+    const asked: string[] = [];
+    const cuts = new HubCuts(
+        {
+            fill: () => ({ enabled: true, seconds: 30 }),
+            budgets: () => DefaultBudgets,
+            cut: async body => {
+                asked.push(sha(body));
+                return { glb: copy, figures: { trianglesBefore: 12, trianglesAfter: 12, textures: 0 } };
+            },
+        },
+        dir
+    );
+    const s = layers(cuts);
+    try {
+        const first = s.world.pick('cool', ['door'])!;
+        assert.equal(first.low, undefined, 'asked for, not made yet');
+        await cuts.idle();
+        //  made from the cleaned file the hub serves
+        assert.deepEqual(asked, [first.sha256]);
+        const look = s.world.pick('cool', ['door'])!;
+        assert.equal(look.low!.hub, true);
+        assert.equal(look.low!.sha256, sha(copy));
+        assert.equal(s.world.file(look.low!.sha256)!.path, join(dir, sha(copy)));
+        //  the hub's own looks too
+        const hubDoor = s.looks.set('gate', door(), 'gate.glb');
+        s.world.pick(null, ['gate']);
+        await cuts.idle();
+        assert.equal(s.world.pick(null, ['gate'])!.low!.hub, true);
+        assert.ok(asked.includes(hubDoor.sha256));
+        //  a hand-made one comes first
+        const full = buildGlb({ meshes: [{ primitives: [box(1, 2, 0.1)] }], nodes: [{ mesh: 0 }] });
+        const light = buildGlb({ meshes: [{ primitives: [box(1, 2, 0.12)] }], nodes: [{ mesh: 0 }] });
+        s.files.name('cool', [
+            { sha256: sha(full), size: full.length, kind: 'model' },
+            { sha256: sha(light), size: light.length, kind: 'model' },
+        ]);
+        s.files.put(sha(full), full);
+        s.files.put(sha(light), light);
+        s.slots.cool!.person = { sha256: sha(full), kind: 'model', level: '3d', levels: { '3d-low': { sha256: sha(light) } } };
+        const theirs = s.world.boardLook('cool', 'person')!;
+        assert.equal(theirs.low!.hub, undefined);
+        //  and a model made for 3d-low gets none
+        s.slots.cool!.person = { sha256: sha(light), kind: 'model', level: '3d-low' };
+        const n = asked.length;
+        assert.equal(s.world.boardLook('cool', 'person')!.low, undefined);
+        await cuts.idle();
+        assert.equal(asked.length, n);
+        //  blocked: not given out
+        s.blocked.add(sha(copy));
+        assert.equal(s.world.pick('cool', ['door'])!.low, undefined);
+        assert.equal(s.world.file(sha(copy)), null);
+    } finally {
+        s.done();
+        rmSync(dir, { recursive: true, force: true });
     }
 });
 

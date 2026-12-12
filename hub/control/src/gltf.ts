@@ -135,6 +135,19 @@ export function budgetForLevel(level: string | null | undefined, fileBytes: numb
     return { ...base, fileBytes };
 }
 
+//  Basis Universal textures in KTX2 files (build_asset_levels decision 10):
+//  taken only in the copies the hub makes itself (cutdown.ts), whose
+//  pictures it encoded, never in a file from outside; the viewer then needs
+//  the transcoder (WebAssembly in a worker) its pages allow
+export const BasisTextures = 'KHR_texture_basisu';
+
+//  The ceilings for the hub's own cut-down copy at |level|: that level's,
+//  with its pictures in KTX2
+export function hubCopyBudget(level: string | null | undefined, fileBytes: number): ModelBudget {
+    const base = budgetForLevel(level, fileBytes);
+    return { ...base, extensions: [...base.extensions, BasisTextures] };
+}
+
 export interface ModelFigures {
     bytes: number; //  of the cleaned file
     triangles: number;
@@ -389,7 +402,7 @@ interface Picture {
 
 //  Called with a picture's size as soon as its header has said it, before
 //  anything is unpacked: it refuses a picture over the budget.
-type Admit = (width: number, height: number) => void;
+export type Admit = (width: number, height: number) => void;
 
 //  Whether bytes are a colour profile: one that says its own length and
 //  carries the profile's mark. What its tags hold is not read.
@@ -829,12 +842,104 @@ function cleanJpeg(data: Buffer, admit: Admit): Picture {
 }
 
 //  a picture is what its own bytes say it is, whatever the model calls it
-function cleanPicture(data: Buffer, admit: Admit, profiles: ProfileAllowance): Picture {
+const Ktx2Signature = Buffer.from([0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a]);
+//  the Khronos data format's colour models for Basis Universal's two
+const Ktx2Models = new Set([163, 166]); //  ETC1S, UASTC
+
+//  A KTX2 picture of Basis Universal's, as the hub's encoder writes them
+//  (only in the hub's own copies, hubCopyBudget): one 2D image, no layers
+//  or faces, a format left to the transcoder (vkFormat 0), compressed
+//  with BasisLZ or Zstandard or not at all, with a whole or partial chain
+//  of sizes. Every part the index names must lie inside the file, apart
+//  from the others, and nothing may follow the last. Kept as it is: the
+//  hub wrote it, and its parts hold no text a viewer shows
+export function checkKtx2(data: Buffer, admit: Admit = () => {}): Picture {
+    const HeaderBytes = 80;
+    if (data.length < HeaderBytes) {
+        refuse('a KTX2 picture cut short');
+    }
+    const u32 = (at: number): number => data.readUInt32LE(at);
+    const u64 = (at: number): number => {
+        const high = data.readUInt32LE(at + 4);
+        if (high > 0) {
+            refuse('a KTX2 picture with a part out of range');
+        }
+        return data.readUInt32LE(at);
+    };
+    const [vkFormat, typeSize, width, height, depth, layers, faces, levels, scheme] = [12, 16, 20, 24, 28, 32, 36, 40, 44].map(u32) as number[];
+    if (0 !== vkFormat || 1 !== typeSize || 0 !== depth || 0 !== layers || 1 !== faces) {
+        refuse('a KTX2 picture of a kind the hub does not take');
+    }
+    if (width! < 1 || height! < 1) {
+        refuse('a KTX2 picture of no size');
+    }
+    admit(width!, height!);
+    const most = Math.floor(Math.log2(Math.max(width!, height!))) + 1;
+    if (levels! < 1 || levels! > most) {
+        refuse('a KTX2 picture with a wrong number of sizes');
+    }
+    if (scheme! > 2) {
+        refuse('a KTX2 picture compressed in a way the hub does not take');
+    }
+    const parts: [number, number][] = [];
+    const part = (offset: number, length: number): void => {
+        if (length > 0) {
+            if (offset < HeaderBytes || offset + length > data.length) {
+                refuse('a KTX2 picture with a part out of range');
+            }
+            parts.push([offset, length]);
+        }
+    };
+    const [dfdOffset, dfdLength, kvdOffset, kvdLength] = [48, 52, 56, 60].map(u32) as number[];
+    const [sgdOffset, sgdLength] = [u64(64), u64(72)];
+    const index = HeaderBytes;
+    if (index + levels! * 24 > data.length) {
+        refuse('a KTX2 picture cut short');
+    }
+    parts.push([index, levels! * 24]);
+    if (dfdLength! < 28) {
+        refuse('a KTX2 picture with no description of its format');
+    }
+    part(dfdOffset!, dfdLength!);
+    if (!Ktx2Models.has(data[dfdOffset! + 12]!)) {
+        refuse('a KTX2 picture of a kind the hub does not take');
+    }
+    part(kvdOffset!, kvdLength!);
+    if ((1 === scheme) !== sgdLength > 0) {
+        refuse('a KTX2 picture whose compression does not match its tables');
+    }
+    part(sgdOffset, sgdLength);
+    for (let level = 0; level < levels!; level++) {
+        const at = index + level * 24;
+        const length = u64(at + 8);
+        if (length < 1) {
+            refuse('a KTX2 picture with an empty size');
+        }
+        part(u64(at), length);
+    }
+    parts.sort((a, b) => a[0] - b[0]);
+    let end = HeaderBytes;
+    for (const [offset, length] of parts) {
+        if (offset < end) {
+            refuse('a KTX2 picture whose parts overlap');
+        }
+        end = offset + length;
+    }
+    if (end !== data.length) {
+        refuse('a KTX2 picture with bytes after its end');
+    }
+    return { cleaned: data, mediaType: 'image/ktx2', width: width!, height: height! };
+}
+
+function cleanPicture(data: Buffer, admit: Admit, profiles: ProfileAllowance, ktx2 = false): Picture {
     if (data.length >= 8 && data.subarray(0, 8).equals(PngSignature)) {
         return cleanPng(data, admit, profiles);
     }
     if (data.length >= 2 && 0xff === data[0] && 0xd8 === data[1]) {
         return cleanJpeg(data, admit);
+    }
+    if (ktx2 && data.length >= 12 && data.subarray(0, 12).equals(Ktx2Signature)) {
+        return checkKtx2(data, admit);
     }
     refuse('an image that is neither a PNG nor a JPEG');
 }
@@ -1160,6 +1265,7 @@ function examine(json: Json, chunk: Buffer | undefined, budget: ModelBudget): Ex
     //  view, and held to the budget as it goes: its size before it is
     //  unpacked, its bytes before the next is read
     const pictures = new Map<number, Picture>();
+    const ktx2 = budget.extensions.includes(BasisTextures);
     let textureBytes = 0;
     let maxTextureSide = 0;
     let unpacked = 0; //  pixels, of the pictures read so far
@@ -1180,7 +1286,7 @@ function examine(json: Json, chunk: Buffer | undefined, budget: ModelBudget): Ex
         let picture = pictures.get(at);
         if (!picture) {
             const view = views[at]!;
-            picture = cleanPicture(bin.subarray(view.offset, view.offset + view.length), admit, profiles);
+            picture = cleanPicture(bin.subarray(view.offset, view.offset + view.length), admit, profiles, ktx2);
             pictures.set(at, picture);
             textureBytes += picture.cleaned.length;
             if (textureBytes > budget.textureBytes) {
@@ -1199,12 +1305,27 @@ function examine(json: Json, chunk: Buffer | undefined, budget: ModelBudget): Ex
     //  pixels count once for each, and once if none does
     const shownBy = new Array<number>(imageDefs.length).fill(0);
     for (const def of textureDefs) {
+        //  a KTX2 picture, where taken (hubCopyBudget), is named by the
+        //  extension's own entry; the textures' extensions not taken are
+        //  gone by now
+        const basis = ktx2 && isObject(def.extensions) ? def.extensions[BasisTextures] : undefined;
+        const ktx2Source = undefined === basis ? undefined : objectOf(basis, "a texture's KTX2 entry").source;
         //  a texture with no image is one an extension would have given a
         //  picture of another kind; without it, there is nothing to show
-        if (undefined === def.source) {
+        if (undefined === def.source && undefined === ktx2Source) {
             refuse('a texture with no image');
         }
-        shownBy[indexInto(def.source, imageDefs.length, "a texture's image")]!++;
+        for (const source of [def.source, ktx2Source]) {
+            if (undefined !== source) {
+                shownBy[indexInto(source, imageDefs.length, "a texture's image")]!++;
+            }
+        }
+        if (undefined !== ktx2Source && 'image/ktx2' !== pictures.get(imageViews[ktx2Source as number]!)!.mediaType) {
+            refuse("a texture's KTX2 entry naming a picture that isn't one");
+        }
+        if (undefined !== def.source && 'image/ktx2' === pictures.get(imageViews[def.source as number]!)!.mediaType) {
+            refuse('a KTX2 picture named as a plain one');
+        }
         optionalIndex(def.sampler, samplerDefs.length, "a texture's sampler");
     }
     let texturePixels = 0;

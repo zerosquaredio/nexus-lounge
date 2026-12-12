@@ -18,10 +18,16 @@
     "devDependencies": {
         "@atproto/lexicon": "0.7.22",
         "@types/node": "24.19.2",
+        "@types/pngjs": "6.0.5",
         "typescript": "7.0.2"
     },
     "dependencies": {
         "@atproto/oauth-client-node": "0.5.13",
-        "assemblyscript": "0.28.20"
+        "@gltf-transform/core": "4.5.1",
+        "@gltf-transform/extensions": "4.5.1",
+        "assemblyscript": "0.28.20",
+        "jpeg-js": "0.4.4",
+        "meshoptimizer": "1.3.0",
+        "pngjs": "7.0.0"
     }
 }

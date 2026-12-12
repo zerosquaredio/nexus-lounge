@@ -608,10 +608,27 @@ would bring one at that budget to about 10 to 20 MB):
       "3d-low": { "person": 10000, "object": 5000, "room": 30000, "textureSide": 1024, "fileBytes": 8388608 },
       "map": { "iconSide": 128, "sheetSide": 2048 },
       "ansi": { "columns": 80 }
-    }
+    },
+    "fill": { "enabled": true, "seconds": 120 }
   }
 }
 ```
+
+**The hub's own lighter copies** (`fill`, build_asset_levels.md decision
+10): where a model is over `3d-low`'s budget for what it is (a person, an
+object, a room) and its maker gave no `3d-low` of their own, the hub
+makes one the first time the look is given out: its triangles simplified
+toward the share, its pictures made no larger than `textureSide` and
+compressed for the graphics card (KTX2). Viewers at Low then draw that.
+One at a time, in the background, in a worker thread ended after
+`seconds` (5 to 3600); a few seconds a model is usual. Each is checked as
+the hub's own before it's kept, in `hub-cuts/` beside the database, not
+counted against any board's quota, and kept until its model has gone and
+nobody has wanted it for a week. What became of each (made, already
+light enough, or failed and why) is kept there too, so nothing is made
+twice; a failure is in the log as `looks: no 3d-low copy of …`, and is
+tried again only if you change the budget. `"enabled": false` makes
+none, and viewers draw each look's own file at every Detail.
 
 **Builders' own looks** (build_looks_content.md decision 5): anyone who
 builds in one of the hub's places may upload a model for things (a

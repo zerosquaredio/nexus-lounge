@@ -8,14 +8,21 @@
 //
 //      script-src 'self'     this file and the copy of three.js beside it
 //                            (../vendor/three), all from the hub's own address
-//      connect-src 'self'    the one fetch of the model file
+//      connect-src 'self'    the one fetch of the model file (and of the
+//                            KTX2 transcoder's two files)
 //      img-src blob:         pictures inside the model: the loader hands each
 //                            to an <img> as a blob: address made in the page
+//      script-src 'wasm-unsafe-eval', worker-src blob:
+//                            KTX2 textures, which only the hub's own lighter
+//                            copies of models have (build_asset_levels
+//                            decision 10): three.js's loader runs Basis
+//                            Universal's transcoder, WebAssembly from the
+//                            hub, in workers it makes from blob: addresses
 //
 //  It needs no style-src: every style it sets goes through an element's
 //  style object, which a policy does not govern, and it writes no style
-//  attribute and no <style>. It uses no eval, no workers and no WebAssembly,
-//  so the policy needs no 'unsafe-eval', 'wasm-unsafe-eval' or worker-src.
+//  attribute and no <style>. This file itself uses no eval, no workers and
+//  no WebAssembly; nothing needs 'unsafe-eval'.
 //
 //  The loader would by itself read those pictures with fetch() where the
 //  browser can decode them off the main thread, which needs blob: in
@@ -69,7 +76,7 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { OrbitControls } from '../vendor/three/examples/jsm/controls/OrbitControls.js';
 import { animationLabel } from './model_file.js';
-import { freeModel, parseGlb } from './model_load.js';
+import { freeModel, parseGlb, useRenderer } from './model_load.js';
 
 //  the camera's angle of view, top to bottom, in degrees
 const FieldOfView = 40;
@@ -635,6 +642,7 @@ export function createModelViewer(container, url, options = {}) {
             return;
         }
         renderer.setClearColor(0x000000, 0);
+        useRenderer(renderer);
         canvas.addEventListener('webglcontextlost', onContextLost);
 
         let gltf;

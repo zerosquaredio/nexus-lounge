@@ -24,6 +24,16 @@ export const VendoredScripts = [
     'examples/jsm/utils/BufferGeometryUtils.js',
     'examples/jsm/utils/SkeletonUtils.js',
     'examples/jsm/environments/RoomEnvironment.js',
+    //  KTX2 textures, in the hub's own lighter copies of models
+    //  (build_asset_levels decision 10): the loader, what it imports, and
+    //  Basis Universal's transcoder, which it runs in a worker
+    'examples/jsm/loaders/KTX2Loader.js',
+    'examples/jsm/utils/WorkerPool.js',
+    'examples/jsm/libs/ktx-parse.module.js',
+    'examples/jsm/libs/zstddec.module.js',
+    'examples/jsm/math/ColorSpaces.js',
+    'examples/jsm/libs/basis/basis_transcoder.js',
+    'examples/jsm/libs/basis/basis_transcoder.wasm',
 ];
 
 const Files = new Map<string, string>([
@@ -36,6 +46,7 @@ const Files = new Map<string, string>([
 export interface ViewerFile {
     body: Buffer;
     etag: string;
+    type: string;
 }
 
 const read = new Map<string, ViewerFile>();
@@ -49,16 +60,29 @@ export function viewerFile(path: string): ViewerFile | null {
     let file = read.get(path);
     if (!file) {
         const body = readFileSync(on);
-        file = { body, etag: `"${createHash('sha256').update(body).digest('hex').slice(0, 32)}"` };
+        file = {
+            body,
+            etag: `"${createHash('sha256').update(body).digest('hex').slice(0, 32)}"`,
+            type: path.endsWith('.wasm') ? 'application/wasm' : 'text/javascript; charset=utf-8',
+        };
         read.set(path, file);
     }
     return file;
 }
 
+//  What a page drawing models allows besides its scripts from the hub's
+//  address: KTX2 textures (the hub's own lighter copies, decision 10) are
+//  turned into the graphics card's formats by Basis Universal's
+//  transcoder, WebAssembly the loader runs in workers it makes from blob:
+//  addresses. Compiling WebAssembly isn't running script from elsewhere:
+//  the transcoder's own files still come from the hub alone
+export const DrawingModels = "'wasm-unsafe-eval'";
+export const DrawingWorkers = 'worker-src blob:';
+
 //  The model page's policy: the hub's pages' own, and besides, its scripts
-//  from the hub's address, the one fetch of the model, and the pictures the
-//  viewer makes in the page from the model's textures. No WebAssembly, no
-//  workers, nothing from any other address.
+//  from the hub's address, the one fetch of the model, the pictures the
+//  viewer makes in the page from the model's textures, and the transcoder
+//  (above). Nothing from any other address.
 export function modelPagePolicy(publicUrl: string): string {
-    return `default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self' blob: ${publicUrl}; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`;
+    return `default-src 'none'; script-src 'self' ${DrawingModels}; ${DrawingWorkers}; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self' blob: ${publicUrl}; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`;
 }

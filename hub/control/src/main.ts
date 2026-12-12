@@ -21,6 +21,7 @@ import { BoardArt } from './board_art.ts';
 import { BoardFiles } from './board_files.ts';
 import { storeDoors, WorldStore } from './world_store.ts';
 import { HubLooks, lookLimits, WorldLooks } from './looks.ts';
+import { HubCuts } from './hub_cuts.ts';
 import { BoardManifests } from './board_manifests.ts';
 import { BoardModels } from './board_models.ts';
 import { BoardObjects } from './board_objects.ts';
@@ -250,6 +251,11 @@ const boardManifests = new BoardManifests(
 }
 //  which look each slot gets in the world: boards' own (from their
 //  manifests, checked when first wanted) over the hub's
+//  the hub's own lighter copies of models (build_asset_levels decision 10)
+const hubCuts = new HubCuts(
+    { fill: () => config.assets.levels.fill, budgets: () => config.assets.levels.budgets, log },
+    join(dirname(config.database), 'hub-cuts')
+);
 const worldLooks = new WorldLooks(
     {
         hub: hubLooks,
@@ -257,6 +263,7 @@ const worldLooks = new WorldLooks(
         slotsOf: board => boardManifests.slotFiles(board),
         blocked,
         maxBytes: () => lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets),
+        cuts: hubCuts,
         log,
     },
     join(dirname(config.database), 'board-looks')

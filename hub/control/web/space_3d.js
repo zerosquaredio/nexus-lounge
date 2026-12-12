@@ -65,7 +65,7 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
-import { fetchGlb, freeModel } from './model_load.js';
+import { fetchGlb, freeModel, useRenderer } from './model_load.js';
 
 //  Looks (looks.ts, build_board_manifest.md decision 12): what the hub
 //  says to draw for a slot, in place of the shape built in here. A model is
@@ -478,6 +478,8 @@ class View3D {
             return;
         }
         this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+        //  for the KTX2 textures of the hub's lighter copies
+        useRenderer(this.renderer);
         this.scene = new Scene();
         this.scene.background = new Color(this.colours.bg);
         this.hemi = new HemisphereLight(0xffffff, 0x404060, 2.2);

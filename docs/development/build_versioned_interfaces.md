@@ -302,6 +302,10 @@ Additions only, a minor version.
 a room is more than its Detail draws (build_asset_levels.md §9).
 Additions only, a minor version.
 
+**`space` 1.14** (2026-12-12): a look's `low` may also be the hub's own
+cut-down copy, where the maker gave no `3d-low` (build_asset_levels.md
+§10), and then carries `hub: true`. Additions only, a minor version.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the

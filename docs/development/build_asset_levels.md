@@ -3,7 +3,9 @@
 Status: drafted 2026-12-08 from the owner's discussion that day.
 Decisions 1, 2 and 12 are the owner's; 3 to 11 accepted the same day;
 13 (the live link, Resonite's tools) the owner's, 2026-12-09: all settled. Hub plan H35.
-**Steps 1 and 2 built** 2026-12-12 (§6), as looks and content's step (e).
+**Steps 1 and 2 built** 2026-12-12 (§6), as looks and content's step (e);
+**step 5's 3D part** (§9) and **step 6's first part**, the hub's own
+`3d-low` copies (§10), the same day.
 **Revised 2026-12-12, the owner's:** the 3D levels are now one version
 and an optional lighter one made by hand (`3d`, `3d-low`), and how much a
 view draws is the viewer's setting (decision 3); each 3D setting gets a
@@ -132,10 +134,10 @@ Ours:
   same levels.
 - New levels between or above these, if devices call for them (the
   bench page and the viewer's counts would show it, §7).
-- **Packs** (§8), after compressed textures (decision 10).
-- **The room as a whole** (§7): the viewer adding up what's in view and
-  drawing the heaviest looks a step lower when a room is over its total,
-  after viewers choose (step 5).
+- **Packs** (§8), after compressed textures (decision 10; the hub's
+  copies have them, §10).
+- **The hub filling, the rest** (§10's "not yet"): copies of records'
+  models and members' uploads, KTX2 for `3d` files, Medium's own caps.
 - **Lessons from the Resonite review** (2026-12-09, [resonite_review.md](resonite_review.md)),
   for the steps they belong to:
   - **What the hub generates is the hub's** (§4, the Unity SDK): it may
@@ -398,3 +400,80 @@ after them.
   ten seconds and saying so, not kept; the live model carrying `low` by
   unit test; the view's drawing it, and the room's total, only by
   reading so far, as no board serves a `3d-low` model yet.
+- **Since step 6** (§10): the hub's own copies fill `low` where the
+  maker made none, for boards', the hub's, the library's and offered
+  looks alike, so the room's total can lighten any heavy look.
+
+## 10. As built: the hub filling, its own `3d-low` copies (step 6, 2026-12-12)
+
+- **What's made** (decision 10): for a model given out as a look with no
+  `3d-low` of its maker's, when it's over `3d-low`'s budget for its class
+  (person, object or room: `classOfSlot`) or has a picture over its
+  `textureSide`, the hub makes a copy (`src/cutdown.ts`):
+  - **triangles** simplified primitive by primitive toward the share
+    (meshoptimizer's `simplifyWithAttributes`), texture coordinates
+    weighing heavily (4) and normals a little (0.5) in each collapse, so
+    a face coloured from a cell of an atlas keeps its colour; and no
+    primitive's shape moved more than 2% of its size, since parts laid
+    close over one another (a helmet over a head) are simplified each on
+    its own and past that the one beneath shows through. A lean model may
+    so stay over its share: the starter knight, 5,800 triangles against a
+    trial share of 2,000, came to 3,409, looking as the original does;
+    a 5,000-triangle sphere reaches 1,000. The vertices no triangle uses
+    are left out; skins, morph targets and animations stay as they were.
+  - **pictures** decoded (`pngjs`, `jpeg-js`), made no larger than the
+    side (each new pixel the average of those it covers), and encoded as
+    Basis Universal ETC1S in KTX2 with all their smaller sizes
+    (`vendor/basis`, Binomial's own WebAssembly build of v2.50, in Node):
+    colour as sRGB, normal maps with the encoder's preset for them, the
+    rest linear. A 1024 picture takes about 2 seconds on a desktop; a
+    2048 one about 8, which is why it's made smaller first (and the
+    build refuses a 4096 one).
+- **Where it runs** (`src/hub_cuts.ts`): asked for the first time a look
+  is given out without one, made in the background one at a time in a
+  worker thread (`src/cutdown_worker.ts`) ended after the admin's
+  `assets.levels.fill.seconds` (default 120; `enabled` default true),
+  then checked as the hub's own (`gltf.ts` `hubCopyBudget`: `3d-low`'s
+  ceilings, with `KHR_texture_basisu`, which no file from outside may
+  use) and kept in `hub-cuts/` by hash, with an index of what became of
+  each model (made, already within, failed and why), by its hash and the
+  target, so nothing is made twice and a failure is tried again only
+  when the budget changes. Not counted against any board's quota; kept
+  until its model is no longer served and nobody has wanted it for a
+  week (a model is only known to be served once wanted again after a
+  restart, so not at once).
+- **Given out** as the look's `low` with `hub: true` (`space` 1.14), for
+  boards' looks, a room's own model, the hub's own slots, the library's
+  variants and offered looks; a maker's own `3d-low` always first, and a
+  model made for `3d-low` gets none. The view needs no change: it draws
+  `low` at Low and in the room's total (§9). The preview and the
+  technical view showing it as the hub's wait for the preview page
+  (step 3).
+- **The checker and KTX2** (`gltf.ts` `checkKtx2`): a KTX2 picture is
+  taken only under `hubCopyBudget`: one 2D image, vkFormat 0, BasisLZ or
+  Zstandard or none, a whole or partial chain of sizes, its index's
+  every part inside the file and apart, nothing after its end. Kept as it
+  is, since the hub wrote it.
+- **The pages' policy:** turning KTX2 into the graphics card's formats
+  is Basis Universal's transcoder, WebAssembly that three.js's
+  `KTX2Loader` runs in workers made from `blob:` addresses. The pages
+  drawing models (the 3D view's and the model page) now allow
+  `'wasm-unsafe-eval'` and `worker-src blob:` (`model_files.ts`
+  `DrawingModels`), and nothing more: the package's transcoder made
+  functions from strings, which needs `'unsafe-eval'`, so the hub builds
+  its own from Basis Universal's source without that (Emscripten's
+  `DYNAMIC_EXECUTION=0`; `vendor/basis/build_transcoder.sh`, recorded in
+  `vendor/three/README.md`), and a test holds it to that.
+- **Tried:** unit tests of the copy (triangles, KTX2 pictures within the
+  side, refused in a board's file), of the KTX2 check, of the worker and
+  its time limit, and of the copies kept (asked once, kept over a
+  restart, fits, failed, the admin's switch, pruning); in a browser, the
+  starter knight's copy at Low in the 3D view, drawn through the hub's
+  transcoder with nothing in the console, the same to look at as the
+  original at Low.
+- **Not yet:** copies of records' models (`board_models.ts`) and of
+  members' uploads; KTX2 for the `3d` file itself (smaller to send and to
+  hold, at every Detail); Medium cutting `3d` down to its own caps
+  (decision 9); the room's total lightening a look before its copy is
+  made (it's asked for as the look is first given out, and the view
+  sees it once it next reads the look, on a new room or a reload).

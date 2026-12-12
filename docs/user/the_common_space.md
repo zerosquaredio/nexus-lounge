@@ -220,8 +220,10 @@ draws: **Low** (quick), **Medium** (soft light and shadows), **High**
 each thing's box, its id and a thrown thing's path shown. Your choice is
 kept in this browser. Until you choose, the view starts at Medium and
 draws less on its own if frames are slow, saying so. At Low, a look
-whose maker also made a lighter version is drawn as that, and in a
-crowded room the heaviest such looks are drawn lighter first.
+whose maker also made a lighter version is drawn as that; for a heavy
+look whose maker made none, the hub makes one itself (a little after the
+look is first seen), and Low draws that. In a crowded room the heaviest
+looks with a lighter version are drawn lighter first.
 
 **Bench:** in the Debug view, **Bench** measures how your device draws
 the room you're in at Low, Medium and High, first as it is and then with

@@ -18,3 +18,8 @@
 *.png binary
 *.jpg binary
 *.jpeg binary
+
+# WebAssembly is bytes.
+*.wasm binary
+# The hub-built KTX2 transcoder has CR LF inside its code: kept as built.
+hub/control/vendor/three/examples/jsm/libs/basis/basis_transcoder.js -text

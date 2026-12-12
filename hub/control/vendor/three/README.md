@@ -30,6 +30,13 @@ the tarball.
 | `examples/jsm/utils/BufferGeometryUtils.js` | Imported by the loader | `fa8b3930d2c5bc6366516c636dee51fedcaecf51bfd3c245b350bda655fe194b` |
 | `examples/jsm/utils/SkeletonUtils.js` | Imported by the loader | `9e53f7de94e1a632b88113536c1c404e243dac973bad2e8e6d514ff49b569e65` |
 | `examples/jsm/environments/RoomEnvironment.js` | A room's soft light made in code, for the 3D view's environment at Standard and Full detail (build_looks_content.md decision 7); added 2026-12-11 from the same tarball | `a5090a8742dd40ba17acf5b1b8a76e49c2044db591d2f7286149cc1625ff487d` |
+| `examples/jsm/loaders/KTX2Loader.js` | Reads KTX2 textures, which the hub's own lighter copies of models have (build_asset_levels decision 10); added 2026-12-12 from the same tarball, with the change below | `970f9774285b3651f9aba5cd7c19437a4926d1ce1e86fefc7a256714188c4e5b` |
+| `examples/jsm/utils/WorkerPool.js` | Imported by the KTX2 loader: the workers it transcodes in | `5ac7095fd566bc9ae48376055fd66edf27cb9ebbf9e1269dc206bfd4933ae9eb` |
+| `examples/jsm/libs/ktx-parse.module.js` | Imported by the KTX2 loader: reads a KTX2 file's parts | `f40c491f6c44dde511268121f778a0050e73b1a15fd844c1ae2c78c73213eafc` |
+| `examples/jsm/libs/zstddec.module.js` | Imported by the KTX2 loader: Zstandard, which the hub's copies don't use (their textures are BasisLZ), so it's never started | `5cbf818e842628a4464e748594a6deae18ceddda3c2f541e7b3a0ff5fc7611e2` |
+| `examples/jsm/math/ColorSpaces.js` | Imported by the KTX2 loader; with the change below | `f2f73ec9d4ba7831cf618ae93739896471701e2c4cbb6d8bc693b3e937e5ad8f` |
+| `examples/jsm/libs/basis/basis_transcoder.js` | Basis Universal's transcoder (Apache-2.0, Binomial), which the KTX2 loader fetches and runs in its workers: **not the package's** but built by the hub, below | `24ef1b0c2d32eeee8b21d7d42d5f5c0b8ba391b69743164728d67fe292160577` |
+| `examples/jsm/libs/basis/basis_transcoder.wasm` | The transcoder's WebAssembly, built with it | `ee5bd7f0833df45683de55d43cbb7e7d7c74d45806ed0c62779d47a3f1dc1048` |
 
 This release of the package has no minified build (`build/` holds only
 the full files), so the full ones are copied: about 2.1 MB together
@@ -37,9 +44,10 @@ before the web server compresses them.
 
 ## The one change
 
-The five files under `examples/jsm/` import the library by its package
-name, which a browser cannot follow without an import map or a build step,
-and the hub's pages have neither. In each, that one line:
+The files under `examples/jsm/` that import the library (all but the
+KTX2 loader's helpers in `utils/WorkerPool.js` and `libs/`) import it by
+its package name, which a browser cannot follow without an import map or
+a build step, and the hub's pages have neither. In each, that one line:
 
     } from 'three';
 
@@ -47,9 +55,31 @@ is changed to:
 
     } from '../../../build/three.module.js';
 
-Nothing else is changed. `LICENSE` and the two files under `build/` are
-byte for byte the package's. The line ends are the package's (LF), which
-the repo's `.gitattributes` keeps.
+Nothing else is changed. `LICENSE`, the two files under `build/`, `utils/WorkerPool.js` and the
+files under `libs/` but the transcoder's two are byte for byte the
+package's (the package's `libs/basis/README.md` isn't copied). The line
+ends are the package's (LF), which the repo's `.gitattributes` keeps.
+
+## The transcoder, built by the hub
+
+The package's `libs/basis/basis_transcoder.js` makes functions from
+strings as it starts (Emscripten's embind does, unless told not to), which
+a page may only allow with `'unsafe-eval'`, and the hub's pages don't. So
+the two files there are built by the hub instead, from Basis Universal's
+own source at tag `v2_50` (the tarball
+`https://github.com/BinomialLLC/basis_universal/archive/refs/tags/v2_50.tar.gz`,
+SHA-256 `216e49e1f4213d4bfa4afaa07527e16bac28533dddd444197d3aa19230ac130c`),
+by `vendor/basis/build_transcoder.sh` with Emscripten 7.0.5: the
+repository's own flags for its transcoder, with `DYNAMIC_EXECUTION=0`.
+Built twice, the same bytes. Its API is the one the KTX2 loader of this
+release calls (`KTX2File`, `initializeBasis`). The pages then need
+`'wasm-unsafe-eval'`, to compile the WebAssembly, and `worker-src blob:`,
+for the loader's workers (`src/model_files.ts`), and nothing more.
+
+To rebuild: unpack the tarball outside the repo, install the
+[Emscripten SDK](https://emscripten.org/docs/getting_started/downloads.html),
+run `EMSDK=<its folder> vendor/basis/build_transcoder.sh <source> <out>`,
+copy the two files here, and put their hashes in the table.
 
 ## Checked by a test
 
