@@ -39,6 +39,19 @@ the same. Our own changes to one (drawn parts, hand finishing) are ours,
 and released under CC BY with the rest. The first: the main menu's
 figure, from BrianPenny's image on Pixabay (7499159).
 
+**AI-generated 3D models** (decided 2026-12-11): the same as images,
+for the same reason (no human author, no copyright), with the same
+cautions and two more. **The service's terms bind whoever downloads,**
+and they differ by service and plan: Meshy's community models are CC0
+by its terms; Tripo's gallery mixes free makers' models (public, all
+rights waived) with paid makers' (personal, non-commercial only), §3.1.
+**What went in:** many are made from an uploaded picture, so a model
+of someone's character, product or brand copies their design however
+it was made; skip those. A model a person has worked over by hand
+(retopologised, repainted) has their work in it: treat it as theirs.
+Keep any mark that says it's AI-made (Tripo's terms forbid removing
+one), and say so in its credit ("made with Tripo AI").
+
 **The hub's library is stricter still.** The hub serves its library's
 files to anyone at `/assets/<hash>`, and its starter content is in a
 public repo, so a look in it is passed on, not only used. So the
@@ -160,6 +173,7 @@ credit); **check** (looks usable, terms not yet read in full);
 | [Low Poly Cyberpunk Pack](https://reodesuxz.itch.io/low-poly-cyberpunk-pack), [PSX Cyber Agent](https://isberg.itch.io/psx-cyber-agent), [GridForge starter](https://bbujjong.itch.io/gridforge-free-starter-4k-pbr-materials) | Their own: free to use, "do not redistribute" | — | **no**: no redistribution |
 | [Cocos Cyberpunk demo](https://store.cocos.com/app/detail/4543) and its GitHub copies | None stated; free on the Cocos Store; Cocos's user agreement keeps its rights | A whole cyberpunk city | **no**: unlicensed. Ask Cocos in writing if ever wanted |
 | [Meshy community models](https://www.meshy.ai/subcategory/cyberpunk) (AI-made; [outfits](https://www.meshy.ai/tags/cyberpunk-outfit) too) | **CC0 1.0** for 3D models published to its Community ([Terms of Use](https://www.meshy.ai/terms-of-use) §3.3, updated 2026-12-04); images uploaded with them are CC BY-**NC** 4.0, so leave those out. §3.7: no rights in third-party material a model contains | 15,000+ cyberpunk models, and outfits | **next**, one by one: skip any that copy someone's character, logo or product (Cyberpunk 2077's, a film's), as for Sketchfab. Downloads need a Meshy account (a subscription for some), so the owner fetches them; keep each model's page link. Our own generations on a paid plan would be ours |
+| [Tripo gallery](https://studio.tripo3d.ai/3d-model-gallery/) (AI-made, 30M+ models) | By [its Terms](https://www.tripo3d.ai/terms) (updated 2026-11-13): a **free maker's** model is public and "anyone… may use, copy, modify, distribute or commercially exploit" it, without attribution (§5.2.1, a CC0-like waiver); a **paid maker's** public model is for other users' "personal, non-commercial purposes" only (§5.2.3). Its pages don't show which (signed out, at least). No removing its AI labels (§3.2) | Everything, of very mixed quality; many copy real products (a Ducati, a branded watch) or others' characters | **check**: only where a model can be shown to be a free maker's (ask Tripo how a downloader tells); skip brands and characters. Needs a Tripo account to download |
 
 ### 3.2 Figures and avatars
 
