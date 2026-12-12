@@ -258,7 +258,18 @@ refresh, so the slowest frames are the figure to watch. **First figures**
 fps at every Detail, slowest frames 6 to 7 ms; 31 to 50 draw calls and
 10,000 to 21,000 triangles as the room is, 151 to 278 and 79,000 to
 160,000 crowded; texture memory 6, 10 and 21 MB. Far within any target:
-the phone and the laptop are what will tell.
+the phone and the laptop are what will tell. **The owner's phone**
+(an iPhone 15 Pro Max, "Apple GPU"; the Workshop, full screen, portrait,
+third person; 860 by 1502 pixels): 60 fps at every Detail, crowded or
+not, slowest frames 17 ms (18 at Medium crowded); 31 to 68 draw calls and
+7,000 to 16,000 triangles as the room is, 96 to 229 and 54,000 to
+143,000 crowded; 22 textures, 7, 11 and 22 MB. So a recent flagship phone
+draws a busy room at High; starting every touch screen at Low is too
+cautious for such phones. **What it can't say:** Safari holds a page to
+60 fps, so every row is at the cap, and five seconds is too short to see
+a phone slow as it warms. Wanted next in the bench: doubling the crowd
+until frames slip, to find the headroom; each frame's own drawing time;
+and an optional long run for heat.
 
 **Then the viewer's counts,** kept by the hub, never anything about a
 person: how many sessions use each way of seeing and each Detail; how
