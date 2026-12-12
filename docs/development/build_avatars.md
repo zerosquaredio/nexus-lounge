@@ -3,8 +3,8 @@
 Status: noted 2026-12-12 at the owner's request, from reading Resonite's
 [Avatar](https://wiki.resonite.com/Avatar) construct and its
 [list of avatar bases](https://wiki.resonite.com/Resonite_ready_avatar_bases).
-The direction (VRM, below) is the owner's; nothing else is decided and
-nothing is built. Hub plan H43.
+The direction (VRM, below) is the owner's; phase 1's decisions too
+(2026-12-12, below). Hub plan H43.
 
 ## What there is now
 
@@ -42,7 +42,39 @@ free by VRoid Studio, with a maintained three.js loader
   whether it may be passed on or changed, and the credit; which fits the
   credit and licence the hub already keeps for every look.
 
-## Phases (each useful alone; none designed yet)
+## Phase 1, decided (the owner's, 2026-12-12)
+
+1. **The viewer reads VRM with pixiv's `three-vrm`** (MIT, 3.6.x),
+   copied into the hub as three.js is (pinned, each file's hash in a
+   README, served from the hub's own address), loaded only when a look
+   is VRM: the bone map (and its normalized skeleton, so one clip plays
+   on any VRM), MToon, spring bones, expressions and look-at, for this
+   phase and the next.
+2. **VRM 1.0 and 0.x both** (`VRMC_vrm`, `VRMC_materials_mtoon`,
+   `VRMC_springBone`, `VRMC_node_constraint`; and 0.x's `VRM`): the
+   checker validates each part it keeps against the file (every node,
+   mesh, material and texture it names in range, every number finite and
+   bounded, every text short and without control characters), keeps only
+   what it validated, and rewrites the extension from that, as it does
+   the rest of the JSON; what it doesn't understand is dropped.
+3. **A VRM's own terms are enforced for sharing:** its `meta` (who may
+   wear it, commercial use, redistribution, modification, credit) is read
+   into the look's credit and shown on the preview page; a look whose
+   terms let only its author wear it, or forbid passing it on, is never
+   offered to others or put in the library, only worn by whoever
+   uploaded it.
+
+**The order:** (a) the checker taking VRM (`src/vrm.ts`), with the
+terms read; (b) `three-vrm` vendored and the viewers loading a VRM look
+through it (MToon drawn, spring bones moving); (c) things held in the
+hand bones, seats at the hips; (d) the terms enforced where looks are
+offered and uploaded; (e) clips shared through the normalized skeleton.
+`.vrm` files are taken as `.glb` (they are one). **Known gap:** the
+hub's lighter copy (cutdown.ts) reads models with glTF Transform, which
+drops extensions it doesn't know, so a VRM's copy for Low is a plain
+model until that's handled.
+
+## Phases (each useful alone)
 
 1. **The bone map.** Read VRM's humanoid map (and, for models without
    VRM, offer one by measuring, as `looks/tools/rig_humanoid.py` does, for
