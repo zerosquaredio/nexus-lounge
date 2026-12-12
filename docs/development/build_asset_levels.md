@@ -299,8 +299,12 @@ room (12 times 150,000 triangles, 1.8 million) is past what this phone
 held, so a look within its budget isn't enough: the room as a whole
 (above) is needed. **Caveats:** the crowd's copies share one figure's
 model and textures, so twelve different people would cost more texture
-memory and materials; heat not yet measured; and a 2023 flagship, not
-the mid-range phone four years old that Low is for.
+memory and materials; and a 2023 flagship, not the mid-range phone four
+years old that Low is for. **Heat (Long bench, the same phone):** High
+with a crowd of 12 for three minutes held steady, the slowest frames 17
+to 18 ms and work 3.5 to 3.6 ms in every half minute. That load is about
+a fifth of what the phone can draw, so it may not warm it much; a phone
+near its limit is the harsher case.
 
 **Then the viewer's counts,** kept by the hub, never anything about a
 person: how many sessions use each way of seeing and each Detail; how
