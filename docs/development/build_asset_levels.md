@@ -241,6 +241,25 @@ counts) and the largest texture the browser allows. Run first on the
 owner's phone, laptop and any headset: the quickest real data while there
 are few people.
 
+**As built (2026-12-12):** not a page of its own but a **Bench** button in
+the 3D view's Debug Detail, so it measures our viewer in whatever room
+one is in (the Workshop for figures to compare). It draws the room at
+Low, Medium and High for five seconds each, after two to settle, as it
+is and then with a crowd of twelve unanimated copies of someone drawn
+there (sharing their geometry and textures, so the crowd adds draw calls
+and triangles, not texture memory), and shows a table to copy: frame
+rate, the mean of the slowest 5% of frames, draw calls and triangles a
+frame, textures drawn and their memory uncompressed (with mipmaps and
+the shadow map), and the device's own facts (its graphics as WebGL names
+them, largest texture, view size, touch screen, cores, memory where the
+browser says). Nothing leaves the page. Frame rate stops at the screen's
+refresh, so the slowest frames are the figure to watch. **First figures**
+(the owner's desktop, an RTX 5070 Ti, the Garden at 677 by 440): about 175
+fps at every Detail, slowest frames 6 to 7 ms; 31 to 50 draw calls and
+10,000 to 21,000 triangles as the room is, 151 to 278 and 79,000 to
+160,000 crowded; texture memory 6, 10 and 21 MB. Far within any target:
+the phone and the laptop are what will tell.
+
 **Then the viewer's counts,** kept by the hub, never anything about a
 person: how many sessions use each way of seeing and each Detail; how
 often people change Detail, and which way; frame rate in bands for each

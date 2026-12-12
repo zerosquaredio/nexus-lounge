@@ -400,6 +400,10 @@ class View3D {
         const kept = OldDetails[was] || was;
         this.detail = Details.includes(kept) ? kept : map.coarse ? 'low' : 'medium';
         this.detailButton = button('Detail: ' + DetailNames[this.detail], 'How much the view draws: Debug, Low, Medium, High', () => this.cycleDetail());
+        //  the bench (build_asset_levels.md §7), from the debug view
+        this.bench = null;
+        this.benchButton = button('Bench', 'Measure how this device draws this room at each Detail (about 45 seconds)', () => this.runBench());
+        this.benchButton.hidden = 'debug' !== this.detail;
         this.canvas = document.createElement('canvas');
         this.canvas.tabIndex = 0;
         this.canvas.setAttribute('role', 'img');
@@ -1626,6 +1630,191 @@ class View3D {
         }
     }
 
+    //  ── The bench (build_asset_levels.md §7) ──────────────────────────
+
+    //  How this device draws this room at each Detail, as the room is and
+    //  with a crowd of a dozen figures (copies of someone drawn here):
+    //  frame rate, the slowest frames, draw calls, triangles, textures.
+    //  Shown here to copy; nothing is sent anywhere
+    async runBench() {
+        if (this.bench) {
+            return;
+        }
+        const was = this.detail;
+        const wait = ms => new Promise(done => setTimeout(done, ms));
+        const rows = [];
+        this.benchButton.disabled = true;
+        this.detailButton.disabled = true;
+        this.bench = { sampling: false };
+        const say = text => {
+            this.fps.textContent = text;
+        };
+        try {
+            for (const crowd of [false, true]) {
+                for (const detail of ['low', 'medium', 'high']) {
+                    this.detail = detail;
+                    this.applyDetail();
+                    say(`bench: ${DetailNames[detail]}${crowd ? ', crowded' : ''}…`);
+                    //  the room and its people drawn again, their looks read
+                    await wait(1500);
+                    const extra = crowd ? this.benchCrowd() : null;
+                    if (crowd && !extra) {
+                        rows.push({ detail, crowd, none: true });
+                        continue;
+                    }
+                    await wait(500);
+                    this.bench = { sampling: true, gaps: [], calls: 0, triangles: 0, n: 0 };
+                    await wait(5000);
+                    const b = this.bench;
+                    this.bench = { sampling: false };
+                    if (extra) {
+                        this.scene.remove(extra);
+                    }
+                    const gaps = b.gaps.slice(1).sort((x, y) => x - y);
+                    const mean = gaps.reduce((s, g) => s + g, 0) / (gaps.length || 1);
+                    const slow = gaps.slice(Math.floor(gaps.length * 0.95));
+                    rows.push({
+                        detail,
+                        crowd,
+                        fps: Math.round(1000 / mean),
+                        slowest: Math.round(slow.reduce((s, g) => s + g, 0) / (slow.length || 1)),
+                        calls: Math.round(b.calls / (b.n || 1)),
+                        triangles: Math.round(b.triangles / (b.n || 1)),
+                        ...this.textureFigures(),
+                    });
+                }
+            }
+        } finally {
+            this.bench = null;
+            this.detail = was;
+            this.applyDetail();
+            this.benchButton.disabled = false;
+            this.detailButton.disabled = false;
+        }
+        this.showBench(rows);
+    }
+
+    //  A dozen copies of someone drawn here, on a grid round the room's
+    //  middle, unanimated; null if nobody is drawn (in first person,
+    //  oneself isn't)
+    benchCrowd() {
+        const people = [...this.movers.values()].filter(m => m.key.startsWith('["person"'));
+        if (!people.length) {
+            return null;
+        }
+        const crowd = new Group();
+        for (let i = 0; i < 12; i++) {
+            const from = people[i % people.length].group;
+            //  copied without what the view keeps on each part (a mixer,
+            //  a path), which three.js would copy as JSON and can't
+            const kept = [];
+            from.traverse(o => {
+                kept.push([o, o.userData]);
+                o.userData = {};
+            });
+            let copy;
+            try {
+                copy = cloneModel(from);
+            } finally {
+                for (const [o, data] of kept) {
+                    o.userData = data;
+                }
+            }
+            copy.position.set(((i % 4) - 1.5) * 1.2, from.position.y, (Math.floor(i / 4) - 1) * 1.2);
+            crowd.add(copy);
+        }
+        this.scene.add(crowd);
+        return crowd;
+    }
+
+    //  The textures drawn now: how many, and their memory on the card,
+    //  uncompressed (four bytes a pixel, a third more for mipmaps), with
+    //  the sun's shadow map
+    textureFigures() {
+        const seen = new Map();
+        const add = t => {
+            if (!t || !t.isTexture || seen.has(t.uuid)) {
+                return;
+            }
+            const img = t.image || {};
+            const w = img.width || img.videoWidth || 0;
+            const h = img.height || img.videoHeight || 0;
+            seen.set(t.uuid, w * h * 4 * (t.generateMipmaps ? 4 / 3 : 1));
+        };
+        this.scene.traverseVisible(o => {
+            for (const m of [].concat(o.material || [])) {
+                for (const v of Object.values(m)) {
+                    add(v);
+                }
+            }
+        });
+        let bytes = [...seen.values()].reduce((s, b) => s + b, 0);
+        if (this.sun && this.sun.visible && this.renderer.shadowMap.enabled) {
+            bytes += this.sun.shadow.mapSize.x * this.sun.shadow.mapSize.y * 4;
+        }
+        return { textures: seen.size, textureMB: Math.round(bytes / 1024 / 104.8576) / 10 };
+    }
+
+    //  What this device says of itself, for reading the figures: none of it
+    //  leaves this page
+    deviceFacts() {
+        const gl = this.renderer.getContext();
+        const info = gl.getExtension('WEBGL_debug_renderer_info');
+        const nav = navigator;
+        return [
+            `graphics: ${(info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || 'not said'}`,
+            `largest texture: ${gl.getParameter(gl.MAX_TEXTURE_SIZE)}; WebGL ${this.renderer.capabilities.isWebGL2 ? 2 : 1}`,
+            `view: ${this.canvas.width} by ${this.canvas.height} pixels (pixel ratio ${Math.round((window.devicePixelRatio || 1) * 100) / 100})`,
+            `touch screen: ${window.matchMedia?.('(pointer: coarse)').matches ? 'yes' : 'no'}; cores: ${nav.hardwareConcurrency || '?'}${nav.deviceMemory ? `; memory: about ${nav.deviceMemory} GB` : ''}`,
+        ];
+    }
+
+    //  The figures, over the view, with a button to copy them
+    showBench(rows) {
+        const pad = (s, n) => String(s).padStart(n);
+        const lines = [
+            `Bench, ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC, in ${String((this.map.zone() || {}).id || 'this room').replace(/^zone:/, '')}`,
+            ...this.deviceFacts(),
+            '',
+            'Detail  crowd   fps  slowest 5% (ms)  draw calls  triangles  textures  texture MB',
+            ...rows.map(r =>
+                r.none
+                    ? `${DetailNames[r.detail].padEnd(7)} yes     nobody drawn here to copy (leave first person)`
+                    : `${DetailNames[r.detail].padEnd(7)} ${(r.crowd ? 'yes' : 'no').padEnd(5)} ${pad(r.fps, 5)}  ${pad(r.slowest, 15)}  ${pad(r.calls, 10)}  ${pad(r.triangles, 9)}  ${pad(r.textures, 8)}  ${pad(r.textureMB, 10)}`
+            ),
+            '',
+            'The frame rate stops at the screen\'s own (often 60), so the slowest frames say more: under 17 ms holds 60 fps, under 33 ms 30.',
+        ];
+        const text = lines.join('\n');
+        if (!this.benchPanel) {
+            this.benchPanel = document.createElement('div');
+            this.benchPanel.className = 'bench';
+            this.view.append(this.benchPanel);
+        }
+        const panel = this.benchPanel;
+        panel.textContent = '';
+        const pre = document.createElement('pre');
+        pre.textContent = text;
+        const copy = document.createElement('button');
+        copy.type = 'button';
+        copy.textContent = 'Copy';
+        copy.addEventListener('click', () => {
+            navigator.clipboard?.writeText(text).then(
+                () => (copy.textContent = 'Copied'),
+                () => (copy.textContent = 'Select the text to copy it')
+            );
+        });
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.textContent = 'Close';
+        close.addEventListener('click', () => {
+            panel.hidden = true;
+            this.canvas.focus();
+        });
+        panel.append(pre, copy, close);
+        panel.hidden = false;
+    }
+
     //  ── Building (build_building.md §9) ───────────────────────────────
 
     //  The map page's bar (above the view), Build button (with the view's
@@ -2468,6 +2657,9 @@ class View3D {
         }
         this.frame = requestAnimationFrame(t => this.tick(t));
         const dt = Math.min(0.1, (now - this.last) / 1000);
+        if (this.bench && this.bench.sampling) {
+            this.bench.gaps.push(now - this.last);
+        }
         this.last = now;
 
         //  turning and looking up and down: the keys, or a standard
@@ -2545,6 +2737,11 @@ class View3D {
         }
         this.placeCamera(zone, me, dt);
         this.renderer.render(this.scene, this.camera);
+        if (this.bench && this.bench.sampling) {
+            this.bench.calls += this.renderer.info.render.calls;
+            this.bench.triangles += this.renderer.info.render.triangles;
+            this.bench.n++;
+        }
 
         this.frames++;
         if (now - this.fpsAt >= 1000) {
@@ -2756,6 +2953,7 @@ class View3D {
             this.map.setDetail(this.detail);
         }
         this.detailButton.textContent = 'Detail: ' + DetailNames[this.detail];
+        this.benchButton.hidden = 'debug' !== this.detail;
         this.applyDetail();
     }
 

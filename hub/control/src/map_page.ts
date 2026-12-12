@@ -196,6 +196,8 @@ body:has(.map-stage.full) { overflow: hidden; }
 .space-3d .view > .tools button { padding: .1rem .5rem; font-size: .8rem; opacity: .85; }
 .space-3d .view > .tools button[aria-pressed="true"] { font-weight: bold; }
 .space-3d .fps { position: absolute; top: .3rem; right: .5rem; font-size: .75rem; color: var(--dim); }
+.space-3d .bench { position: absolute; left: .5rem; right: .5rem; bottom: .5rem; max-height: 80%; overflow: auto; padding: .5rem; background: var(--bg); opacity: .95; border-radius: 4px; }
+.space-3d .bench pre { margin: 0 0 .4rem; font-size: .75rem; white-space: pre; overflow-x: auto; }
 .space-3d .by { position: absolute; left: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .85rem; background: var(--bg); opacity: .85; }
 .space-3d .told { position: absolute; top: 2.2rem; left: 50%; transform: translateX(-50%); max-width: 80%; margin: 0; padding: .3rem .6rem; font-size: .9rem; background: var(--bg); opacity: .9; border-radius: 4px; }
 .space-3d .credit { position: absolute; right: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .75rem; color: var(--dim); background: var(--bg); opacity: .85; }

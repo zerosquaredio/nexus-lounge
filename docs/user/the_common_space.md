@@ -220,6 +220,15 @@ shadows), **High** (sharper shadows), or **Debug**, the plain look with
 each thing's box, its id and a thrown thing's path shown. Your choice is
 kept in this browser.
 
+**Bench:** in the Debug view, **Bench** measures how your device draws
+the room you're in at Low, Medium and High, first as it is and then with
+a crowd of a dozen copies of someone there (about 45 seconds; stay out
+of first person so there's someone to copy). It shows the frame rate,
+the slowest frames, draw calls, triangles and texture memory, and what
+your device says of itself, with a **Copy** button. Nothing is sent
+anywhere; share the figures if you'd like to help set the hub's
+budgets.
+
 **The Workshop** (east of the Garden, on hubs that have it) is a place
 to try all of this: things to carry and throw, paper planes, a ball
 that changes colour, a statue anyone may paint and resize, a rack of
