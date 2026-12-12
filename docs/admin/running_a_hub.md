@@ -630,6 +630,14 @@ twice; a failure is in the log as `looks: no 3d-low copy of …`, and is
 tried again only if you change the budget. `"enabled": false` makes
 none, and viewers draw each look's own file at every Detail.
 
+**Pictures for the map:** the starter library and figures come with
+icons (`looks/library/icons/`, `looks/figures/icons/`), set by `hubctl
+library import looks/library/library.json` and `hubctl look import
+looks/figures/figures.json`; set your own looks' with `hubctl look icon`
+and `hubctl library icon`. The 2D map draws them in place of shapes.
+Running `library import` again also puts right any starter model whose
+file changed (in 2026-12, 24 outdoor models that drew nothing in 3D).
+
 **The preview** (`/looks/preview`): builders and boards' sysops may try a
 model there before using it: the hub checks it, measures it against
 your budgets and makes its copy as above, one at a time across the hub

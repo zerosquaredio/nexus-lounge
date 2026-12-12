@@ -11,7 +11,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { basename, dirname, join } from 'node:path';
-import { HubLooks, libraryOf, lookLimits, SlotNames, type LibraryCredit, type LibraryName } from './looks.ts';
+import { checkLook, HubLooks, libraryOf, limitFor, lookLimits, SlotNames, type LibraryCredit, type LibraryName } from './looks.ts';
+import { createHash } from 'node:crypto';
 import { BoardFiles } from './board_files.ts';
 import { chatScopes, HubAccount, HubAccountCallbackPath } from './hub_account.ts';
 import { AdminNotices, hubChat } from './admin_notices.ts';
@@ -157,6 +158,13 @@ seconds, for people as they next arrive somewhere)
   look offer FILE --title TEXT
                          a look (a .glb) people may choose for themselves
   look withdraw SHA256   take an offered look back (its first 12 digits do)
+  look import FILE       people's figures from a list (looks/figures/
+                         figures.json): each offered that isn't yet, its
+                         picture for the map set where it gives one
+  look icon SLOT [FILE] | look icon --offered SHA256 [FILE]
+                         a look's picture for the 2D map (a PNG or JPEG),
+                         drawn there in place of a shape; without FILE,
+                         taken away
 
 The hub's library of named looks (build_looks_content.md decisions 4 and
 11): each name ("plaster", "armchair") with numbered variants, reviewed
@@ -174,7 +182,12 @@ before they're offered; places and things keep the name and number
                          covers as it repeats, 1 where it doesn't say)
   library import FILE    many at once, from a list (FILE's "names", each
                          with its variants' files beside FILE); those there
-                         already left as they are
+                         already kept, their file put right where it
+                         changed (the hub's own, never a builder's) and
+                         their picture for the map set where it's given
+  library icon NAME N [FILE]
+                         a variant's picture for the 2D map; without FILE,
+                         taken away
   library review|default|withdraw|restore NAME N
                          a variant offered, made the default, withdrawn
                          (kept for what uses it), or offered again
@@ -1074,6 +1087,42 @@ export async function run(argv: string[]): Promise<void> {
                     console.log(o ? `"${o.title}" isn't offered any more.` : 'No one offered look starts with that.');
                     return;
                 }
+                //  a look's picture for the 2D map (build_asset_levels step 5):
+                //  look icon SLOT FILE, or look icon --offered SHA256 FILE;
+                //  without FILE, taken away
+                if ('icon' === what) {
+                    const target = options.offered ? { offered: options.offered } : { slot: need(positional, 2, 'SLOT') };
+                    const file = positional[options.offered ? 2 : 3] ?? null;
+                    const icon = looks.setIcon(target, file ? readFileSync(file) : null);
+                    console.log(icon ? `Its picture for the map is ${icon.sha256.slice(0, 12)}.` : 'It has no picture for the map now.');
+                    return;
+                }
+                //  people's figures from a list (looks/figures/figures.json):
+                //  each offered that isn't yet, and its icon set where given
+                if ('import' === what) {
+                    const path = need(positional, 2, 'FILE');
+                    const given = JSON.parse(readFileSync(path, 'utf8')) as { figures?: { file: string; title: string; icon?: string }[] };
+                    let offered = 0;
+                    let icons = 0;
+                    for (const f of given.figures ?? []) {
+                        const body = readFileSync(join(dirname(path), f.file));
+                        const sha = checkLook('model', body, limitFor(lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets), 'model', '3d'), '3d').sha256;
+                        if (!looks.offered().some(o => o.sha256 === sha)) {
+                            looks.offer(body, f.title, f.file);
+                            offered++;
+                        }
+                        if (f.icon) {
+                            const icon = readFileSync(join(dirname(path), f.icon));
+                            const had = looks.offered().find(o => o.sha256 === sha)?.icon;
+                            if (!had || had.sha256 !== createHash('sha256').update(icon).digest('hex')) {
+                                looks.setIcon({ offered: sha }, icon);
+                                icons++;
+                            }
+                        }
+                    }
+                    console.log(`${offered} figures offered, ${icons} icons set.`);
+                    return;
+                }
                 throw new HubError('usage', `Unknown look command "${what}"\n\n${Usage}`);
             }
             case 'library': {
@@ -1108,7 +1157,7 @@ export async function run(argv: string[]): Promise<void> {
                 }
                 if ('import' === what) {
                     const path = need(positional, 2, 'FILE');
-                    let given: { names?: { name: string; about?: string; suits?: string[]; tags?: string[]; default?: number; variants?: { file: string; words: string; colour?: string; metres?: number; level?: string; made?: string; credit: LibraryCredit }[] }[] };
+                    let given: { names?: { name: string; about?: string; suits?: string[]; tags?: string[]; default?: number; variants?: { file: string; words: string; colour?: string; metres?: number; level?: string; made?: string; icon?: string; credit: LibraryCredit }[] }[] };
                     try {
                         given = JSON.parse(readFileSync(path, 'utf8'));
                     } catch (e) {
@@ -1116,22 +1165,51 @@ export async function run(argv: string[]): Promise<void> {
                     }
                     let added = 0;
                     let kept = 0;
+                    let updated = 0;
+                    let icons = 0;
                     for (const n of given.names ?? []) {
                         for (const v of n.variants ?? []) {
                             const body = readFileSync(join(dirname(path), v.file));
                             const had = looks.variant(n.name)?.name.variants ?? [];
-                            if (had.some(x => x.words === v.words)) {
+                            const same = had.find(x => x.words === v.words);
+                            //  there already: its file put right where it
+                            //  changed (one of the hub's own, not a builder's),
+                            //  and its picture for the map set where given
+                            if (same) {
                                 kept++;
+                                if ('hubctl' === same.by && same.sha256 !== looks.replaceVariant(n.name, same.n, body).sha256) {
+                                    updated++;
+                                }
+                                if (v.icon) {
+                                    const icon = readFileSync(join(dirname(path), v.icon));
+                                    if (same.icon?.sha256 !== createHash('sha256').update(icon).digest('hex')) {
+                                        looks.setIcon({ name: n.name, n: same.n }, icon);
+                                        icons++;
+                                    }
+                                }
                                 continue;
                             }
-                            looks.addVariant(n.name, body, { words: v.words, about: n.about ?? n.name, suits: n.suits ?? [], tags: n.tags ?? [], ...(v.colour ? { colour: v.colour } : {}), ...(v.metres ? { metres: v.metres } : {}), ...(v.level ? { level: v.level } : {}), ...(v.made ? { made: v.made } : {}), credit: v.credit, by: 'hubctl', reviewed: true });
+                            const made = looks.addVariant(n.name, body, { words: v.words, about: n.about ?? n.name, suits: n.suits ?? [], tags: n.tags ?? [], ...(v.colour ? { colour: v.colour } : {}), ...(v.metres ? { metres: v.metres } : {}), ...(v.level ? { level: v.level } : {}), ...(v.made ? { made: v.made } : {}), credit: v.credit, by: 'hubctl', reviewed: true });
+                            if (v.icon) {
+                                looks.setIcon({ name: n.name, n: made.n }, readFileSync(join(dirname(path), v.icon)));
+                                icons++;
+                            }
                             added++;
                         }
                         if (n.default && looks.variant(n.name, n.default)) {
                             looks.reviewVariant(n.name, n.default, 'default');
                         }
                     }
-                    console.log(`${added} variants added${kept ? `, ${kept} there already` : ''}.`);
+                    console.log(`${added} variants added${kept ? `, ${kept} there already` : ''}${updated ? `, ${updated} of them with their file put right` : ''}${icons ? `, ${icons} icons set` : ''}.`);
+                    return;
+                }
+                //  a variant's picture for the 2D map: library icon NAME N FILE
+                //  (without FILE, taken away)
+                if ('icon' === what) {
+                    const name = need(positional, 2, 'NAME');
+                    const n = Number(need(positional, 3, 'N'));
+                    const icon = looks.setIcon({ name, n }, positional[4] ? readFileSync(positional[4]) : null);
+                    console.log(icon ? `"${name}" ${n}'s picture for the map is ${icon.sha256.slice(0, 12)}.` : `"${name}" ${n} has no picture for the map now.`);
                     return;
                 }
                 if (['review', 'default', 'withdraw', 'restore'].includes(what)) {

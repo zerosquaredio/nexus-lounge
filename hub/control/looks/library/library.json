@@ -17,7 +17,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/chair-1.png"
         },
         {
           "file": "chair-2.glb",
@@ -28,7 +29,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/chair-2.png"
         },
         {
           "file": "chair-3.glb",
@@ -39,7 +41,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/chair-3.png"
         },
         {
           "file": "chair-4.glb",
@@ -50,7 +53,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#dfeaec"
+          "colour": "#dfeaec",
+          "icon": "icons/chair-4.png"
         },
         {
           "file": "chair-5.glb",
@@ -61,7 +65,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#a3b6b6"
+          "colour": "#a3b6b6",
+          "icon": "icons/chair-5.png"
         }
       ]
     },
@@ -81,7 +86,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f9a39e"
+          "colour": "#f9a39e",
+          "icon": "icons/armchair-1.png"
         },
         {
           "file": "armchair-2.glb",
@@ -92,7 +98,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#dfeaec"
+          "colour": "#dfeaec",
+          "icon": "icons/armchair-2.png"
         },
         {
           "file": "armchair-3.glb",
@@ -103,7 +110,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#a1bef0"
+          "colour": "#a1bef0",
+          "icon": "icons/armchair-3.png"
         }
       ]
     },
@@ -123,7 +131,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f9a39e"
+          "colour": "#f9a39e",
+          "icon": "icons/sofa-1.png"
         },
         {
           "file": "sofa-2.glb",
@@ -134,7 +143,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f9a39e"
+          "colour": "#f9a39e",
+          "icon": "icons/sofa-2.png"
         },
         {
           "file": "sofa-3.glb",
@@ -145,7 +155,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#a1bef0"
+          "colour": "#a1bef0",
+          "icon": "icons/sofa-3.png"
         }
       ]
     },
@@ -165,7 +176,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/bench-1.png"
         },
         {
           "file": "bench-2.glb",
@@ -176,7 +188,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/bench-2.png"
         }
       ]
     },
@@ -196,7 +209,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/stool-1.png"
         },
         {
           "file": "stool-2.glb",
@@ -207,7 +221,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/stool-2.png"
         }
       ]
     },
@@ -228,7 +243,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f2be9e"
+          "colour": "#f2be9e",
+          "icon": "icons/stump-1.png"
         },
         {
           "file": "stump-2.glb",
@@ -239,7 +255,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f2be9e"
+          "colour": "#f2be9e",
+          "icon": "icons/stump-2.png"
         }
       ]
     },
@@ -259,7 +276,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#dfeaec"
+          "colour": "#dfeaec",
+          "icon": "icons/floor-lamp-1.png"
         },
         {
           "file": "floor-lamp-2.glb",
@@ -270,7 +288,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#fff5ca"
+          "colour": "#fff5ca",
+          "icon": "icons/floor-lamp-2.png"
         }
       ]
     },
@@ -290,7 +309,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#dfeaec"
+          "colour": "#dfeaec",
+          "icon": "icons/table-lamp-1.png"
         },
         {
           "file": "table-lamp-2.glb",
@@ -301,7 +321,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#fff5ca"
+          "colour": "#fff5ca",
+          "icon": "icons/table-lamp-2.png"
         }
       ]
     },
@@ -322,7 +343,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#ddf2f5"
+          "colour": "#ddf2f5",
+          "icon": "icons/campfire-1.png"
         },
         {
           "file": "campfire-2.glb",
@@ -333,7 +355,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#ffc5a7"
+          "colour": "#ffc5a7",
+          "icon": "icons/campfire-2.png"
         }
       ]
     },
@@ -353,7 +376,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/table-1.png"
         },
         {
           "file": "table-2.glb",
@@ -364,7 +388,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/table-2.png"
         },
         {
           "file": "table-3.glb",
@@ -375,7 +400,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/table-3.png"
         },
         {
           "file": "table-4.glb",
@@ -386,7 +412,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/table-4.png"
         }
       ]
     },
@@ -406,7 +433,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/coffee-table-1.png"
         },
         {
           "file": "coffee-table-2.glb",
@@ -417,7 +445,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#dfeaec"
+          "colour": "#dfeaec",
+          "icon": "icons/coffee-table-2.png"
         },
         {
           "file": "coffee-table-3.glb",
@@ -428,7 +457,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/coffee-table-3.png"
         }
       ]
     },
@@ -448,7 +478,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/desk-1.png"
         },
         {
           "file": "desk-2.glb",
@@ -459,7 +490,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/desk-2.png"
         }
       ]
     },
@@ -479,7 +511,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/side-table-1.png"
         },
         {
           "file": "side-table-2.glb",
@@ -490,7 +523,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/side-table-2.png"
         }
       ]
     },
@@ -510,7 +544,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/bookcase-1.png"
         },
         {
           "file": "bookcase-2.glb",
@@ -521,7 +556,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/bookcase-2.png"
         },
         {
           "file": "bookcase-3.glb",
@@ -532,7 +568,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/bookcase-3.png"
         }
       ]
     },
@@ -552,7 +589,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/plant-1.png"
         },
         {
           "file": "plant-2.glb",
@@ -563,7 +601,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/plant-2.png"
         },
         {
           "file": "plant-3.glb",
@@ -574,7 +613,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/plant-3.png"
         },
         {
           "file": "plant-4.glb",
@@ -585,7 +625,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/plant-4.png"
         }
       ]
     },
@@ -605,7 +646,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f9a39e"
+          "colour": "#f9a39e",
+          "icon": "icons/rug-1.png"
         },
         {
           "file": "rug-2.glb",
@@ -616,7 +658,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f9a39e"
+          "colour": "#f9a39e",
+          "icon": "icons/rug-2.png"
         },
         {
           "file": "rug-3.glb",
@@ -627,7 +670,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f9a39e"
+          "colour": "#f9a39e",
+          "icon": "icons/rug-3.png"
         },
         {
           "file": "rug-4.glb",
@@ -638,7 +682,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/rug-4.png"
         }
       ]
     },
@@ -658,7 +703,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/box-1.png"
         },
         {
           "file": "box-2.glb",
@@ -669,7 +715,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/box-2.png"
         }
       ]
     },
@@ -689,7 +736,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#dfeaec"
+          "colour": "#dfeaec",
+          "icon": "icons/television-1.png"
         },
         {
           "file": "television-2.glb",
@@ -700,7 +748,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#96a7a7"
+          "colour": "#96a7a7",
+          "icon": "icons/television-2.png"
         }
       ]
     },
@@ -720,7 +769,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#a3b6b6"
+          "colour": "#a3b6b6",
+          "icon": "icons/radio-1.png"
         }
       ]
     },
@@ -740,7 +790,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#d2b494"
+          "colour": "#d2b494",
+          "icon": "icons/teddy-bear-1.png"
         }
       ]
     },
@@ -760,7 +811,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f3cca8"
+          "colour": "#f3cca8",
+          "icon": "icons/coat-rack-1.png"
         }
       ]
     },
@@ -780,7 +832,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#dfeaec"
+          "colour": "#dfeaec",
+          "icon": "icons/bin-1.png"
         }
       ]
     },
@@ -800,7 +853,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#70e6d6"
+          "colour": "#70e6d6",
+          "icon": "icons/tree-1.png"
         },
         {
           "file": "tree-2.glb",
@@ -811,7 +865,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f2be9e"
+          "colour": "#f2be9e",
+          "icon": "icons/tree-2.png"
         },
         {
           "file": "tree-3.glb",
@@ -822,7 +877,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#e7b5a3"
+          "colour": "#e7b5a3",
+          "icon": "icons/tree-3.png"
         },
         {
           "file": "tree-4.glb",
@@ -833,7 +889,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f2be9e"
+          "colour": "#f2be9e",
+          "icon": "icons/tree-4.png"
         },
         {
           "file": "tree-5.glb",
@@ -844,7 +901,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#ffc78a"
+          "colour": "#ffc78a",
+          "icon": "icons/tree-5.png"
         }
       ]
     },
@@ -864,7 +922,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#73eddd"
+          "colour": "#73eddd",
+          "icon": "icons/bush-1.png"
         },
         {
           "file": "bush-2.glb",
@@ -875,7 +934,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#73eddd"
+          "colour": "#73eddd",
+          "icon": "icons/bush-2.png"
         }
       ]
     },
@@ -895,7 +955,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f2be9e"
+          "colour": "#f2be9e",
+          "icon": "icons/rock-1.png"
         },
         {
           "file": "rock-2.glb",
@@ -906,7 +967,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#73eddd"
+          "colour": "#73eddd",
+          "icon": "icons/rock-2.png"
         },
         {
           "file": "rock-3.glb",
@@ -917,7 +979,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#ddf2f5"
+          "colour": "#ddf2f5",
+          "icon": "icons/rock-3.png"
         }
       ]
     },
@@ -937,7 +1000,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#73eddd"
+          "colour": "#73eddd",
+          "icon": "icons/flowers-1.png"
         },
         {
           "file": "flowers-2.glb",
@@ -948,7 +1012,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#73eddd"
+          "colour": "#73eddd",
+          "icon": "icons/flowers-2.png"
         },
         {
           "file": "flowers-3.glb",
@@ -959,7 +1024,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#73eddd"
+          "colour": "#73eddd",
+          "icon": "icons/flowers-3.png"
         }
       ]
     },
@@ -979,7 +1045,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#ffffff"
+          "colour": "#ffffff",
+          "icon": "icons/mushroom-1.png"
         },
         {
           "file": "mushroom-2.glb",
@@ -990,7 +1057,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#ffffff"
+          "colour": "#ffffff",
+          "icon": "icons/mushroom-2.png"
         }
       ]
     },
@@ -1010,7 +1078,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#ddf2f5"
+          "colour": "#ddf2f5",
+          "icon": "icons/statue-1.png"
         },
         {
           "file": "statue-2.glb",
@@ -1021,7 +1090,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#ccdbde"
+          "colour": "#ccdbde",
+          "icon": "icons/statue-2.png"
         },
         {
           "file": "statue-3.glb",
@@ -1032,7 +1102,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#ccdbde"
+          "colour": "#ccdbde",
+          "icon": "icons/statue-3.png"
         }
       ]
     },
@@ -1052,7 +1123,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#f19398"
+          "colour": "#f19398",
+          "icon": "icons/tent-1.png"
         }
       ]
     },
@@ -1072,7 +1144,8 @@
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
           },
-          "colour": "#ffc5a7"
+          "colour": "#ffc5a7",
+          "icon": "icons/fence-1.png"
         }
       ]
     },
@@ -1091,7 +1164,8 @@
             "url": "https://kenney.nl/assets/food-kit",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/apple-1.png"
         }
       ]
     },
@@ -1110,7 +1184,8 @@
             "url": "https://kenney.nl/assets/food-kit",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/loaf-1.png"
         },
         {
           "file": "loaf-2.glb",
@@ -1120,7 +1195,8 @@
             "url": "https://kenney.nl/assets/food-kit",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/loaf-2.png"
         }
       ]
     },
@@ -1139,7 +1215,8 @@
             "url": "https://kenney.nl/assets/food-kit",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/cake-1.png"
         },
         {
           "file": "cake-2.glb",
@@ -1149,7 +1226,8 @@
             "url": "https://kenney.nl/assets/food-kit",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/cake-2.png"
         }
       ]
     },
@@ -1168,7 +1246,8 @@
             "url": "https://kenney.nl/assets/food-kit",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/cup-1.png"
         },
         {
           "file": "cup-2.glb",
@@ -1178,7 +1257,8 @@
             "url": "https://kenney.nl/assets/food-kit",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/cup-2.png"
         }
       ]
     },
@@ -1197,7 +1277,8 @@
             "url": "https://kenney.nl/assets/food-kit",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/pizza-1.png"
         }
       ]
     },
@@ -1216,7 +1297,8 @@
             "url": "https://kenney.nl/assets/food-kit",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/donut-1.png"
         }
       ]
     },
@@ -1235,7 +1317,8 @@
             "url": "https://kenney.nl/assets/food-kit",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/watermelon-1.png"
         }
       ]
     },
@@ -1254,7 +1337,8 @@
             "url": "https://kenney.nl/assets/cube-pets",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/pet-1.png"
         },
         {
           "file": "pet-2.glb",
@@ -1264,7 +1348,8 @@
             "url": "https://kenney.nl/assets/cube-pets",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/pet-2.png"
         },
         {
           "file": "pet-3.glb",
@@ -1274,7 +1359,8 @@
             "url": "https://kenney.nl/assets/cube-pets",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/pet-3.png"
         },
         {
           "file": "pet-4.glb",
@@ -1284,7 +1370,8 @@
             "url": "https://kenney.nl/assets/cube-pets",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/pet-4.png"
         },
         {
           "file": "pet-5.glb",
@@ -1294,7 +1381,8 @@
             "url": "https://kenney.nl/assets/cube-pets",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/pet-5.png"
         },
         {
           "file": "pet-6.glb",
@@ -1304,7 +1392,8 @@
             "url": "https://kenney.nl/assets/cube-pets",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/pet-6.png"
         },
         {
           "file": "pet-7.glb",
@@ -1314,7 +1403,8 @@
             "url": "https://kenney.nl/assets/cube-pets",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/pet-7.png"
         },
         {
           "file": "pet-8.glb",
@@ -1324,7 +1414,8 @@
             "url": "https://kenney.nl/assets/cube-pets",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/pet-8.png"
         },
         {
           "file": "pet-9.glb",
@@ -1334,7 +1425,8 @@
             "url": "https://kenney.nl/assets/cube-pets",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/pet-9.png"
         },
         {
           "file": "pet-10.glb",
@@ -1344,7 +1436,8 @@
             "url": "https://kenney.nl/assets/cube-pets",
             "licence": "CC0-1.0",
             "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-          }
+          },
+          "icon": "icons/pet-10.png"
         }
       ]
     },

@@ -18,8 +18,18 @@ for img in j.get('images', []):
     img['bufferView'] = len(j['bufferViews']) - 1
     img['mimeType'] = 'image/png' if uri.lower().endswith('.png') else 'image/jpeg'
     del img['uri']
-# a scene lists only its roots (some packs list children too)
-children = {c for n in j.get('nodes', []) for c in n.get('children', [])}
+# a scene lists only its roots: some packs list children too, and some
+# (Kenney's Nature Kit) list only a child, under a root they don't list; so
+# each node listed becomes its topmost parent, once
+parent = {c: i for i, n in enumerate(j.get('nodes', [])) for c in n.get('children', [])}
+def top(n):
+    while n in parent:
+        n = parent[n]
+    return n
 for sc in j.get('scenes', []):
-    sc['nodes'] = [n for n in sc.get('nodes', []) if n not in children]
+    roots = []
+    for n in sc.get('nodes', []):
+        if top(n) not in roots:
+            roots.append(top(n))
+    sc['nodes'] = roots
 write(out, j, b)

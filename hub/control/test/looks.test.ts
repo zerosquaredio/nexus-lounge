@@ -438,6 +438,35 @@ test("a board's look carries its picture for the map, once kept and passed as a 
     }
 });
 
+test("the hub's own looks carry their pictures for the map: its slots', the library's and those offered (looks step f)", () => {
+    const s = layers();
+    try {
+        const icon = makePng({ width: 64, height: 64, colour: [10, 120, 200] });
+        const url = `/assets/${sha(icon)}`;
+        s.looks.set('door', door(), 'door.glb');
+        s.looks.setIcon({ slot: 'door' }, icon);
+        assert.equal(s.world.pick(null, ['door'])!.icon!.url, url);
+        const v = s.looks.addVariant('lamp', figure(), { words: 'a tall lamp', about: 'a lamp', suits: ['light'], credit: { text: 'Kenney', licence: 'CC0-1.0' }, by: 'hubctl', reviewed: true });
+        assert.equal(s.world.libraryLook('lamp', v.n)!.icon, undefined);
+        s.looks.setIcon({ name: 'lamp', n: v.n }, icon);
+        assert.equal(s.world.libraryLook('lamp', v.n)!.icon!.sha256, sha(icon));
+        const o = s.looks.offer(figure(), 'A figure', 'fig.glb');
+        s.looks.setIcon({ offered: o.sha256.slice(0, 12) }, icon);
+        assert.equal(s.world.offeredLook(o.sha256)!.icon!.url, url);
+        //  served from the hub's store, and kept while named
+        assert.equal(s.looks.file(sha(icon))!.type, 'image/png');
+        s.looks.setIcon({ slot: 'door' }, null);
+        s.looks.setIcon({ name: 'lamp', n: v.n }, null);
+        assert.ok(s.looks.file(sha(icon)), 'still the offered look\'s');
+        s.looks.setIcon({ offered: o.sha256 }, null);
+        assert.equal(s.looks.file(sha(icon)), null);
+        //  a picture only
+        assert.throws(() => s.looks.setIcon({ slot: 'door' }, Buffer.from('nope')), /PNG or a JPEG/);
+    } finally {
+        s.done();
+    }
+});
+
 test("a board's room wears its own model and sound over its board's and the hub's, once they're kept and pass", () => {
     const s = layers();
     try {

@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { run } from '../src/cli.ts';
+import { HubLooks, lookLimits } from '../src/looks.ts';
+import { makeConfig } from '../src/config.ts';
 import { box, buildGlb, makePng } from './glb.ts';
 
 describe('hubctl library', () => {
@@ -54,5 +56,46 @@ describe('hubctl library', () => {
         await assert.rejects(cli('library', 'add', 'stool', join(dir, 'chair.glb'), '--words', 'a stool', '--credit', 'Kenney', '--licence', 'CC0-1.0'), /says what it suits/);
         await cli('library', 'add', 'stool', join(dir, 'chair.glb'), '--words', 'a stool', '--credit', 'Kenney', '--licence', 'CC0-1.0', '--suits', 'seat');
         assert.match(out.at(-1)!, /"stool" 1: a stool .*reviewed/);
+    });
+
+    it("puts a changed file right in place, sets pictures for the map, and offers figures with theirs", async () => {
+        const credit = { text: 'Kenney', licence: 'CC0-1.0' };
+        writeFileSync(join(dir, 'tree.glb'), buildGlb({ meshes: [{ primitives: [box(0.5, 2, 0.5)] }], nodes: [] }));
+        const list = (icon?: string) =>
+            writeFileSync(
+                join(dir, 'library.json'),
+                JSON.stringify({ names: [{ name: 'tree', about: 'a tree', suits: ['decoration'], variants: [{ file: 'tree.glb', words: 'an oak', credit, ...(icon ? { icon } : {}) }] }] })
+            );
+        list();
+        await cli('library', 'import', join(dir, 'library.json'));
+        const looks = () => new HubLooks(join(dir, 'hub-looks'), () => lookLimits(makeConfig({ domain: 'hub.test' }).assets.boardFiles.maxBytes));
+        const before = looks().variant('tree', 1)!.variant;
+        //  the file fixed (its scene names its mesh now), and an icon: the
+        //  same variant, its number kept, its file and picture new
+        writeFileSync(join(dir, 'tree.glb'), buildGlb({ meshes: [{ primitives: [box(0.5, 2, 0.5)] }], nodes: [{ mesh: 0 }] }));
+        writeFileSync(join(dir, 'tree.png'), makePng({ width: 32, height: 32, colour: [20, 140, 40] }));
+        list('tree.png');
+        await cli('library', 'import', join(dir, 'library.json'));
+        assert.match(out.at(-1)!, /0 variants added, 1 there already, 1 of them with their file put right, 1 icons set\./);
+        const after = looks().variant('tree', 1)!.variant;
+        assert.equal(after.n, 1);
+        assert.notEqual(after.sha256, before.sha256);
+        assert.ok(after.icon);
+        assert.equal(looks().file(after.icon!.sha256)!.type, 'image/png');
+        assert.equal(looks().file(before.sha256), null, 'the old file let go');
+        //  again: nothing to do
+        await cli('library', 'import', join(dir, 'library.json'));
+        assert.match(out.at(-1)!, /^0 variants added, 1 there already\.$/);
+        //  one at a time, and taken away
+        await cli('library', 'icon', 'tree', '1');
+        assert.equal(looks().variant('tree', 1)!.variant.icon, undefined);
+        //  people's figures from their list, with their pictures
+        writeFileSync(join(dir, 'ada.glb'), buildGlb({ meshes: [{ primitives: [box(0.4, 1.7, 0.3)] }], nodes: [{ mesh: 0 }] }));
+        writeFileSync(join(dir, 'figures.json'), JSON.stringify({ figures: [{ file: 'ada.glb', title: 'Ada', icon: 'tree.png' }] }));
+        await cli('look', 'import', join(dir, 'figures.json'));
+        assert.match(out.at(-1)!, /1 figures offered, 1 icons set\./);
+        await cli('look', 'import', join(dir, 'figures.json'));
+        assert.match(out.at(-1)!, /0 figures offered, 0 icons set\./);
+        assert.ok(looks().offered()[0]!.icon);
     });
 });

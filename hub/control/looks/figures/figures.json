@@ -9,7 +9,8 @@
         "url": "https://kaylousberg.itch.io/kaykit-adventurers",
         "licence": "CC0-1.0",
         "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-      }
+      },
+      "icon": "icons/knight.png"
     },
     {
       "file": "mage.glb",
@@ -19,7 +20,8 @@
         "url": "https://kaylousberg.itch.io/kaykit-adventurers",
         "licence": "CC0-1.0",
         "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-      }
+      },
+      "icon": "icons/mage.png"
     },
     {
       "file": "ranger.glb",
@@ -29,7 +31,8 @@
         "url": "https://kaylousberg.itch.io/kaykit-adventurers",
         "licence": "CC0-1.0",
         "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-      }
+      },
+      "icon": "icons/ranger.png"
     },
     {
       "file": "rogue.glb",
@@ -39,7 +42,8 @@
         "url": "https://kaylousberg.itch.io/kaykit-adventurers",
         "licence": "CC0-1.0",
         "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-      }
+      },
+      "icon": "icons/rogue.png"
     },
     {
       "file": "barbarian.glb",
@@ -49,7 +53,8 @@
         "url": "https://kaylousberg.itch.io/kaykit-adventurers",
         "licence": "CC0-1.0",
         "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-      }
+      },
+      "icon": "icons/barbarian.png"
     },
     {
       "file": "rogue-hooded.glb",
@@ -59,7 +64,8 @@
         "url": "https://kaylousberg.itch.io/kaykit-adventurers",
         "licence": "CC0-1.0",
         "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-      }
+      },
+      "icon": "icons/rogue-hooded.png"
     },
     {
       "file": "female-a.glb",
@@ -69,7 +75,8 @@
         "url": "https://kenney.nl/assets/mini-characters",
         "licence": "CC0-1.0",
         "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-      }
+      },
+      "icon": "icons/female-a.png"
     },
     {
       "file": "female-b.glb",
@@ -79,7 +86,8 @@
         "url": "https://kenney.nl/assets/mini-characters",
         "licence": "CC0-1.0",
         "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-      }
+      },
+      "icon": "icons/female-b.png"
     },
     {
       "file": "female-c.glb",
@@ -89,7 +97,8 @@
         "url": "https://kenney.nl/assets/mini-characters",
         "licence": "CC0-1.0",
         "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-      }
+      },
+      "icon": "icons/female-c.png"
     },
     {
       "file": "male-a.glb",
@@ -99,7 +108,8 @@
         "url": "https://kenney.nl/assets/mini-characters",
         "licence": "CC0-1.0",
         "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-      }
+      },
+      "icon": "icons/male-a.png"
     },
     {
       "file": "male-b.glb",
@@ -109,7 +119,8 @@
         "url": "https://kenney.nl/assets/mini-characters",
         "licence": "CC0-1.0",
         "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-      }
+      },
+      "icon": "icons/male-b.png"
     },
     {
       "file": "male-c.glb",
@@ -119,7 +130,8 @@
         "url": "https://kenney.nl/assets/mini-characters",
         "licence": "CC0-1.0",
         "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-      }
+      },
+      "icon": "icons/male-c.png"
     }
   ]
 }

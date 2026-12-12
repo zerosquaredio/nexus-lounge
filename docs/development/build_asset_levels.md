@@ -6,7 +6,7 @@ Decisions 1, 2 and 12 are the owner's; 3 to 11 accepted the same day;
 **Steps 1 and 2 built** 2026-12-12 (§6), as looks and content's step (e);
 **step 5's 3D part** (§9) and **step 6's first part**, the hub's own
 `3d-low` copies (§10), the same day; **step 3's 3D part**, the preview
-page (§11), with them.
+page (§11), with them; **step 5's map part**, looks' icons (§12).
 **Revised 2026-12-12, the owner's:** the 3D levels are now one version
 and an optional lighter one made by hand (`3d`, `3d-low`), and how much a
 view draws is the viewer's setting (decision 3); each 3D setting gets a
@@ -552,3 +552,22 @@ after them.
 - **Not yet:** the other levels (the text line, ANSI, the map's icon) and
   a whole manifest at once; what's missing, by each hub's rules, with
   step 4.
+
+## 12. As built: viewers choosing, the map's part (step 5, 2026-12-12)
+
+- **A look's icon** (`space` 1.15): a board's manifest may give a slot
+  with a model a picture at the `map` level beside it; that's its icon,
+  kept and checked as a picture (`map`'s level, measured against
+  `iconSide`), and carried by the look as `icon` (`url`, `sha256`). The
+  hub's own looks (its slots, the library's variants, those offered)
+  carry theirs where the admin set one (build_looks_content.md §11).
+- **The 2D map draws it** in place of a shape: a person's look's icon
+  where they have no profile picture of their own, a mob's and a built
+  thing's in place of their squares; from the hub's own address only.
+- **Tried:** unit tests (a manifest's icon, a board's look carrying it
+  once kept and only if it's a picture, the hub's looks carrying theirs,
+  hubctl setting them); in a browser, people drawn as the knight's icon
+  and the Workshop's library things as theirs.
+- **Not yet:** an icon with no model (a slot drawn on the map only),
+  sprite sheets (the map's `sheetSide`), and the text views and door
+  using `text` and `ansi`.

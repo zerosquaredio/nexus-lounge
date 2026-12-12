@@ -308,3 +308,34 @@ cones: a built thing had only its kind's slot, and a kind with none
 - **Not yet:** a builder serving their own files from their board or
   node (the hub keeping a cached copy), and a picture of each model in
   the lists; with the map's icons (f).
+
+## 11. As built: (f), the map's icons (2026-12-12)
+
+- **The starter content's pictures for the map:** each of the library's
+  93 models and the 12 figures drawn by `looks/tools/render_icons.py`
+  (Blender, from the front, a little above and to the right, flat studio
+  light, an outline, on a transparent background, 128 pixels square),
+  in `looks/library/icons/` and `looks/figures/icons/`, named in
+  `library.json` and `figures.json` (`icon`), and kept there by
+  `build_starter.py` when it builds again. Same credit as each model.
+- **Into a hub:** `hubctl library import` sets each variant's icon (and
+  puts its file right where it changed); `hubctl look import
+  figures.json` offers the figures not yet offered and sets their icons;
+  `hubctl look icon SLOT FILE` and `--offered` for the hub's own slots
+  and a single offered look; `hubctl library icon NAME N FILE` for one
+  variant. Kept in the hub's store beside the look, as a `map` picture.
+- **On the map:** the look's icon in place of a person's dot (their own
+  profile picture first), a mob's square and a built thing's square
+  (asset levels step 5, build_asset_levels.md §12).
+- **Found on the way: 24 of the starter models drew nothing.** The
+  bushes, campfires, fence, flowers, mushrooms, rocks, statues, stumps,
+  tent and trees (Kenney's Nature Kit) had scenes listing none of their
+  nodes: the pack lists only a child under a root it doesn't list, and
+  `embed.py`, keeping a scene's roots only, dropped it. The 3D view draws
+  a file's scene, so they were invisible in 3D. `embed.py` now keeps each
+  listed node's topmost parent; the 24 files put right in place; `hubctl
+  library import` puts them right in a hub's library (their numbers
+  kept, so what uses them follows).
+- **Not yet:** icons for the hub's kinds' slots (`thing:seat`, ...) where
+  a hub sets its own looks for them (`hubctl look icon`), a floor's
+  colour or pattern on the map, and the icon in the lists and panels.

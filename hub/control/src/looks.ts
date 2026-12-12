@@ -209,6 +209,14 @@ export interface LookFile {
     //  what the admin called it (the file's name, or --name), for the list
     name: string;
     setAt: string;
+    //  its picture for the 2D map (build_asset_levels step 5)
+    icon?: LookIcon;
+}
+
+//  a look's picture for the map, kept in the hub's store beside it
+export interface LookIcon {
+    sha256: string;
+    mediaType: string;
 }
 
 export interface OfferedLook extends LookFile {
@@ -258,6 +266,8 @@ export interface LibraryVariant {
     //  6): its kind's level and by hand where it doesn't say
     level?: Level;
     made?: Made;
+    //  its picture for the 2D map (build_asset_levels step 5)
+    icon?: LookIcon;
     credit: LibraryCredit;
     //  reviewed: offered to everyone; proposed: its proposer's alone, until
     //  a curator reviews it; withdrawn: kept for what uses it, not offered
@@ -391,8 +401,8 @@ export class HubLooks {
     //  files no slot or offer names any more
     private prune(): void {
         const named = new Set([
-            ...[...Object.values(this.state.slots), ...this.state.offered].map(f => f.sha256),
-            ...Object.values(this.state.library).flatMap(l => l.variants.map(v => v.sha256)),
+            ...[...Object.values(this.state.slots), ...this.state.offered].flatMap(f => [f.sha256, ...(f.icon ? [f.icon.sha256] : [])]),
+            ...Object.values(this.state.library).flatMap(l => l.variants.flatMap(v => [v.sha256, ...(v.icon ? [v.icon.sha256] : [])])),
         ]);
         let files: string[] = [];
         try {
@@ -499,13 +509,58 @@ export class HubLooks {
     //  A file of the hub's looks, to serve; null if it isn't one
     file(sha256: string): { path: string; type: string } | null {
         this.load();
-        const f =
-            Object.values(this.state.slots).find(x => x.sha256 === sha256) ??
-            this.state.offered.find(x => x.sha256 === sha256) ??
-            Object.values(this.state.library)
-                .flatMap(l => l.variants)
-                .find(v => v.sha256 === sha256);
+        const all = [...Object.values(this.state.slots), ...this.state.offered, ...Object.values(this.state.library).flatMap(l => l.variants)];
+        const f = all.find(x => x.sha256 === sha256) ?? all.map(x => x.icon).find(i => i?.sha256 === sha256);
         return f ? { path: this.path(sha256), type: f.mediaType } : null;
+    }
+
+    //  A picture for the map (build_asset_levels step 5), checked as a
+    //  `map` picture and kept, for setIcon
+    private iconOf(body: Buffer): LookIcon {
+        const checked = checkLook('picture', body, limitFor(this.maxBytes(), 'picture', 'map'), 'map');
+        this.keep(checked);
+        return { sha256: checked.sha256, mediaType: checked.mediaType };
+    }
+
+    //  The picture for the map of a slot's look, a look offered (by its
+    //  hash) or a library variant; null takes it away
+    setIcon(where: { slot: string } | { offered: string } | { name: string; n: number }, body: Buffer | null): LookIcon | null {
+        this.load(true);
+        const target =
+            'slot' in where
+                ? this.state.slots[where.slot]
+                : 'offered' in where
+                  ? this.state.offered.find(f => f.sha256 === where.offered || (where.offered.length >= 12 && f.sha256.startsWith(where.offered)))
+                  : this.state.library[where.name]?.variants.find(v => v.n === where.n);
+        if (!target) {
+            throw new HubError('usage', 'slot' in where ? `The hub has no look for ${where.slot}.` : 'offered' in where ? 'No look offered has that hash.' : `The library has no "${where.name}" ${where.n}.`);
+        }
+        const icon = body ? this.iconOf(body) : null;
+        if (icon) {
+            target.icon = icon;
+        } else {
+            delete target.icon;
+        }
+        this.save();
+        return icon;
+    }
+
+    //  A library variant's file put right (its maker's fix, hubctl library
+    //  import of a changed file): checked as the variant's kind and level,
+    //  its number, words, credit and icon kept, so what uses it follows
+    replaceVariant(name: string, n: number, body: Buffer): LibraryVariant {
+        this.load(true);
+        const v = this.state.library[name]?.variants.find(x => x.n === n);
+        if (!v) {
+            throw new HubError('usage', `The library has no "${name}" ${n}.`);
+        }
+        const checked = checkLook(v.kind, body, limitFor(this.maxBytes(), v.kind, v.level), v.level);
+        if (checked.sha256 !== v.sha256) {
+            this.keep(checked);
+            Object.assign(v, { sha256: checked.sha256, size: checked.body.length, mediaType: checked.mediaType });
+            this.save();
+        }
+        return v;
     }
 
     //  ---- the library
@@ -825,6 +880,9 @@ export interface WorldLooksDeps {
 
 type Checked = { sha256: string; mediaType: string; path: string } | { failed: string };
 
+//  a hub look's icon, as a look carries it
+const iconRef = (f: { icon?: LookIcon }): { icon?: { url: string; sha256: string } } => (f.icon ? { icon: { url: assetUrl(f.icon.sha256), sha256: f.icon.sha256 } } : {});
+
 //  Which look each slot gets (decision 12): a board's own, in its rooms and
 //  for what is its (its door and portals where they stand in a hub place,
 //  its stand, its objects and mobs), over the hub's, over the built-in
@@ -855,6 +913,7 @@ export class WorldLooks {
             {
                 url: assetUrl(v.sha256),
                 sha256: v.sha256,
+                ...(v.icon ? { icon: { url: assetUrl(v.icon.sha256), sha256: v.icon.sha256 } } : {}),
                 credit: { text: v.credit.text, ...(v.credit.url ? { url: v.credit.url } : {}), licence: v.credit.licence, ...(v.credit.licenceUrl ? { licenceUrl: v.credit.licenceUrl } : {}) },
                 ...(v.metres ? { metres: v.metres } : {}),
             },
@@ -865,7 +924,7 @@ export class WorldLooks {
 
     private hubLook(slot: string): LookRef | null {
         const f = this.deps.hub?.slots()[slot];
-        return f && !this.deps.blocked?.(f.sha256) ? this.withLow({ url: assetUrl(f.sha256), sha256: f.sha256 }, slotInfo(slot)?.kind, slot) : null;
+        return f && !this.deps.blocked?.(f.sha256) ? this.withLow({ url: assetUrl(f.sha256), sha256: f.sha256, ...iconRef(f) }, slotInfo(slot)?.kind, slot) : null;
     }
 
     //  |look| with the hub's own lighter copy as its low version, where it
@@ -978,7 +1037,7 @@ export class WorldLooks {
     //  A look the hub offers people, by its hash
     offeredLook(sha256: string): LookRef | null {
         const f = this.deps.hub?.offered().find(o => o.sha256 === sha256);
-        return f && !this.deps.blocked?.(f.sha256) ? this.withLow({ url: assetUrl(f.sha256), sha256: f.sha256 }, 'model', 'person') : null;
+        return f && !this.deps.blocked?.(f.sha256) ? this.withLow({ url: assetUrl(f.sha256), sha256: f.sha256, ...iconRef(f) }, 'model', 'person') : null;
     }
 
     //  What someone wears (decision 13), by their choice (Profile.lookFrom)

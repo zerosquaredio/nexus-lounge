@@ -74,6 +74,10 @@ sysop, from the board.
 
 ### On the map
 
+On the 2D map, people and things whose look has a picture for the map
+are drawn as that picture (a person's own profile picture comes first);
+others as a dot or a small square.
+
 Press **Build**, at the top left of the map, where you stand. The map
 gets an orange border while you build, and a bar above it says where
 your changes go: straight into the place, or into a draft. In the bar:

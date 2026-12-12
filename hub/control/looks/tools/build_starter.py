@@ -98,6 +98,8 @@ for key, (about, suits, variants) in NAMES.items():
         v = {'file': fn, 'words': words, 'credit': {'text': PACKS[pack][1], 'url': PACKS[pack][2], 'licence': CC0, 'licenceUrl': CC0_URL}}
         c = colour(os.path.join(lib, fn))
         if c: v['colour'] = c
+        # its picture for the 2D map, where render_icons.py has made it
+        if os.path.exists(os.path.join(lib, 'icons', fn[:-4] + '.png')): v['icon'] = 'icons/' + fn[:-4] + '.png'
         entry['variants'].append(v)
     names.append(entry)
 json.dump({'about': 'The hub\'s starter library (build_looks_content.md step b): made by build_starter.py from CC0 packs by Kenney; import with hubctl library import.', 'names': names}, open(os.path.join(lib, 'library.json'), 'w', encoding='utf-8'), indent=2)
@@ -115,6 +117,8 @@ for name, title in MINI:
     subprocess.run([sys.executable, os.path.join(here, 'keep_anims.py'), tmp, os.path.join(figs, name.replace('character-', '') + '.glb'), K], check=True)
     os.remove(tmp)
     figures.append({'file': name.replace('character-', '') + '.glb', 'title': title, 'credit': {'text': 'Kenney, Mini Characters', 'url': PACKS['mini'][2], 'licence': CC0, 'licenceUrl': CC0_URL}})
+for fig in figures:
+    if os.path.exists(os.path.join(figs, 'icons', fig['file'][:-4] + '.png')): fig['icon'] = 'icons/' + fig['file'][:-4] + '.png'
 json.dump({'about': 'People\'s figures, offered with hubctl look offer: KayKit\'s with animations merged in by merge_anims.py, Kenney\'s trimmed to 16 by keep_anims.py.', 'figures': figures}, open(os.path.join(figs, 'figures.json'), 'w', encoding='utf-8'), indent=2)
 shutil.copy(os.path.join(unpacked, PACKS['mini'][0], 'License.txt'), os.path.join(figs, 'LICENSE-kenney_mini-characters.txt'))
 print(f"{sum(len(n['variants']) for n in names)} variants in {len(names)} names; {len(figures)} figures")
