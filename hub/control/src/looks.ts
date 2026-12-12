@@ -607,6 +607,11 @@ export class HubLooks {
         }
         if ('review' === what || 'restore' === what) {
             v.status = 'reviewed';
+            //  a name's first reviewed variant (an upload that made the
+            //  name) is its default
+            if (!l.variants.some(x => x.n === l.default && 'reviewed' === x.status && x.n !== n)) {
+                l.default = n;
+            }
         } else if ('withdraw' === what) {
             if (l.default === n && l.variants.filter(x => 'reviewed' === x.status && x.n !== n).length) {
                 l.default = l.variants.find(x => 'reviewed' === x.status && x.n !== n)!.n;
@@ -620,6 +625,30 @@ export class HubLooks {
         }
         this.save();
         return l;
+    }
+
+    //  Builders' uploads (decision 5): the bytes |did| has up (or all
+    //  builders, without), each file once, what's withdrawn not counted
+    uploadedBytes(did?: string): number {
+        this.load();
+        const seen = new Map<string, number>();
+        for (const l of Object.values(this.state.library)) {
+            for (const v of l.variants) {
+                if ('hubctl' !== v.by && 'withdrawn' !== v.status && (!did || v.by === did)) {
+                    seen.set(v.sha256, v.size);
+                }
+            }
+        }
+        return [...seen.values()].reduce((a, b) => a + b, 0);
+    }
+
+    //  Uploads waiting for a curator, and |did|'s own (theirs to withdraw)
+    uploads(only?: { status?: LibraryVariant['status']; by?: string }): { name: LibraryName; variant: LibraryVariant }[] {
+        this.load();
+        return Object.values(this.state.library)
+            .flatMap(l => l.variants.map(variant => ({ name: l, variant })))
+            .filter(x => 'hubctl' !== x.variant.by && (!only?.status || x.variant.status === only.status) && (!only?.by || x.variant.by === only.by))
+            .sort((a, b) => b.variant.addedAt.localeCompare(a.variant.addedAt));
     }
 
     manifest(): DefaultsManifest {
@@ -661,22 +690,42 @@ export class HubLooks {
 //  The library as building uses it (looks step c): a reviewed model
 //  variant by name and number (its default without one), and the whole of
 //  it for the build panel. One withdrawn is still worn where it was chosen
-export function libraryOf(hub: HubLooks): {
-    library: (name: string, n?: number, kind?: 'model' | 'picture') => { name: string; n: number; words: string; suits: string[] } | null;
-    libraryList: () => { name: string; about: string; suits: string[]; kind: 'model' | 'picture'; default: number; variants: { n: number; words: string }[] }[];
+export function libraryOf(
+    hub: HubLooks,
+    blocked?: (sha256: string) => boolean
+): {
+    library: (name: string, n?: number, kind?: 'model' | 'picture', did?: string) => { name: string; n: number; words: string; suits: string[] } | null;
+    libraryList: (did?: string) => { name: string; about: string; suits: string[]; kind: 'model' | 'picture'; default: number; variants: { n: number; words: string; mine?: boolean }[] }[];
 } {
     //  a name's models, or its pictures (a floor's, a wall's): a name is one
     //  or the other, by what it suits
     const kindOf = (l: LibraryName): 'model' | 'picture' => (l.suits.every(s => 'floor' === s || 'wall' === s) ? 'picture' : 'model');
+    //  what |did| may choose: what's reviewed, and their own uploads still
+    //  waiting (decision 11: usable in their places at once); nothing
+    //  blocked
+    const offered = (v: LibraryVariant, did?: string) => ('reviewed' === v.status || (!!did && 'proposed' === v.status && v.by === did)) && !blocked?.(v.sha256);
     return {
-        library: (name, n, kind = 'model') => {
-            const f = hub.variant(name, n);
-            return f && 'reviewed' === f.variant.status && kind === f.variant.kind ? { name: f.name.name, n: f.variant.n, words: f.variant.words, suits: f.name.suits } : null;
+        library: (name, n, kind = 'model', did) => {
+            const l = hub.variant(name)?.name;
+            if (!l) {
+                return null;
+            }
+            //  without a number: its default, else (a name only their upload
+            //  has) their first
+            const v = undefined !== n ? l.variants.find(x => x.n === n) : (l.variants.find(x => x.n === l.default && offered(x, did)) ?? l.variants.find(x => offered(x, did)));
+            return v && offered(v, did) && kind === v.kind ? { name: l.name, n: v.n, words: v.words, suits: l.suits } : null;
         },
-        libraryList: () =>
+        libraryList: did =>
             hub
                 .library()
-                .map(l => ({ name: l.name, about: l.about, suits: l.suits, kind: kindOf(l), default: l.default, variants: l.variants.filter(v => 'reviewed' === v.status && kindOf(l) === v.kind).map(v => ({ n: v.n, words: v.words })) }))
+                .map(l => ({
+                    name: l.name,
+                    about: l.about,
+                    suits: l.suits,
+                    kind: kindOf(l),
+                    default: l.default,
+                    variants: l.variants.filter(v => offered(v, did) && kindOf(l) === v.kind).map(v => ({ n: v.n, words: v.words, ...('reviewed' !== v.status ? { mine: true } : {}) })),
+                }))
                 .filter(l => l.variants.length),
     };
 }

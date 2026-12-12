@@ -93,7 +93,21 @@
             "ref": "#libraryEntry"
           },
           "description": "The hub library's names with reviewed models (1.10), for the build panel's Look. Left out where it has none."
+        },
+        "uploads": {
+          "type": "ref",
+          "ref": "#uploadRoom",
+          "description": "What they may upload of their own looks, where the hub takes them (1.12): sent as POST /space/library/upload, the file as the body."
         }
+      }
+    },
+    "uploadRoom": {
+      "type": "object",
+      "required": ["review", "quota", "used"],
+      "properties": {
+        "review": { "type": "boolean", "description": "Each upload waits for a curator before others may choose it; the uploader may use it at once." },
+        "quota": { "type": "integer", "minimum": 0, "description": "Bytes they may have up." },
+        "used": { "type": "integer", "minimum": 0, "description": "Bytes they have up, each file once." }
       }
     },
     "libraryEntry": {
@@ -116,7 +130,8 @@
             "required": ["n", "words"],
             "properties": {
               "n": { "type": "integer", "minimum": 1 },
-              "words": { "type": "string", "maxLength": 80 }
+              "words": { "type": "string", "maxLength": 80 },
+              "mine": { "type": "boolean", "description": "Their own upload, still waiting for a curator (1.12)." }
             }
           }
         }

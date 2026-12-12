@@ -522,6 +522,7 @@ const site = createSite({
     memberAssets,
     boardFiles,
     hubLooks,
+    lookBlocked: blocked,
     worldLooks,
     tunnels: () => tunnels,
     log,

@@ -391,7 +391,15 @@ export interface LibraryEntry {
     //  models (for things) or pictures (for floors and walls)
     kind: 'model' | 'picture';
     default: number;
-    variants: { n: number; words: string }[];
+    //  mine: the builder's own upload, waiting for a curator
+    variants: { n: number; words: string; mine?: boolean }[];
+}
+//  A builder's room to upload their own looks (decision 5): whether each
+//  waits for a curator, and their quota and what they've used, in bytes
+export interface UploadRoom {
+    review: boolean;
+    quota: number;
+    used: number;
 }
 const MaxSaid = 140;
 const ReactionsPerMinute = 30;
@@ -860,8 +868,10 @@ export interface BuildingDeps {
     resolveHandle?: (handle: string) => Promise<string>;
     //  the hub's library (looks step c): a reviewed variant by name and
     //  number (its default without one), and the whole of it for the panel
-    library?: (name: string, n?: number, kind?: 'model' | 'picture') => LibraryPick | null;
-    libraryList?: () => LibraryEntry[];
+    library?: (name: string, n?: number, kind?: 'model' | 'picture', did?: string) => LibraryPick | null;
+    libraryList?: (did?: string) => LibraryEntry[];
+    //  what |did| may upload (decision 5): null where they may not
+    uploads?: (did: string) => UploadRoom | null;
     //  something changed: the live model shows it
     changed?: () => void;
     //  builders' drafts (drafts.ts, step 3b); none: no drafting
@@ -898,6 +908,8 @@ export interface BuildingState {
     kits?: KitInfo[];
     //  the library of named looks (looks step c), for the panel's Look
     library?: LibraryEntry[];
+    //  what they may upload (decision 5), where uploads are on
+    uploads?: UploadRoom;
 }
 
 interface Undo {
@@ -1085,13 +1097,13 @@ export class Building {
         const found = this.draftFor(did, root.id);
         if (found) {
             const clashes = mergeDraft(this.store, found.data).clashes.length;
-            const more = { ...(clashes ? { clashes } : {}), shared: [...found.data.shared], mayPublish: this.deps.rights.mayBuild({ did }, root.id), ...this.kitsField(did), ...this.libraryField() };
+            const more = { ...(clashes ? { clashes } : {}), shared: [...found.data.shared], mayPublish: this.deps.rights.mayBuild({ did }, root.id), ...this.kitsField(did), ...this.libraryField(did) };
             return found.owner === did
                 ? { on: true, mode: 'draft', place, drafting: true, ...more, said: t('build.mode.draft', { place: root.title }) }
                 : { on: true, mode: 'draft', place, drafting: true, lead: found.owner, ...more, said: t('build.mode.team', { place: root.title, lead: this.nameOf(found.owner) }) };
         }
         if (this.deps.rights.mayBuild({ did }, root.id)) {
-            return { on: true, mode: 'live', place, ...this.kitsField(did), ...this.libraryField(), said: t('build.mode.live', { place: root.title }) };
+            return { on: true, mode: 'live', place, ...this.kitsField(did), ...this.libraryField(did), said: t('build.mode.live', { place: root.title }) };
         }
         if (!this.deps.drafts) {
             return none;
@@ -1099,7 +1111,7 @@ export class Building {
         const full = this.draftsFull(did, t);
         return full
             ? { on: true, mode: 'full', place, why: full.said, said: full.said }
-            : { on: true, mode: 'draft', place, drafting: false, ...this.kitsField(did), ...this.libraryField(), said: t('build.mode.newDraft', { place: root.title }) };
+            : { on: true, mode: 'draft', place, drafting: false, ...this.kitsField(did), ...this.libraryField(did), said: t('build.mode.newDraft', { place: root.title }) };
     }
 
     //  Build mode on or off, by the mode edit
@@ -1122,7 +1134,16 @@ export class Building {
         }
     }
 
-    //  Their views told again if where their edits go has changed
+    //  Every builder's views told again, where it changed for them (the
+    //  library changed)
+    refreshAll(): void {
+        for (const did of [...this.modes.keys()]) {
+            this.refresh(did);
+        }
+    }
+
+    //  Their views told again if their build mode has changed (where their
+    //  edits go, the library, what they may upload)
     refresh(did: string): void {
         const last = this.modes.get(did);
         if (undefined === last) {
@@ -1615,7 +1636,7 @@ export class Building {
         const asking = 'line' in input ? ('floor' === name || 'walls' === name) && /\?\s*$/.test(rest) : 'library' === input.op.op;
         if (asking) {
             const ask = 'line' in input ? { suits: 'floor' === name ? 'floor' : 'wall', name: unquote(rest.replace(/\?\s*$/, '')).trim().toLowerCase() } : { suits: input.op.suits ?? '', name: (input.op.name ?? '').trim().toLowerCase() };
-            return this.librarySaid(ask.suits, ask.name, t);
+            return this.librarySaid(did, ask.suits, ask.name, t);
         }
         const builds = this.deps.rights.mayBuild(me, place.id);
         const limits = this.deps.config.space.building.limits;
@@ -1894,7 +1915,7 @@ export class Building {
                     if (!name || 'none' === name) {
                         delete data.look;
                     } else {
-                        picked = this.deps.library?.(name, op.variant) ?? null;
+                        picked = this.deps.library?.(name, op.variant, 'model', did) ?? null;
                         if (!picked) {
                             return r('build.look.unknown', { name, n: op.variant ?? 0 });
                         }
@@ -2130,7 +2151,7 @@ export class Building {
                     }, `${which} as the hub's`);
                     return r(`build.${which}.none`, { place: placeName });
                 }
-                const picked = this.deps.library?.(name, op.variant, 'picture') ?? null;
+                const picked = this.deps.library?.(name, op.variant, 'picture', did) ?? null;
                 if (!picked || !picked.suits.includes('floor' === which ? 'floor' : 'wall')) {
                     return r(`build.${which}.unknown`, { name, n: picked ? 0 : (op.variant ?? 0) });
                 }
@@ -3379,8 +3400,8 @@ export class Building {
 
     //  The library in words (decision 11): the names suiting |suits| (a
     //  floor, a wall, a kind; all where it's empty), or |name|'s variants
-    private librarySaid(suits: string, name: string, t: T): EditReply {
-        const list = (this.deps.libraryList?.() ?? []).filter(l => !suits || l.suits.includes(suits));
+    private librarySaid(did: string, suits: string, name: string, t: T): EditReply {
+        const list = (this.deps.libraryList?.(did) ?? []).filter(l => !suits || l.suits.includes(suits));
         if (name) {
             const l = list.find(x => x.name === name);
             if (!l) {
@@ -3394,10 +3415,12 @@ export class Building {
             : said('build.library.none', t('build.library.none'));
     }
 
-    //  For space.building: the library, where the hub has one
-    private libraryField(): { library?: LibraryEntry[] } {
-        const list = this.deps.libraryList?.() ?? [];
-        return list.length ? { library: list } : {};
+    //  For space.building: the library, where the hub has one (with
+    //  |did|'s own uploads still waiting), and what they may upload
+    private libraryField(did: string): { library?: LibraryEntry[]; uploads?: UploadRoom } {
+        const list = this.deps.libraryList?.(did) ?? [];
+        const room = this.deps.uploads?.(did) ?? null;
+        return { ...(list.length ? { library: list } : {}), ...(room ? { uploads: room } : {}) };
     }
 
     //  For space.building: the kits, where there are any

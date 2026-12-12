@@ -236,6 +236,17 @@ export interface HubConfig {
         building: {
             builders: string[];
             limits: { thingsPerPlace: number; placesPerBuilder: number; thingsPerBuilder: number; editsPerMinute: number; drafts: number; draftsOnHub: number };
+            //  builders' own looks (build_looks_content.md decision 5): none,
+            //  each waiting for a curator before others may choose it, or
+            //  everyone's at once (reportable, blockable by hash)
+            uploads: 'off' | 'approve' | 'open';
+            //  how much each builder may upload, and all builders together,
+            //  in bytes (the same file twice counted once)
+            uploadQuota: number;
+            uploadTotal: number;
+            //  who reviews uploads for the library besides the admins
+            //  (decision 11): sets of people, as builders are
+            curators: string[];
         };
         //  boards that may add rooms (build_board_places.md), by name: each
         //  room open at once ("free") or waiting for an admin ("approve");
@@ -412,6 +423,10 @@ export const Defaults: HubConfig = {
         building: {
             builders: ['group:signed-in'],
             limits: { thingsPerPlace: 200, placesPerBuilder: 10, thingsPerBuilder: 500, editsPerMinute: 60, drafts: 20, draftsOnHub: 500 },
+            uploads: 'approve',
+            uploadQuota: 20 * 1024 * 1024,
+            uploadTotal: 500 * 1024 * 1024,
+            curators: [],
         },
         boardPlaces: {},
         boardPlaceLimits: { rooms: 12, title: 80, description: 1000, exits: 10 },
@@ -621,6 +636,15 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
             throw new HubError('config', `space.building.limits.${name} is a whole number, ${min} to ${max}`);
         }
     }
+    if (!['off', 'approve', 'open'].includes(building.uploads)) {
+        throw new HubError('config', 'space.building.uploads is "off", "approve" (each waits for a curator) or "open"');
+    }
+    for (const k of ['uploadQuota', 'uploadTotal'] as const) {
+        if (!Number.isInteger(building[k]) || building[k] < 0 || building[k] > 1024 ** 4) {
+            throw new HubError('config', `space.building.${k} is a whole number of bytes, 0 to a terabyte`);
+        }
+    }
+    building.curators = buildSets(building.curators, 'space.building.curators');
     const boardPlaces = config.space.boardPlaces;
     if (!boardPlaces || 'object' !== typeof boardPlaces || Array.isArray(boardPlaces)) {
         throw new HubError('config', 'space.boardPlaces is { "BOARD": { "rooms": "free" | "approve", "whileOffline": true | false } }');

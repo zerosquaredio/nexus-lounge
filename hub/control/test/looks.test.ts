@@ -409,6 +409,14 @@ test('the library (build_looks_content.md decisions 4 and 11): names with number
         assert.deepEqual([one.n, one.status, one.kind], [1, 'reviewed', 'model']);
         const two = looks.addVariant('armchair', door(), { words: 'a tall wing chair', credit, by: 'did:plc:someone', reviewed: false });
         assert.deepEqual([two.n, two.status], [2, 'proposed']);
+        //  an upload waiting (decision 5): its uploader's to choose, no one else's
+        const views = libraryOf(looks, h => h === 'f'.repeat(64));
+        assert.equal(views.library('armchair', 2, 'model', 'did:plc:someone')!.words, 'a tall wing chair');
+        assert.equal(views.library('armchair', 2, 'model', 'did:plc:other'), null);
+        assert.deepEqual(views.libraryList('did:plc:someone')[0]!.variants, [{ n: 1, words: 'a deep red armchair' }, { n: 2, words: 'a tall wing chair', mine: true }]);
+        assert.deepEqual(views.libraryList()[0]!.variants.map(v => v.n), [1]);
+        assert.deepEqual([looks.uploadedBytes('did:plc:someone'), looks.uploads({ status: 'proposed' }).length], [two.size, 1]);
+        assert.equal(libraryOf(looks, h => h === two.sha256).library('armchair', 2, 'model', 'did:plc:someone'), null, 'blocked: offered to no one');
         assert.equal(looks.variant('armchair')!.variant.n, 1, 'the default: the first reviewed');
         assert.equal(looks.variant('armchair', 2)!.variant.words, 'a tall wing chair');
         assert.throws(() => looks.reviewVariant('armchair', 2, 'default'), /isn't reviewed/);

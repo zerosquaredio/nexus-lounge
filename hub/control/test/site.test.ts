@@ -16,7 +16,7 @@ import { Profiles } from '../src/profiles.ts';
 import { MemberAssets } from '../src/member_assets.ts';
 import { BoardFiles } from '../src/board_files.ts';
 import { HubLooks, lookLimits, WorldLooks } from '../src/looks.ts';
-import { box, buildGlb } from './glb.ts';
+import { box, buildGlb, makePng } from './glb.ts';
 import { createHash } from 'node:crypto';
 import { AbuseReports } from '../src/abuse.ts';
 import type { AtClient } from '../src/atproto.ts';
@@ -63,17 +63,23 @@ function call(
     path: string,
     options: {
         form?: Record<string, string>;
+        //  a body as it is (a file), with its type
+        raw?: { body: Buffer; type: string };
         cookie?: string;
         origin?: string | null;
         forwardedFor?: string;
         headers?: Record<string, string>;
     } = {}
 ): Promise<Reply> {
-    const body = options.form ? new URLSearchParams(options.form).toString() : '';
+    const body: string | Buffer = options.raw ? options.raw.body : options.form ? new URLSearchParams(options.form).toString() : '';
     const headers: Record<string, string> = {};
     if (options.form) {
         headers['Content-Type'] = 'application/x-www-form-urlencoded';
         headers['Content-Length'] = String(Buffer.byteLength(body));
+    }
+    if (options.raw) {
+        headers['Content-Type'] = options.raw.type;
+        headers['Content-Length'] = String(options.raw.body.length);
     }
     if ('POST' === method && null !== options.origin) {
         headers.Origin = options.origin ?? origin;
@@ -1495,6 +1501,79 @@ describe("the files the hub keeps of a sysop's boards (build_board_manifest.md)"
             assert.match(page.body, /1 file\(s\) taken from its manifest, 7 bytes of the 100\.0 MB/);
             assert.match(page.body, /0 fetched from the board so far\. The rest come while it is connected\./);
             assert.match(page.body, /<code>aaaaaaaaaaaa<\/code> \(sound\): it is 50\.0 MB, more than this hub keeps for a sound \(4\.0 MB\)/);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+});
+
+describe("builders' own looks (build_looks_content.md decision 5, looks step d)", () => {
+    const Ann = 'did:plc:annannannannannannannann';
+    const Cleo = 'did:plc:cleocleocleocleocleocleo';
+    const Bob = 'did:plc:bobbobbobbobbobbobbobbob';
+    const up = (q: Record<string, string>, body: Buffer, cookie: string, origin?: string | null) =>
+        call('POST', `/space/library/upload?${new URLSearchParams(q).toString()}`, { cookie, raw: { body, type: 'image/png' }, ...(undefined !== origin ? { origin } : {}) });
+    const oak = { name: 'oak', words: 'pale oak boards', for: 'floor', credit: 'Ann', licence: 'CC0-1.0' };
+
+    it("takes a builder's picture or model as theirs at once, everyone's once a curator reviews it, within their quota", async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'site-uploads-'));
+        try {
+            const one = makePng({ width: 4, height: 4 });
+            const two = makePng({ width: 6, height: 6, colour: [9, 9, 9] });
+            let hub: HubLooks | null = null;
+            const building = { builders: [Ann, Cleo], uploads: 'approve', uploadQuota: one.length + 10 };
+            //  Cleo the hub's admin, and so a curator
+            await start(true, {}, null, null, { admins: { root: Cleo }, space: { enabled: true, places: [{ id: 'garden', title: 'The Garden', size: [10, 8], build: [Ann] }], building } }, (_reg, config) => {
+                hub = new HubLooks(join(dir, 'hub'), () => lookLimits(config.assets.boardFiles.maxBytes));
+                return { hubLooks: hub };
+            });
+            const ann = await signedIn({ did: Ann, handle: 'ann.example' }, '/me');
+            const bob = await signedIn({ did: Bob, handle: 'bob.example' }, '/me');
+            const cleo = await signedIn({ did: Cleo, handle: 'cleo.example' }, '/me');
+
+            //  not a builder anywhere, from elsewhere, without a licence: refused
+            assert.match((await up(oak, one, bob)).body, /Only those who build/);
+            assert.equal((await up(oak, one, ann, 'https://elsewhere.example')).status, 403);
+            assert.match((await up({ ...oak, licence: 'mine' }, one, ann)).body, /its licence/);
+            //  up, theirs, waiting for a curator
+            const r = JSON.parse((await up(oak, one, ann)).body) as { ok: boolean; n: number; review: boolean; said: string };
+            assert.deepEqual([r.ok, r.n, r.review], [true, 1, true]);
+            assert.match(r.said, /yours to use now/);
+            assert.deepEqual([hub!.variant('oak')!.variant.status, hub!.variant('oak')!.variant.by], ['proposed', Ann]);
+            //  past their quota
+            assert.match((await up({ ...oak, words: 'dark oak' }, two, ann)).body, /past your/);
+            //  their page, and the curator's
+            const mine = (await call('GET', '/space/library', { cookie: ann })).body;
+            assert.match(mine, /Yours \(1\)/);
+            assert.doesNotMatch(mine, /Waiting for review/);
+            assert.match((await call('GET', '/space/library', { cookie: cleo })).body, /Waiting for review \(1\)[\s\S]*pale oak boards/);
+            //  only a curator reviews; it's then everyone's, the name's default
+            assert.equal((await call('POST', '/space/library/act', { cookie: bob, form: { name: 'oak', n: '1', act: 'review' } })).status, 403);
+            assert.equal((await call('POST', '/space/library/act', { cookie: ann, form: { name: 'oak', n: '1', act: 'review' } })).status, 403);
+            assert.match((await call('POST', '/space/library/act', { cookie: cleo, form: { name: 'oak', n: '1', act: 'review' } })).body, /is in the library for everyone/);
+            assert.deepEqual([hub!.variant('oak')!.variant.status, hub!.variant('oak')!.name.default], ['reviewed', 1]);
+            //  a curator's own: everyone's at once
+            const c = JSON.parse((await up({ ...oak, name: 'slate', words: 'grey slate', credit: 'Cleo' }, two, cleo)).body) as { review: boolean };
+            assert.equal(c.review, false);
+            assert.equal(hub!.variant('slate')!.variant.status, 'reviewed');
+            //  its uploader withdraws theirs, which frees their quota
+            await call('POST', '/space/library/act', { cookie: ann, form: { name: 'oak', n: '1', act: 'withdraw' } });
+            assert.equal(hub!.variant('oak', 1)!.variant.status, 'withdrawn');
+            assert.equal(hub!.uploadedBytes(Ann), 0);
+            assert.ok(logs.some(l => /library: did:plc:ann\S* uploaded "oak" 1/.test(l)));
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it('takes none where the admin turned them off', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'site-uploads-'));
+        try {
+            await start(true, {}, null, null, { space: { enabled: true, places: [{ id: 'garden', title: 'The Garden', build: [Ann] }], building: { builders: [Ann], uploads: 'off' } } }, (_reg, config) => ({
+                hubLooks: new HubLooks(join(dir, 'hub'), () => lookLimits(config.assets.boardFiles.maxBytes)),
+            }));
+            const ann = await signedIn({ did: Ann, handle: 'ann.example' }, '/me');
+            assert.match((await up(oak, makePng({ width: 4, height: 4 }), ann)).body, /doesn't take builders' own looks/);
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }

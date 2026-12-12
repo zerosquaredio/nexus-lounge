@@ -157,8 +157,9 @@ import type { AssetLibrary, PublicItem } from './assets.ts';
 import type { Pictures } from './pictures.ts';
 import { claimsOf, type MemberAssets } from './member_assets.ts';
 import { sizeText, type BoardFiles } from './board_files.ts';
-import type { HubLooks, LookRef, WorldLooks } from './looks.ts';
-import { libraryOf } from './looks.ts';
+import type { HubLooks, LibraryName, LibraryVariant, LookRef, WorldLooks } from './looks.ts';
+import { LibrarySuits, libraryOf, lookLimits } from './looks.ts';
+import type { UploadRoom } from './building.ts';
 import type { ArtKind, BoardArt } from './board_art.ts';
 import { agentConfig, mudAgentConfig, nodeAgentConfig, tunnelName } from './generate.ts';
 import type { NodeFiles } from './node_files.ts';
@@ -277,6 +278,8 @@ export interface SiteDeps {
     boardFiles?: BoardFiles | null;
     //  the hub's own looks (looks.ts)
     hubLooks?: HubLooks | null;
+    //  whether the admin blocked a file, by its hash (asset_blocks.ts)
+    lookBlocked?: ((sha256: string) => boolean) | null;
     //  which look each slot gets in the world (looks.ts)
     worldLooks?: WorldLooks | null;
     //  what the control plane last heard from the tunnel server, for
@@ -365,6 +368,37 @@ function clientAddress(req: IncomingMessage): string {
         ? forwarded
         : peer;
 }
+
+//  A request's body as bytes, refused past |max|
+function readRaw(req: IncomingMessage, max: number): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+        let size = 0;
+        const chunks: Buffer[] = [];
+        req.on('data', (chunk: Buffer) => {
+            size += chunk.length;
+            if (size > max) {
+                reject(new HubError('too-large', `That file is larger than ${Math.round(max / 1024 / 1024)} MB, the most the hub takes.`));
+                req.destroy();
+                return;
+            }
+            chunks.push(chunk);
+        });
+        req.on('end', () => resolve(Buffer.concat(chunks)));
+        req.on('error', reject);
+    });
+}
+
+//  Builders' own looks (build_looks_content.md decision 5): where they're
+//  sent, the page for them, and the licences an uploader may say
+const LibraryUploadPath = '/space/library/upload';
+const LibraryPath = '/space/library';
+const LibraryActPath = '/space/library/act';
+export const UploadLicences: [string, string][] = [
+    ['CC0-1.0', 'CC0: no rights kept'],
+    ['CC-BY-4.0', 'CC BY 4.0: credit kept'],
+    ['CC-BY-SA-4.0', 'CC BY-SA 4.0: credit kept, shared alike'],
+    ['hub-only', 'all rights kept; shown on this hub only'],
+];
 
 function readBody(req: IncomingMessage, max: number): Promise<string> {
     return new Promise((resolve, reject) => {
@@ -580,8 +614,10 @@ export function createSite(deps: SiteDeps): Site {
             building: (did, state) => live?.building(did, state),
             nameOf: did => (profiles?.get(did)?.handle ? `@${profiles.get(did)!.handle}` : did),
             //  the hub's library (looks step c): reviewed variants to choose
-            //  from; one withdrawn is still worn where it was chosen
-            ...(deps.hubLooks ? libraryOf(deps.hubLooks) : {}),
+            //  from, and a builder's own uploads; one withdrawn is still worn
+            //  where it was chosen, nothing blocked offered
+            ...(deps.hubLooks ? libraryOf(deps.hubLooks, deps.lookBlocked ?? undefined) : {}),
+            uploads: did => uploadRoom(did),
         });
         //  things left away from home go home after a day; what someone
         //  held before a restart is put down (carrying, step 10a)
@@ -1039,6 +1075,7 @@ export function createSite(deps: SiteDeps): Site {
             waiting: adminGrants().waiting(),
             abuse: abuse.list(false),
             space: moderation?.reports(false) ?? [],
+            looks: deps.hubLooks?.uploads({ status: 'proposed' }).length ?? 0,
         };
     }
     const adminDirectory = () => deps.directory ?? new Directory(registry, config, () => new Date(now()));
@@ -2501,6 +2538,115 @@ the name the system gives, never as your own account.</p>
     //  replies to calls by their XRPC names: errors in AT's shape,
     //  {"error": a name, "message": the hub's words}
     const xrpcReplies = new WeakSet<ServerResponse>();
+
+    //  What |did| may upload (decision 5): nothing where uploads are off or
+    //  they build nowhere; a curator's own are reviewed as they come
+    function uploadRoom(did: string): UploadRoom | null {
+        const b = config.space.building;
+        if (!deps.hubLooks || !buildRights || 'off' === b.uploads || !buildRights.buildsSomewhere({ did })) {
+            return null;
+        }
+        return { review: 'approve' === b.uploads && !buildRights.curates({ did }), quota: b.uploadQuota, used: deps.hubLooks.uploadedBytes(did) };
+    }
+
+    //  A builder's upload: the file as the body, what it is in the address
+    //  (name, words, for, credit, url, licence); a variant of the library,
+    //  theirs to use at once, everyone's once reviewed
+    async function uploadLook(req: IncomingMessage, res: ServerResponse, url: URL, did: string, room: UploadRoom): Promise<void> {
+        const looks = deps.hubLooks!;
+        const q = (k: string) => (url.searchParams.get(k) ?? '').trim();
+        const suit = q('for');
+        if (!(LibrarySuits as readonly string[]).includes(suit) || 'room' === suit) {
+            return json(res, 400, { error: `Say what it's for: ${LibrarySuits.filter(s => 'room' !== s).join(', ')}.` });
+        }
+        const licence = q('licence');
+        if (!UploadLicences.some(([id]) => id === licence)) {
+            return json(res, 400, { error: 'Say its licence.' });
+        }
+        const link = q('url');
+        if (link && !/^https:\/\/\S{3,300}$/.test(link)) {
+            return json(res, 400, { error: 'A link to where it comes from is https://…' });
+        }
+        const picture = 'floor' === suit || 'wall' === suit;
+        const limits = lookLimits(config.assets.boardFiles.maxBytes);
+        let body: Buffer;
+        try {
+            body = await readRaw(req, picture ? limits.picture : limits.model);
+        } catch (e) {
+            return json(res, 413, { error: (e as Error).message });
+        }
+        const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
+        if (room.used + body.length > room.quota) {
+            return json(res, 400, { error: `That would take you past your ${mb(room.quota)} (you have ${mb(room.used)} up). Withdraw one of yours on ${LibraryPath} first.` });
+        }
+        if (looks.uploadedBytes() + body.length > config.space.building.uploadTotal) {
+            return json(res, 400, { error: "The hub has no room for more uploads just now: its admin's limit." });
+        }
+        const name = q('name').toLowerCase();
+        const had = looks.variant(name)?.name;
+        if (had && had.suits.every(s => 'floor' === s || 'wall' === s) !== picture) {
+            return json(res, 400, { error: `"${name}" is a name for ${picture ? 'things' : 'floors and walls'}: choose another name.` });
+        }
+        try {
+            const v = looks.addVariant(name, body, {
+                words: q('words'),
+                about: name,
+                suits: [suit],
+                credit: { text: q('credit'), licence, ...(link ? { url: link } : {}) },
+                by: did,
+                reviewed: !room.review,
+            });
+            log(`library: ${did} uploaded "${name}" ${v.n} (${v.sha256.slice(0, 12)}, ${v.size} bytes, ${v.status})`);
+            building?.refresh(did);
+            return json(res, 200, {
+                ok: true,
+                name,
+                n: v.n,
+                review: room.review,
+                said: room.review
+                    ? `"${name}" ${v.n} is up: yours to use now; others may once a curator reviews it.`
+                    : `"${name}" ${v.n} is up, and in the library for everyone.`,
+            });
+        } catch (e) {
+            if (e instanceof HubError) {
+                return json(res, 400, { error: e.message });
+            }
+            throw e;
+        }
+    }
+
+    //  The library page: uploads waiting, for the admins and curators; and
+    //  one's own, to withdraw
+    function libraryPage(who: { did: string; handle: string | null }, notice = ''): string {
+        const looks = deps.hubLooks;
+        if (!looks || !buildRights) {
+            return page('The library', '<p>This hub has no library.</p>', who);
+        }
+        const curates = buildRights.curates({ did: who.did });
+        const room = uploadRoom(who.did);
+        const show = ({ name, variant: v }: { name: LibraryName; variant: LibraryVariant }, acts: [string, string][]) =>
+            `<div class="item"><p><strong>${esc(name.name)} ${v.n}</strong>: ${esc(v.words)} <span class="dim">(${esc(name.suits.join(', '))}; ${(v.size / 1024).toFixed(0)} KB; ${esc(v.status)})</span></p>
+${'picture' === v.kind ? `<p><img src="/assets/${v.sha256}" alt="${esc(v.words)}" width="128" height="128"></p>` : `<p><a href="/assets/${v.sha256}">The model</a> <span class="dim">(a .glb)</span></p>`}
+<p>${esc(v.credit.text)}${v.credit.url ? ` (<a href="${esc(v.credit.url)}" rel="nofollow noopener">its source</a>)` : ''}, ${esc(v.credit.licence)}. Uploaded by ${esc(profiles?.get(v.by)?.handle ? `@${profiles.get(v.by)!.handle}` : v.by)} ${esc(v.addedAt.slice(0, 16).replace('T', ' '))} UTC.</p>
+<form method="post" action="${LibraryActPath}"><input type="hidden" name="name" value="${esc(name.name)}"><input type="hidden" name="n" value="${v.n}">${acts
+                .map(([act, label]) => `<button name="act" value="${act}">${esc(label)}</button>`)
+                .join(' ')}</form></div>`;
+        const waiting = curates ? looks.uploads({ status: 'proposed' }) : [];
+        const mine = looks.uploads({ by: who.did }).filter(x => 'withdrawn' !== x.variant.status);
+        const mode = config.space.building.uploads;
+        return page(
+            'The library',
+            `${notice ? `<p class="notice">${esc(notice)}</p>` : ''}
+<p><a href="/space">Cyberspace</a></p>
+<p>Builders' own looks (models for things, pictures for floors and walls): ${
+                'off' === mode ? 'this hub takes none.' : 'approve' === mode ? "each is its uploader's to use at once, and everyone's once a curator reviews it." : "everyone's as soon as it's up."
+            } Upload from the map, in build mode.${room ? ` You have ${(room.used / 1024 / 1024).toFixed(1)} of ${(room.quota / 1024 / 1024).toFixed(0)} MB up.` : ''}</p>
+${curates ? `<h2>Waiting for review (${waiting.length})</h2>${waiting.length ? waiting.map(x => show(x, [['review', 'Add it to the library'], ['withdraw', 'Withdraw it']])).join('') : '<p class="dim">Nothing waits.</p>'}` : ''}
+<h2>Yours (${mine.length})</h2>${mine.length ? mine.map(x => show(x, [['withdraw', 'Withdraw it']])).join('') : '<p class="dim">You have no uploads here.</p>'}
+<p class="dim">To report one: <a href="/report">the report form</a>, with its file's address.</p>`,
+            who
+        );
+    }
 
     function json(res: ServerResponse, status: number, body: unknown): void {
         if (xrpcReplies.has(res) && status >= 400) {
@@ -3967,6 +4113,23 @@ ${footer()}`,
             return doorAct(req, res, url, '/api/bbs/mute' === path ? 'mute' : 'report');
         }
 
+        //  a builder's own look (decision 5): the file is the body
+        if ('POST' === req.method && LibraryUploadPath === path) {
+            if (req.headers.origin !== config.site.publicUrl) {
+                return json(res, 403, { error: 'That came from somewhere else.' });
+            }
+            if (!who) {
+                return json(res, 401, { error: 'Sign in first.' });
+            }
+            const room = uploadRoom(who.did);
+            if (!room) {
+                return json(res, 403, {
+                    error: 'off' === config.space.building.uploads ? "This hub doesn't take builders' own looks." : "Only those who build in one of the hub's places may upload looks.",
+                });
+            }
+            return uploadLook(req, res, url, who.did, room);
+        }
+
         if ('POST' === req.method) {
             //  forms are only accepted from the hub's own pages, but for the
             //  view menu, which BBSes' own pages on the hub show too
@@ -4176,6 +4339,25 @@ ${footer()}`,
                     return json(res, 403, { error: "You can't join this hub's common space." });
                 }
                 return roomOwnerAct(res, who.did, form.get('person'), form.get('do'), form.get('for'));
+            }
+
+            //  a curator's say on an upload, or its uploader withdrawing it
+            if (LibraryActPath === path && deps.hubLooks && buildRights) {
+                if (!who) {
+                    return redirect(res, '/signin');
+                }
+                const name = form.get('name') ?? '';
+                const n = Number(form.get('n'));
+                const act = form.get('act');
+                const found = deps.hubLooks.variant(name, n);
+                const curates = buildRights.curates({ did: who.did });
+                if (!found || !['review', 'withdraw'].includes(act ?? '') || ('review' === act ? !curates : !curates && found.variant.by !== who.did)) {
+                    return send(res, 403, libraryPage(who, "That isn't yours to do."));
+                }
+                deps.hubLooks.reviewVariant(name, n, act as 'review' | 'withdraw');
+                log(`library: ${who.did} ${'review' === act ? 'reviewed' : 'withdrew'} "${name}" ${n}`);
+                building?.refreshAll();
+                return send(res, 200, libraryPage(who, `"${name}" ${n} ${'review' === act ? 'is in the library for everyone' : 'is withdrawn: kept where it was chosen, offered no more'}.`));
             }
 
             if (moderation && ('/space/mute' === path || '/space/report' === path)) {
@@ -5234,6 +5416,10 @@ ${footer()}`,
             return bbs
                 ? send(res, 200, roomRequestsPage(who, bbs))
                 : send(res, 404, page('Not found', "<p>You don't have rooms here.</p>", who));
+        }
+
+        if (LibraryPath === path) {
+            return who ? send(res, 200, libraryPage(who)) : redirect(res, '/signin');
         }
 
         if ('/space/reports' === path && moderation) {

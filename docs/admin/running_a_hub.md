@@ -585,6 +585,32 @@ all. When that's reached, no one can start a new draft (the map's Build
 button shows greyed, saying why) until some are published or discarded;
 later, people's nodes will hold their drafts instead. Neither owners, builders nor `builders` take a
 Bluesky list: a person's list never gives power over the hub's places.
+
+**Builders' own looks** (build_looks_content.md decision 5): anyone who
+builds in one of the hub's places may upload a model for things (a
+`.glb`) or a picture for floors and walls (PNG or JPEG), from the map in
+build mode (**Upload a look**), saying whose it is and its licence. It's
+theirs to use at once; with `"uploads": "approve"` (the default) others
+may choose it once a curator has reviewed it on `/space/library` (the
+admin page's **Waiting** counts them); with `"open"`, everyone may at
+once; with `"off"`, the hub takes none. Each builder may have
+`uploadQuota` bytes up, all together `uploadTotal` (the same file twice
+counted once; what's withdrawn not counted). The curators are the
+admins and those `curators` names (sets of people, as `builders`); a
+curator's own uploads join the library as they come. A file can be
+reported (the report form) and blocked by its hash (`hubctl asset
+block`), and then no one is offered it:
+
+```json
+"space": {
+  "building": {
+    "uploads": "approve",
+    "uploadQuota": 20971520,
+    "uploadTotal": 524288000,
+    "curators": []
+  }
+}
+```
 Their shape, as in the config:
 
 ```json

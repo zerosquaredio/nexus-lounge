@@ -65,6 +65,8 @@ export interface AdminItems {
     waiting: Waiting[];
     abuse: AbuseReport[];
     space: Report[];
+    //  builders' uploads waiting for a curator (looks, decision 5)
+    looks?: number;
 }
 
 //  A board as the boards page shows it: its state, and what this hub lets
@@ -313,7 +315,8 @@ ${said}
         items.rooms.length +
         items.waiting.length +
         items.abuse.length +
-        items.space.length;
+        items.space.length +
+        (items.looks ?? 0);
     return frame(
         'waiting',
         notice,
@@ -322,6 +325,11 @@ ${section('Systems applying', applications, 'No applications are waiting.')}
 ${section('Systems and their mobs asking', requests, 'No system or mob is asking for anything.')}
 ${section("Systems' rooms waiting", rooms, 'No rooms are waiting.')}
 ${section('Programs and types waiting', waiting, 'Every program and type systems name is approved.')}
+${section(
+    "Builders' looks waiting",
+    items.looks ? [`<div class="item"><p>${items.looks} ${1 === items.looks ? 'upload waits' : 'uploads wait'} for review: <a href="/space/library">the library page</a>.</p></div>`] : [],
+    "No builders' uploads are waiting."
+)}
 ${section('Abuse reports', abuse, 'No open abuse reports.')}
 ${section('Reports in the common space', space, 'No open reports.')}`
     );

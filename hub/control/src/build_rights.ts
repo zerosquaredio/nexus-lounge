@@ -92,6 +92,18 @@ export class BuildRights {
         );
     }
 
+    //  Whether |person| may build in one of the hub's places, at least
+    //  (who may upload their own looks: build_looks_content.md decision 5)
+    buildsSomewhere(person: GroupPerson): boolean {
+        return this.places().some(p => this.mayBuild(person, p.id));
+    }
+
+    //  Whether |person| reviews looks for the library: the admins, and
+    //  the curators they name (decision 11)
+    curates(person: GroupPerson): boolean {
+        return (!!person.did && this.deps.isAdmin(person.did)) || this.deps.inAny(person, this.deps.config.space.building.curators.map(parseSet));
+    }
+
     //  The hub's places |person| owns, an admin's being all of them
     ownedBy(person: GroupPerson): PlaceRights[] {
         return this.places().filter(p => this.owns(person, p.id));

@@ -63,6 +63,11 @@ describe('owners and builders in the settings', () => {
         assert.equal(config({ limits: { drafts: 5 } }).space.building.limits.thingsPerPlace, 200, 'the other limits kept');
         assert.throws(() => config({ builders: ['list:at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/app.bsky.graph.list/3kabc'] }), /Bluesky list/);
         assert.throws(() => config({ limits: { editsPerMinute: 0 } }), /editsPerMinute is a whole number, 1 to 1000/);
+        //  builders' own looks (looks step d): waiting for a curator, 20 MB each, by default
+        const b = config().space.building;
+        assert.deepEqual([b.uploads, b.uploadQuota, b.curators], ['approve', 20 * 1024 * 1024, []]);
+        assert.throws(() => config({ uploads: 'sometimes' }), /uploads is "off", "approve"/);
+        assert.throws(() => config({ uploadQuota: -1 }), /uploadQuota is a whole number of bytes/);
     });
 });
 

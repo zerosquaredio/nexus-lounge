@@ -2533,7 +2533,76 @@ export const MapScript = String.raw`(function () {
     //  it and where edits go (space.building); the map shows it (an orange
     //  border, a bar) and sends structured edits (space.edit)
     var buildBtn = byId('build-btn'), buildBar = byId('build-bar'), buildPanel = byId('build-panel');
-    var building = { on: false }, buildAvail = null, statusZone = null, kinds = [], armed = null, selected = null, surfacesOpen = false;
+    var building = { on: false }, buildAvail = null, statusZone = null, kinds = [], armed = null, selected = null, surfacesOpen = false, uploadOpen = false, uploadBox = null;
+    //  a builder's own look, uploaded (looks step d): a form made once, kept
+    //  while the bar is redrawn
+    function makeUploadBox() {
+        var box = html('div', undefined, 'upload');
+        box.hidden = true;
+        var row = function (label, input) {
+            var l = html('label', label + ' ');
+            l.appendChild(input);
+            box.appendChild(l);
+            return input;
+        };
+        var file = document.createElement('input');
+        file.type = 'file';
+        file.accept = '.glb,.png,.jpg,.jpeg';
+        row('File', file);
+        var forSel = document.createElement('select');
+        [['decoration', 'a thing (any kind)'], ['seat', 'a seat'], ['sign', 'a sign'], ['light', 'a light'], ['tool', 'a tool'], ['floor', 'a floor (a picture)'], ['wall', 'walls (a picture)']].forEach(function (x) {
+            var op = html('option', x[1]);
+            op.value = x[0];
+            forSel.appendChild(op);
+        });
+        row('For', forSel);
+        var text = function (label, tip, max) {
+            var i = document.createElement('input');
+            i.type = 'text';
+            i.maxLength = max;
+            i.placeholder = tip;
+            return row(label, i);
+        };
+        var name = text('Name', 'armchair, oak: an old name or a new one', 40);
+        var words = text('In words', 'a deep red armchair', 120);
+        var credit = text('Whose', 'who made it: you, or its maker', 200);
+        var link = text('From', 'https://… where it comes from (if not yours)', 300);
+        var licence = document.createElement('select');
+        [['CC0-1.0', 'CC0: no rights kept'], ['CC-BY-4.0', 'CC BY 4.0: credit kept'], ['CC-BY-SA-4.0', 'CC BY-SA 4.0: credit, shared alike'], ['hub-only', 'all rights kept; shown on this hub only']].forEach(function (x) {
+            var op = html('option', x[1]);
+            op.value = x[0];
+            licence.appendChild(op);
+        });
+        row('Licence', licence);
+        var room = html('p', '', 'dim');
+        box.appendChild(room);
+        box.appendChild(html('p', 'Upload only what is yours to share, or what its licence lets you share; say whose it is.', 'dim'));
+        var send = html('button', 'Upload');
+        send.type = 'button';
+        send.addEventListener('click', function () {
+            var f = file.files && file.files[0];
+            if (!f || !name.value.trim() || !words.value.trim() || !credit.value.trim()) {
+                lastSaid = { text: 'Choose a file, and give it a name, its words and whose it is.', ok: false, at: Date.now() };
+                showBuild();
+                return;
+            }
+            var q = new URLSearchParams({ name: name.value.trim(), words: words.value.trim(), for: forSel.value, credit: credit.value.trim(), licence: licence.value });
+            if (link.value.trim()) { q.set('url', link.value.trim()); }
+            send.disabled = true;
+            fetch('/space/library/upload?' + q.toString(), { method: 'POST', body: f, credentials: 'same-origin', headers: { 'Content-Type': f.type || 'application/octet-stream' } })
+                .then(function (r) { return r.json(); })
+                .then(function (r) {
+                    lastSaid = { text: r.ok ? r.said : (r.error || 'That upload failed.'), ok: !!r.ok, at: Date.now() };
+                    if (r.ok) { file.value = ''; uploadOpen = false; }
+                    showBuild();
+                })
+                .catch(function () { lastSaid = { text: 'That upload failed: the hub didn’t answer.', ok: false, at: Date.now() }; showBuild(); })
+                .then(function () { send.disabled = false; });
+        });
+        box.appendChild(send);
+        box.room = room;
+        return box;
+    }
     var editRefs = {}, editSeq = 0, dragging = null, turning = null, lastSaid = null;
     //  a touch screen: larger handles (4c)
     var coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
@@ -2605,6 +2674,27 @@ export const MapScript = String.raw`(function () {
                 });
                 tools.appendChild(b);
             });
+            //  a builder's own look (looks step d), where the hub takes them
+            if (building.uploads) {
+                var ub = html('button', 'Upload a look');
+                ub.type = 'button';
+                ub.title = 'Upload a model for things, or a picture for floors and walls: yours to use at once' + (building.uploads.review ? ', everyone’s once a curator reviews it' : '');
+                ub.setAttribute('aria-pressed', uploadOpen ? 'true' : 'false');
+                ub.addEventListener('click', function () { uploadOpen = !uploadOpen; showBuild(); });
+                tools.appendChild(ub);
+            }
+            if (!uploadBox) {
+                uploadBox = makeUploadBox();
+                tools.parentNode.insertBefore(uploadBox, tools.nextSibling);
+            }
+            uploadBox.hidden = !(uploadOpen && building.uploads);
+            if (building.uploads) {
+                var u = building.uploads;
+                uploadBox.room.textContent = (u.used / 1048576).toFixed(1) + ' of ' + Math.round(u.quota / 1048576) + ' MB used. ' + (u.review ? 'Yours to use at once; everyone’s once a curator reviews it. ' : 'In the library for everyone at once. ');
+                var yours = html('a', 'Your uploads');
+                yours.href = '/space/library';
+                uploadBox.room.appendChild(yours);
+            }
             //  the place's floor and walls from the library (looks step c)
             var pictures = (building.library || []).filter(function (l) { return 'picture' === l.kind; });
             if (pictures.length) {
@@ -2636,7 +2726,7 @@ export const MapScript = String.raw`(function () {
                         var l = lib.filter(function (e) { return e.name === nameSel.value; })[0];
                         nSel.hidden = !l;
                         (l ? l.variants : []).forEach(function (v) {
-                            var op = html('option', v.n + ': ' + v.words);
+                            var op = html('option', v.n + ': ' + v.words + (v.mine ? ' (yours, waiting for review)' : ''));
                             op.value = String(v.n);
                             if (cur && cur.name === l.name ? cur.n === v.n : l.default === v.n) { op.selected = true; }
                             nSel.appendChild(op);
@@ -3180,7 +3270,7 @@ export const MapScript = String.raw`(function () {
             var l = lib.filter(function (x) { return x.name === lookSel.value; })[0];
             variantSel.hidden = !l;
             (l ? l.variants : []).forEach(function (v) {
-                var op = html('option', v.n + ': ' + v.words);
+                var op = html('option', v.n + ': ' + v.words + (v.mine ? ' (yours, waiting for review)' : ''));
                 op.value = String(v.n);
                 if (t.look && t.look.name === l.name ? t.look.n === v.n : l.default === v.n) { op.selected = true; }
                 variantSel.appendChild(op);

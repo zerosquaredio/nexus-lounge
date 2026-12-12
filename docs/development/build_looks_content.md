@@ -7,8 +7,8 @@ H35's core ([build_asset_levels.md](build_asset_levels.md)) and H36
 step 6 (looks in building). **All decisions accepted** by the owner,
 2026-12-11 (2, 4, 5 and 11 revised with them). Built: (a) light and
 shading (§5), (b) the library and its content (§§6, 7), and (c), a
-thing's own look and shape (§8) and rooms' floors and walls (§9). Next:
-(d), builders' uploads.
+thing's own look and shape (§8) and rooms' floors and walls (§9), and
+(d), builders' uploads (§10). Next: (e), H35 steps 1, 2, 5 and 6.
 
 ## What there is now
 
@@ -270,3 +270,37 @@ cones: a built thing had only its kind's slot, and a kind with none
   from the bar, seen from inside and from above.
 - **Not yet:** a sky (Poly Haven's, for the light), and the map showing
   a floor's colour; both with the map's icons (f) or the levels (e).
+
+## 10. As built: (d), builders' uploads (2026-12-11)
+
+- **Who and how** (decision 5): anyone who builds in one of the hub's
+  places uploads from the map in build mode, **Upload a look**: the file
+  (a `.glb` for things, a PNG or JPEG for floors and walls), what it's
+  for, a name (one the library has, or a new one), its words, whose it
+  is, where it comes from and its licence (CC0, CC BY 4.0, CC BY-SA 4.0,
+  or all rights kept and shown on this hub only). Sent as `POST
+  /space/library/upload`, the file the body; checked as boards' files
+  are (the model checker; a picture's type and size).
+- **A variant of the library** (decisions 4, 11): `proposed`, by its
+  uploader, theirs to choose at once (its Look list says "yours, waiting
+  for review"); everyone's once a curator reviews it on `/space/library`
+  (the admins, and `space.building.curators`). A name an upload made
+  takes its first reviewed variant as its default. `"open"`: reviewed as
+  it comes; `"off"`: none taken. A curator's own are reviewed as they
+  come.
+- **Within the hub's resources:** `uploadQuota` for each builder (20 MB)
+  and `uploadTotal` for the hub (500 MB), counting each file once and
+  not what's withdrawn; kept by hash in the hub's own looks store,
+  apart from the capped cache. Its uploader may withdraw theirs on
+  `/space/library` (kept where it was chosen, offered no more), freeing
+  their quota.
+- **Reported and blocked** as art is: the report form, `hubctl asset
+  block`; a blocked file is offered to no one.
+- **The edit API:** `space.building`'s `uploads` (review, quota, used)
+  and a library variant's `mine` (`space` 1.12).
+- **Tried in a browser** on a local hub: a picture uploaded as the
+  floor "tread plate", listed as the builder's own, waiting, chosen as
+  the Garden's floor.
+- **Not yet:** a builder serving their own files from their board or
+  node (the hub keeping a cached copy), and a picture of each model in
+  the lists; with the map's icons (f).
