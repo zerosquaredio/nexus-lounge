@@ -471,7 +471,19 @@ after them.
   starter knight's copy at Low in the 3D view, drawn through the hub's
   transcoder with nothing in the console, the same to look at as the
   original at Low.
-- **Not yet:** copies of records' models (`board_models.ts`) and of
+- **To look at them** (`hub/control/looks/tools/cut_preview.ts`): `node
+  looks/tools/cut_preview.ts <models or folders>` serves a page on this
+  computer with each model as the hub takes it for `3d` beside the copy
+  it makes, one camera turning both (front, sides, back, top, under,
+  turning, wireframe, the soft light on or off, an animation playing),
+  the share and the pictures' side changeable, and the figures of each.
+  First tried on Khronos's sample models: the damaged helmet's copy at a
+  person's share (15,452 to 9,499 triangles, 2048 to 1024 pictures) hard
+  to tell from it; BrainStem's refused, its 59 draw calls over
+  `3d-low`'s 32, since the hub doesn't merge primitives yet.
+- **Not yet:** merging primitives that share a material, so a model of
+  many parts comes within `3d-low`'s draw calls; copies of records'
+  models (`board_models.ts`) and of
   members' uploads; KTX2 for the `3d` file itself (smaller to send and to
   hold, at every Detail); Medium cutting `3d` down to its own caps
   (decision 9); the room's total lightening a look before its copy is
