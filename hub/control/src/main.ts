@@ -22,6 +22,7 @@ import { BoardFiles } from './board_files.ts';
 import { storeDoors, WorldStore } from './world_store.ts';
 import { HubLooks, lookLimits, WorldLooks } from './looks.ts';
 import { HubCuts } from './hub_cuts.ts';
+import { LookPreviews } from './look_preview.ts';
 import { BoardManifests } from './board_manifests.ts';
 import { BoardModels } from './board_models.ts';
 import { BoardObjects } from './board_objects.ts';
@@ -533,6 +534,8 @@ const site = createSite({
     hubLooks,
     lookBlocked: blocked,
     worldLooks,
+    //  the preview page's tried files (build_asset_levels step 3)
+    lookPreviews: new LookPreviews({ budgets: () => config.assets.levels.budgets, fill: () => config.assets.levels.fill }),
     tunnels: () => tunnels,
     log,
 });

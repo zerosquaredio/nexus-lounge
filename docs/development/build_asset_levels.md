@@ -5,7 +5,8 @@ Decisions 1, 2 and 12 are the owner's; 3 to 11 accepted the same day;
 13 (the live link, Resonite's tools) the owner's, 2026-12-09: all settled. Hub plan H35.
 **Steps 1 and 2 built** 2026-12-12 (§6), as looks and content's step (e);
 **step 5's 3D part** (§9) and **step 6's first part**, the hub's own
-`3d-low` copies (§10), the same day.
+`3d-low` copies (§10), the same day; **step 3's 3D part**, the preview
+page (§11), with them.
 **Revised 2026-12-12, the owner's:** the 3D levels are now one version
 and an optional lighter one made by hand (`3d`, `3d-low`), and how much a
 view draws is the viewer's setting (decision 3); each 3D setting gets a
@@ -516,3 +517,38 @@ after them.
   (decision 9); the room's total lightening a look before its copy is
   made (it's asked for as the look is first given out, and the view
   sees it once it next reads the look, on a new room or a reload).
+
+## 11. As built: the preview page, its 3D part (step 3, 2026-12-12)
+
+- **Where** (decision 11): `/looks/preview` (`src/look_preview.ts`, the
+  page's script `web/look_preview.js`), for those who build in one of
+  the hub's places and boards' sysops; linked from the library page and,
+  beside each model look, from **Files the hub keeps** on a sysop's
+  **Your systems**.
+- **Try a file:** a `.glb` (up to `3d`'s `fileBytes`) and what it is (a
+  person, an object, a room). The hub checks it as a board's file
+  (`3d`'s ceilings), measures it against `3d`'s and `3d-low`'s budgets
+  for its class, and makes the copy it would make (the same cut, in the
+  same worker, within `assets.levels.fill.seconds`), checked as its own.
+  One at a time across the hub, four waiting at most; held in memory for
+  its sender alone, half an hour, eight at most; logged.
+- **A board's look:** each of a sysop's boards' model slots, as the hub
+  keeps it: the file it serves and the low version a viewer at Low gets
+  (the board's own `3d-low`, or the hub's copy), or how the copy stands
+  (light enough already, being made, failed).
+- **Drawn by the hub's own viewer code** (`model_load.js`, its checks,
+  the KTX2 transcoder), the two side by side, one camera turning both:
+  front, sides, back, top, under, turning, wireframe, the soft light on
+  or off, any clip playing; each side's triangles, draw calls, file and
+  picture sizes, bones and clips, within or over this hub's budget, the
+  hub's copy marked as the hub's with what it came from and how long it
+  took. The page has the model page's policy; its script's one fetch
+  sends the file to the hub's own address (a test holds it to that).
+- **Tried:** site tests (who may, from where, a refused file, a model and
+  its copy, its files to its sender alone, filling off, a board's look
+  to its sysop alone); in a browser, Khronos's damaged helmet tried as an
+  object: 15,452 triangles to the hub's 4,749 with pictures 2048 to
+  1024, in 6.6 seconds, drawn side by side with nothing in the console.
+- **Not yet:** the other levels (the text line, ANSI, the map's icon) and
+  a whole manifest at once; what's missing, by each hub's rules, with
+  step 4.

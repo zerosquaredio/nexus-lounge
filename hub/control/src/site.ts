@@ -150,6 +150,7 @@ import {
 } from './art_page.ts';
 import type { BoardModels } from './board_models.ts';
 import { DrawingModels, DrawingWorkers, modelPagePolicy, viewerFile } from './model_files.ts';
+import { boardReport, LookPreviews, PreviewFilePath, PreviewPath, previewPageBody, PreviewStyle } from './look_preview.ts';
 import { gridText, parseAnsi } from './ansi.ts';
 import { artHtml, ArtStyle } from './art_html.ts';
 import { type View, viewById, viewCss, ViewCookie, ViewPath, viewPicker, Views } from './views.ts';
@@ -158,7 +159,7 @@ import type { Pictures } from './pictures.ts';
 import { claimsOf, type MemberAssets } from './member_assets.ts';
 import { sizeText, type BoardFiles } from './board_files.ts';
 import type { BoardManifests } from './board_manifests.ts';
-import { LevelNames } from './levels.ts';
+import { classOfSlot, LevelNames, modelBytes } from './levels.ts';
 import type { HubLooks, LibraryName, LibraryVariant, LookRef, WorldLooks } from './looks.ts';
 import { LibrarySuits, libraryOf, lookLimits } from './looks.ts';
 import type { UploadRoom } from './building.ts';
@@ -287,6 +288,8 @@ export interface SiteDeps {
     lookBlocked?: ((sha256: string) => boolean) | null;
     //  which look each slot gets in the world (looks.ts)
     worldLooks?: WorldLooks | null;
+    //  the preview page's tried files (look_preview.ts)
+    lookPreviews?: LookPreviews | null;
     //  what the control plane last heard from the tunnel server, for
     //  /status.json: "ok", "down", "error", or "unchecked"
     tunnels?: () => string;
@@ -2087,7 +2090,7 @@ straight away; its daily usage totals; and any abuse reports or moderation recor
                                   m =>
                                       `<li><code>${esc(m.file.sha256.slice(0, 12))}</code> ${esc(m.file.slot ? `slot ${m.file.slot}` : 'a record')}, ${esc(m.file.level ? LevelNames[m.file.level] : 'a level this hub does not know')}${m.file.said ? '' : ' (said by none: its kind’s)'}, ${'checked' === m.file.made ? 'drafted by a tool and checked' : 'made by hand'}: ${esc(m.measured)}${
                                           m.over.length ? `. <strong>Over this hub's budget:</strong> ${esc(m.over.join('; '))}` : ', within its budget'
-                                      }</li>`
+                                      }${deps.lookPreviews && m.file.slot && 'model' === m.file.kind ? ` (<a href="${PreviewPath}?board=${encodeURIComponent(b.name)}&amp;slot=${encodeURIComponent(m.file.slot)}">see it</a>)` : ''}</li>`
                               ),
                               ...unmeasured.map(
                                   f =>
@@ -2565,6 +2568,59 @@ the name the system gives, never as your own account.</p>
     //  {"error": a name, "message": the hub's words}
     const xrpcReplies = new WeakSet<ServerResponse>();
 
+    //  Who may use the preview: those who build somewhere, and boards' sysops
+    function mayPreview(did: string): boolean {
+        return !!buildRights?.buildsSomewhere({ did }) || registry.systems(did).some(b => 'bbs' === b.kind && 'active' === b.state);
+    }
+
+    //  |who|'s boards' model looks, by slot, for the preview page's list
+    function previewBoards(did: string): { name: string; looks: { slot: string; sha256: string }[] }[] {
+        return registry
+            .systems(did)
+            .filter(b => 'bbs' === b.kind && 'active' === b.state)
+            .map(b => ({
+                name: b.name,
+                looks: Object.entries(deps.boardManifests?.slotFiles(b.name) ?? {})
+                    .filter(([, f]) => 'model' === f.kind)
+                    .map(([slot, f]) => ({ slot, sha256: f.sha256 })),
+            }))
+            .filter(b => b.looks.length);
+    }
+
+    //  The preview page; with ?board=&slot=, that board's look as the hub
+    //  keeps it (its sysop's only)
+    function previewPage(who: { did: string; handle: string | null }, url: URL): string {
+        const budgets = config.assets.levels.budgets;
+        const boards = previewBoards(who.did);
+        const board = url.searchParams.get('board') ?? '';
+        const slot = url.searchParams.get('slot') ?? '';
+        let report;
+        let title;
+        let notice = '';
+        if (board || slot) {
+            const look = boards.some(b => b.name === board && b.looks.some(l => l.slot === slot)) ? deps.worldLooks?.boardLook(board, slot) : null;
+            const file = look ? deps.worldLooks?.file(look.sha256) : null;
+            if (!look || !file) {
+                notice = `No look of yours to show for ${board} ${slot}: it isn't one of your boards' model slots, or the hub hasn't kept and checked its file yet.`;
+            } else {
+                const lowFile = look.low ? deps.worldLooks?.file(look.low.sha256) : null;
+                report = boardReport(
+                    budgets,
+                    classOfSlot(slot),
+                    { url: look.url, body: readFileSync(file.path) },
+                    look.low && lowFile ? { url: look.low.url, body: readFileSync(lowFile.path), by: look.low.hub ? 'hub' : 'maker' } : null,
+                    deps.worldLooks!.cutState(look.sha256, slot)
+                );
+                title = `${board}: ${slot}`;
+            }
+        }
+        return page(
+            'The preview',
+            `<style>${PreviewStyle}</style>${notice ? `<p class="notice">${esc(notice)}</p>` : ''}${previewPageBody({ ...(report ? { report } : {}), ...(title ? { title } : {}), budgets, maxBytes: modelBytes(budgets, '3d'), boards })}`,
+            who
+        );
+    }
+
     //  What |did| may upload (decision 5): nothing where uploads are off or
     //  they build nowhere; a curator's own are reviewed as they come
     function uploadRoom(did: string): UploadRoom | null {
@@ -2667,6 +2723,7 @@ ${'picture' === v.kind ? `<p><img src="/assets/${v.sha256}" alt="${esc(v.words)}
 <p>Builders' own looks (models for things, pictures for floors and walls): ${
                 'off' === mode ? 'this hub takes none.' : 'approve' === mode ? "each is its uploader's to use at once, and everyone's once a curator reviews it." : "everyone's as soon as it's up."
             } Upload from the map, in build mode.${room ? ` You have ${(room.used / 1024 / 1024).toFixed(1)} of ${(room.quota / 1024 / 1024).toFixed(0)} MB up.` : ''}</p>
+${deps.lookPreviews && mayPreview(who.did) ? `<p>To see a model as this hub would draw it, and the lighter copy it would make for phones, before you upload it: <a href="${PreviewPath}">the preview</a>.</p>` : ''}
 ${curates ? `<h2>Waiting for review (${waiting.length})</h2>${waiting.length ? waiting.map(x => show(x, [['review', 'Add it to the library'], ['withdraw', 'Withdraw it']])).join('') : '<p class="dim">Nothing waits.</p>'}` : ''}
 <h2>Yours (${mine.length})</h2>${mine.length ? mine.map(x => show(x, [['withdraw', 'Withdraw it']])).join('') : '<p class="dim">You have no uploads here.</p>'}
 <p class="dim">To report one: <a href="/report">the report form</a>, with its file's address.</p>`,
@@ -4139,6 +4196,36 @@ ${footer()}`,
             return doorAct(req, res, url, '/api/bbs/mute' === path ? 'mute' : 'report');
         }
 
+        //  a file tried on the preview page (look_preview.ts): the file is
+        //  the body, the class in the address
+        if ('POST' === req.method && PreviewPath === path && deps.lookPreviews) {
+            if (req.headers.origin !== config.site.publicUrl) {
+                return json(res, 403, { error: 'That came from somewhere else.' });
+            }
+            if (!who) {
+                return json(res, 401, { error: 'Sign in first.' });
+            }
+            if (!mayPreview(who.did)) {
+                return json(res, 403, { error: "The preview is for those who build in one of the hub's places or run a board here." });
+            }
+            const cls = url.searchParams.get('class');
+            if ('person' !== cls && 'object' !== cls && 'room' !== cls) {
+                return json(res, 400, { error: 'Say what it is: a person, an object or a room.' });
+            }
+            let body: Buffer;
+            try {
+                body = await readRaw(req, modelBytes(config.assets.levels.budgets, '3d'));
+            } catch (e) {
+                return json(res, 413, { error: (e as Error).message });
+            }
+            const report = await deps.lookPreviews.tryFile(who.did, body, cls);
+            if (!report) {
+                return json(res, 503, { error: 'The hub is busy with others’ previews: try again in a minute.' });
+            }
+            log(`preview: ${who.did} tried a ${body.length}-byte model (${'refused' in report.original ? 'refused' : Object.keys(report.low)[0]})`);
+            return json(res, 200, report);
+        }
+
         //  a builder's own look (decision 5): the file is the body
         if ('POST' === req.method && LibraryUploadPath === path) {
             if (req.headers.origin !== config.site.publicUrl) {
@@ -5059,7 +5146,7 @@ ${footer()}`,
 
         //  the model page's scripts, and the 3D view's (build_3d_view.md):
         //  the hub's own and its copy of three.js
-        if ((boardModels || deps.nodeFiles || live) && (path.startsWith('/web/') || path.startsWith('/vendor/three/'))) {
+        if ((boardModels || deps.nodeFiles || live || deps.lookPreviews) && (path.startsWith('/web/') || path.startsWith('/vendor/three/'))) {
             const script = viewerFile(path);
             if (!script) {
                 return send(res, 404, notFound(req));
@@ -5446,6 +5533,26 @@ ${footer()}`,
 
         if (LibraryPath === path) {
             return who ? send(res, 200, libraryPage(who)) : redirect(res, '/signin');
+        }
+
+        //  the preview page (look_preview.ts), and a tried file's models
+        if (PreviewPath === path && deps.lookPreviews) {
+            if (!who) {
+                return redirect(res, '/signin');
+            }
+            if (!mayPreview(who.did)) {
+                return send(res, 403, page('The preview', "<p>The preview is for those who build in one of the hub's places or run a board here.</p>", who));
+            }
+            return send(res, 200, previewPage(who, url), { 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl) });
+        }
+        if (path.startsWith(PreviewFilePath) && deps.lookPreviews) {
+            const m = /^\/looks\/preview\/file\/([A-Za-z0-9_-]{12})\/(original|low)$/.exec(path);
+            const body = m && who ? deps.lookPreviews.file(who.did, m[1]!, m[2]!) : null;
+            if (!body) {
+                return send(res, 404, notFound(req));
+            }
+            res.writeHead(200, { 'Content-Type': 'model/gltf-binary', 'Content-Length': String(body.length), 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin' });
+            return void res.end('HEAD' === req.method ? undefined : body);
         }
 
         if ('/space/reports' === path && moderation) {

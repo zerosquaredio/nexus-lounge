@@ -630,6 +630,14 @@ twice; a failure is in the log as `looks: no 3d-low copy of …`, and is
 tried again only if you change the budget. `"enabled": false` makes
 none, and viewers draw each look's own file at every Detail.
 
+**The preview** (`/looks/preview`): builders and boards' sysops may try a
+model there before using it: the hub checks it, measures it against
+your budgets and makes its copy as above, one at a time across the hub
+(four may wait; past that, "busy"), within the same `seconds`. The file
+and copy are held in memory for the one who sent it, half an hour, eight
+at most; nothing is kept on disk or shown to others. Each try is logged
+(`preview: <did> tried a … model`).
+
 **Builders' own looks** (build_looks_content.md decision 5): anyone who
 builds in one of the hub's places may upload a model for things (a
 `.glb`) or a picture for floors and walls (PNG or JPEG), from the map in

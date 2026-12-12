@@ -1026,6 +1026,12 @@ export class WorldLooks {
         return out;
     }
 
+    //  How the hub's copy of the served model |sha256| stands, for a look in
+    //  |slot| (hub_cuts.ts state); null where the hub makes none
+    cutState(sha256: string, slot: string): 'made' | 'fits' | 'failed' | 'waiting' | null {
+        return this.deps.cuts?.state(sha256, classOfSlot(slot)) ?? null;
+    }
+
     //  A checked board look's file, to serve; null if it isn't one
     file(sha256: string): { path: string; type: string } | null {
         for (const c of this.checked.values()) {

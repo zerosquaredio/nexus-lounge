@@ -163,6 +163,19 @@ made in a draft stays in it until the draft is published. Kits are the
 hub's, for all its places; the person who made one and the hub's admins
 change it.
 
+### Seeing a model before you use it
+
+**The preview** (`/looks/preview`, linked from the library page) shows a
+3D model as this hub draws it: as made, and beside it what someone at
+**Low** detail sees, the hub's own lighter copy (or the board's own
+lighter version), one camera turning both, with each one's triangles,
+draw calls and pictures, and whether it's within this hub's budgets.
+Choose a `.glb` and whether it's a person, an object or a room, and
+press **See it**; nothing is kept, and nobody else sees it. Builders
+and boards' sysops may use it; a sysop also finds each of their boards'
+model looks there (and **see it** beside each under **Files the hub
+keeps** on **Your systems**).
+
 ### What typing may do
 
 A place's owners can say what typed commands may do there:

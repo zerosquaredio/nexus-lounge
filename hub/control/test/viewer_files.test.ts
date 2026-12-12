@@ -273,7 +273,15 @@ describe('the viewer', () => {
     });
 
     it('fetches once, the model, and lets the loader open only what is inside the file', () => {
-        assert.equal([...code.matchAll(/\bfetch\s*\(/g)].length, 1);
+        //  the preview page's script sends a file to the hub's own address,
+        //  and nothing else (its models come through model_load.js)
+        const preview = codeOf('web/look_preview.js').join('\n');
+        const fetches = [...preview.matchAll(/\bfetch\s*\(([^,]*),/g)];
+        assert.equal(fetches.length, 1);
+        assert.equal(fetches[0]![1], "PreviewPath + '?class=' + encodeURIComponent($('preview-class').value)");
+        assert.match(preview, /const PreviewPath = '\/looks\/preview';/);
+        const others = viewerPaths.filter(p => p !== 'web/look_preview.js').map(p => codeOf(p).join('\n')).join('\n');
+        assert.equal([...others.matchAll(/\bfetch\s*\(/g)].length, 1);
         assert.match(viewer, /view\.fetch\(url,/);
         assert.match(viewer, /gltf = await parseGlb\(data\);/);
         //  the loader's rule, exactly as written: blob: addresses and no others

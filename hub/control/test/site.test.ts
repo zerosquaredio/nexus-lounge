@@ -16,7 +16,10 @@ import { Profiles } from '../src/profiles.ts';
 import { MemberAssets } from '../src/member_assets.ts';
 import { BoardFiles } from '../src/board_files.ts';
 import { HubLooks, lookLimits, WorldLooks } from '../src/looks.ts';
-import { box, buildGlb, makePng } from './glb.ts';
+import { box, buildGlb, makePng, sphere } from './glb.ts';
+import { checkGlb, hubCopyBudget } from '../src/gltf.ts';
+import { LookPreviews } from '../src/look_preview.ts';
+import { DefaultBudgets } from '../src/levels.ts';
 import { createHash } from 'node:crypto';
 import { AbuseReports } from '../src/abuse.ts';
 import type { AtClient } from '../src/atproto.ts';
@@ -1501,6 +1504,103 @@ describe("the files the hub keeps of a sysop's boards (build_board_manifest.md)"
             assert.match(page.body, /1 file\(s\) taken from its manifest, 7 bytes of the 100\.0 MB/);
             assert.match(page.body, /0 fetched from the board so far\. The rest come while it is connected\./);
             assert.match(page.body, /<code>aaaaaaaaaaaa<\/code> \(sound\): it is 50\.0 MB, more than this hub keeps for a sound \(4\.0 MB\)/);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+});
+
+describe('the preview page (build_asset_levels.md decision 11, step 3)', () => {
+    const Ann = 'did:plc:annannannannannannannann';
+    const Bob = 'did:plc:bobbobbobbobbobbobbobbob';
+    const tryIt = (body: Buffer, cookie: string, cls = 'object', origin?: string | null) =>
+        call('POST', `/looks/preview?class=${cls}`, { cookie, raw: { body, type: 'model/gltf-binary' }, ...(undefined !== origin ? { origin } : {}) });
+
+    it("shows a builder what the hub makes of a file, the hub's copy beside it, to them alone", async () => {
+        const copy = checkGlb(buildGlb({ meshes: [{ primitives: [box(0.5, 0.5, 0.5)] }], nodes: [{ mesh: 0 }] }), hubCopyBudget('3d-low', 8 * 1024 * 1024)).cleaned;
+        let previews: LookPreviews | null = null;
+        await start(true, {}, null, null, { space: { enabled: true, places: [{ id: 'garden', title: 'The Garden', size: [10, 8], build: [Ann] }], building: { builders: [Ann] } } }, (_reg, config) => {
+            previews = new LookPreviews({
+                budgets: () => config.assets.levels.budgets,
+                fill: () => config.assets.levels.fill,
+                cut: async () => ({ glb: copy, figures: { trianglesBefore: 12, trianglesAfter: 12, drawCallsBefore: 3, drawCallsAfter: 1, textures: 0 } }),
+            });
+            return { lookPreviews: previews };
+        });
+        const ann = await signedIn({ did: Ann, handle: 'ann.example' }, '/me');
+        const bob = await signedIn({ did: Bob, handle: 'bob.example' }, '/me');
+        //  the page, with the model page's policy (the KTX2 transcoder)
+        const pageReply = await call('GET', '/looks/preview', { cookie: ann });
+        assert.equal(pageReply.status, 200);
+        assert.match(pageReply.body, /<h2>Try a file<\/h2>/);
+        assert.match(pageReply.body, /<script type="module" src="\/web\/look_preview\.js"><\/script>/);
+        assert.match(String(pageReply.headers['content-security-policy']), /'wasm-unsafe-eval'; worker-src blob:/);
+        //  for builders and sysops only; from the hub's own page; signed in
+        assert.equal((await call('GET', '/looks/preview', { cookie: bob })).status, 403);
+        assert.equal((await tryIt(Buffer.from('x'), bob)).status, 403);
+        assert.equal((await tryIt(Buffer.from('x'), ann, 'object', 'https://elsewhere.example')).status, 403);
+        assert.match((await tryIt(Buffer.from('x'), ann, 'dragon')).body, /a person, an object or a room/);
+        //  a file the hub wouldn't take: why
+        const refused = JSON.parse((await tryIt(Buffer.from('not a model'), ann)).body);
+        assert.match(refused.original.refused, /./);
+        assert.ok(refused.low.none);
+        //  a model: measured, and the hub's copy
+        const model = buildGlb({ meshes: [{ primitives: [sphere(1, 16, 10)] }], nodes: [{ mesh: 0 }] });
+        const r = JSON.parse((await tryIt(model, ann, 'person')).body);
+        assert.equal(r.cls, 'person');
+        assert.ok(r.original.figures.triangles > 0);
+        assert.deepEqual(r.original.over3d, []);
+        assert.equal(r.low.by, 'hub');
+        assert.equal(r.low.cut.drawCallsBefore, 3);
+        //  its files: to Ann, not Bob
+        const mine = await call('GET', r.original.url, { cookie: ann });
+        assert.equal(mine.status, 200);
+        assert.equal(mine.headers['content-type'], 'model/gltf-binary');
+        assert.equal((await call('GET', r.low.url, { cookie: ann })).status, 200);
+        assert.equal((await call('GET', r.low.url, { cookie: bob })).status, 404);
+        assert.ok(logs.some(l => /preview: did:plc:ann\S* tried a \d+-byte model \(url\)/.test(l)));
+        //  where the admin makes no copies: said so
+        const off = new LookPreviews({ budgets: () => DefaultBudgets, fill: () => ({ enabled: false, seconds: 30 }) });
+        const offReport = await off.tryFile(Ann, model, 'object');
+        assert.match(offReport!.low && 'none' in offReport!.low ? offReport!.low.none : '', /doesn't make lighter copies/);
+    });
+});
+
+describe("the preview page: a board's own looks", () => {
+    it("shows a board's sysop each model look the hub keeps for it, with the lighter one a viewer at Low gets", async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'site-preview-'));
+        try {
+            const full = checkGlb(buildGlb({ meshes: [{ primitives: [sphere(1, 16, 10)] }], nodes: [{ mesh: 0 }] }), hubCopyBudget('3d', 32 * 1024 * 1024));
+            const low = checkGlb(buildGlb({ meshes: [{ primitives: [box()] }], nodes: [{ mesh: 0 }] }), hubCopyBudget('3d-low', 8 * 1024 * 1024));
+            writeFileSync(join(dir, 'full'), full.cleaned);
+            writeFileSync(join(dir, 'low'), low.cleaned);
+            const files: Record<string, string> = { [full.sha256]: join(dir, 'full'), [low.sha256]: join(dir, 'low') };
+            const worldLooks = {
+                boardLook: (board: string, slot: string) =>
+                    'coolbbs' === board && 'door' === slot ? { url: `/assets/${full.sha256}`, sha256: full.sha256, low: { url: `/assets/${low.sha256}`, sha256: low.sha256, hub: true } } : null,
+                file: (sha: string) => (files[sha] ? { path: files[sha]!, type: 'model/gltf-binary' } : null),
+                cutState: () => 'made',
+            };
+            const boardManifests = { slotFiles: (b: string) => ('coolbbs' === b ? { door: { sha256: 'f'.repeat(64), kind: 'model' }, sound: { sha256: 'e'.repeat(64), kind: 'sound' } } : {}), measures: () => [], lookFiles: () => [] };
+            await start(false, {}, null, null, {}, (_reg, config) => ({
+                worldLooks,
+                boardManifests,
+                lookPreviews: new LookPreviews({ budgets: () => config.assets.levels.budgets, fill: () => config.assets.levels.fill }),
+            }));
+            registry.add('coolbbs', SysopDid, null, {});
+            const cookie = await signedIn();
+            const list = (await call('GET', '/looks/preview', { cookie })).body;
+            assert.match(list, /Your boards' looks/);
+            assert.match(list, /href="\/looks\/preview\?board=coolbbs&amp;slot=door"/);
+            assert.doesNotMatch(list, /slot=sound/, 'models only');
+            const one = (await call('GET', '/looks/preview?board=coolbbs&slot=door', { cookie })).body;
+            const report = JSON.parse(/data-report="([^"]*)"/.exec(one)![1]!.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
+            assert.equal(report.original.url, `/assets/${full.sha256}`);
+            assert.equal(report.low.by, 'hub');
+            assert.equal(report.low.figures.triangles, 12);
+            assert.match(one, /data-title="coolbbs: door"/);
+            //  not theirs: nothing shown
+            assert.match((await call('GET', '/looks/preview?board=otherbbs&slot=door', { cookie })).body, /No look of yours to show/);
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
