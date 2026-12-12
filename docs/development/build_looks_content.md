@@ -99,7 +99,9 @@ pieces.
 ## 5. As built: (a), light and shading, and the debug view (2026-12-11)
 
 - **Detail, by the viewer:** a **Detail** button in the 3D view cycles
-  Debug, Light, Standard, Full; the map page keeps the choice in the
+  Debug, Light, Standard, Full (renamed Low, Medium, High on
+  2026-12-12, so as not to share names with the levels looks are made
+  for: build_asset_levels.md decision 3); the map page keeps the choice in the
   browser, as it keeps its units (the viewer's own files may keep
   nothing about the person). A touch screen starts at Light, others at
   Standard.

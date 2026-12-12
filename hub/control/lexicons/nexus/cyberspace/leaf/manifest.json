@@ -118,11 +118,10 @@
             "text",
             "ansi",
             "map",
-            "3d-light",
-            "3d-standard",
-            "3d-full"
+            "3d",
+            "3d-low"
           ],
-          "description": "The level it was made for (build_asset_levels.md decision 6): a model one of the 3D levels; a picture the map's (an icon, a sprite sheet) or a 3D level's (a texture); ANSI, ansi. Without one, the level its kind is drawn at: a model 3d-light, a picture map (a floor's or a wall's, 3d-light), ANSI ansi. A slot or a record may name a file for each level."
+          "description": "The level it was made for (build_asset_levels.md decisions 3 and 6): a model 3d (its one full version) or 3d-low (a lighter one made by hand for phones and standalone headsets, used in place of the full one cut down); a picture the map's (an icon, a sprite sheet) or a 3D level's (a texture); ANSI, ansi. Without one, its kind's usual level: a model 3d, a picture map (a floor's or a wall's, 3d), ANSI ansi. A slot or a record may name a file for each level."
         },
         "made": {
           "type": "string",

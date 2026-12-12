@@ -202,8 +202,8 @@ test("a manifest's slots: each once, by the first file of the kind it takes", ()
             ],
         }),
         {
-            door: { sha256: b, kind: 'model', level: '3d-light', made: 'hand', levels: { '3d-light': { sha256: b, made: 'hand' } } },
-            floor: { sha256: a, kind: 'picture', level: '3d-light', made: 'hand', levels: { '3d-light': { sha256: a, made: 'hand' } } },
+            door: { sha256: b, kind: 'model', level: '3d', made: 'hand', levels: { '3d': { sha256: b, made: 'hand' } } },
+            floor: { sha256: a, kind: 'picture', level: '3d', made: 'hand', levels: { '3d': { sha256: a, made: 'hand' } } },
         }
     );
     assert.deepEqual(manifestSlots(null), {});
@@ -213,8 +213,8 @@ test("a manifest's files at each level (build_asset_levels.md step 1): said or t
     const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(x => x.repeat(64));
     const value = {
         files: [
-            { sha256: a, size: 1, kind: 'model', for: 'slot:door', level: '3d-full', made: 'checked' },
-            { sha256: b, size: 1, kind: 'model', for: 'slot:door', level: '3d-light' },
+            { sha256: a, size: 1, kind: 'model', for: 'slot:door', level: '3d-low', made: 'checked' },
+            { sha256: b, size: 1, kind: 'model', for: 'slot:door', level: '3d' },
             { sha256: c, size: 1, kind: 'model', for: 'slot:door', level: '3d-ultra' },
             { sha256: d, size: 1, kind: 'model', for: 'slot:mob', level: 'map' },
             { sha256: c, size: 1, kind: 'picture', for: 'slot:board', level: 'map' },
@@ -223,15 +223,15 @@ test("a manifest's files at each level (build_asset_levels.md step 1): said or t
         ],
     };
     const slots = manifestSlots(value);
-    assert.deepEqual([slots.door!.sha256, slots.door!.level], [b, '3d-light'], "the kind's own level drawn, though named second");
-    assert.deepEqual(slots.door!.levels, { '3d-full': { sha256: a, made: 'checked' }, '3d-light': { sha256: b, made: 'hand' } });
+    assert.deepEqual([slots.door!.sha256, slots.door!.level], [b, '3d'], "the kind's own level drawn, though named second");
+    assert.deepEqual(slots.door!.levels, { '3d-low': { sha256: a, made: 'checked' }, '3d': { sha256: b, made: 'hand' } });
     assert.equal(slots.mob, undefined, 'a model is no map look');
     const looks = manifestLooks(value);
     assert.deepEqual(
         looks.map(l => [l.sha256[0], l.kind, l.slot, l.level, l.made, l.said]),
         [
-            ['a', 'model', 'door', '3d-full', 'checked', true],
-            ['b', 'model', 'door', '3d-light', 'hand', true],
+            ['a', 'model', 'door', '3d-low', 'checked', true],
+            ['b', 'model', 'door', '3d', 'hand', true],
             ['c', 'model', 'door', null, 'hand', true],
             ['d', 'model', 'mob', null, 'hand', true],
             ['c', 'picture', 'board', 'map', 'hand', true],
@@ -475,11 +475,11 @@ test('the library (build_looks_content.md decisions 4 and 11): names with number
         const oak = looks.addVariant('oak', makePng({ width: 4, height: 4 }), { words: 'pale oak boards', suits: ['floor'], colour: '#c8a165', metres: 1.5, credit, by: 'hubctl', reviewed: true });
         assert.deepEqual([oak.kind, oak.colour, oak.metres], ['picture', '#c8a165', 1.5]);
         //  each variant's level and how it was made (asset levels, step 1)
-        assert.deepEqual([oak.level, oak.made, one.level, one.made], ['3d-light', 'hand', '3d-light', 'hand']);
-        const full = looks.addVariant('armchair', buildGlb({ meshes: [{ primitives: [box(0.9, 1, 0.9)] }], nodes: [{ mesh: 0 }] }), { words: 'a detailed armchair', level: '3d-full', made: 'checked', credit, by: 'hubctl', reviewed: true });
-        assert.deepEqual([full.level, full.made], ['3d-full', 'checked']);
-        assert.throws(() => looks.addVariant('armchair', buildGlb({ meshes: [{ primitives: [box(0.8, 1, 0.8)] }], nodes: [{ mesh: 0 }] }), { words: 'flat', level: 'map', credit, by: 'hubctl', reviewed: true }), /made for one of 3d-light/);
-        assert.equal(looks.manifest().library!.find(l => 'armchair' === l.name)!.variants.at(-1)!.level, '3d-full');
+        assert.deepEqual([oak.level, oak.made, one.level, one.made], ['3d', 'hand', '3d', 'hand']);
+        const low = looks.addVariant('armchair', buildGlb({ meshes: [{ primitives: [box(0.9, 1, 0.9)] }], nodes: [{ mesh: 0 }] }), { words: 'a lighter armchair, by hand', level: '3d-low', made: 'checked', credit, by: 'hubctl', reviewed: true });
+        assert.deepEqual([low.level, low.made], ['3d-low', 'checked']);
+        assert.throws(() => looks.addVariant('armchair', buildGlb({ meshes: [{ primitives: [box(0.8, 1, 0.8)] }], nodes: [{ mesh: 0 }] }), { words: 'flat', level: 'map', credit, by: 'hubctl', reviewed: true }), /made for one of 3d-low/);
+        assert.equal(looks.manifest().library!.find(l => 'armchair' === l.name)!.variants.at(-1)!.level, '3d-low');
         assert.throws(() => looks.addVariant('oak', makePng({ width: 5, height: 5 }), { words: 'huge', metres: 50, credit, by: 'hubctl', reviewed: true }), /0\.1 to 20 metres/);
         //  a place's floor and walls chosen from it (step c), over the hub's own
         looks.set('floor', makePng({ width: 2, height: 2 }), 'floor.png');

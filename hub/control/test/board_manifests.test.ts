@@ -95,21 +95,21 @@ test("each look file measured against its level's budget (build_asset_levels.md 
     const sign = makePng({ width: 300, height: 200 });
     const s = setup({
         files: [
-            { sha256: hash(door), size: door.length, kind: 'model', for: 'slot:door', level: '3d-standard', made: 'checked' },
+            { sha256: hash(door), size: door.length, kind: 'model', for: 'slot:door', level: '3d-low', made: 'checked' },
             { sha256: hash(sign), size: sign.length, kind: 'picture', for: 'slot:board' },
         ],
         served: [[door, door], [sign, sign]],
         //  a budget so small a box is over it
-        budgets: { '3d-standard': { object: 5 }, map: { sheetSide: 256 } },
+        budgets: { '3d-low': { object: 5 }, map: { sheetSide: 256 } },
     });
     try {
         await s.manifests.refresh();
-        assert.deepEqual(s.manifests.slotFiles('cool').door!.level, '3d-standard');
+        assert.deepEqual(s.manifests.slotFiles('cool').door!.level, '3d-low');
         const m = s.manifests.measures('cool');
         assert.deepEqual(
             m.map(x => [x.file.slot, x.file.level, x.file.made, x.measured, x.over]),
             [
-                ['door', '3d-standard', 'checked', '12 triangles', ["12 triangles, over 3D Standard's 5 for an object"]],
+                ['door', '3d-low', 'checked', '12 triangles', ["12 triangles, over 3D Low's 5 for an object"]],
                 ['board', 'map', 'hand', '300 by 200 pixels', ["300 pixels a side, over the map's 256 for a sprite sheet"]],
             ]
         );

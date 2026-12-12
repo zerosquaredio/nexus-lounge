@@ -123,8 +123,10 @@ const WallHeight = 3;
 //  path), no one's models; light, the plain light with true colours (a
 //  phone's start); standard, materials, a room's soft light and a sun's
 //  soft shadows; full, sharper shadows. The map page keeps the choice
-const Details = ['debug', 'light', 'standard', 'full'];
-const DetailNames = { debug: 'Debug', light: 'Light', standard: 'Standard', full: 'Full' };
+const Details = ['debug', 'low', 'medium', 'high'];
+const DetailNames = { debug: 'Debug', low: 'Low', medium: 'Medium', high: 'High' };
+//  what a browser kept from before they were renamed (2026-12-12)
+const OldDetails = { light: 'low', standard: 'medium', full: 'high' };
 //  Building (build_building.md §9): the builder's camera, round the room,
 //  at this angle above it to start with, and as low and high as it goes
 //  (radians); the grid things snap to, and their turning steps
@@ -393,10 +395,11 @@ class View3D {
         this.shapeButton = button('Shape', 'Set its size, its front, how it leans, its seats and hand holds', () => this.toggleShape());
         this.shapeButton.setAttribute('aria-pressed', 'false');
         this.shapeButton.hidden = true;
-        //  how much it draws: debug, light, standard, full
-        const kept = map.detail ? map.detail() : null;
-        this.detail = Details.includes(kept) ? kept : map.coarse ? 'light' : 'standard';
-        this.detailButton = button('Detail: ' + DetailNames[this.detail], 'How much the view draws: Debug, Light, Standard, Full', () => this.cycleDetail());
+        //  how much it draws: debug, low, medium, high
+        const was = map.detail ? map.detail() : null;
+        const kept = OldDetails[was] || was;
+        this.detail = Details.includes(kept) ? kept : map.coarse ? 'low' : 'medium';
+        this.detailButton = button('Detail: ' + DetailNames[this.detail], 'How much the view draws: Debug, Low, Medium, High', () => this.cycleDetail());
         this.canvas = document.createElement('canvas');
         this.canvas.tabIndex = 0;
         this.canvas.setAttribute('role', 'img');
@@ -1031,7 +1034,7 @@ class View3D {
         }
         //  lit as the room is (Standard and Full: shaded, its shadows on
         //  it), plain in the 3D Light view as before
-        const material = 'light' === this.detail ? new MeshBasicMaterial({ side }) : this.stuff({ side, roughness: 0.9 });
+        const material = 'low' === this.detail ? new MeshBasicMaterial({ side }) : this.stuff({ side, roughness: 0.9 });
         //  a library picture says how many metres one copy covers
         const metres = (look && look.metres) || 1;
         this.textures.load(url, t => {
@@ -1088,7 +1091,7 @@ class View3D {
         //  shadows on the floor, at Standard and Full: a catcher just above
         //  it, so a floor of any look shows them
         if (this.shadows()) {
-            const catcher = new Mesh(new PlaneGeometry(sx, sz), new ShadowMaterial({ opacity: 'full' === this.detail ? 0.35 : 0.25 }));
+            const catcher = new Mesh(new PlaneGeometry(sx, sz), new ShadowMaterial({ opacity: 'high' === this.detail ? 0.35 : 0.25 }));
             catcher.rotation.x = -Math.PI / 2;
             catcher.position.y = 0.004;
             catcher.receiveShadow = true;
@@ -2691,20 +2694,20 @@ class View3D {
 
     //  Whether the sun casts shadows
     shadows() {
-        return 'standard' === this.detail || 'full' === this.detail;
+        return 'medium' === this.detail || 'high' === this.detail;
     }
 
     //  A surface's material: plain light at Debug and Light, a physically
     //  based one (lit by the room's soft light) at Standard and Full
     stuff(opts) {
-        return 'standard' === this.detail || 'full' === this.detail ? new MeshStandardMaterial({ roughness: 0.8, metalness: 0, ...opts }) : new MeshLambertMaterial(opts);
+        return 'medium' === this.detail || 'high' === this.detail ? new MeshStandardMaterial({ roughness: 0.8, metalness: 0, ...opts }) : new MeshLambertMaterial(opts);
     }
 
     //  The renderer, the lights and the environment as the detail says;
     //  |rebuild|, everything drawn again in its new materials
     applyDetail(rebuild = true) {
         const r = this.renderer;
-        const lit = 'standard' === this.detail || 'full' === this.detail;
+        const lit = 'medium' === this.detail || 'high' === this.detail;
         //  true colours: tone mapped, but for the debug view's plain look
         r.toneMapping = 'debug' === this.detail ? NoToneMapping : NeutralToneMapping;
         r.toneMappingExposure = 1;
@@ -2726,13 +2729,13 @@ class View3D {
         }
         if (this.sun) {
             this.sun.visible = lit;
-            const size = 'full' === this.detail ? 2048 : 1024;
+            const size = 'high' === this.detail ? 2048 : 1024;
             if (this.sun.shadow.mapSize.x !== size) {
                 this.sun.shadow.mapSize.set(size, size);
                 this.sun.shadow.map?.dispose();
                 this.sun.shadow.map = null;
             }
-            this.sun.shadow.radius = 'full' === this.detail ? 2 : 4;
+            this.sun.shadow.radius = 'high' === this.detail ? 2 : 4;
         }
         if (rebuild) {
             for (const [, m] of this.movers) {

@@ -215,8 +215,8 @@ does. Typed by a builder without a tool in hand: `/paint ball blue`,
 Inflator, Grabber) or with `/make tool paint`.
 
 **Detail in 3D:** the 3D view's **Detail** button chooses how much it
-draws: **Light** (quick, for phones), **Standard** (soft light and
-shadows), **Full** (sharper shadows), or **Debug**, the plain look with
+draws: **Low** (quick, for phones), **Medium** (soft light and
+shadows), **High** (sharper shadows), or **Debug**, the plain look with
 each thing's box, its id and a thrown thing's path shown. Your choice is
 kept in this browser.
 

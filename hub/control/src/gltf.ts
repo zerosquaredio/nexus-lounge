@@ -112,19 +112,11 @@ export const LightBudget: ModelBudget = {
     ],
 };
 
-//  The ceilings for a model made for a higher 3D level (build_asset_levels
-//  step 1): larger than 3D Light's, as a level's budget is, but still a
-//  hard limit that keeps a viewer safe. What a model is measured against
-//  and reported for is the hub's budget for its level (levels.ts)
-export const StandardBudget: ModelBudget = {
-    ...LightBudget,
-    triangles: 300_000,
-    drawCalls: 128,
-    textureBytes: 16 * 1024 * 1024,
-    textureSide: 2048,
-    texturePixels: 32 * 1024 * 1024,
-    bones: 128,
-};
+//  The ceilings for a model made for `3d`, the one full version
+//  (build_asset_levels decision 3): larger than those for `3d-low`, as a
+//  level's budget is, but still a hard limit that keeps a viewer safe.
+//  What a model is measured against and reported for is the hub's budget
+//  for its level (levels.ts)
 export const FullBudget: ModelBudget = {
     ...LightBudget,
     triangles: 600_000,
@@ -135,10 +127,11 @@ export const FullBudget: ModelBudget = {
     bones: 256,
 };
 
-//  The checker's ceilings for a model made for |level| (a 3D level; 3D
-//  Light's for anything else), its file no larger than |fileBytes|
+//  The checker's ceilings for a model made for |level|: `3d`'s larger
+//  ones, or the light ones for `3d-low` and where no level is given (a
+//  builder's upload), its file no larger than |fileBytes|
 export function budgetForLevel(level: string | null | undefined, fileBytes: number): ModelBudget {
-    const base = '3d-full' === level ? FullBudget : '3d-standard' === level ? StandardBudget : LightBudget;
+    const base = '3d' === level ? FullBudget : LightBudget;
     return { ...base, fileBytes };
 }
 

@@ -2,16 +2,20 @@
 //  be made for, how each file says which it is and how it was made, and
 //  each level's budget.
 //
-//  Decision 3: the levels rank detail, not immersion (a headset uses the
-//  3D level one class below the same device on a screen). Decision 5: they
-//  fall into three families, and only within one can a lower level be
-//  drawn from a higher. Decision 6: a file's `level` and `made`; one
-//  without a level is read as the level its kind is drawn at today, one
-//  without `made` as made by hand. Decision 8: the budgets, the admin's.
+//  Decision 3 (revised 2026-12-12): the levels are the ways of seeing
+//  (text, ANSI, the map, 3D), plus one optional 3D version made by hand
+//  for small devices, `3d-low`, where cutting a model down by machine
+//  would spoil it. How much a 3D view draws (Low, Medium, High) is the
+//  viewer's setting, not a level: it draws `3d` as made, or cut down, or
+//  `3d-low` where there is one. Decision 5: the levels fall into three
+//  families, and only within one can a lower level be drawn from a
+//  higher. Decision 6: a file's `level` and `made`; one without a level
+//  is read as its kind's usual level, one without `made` as made by hand.
+//  Decision 8: the budgets, the admin's.
 
-export const Levels = ['text', 'ansi', 'map', '3d-light', '3d-standard', '3d-full'] as const;
+export const Levels = ['text', 'ansi', 'map', '3d-low', '3d'] as const;
 export type Level = (typeof Levels)[number];
-export const ThreeDLevels = ['3d-light', '3d-standard', '3d-full'] as const;
+export const ThreeDLevels = ['3d-low', '3d'] as const;
 export type ThreeDLevel = (typeof ThreeDLevels)[number];
 
 //  how a file was made at its level: by a person, or drafted by a tool and
@@ -37,14 +41,15 @@ export function levelsFor(kind: string): readonly Level[] {
     return 'model' === kind ? ThreeDLevels : 'picture' === kind ? ['map', ...ThreeDLevels] : 'ansi' === kind ? ['ansi'] : [];
 }
 
-//  A file's level where it says none (decision 6): what its kind is drawn
-//  at today. A floor's or a wall's picture is a texture, so 3D Light's
+//  A file's level where it says none (decision 6): its kind's usual one.
+//  A model is 3D's one version; a floor's or a wall's picture a texture,
+//  so 3D's too; any other picture the map's
 export function defaultLevel(kind: string, slot?: string | null): Level | null {
     if ('model' === kind) {
-        return '3d-light';
+        return '3d';
     }
     if ('picture' === kind) {
-        return 'floor' === slot || 'wall' === slot ? '3d-light' : 'map';
+        return 'floor' === slot || 'wall' === slot ? '3d' : 'map';
     }
     return 'ansi' === kind ? 'ansi' : null;
 }
@@ -66,20 +71,21 @@ export function classOfSlot(slot: string | null | undefined): LookClass {
     return 'person' === slot || 'mob' === slot ? 'person' : 'room' === slot ? 'room' : 'object';
 }
 
-//  Each 3D level's budget (decision 8, from world.md §2.2): triangles by
-//  class, and the longest side of any texture. The map's, an icon's side;
-//  ANSI's, its columns
+//  Each 3D level's budget (decision 8): triangles by class, and the
+//  longest side of any texture. `3d` is the most a hub sends everyone,
+//  aimed at a desktop with its own graphics card; `3d-low` a phone's or a
+//  standalone headset's. Provisional, from world.md §2.2 (VRChat's ranks)
+//  until measured on real devices (§7). The map's, an icon's side; ANSI's,
+//  its columns
 export interface LevelBudgets {
-    '3d-light': { person: number; object: number; room: number; textureSide: number };
-    '3d-standard': { person: number; object: number; room: number; textureSide: number };
-    '3d-full': { person: number; object: number; room: number; textureSide: number };
+    '3d': { person: number; object: number; room: number; textureSide: number };
+    '3d-low': { person: number; object: number; room: number; textureSide: number };
     map: { iconSide: number; sheetSide: number };
     ansi: { columns: number };
 }
 export const DefaultBudgets: LevelBudgets = {
-    '3d-light': { person: 10_000, object: 5_000, room: 30_000, textureSide: 1024 },
-    '3d-standard': { person: 70_000, object: 20_000, room: 100_000, textureSide: 2048 },
-    '3d-full': { person: 150_000, object: 50_000, room: 300_000, textureSide: 4096 },
+    '3d': { person: 150_000, object: 50_000, room: 300_000, textureSide: 4096 },
+    '3d-low': { person: 10_000, object: 5_000, room: 30_000, textureSide: 1024 },
     map: { iconSide: 128, sheetSide: 2048 },
     ansi: { columns: 80 },
 };
@@ -88,9 +94,8 @@ export const LevelNames: Record<Level, string> = {
     text: 'Text',
     ansi: 'ANSI',
     map: 'the map',
-    '3d-light': '3D Light',
-    '3d-standard': '3D Standard',
-    '3d-full': '3D Full',
+    '3d-low': '3D Low',
+    '3d': '3D',
 };
 
 //  How a file measures against its level's budget (step 2): what's over,
@@ -104,7 +109,7 @@ export function overBudget(
 ): string[] {
     const out: string[] = [];
     const n = (v: number) => v.toLocaleString('en-US');
-    if ('3d-light' === level || '3d-standard' === level || '3d-full' === level) {
+    if ('3d' === level || '3d-low' === level) {
         const b = budgets[level];
         if (undefined !== measured.triangles && measured.triangles > b[cls]) {
             out.push(`${n(measured.triangles)} triangles, over ${LevelNames[level]}'s ${n(b[cls])} for ${'person' === cls ? 'a person' : 'room' === cls ? 'a room' : 'an object'}`);

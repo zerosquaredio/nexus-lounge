@@ -288,7 +288,9 @@ entry. Additions only, a minor version.
 
 **`leaf` 1.1** (2026-12-12): a manifest's files say their `level` and
 `made` (build_asset_levels.md §6). Additions only, a minor version;
-the fork's boards speak it.
+the fork's boards speak it. Its levels were changed the same day, from
+3d-light, 3d-standard and 3d-full to `3d` and `3d-low` (decision 3,
+revised), before any board's manifest had given one, so 1.1 stayed 1.1.
 
 **`space` 1.12** (2026-12-11): builders' own looks
 (build_looks_content.md §10): `uploads` on `space.building` (sent to

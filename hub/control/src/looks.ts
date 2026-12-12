@@ -167,8 +167,8 @@ export function checkLook(kind: SlotKind, body: Buffer, maxBytes: number, level?
         );
     }
     if ('model' === kind) {
-        //  at its level's ceilings (build_asset_levels.md): a 3D Full model
-        //  may be larger than a 3D Light one
+        //  at its level's ceilings (build_asset_levels.md): a `3d` model
+        //  may be larger than a `3d-low` one
         const checked = checkGlb(body, budgetForLevel(level, maxBytes));
         return { body: checked.cleaned, sha256: checked.sha256, mediaType: 'model/gltf-binary', measured: checked.measured };
     }
@@ -177,8 +177,8 @@ export function checkLook(kind: SlotKind, body: Buffer, maxBytes: number, level?
         if (!size) {
             throw new HubError('bad_picture', 'A picture here is a PNG or a JPEG.');
         }
-        //  a 3D Full texture may be twice the side of the rest
-        const most = '3d-full' === level ? 2 * MaxPictureSide : MaxPictureSide;
+        //  a `3d` texture may be twice the side of the rest
+        const most = '3d' === level ? 2 * MaxPictureSide : MaxPictureSide;
         if (size.width < 1 || size.height < 1 || size.width > most || size.height > most) {
             throw new HubError('bad_picture', `A picture here is at most ${most} pixels a side.`);
         }

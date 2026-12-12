@@ -290,7 +290,7 @@ export const MapScript = String.raw`(function () {
     }
     var units = 'c';
     try { units = 'f' === localStorage.getItem('hub-units') ? 'f' : 'c'; } catch (e) { /* none kept */ }
-    //  the 3D view's detail (debug, light, standard, full), kept here for it
+    //  the 3D view's detail (debug, low, medium, high), kept here for it
     var detail3d = null;
     try { detail3d = localStorage.getItem('hub-detail-3d'); } catch (e) { /* none kept */ }
     function temperature(v, rounded) {

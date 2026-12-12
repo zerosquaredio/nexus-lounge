@@ -587,19 +587,22 @@ later, people's nodes will hold their drafts instead. Neither owners, builders n
 Bluesky list: a person's list never gives power over the hub's places.
 
 **Looks at each level** (build_asset_levels.md): a board's manifest may
-give a look a file for each level it's made for (3D Light, Standard,
-Full; the map), and the hub measures each against its level's budget,
-showing it on the board's page and telling you once of what's over
-(not refused, for now). The budgets are yours, in `hub.json`; these
-are the defaults:
+give a look a file for each level it's made for: `3d` (a model's one
+full version), `3d-low` (a lighter one made by hand for phones and
+standalone headsets), or the map's. How much a 3D view draws (its
+**Detail**: Low, Medium, High) is each viewer's own setting, not a
+level. The hub measures each file against its level's budget, showing
+it on the board's page and telling you once of what's over (not
+refused, for now). `3d` is the most the hub sends everyone, `3d-low` what
+suits a phone. The budgets are yours, in `hub.json`; these are the
+defaults, provisional until measured on real devices:
 
 ```json
 "assets": {
   "levels": {
     "budgets": {
-      "3d-light": { "person": 10000, "object": 5000, "room": 30000, "textureSide": 1024 },
-      "3d-standard": { "person": 70000, "object": 20000, "room": 100000, "textureSide": 2048 },
-      "3d-full": { "person": 150000, "object": 50000, "room": 300000, "textureSide": 4096 },
+      "3d": { "person": 150000, "object": 50000, "room": 300000, "textureSide": 4096 },
+      "3d-low": { "person": 10000, "object": 5000, "room": 30000, "textureSide": 1024 },
       "map": { "iconSide": 128, "sheetSide": 2048 },
       "ansi": { "columns": 80 }
     }

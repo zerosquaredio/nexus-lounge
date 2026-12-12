@@ -165,7 +165,7 @@ before they're offered; places and things keep the name and number
   library add NAME FILE --words TEXT --credit TEXT --licence ID
       [--url URL] [--licence-url URL] [--suits KIND,...] [--about TEXT]
       [--colour #RRGGBB] [--tags TAG,...] [--metres M]
-      [--level 3d-light|3d-standard|3d-full|map] [--made hand|checked]
+      [--level 3d|3d-low|map] [--made hand|checked]
                          a variant added (the name made, the first time,
                          with what it suits: decoration, seat, sign, light,
                          tool, floor, wall, room), reviewed, as the admin

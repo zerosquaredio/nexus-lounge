@@ -4,6 +4,11 @@ Status: drafted 2026-12-08 from the owner's discussion that day.
 Decisions 1, 2 and 12 are the owner's; 3 to 11 accepted the same day;
 13 (the live link, Resonite's tools) the owner's, 2026-12-09: all settled. Hub plan H35.
 **Steps 1 and 2 built** 2026-12-12 (§6), as looks and content's step (e).
+**Revised 2026-12-12, the owner's:** the 3D levels are now one version
+and an optional lighter one made by hand (`3d`, `3d-low`), and how much a
+view draws is the viewer's setting (decision 3); each 3D setting gets a
+target device, and the budgets are provisional until measured (§7);
+packs, a person's own looks over the defaults (§8).
 
 The world is drawn at many levels, from text to full VR, and will gain
 more. A look made for the highest level doesn't shrink into a good one
@@ -41,14 +46,14 @@ drafts lower levels for an author to finish, not as the main source.
 |---|---|---|
 | 1 | **Who makes each level** (the owner's, 2026-12-08) | **People.** An author makes the look at each level they want shown well, going through each one themselves (with tools that draft it, §3) and checking it looks right. The hub fills in what's missing, and that is the fallback, not the plan |
 | 2 | **How strict a hub is** (the owner's, 2026-12-08) | **Each hub's own setting.** A hub can refuse looks that aren't complete to the levels it requires, or take them and fill the gaps. See decision 7 |
-| 3 | **The levels** (accepted) | The vision's presets (world.md §2.2), as levels a look can be made for: **`text`** (a description), **`ansi`**, **`map`** (an icon, and optionally a sprite sheet), **`3d-light`**, **`3d-standard`**, **`3d-full`**. The Doom-style preset draws `map` sprites in 3D, so it needs none of its own. **VR isn't a level of its own:** a headset uses the 3D level one class below the same device on a screen (a standalone headset `3d-light`, PC VR `3d-standard` or `3d-full`), as world.md §2.2 says, plus VR's rules (true scale, no flashing), which apply to every 3D level anyway. **So the levels rank detail, not immersion:** VR is a way of viewing at whichever 3D level the device can afford, and often a lower one than a desktop drawing the same scene (the owner's observation, 2026-12-08). What VR adds isn't detail but care: true scale, anchors for hands, and text and close-up surfaces readable from up close New levels can be added later; a look that has none for a new level falls back as for any gap |
+| 3 | **The levels** (revised 2026-12-12, the owner's; first accepted 2026-12-08 as below) | **The ways of seeing, and one optional hand-made 3D version:** **`text`** (a description), **`ansi`**, **`map`** (an icon, and optionally a sprite sheet), **`3d`** (a model's one full version, within the hub's ceiling) and **`3d-low`** (optional: a lighter version made by hand for phones and standalone headsets, used there in place of `3d` cut down by machine, which spoils faces, hands, thin parts and lettering). **How much a 3D view draws is the viewer's setting, not a level:** its **Detail**, Low, Medium or High, draws `3d-low` where there is one at Low, and otherwise `3d` as made or cut down (textures capped, meshes simplified: decision 10). So an author makes one 3D version, and a second only where cutting down fails. **Why:** games scale detail by the device without the author making a version for each (textures by their mipmaps, a quality setting capping the largest loaded, streaming within a memory budget; meshes by simpler versions at a distance), and a platform (VR, desktop, web) doesn't say what a device can draw: a standalone headset is a phone's class, PC VR a desktop's. VR adds care, not files: true scale, anchors for hands, text readable up close, which every 3D look keeps. New levels can still be added; a look that has none for a new level falls back as for any gap. *Before the revision:* the vision's presets (world.md §2.2), as levels a look can be made for: **`text`** (a description), **`ansi`**, **`map`** (an icon, and optionally a sprite sheet), **`3d-light`**, **`3d-standard`**, **`3d-full`**. The Doom-style preset draws `map` sprites in 3D, so it needs none of its own. **VR isn't a level of its own:** a headset uses the 3D level one class below the same device on a screen (a standalone headset `3d-light`, PC VR `3d-standard` or `3d-full`), as world.md §2.2 says, plus VR's rules (true scale, no flashing), which apply to every 3D level anyway. **So the levels rank detail, not immersion:** VR is a way of viewing at whichever 3D level the device can afford, and often a lower one than a desktop drawing the same scene (the owner's observation, 2026-12-08). What VR adds isn't detail but care: true scale, anchors for hands, and text and close-up surfaces readable from up close New levels can be added later; a look that has none for a new level falls back as for any gap |
 | 4 | **What is made once, for every level** (accepted) | Not part of any look: **the record's facts.** Its name, description, kind and slot; its **size and footprint** in metres, its **front** (which way it faces), its anchors (where one sits, where a hand holds it) and collision shape; its states and events (world.md §6.3). Each level's look must fit them: the hub checks a model's bounding box against the record's size, within a tolerance, and a model that doesn't fit is reported, as a wrong hash is. So distances, positions and scale are never per level, and a chair is the same size for everyone |
-| 5 | **Families** (accepted) | Levels fall into **three families**: words (`text`), flat pictures (`ansi`, `map`), and 3D (`3d-light`, `3d-standard`, `3d-full`). **Within a family**, a lower level can be derived from a higher one fairly well (a model simplified, a texture made smaller), so tools draft it and the hub may fill it. **Across families**, it can't (a model rendered to ANSI), so a missing level there is filled by a **lift** or the **slot's default** (world.md §2.3), never by a generated picture shown as if it were the author's |
-| 6 | **Marking what was checked** (accepted) | Each file in a manifest gains a **`level`** and a **`made`**: `hand` (made at that level by a person) or `checked` (drafted by a tool and looked over by the author, who changed what needed it). There is no `made: generated` in a manifest: what the hub generates is the hub's, kept and marked as its own. A file without a `level` is read as the level its kind is drawn at today (models `3d-light`, pictures `map`, ANSI `ansi`), so manifests now keep working; without `made` it's `hand` |
+| 5 | **Families** (accepted) | Levels fall into **three families**: words (`text`), flat pictures (`ansi`, `map`), and 3D (`3d`, `3d-low`; before the revision, `3d-light`, `3d-standard`, `3d-full`). **Within a family**, a lower level can be derived from a higher one fairly well (a model simplified, a texture made smaller), so tools draft it and the hub may fill it. **Across families**, it can't (a model rendered to ANSI), so a missing level there is filled by a **lift** or the **slot's default** (world.md §2.3), never by a generated picture shown as if it were the author's |
+| 6 | **Marking what was checked** (accepted) | Each file in a manifest gains a **`level`** and a **`made`**: `hand` (made at that level by a person) or `checked` (drafted by a tool and looked over by the author, who changed what needed it). There is no `made: generated` in a manifest: what the hub generates is the hub's, kept and marked as its own. A file without a `level` is read as its kind's usual level (models `3d`, floors' and walls' pictures `3d`, other pictures `map`, ANSI `ansi`), so manifests now keep working; without `made` it's `hand` |
 | 7 | **Each hub's rules** (accepted; `hub.json`, `assets.levels`; in the public manifest beside its limits, so a sysop sees the terms before joining) | **`required`**: the levels every look must have (default `["text"]`, a description, which every view needs anyway: world.md §3). **`missing`**: what happens when a required level is missing: `refuse` (the look isn't taken; the board's page and the admin's notices say which level and why, as files over a limit are now) or `fill` (taken, gaps filled, §2). **`budgets`** for each level (decision 8): over budget is refused, never cut down silently. **Optionally stricter in the hub's own places** (`shared`: the same three settings, for looks shown in the hub's common places, a board's door there and people's looks) than in a board's own rooms, so casual building inside a board isn't shut out. Defaults are lenient: `text` required, gaps filled |
-| 8 | **Budgets** (accepted) | The admin's settings, starting from the figures in world.md §2.2 (VRChat's ranks): **3D Light** a person 10,000 triangles, an object 5,000, a room 30,000, textures up to 1024 pixels; **3D Standard** 70,000, 20,000 and 100,000, textures 2048; **3D Full** 150,000, 50,000 and 300,000, textures 4096; **map** an icon up to 128 pixels square, a sprite sheet up to 2048; **ANSI** up to 80 columns. The file size limits by kind stay as they are, and apply to each file **Added 2026-12-10, the owner's, from Resonite's guidance** ([resonite_review.md](resonite_review.md) §19), each the admin's setting too: **blend shapes** for people and mobs (how many, and the vertices of meshes that carry them, since any active one recomputes its whole mesh each frame); **meshes drawn a place** (1,000 is a desktop's ceiling; far fewer for phones); **lights with shadows a place** (none at 3D Light, a few at Full); **block-compressed textures required** at the 3D levels (KTX2 with Basis, which becomes BCn on desktops and ETC or ASTC on phones); **mirrors and realtime reflections** only as each viewer chooses, never forced. The preview page shows draw calls, triangles and texture memory for each look at each level, as Resonite advises measuring rather than guessing |
-| 9 | **Which version a viewer draws** (accepted) | World.md §2.3's order, made precise: for a slot at the viewer's level, take **the most specific layer that has anything for the slot**, and from it, in order: its version at this level; its version at a higher level of the same family, as the hub's cut-down copy; a lower level of the same family; a lift of another family's version; then try the next layer. So **whose look it is matters more than how well it fits the device:** a phone shows a board's chair cut down, not the hub's default chair made for phones. A viewer that struggles can drop a level, as now |
-| 10 | **What the hub fills, and what it costs** (accepted) | **Within the 3D family only, at first:** textures made smaller and compressed, meshes simplified (gltf-transform and meshoptimizer, which run in the hub's Node without anything outside), only for levels below one the author made. Done once a file, in the background, under an admin's limit on time; kept beside the hub's copy, **not counted** against the board's quota, and dropped with the file. Shown as the hub's in the preview (§3) and the technical view, so nobody takes it for the author's work. Rendering models to icons and sprites needs a 3D renderer on the server; later, if at all, and by the admin's choice |
+| 8 | **Budgets** (accepted; revised with decision 3, 2026-12-12) | The admin's settings, starting from the figures in world.md §2.2 (VRChat's ranks), **provisional until measured on real devices (§7)**: **`3d`**, the most a hub sends everyone, aimed at a desktop with its own graphics card: a person 150,000 triangles, an object 50,000, a room 300,000, textures up to 4096 pixels; **`3d-low`**, a phone's or a standalone headset's: 10,000, 5,000 and 30,000, textures 1024 (VRChat's middle rank, 70,000, 20,000 and 100,000 with textures 2048, is now the viewer's Medium cutting `3d` down, not a level). **A budget is what makes a level's label mean something:** a viewer only sees the label, and can draw a busy room at its Detail only if each look in it is within its share. So budgets stay even though the viewer adapts; what goes beyond them is a pack, which only the person who chose it downloads (§8); **map** an icon up to 128 pixels square, a sprite sheet up to 2048; **ANSI** up to 80 columns. The file size limits by kind stay as they are, and apply to each file **Added 2026-12-10, the owner's, from Resonite's guidance** ([resonite_review.md](resonite_review.md) §19), each the admin's setting too: **blend shapes** for people and mobs (how many, and the vertices of meshes that carry them, since any active one recomputes its whole mesh each frame); **meshes drawn a place** (1,000 is a desktop's ceiling; far fewer for phones); **lights with shadows a place** (none at 3D Light, a few at Full); **block-compressed textures required** at the 3D levels (KTX2 with Basis, which becomes BCn on desktops and ETC or ASTC on phones); **mirrors and realtime reflections** only as each viewer chooses, never forced. The preview page shows draw calls, triangles and texture memory for each look at each level, as Resonite advises measuring rather than guessing |
+| 9 | **Which version a viewer draws** (accepted) | World.md §2.3's order, made precise: for a slot at the viewer's level, take **the most specific layer that has anything for the slot**, and from it, in order: its version at this level; its version at a higher level of the same family, as the hub's cut-down copy; a lower level of the same family; a lift of another family's version; then try the next layer. So **whose look it is matters more than how well it fits the device:** a phone shows a board's chair cut down, not the hub's default chair made for phones. A viewer that struggles can drop a level, as now. **With the revision (decision 3):** the viewer's Detail chooses: Low takes `3d-low`, else `3d` cut down to Low's caps; Medium and High take `3d`, Medium cut down to its caps. A person's packs come first, over the defaults (§8) |
+| 10 | **What the hub fills, and what it costs** (accepted) | **Within the 3D family only, at first:** textures made smaller and compressed, meshes simplified (gltf-transform and meshoptimizer, which run in the hub's Node without anything outside), only for levels below one the author made. **With the revision (decision 3), to be checked:** a KTX2 texture holds its whole mipmap chain, so one file may serve every Detail, the viewer loading only the sizes up to its cap (which needs partial downloads, as three.js's loader reads the whole file); meshes then need the hub's simplified copies, textures perhaps none. Done once a file, in the background, under an admin's limit on time; kept beside the hub's copy, **not counted** against the board's quota, and dropped with the file. Shown as the hub's in the preview (§3) and the technical view, so nobody takes it for the author's work. Rendering models to icons and sprites needs a 3D renderer on the server; later, if at all, and by the admin's choice |
 | 11 | **Tools for authors** (accepted) | **Point to what exists** (§3), and **build one thing ourselves: a preview page.** An author gives it their manifest (or a single look) and sees every slot at every level side by side, **drawn by the hub's own viewers** (the text line, the ANSI, the map, the 3D view at each class), with each level's measures against this hub's budgets, what's missing, what would be refused here, and what the hub would fill. A model can look right in Blender and wrong in our view, which is why it uses ours. Then the baker (world.md §7) as a drafting tool, its output marked `checked` only when the author says so |
 | 12 | **Drafts: make, look, improve, look again** (the owner's, 2026-12-08) | Making a look or a program is a loop, so it must be quick. **A draft** is a look or program **seen only by its author** (or a group they choose, for feedback), in the real world in place of the published one, at every level they view it at: the override anyone may make in their own view (world.md §6.5), plus a file. Drafts aren't held to the hub's rules (the preview page says what would fail); **publishing** a draft sends it the usual way, and the rules and the admin's approval apply then. Versions are kept, so going back is one step. **Two ways in:** (a) **a workshop folder on the person's node**, which the node watches: Blender exporting a `.glb` there, Moebius saving an ANSI, VS Code saving a program's source, and the node checks it (compiling the source with the pinned compiler, on the person's own machine), sends it to the hub as a draft, and the person's open views swap it in within a second or two; a draft program runs on the node's own compute (H24), driving the author's draft copy, its errors shown in the editor's terminal and on the page; a small file beside each draft says which slot or object it's for and at which level. (b) **Without a node,** dropping files on a hub page, and a program compiled and run in the author's own browser: slower, but nobody is shut out. In-world editing (placing, scaling, setting the facts of decision 4 by dragging handles, a block or voxel editor) belongs to building, which uses the same drafts |
 | 13 | **A live link, and Resonite's tools** (the owner's, 2026-12-09, from [resonite_review.md](resonite_review.md) §3, 4 and 6) | Beside the workshop folder, **a live link on the person's node**: a local WebSocket a tool connects to and sends edits as they're made, not only files when saved. It takes two kinds of message. **Ours:** H36's `build.*` messages, with batches (all or none) and ids the sender chooses for what a batch creates, and a message describing the kinds and types a builder may use. **ResoniteLink's** (the protocol Resonite's tools speak), for the part our world can hold: an object tree with positions, meshes, textures, standard materials, lights, colliders, audio, an avatar's marked head and hands; what has nothing to become here (ProtoFlux, particles, Resonite's own components) is refused, naming it. So the Blender extension, Resonite's Unity SDK and the libraries written for ResoniteLink can send to our world as they are. Either way the link **makes the person's drafts match** what the tool sends (reconciling, not replaying events), with the person's rights, and **never writes the world**: drafts are published as any draft is. ResoniteLink is in beta, so the link says which version it speaks and follows theirs. **Later, extending their tools** for what only we have (levels, kinds, anchors, descriptions): our own component types in a `Nexus.` namespace, which Resonite ignores and we accept; an add-on package for their Unity SDK rather than a fork; our own Blender add-on speaking both; and anything useful to them too offered back upstream |
@@ -76,7 +81,7 @@ authors; we don't rebuild them.
 | `text` | Any editor | A sentence or two; the description is also the caption for screen readers |
 | `ansi` | Moebius, PabloDraw, icy draw | What ANSI artists already use; SAUCE for credit |
 | `map` | Aseprite, LibreSprite, Krita | Icons and sprite sheets; 8 directions for sprites that turn |
-| `3d-*` | Blender (its Decimate modifier, texture baking, glTF export); gltf-transform and gltfpack on the command line; MagicaVoxel for the grid style | Make the highest 3D level, then each lower one, drafting it with the tools and fixing what they spoil (faces, hands, hair, thin parts) |
+| `3d`, `3d-low` | Blender (its Decimate modifier, texture baking, glTF export); gltf-transform and gltfpack on the command line; MagicaVoxel for the grid style | Make `3d`; make `3d-low` only where the hub's cutting down spoils it (faces, hands, hair, thin parts, lettering), drafting it with the tools and fixing what they spoil |
 
 Ours:
 
@@ -96,10 +101,15 @@ Ours:
 2. **Measuring:** each level's budget and the size check (decisions 4,
    8), reported on the board's page and in the admin's notices, without
    refusing yet.
+2a. **Targets and the bench page** (§7): each Detail's target device
+   written down; a page drawing the Workshop at each Detail and showing
+   frame rate, draw calls, triangles and texture memory, run on the
+   owner's phone, laptop and any headset; the budgets moved to fit.
+   Then the viewer's private counts (§7).
 3. **The preview page** (decision 11).
 4. **Each hub's rules** (decision 7): `required`, `missing`, `budgets`,
    `shared`; refusing; the terms in the public manifest and `/protocol`.
-5. **Viewers choosing** (decision 9): the 3D view by its class, the map
+5. **Viewers choosing** (decision 9): the 3D view by its Detail, the map
    drawing `map` looks for slots it now draws as shapes, the text views
    and door using `text` and `ansi`.
 6. **The hub filling** within the 3D family (decision 10).
@@ -120,7 +130,12 @@ Ours:
 - The baker as a desktop tool (world.md §7), and a Blender add-on.
 - Themes as role packs at each level (world.md §6.4), which use the
   same levels.
-- New levels between or above these, if devices call for them.
+- New levels between or above these, if devices call for them (the
+  bench page and the viewer's counts would show it, §7).
+- **Packs** (§8), after compressed textures (decision 10).
+- **The room as a whole** (§7): the viewer adding up what's in view and
+  drawing the heaviest looks a step lower when a room is over its total,
+  after viewers choose (step 5).
 - **Lessons from the Resonite review** (2026-12-09, [resonite_review.md](resonite_review.md)),
   for the steps they belong to:
   - **What the hub generates is the hub's** (§4, the Unity SDK): it may
@@ -131,8 +146,9 @@ Ours:
     rather than replaying a stream of events that can be missed
     (decisions 12 and 13).
   - **LOD groups arriving through the live link** (§8) are offered as the
-    `3d-full`, `3d-standard` and `3d-light` versions, `made: hand`, for
-    the author to confirm, rather than the hub generating them.
+    `3d` and `3d-low` versions (the most and least detailed), `made:
+    hand`, for the author to confirm, rather than the hub generating
+    them.
   - **The preview page** (decision 11): SSIMULACRA 2 scoring how much
     each lower level lost against the one above, flagging one that lost
     too much (§16), run as a tool on the hub or node; draw calls,
@@ -147,24 +163,29 @@ Ours:
 
 ## 6. As built: steps 1 and 2, levels and measuring (2026-12-12)
 
+Built with the first levels (3d-light, 3d-standard, 3d-full) and changed
+the same day to the revised ones (decision 3), before any board's
+manifest gave a level; as it is now:
+
 - **Levels in manifests** (decision 6): a manifest's file says its
-  `level` (text, ansi, map, 3d-light, 3d-standard, 3d-full) and `made`
-  (hand, checked); without them, its kind's level and by hand: a model
-  3d-light, a picture the map's (a floor's or a wall's, 3d-light), ANSI
-  ansi. A level the hub doesn't know, or one its kind can't be, is kept
+  `level` (text, ansi, map, 3d, 3d-low) and `made` (hand, checked);
+  without them, its kind's level and by hand: a model 3d, a picture the
+  map's (a floor's or a wall's, 3d), ANSI ansi. A level the hub doesn't know, or one its kind can't be, is kept
   but not drawn (`leaf` 1.1). The hub reads them (`board_manifests.ts`,
   `levels.ts`); a slot keeps a file for each level, and draws the one at
   its kind's level, as before, else the first given.
-- **The checker's ceilings by level:** a model made for 3D Standard or
-  Full is checked against larger ceilings than 3D Light's (300,000 and
-  600,000 triangles, textures 2048 and 4096 a side), so it isn't refused
-  for being what it was made as; a 3D Full picture may be 4096 a side.
+- **The checker's ceilings by level:** a `3d` model is checked against
+  larger ceilings than a `3d-low` one (600,000 triangles against 30,000,
+  textures 4096 a side against 1024), so it isn't refused for being what
+  it was made as; a `3d` picture may be 4096 a side. A builder's upload,
+  which says no level, is still held to the smaller ones. The file size
+  limits by kind are unchanged (a model 8 MB by default).
 - **The library:** each variant says its level and how it was made
   (`hubctl library add --level --made`, and in `library.json`), and the
-  hub's public manifest lists them; the starter content is 3D Light,
-  made by hand.
+  hub's public manifest lists them; the starter content is `3d`, made
+  by hand (and small enough for `3d-low` too).
 - **The fork:** `atProto.publishing.looks` takes a slot's file for each
-  level: `{ "door": { "3d-light": path, "3d-full": { "path": path,
+  level: `{ "door": { "3d": path, "3d-low": { "path": path,
   "made": "checked" } } }`, a path alone as before; listed with its
   level and how it was made; the board speaks `leaf` 1.1.
 - **Measuring** (decision 8): each look file kept is measured against its
@@ -179,3 +200,87 @@ Ours:
   levels (step 6), a library variant with a file for each level, and
   the size check against a record's size (decision 4) for records'
   models.
+- **The viewer's Detail renamed** Low, Medium, High (from Light,
+  Standard, Full), so it doesn't share names with the levels; a choice
+  kept in a browser under the old names is read as the new.
+
+## 7. Targets, and measuring rather than guessing
+
+**Where the figures come from now:** the levels were the vision's
+presets, and the budgets VRChat's ranks and Resonite's advice. That's
+experience, but other platforms', and VRChat's is for a room full of
+avatars, not ours. Nothing yet comes from our own viewers or devices:
+the 3D view starts a touch screen at Low and others at Medium, shows its
+frame rate on screen, and tells the hub nothing.
+
+**Each Detail gets a target,** a device and a frame rate in a busy room
+(a dozen people and thirty things), and the budgets are whatever meets
+it. Proposed, to be tried on the bench page:
+
+| Detail | Draws | Target |
+|---|---|---|
+| **High** | `3d` as made, textures as large as the card allows | 60 fps on a desktop with its own graphics card, four years old |
+| **Medium** | `3d`, textures capped at 2048, far things simplified | 60 fps on a laptop's built-in graphics |
+| **Low** | `3d-low` where there is one, else `3d` cut down; textures 1024; no shadows | 30 fps on a mid-range phone four years old; a standalone headset its own rate (72 fps or more) |
+
+**The bench page** (step 2a): the Workshop drawn at each Detail, showing
+frame rate, draw calls, triangles and texture memory (three.js's own
+counts) and the largest texture the browser allows. Run first on the
+owner's phone, laptop and any headset: the quickest real data while there
+are few people.
+
+**Then the viewer's counts,** kept by the hub, never anything about a
+person: how many sessions use each way of seeing and each Detail; how
+often people change Detail, and which way; frame rate in bands for each
+Detail; and broad facts of the device (a touch screen or not, WebGL 2,
+the largest texture size). No graphics card names or other
+fingerprinting, nothing sent anywhere else, and a line in the privacy
+notice.
+
+**What a browser can't tell us:** games choose their settings from the
+card's model and memory; WebGL doesn't give the memory, and browsers
+increasingly hide the card's name. So the viewer starts from a guess and
+adjusts by frame rate.
+
+**The room as a whole** (later): per-look budgets can't stop a room from
+simply being crowded. The viewer may add up what's in view and, when a
+room is over its Detail's total, draw the heaviest looks a step lower
+first, as games do by distance and importance, rather than dropping the
+whole view a step.
+
+## 8. Packs: a person's own looks over the defaults (later)
+
+Like a Minecraft resource pack: **a set of looks one person chooses for
+their own view,** which nobody else downloads. So a pack has no hub
+budget: the person who chose it pays for it. Photoreal ones are
+practical only with compressed textures (decision 10), so packs come
+after them.
+
+- **What it is:** a manifest, as a board's, naming files for **slots**
+  ("door", the default floor, a chair: everything of that kind) and
+  **library names** ("concrete 2": that look wherever it's used). It
+  may cover only some (just floors and walls); what it doesn't name
+  stays as it was. Each file says its licence and credit, as the
+  library's do.
+- **Choosing:** a list in the person's settings, turned on and ordered
+  (the higher wins where two cover the same name); before one is turned
+  on it says how much it would download. Files kept in the browser's
+  cache, so fetched once. The choice kept in that browser, or on the
+  profile (only the packs' names).
+- **What it replaces:** by default only looks nobody chose for that
+  place, the hub's defaults and the library's. **Not a board's own
+  looks** (its sysop chose that chair) **nor people's** (their look is
+  who they are): decision 9's "whose look it is matters more". A switch,
+  off by default, lets a pack replace everything, for those who want one
+  consistent world.
+- **Still checked:** every file passes the model or picture checker, for
+  safety, not size; a file blocked by its hash is blocked in a pack too;
+  the viewer still drops Detail when frames slow, using the pack's own
+  `3d-low` files at Low where it has them.
+- **Only one's own view:** others see the world without it.
+- **Where packs live,** in order: **the hub's library**, as named
+  collections curators review as they review uploads (simplest, within
+  the hub's storage cap, so modest packs); **a board or a person's
+  node** serving it, as boards serve their manifests (big packs, the
+  storage theirs, as files from boards and nodes are); **any web
+  address** only later and opt-in, being an outside service.
