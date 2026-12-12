@@ -295,6 +295,10 @@ describe('the model checker: good models', () => {
             'KHR_materials_volume',
             'KHR_materials_iridescence',
             'KHR_materials_specular',
+            'VRMC_vrm',
+            'VRMC_materials_mtoon',
+            'VRMC_springBone',
+            'VRM',
         ]);
     });
 
@@ -541,7 +545,7 @@ describe('the model checker: hostile models', () => {
 
     it('refuses accessors it cannot hold against the bytes', () => {
         const wrongs: [(json: Json) => void, RegExp][] = [
-            [json => (json.accessors[0].sparse = { count: 1 }), /sparse accessor.*Use Sparse Accessor if Better unticked/],
+            [json => (json.accessors[0].sparse = { count: 1 }), /a sparse accessor's indices that is not an object/],
             [json => delete json.accessors[0].bufferView, /accessor with no buffer view/],
             [json => (json.accessors[0].componentType = 5124), /unknown component type/],
             [json => (json.accessors[0].componentType = 'constructor'), /unknown component type/],
@@ -743,7 +747,7 @@ describe('the model checker: the budget', () => {
                 texturePixels: 8 * 1024 * 1024,
                 bones: 64,
                 nodes: 1000,
-                morphTargets: 8,
+                morphTargets: 64,
                 attributes: 16,
                 animations: 16,
                 animationSeconds: 60,
@@ -2082,13 +2086,13 @@ describe('the model checker: more for the viewer than the file lets on', () => {
         });
     });
 
-    it('morph targets: 8 to a primitive pass and one more is refused', () => {
+    it('morph targets: 64 to a primitive pass and one more is refused', () => {
         checkGlb(hostile.morphTargets(undefined, LightBudget.morphTargets));
-        refused(hostile.morphTargets(), /primitive of 9 morph targets, over the limit of 8/);
+        refused(hostile.morphTargets(undefined, LightBudget.morphTargets + 1), /primitive of 65 morph targets, over the limit of 64/);
         //  each of them the one accessor, so the file is small
         const many = hostile.morphTargets(undefined, 50000);
         assert.ok(many.length < 1024 * 1024);
-        quick(() => refused(many, /primitive of 50000 morph targets, over the limit of 8/));
+        quick(() => refused(many, /primitive of 50000 morph targets, over the limit of 64/));
         refused(hostile.morphTargets(undefined, 2), /primitive of 2 morph targets, over the limit of 1/, {
             ...LightBudget,
             morphTargets: 1,
@@ -2116,22 +2120,27 @@ describe('the model checker: more for the viewer than the file lets on', () => {
                 }),
                 targets
             );
+        //  (with 8 targets to a primitive, as the light class had: the
+        //  vertices' limit is the triangles' times that)
+        const eight = { ...LightBudget, morphTargets: 8 };
         //  30,000 triangles could have 90,000 vertices, and 8 targets each
-        checkGlb(sparse(90000, 8));
+        checkGlb(sparse(90000, 8), eight);
         refused(
             sparse(90001, 8),
-            /morph targets that move 720008 vertices together, over the limit of 720000/
+            /morph targets that move 720008 vertices together, over the limit of 720000/,
+            eight
         );
-        checkGlb(sparse(180000, 4));
+        checkGlb(sparse(180000, 4), eight);
         //  and without morph targets the vertices are not held to it
-        checkGlb(sparse(200000, 0));
+        checkGlb(sparse(200000, 0), eight);
         //  once for each node that shows the mesh
         refused(
             editGlb(sparse(90000, 8), json => {
                 json.nodes.push({ mesh: 0 });
                 json.scenes[0].nodes.push(1);
             }),
-            /morph targets that move 1440000 vertices together/
+            /morph targets that move 1440000 vertices together/,
+            eight
         );
     });
 

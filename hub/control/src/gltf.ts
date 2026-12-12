@@ -31,6 +31,7 @@
 import { createHash } from 'node:crypto';
 import { crc32, inflateSync } from 'node:zlib';
 import { HubError } from './errors.ts';
+import { cleanVrm, VrmExtensions, type VrmTerms } from './vrm.ts';
 
 export interface ModelBudget {
     fileBytes: number; //  the whole file
@@ -93,7 +94,10 @@ export const LightBudget: ModelBudget = {
     bones: 64,
     //  these two are not in decision 4 either
     nodes: 1000,
-    morphTargets: 8,
+    //  raised from 8 for avatars (H43, 2026-12-12): ARKit's 52 face
+    //  shapes and the mouth's take that many; the vertices they move all
+    //  together are still held (morphTargets above)
+    morphTargets: 64,
     attributes: 16, //  nor this
     animations: 16,
     animationSeconds: 60,
@@ -109,6 +113,9 @@ export const LightBudget: ModelBudget = {
         //  cost a viewer to draw is still to be tried (trials.md §2), and a
         //  limit on how many one model uses may follow
         ...Object.keys(EffectTextures),
+        //  avatars (H43 phase 1): VRM 1.0 and 0.x, each part checked and
+        //  rebuilt by vrm.ts
+        ...VrmExtensions,
     ],
 };
 
@@ -125,6 +132,7 @@ export const FullBudget: ModelBudget = {
     textureSide: 4096,
     texturePixels: 64 * 1024 * 1024,
     bones: 256,
+    morphTargets: 128,
 };
 
 //  The checker's ceilings for a model made for |level|: `3d`'s larger
@@ -180,6 +188,8 @@ export interface ModelFigures {
     //  The material effects (EffectTextures) the model's materials use, in
     //  order of name: each makes it dearer to draw
     effects: string[];
+    //  an avatar's (VRM: vrm.ts): which version, and its maker's terms
+    vrm?: VrmTerms;
 }
 
 export interface CheckedModel {
@@ -1015,6 +1025,49 @@ interface Accessor {
     //  whether its whole numbers stand for fractions, or it says anything
     //  on the matter that is not a plain no
     normalized: boolean;
+    //  given sparse: its data isn't all in one run (sparseHolds)
+    sparse: boolean;
+}
+
+//  A sparse accessor's entry (glTF 3.6.2.3): |count| changed elements, its
+//  indices and its values each in a buffer view without a stride, inside
+//  it, on their boundary; the indices read, each above the last and below
+//  the accessor's own count
+function sparseHolds(sparse: Json, total: number, element: number, views: View[], bin: Buffer): void {
+    const count = whole(sparse.count, "a sparse accessor's count");
+    if (count < 1 || count > total) {
+        refuse('a sparse accessor of more changes than elements');
+    }
+    const indices = objectOf(sparse.indices, "a sparse accessor's indices");
+    const values = objectOf(sparse.values, "a sparse accessor's values");
+    const unit = 5121 === indices.componentType ? 1 : 5123 === indices.componentType ? 2 : 5125 === indices.componentType ? 4 : 0;
+    if (!unit) {
+        refuse("a sparse accessor whose indices aren't whole numbers");
+    }
+    const run = (entry: Json, size: number, what: string): number => {
+        const view = views[indexInto(entry.bufferView, views.length, what)]!;
+        if (view.stride > 0) {
+            refuse(`${what} in a buffer view with a stride`);
+        }
+        const offset = undefined === entry.byteOffset ? 0 : whole(entry.byteOffset, what);
+        if (offset > view.length || count > view.length || offset + count * size > view.length) {
+            refuse(`${what} that run past the end of its buffer view`);
+        }
+        if (0 !== (view.offset + offset) % Math.min(4, size)) {
+            refuse(`${what} off the boundary its numbers need`);
+        }
+        return view.offset + offset;
+    };
+    const at = run(indices, unit, "a sparse accessor's indices");
+    run(values, element, "a sparse accessor's values");
+    let last = -1;
+    for (let n = 0; n < count; n++) {
+        const i = 1 === unit ? bin[at + n]! : 2 === unit ? bin.readUInt16LE(at + 2 * n) : bin.readUInt32LE(at + 4 * n);
+        if (i <= last || i >= total) {
+            refuse("a sparse accessor's indices not each above the last and within it");
+        }
+        last = i;
+    }
 }
 
 //  What a primitive's attribute may be called: the names glTF gives a
@@ -1212,15 +1265,12 @@ function examine(json: Json, chunk: Buffer | undefined, budget: ModelBudget): Ex
     });
 
     const accessors: Accessor[] = accessorDefs.map(def => {
-        if (undefined !== def.sparse) {
-            refuse(
-                "a sparse accessor, which the hub does not take yet (from Blender, export again with Data, Shape Keys, Optimize Shape Keys, Use Sparse Accessor if Better unticked)"
-            );
-        }
-        if (undefined === def.bufferView) {
+        //  sparse (H43: avatars' shape keys come so, from VRoid and
+        //  Blender): its few changed elements, by their indices; with no
+        //  buffer view of its own, the rest are zeros
+        if (undefined === def.bufferView && undefined === def.sparse) {
             refuse('an accessor with no buffer view');
         }
-        const view = views[indexInto(def.bufferView, views.length, "an accessor's buffer view")]!;
         const unit = ComponentBytes.get(def.componentType);
         if (undefined === unit) {
             refuse('an accessor of an unknown component type');
@@ -1233,8 +1283,16 @@ function examine(json: Json, chunk: Buffer | undefined, budget: ModelBudget): Ex
         if (0 === count) {
             refuse('an accessor with nothing in it');
         }
+        const element = elementBytes(unit!, def.type, width!);
+        if (undefined !== def.sparse) {
+            sparseHolds(objectOf(def.sparse, "an accessor's sparse entry"), count, element, views, bin);
+        }
+        if (undefined === def.bufferView) {
+            //  all its other elements zeros: nothing in the file to read
+            return { count, component: def.componentType, type: def.type, start: -1, stride: element, strided: false, bytes: count * element, normalized: undefined !== def.normalized && false !== def.normalized, sparse: true };
+        }
+        const view = views[indexInto(def.bufferView, views.length, "an accessor's buffer view")]!;
         const offset = undefined === def.byteOffset ? 0 : whole(def.byteOffset, "an accessor's offset");
-        const element = elementBytes(unit, def.type, width);
         const stride = view.stride || element;
         if (stride < element) {
             refuse('an accessor whose elements are larger than its stride');
@@ -1273,6 +1331,7 @@ function examine(json: Json, chunk: Buffer | undefined, budget: ModelBudget): Ex
             strided: view.stride > 0,
             bytes: count * element,
             normalized: undefined !== def.normalized && false !== def.normalized,
+            sparse: undefined !== def.sparse,
         };
     });
     const accessor = (value: unknown, what: string): Accessor =>
@@ -1452,6 +1511,9 @@ function examine(json: Json, chunk: Buffer | undefined, budget: ModelBudget): Ex
                 }
                 if (indices.strided) {
                     refuse('indices in a buffer view with a stride');
+                }
+                if (indices.sparse) {
+                    refuse('indices given sparse, which the hub does not take');
                 }
                 drawn = indices.count;
                 indexed.push({ indices, vertices: positions.count });
@@ -1695,6 +1757,9 @@ function examine(json: Json, chunk: Buffer | undefined, budget: ModelBudget): Ex
         if (input.strided) {
             refuse("an animation's times in a buffer view with a stride");
         }
+        if (input.sparse) {
+            refuse("an animation's times given sparse, which the hub does not take");
+        }
         timesRead += input.count;
         if (timesRead > bufferLength / 4) {
             refuse('animations with more times than the model has bytes to hold them');
@@ -1824,6 +1889,18 @@ function examine(json: Json, chunk: Buffer | undefined, budget: ModelBudget): Ex
         }
     }
 
+    //  an avatar's parts (VRM: vrm.ts), held to the lists read above and
+    //  rebuilt from what holds, and its maker's terms
+    const vrm = cleanVrm(json, {
+        nodes: nodeDefs.length,
+        meshes: meshDefs.length,
+        materials: materialDefs.length,
+        textures: textureDefs.length,
+        images: imageDefs.length,
+        targets: meshes.map(m => Math.max(0, m.targets)),
+        nodeMesh: nodeDefs.map(n => ('number' === typeof n.mesh ? n.mesh : undefined)),
+    });
+
     return {
         figures: {
             triangles,
@@ -1834,6 +1911,7 @@ function examine(json: Json, chunk: Buffer | undefined, budget: ModelBudget): Ex
             texturePixels,
             animations,
             effects: [...effects].sort(),
+            ...(vrm ? { vrm } : {}),
         },
         views,
         pictures,

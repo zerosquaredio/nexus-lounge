@@ -159,11 +159,8 @@ allows.
 
 ## To keep in mind
 
-- **Shape keys from Blender** often come as sparse accessors, which the
-  checker refuses (saying how to export again without them, 2026-12-12,
-  from Resonite's importing guide); phase 2 makes the checker expand them
-  into plain ones as it cleans the model, since expressions are made of
-  shape keys.
+- **Shape keys from Blender and VRoid** come as sparse accessors, which
+  the checker takes since phase 1 (a), held to their bounds (below).
 - **Until phase 1**, a VRM file is taken as a plain model: the checker
   strips extensions it doesn't know, so its avatar parts and its licence
   in `meta` are dropped, safely.
@@ -177,3 +174,37 @@ allows.
 - **Protection** (only its owner wears it) is the hub's to enforce, not
   the file's: a person's own look is theirs by who uploaded it, as
   builders' uploads are now.
+
+## As built: phase 1 (a), the checker taking VRM (2026-12-12)
+
+- **`src/vrm.ts`:** `VRMC_vrm` (meta, humanoid, firstPerson, lookAt,
+  expressions), `VRMC_materials_mtoon` on materials, `VRMC_springBone`,
+  and 0.x's `VRM` (meta, humanoid, firstPerson, blend shapes, secondary
+  animation, material properties), each read against a schema cut from
+  the VRM consortium's: every index held to the file's nodes, meshes,
+  materials, textures and images; each expression's morph target to its
+  node's mesh; spring bones' colliders and groups to their own lists;
+  numbers finite and bounded; texts short, without control characters;
+  rebuilt from what holds, everything else (unknown fields, `extensions`
+  and `extras` inside) left out. `VRMC_node_constraint` isn't taken yet
+  (dropped, as any extension the hub doesn't take).
+- **The maker's terms** (`ModelFigures.vrm`): version, name, authors,
+  licence and its link, whether only its author may wear it, whether it
+  may be passed on, whether commercial use is allowed; 1.0's
+  `avatarPermission`, `allowRedistribution` and `commercialUsage`, 0.x's
+  `allowedUserName`, `licenseName` (`Redistribution_Prohibited`, the
+  `ND` licences and `Other` taken as not to be passed on) and
+  `commercialUssageName`.
+- **Two limits moved for avatars:** sparse accessors taken (their
+  indices read, each above the last and within the accessor, both parts
+  inside their buffer views; never for a mesh's indices or animation
+  times, the only data the checker reads), and morph targets to a
+  primitive raised from 8 to 64 (`3d-low`) and 128 (`3d`), the vertices
+  they move together still held.
+- **Tried:** the VRM consortium's samples: Seed-san (45,058 triangles,
+  51 bones, spring bones) and the twist sample (36,470, 54 bones) taken
+  with their terms (the VRM Public License, redistribution allowed), and
+  two small expression and MToon tests; unit tests for each refusal, 0.x's
+  terms, MToon and sparse accessors.
+- **Next:** (b) `three-vrm` vendored and the viewers loading VRM looks.
+

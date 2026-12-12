@@ -177,10 +177,9 @@ draw calls and pictures, and whether it's within this hub's budgets.
 Choose a `.glb` and whether it's a person, an object or a room, and
 press **See it**; nothing is kept, and nobody else sees it. If the hub
 won't take it, it says why, and for the usual export settings how to
-export it again: textures as PNG or JPEG (not WebP), no mesh compression
-(Draco), and from Blender, shape keys without sparse accessors (Data,
-Shape Keys, Optimize Shape Keys, **Use Sparse Accessor if Better**
-unticked). Builders
+export it again: textures as PNG or JPEG (not WebP), and no mesh
+compression (Draco). Avatars in VRM (`.vrm`, 1.0 or 0.x) are taken
+with their skeleton, expressions, spring bones and their maker's terms. Builders
 and boards' sysops may use it; a sysop also finds each of their boards'
 model looks there (and **see it** beside each under **Files the hub
 keeps** on **Your systems**).
