@@ -21,7 +21,7 @@ import { recordNames } from './nsids.ts';
 import type { Bbs } from './registry.ts';
 import { slotInfo, slotOfFor, SlotFileKinds, type SlotKind } from './looks.ts';
 import { budgetForLevel, checkGlb } from './gltf.ts';
-import { classOfSlot, defaultLevel, levelOfFile, LevelNames, levelsFor, modelBytes, overBudget, type Level, type Made } from './levels.ts';
+import { classOfSlot, defaultLevel, levelOfFile, LevelNames, levelsFor, modelBytes, overBudget, ruledOut, rulesFor, type Level, type Made } from './levels.ts';
 import { pictureSize } from './pictures.ts';
 
 //  A look file a manifest names (build_asset_levels.md step 1): a slot's or
@@ -59,6 +59,9 @@ export interface Measure {
     measured: string;
     //  what's over the budget, in words; none: within it
     over: string[];
+    //  why this hub's rules refuse the look this file is drawn for (decision
+    //  7, step 4); none: it's taken
+    refused?: string;
 }
 
 //  The look files a manifest names: what has a level (models, pictures,
@@ -240,14 +243,28 @@ export class BoardManifests {
                 }
                 this.measured.set(key, m);
             }
-            out.push({ board, file, ...m });
+            //  the file a slot draws: judged by this hub's rules as well
+            const slot = file.slot ? this.slots.get(board)?.[file.slot] : undefined;
+            const refused = slot && slot.sha256 === file.sha256 && slot.level === file.level ? ruledOut(rulesFor(this.deps.config.assets.levels.rules, file.slot), slot.kind, slot, m.over) : null;
+            out.push({ board, file, ...m, ...(refused ? { refused } : {}) });
         }
         return out;
     }
 
+    //  Why this hub's rules refuse |board|'s look for |slot|; null where
+    //  they take it (or it has none)
+    ruledOut(board: string, slot: string): string | null {
+        const f = this.slots.get(board)?.[slot];
+        if (!f) {
+            return null;
+        }
+        const m = this.measures(board).find(x => x.file.slot === slot && x.file.sha256 === f.sha256 && x.file.level === f.level);
+        return m ? (m.refused ?? null) : ruledOut(rulesFor(this.deps.config.assets.levels.rules, slot), f.kind, f, []);
+    }
+
     //  Measures over budget the admin hasn't been told of (admin_notices.ts)
     unnoticedMeasures(): Measure[] {
-        return [...this.looks.keys()].flatMap(board => this.measures(board).filter(m => m.over.length && !this.files.measureTold(this.toldKey(m))));
+        return [...this.looks.keys()].flatMap(board => this.measures(board).filter(m => (m.over.length || m.refused) && !this.files.measureTold(this.toldKey(m))));
     }
 
     markMeasuresNoticed(items: Measure[]): void {
@@ -255,7 +272,7 @@ export class BoardManifests {
     }
 
     private toldKey(m: Measure): string {
-        return `${m.board}/${m.file.sha256}/${m.file.level}/${m.over.join('; ')}`;
+        return `${m.board}/${m.file.sha256}/${m.file.level}/${m.over.join('; ')}${m.refused ? `/refused: ${m.refused}` : ''}`;
     }
 
     refresh(only?: string[]): Promise<void> {

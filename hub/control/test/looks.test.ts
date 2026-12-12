@@ -256,7 +256,7 @@ test("a manifest's files at each level (build_asset_levels.md step 1): said or t
     );
 });
 
-function layers(cuts?: HubCuts) {
+function layers(cuts?: HubCuts, ruled?: (board: string, slot: string) => string | null) {
     const s = setup();
     const files = new BoardFiles(
         join(s.dir, 'board-files'),
@@ -286,6 +286,7 @@ function layers(cuts?: HubCuts) {
             blocked: h => blocked.has(h),
             maxBytes: () => Limits,
             ...(cuts ? { cuts } : {}),
+            ...(ruled ? { ruledOut: ruled } : {}),
             log: l => logged.push(l),
         },
         join(s.dir, 'board-looks')
@@ -462,6 +463,22 @@ test("the hub's own looks carry their pictures for the map: its slots', the libr
         assert.equal(s.looks.file(sha(icon)), null);
         //  a picture only
         assert.throws(() => s.looks.setIcon({ slot: 'door' }, Buffer.from('nope')), /PNG or a JPEG/);
+    } finally {
+        s.done();
+    }
+});
+
+test("a board's look this hub's rules refuse isn't drawn: the hub's own instead (decision 7)", () => {
+    const refusing = new Set<string>();
+    const s = layers(undefined, (_b, slot) => (refusing.has(slot) ? 'it has no version for 3D Low, which this hub requires' : null));
+    try {
+        const hubDoor = s.looks.set('door', door(), 'door.glb');
+        const theirs = s.world.pick('cool', ['door'])!;
+        assert.notEqual(theirs.sha256, hubDoor.sha256);
+        refusing.add('door');
+        assert.equal(s.world.pick('cool', ['door'])!.sha256, hubDoor.sha256);
+        //  its sysop's preview sees it all the same
+        assert.equal(s.world.boardLook('cool', 'door', true)!.sha256, theirs.sha256);
     } finally {
         s.done();
     }

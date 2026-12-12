@@ -265,6 +265,7 @@ const worldLooks = new WorldLooks(
         blocked,
         maxBytes: () => lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets),
         cuts: hubCuts,
+        ruledOut: (board, slot) => boardManifests.ruledOut(board, slot),
         log,
     },
     join(dirname(config.database), 'board-looks')

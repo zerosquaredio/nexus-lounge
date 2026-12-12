@@ -16,9 +16,9 @@ const Model = Buffer.from('a room model');
 const Sound = Buffer.from('a hum');
 const Manifest = 'nexus.cyberspace.leaf.manifest';
 
-function setup(over: { connected?: boolean; files?: unknown[]; refused?: boolean; served?: [Buffer, Buffer][]; budgets?: object } = {}) {
+function setup(over: { connected?: boolean; files?: unknown[]; refused?: boolean; served?: [Buffer, Buffer][]; budgets?: object; rules?: object } = {}) {
     const dir = mkdtempSync(join(tmpdir(), 'board-manifests-'));
-    const config = makeConfig({ domain: 'hub.example', assets: { boardFiles: { maxBytes: { sound: 3 } }, ...(over.budgets ? { levels: { budgets: over.budgets } } : {}) } });
+    const config = makeConfig({ domain: 'hub.example', assets: { boardFiles: { maxBytes: { sound: 3 } }, ...(over.budgets || over.rules ? { levels: { ...(over.budgets ? { budgets: over.budgets } : {}), ...(over.rules ? { rules: over.rules } : {}) } } : {}) } });
     const files = new BoardFiles(dir, () => config.assets.boardFiles);
     const board = {
         name: 'cool',
@@ -119,6 +119,27 @@ test("each look file measured against its level's budget (build_asset_levels.md 
         assert.equal(told.length, 2);
         s.manifests.markMeasuresNoticed(told);
         assert.equal(s.manifests.unnoticedMeasures().length, 0);
+    } finally {
+        s.done();
+    }
+});
+
+test("a look this hub's rules refuse (decision 7, step 4): said on its measure, to the admin once, and by ruledOut", async () => {
+    const door = buildGlb({ meshes: [{ primitives: [box(1, 2, 0.1)] }], nodes: [{ mesh: 0 }] });
+    const s = setup({
+        files: [{ sha256: hash(door), size: door.length, kind: 'model', for: 'slot:door' }],
+        served: [[door, door]],
+        rules: { required: ['text', 'map'], missing: 'refuse' },
+    });
+    try {
+        await s.manifests.refresh();
+        const [m] = s.manifests.measures('cool');
+        assert.equal(m!.refused, 'it has no version for the map, which this hub requires');
+        assert.equal(s.manifests.ruledOut('cool', 'door'), m!.refused);
+        assert.equal(s.manifests.ruledOut('cool', 'gate'), null, 'no look there');
+        //  within budget, but refused: told all the same, once
+        assert.deepEqual(m!.over, []);
+        assert.equal(s.manifests.unnoticedMeasures().length, 1);
     } finally {
         s.done();
     }

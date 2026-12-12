@@ -67,7 +67,7 @@ export function noticeText(
             ? `${domain}: ${waiting} waiting for you.`
             : files.length
               ? `${domain}: ${files.length} board file(s) not kept.`
-              : `${domain}: ${measures.length} board look(s) over their level's budget.`,
+              : `${domain}: ${measures.length} board look(s) over their level's budget or refused by this hub's rules.`,
     ];
     const listed = [
         ...asks.map(r => askText(r)),
@@ -77,7 +77,7 @@ export function noticeText(
         }),
         ...files.map(f => `not kept: ${f.board}'s ${f.file.kind} ${f.file.sha256.slice(0, 12)}, which ${plainText(f.file.reason, 120)}`),
         //  reported, not refused, for now (asset levels, step 2)
-        ...measures.map(m => `over budget: ${m.board}'s ${m.file.kind} ${m.file.sha256.slice(0, 12)} (${m.file.slot ? `slot ${m.file.slot}` : 'a record'}): ${plainText(m.over.join('; '), 160)}`),
+        ...measures.map(m => `${m.refused ? 'refused here' : 'over budget'}: ${m.board}'s ${m.file.kind} ${m.file.sha256.slice(0, 12)} (${m.file.slot ? `slot ${m.file.slot}` : 'a record'}): ${plainText(m.refused ?? m.over.join('; '), 160)}`),
     ];
     lines.push(...listed.slice(0, MaxListed));
     if (listed.length > MaxListed) {

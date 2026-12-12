@@ -1581,7 +1581,7 @@ describe("the preview page: a board's own looks", () => {
                 file: (sha: string) => (files[sha] ? { path: files[sha]!, type: 'model/gltf-binary' } : null),
                 cutState: () => 'made',
             };
-            const boardManifests = { slotFiles: (b: string) => ('coolbbs' === b ? { door: { sha256: 'f'.repeat(64), kind: 'model' }, sound: { sha256: 'e'.repeat(64), kind: 'sound' } } : {}), measures: () => [], lookFiles: () => [] };
+            const boardManifests = { slotFiles: (b: string) => ('coolbbs' === b ? { door: { sha256: 'f'.repeat(64), kind: 'model' }, sound: { sha256: 'e'.repeat(64), kind: 'sound' } } : {}), measures: () => [], lookFiles: () => [], ruledOut: () => 'it has no version for 3D Low, which this hub requires' };
             await start(false, {}, null, null, {}, (_reg, config) => ({
                 worldLooks,
                 boardManifests,
@@ -1599,6 +1599,8 @@ describe("the preview page: a board's own looks", () => {
             assert.equal(report.low.by, 'hub');
             assert.equal(report.low.figures.triangles, 12);
             assert.match(one, /data-title="coolbbs: door"/);
+            //  refused by this hub's rules: shown to its sysop all the same, saying why
+            assert.match(one, /This hub&#39;s rules refuse it, so the hub&#39;s own look shows instead: it has no version for 3D Low/);
             //  not theirs: nothing shown
             assert.match((await call('GET', '/looks/preview?board=otherbbs&slot=door', { cookie })).body, /No look of yours to show/);
         } finally {

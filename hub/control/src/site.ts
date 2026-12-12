@@ -213,7 +213,7 @@ import {
 } from './webterm.ts';
 import { MaxPaste, MudBridge } from './mud_bridge.ts';
 import { acceptWebSocket, isUpgrade } from './websocket.ts';
-import { answer, BoardCalls, manifest, negotiate, offered, Protocols, ProtocolHeader, protocolPage, versionOf, versionRefusal, versionText, XrpcErrors, XrpcPath, type ProtocolName } from './protocols.ts';
+import { answer, BoardCalls, manifest, negotiate, offered, Protocols, ProtocolHeader, protocolPage, rulesText, versionOf, versionRefusal, versionText, XrpcErrors, XrpcPath, type ProtocolName } from './protocols.ts';
 
 export interface SignInLike {
     start(handle: string): Promise<string>;
@@ -2090,7 +2090,7 @@ straight away; its daily usage totals; and any abuse reports or moderation recor
                                   m =>
                                       `<li><code>${esc(m.file.sha256.slice(0, 12))}</code> ${esc(m.file.slot ? `slot ${m.file.slot}` : 'a record')}, ${esc(m.file.level ? LevelNames[m.file.level] : 'a level this hub does not know')}${m.file.said ? '' : ' (said by none: its kind’s)'}, ${'checked' === m.file.made ? 'drafted by a tool and checked' : 'made by hand'}: ${esc(m.measured)}${
                                           m.over.length ? `. <strong>Over this hub's budget:</strong> ${esc(m.over.join('; '))}` : ', within its budget'
-                                      }${deps.lookPreviews && m.file.slot && 'model' === m.file.kind ? ` (<a href="${PreviewPath}?board=${encodeURIComponent(b.name)}&amp;slot=${encodeURIComponent(m.file.slot)}">see it</a>)` : ''}</li>`
+                                      }${m.refused ? `. <strong>Refused here:</strong> ${esc(m.refused)}; the hub's own look shows instead` : ''}${deps.lookPreviews && m.file.slot && 'model' === m.file.kind ? ` (<a href="${PreviewPath}?board=${encodeURIComponent(b.name)}&amp;slot=${encodeURIComponent(m.file.slot)}">see it</a>)` : ''}</li>`
                               ),
                               ...unmeasured.map(
                                   f =>
@@ -2098,7 +2098,7 @@ straight away; its daily usage totals; and any abuse reports or moderation recor
                               ),
                           ]
                               .slice(0, 50)
-                              .join('')}</ul><p class="dim">Over budget is reported, not refused, for now.</p>`
+                              .join('')}</ul>${rulesText(config.assets.levels.rules).replace('<p>', '<p class="dim">')}`
                         : '';
                 return `<h3>${esc(b.name)}</h3>
 <p>${u.files} file(s) taken from its manifest, ${esc(sizeText(u.bytes))} of the ${esc(sizeText(limits.totalBytes))} this hub keeps for a board;
@@ -2598,7 +2598,7 @@ the name the system gives, never as your own account.</p>
         let title;
         let notice = '';
         if (board || slot) {
-            const look = boards.some(b => b.name === board && b.looks.some(l => l.slot === slot)) ? deps.worldLooks?.boardLook(board, slot) : null;
+            const look = boards.some(b => b.name === board && b.looks.some(l => l.slot === slot)) ? deps.worldLooks?.boardLook(board, slot, true) : null;
             const file = look ? deps.worldLooks?.file(look.sha256) : null;
             if (!look || !file) {
                 notice = `No look of yours to show for ${board} ${slot}: it isn't one of your boards' model slots, or the hub hasn't kept and checked its file yet.`;
@@ -2612,11 +2612,15 @@ the name the system gives, never as your own account.</p>
                     deps.worldLooks!.cutState(look.sha256, slot)
                 );
                 title = `${board}: ${slot}`;
+                const refused = deps.boardManifests?.ruledOut(board, slot);
+                if (refused) {
+                    notice = `This hub's rules refuse it, so the hub's own look shows instead: ${refused}.`;
+                }
             }
         }
         return page(
             'The preview',
-            `<style>${PreviewStyle}</style>${notice ? `<p class="notice">${esc(notice)}</p>` : ''}${previewPageBody({ ...(report ? { report } : {}), ...(title ? { title } : {}), budgets, maxBytes: modelBytes(budgets, '3d'), boards })}`,
+            `<style>${PreviewStyle}</style>${notice ? `<p class="notice">${esc(notice)}</p>` : ''}${rulesText(config.assets.levels.rules).replace('<p>', '<p class="dim">')}${previewPageBody({ ...(report ? { report } : {}), ...(title ? { title } : {}), budgets, maxBytes: modelBytes(budgets, '3d'), boards })}`,
             who
         );
     }

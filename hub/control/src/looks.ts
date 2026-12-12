@@ -875,6 +875,9 @@ export interface WorldLooksDeps {
     maxBytes: () => LookLimits;
     //  the hub's own lighter copies of models (hub_cuts.ts), if it makes them
     cuts?: HubCuts;
+    //  why this hub's rules refuse a board's look for a slot (decision 7:
+    //  board_manifests.ts ruledOut); null where they take it
+    ruledOut?: (board: string, slot: string) => string | null;
     log?: (line: string) => void;
 }
 
@@ -950,9 +953,11 @@ export class WorldLooks {
     //  |board|'s own look for |slot|, if its file is kept and passed, with
     //  its `3d-low` model as its low version where the board gave one and
     //  that passed too (viewers choosing, build_asset_levels step 5)
-    boardLook(board: string, slot: string): LookRef | null {
+    //  (|anyway|: one this hub's rules refuse too, for its sysop's preview)
+    boardLook(board: string, slot: string, anyway = false): LookRef | null {
         const f = this.deps.slotsOf(board)[slot];
-        if (!f) {
+        //  refused by this hub's rules: the hub's own look instead
+        if (!f || (!anyway && this.deps.ruledOut?.(board, slot))) {
             return null;
         }
         const checked = this.checkedLook(board, slot, f);

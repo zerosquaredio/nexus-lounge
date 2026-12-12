@@ -630,6 +630,31 @@ twice; a failure is in the log as `looks: no 3d-low copy of …`, and is
 tried again only if you change the budget. `"enabled": false` makes
 none, and viewers draw each look's own file at every Detail.
 
+**Your rules for boards' looks** (`rules`, build_asset_levels.md decision
+7): which levels each board's look must have (`required`: `text`, `ansi`,
+`map`, `3d`, `3d-low`; `text` counts as met for now, since every slot has
+words of its own), what happens to a look without them (`missing`:
+`fill`, the hub drawing a lower level of the same family or its own look,
+or `refuse`), and to one over its level's budget (`overBudget`: `report`
+or `refuse`). `shared` gives stricter ones for the looks seen in your
+common places (people's looks, a board's door and stand), so building in
+a board's own rooms isn't held to them. A refused look isn't drawn (your
+own look shows instead); its board's page and your notices say why, and
+the preview page shows it to its sysop all the same. The rules are in
+your public manifest and on `/protocol`, for sysops to read before they
+join. The default is lenient:
+
+```json
+"assets": { "levels": { "rules": { "required": ["text"], "missing": "fill", "overBudget": "report" } } }
+```
+
+Stricter in the common places, for example:
+
+```json
+"rules": { "required": ["text"], "missing": "fill", "overBudget": "report",
+           "shared": { "required": ["text", "map"], "overBudget": "refuse" } }
+```
+
 **Pictures for the map:** the starter library and figures come with
 icons (`looks/library/icons/`, `looks/figures/icons/`), set by `hubctl
 library import looks/library/library.json` and `hubctl look import

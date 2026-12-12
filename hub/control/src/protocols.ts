@@ -6,6 +6,7 @@
 //  they were before versions).
 
 import type { HubConfig } from './config.ts';
+import { rulesFor, SharedSlots, type HubLevelRules, type LevelBudgets, type LevelRules } from './levels.ts';
 import { esc } from './html.ts';
 import { recordNames } from './nsids.ts';
 import { sizeText } from './board_files.ts';
@@ -237,10 +238,13 @@ export function manifest(config: HubConfig, looks?: HubLooks | null): Record<str
 }
 
 //  What this hub keeps for each board, and whether it runs boards' programs
-export function boardTerms(config: HubConfig): { files: HubConfig['assets']['boardFiles']; compute: string } {
+export function boardTerms(config: HubConfig): { files: HubConfig['assets']['boardFiles']; compute: string; levels: { budgets: LevelBudgets; rules: HubLevelRules } } {
     const compute = config.compute;
     return {
         files: config.assets.boardFiles,
+        //  each level's budget and this hub's rules for boards' looks
+        //  (build_asset_levels.md decisions 7 and 8), seen before joining
+        levels: { budgets: config.assets.levels.budgets, rules: config.assets.levels.rules },
         compute: !compute.enabled
             ? 'none'
             : 'registered' === compute.owners
@@ -261,7 +265,20 @@ function termsSection(config: HubConfig): string {
             : `This hub runs boards' programs it has approved, ${'approved programs, for every board' === t.compute ? 'for every board' : 'for boards its admin grants it'}; a board's live objects can also run on its own compute.`;
     return `<h2>What a board is offered</h2>
 <p>A board serves its own files (models, sounds, pictures, programs) and this hub keeps copies: up to ${esc(sizeText(t.files.totalBytes))} and ${t.files.maxFiles} files a board, a file at most ${kinds}; a model made for <code>3d</code> (or saying no level) at most ${esc(sizeText(Math.min(t.files.maxBytes.model, config.assets.levels.budgets['3d'].fileBytes)))}, one for <code>3d-low</code> ${esc(sizeText(Math.min(t.files.maxBytes.model, config.assets.levels.budgets['3d-low'].fileBytes)))}. A board's files are kept while it's registered, and for ${t.files.keepDays} days after it was last seen.</p>
-<p>${runs}</p>`;
+<p>${runs}</p>
+${rulesText(config.assets.levels.rules)}`;
+}
+
+//  This hub's rules for boards' looks (decision 7), in words
+export function rulesText(rules: HubLevelRules): string {
+    const one = (r: LevelRules) => {
+        const required = r.required.filter(l => 'text' !== l);
+        return `${required.length ? `each look must have its ${required.map(l => `<code>${esc(l)}</code>`).join(', ')} version${'refuse' === r.missing ? ', or it is refused' : ', or the hub fills the gap (a lower level of the same family, or its own look)'}` : 'no level is required beyond a description'}; a look over its level's budget is ${'refuse' === r.overBudget ? 'refused' : 'reported to its board, and still drawn'}`;
+    };
+    const shared = rules.shared ? rulesFor(rules, SharedSlots[0]) : null;
+    return `<p>This hub's rules for boards' looks (build_asset_levels.md decision 7): ${one(rules)}.${
+        shared ? ` In the hub's own common places (people's looks, a board's door and stand): ${one(shared)}.` : ''
+    } A refused look isn't drawn; the hub's own shows instead, and the board's page says why.</p>`;
 }
 
 //  The slots and the hub's looks for them, as a section of /protocol

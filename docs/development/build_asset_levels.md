@@ -6,7 +6,8 @@ Decisions 1, 2 and 12 are the owner's; 3 to 11 accepted the same day;
 **Steps 1 and 2 built** 2026-12-12 (§6), as looks and content's step (e);
 **step 5's 3D part** (§9) and **step 6's first part**, the hub's own
 `3d-low` copies (§10), the same day; **step 3's 3D part**, the preview
-page (§11), with them; **step 5's map part**, looks' icons (§12).
+page (§11), with them; **step 5's map part**, looks' icons (§12); **step
+4**, each hub's rules (§13).
 **Revised 2026-12-12, the owner's:** the 3D levels are now one version
 and an optional lighter one made by hand (`3d`, `3d-low`), and how much a
 view draws is the viewer's setting (decision 3); each 3D setting gets a
@@ -571,3 +572,35 @@ after them.
 - **Not yet:** an icon with no model (a slot drawn on the map only),
   sprite sheets (the map's `sheetSide`), and the text views and door
   using `text` and `ansi`.
+
+## 13. As built: each hub's rules (step 4, 2026-12-12)
+
+- **The admin's** (`assets.levels.rules`, decision 7): `required` (levels),
+  `missing` (`fill` or `refuse`), `overBudget` (`report` or `refuse`), and
+  `shared`, the same three for the looks seen in the hub's common places
+  (`person`, `door`, `board`: `levels.ts` `SharedSlots`). **Defaults, the
+  owner's (2026-12-12):** `text` required and counted as met for now
+  (every slot has words of its own; no manifest gives a look its own
+  description yet), gaps filled, over budget reported, not refused, so
+  nothing on boards already joined changes until an admin says so.
+- **Judged** (`levels.ts` `missingLevels`, `ruledOut`): of the levels a
+  slot's kind can be made for (a model's: `3d`, `3d-low`, and `map`, its
+  picture beside it), those it lacks; refused if the rules refuse gaps,
+  or if it's over budget and the rules refuse that, with the reason.
+- **Where it shows:** on each measure of the file a slot draws
+  (`board_manifests.ts`), so on the board's page (**Refused here**, with
+  the rules in words) and in the admin's notices, once each, with what's
+  over budget; a refused look isn't drawn (`WorldLooks.boardLook`), the
+  hub's own showing instead; the preview page shows it to its sysop all
+  the same, saying why; the rules in the public manifest (`boards.levels`,
+  with the budgets) and on `/protocol`.
+- **Tried:** unit tests of the rules (the defaults, the levels lacking,
+  refusals and why, the common places', the config's checks), a board's
+  measure carrying its refusal and telling the admin, a refused look
+  not drawn, the manifest and `/protocol`, and the preview showing a
+  refused look with the reason.
+- **Not yet:** `text` really checked, once a manifest can give a look its
+  own description (a lexicon change); `ansi` required of the looks that
+  can have it (boards' art, not slots); a record's model judged (records'
+  models aren't worn yet).
+

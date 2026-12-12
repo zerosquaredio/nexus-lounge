@@ -138,3 +138,57 @@ export function overBudget(
     }
     return out;
 }
+
+//  ---- each hub's rules (decision 7, step 4) ----
+
+//  What a hub asks of boards' looks: the levels each must have
+//  (`required`), what happens to one without them (`missing`: the hub
+//  fills the gap, drawing a lower level of the same family or its own
+//  look, or refuses the look), and to one over its level's budget
+//  (`overBudget`: reported, or refused). `shared`: stricter settings for
+//  the looks seen in the hub's own common places (people's, a board's door
+//  and stand), so casual building in a board's own rooms isn't shut out
+export interface LevelRules {
+    required: Level[];
+    missing: 'fill' | 'refuse';
+    overBudget: 'report' | 'refuse';
+}
+export interface HubLevelRules extends LevelRules {
+    shared?: Partial<LevelRules>;
+}
+//  lenient (decision 7): words required (always met for now: every slot
+//  has words of its own, and no manifest gives a look its own yet), gaps
+//  filled, over budget reported (the owner's, 2026-12-12)
+export const DefaultRules: HubLevelRules = { required: ['text'], missing: 'fill', overBudget: 'report' };
+//  the slots whose looks are seen in the hub's common places
+export const SharedSlots: readonly string[] = ['person', 'door', 'board'];
+
+//  The rules for a look in |slot|: the shared ones over the hub's where it
+//  is seen in the common places
+export function rulesFor(rules: HubLevelRules, slot: string | null | undefined): LevelRules {
+    const base = { required: rules.required, missing: rules.missing, overBudget: rules.overBudget };
+    return slot && SharedSlots.includes(slot) && rules.shared ? { ...base, ...rules.shared } : base;
+}
+
+//  The levels |rules| require that a slot's files don't give: of those its
+//  kind can be made for (a model's slot: 3d, 3d-low, and map, a picture
+//  beside it); `text` met for now (DefaultRules)
+export function missingLevels(rules: LevelRules, kind: string, has: { levels: Partial<Record<string, unknown>>; icon?: unknown }): Level[] {
+    const can: readonly Level[] = 'model' === kind ? [...ThreeDLevels, 'map'] : levelsFor(kind);
+    return rules.required.filter(l => 'text' !== l && can.includes(l) && !(l in has.levels) && !('map' === l && has.icon));
+}
+
+//  Whether |rules| refuse a slot's look: missing a required level the hub
+//  won't fill, or over budget where the hub refuses that; why, in words
+export function ruledOut(rules: LevelRules, kind: string, has: { levels: Partial<Record<string, unknown>>; icon?: unknown }, over: string[]): string | null {
+    const missing = missingLevels(rules, kind, has);
+    if (missing.length && 'refuse' === rules.missing) {
+        //  "no version for the map or 3D Low"
+        return `it has no version for ${missing.map(l => LevelNames[l]).join(' or ')}, which this hub requires`;
+    }
+    if (over.length && 'refuse' === rules.overBudget) {
+        return `it is over this hub's budget (${over.join('; ')})`;
+    }
+    return null;
+}
+
