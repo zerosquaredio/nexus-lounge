@@ -1,0 +1,37 @@
+{
+    "about": "The Workshop furnished from the starter library (build_looks_content.md step g): an oak floor and pale plaster walls, a sitting corner between the stations, a bookcase, plants, a coat rack and a bin by the door. Needs the starter library imported (looks/README.md); apply after workshop.json and workshop-looks.json: hubctl world apply examples/workshop-furnish.json.",
+    "edits": [
+        { "in": "workshop", "op": "surface", "surface": "floor", "look": "wood", "variant": 1 },
+        { "op": "surface", "surface": "walls", "look": "plaster", "variant": 3 },
+
+        { "op": "feature", "name": "the sitting corner", "at": { "x": 0, "z": 4.5 } },
+        { "op": "make", "kind": "decoration", "title": "rug", "at": { "x": 0, "z": 4.6 } },
+        { "op": "facts", "thing": "rug", "size": { "x": 2.6, "y": 0.02, "z": 2 }, "look": "rug", "variant": 1 },
+        { "op": "make", "kind": "seat", "title": "sofa", "at": { "x": 0, "z": 5.9 }, "facing": 0 },
+        { "op": "facts", "thing": "sofa", "size": { "x": 1.7, "y": 0.85, "z": 0.85 }, "look": "sofa", "variant": 1 },
+        { "op": "make", "kind": "seat", "title": "armchair", "at": { "x": -1.7, "z": 4.4 }, "facing": 90 },
+        { "op": "facts", "thing": "armchair", "size": { "x": 0.85, "y": 0.9, "z": 0.85 }, "look": "armchair", "variant": 1 },
+        { "op": "make", "kind": "seat", "title": "lounge chair", "at": { "x": 1.7, "z": 4.4 }, "facing": 270 },
+        { "op": "facts", "thing": "lounge chair", "size": { "x": 0.85, "y": 0.9, "z": 0.85 }, "look": "armchair", "variant": 3 },
+        { "op": "make", "kind": "decoration", "title": "coffee table", "at": { "x": 0, "z": 4.4 } },
+        { "op": "facts", "thing": "coffee table", "size": { "x": 1.1, "y": 0.4, "z": 0.6 }, "look": "coffee table", "variant": 1 },
+        { "op": "make", "kind": "decoration", "title": "mug", "at": { "x": 0.25, "y": 0.4, "z": 4.35 } },
+        { "op": "facts", "thing": "mug", "size": { "x": 0.12, "y": 0.11, "z": 0.12 }, "look": "cup", "variant": 2 },
+        { "op": "make", "kind": "light", "title": "reading lamp", "at": { "x": -1.4, "z": 6.1 } },
+        { "op": "make", "kind": "decoration", "title": "cat", "at": { "x": 1.1, "z": 5.2 }, "facing": 200 },
+        { "op": "facts", "thing": "cat", "size": { "x": 0.45, "y": 0.45, "z": 0.45 }, "look": "pet", "variant": 2 },
+
+        { "op": "make", "kind": "decoration", "title": "bookcase", "at": { "x": -4, "z": -6.65 }, "facing": 180 },
+        { "op": "facts", "thing": "bookcase", "size": { "x": 1.2, "y": 1.9, "z": 0.4 }, "look": "bookcase", "variant": 2 },
+        { "op": "make", "kind": "decoration", "title": "tall plant", "at": { "x": -9.3, "z": -6.3 } },
+        { "op": "facts", "thing": "tall plant", "size": { "x": 0.6, "y": 1.2, "z": 0.6 }, "look": "plant", "variant": 1 },
+        { "op": "make", "kind": "decoration", "title": "leafy plant", "at": { "x": 9.3, "z": -6.3 } },
+        { "op": "facts", "thing": "leafy plant", "size": { "x": 0.6, "y": 0.8, "z": 0.6 }, "look": "plant", "variant": 3 },
+        { "op": "make", "kind": "decoration", "title": "round plant", "at": { "x": 9.3, "z": 6.3 } },
+        { "op": "facts", "thing": "round plant", "size": { "x": 0.6, "y": 0.8, "z": 0.6 }, "look": "plant", "variant": 4 },
+        { "op": "make", "kind": "decoration", "title": "coat rack", "at": { "x": -9.4, "z": -1.4 } },
+        { "op": "facts", "thing": "coat rack", "size": { "x": 0.5, "y": 1.8, "z": 0.5 }, "look": "coat rack", "variant": 1 },
+        { "op": "make", "kind": "decoration", "title": "bin", "at": { "x": -9.4, "z": 1.4 } },
+        { "op": "facts", "thing": "bin", "size": { "x": 0.4, "y": 0.6, "z": 0.4 }, "look": "bin", "variant": 1 }
+    ]
+}

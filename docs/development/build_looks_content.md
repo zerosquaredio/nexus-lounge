@@ -339,3 +339,23 @@ cones: a built thing had only its kind's slot, and a kind with none
 - **Not yet:** icons for the hub's kinds' slots (`thing:seat`, ...) where
   a hub sets its own looks for them (`hubctl look icon`), a floor's
   colour or pattern on the map, and the icon in the lists and panels.
+
+## 12. As built: (g), the Workshop furnished (2026-12-12)
+
+- **`examples/workshop-furnish.json`**, applied after `workshop.json` and
+  `workshop-looks.json` (`hubctl world apply`, then a restart, as the
+  room's floor and walls are the place's): an oak floor (wood 1) and pale
+  painted plaster walls (plaster 3); a sitting corner between the
+  stations (a sofa, an armchair and a lounge chair round a coffee table
+  on a rug, a mug, a reading lamp, a cat); a bookcase on the north wall,
+  potted plants in three corners, a coat rack and a bin by the door.
+  Each with its size in metres, its look fitted inside it.
+- **Tried in a browser** on a local hub: the floor and walls drawn at
+  Medium, the corner seen from the door and up close, each piece facing
+  the table, the 2D map showing each by its icon.
+- **Found:** every thing's name floats over it in 3D as a dark tag,
+  unreadable from a few metres; furnished, the room is crowded with them
+  (a question for the owner: names nearer, on hover, or in Debug only).
+- **Not yet:** walked through by the owner on a computer and a phone;
+  a sky.
+
