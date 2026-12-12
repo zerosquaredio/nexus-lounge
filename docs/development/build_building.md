@@ -161,6 +161,15 @@ withdrawn board room does now.
 - **Load priority on instances** (vircadia_review.md §2): how soon a
   viewer needs a thing (the door before the décor), for slow
   connections.
+- **A tracer** (the owner's idea, 2026-12-12): a tool, beside the paint
+  gun, inflator and grabber, that when used on a thing draws lines from
+  it to what it's connected to, each kind of link its own colour: where
+  it comes from (the board or node that owns it, where its program runs),
+  what it reacts to and acts on (10e's reactions naming other things),
+  its kit and the things made from it, its home spot. The same lines at
+  Debug for the things near one. To design: which links the world records
+  today, and what a viewer may see of another's (a program's links only
+  as far as its board lets them be seen).
 - **Doors that arrive at a door, choose, or sort** (the owner's,
   2026-12-10). Today every exit gets its own way back, so ten exits into
   a hall make ten doors in it. Later:
