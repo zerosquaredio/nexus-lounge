@@ -353,9 +353,13 @@ cones: a built thing had only its kind's slot, and a kind with none
 - **Tried in a browser** on a local hub: the floor and walls drawn at
   Medium, the corner seen from the door and up close, each piece facing
   the table, the 2D map showing each by its icon.
-- **Found:** every thing's name floats over it in 3D as a dark tag,
-  unreadable from a few metres; furnished, the room is crowded with them
-  (a question for the owner: names nearer, on hover, or in Debug only).
+- **Found:** every thing's name floated over it in 3D as a dark tag,
+  unreadable from a few metres; furnished, the room was crowded with them.
+  **The owner's answer (2026-12-12):** one needs a thing's name only to do
+  something with it, so built things' names are shown for the thing under
+  the pointer, every thing's in build mode, and at Debug those within 6 m
+  (`space_3d.js` `thingTags_`); a click or tap opens its panel, with its
+  name and what it is. People's, mobs', boards' and ways' names stay.
 - **Not yet:** walked through by the owner on a computer and a phone;
   a sky.
 

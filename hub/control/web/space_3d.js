@@ -129,6 +129,8 @@ const Over = 0.38;
 const EyeHeight = 1.6;
 //  turning, radians a second, by the arrows or a controller's right stick
 const TurnSpeed = 2.2;
+//  at Debug, the names of things this near one are shown (thingTags_)
+const ThingTagMetres = 6;
 //  how quickly figures turn to the way they walk (a share of what's left
 //  a second: most of a turn in a quarter of a second)
 const FaceSpeed = 10;
@@ -432,6 +434,9 @@ class View3D {
         this.pace = 0;
         //  looks drawn as their low version as the room is over its total
         this.lowered = new Set();
+        //  built things' name tags, by id, and the one under the pointer
+        this.thingTags = new Map();
+        this.hovered = null;
         this.detailButton = button('Detail: ' + DetailNames[this.detail], 'How much the view draws: Debug, Low, Medium, High', () => this.cycleDetail());
         //  the bench (build_asset_levels.md §7), from the debug view
         this.bench = null;
@@ -751,12 +756,16 @@ class View3D {
             down = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, moved: false, at: performance.now() };
             this.capture(e.pointerId);
         });
+        this.on(this.canvas, 'pointerleave', () => {
+            this.hovered = null;
+        });
         this.on(this.canvas, 'pointermove', e => {
             if (this.build.on) {
                 this.buildMove(e);
                 return;
             }
             if (!down) {
+                this.hover(e);
                 return;
             }
             const dx = e.clientX - down.x;
@@ -936,6 +945,52 @@ class View3D {
                 }
                 return;
             }
+        }
+    }
+
+    //  The thing under the pointer, for its name (thingTags), a few times a
+    //  second at most
+    hover(e) {
+        const now = performance.now();
+        if (now - (this.hoverAt || 0) < 100) {
+            return;
+        }
+        this.hoverAt = now;
+        const r = this.canvas.getBoundingClientRect();
+        this.raycaster.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
+        this.hovered = null;
+        for (const hit of this.raycaster.intersectObjects(this.scene.children, true)) {
+            let o = hit.object;
+            while (o && !o.userData.kind) {
+                o = o.parent;
+            }
+            if (o && 'built' === o.userData.kind) {
+                this.hovered = o.userData.id;
+            }
+            if (o && 'person' !== o.userData.kind) {
+                break;
+            }
+        }
+    }
+
+    //  Things' names (the owner's, 2026-12-12): not shown by default, as one
+    //  needs a thing's name to do something with it; shown for the thing
+    //  under the pointer, for every thing in build mode, and at Debug for
+    //  those within a few metres. People's, boards' and ways' names stay
+    thingTags_() {
+        const near = 'debug' === this.detail && this.me ? this.me : null;
+        for (const [id, tag] of this.thingTags) {
+            if (!tag.parent) {
+                this.thingTags.delete(id);
+                continue;
+            }
+            let show = this.build.on || id === this.hovered;
+            if (!show && near) {
+                const at = new Vector3();
+                tag.getWorldPosition(at);
+                show = Math.hypot(at.x - near.x, at.z - near.z) <= ThingTagMetres;
+            }
+            tag.visible = show;
         }
     }
 
@@ -1616,6 +1671,10 @@ class View3D {
                     }
                     const tag = label(('debug' === this.detail ? `${t.id.replace(/^built:/, '')} ${t.kind}${t.tool ? ':' + t.tool : ''} · ` : '') + t.title + (t.draft ? ' (draft)' : '') + (rough ? ' (placed roughly)' : ''), rough ? c.warn : c.dim, 0.22);
                     tag.position.y = 'sign' === t.kind ? box.y / 2 + 0.2 : box.y + 0.3;
+                    //  shown only when it's wanted (thingTags): hovered, in
+                    //  build mode, or near one at Debug
+                    tag.visible = false;
+                    this.thingTags.set(t.id, tag);
                     group.add(tag);
                     group.userData = { kind: 'built', id: t.id };
                     return group;
@@ -2872,6 +2931,7 @@ class View3D {
         }
         this.adapt(now, now - this.last);
         this.last = now;
+        this.thingTags_();
 
         //  turning and looking up and down: the keys, or a standard
         //  controller's right stick (pushed up, one looks up)
