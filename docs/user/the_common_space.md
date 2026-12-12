@@ -222,10 +222,14 @@ kept in this browser.
 
 **Bench:** in the Debug view, **Bench** measures how your device draws
 the room you're in at Low, Medium and High, first as it is and then with
-a crowd of a dozen copies of someone there (about 45 seconds; stay out
-of first person so there's someone to copy). It shows the frame rate,
-the slowest frames, draw calls, triangles and texture memory, and what
-your device says of itself, with a **Copy** button. Nothing is sent
+a crowd of a dozen copies of someone there, and then doubles the crowd
+(up to 192) to find the largest each Detail holds (about two minutes;
+stay out of first person so there's someone to copy). It shows the frame
+rate, the slowest frames, each frame's own work, draw calls, triangles
+and texture memory, and what your device says of itself, with a **Copy**
+button. **Long bench** draws High with a crowd for three minutes, to see
+whether your device slows as it warms; its button says **Stop** while it
+runs. Nothing is sent
 anywhere; share the figures if you'd like to help set the hub's
 budgets.
 

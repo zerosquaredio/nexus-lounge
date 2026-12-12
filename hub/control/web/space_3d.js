@@ -402,8 +402,9 @@ class View3D {
         this.detailButton = button('Detail: ' + DetailNames[this.detail], 'How much the view draws: Debug, Low, Medium, High', () => this.cycleDetail());
         //  the bench (build_asset_levels.md §7), from the debug view
         this.bench = null;
-        this.benchButton = button('Bench', 'Measure how this device draws this room at each Detail (about 45 seconds)', () => this.runBench());
-        this.benchButton.hidden = 'debug' !== this.detail;
+        this.benchButton = button('Bench', 'Measure how this device draws this room at each Detail, and the largest crowd each holds (about two minutes)', () => this.runBench());
+        this.longBenchButton = button('Long bench', 'High with a crowd for three minutes, to see the device slow as it warms', () => this.runBench(true));
+        this.benchButton.hidden = this.longBenchButton.hidden = 'debug' !== this.detail;
         this.canvas = document.createElement('canvas');
         this.canvas.tabIndex = 0;
         this.canvas.setAttribute('role', 'img');
@@ -1634,76 +1635,136 @@ class View3D {
 
     //  How this device draws this room at each Detail, as the room is and
     //  with a crowd of a dozen figures (copies of someone drawn here):
-    //  frame rate, the slowest frames, draw calls, triangles, textures.
-    //  Shown here to copy; nothing is sent anywhere
-    async runBench() {
+    //  frame rate, the slowest frames, each frame's own work, draw calls,
+    //  triangles, textures; then, as a screen's refresh caps the frame
+    //  rate, the largest crowd each Detail holds, to show the headroom.
+    //  |long|: instead, High with the crowd for three minutes, for a device
+    //  slowing as it warms. Shown here to copy; nothing is sent anywhere
+    async runBench(long = false) {
+        //  the long run's button stops it, at the end of the half minute
         if (this.bench) {
+            this.benchStop = true;
             return;
         }
         const was = this.detail;
-        const wait = ms => new Promise(done => setTimeout(done, ms));
-        const rows = [];
-        this.benchButton.disabled = true;
-        this.detailButton.disabled = true;
+        this.benchStop = false;
+        for (const b of [this.benchButton, this.longBenchButton, this.detailButton]) {
+            b.disabled = true;
+        }
+        if (long) {
+            this.longBenchButton.disabled = false;
+            this.longBenchButton.textContent = 'Stop';
+        }
         this.bench = { sampling: false };
-        const say = text => {
-            this.fps.textContent = text;
-        };
+        const rows = [];
+        const limits = [];
+        const windows = [];
         try {
-            for (const crowd of [false, true]) {
+            if (long) {
+                await this.benchDetail('high');
+                const extra = this.benchCrowd(12);
+                for (let i = 0; i < 6 && !this.benchStop; i++) {
+                    this.fps.textContent = `bench: High, crowded, ${i * 30} of 180 seconds…`;
+                    windows.push({ from: i * 30, ...(await this.benchMeasure(30_000)) });
+                }
+                if (extra) {
+                    this.scene.remove(extra);
+                }
+            } else {
+                for (const crowd of [false, true]) {
+                    for (const detail of ['low', 'medium', 'high']) {
+                        await this.benchDetail(detail, crowd ? 'crowded' : '');
+                        const extra = crowd ? this.benchCrowd(12) : null;
+                        if (crowd && !extra) {
+                            rows.push({ detail, crowd, none: true });
+                            continue;
+                        }
+                        await this.benchWait(500);
+                        rows.push({ detail, crowd, ...(await this.benchMeasure(5000)), ...this.textureFigures() });
+                        if (extra) {
+                            this.scene.remove(extra);
+                        }
+                    }
+                }
+                //  the headroom: the crowd doubled until the slowest frames
+                //  pass 20 ms (about 50 fps)
                 for (const detail of ['low', 'medium', 'high']) {
-                    this.detail = detail;
-                    this.applyDetail();
-                    say(`bench: ${DetailNames[detail]}${crowd ? ', crowded' : ''}…`);
-                    //  the room and its people drawn again, their looks read
-                    await wait(1500);
-                    const extra = crowd ? this.benchCrowd() : null;
-                    if (crowd && !extra) {
-                        rows.push({ detail, crowd, none: true });
-                        continue;
-                    }
-                    await wait(500);
-                    this.bench = { sampling: true, gaps: [], calls: 0, triangles: 0, n: 0 };
-                    await wait(5000);
-                    const b = this.bench;
-                    this.bench = { sampling: false };
-                    if (extra) {
+                    await this.benchDetail(detail, 'finding the limit');
+                    let held = null;
+                    let slipped = null;
+                    for (const n of [12, 24, 48, 96, 192]) {
+                        const extra = this.benchCrowd(n);
+                        if (!extra) {
+                            break;
+                        }
+                        this.fps.textContent = `bench: ${DetailNames[detail]}, a crowd of ${n}…`;
+                        await this.benchWait(1000);
+                        const m = await this.benchMeasure(3000);
                         this.scene.remove(extra);
+                        if (m.slowest > 20) {
+                            slipped = { n, ...m };
+                            break;
+                        }
+                        held = { n, ...m };
                     }
-                    const gaps = b.gaps.slice(1).sort((x, y) => x - y);
-                    const mean = gaps.reduce((s, g) => s + g, 0) / (gaps.length || 1);
-                    const slow = gaps.slice(Math.floor(gaps.length * 0.95));
-                    rows.push({
-                        detail,
-                        crowd,
-                        fps: Math.round(1000 / mean),
-                        slowest: Math.round(slow.reduce((s, g) => s + g, 0) / (slow.length || 1)),
-                        calls: Math.round(b.calls / (b.n || 1)),
-                        triangles: Math.round(b.triangles / (b.n || 1)),
-                        ...this.textureFigures(),
-                    });
+                    limits.push({ detail, held, slipped });
                 }
             }
         } finally {
             this.bench = null;
             this.detail = was;
             this.applyDetail();
-            this.benchButton.disabled = false;
-            this.detailButton.disabled = false;
+            for (const b of [this.benchButton, this.longBenchButton, this.detailButton]) {
+                b.disabled = false;
+            }
+            this.longBenchButton.textContent = 'Long bench';
         }
-        this.showBench(rows);
+        this.showBench(long ? { windows } : { rows, limits });
     }
 
-    //  A dozen copies of someone drawn here, on a grid round the room's
-    //  middle, unanimated; null if nobody is drawn (in first person,
-    //  oneself isn't)
-    benchCrowd() {
+    benchWait(ms) {
+        return new Promise(done => setTimeout(done, ms));
+    }
+
+    //  The view at |detail|, everything drawn again and its looks read
+    async benchDetail(detail, how = '') {
+        this.detail = detail;
+        this.applyDetail();
+        this.fps.textContent = `bench: ${DetailNames[detail]}${how ? ', ' + how : ''}…`;
+        await this.benchWait(1500);
+    }
+
+    //  The frames over |ms|: their rate, the mean of the slowest 5%, each
+    //  frame's own work (the scene moved and drawn, on the processor; the
+    //  graphics chip's time isn't seen), its draw calls and triangles
+    async benchMeasure(ms) {
+        this.bench = { sampling: true, gaps: [], work: 0, calls: 0, triangles: 0, n: 0 };
+        await this.benchWait(ms);
+        const b = this.bench;
+        this.bench = { sampling: false };
+        const gaps = b.gaps.slice(1).sort((x, y) => x - y);
+        const mean = gaps.reduce((s, g) => s + g, 0) / (gaps.length || 1);
+        const slow = gaps.slice(Math.floor(gaps.length * 0.95));
+        const n = b.n || 1;
+        return {
+            fps: Math.round(1000 / mean),
+            slowest: Math.round(slow.reduce((s, g) => s + g, 0) / (slow.length || 1)),
+            work: Math.round((b.work / n) * 10) / 10,
+            calls: Math.round(b.calls / n),
+            triangles: Math.round(b.triangles / n),
+        };
+    }
+
+    //  |n| copies of those drawn here, on a grid round the room's middle,
+    //  unanimated; null if nobody is drawn (in first person, oneself isn't)
+    benchCrowd(n) {
         const people = [...this.movers.values()].filter(m => m.key.startsWith('["person"'));
         if (!people.length) {
             return null;
         }
         const crowd = new Group();
-        for (let i = 0; i < 12; i++) {
+        const across = Math.ceil(Math.sqrt(n));
+        for (let i = 0; i < n; i++) {
             const from = people[i % people.length].group;
             //  copied without what the view keeps on each part (a mixer,
             //  a path), which three.js would copy as JSON and can't
@@ -1720,7 +1781,8 @@ class View3D {
                     o.userData = data;
                 }
             }
-            copy.position.set(((i % 4) - 1.5) * 1.2, from.position.y, (Math.floor(i / 4) - 1) * 1.2);
+            const gap = across > 6 ? 0.7 : 1.2;
+            copy.position.set(((i % across) - (across - 1) / 2) * gap, from.position.y, (Math.floor(i / across) - (across - 1) / 2) * gap);
             crowd.add(copy);
         }
         this.scene.add(crowd);
@@ -1770,21 +1832,43 @@ class View3D {
     }
 
     //  The figures, over the view, with a button to copy them
-    showBench(rows) {
+    showBench({ rows, limits, windows }) {
         const pad = (s, n) => String(s).padStart(n);
         const lines = [
             `Bench, ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC, in ${String((this.map.zone() || {}).id || 'this room').replace(/^zone:/, '')}`,
             ...this.deviceFacts(),
             '',
-            'Detail  crowd   fps  slowest 5% (ms)  draw calls  triangles  textures  texture MB',
-            ...rows.map(r =>
-                r.none
-                    ? `${DetailNames[r.detail].padEnd(7)} yes     nobody drawn here to copy (leave first person)`
-                    : `${DetailNames[r.detail].padEnd(7)} ${(r.crowd ? 'yes' : 'no').padEnd(5)} ${pad(r.fps, 5)}  ${pad(r.slowest, 15)}  ${pad(r.calls, 10)}  ${pad(r.triangles, 9)}  ${pad(r.textures, 8)}  ${pad(r.textureMB, 10)}`
-            ),
-            '',
-            'The frame rate stops at the screen\'s own (often 60), so the slowest frames say more: under 17 ms holds 60 fps, under 33 ms 30.',
         ];
+        if (windows) {
+            lines.push('High, a crowd of 12, three minutes', 'From (s)   fps  slowest 5% (ms)  work (ms)');
+            for (const w of windows) {
+                lines.push(`${pad(w.from, 8)} ${pad(w.fps, 5)}  ${pad(w.slowest, 15)}  ${pad(w.work, 9)}`);
+            }
+            if (windows.length < 6) {
+                lines.push('(stopped early)');
+            }
+        } else {
+            lines.push('Detail  crowd   fps  slowest 5% (ms)  work (ms)  draw calls  triangles  textures  texture MB');
+            for (const r of rows) {
+                lines.push(
+                    r.none
+                        ? `${DetailNames[r.detail].padEnd(7)} yes     nobody drawn here to copy (leave first person)`
+                        : `${DetailNames[r.detail].padEnd(7)} ${(r.crowd ? 'yes' : 'no').padEnd(5)} ${pad(r.fps, 5)}  ${pad(r.slowest, 15)}  ${pad(r.work, 9)}  ${pad(r.calls, 10)}  ${pad(r.triangles, 9)}  ${pad(r.textures, 8)}  ${pad(r.textureMB, 10)}`
+                );
+            }
+            lines.push('', 'The largest crowd held (slowest frames 20 ms or less), doubling from 12 to 192');
+            lines.push('Detail  held   draw calls  triangles  slipped at');
+            for (const l of limits) {
+                const h = l.held;
+                lines.push(
+                    `${DetailNames[l.detail].padEnd(7)} ${pad(h ? (l.slipped ? h.n : h.n + '+') : 'none', 5)}  ${pad(h ? h.calls : '-', 10)}  ${pad(h ? h.triangles : '-', 9)}  ${l.slipped ? `${l.slipped.n} (${l.slipped.slowest} ms)` : '-'}`
+                );
+            }
+        }
+        lines.push(
+            '',
+            "The frame rate stops at the screen's own (often 60), so the slowest frames say more: under 17 ms holds 60 fps, under 33 ms 30. Work is each frame's own on the processor, apart from waiting for the screen."
+        );
         const text = lines.join('\n');
         if (!this.benchPanel) {
             this.benchPanel = document.createElement('div');
@@ -2656,6 +2740,7 @@ class View3D {
             return;
         }
         this.frame = requestAnimationFrame(t => this.tick(t));
+        const began = performance.now();
         const dt = Math.min(0.1, (now - this.last) / 1000);
         if (this.bench && this.bench.sampling) {
             this.bench.gaps.push(now - this.last);
@@ -2740,6 +2825,7 @@ class View3D {
         if (this.bench && this.bench.sampling) {
             this.bench.calls += this.renderer.info.render.calls;
             this.bench.triangles += this.renderer.info.render.triangles;
+            this.bench.work += performance.now() - began;
             this.bench.n++;
         }
 
@@ -2953,7 +3039,7 @@ class View3D {
             this.map.setDetail(this.detail);
         }
         this.detailButton.textContent = 'Detail: ' + DetailNames[this.detail];
-        this.benchButton.hidden = 'debug' !== this.detail;
+        this.benchButton.hidden = this.longBenchButton.hidden = 'debug' !== this.detail;
         this.applyDetail();
     }
 

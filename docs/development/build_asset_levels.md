@@ -270,9 +270,18 @@ draws a busy room at High; starting every touch screen at Low is too
 cautious for such phones. **What it can't say:** WebKit on iPhone holds a
 page to 60 fps, so every row is at the cap, and five seconds is too short to see
 a phone slow as it warms. An Android phone, whose Chrome is its own
-engine, is a different case and still wanted. Wanted next in the bench: doubling the crowd
-until frames slip, to find the headroom; each frame's own drawing time;
-and an optional long run for heat.
+engine, is a different case and still wanted.
+
+**Added 2026-12-12, for headroom:** each frame's own **work** (the scene
+moved and drawn, timed on the processor apart from waiting for the
+screen; the graphics chip's time isn't seen, WebGL's timer being missing
+on iPhones); **the largest crowd held** at each Detail, the crowd doubled
+from 12 to 192 until the slowest frames pass 20 ms, with its draw calls
+and triangles; and **Long bench**, High with a crowd of 12 for three
+minutes, each half minute's figures, for heat. The desktop: work 1 to
+2.6 ms a frame; a crowd of 96 held at every Detail (886 draw calls and
+500,000 triangles at Low, 1,769 and 1,070,000 at Medium and High),
+slipping at 192 (23 to 36 ms).
 
 **Then the viewer's counts,** kept by the hub, never anything about a
 person: how many sessions use each way of seeing and each Detail; how
