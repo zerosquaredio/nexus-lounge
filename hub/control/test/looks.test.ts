@@ -382,6 +382,13 @@ test("where its maker made no low version, a model gets the hub's own copy once 
         await cuts.idle();
         assert.equal(s.world.pick(null, ['gate'])!.low!.hub, true);
         assert.ok(asked.includes(hubDoor.sha256));
+        //  a builder's upload, not yet reviewed, as a placed thing wears it
+        //  (through the library): its copy too
+        const upload = s.looks.addVariant('crate', figure(), { words: 'a heavy crate', about: 'a crate', suits: ['decoration'], credit: { text: 'Ana', licence: 'CC-BY-4.0' }, by: 'did:plc:builder', reviewed: false });
+        assert.equal(s.world.libraryLook('crate', upload.n)!.low, undefined, 'asked for');
+        await cuts.idle();
+        assert.ok(asked.includes(upload.sha256));
+        assert.equal(s.world.libraryLook('crate', upload.n)!.low!.hub, true);
         //  a hand-made one comes first
         const full = buildGlb({ meshes: [{ primitives: [box(1, 2, 0.1)] }], nodes: [{ mesh: 0 }] });
         const light = buildGlb({ meshes: [{ primitives: [box(1, 2, 0.12)] }], nodes: [{ mesh: 0 }] });

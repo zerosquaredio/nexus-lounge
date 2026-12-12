@@ -136,8 +136,8 @@ Ours:
   bench page and the viewer's counts would show it, §7).
 - **Packs** (§8), after compressed textures (decision 10; the hub's
   copies have them, §10).
-- **The hub filling, the rest** (§10's "not yet"): copies of records'
-  models and members' uploads, KTX2 for `3d` files, Medium's own caps;
+- **The hub filling, the rest** (§10's "not yet"): KTX2 for `3d` files,
+  Medium's own caps; copies of records' models once they're worn;
   merging parts whose materials differ in more than colour (a texture
   atlas made of their pictures).
 - **Lessons from the Resonite review** (2026-12-09, [resonite_review.md](resonite_review.md)),
@@ -504,8 +504,14 @@ after them.
   the samples: BrainStem 59 draw calls to 1 (and 14,482 triangles, over
   a person's 10,000, within the check's 30,000), the Lantern 3 to 1, the
   knight 9 to 1, each looked at moving and from the sides.
-- **Not yet:** copies of records' models (`board_models.ts`) and of
-  members' uploads; KTX2 for the `3d` file itself (smaller to send and to
+- **Builders' uploads and records' models** (2026-12-12): an upload is
+  a variant in the hub's library, worn through `libraryLook`, so it gets
+  the hub's copy as the library's do, reviewed or not (a test holds it).
+  A record's model (`board_models.ts`) is never drawn in the world, only
+  on its own page in the model viewer, alone, where a room's total
+  doesn't come in; so none is made for it, until records' models are
+  worn.
+- **Not yet:** KTX2 for the `3d` file itself (smaller to send and to
   hold, at every Detail); Medium cutting `3d` down to its own caps
   (decision 9); the room's total lightening a look before its copy is
   made (it's asked for as the look is first given out, and the view
