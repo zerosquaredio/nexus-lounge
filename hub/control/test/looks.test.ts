@@ -216,7 +216,8 @@ test("a manifest's slots: each once, by the first file of the kind it takes", ()
             ],
         }),
         {
-            door: { sha256: b, kind: 'model', level: '3d', made: 'hand', levels: { '3d': { sha256: b, made: 'hand' } } },
+            //  the picture beside its model: its picture for the map (step 5)
+            door: { sha256: b, kind: 'model', level: '3d', made: 'hand', levels: { '3d': { sha256: b, made: 'hand' } }, icon: { sha256: a, made: 'hand' } },
             floor: { sha256: a, kind: 'picture', level: '3d', made: 'hand', levels: { '3d': { sha256: a, made: 'hand' } } },
         }
     );
@@ -269,7 +270,7 @@ function layers(cuts?: HubCuts) {
     files.name('cool', named);
     files.put(named[0]!.sha256, boardDoor);
     files.put(named[1]!.sha256, Junk);
-    const slots: Record<string, Record<string, { sha256: string; kind: 'model'; level?: string; levels?: Record<string, { sha256: string }> }>> = {
+    const slots: Record<string, Record<string, { sha256: string; kind: 'model'; level?: string; levels?: Record<string, { sha256: string }>; icon?: { sha256: string } }>> = {
         cool: {
             door: { sha256: named[0]!.sha256, kind: 'model' },
             mob: { sha256: named[1]!.sha256, kind: 'model' },
@@ -289,7 +290,7 @@ function layers(cuts?: HubCuts) {
         },
         join(s.dir, 'board-looks')
     );
-    return { ...s, files, world, slots, blocked, logged };
+    return { ...s, files, world, slots, blocked, logged, named };
 }
 const Junk = Buffer.from('not a model at all');
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
@@ -414,6 +415,26 @@ test("where its maker made no low version, a model gets the hub's own copy once 
     } finally {
         s.done();
         rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test("a board's look carries its picture for the map, once kept and passed as a picture (asset levels, step 5)", () => {
+    const s = layers();
+    try {
+        const icon = makePng({ width: 64, height: 64, colour: [200, 30, 30] });
+        s.files.name('cool', [...s.named, { sha256: sha(icon), size: icon.length, kind: 'picture' }]);
+        s.slots.cool!.door = { ...s.slots.cool!.door!, icon: { sha256: sha(icon) } };
+        assert.equal(s.world.pick('cool', ['door'])!.icon, undefined, 'not kept yet');
+        s.files.put(sha(icon), icon);
+        const look = s.world.pick('cool', ['door'])!;
+        assert.equal(look.icon!.sha256, sha(icon));
+        assert.equal(look.icon!.url, `/assets/${sha(icon)}`);
+        assert.equal(s.world.file(sha(icon))!.type, 'image/png');
+        //  one that isn't a picture: the look without it
+        s.slots.cool!.door = { ...s.slots.cool!.door!, icon: { sha256: sha(Junk) } };
+        assert.equal(s.world.pick('cool', ['door'])!.icon, undefined);
+    } finally {
+        s.done();
     }
 });
 

@@ -626,6 +626,11 @@
           "type": "unknown",
           "description": "A library picture's: how many metres of floor or wall one copy covers as it repeats; 1 where left out (1.11)."
         },
+        "icon": {
+          "type": "ref",
+          "ref": "#lowLook",
+          "description": "Its picture for the 2D map, a map-level picture its maker gave beside the model (build_asset_levels.md step 5): drawn on the map in place of a shape (1.15)."
+        },
         "low": {
           "type": "ref",
           "ref": "#lowLook",
@@ -635,7 +640,7 @@
     },
     "lowLook": {
       "type": "object",
-      "description": "A look's lighter version, by its hash (1.13).",
+      "description": "One of a look's other files, by its address and hash: its lighter version (1.13) or its picture for the map (1.15).",
       "required": [
         "url",
         "sha256"

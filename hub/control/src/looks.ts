@@ -791,6 +791,9 @@ export interface LookRef {
     //  (decision 10, `hub` then true), once made: drawn at the viewer's
     //  Low, and in place of this one when a room is over its Detail's total
     low?: { url: string; sha256: string; hub?: true };
+    //  its picture for the 2D map (a `map`-level picture: build_asset_levels
+    //  step 5), drawn there in place of a shape, where its maker gave one
+    icon?: { url: string; sha256: string };
 }
 
 //  Credit for a file a room uses (world.place#fileCredit): the words
@@ -810,7 +813,7 @@ export interface WorldLooksDeps {
     hub: HubLooks | null;
     files: BoardFiles | null;
     //  the slots a board's manifest fills with files the hub took
-    slotsOf: (board: string) => Record<string, { sha256: string; kind: SlotKind; level?: string; levels?: Partial<Record<string, { sha256: string }>> }>;
+    slotsOf: (board: string) => Record<string, { sha256: string; kind: SlotKind; level?: string; levels?: Partial<Record<string, { sha256: string }>>; icon?: { sha256: string } }>;
     //  a file the admin blocked (asset_blocks.ts), by the hash it was
     //  offered by or the one it's served by
     blocked?: (sha256: string) => boolean;
@@ -893,11 +896,14 @@ export class WorldLooks {
         if (!f) {
             return null;
         }
-        const look = this.checkedLook(board, slot, f);
+        const checked = this.checkedLook(board, slot, f);
         const low = 'model' === f.kind && '3d-low' !== f.level ? f.levels?.['3d-low'] : undefined;
-        if (!look) {
+        if (!checked) {
             return null;
         }
+        //  its picture for the map, once kept and passed as a picture
+        const icon = f.icon ? this.checkedLook(board, slot, { kind: 'picture', sha256: f.icon.sha256, level: 'map' }) : null;
+        const look = icon ? { ...checked, icon: { url: icon.url, sha256: icon.sha256 } } : checked;
         const lighter = low && low.sha256 !== f.sha256 ? this.checkedLook(board, slot, { kind: f.kind, sha256: low.sha256, level: '3d-low' }) : null;
         if (lighter) {
             return { ...look, low: { url: lighter.url, sha256: lighter.sha256 } };

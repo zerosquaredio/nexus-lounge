@@ -46,6 +46,9 @@ export interface SlotFile {
     level: Level;
     made: Made;
     levels: Partial<Record<Level, { sha256: string; made: Made }>>;
+    //  its picture for the map (a `map`-level picture beside a model:
+    //  build_asset_levels step 5), drawn there in place of a shape
+    icon?: { sha256: string; made: Made };
 }
 
 //  How a look file measures against its level's budget (step 2)
@@ -122,12 +125,17 @@ export function manifestFiles(value: unknown): NamedFile[] {
 //  (build_asset_levels.md step 1: nothing is drawn differently yet)
 export function manifestSlots(value: unknown): Record<string, SlotFile> {
     const out: Record<string, SlotFile> = {};
+    const icons: LookFile[] = [];
     for (const f of manifestLooks(value)) {
         if (!f.slot || !f.level) {
             continue;
         }
         const kind = slotInfo(f.slot)!.kind;
         if (SlotFileKinds[kind] !== f.kind) {
+            //  a model's slot may have a picture for the map beside it
+            if ('model' === kind && 'picture' === f.kind && 'map' === f.level) {
+                icons.push(f);
+            }
             continue;
         }
         const had = out[f.slot];
@@ -140,6 +148,15 @@ export function manifestSlots(value: unknown): Record<string, SlotFile> {
         const usual = defaultLevel(f.kind, f.slot);
         if (had.level !== usual && f.level === usual) {
             Object.assign(had, { sha256: f.sha256, level: f.level, made: f.made });
+        }
+    }
+    //  the first picture for the map each slot gives, where it has a model
+    //  (an icon alone, with no model, waits for the map to draw slots of
+    //  its own: not yet)
+    for (const f of icons) {
+        const had = out[f.slot!];
+        if (had && !had.icon) {
+            had.icon = { sha256: f.sha256, made: f.made };
         }
     }
     return out;

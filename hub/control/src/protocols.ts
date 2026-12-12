@@ -70,8 +70,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  1.12: builders' own looks (space.building's uploads, a library
         //  variant's mine); 1.13: a look's low version (viewers choosing
         //  by Detail: build_asset_levels.md step 5); 1.14: the hub's own
-        //  cut-down copy as a low version, marked hub (step 6)
-        version: '1.14',
+        //  cut-down copy as a low version, marked hub (step 6); 1.15: a
+        //  look's icon, its picture for the 2D map (step 5)
+        version: '1.15',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

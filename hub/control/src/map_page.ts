@@ -268,6 +268,15 @@ export const MapScript = String.raw`(function () {
         if (text !== undefined) { e.textContent = text; }
         return e;
     }
+    //  a look's picture for the map (build_asset_levels step 5): from the
+    //  hub's own address only; null where its maker gave none
+    function iconOf(e) {
+        var u = e && e.model && e.model.icon && e.model.icon.url;
+        return 'string' === typeof u && /^\/assets\/[0-9a-f]{64}$/.test(u) ? u : null;
+    }
+    function iconImage(href, x, y, size) {
+        return el('image', { class: 'icon', href: href, x: x - size / 2, y: y - size / 2, width: size, height: size, preserveAspectRatio: 'xMidYMid meet' });
+    }
     function html(name, text, cls) {
         var e = document.createElement(name);
         if (text !== undefined) { e.textContent = text; }
@@ -1842,7 +1851,8 @@ export const MapScript = String.raw`(function () {
             var q = where(o, o.title), m = el('g', { class: 'mob' });
             var big = lift(m, q, q.y3, zone);
             m.appendChild(el('title', {}, o.note ? describe(o) : o.title + ': ' + o.mob.short));
-            m.appendChild(el('rect', { x: q.x - 6 * big, y: q.y - 6 * big, width: 12 * big, height: 12 * big, rx: 3 }));
+            var mobIcon = iconOf(o);
+            m.appendChild(mobIcon ? iconImage(mobIcon, q.x, q.y, 22 * big) : el('rect', { x: q.x - 6 * big, y: q.y - 6 * big, width: 12 * big, height: 12 * big, rx: 3 }));
             if ('number' === typeof o.facing) { m.appendChild(pointer(q, 7 * big, o.facing, '')); }
             m.appendChild(el('text', { x: q.x + 10, y: q.y + 4 }, clip(o.title, 18) + still(o) + heightText(q.y3)));
             //  one not run here has nothing to do, but its panel says why
@@ -1878,6 +1888,12 @@ export const MapScript = String.raw`(function () {
                 face.appendChild(el('title', {}, says));
                 g.appendChild(face);
                 g.appendChild(el('circle', { class: 'ring' + you_, cx: q.x, cy: q.y, r: 9 * big }));
+            } else if (iconOf(person)) {
+                //  no picture of their own: their look's, for the map
+                var worn = iconImage(iconOf(person), q.x, q.y, 22 * big);
+                worn.appendChild(el('title', {}, says));
+                g.appendChild(worn);
+                if (you_) { g.appendChild(el('circle', { class: 'ring' + you_, cx: q.x, cy: q.y, r: 12 * big })); }
             } else {
                 var dot = el('circle', { class: 'dot' + you_, cx: q.x, cy: q.y, r: 5 * big });
                 dot.appendChild(el('title', {}, says));
@@ -1929,8 +1945,10 @@ export const MapScript = String.raw`(function () {
                 var corner = function (i, j) { return (q.x + i * w2 * rx + j * d2 * ax) + ',' + (q.y + i * w2 * ry + j * d2 * ay); };
                 b.appendChild(el('polygon', { class: 'footprint', points: [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)].join(' ') }));
             }
-            var box = el('rect', { x: q.x - 5, y: q.y - 5, width: 10, height: 10 });
-            if (tint) { box.setAttribute('style', 'fill:' + tint); }
+            //  its look's picture for the map, else a small square in its colour
+            var builtIcon = iconOf(t);
+            var box = builtIcon ? iconImage(builtIcon, q.x, q.y, 20) : el('rect', { x: q.x - 5, y: q.y - 5, width: 10, height: 10 });
+            if (tint && !builtIcon) { box.setAttribute('style', 'fill:' + tint); }
             box.appendChild(el('title', {}, t.said));
             b.appendChild(box);
             if ('light' !== t.kind) { b.appendChild(pointer(q, 5, turning && turning.id === t.id ? turning.facing : (t.facing || 0), '')); }
@@ -2092,7 +2110,8 @@ export const MapScript = String.raw`(function () {
             placed[o.id] = { x: px, y: py };
             var m = el('g', { class: 'mob' });
             m.appendChild(el('title', {}, o.note ? describe(o) : o.title + ': ' + o.mob.short));
-            m.appendChild(el('rect', { x: px - 6, y: py - 6, width: 12, height: 12, rx: 3 }));
+            var nearIcon = iconOf(o);
+            m.appendChild(nearIcon ? iconImage(nearIcon, px, py, 22) : el('rect', { x: px - 6, y: py - 6, width: 12, height: 12, rx: 3 }));
             m.appendChild(el('text', { x: px + 10, y: py + 4 }, clip(o.title, 18) + still(o)));
             //  one not run here has nothing to do, but its panel says why
             var opens = (o.actions || []).length || o.note;
@@ -2143,7 +2162,9 @@ export const MapScript = String.raw`(function () {
             py = kept.y;
             placed[person.id] = { x: px, y: py };
             var mine = person.id === you ? ' you' : '';
-            var dot = el('circle', { class: 'dot' + mine + (here && !mine ? ' step' : ''), cx: px, cy: py, r: 5 });
+            var nearWorn = iconOf(person);
+            var dot = nearWorn ? iconImage(nearWorn, px, py, 20) : el('circle', { class: 'dot' + mine + (here && !mine ? ' step' : ''), cx: px, cy: py, r: 5 });
+            if (nearWorn && here && !mine) { dot.classList.add('step'); }
             var target = state.entities.get(near);
             dot.appendChild(el('title', {}, person.label + ', by ' + (/^exit:/.test(near) ? 'the way ' + near.slice(5) : target ? (target.label || target.title || nameOf(target)) : 'something')));
             if (here && !mine) { pressPerson(dot, person.id); }
