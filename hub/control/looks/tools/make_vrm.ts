@@ -14,6 +14,12 @@
 //      "alphaModes":  { "<material>": "OPAQUE" | "MASK" | "BLEND" }
 //      "springs":     [ { "name", "root": "<node name>", "stiffness",
 //                         "dragForce", "gravityPower", "hitRadius" }, ... ]
+//      "colliders":   { "<name>": { "node": "<node name>", "radius",
+//                         "to": "<a node below it>" (a capsule to there;
+//                         left out, a sphere), "offset": [x, y, z] } }
+//      "colliderGroups": { "<group>": [ "<collider>", ... ] }
+//  and a spring's "colliderGroups": [ "<group>", ... ]: what its bones are
+//  pushed out of (a leg, say, that a feather would sway through).
 //  A spring (VRMC_springBone) sways the bones from its root down: a chain
 //  for each line of them, split where the bones fork (the root leads the
 //  chain when it has one child, or else each child its own) and stopped
@@ -137,8 +143,75 @@ if (Array.isArray(d.springs) && d.springs.length) {
         }
         return kids.flatMap(lines);
     };
+    //  colliders, each on its node: a capsule's far end where |to| is,
+    //  in its node's own frame (the nodes between taken as unscaled)
+    const qmul = (a: number[], b: number[]) => [
+        a[3]! * b[0]! + a[0]! * b[3]! + a[1]! * b[2]! - a[2]! * b[1]!,
+        a[3]! * b[1]! - a[0]! * b[2]! + a[1]! * b[3]! + a[2]! * b[0]!,
+        a[3]! * b[2]! + a[0]! * b[1]! - a[1]! * b[0]! + a[2]! * b[3]!,
+        a[3]! * b[3]! - a[0]! * b[0]! - a[1]! * b[1]! - a[2]! * b[2]!,
+    ];
+    const qrot = (q: number[], v: number[]) => qmul(qmul(q, [v[0]!, v[1]!, v[2]!, 0]), [-q[0]!, -q[1]!, -q[2]!, q[3]!]).slice(0, 3);
+    const parentOf = nodes.map(() => -1);
+    nodes.forEach((n, i) => (n.children ?? []).forEach((c: number) => (parentOf[c] = i)));
+    const placeIn = (from: number, below: number): number[] => {
+        let p = [0, 0, 0];
+        let at = below;
+        while (at !== from) {
+            if (at < 0) {
+                throw new Error(`${nodes[below]!.name} isn't below ${nodes[from]!.name}`);
+            }
+            const n = nodes[at]!;
+            const r = qrot(n.rotation ?? [0, 0, 0, 1], p);
+            const t = n.translation ?? [0, 0, 0];
+            p = [r[0]! + t[0], r[1]! + t[1], r[2]! + t[2]];
+            at = parentOf[at]!;
+        }
+        return p;
+    };
+    const colliderIndex = new Map<string, number>();
+    const colliders: Json[] = [];
+    for (const [name, c] of Object.entries((d.colliders ?? {}) as Record<string, Json>)) {
+        const node = nodeByName.get(c.node);
+        if (undefined === node) {
+            throw new Error(`no node named "${c.node}" for the collider ${name}`);
+        }
+        const offset = c.offset ?? [0, 0, 0];
+        let shape: Json;
+        if (c.to) {
+            const to = nodeByName.get(c.to);
+            if (undefined === to) {
+                throw new Error(`no node named "${c.to}" for the collider ${name}`);
+            }
+            shape = { capsule: { offset, radius: c.radius, tail: placeIn(node, to) } };
+        } else {
+            shape = { sphere: { offset, radius: c.radius } };
+        }
+        colliderIndex.set(name, colliders.length);
+        colliders.push({ node, shape });
+    }
+    const groupIndex = new Map<string, number>();
+    const colliderGroups: Json[] = [];
+    for (const [name, list] of Object.entries((d.colliderGroups ?? {}) as Record<string, string[]>)) {
+        groupIndex.set(name, colliderGroups.length);
+        colliderGroups.push({
+            name,
+            colliders: list.map(c => {
+                if (!colliderIndex.has(c)) {
+                    throw new Error(`no collider named ${c} in the group ${name}`);
+                }
+                return colliderIndex.get(c)!;
+            }),
+        });
+    }
     const springs: Json[] = [];
     for (const s of d.springs as Json[]) {
+        const groups = ((s.colliderGroups ?? []) as string[]).map(g => {
+            if (!groupIndex.has(g)) {
+                throw new Error(`no collider group named ${g} for the spring ${s.name}`);
+            }
+            return groupIndex.get(g)!;
+        });
         const root = nodeByName.get(s.root)!;
         const joint = (node: number) => ({
             node,
@@ -150,11 +223,11 @@ if (Array.isArray(d.springs) && d.springs.length) {
         });
         lines(root).forEach((line, i, all) => {
             if (line.length > 1) {
-                springs.push({ name: all.length > 1 ? `${s.name} ${i + 1}` : s.name, joints: line.map(joint) });
+                springs.push({ name: all.length > 1 ? `${s.name} ${i + 1}` : s.name, joints: line.map(joint), ...(groups.length ? { colliderGroups: groups } : {}) });
             }
         });
     }
-    json.extensions.VRMC_springBone = { specVersion: '1.0', springs };
+    json.extensions.VRMC_springBone = { specVersion: '1.0', ...(colliders.length ? { colliders, colliderGroups } : {}), springs };
     json.extensionsUsed = [...new Set([...json.extensionsUsed, 'VRMC_springBone'])];
     console.log(`${springs.length} spring chains, ${springs.reduce((n, s) => n + s.joints.length, 0)} joints`);
 }

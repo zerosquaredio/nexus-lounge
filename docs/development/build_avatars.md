@@ -269,8 +269,19 @@ others); what's kept here is how.
   stiffness, 1 − its spring (bounciness) as drag, gravity as is. 17 came
   across, as 24 chains of 88 joints (tail, tail feathers, ears, head
   feathers, wings, tongue); one moved only when pushed (VRM has no such
-  setting) and one is on an optional part not exported. Colliders not
-  yet. Tried in the 3D view: the tail swings out on a turn and settles.
+  setting) and one is on an optional part not exported. Tried in the 3D
+  view: the tail swings out on a turn and settles.
+- **Colliders** (`colliders`, `colliderGroups`, and a spring's
+  `colliderGroups`): spheres, or capsules from one bone to another below
+  it, that a spring's bones are pushed out of. The scene's two (on the
+  toes) weren't taken; ours were added after the shared clips showed the
+  wing feathers swaying through the legs: capsules on the thighs, shins
+  and chest and a sphere at the hips, a little slimmer than the body
+  measured from the vertices each bone moves. The wings are held out of
+  the legs and body, the tail and its feathers out of the legs (they
+  start inside the hip sphere). The feathers now stay outside the legs
+  for most of the walk; the arms themselves still pass close, which only
+  an adjustment of the clips can help.
 - **The checker, for avatars' shape keys:** a sparse accessor unpacks
   to many times its bytes, as it should, so it no longer counts against
   "no more vertex data than twice the file holds"; sparse data drawn is
