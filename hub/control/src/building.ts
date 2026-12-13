@@ -73,6 +73,8 @@ export const Commands = [
     'walls',
     'take',
     'drop',
+    'sit',
+    'stand',
     'throw',
     'grab',
     'touch',
@@ -138,6 +140,8 @@ export const EditOps = [
     'rules',
     'take',
     'drop',
+    'sit',
+    'stand',
     'home',
     'items',
     'throw',
@@ -150,7 +154,8 @@ export const EditOps = [
 ] as const;
 //  the edits anyone in the world may make, not only builders: picking
 //  things up and putting them down (§10, step 10a)
-const CarryOps: readonly string[] = ['take', 'drop', 'home', 'throw', 'use', 'touch'];
+//  and sitting on seats and standing up (H43 step c)
+const CarryOps: readonly string[] = ['take', 'drop', 'home', 'throw', 'use', 'touch', 'sit', 'stand'];
 //  a thing's weight when it says none (kg), how hard one throws (m/s for
 //  a thing of 1 kg, less for heavier, never above the hub's cap), and
 //  throws a minute
@@ -180,6 +185,9 @@ export interface EditOp {
     op: string;
     //  a thing here, by its id (i15)
     thing?: string;
+    //  for sit: which of its seats, from 0 (the nearest free one where
+    //  left out)
+    seat?: number;
     kind?: string;
     title?: string;
     description?: string;
@@ -544,6 +552,9 @@ const Done = new Set([
     'build.facts.carry',
     'carry.taken',
     'carry.going',
+    'sit.sat',
+    'sit.going',
+    'sit.stood',
     'carry.dropped',
     'carry.home',
     'carry.thrown',
@@ -676,7 +687,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         (op as unknown as Record<string, unknown>)[k] = v;
     }
-    for (const k of ['facing', 'x', 'z', 'height', 'front', 'pitch', 'strength', 'weight', 'bounce', 'drag', 'every', 'empty', 'lift', 'drift', 'variant'] as const) {
+    for (const k of ['facing', 'x', 'z', 'height', 'front', 'pitch', 'strength', 'weight', 'bounce', 'drag', 'every', 'empty', 'lift', 'drift', 'variant', 'seat'] as const) {
         const v = m[k];
         if (undefined === v) {
             continue;
@@ -1342,7 +1353,10 @@ export class Building {
     private async reply(did: string, input: Input, lang: string, units: UnitSystem | undefined): Promise<EditReply> {
         const t: T = (key, args) => this.deps.strings.t(lang, key, args, units);
         try {
-            return await this.run(did, input, lang, units, t);
+            const out = await this.run(did, input, lang, units, t);
+            //  a seat moved, taken away or picked up: who sat on it stands
+            this.checkSeats();
+            return out;
         } catch (e) {
             if (e instanceof HubError && 'draft-own-place' === e.message) {
                 return said('draft.ownPlace', t('draft.ownPlace'));
@@ -3853,6 +3867,12 @@ export class Building {
         if ('throw' === name) {
             return this.throwHeld(did, input, rest, place, t);
         }
+        if ('stand' === name) {
+            return world.stand(did) ? r('sit.stood') : r('sit.notSitting');
+        }
+        if ('sit' === name) {
+            return this.sitEdit(did, input, text, place, here, pick, t);
+        }
         //  take
         const thing = pick(text, here);
         if (!thing) {
@@ -3871,6 +3891,10 @@ export class Building {
         }
         if (l?.held) {
             return r('carry.held', { thing: cap(the(thing)), who: this.nameOf(l.held) });
+        }
+        const sitter = world.sittersOn(thing.id).find(x => x.did !== did);
+        if (sitter) {
+            return r('carry.sat', { thing: cap(the(thing)), who: this.nameOf(sitter.did) });
         }
         const mine = this.loose.heldBy(did);
         if (mine) {
@@ -3907,9 +3931,11 @@ export class Building {
         const l = this.loose.get(id);
         const s = this.deps.world.where.get(did);
         const raw = this.store.byId(id);
-        if (!s || !raw || (l && l.held) || (l && legAt(l, this.now())) || this.loose.heldBy(did)) {
+        if (!s || !raw || (l && l.held) || (l && legAt(l, this.now())) || this.loose.heldBy(did) || this.deps.world.sittersOn(id).some(x => x.did !== did)) {
             return false;
         }
+        //  one sitting on what they pick up gets up first
+        this.deps.world.stand(did);
         const at = l ? l.at : (raw.data.at as Point);
         if (l ? l.place !== placeId : raw.place !== placeId) {
             return false;
@@ -3921,6 +3947,148 @@ export class Building {
         this.tellRoom(did, placeId, null, accept => this.deps.strings.t(this.deps.strings.choose([], accept), 'carry.room.taken', { who: this.nameOf(did), thing: withArticle(title(thing), 'the') }));
         this.deps.changed?.();
         return true;
+    }
+
+    //  sit (H43 step c): on a thing's seat, |input|'s or the one typed
+    //  after its name (from 1), or else the nearest free one; walking over
+    //  first when it's out of reach
+    private sitEdit(did: string, input: Input, text: string | undefined, place: Place, here: Instance[], pick: (text: string | undefined, list: Instance[]) => Instance | null, t: T): EditReply {
+        const r = replier(t);
+        const world = this.deps.world;
+        const the = (i: Instance) => withArticle(title(i), 'the');
+        //  typed: "sofa 2", the second seat
+        let wanted: number | undefined = 'line' in input ? undefined : input.op.seat;
+        let named = text;
+        if ('line' in input && text) {
+            const m = /^(.*\S)\s+(\d{1,2})$/.exec(text.trim());
+            if (m) {
+                named = m[1];
+                wanted = Number(m[2]) - 1;
+            }
+        }
+        const thing = pick(named, here);
+        if (!thing) {
+            return named ? r('build.thing.unknown', { name: unquote(named) }) : r('sit.usage');
+        }
+        const seats = (thing.data.seats as Anchor[] | undefined) ?? [];
+        if (!seats.length) {
+            return r('sit.noSeat', { thing: cap(the(thing)) });
+        }
+        const l = this.loose.get(thing.id);
+        if (l?.held || (l && legAt(l, this.now()))) {
+            return r('sit.moving', { thing: cap(the(thing)) });
+        }
+        const taken = new Map(world.sittersOn(thing.id).filter(x => x.did !== did).map(x => [x.index, x.did] as [number, string]));
+        const s = world.where.get(did)!;
+        const me = world.whereNow(s);
+        let index: number;
+        if (undefined !== wanted) {
+            if (!Number.isInteger(wanted) || wanted < 0 || wanted >= seats.length) {
+                return r('sit.noSuchSeat', { thing: the(thing), count: seats.length });
+            }
+            if (taken.has(wanted)) {
+                return r('sit.taken', { who: this.nameOf(taken.get(wanted)!) });
+            }
+            index = wanted;
+        } else {
+            //  the nearest free one
+            let best = -1;
+            let far = Infinity;
+            seats.forEach((_, i) => {
+                const at = this.seatAt(thing, i)!.at;
+                const d = Math.hypot(at.x - me.x, at.z - me.z);
+                if (!taken.has(i) && d < far) {
+                    far = d;
+                    best = i;
+                }
+            });
+            if (best < 0) {
+                return r('sit.full', { thing: cap(the(thing)) });
+            }
+            index = best;
+        }
+        this.last.set(did, thing.id);
+        const seat = this.seatAt(thing, index)!;
+        if (Math.hypot(me.x - seat.at.x, me.z - seat.at.z) > ReachM) {
+            //  too far: walk to it, and sit on arriving
+            const why = world.approach(did, `built:${thing.id}`, new Set([`built:${thing.id}`]));
+            if (why) {
+                return said('carry.cannot.reach', why);
+            }
+            const walking = world.where.get(did)!;
+            const later = this.deps.later ?? ((ms: number, fn: () => void) => void setTimeout(fn, ms).unref?.());
+            later(Math.max(0, world.arrivesAt(walking) - this.now()), () => {
+                const now = world.where.get(did);
+                //  only if they're where the walk took them: another move meant they changed their mind
+                if (now && now.place === place.id && now.since === walking.since && !this.sitNow(did, thing.id, index, place.id)) {
+                    this.deps.tell?.(did, accept => this.deps.strings.t(this.deps.strings.choose([], accept), 'sit.missed', { thing: the(thing) }));
+                }
+            });
+            return r('sit.going', { thing: the(thing) });
+        }
+        this.sitNow(did, thing.id, index, place.id);
+        return r('sit.sat', { thing: the(thing) });
+    }
+
+    //  |did| sits on |id|'s seat |index| in |placeId|, if it's still free
+    //  and still there; the room told
+    private sitNow(did: string, id: string, index: number, placeId: string): boolean {
+        const world = this.deps.world;
+        const raw = this.store.byId(id);
+        const l = this.loose.get(id);
+        if (!raw || (l ? l.place !== placeId : raw.place !== placeId) || l?.held || (l && legAt(l, this.now()))) {
+            return false;
+        }
+        if (world.sittersOn(id).some(x => x.index === index && x.did !== did)) {
+            return false;
+        }
+        const thing = this.resolve(raw);
+        const seat = this.seatAt(thing, index);
+        if (!seat || world.sit(did, { thing: id, index }, seat.at, seat.facing)) {
+            return false;
+        }
+        this.tellRoom(did, placeId, null, accept => this.deps.strings.t(this.deps.strings.choose([], accept), 'sit.room.sat', { who: this.nameOf(did), thing: withArticle(title(thing), 'the') }));
+        this.deps.changed?.();
+        return true;
+    }
+
+    //  Where |thing|'s seat |index| is now, in the place (its anchor, x to
+    //  the thing's right, z ahead, turned as the thing faces), and the way
+    //  one sitting there faces
+    private seatAt(thing: Instance, index: number): { at: Point; facing: number } | null {
+        const a = ((thing.data.seats as Anchor[] | undefined) ?? [])[index];
+        if (!a) {
+            return null;
+        }
+        const l = this.loose.get(thing.id);
+        const base = (l ? l.at : thing.data.at) as Point;
+        const facing = Number((l ? l.facing : thing.data.facing) ?? 0);
+        //  as the 3D view turns a thing (space_3d.js turnOf): its right is
+        //  -x and ahead +z, unturned
+        const th = Math.PI - (facing * Math.PI) / 180;
+        const vx = -a.at.x;
+        const vz = a.at.z;
+        return {
+            at: point(base.x + vx * Math.cos(th) + vz * Math.sin(th), base.z - vx * Math.sin(th) + vz * Math.cos(th), (base.y ?? 0) + a.at.y),
+            facing: (((facing + (a.facing ?? 0)) % 360) + 360) % 360,
+        };
+    }
+
+    //  Those sitting on a seat that has moved, gone, been picked up or
+    //  thrown, or lost the seat, stood up (after each edit; and the sweep)
+    private checkSeats(): void {
+        const world = this.deps.world;
+        for (const [did, s] of [...world.where]) {
+            if (!s.seat) {
+                continue;
+            }
+            const raw = this.store.byId(s.seat.thing);
+            const l = raw && this.loose.get(raw.id);
+            const seat = raw && !l?.held && !(l && legAt(l, this.now())) && (l ? l.place : raw.place) === s.place ? this.seatAt(this.resolve(raw), s.seat.index) : null;
+            if (!seat || Math.hypot(seat.at.x - s.at.x, seat.at.z - s.at.z, seat.at.y - s.at.y) > 0.05) {
+                world.stand(did);
+            }
+        }
     }
 
     //  What |held| is, put down at its holder's feet (or where it was, if
@@ -4376,6 +4544,7 @@ export class Building {
     //  those whose thing has gone, forgotten
     sweep(): void {
         this.scheduledResets();
+        this.checkSeats();
         let changed = false;
         for (const l of this.loose.all()) {
             const raw = this.store.byId(l.id);

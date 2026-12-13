@@ -45,7 +45,7 @@ import { SignOnPath } from './signon.ts';
 import { mudPlayPath, WebTermPath } from './webterm.ts';
 import { acceptWebSocket, isUpgrade, type WsPeer } from './websocket.ts';
 import type { Layout, Point } from './space.ts';
-import type { Move, Place, World } from './world.ts';
+import type { Move, Place, Seat, World } from './world.ts';
 import { DefaultHeight, DefaultPhysics, type Physics, type Piece } from './physics.ts';
 import type { MobMove, Mobs } from './mobs.ts';
 import { recordNames } from './nsids.ts';
@@ -207,6 +207,9 @@ export interface PresenceItem {
     flight?: Piece[] | null;
     //  the way they face, degrees clockwise from north
     facing?: number;
+    //  sitting (1.16): on which seat of which built thing (its id, as the
+    //  edit API names it); |at| is the seat
+    seat?: Seat;
 }
 
 export interface Group {
@@ -545,6 +548,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 speed: at.speed,
                 ...(at.flight?.length ? { flight: at.flight } : {}),
                 ...(undefined !== at.facing ? { facing: at.facing } : {}),
+                ...(at.seat ? { seat: { thing: at.seat.thing, index: at.seat.index } } : {}),
             });
             members.get(zone)?.push(id);
         }

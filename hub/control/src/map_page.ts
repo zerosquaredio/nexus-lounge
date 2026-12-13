@@ -1292,6 +1292,36 @@ export const MapScript = String.raw`(function () {
         edit(m, function (r) { if (shown) { shown.said.textContent = String(r.said || ''); } });
         if (state) { draw(); }
     }
+    //  Sitting (H43 step c): on |id|'s seat |seat|, or its nearest free
+    //  one; walking over first if it's far. What the hub says, said
+    function sitOn(id, seat) {
+        var m = { op: 'sit', thing: String(id).replace(/^built:/, '') };
+        if ('number' === typeof seat) { m.seat = seat; }
+        edit(m, sitSaid);
+    }
+    function standUp() { edit({ op: 'stand' }, sitSaid); }
+    function sitSaid(r) {
+        var text = String(r.said || '');
+        if (shown) { shown.said.textContent = text; }
+        setStatus(text);
+    }
+    //  the seat one sits on, if one sits
+    function mySeat() { var me = standing(); return (me && me.seat) || null; }
+    //  a thing to sit on: the one stood by, or the nearest with seats here,
+    //  within a few steps
+    function seatNear() {
+        var me = standing(), zone = shownZone();
+        if (!me || !zone) { return null; }
+        var by = me.near && state.entities.get(me.near);
+        if (by && 'built' === by.type && (by.seats || []).length && !by.heldBy) { return by; }
+        var at = posAt(me, zone), best = null, far = 2.5;
+        state.entities.forEach(function (e) {
+            if ('built' !== e.type || e.zone !== zone.id || !(e.seats || []).length || e.heldBy || !e.at) { return; }
+            var d = Math.hypot(e.at.x - at.x, e.at.z - at.z);
+            if (d < far) { far = d; best = e; }
+        });
+        return best;
+    }
     //  a throw being aimed (10b): the next click on the floor throws there
     var throwAim = null;
     function throwAt(at) {
@@ -1581,6 +1611,17 @@ export const MapScript = String.raw`(function () {
                 else if (o.carry && !o.heldBy) { act('Pick up', 'Pick it up (you walk over to it if it’s far); one thing at a time', 'take'); }
                 if (o.away) { act('Send home', 'Back where it was built (for its keepers: its place’s owners, whoever made it)', 'home'); }
                 shown.forms.appendChild(row);
+            }
+            if (inWorld && 'built' === o.type && (o.seats || []).length && !o.heldBy) {
+                //  a seat (H43 step c): sit on it, or up again
+                var srow = html('div', undefined, 'row'), sid = o.id.replace(/^built:/, ''), sat = mySeat();
+                var on = !!sat && sat.thing === sid;
+                var sb = html('button', on ? 'Stand up' : 'Sit');
+                sb.type = 'button';
+                sb.title = on ? 'Get up (moving does too)' : 'Sit on its nearest free seat (you walk over to it if it’s far); X, or holding E by it, does too';
+                sb.addEventListener('click', function () { if (on) { standUp(); } else { sitOn(sid); } });
+                srow.appendChild(sb);
+                shown.forms.appendChild(srow);
             }
             if (inWorld) {
                 (o.actions || []).forEach(function (a) { shown.forms.appendChild(actionForm(o, a)); });
@@ -1970,6 +2011,13 @@ export const MapScript = String.raw`(function () {
                 b.setAttribute('role', 'button');
                 b.setAttribute('aria-label', t.title);
                 pressable(b, function () { openObject(t.id); }, function () { openObject(t.id); });
+            } else if (here && (t.seats || []).length) {
+                //  a seat that stays where it is (H43 step c): a click its
+                //  panel; held, right-clicked or Enter, sat on
+                b.setAttribute('tabindex', '0');
+                b.setAttribute('role', 'button');
+                b.setAttribute('aria-label', t.title + ' (hold to sit)');
+                pressable(b, function () { openObject(t.id); }, function () { sitOn(t.id); });
             } else if (here) { pressPerson(box, t.id); }
             g.appendChild(b);
             //  the thing selected: a handle on the way it faces, dragged round
@@ -2314,9 +2362,9 @@ export const MapScript = String.raw`(function () {
     //  of actions, bound from keys and any controller or joystick, several
     //  at once. Keys move one while the map has focus; a change of way or
     //  speed is one message, holding sends nothing more
-    var Actions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'turnLeft', 'turnRight'];
+    var Actions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'turnLeft', 'turnRight', 'sit'];
     var KeyDefaults = { forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-        up: ['Space'], down: ['KeyC'], run: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], use: ['KeyE'], turnLeft: ['KeyQ'], turnRight: ['KeyR'] };
+        up: ['Space'], down: ['KeyC'], run: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], use: ['KeyE'], turnLeft: ['KeyQ'], turnRight: ['KeyR'], sit: ['KeyX'] };
     var Presets = {
         //  a standard controller (Xbox, PlayStation): the browser's own layout
         controller: { moveX: { axis: 0 }, moveY: { axis: 1 }, turn: { axis: 2 }, up: { button: 7 }, down: { button: 6 }, jump: { button: 0 }, use: { button: 2 }, run: { button: 10 } },
@@ -2496,9 +2544,22 @@ export const MapScript = String.raw`(function () {
                 var by = state.entities.get(near);
                 if (by && 'leaf' === by.type && canOpen(by)) { openBoard(by); }
                 else if (by && 'object' === by.type) { openObject(by.id); }
+                //  a seat (H43 step c): one that stays put is sat on; one
+                //  that may be carried, its panel (held E sits: keyDown)
+                else if (by && 'built' === by.type && (by.seats || []).length && !by.heldBy) {
+                    if (by.carry) { openObject(by.id); } else { sitOn(by.id); }
+                }
             }
+        } else if ('sit' === action) {
+            //  sitting down, or up again (H43 step c)
+            if (mySeat()) { standUp(); return; }
+            var seat = seatNear();
+            if (seat) { sitOn(seat.id); } else { setStatus('There’s nothing to sit on near you.'); }
         }
     }
+    //  E held by a seat that may be carried: sat on once held HoldMs; let
+    //  go sooner, its panel
+    var useHeld = null;
     svg.setAttribute('tabindex', '0');
     svg.setAttribute('aria-label', 'The map. While it has focus, move with the keys you chose in Controls (W A S D or the arrows by default), Q and R to turn where you stand, Space to jump, E to go through a door or gate.');
     function keyDown(e) {
@@ -2507,7 +2568,13 @@ export const MapScript = String.raw`(function () {
         if (!e.repeat) {
             //  Space: up where one may fly, else a jump
             if (bound('jump', e.code) && !(mayFly() && bound('up', e.code))) { act('jump'); }
-            if (bound('use', e.code)) { act('use'); }
+            if (bound('sit', e.code)) { act('sit'); }
+            var movable = bound('use', e.code) && !mySeat() && seatNear();
+            var mine0 = standing();
+            if (movable && movable.carry && mine0 && mine0.near === movable.id) {
+                if (useHeld) { clearTimeout(useHeld.timer); }
+                useHeld = { code: e.code, id: movable.id, timer: setTimeout(function () { useHeld = null; sitOn(movable.id); }, HoldMs) };
+            } else if (bound('use', e.code)) { act('use'); }
         }
         pressed[e.code] = true;
         steer();
@@ -2517,7 +2584,10 @@ export const MapScript = String.raw`(function () {
     //  view turns with the arrows)
     function keysOn(el, skip) {
         el.addEventListener('keydown', function (e) { if (e.target === el && !(skip && skip(e.code))) { keyDown(e); } });
-        el.addEventListener('keyup', function (e) { if (pressed[e.code]) { delete pressed[e.code]; steer(); } });
+        el.addEventListener('keyup', function (e) {
+            if (useHeld && useHeld.code === e.code) { clearTimeout(useHeld.timer); var id = useHeld.id; useHeld = null; openObject(id); }
+            if (pressed[e.code]) { delete pressed[e.code]; steer(); }
+        });
         el.addEventListener('blur', function () { pressed = {}; steer(); });
     }
     keysOn(svg, null);
@@ -3563,6 +3633,8 @@ export const MapScript = String.raw`(function () {
         throwAt: throwAt,
         useAim: function () { return useAim; },
         useOn: useOn,
+        sitOn: sitOn,
+        mySeat: mySeat,
         coarse: coarse,
         //  each kind's size box, for things with none of their own (5b)
         kindSizes: KindSizes,

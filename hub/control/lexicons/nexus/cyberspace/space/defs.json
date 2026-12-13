@@ -478,6 +478,28 @@
           "minimum": 0,
           "maximum": 360,
           "description": "Degrees clockwise from north."
+        },
+        "seat": {
+          "type": "ref",
+          "ref": "#seat",
+          "description": "Sitting (1.16): on which seat of which built thing; at is then the seat, at its height."
+        }
+      }
+    },
+    "seat": {
+      "type": "object",
+      "required": ["thing", "index"],
+      "description": "A seat someone sits on (1.16): a built thing here, and which of its seats.",
+      "properties": {
+        "thing": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "The built thing's id in its place (as an entity's id after built:)."
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Which of its seats, from 0, in its list."
         }
       }
     },

@@ -375,3 +375,44 @@ seat will use the sit clips.
   where), not only the viewer.
 - **Tried:** Revali picking up the grabber in the test hub's Workshop:
   in its hand as it turns and walks.
+
+## As built: phase 1 (c), sitting (2026-12-12)
+
+The owner's shape: one may aim at a particular seat of a thing with
+several; a seat that can't be moved is sat on by using it, one that can
+be carried makes one choose (its panel: Sit or Pick up), until a radial
+menu of a thing's interactions; for now a Sit key, or holding the use
+key.
+
+- **The hub** (space protocol 1.16): `sit` and `stand`, as ops and as
+  `/sit THING [SEAT]` and `/stand`. Sitting is part of where one stands
+  (`Standing.seat`: the thing and which of its seats), sent with one's
+  presence; `at` is then the seat, at its height, worked out from the
+  thing's place and facing and the seat's anchor (x to its right, z
+  ahead), facing the way the seat does. Out of reach (1.5 m), one walks
+  over first and sits on arriving, as `take` does. The nearest free seat
+  where none is named; one person a seat. Not kept: leaving, or a
+  restart, stands one up.
+- **Up again:** `/stand`; any move (a walk, a step, going through a door,
+  a jump: one stands a step ahead of the seat first); a stop (keys let
+  go) leaves one sitting. A seat moved, taken away, picked up or thrown
+  stands who sat on it (checked after every edit, and each minute); a
+  thing someone sits on can't be picked up.
+- **The map:** **X** (the new `sit` action in Controls) sits on what one
+  stands by, or the nearest seat within 2.5 m, or stands one up; **E** by
+  a seat that stays put sits, by one that may be carried opens its panel
+  (held, it sits); on the map, a seat that stays put held, right-clicked
+  or Enter sits; a thing's panel has Sit, or Stand up.
+- **In 3D:** a fixed seat held or right-clicked sits on the seat nearest
+  the point pressed. Someone sitting is drawn with their hips at the seat
+  (an avatar's hips bone, as it last stood; a look without one, standing
+  at its foot) and plays the shared clips: sit down once, then sitting;
+  stand up once on getting up in place (not when walking straight off).
+- **The Workshop's seats:** the sofa three, the armchair and lounge chair
+  one each, at 0.42 m (`examples/workshop-furnish.json`).
+- **Tried:** in the test hub, Revali right-clicking the armchair on the
+  map walks over and sits; X stands it up in front of the chair, X again
+  sits; a unit test for the hub's side.
+- **Not yet:** the left hand, a held thing turning with the wrist; mobs
+  sitting; a seat's colliders for spring bones (a tail through a chair
+  back); moving smoothly between seat and floor (it snaps).

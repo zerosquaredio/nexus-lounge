@@ -52,6 +52,8 @@
             "rules",
             "take",
             "drop",
+            "sit",
+            "stand",
             "home",
             "items",
             "throw",
@@ -313,6 +315,11 @@
           "type": "integer",
           "minimum": 1,
           "description": "For facts: with look, the library name's variant; its default where left out (1.10)."
+        },
+        "seat": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For sit: which of the thing's seats, from 0; the nearest free one where left out (1.16)."
         },
         "shape": {
           "type": "string",

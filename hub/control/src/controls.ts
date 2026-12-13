@@ -7,7 +7,7 @@
 import { HubError } from './errors.ts';
 import { objOrNull as obj } from './input.ts';
 
-export const KeyActions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'turnLeft', 'turnRight'] as const;
+export const KeyActions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'turnLeft', 'turnRight', 'sit'] as const;
 //  a controller's: its stick (or a flight stick's roll and pitch) and
 //  throttle as axes, and the rest as buttons (or an axis past half way)
 export const PadActions = ['moveX', 'moveY', 'turn', 'throttle', 'up', 'down', 'run', 'jump', 'use'] as const;
@@ -44,6 +44,8 @@ export const DefaultControls: Readonly<Controls> = {
         //  turning on the spot (facing.md)
         turnLeft: ['KeyQ'],
         turnRight: ['KeyR'],
+        //  sitting on what's near, or up again (H43 step c)
+        sit: ['KeyX'],
     },
     pads: {},
     preset: 'controller',

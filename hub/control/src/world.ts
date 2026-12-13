@@ -54,6 +54,8 @@ export function facingOf(x: number, z: number): number {
 //  how fast one turns before walking off another way, degrees a second
 //  (facing.md): about a third of a second to turn round
 export const TurnDegPerSecond = 540;
+//  how far ahead of a seat one stands, getting up from it (H43 step c)
+const StandAhead = 0.45;
 
 //  the ways round one may face, when turning on the spot (facing.md)
 export const FaceSteps = 32;
@@ -287,6 +289,15 @@ export interface Standing {
     flight?: Piece[] | null;
     //  the way they face, in degrees clockwise from north (decision 11)
     facing?: number;
+    //  sitting (H43 step c): on which built thing, on which of its seats;
+    //  |at| is then the seat, at its height. Any move stands them up first
+    seat?: Seat;
+}
+
+//  A seat someone sits on: a built thing's id and the place in its list
+export interface Seat {
+    thing: string;
+    index: number;
 }
 
 //  Someone moved: arrived (from null), left (to null), went by an exit, or
@@ -1072,6 +1083,11 @@ export class World {
         if (amount < 0.1) {
             return this.stopNow(did, turn);
         }
+        if (s.seat) {
+            //  moving off a seat: up first, then on from where they stand
+            this.stand(did);
+            return this.headNow(did, dir, run, turn);
+        }
         //  a quarter of walking speed at a time; HeadSteps ways round, and
         //  as many up and down
         const share = Math.ceil(amount * 4) / 4;
@@ -1154,6 +1170,15 @@ export class World {
         if (!s || (s.flight?.length && this.arrivesAt(s) > this.now())) {
             return;
         }
+        //  sitting: still sitting, turned if they turned
+        if (s.seat) {
+            if (null !== turn && turn !== s.facing) {
+                const to: Standing = { ...s, facing: turn };
+                this.where.set(did, to);
+                this.tell({ did, from: s, to, exit: null, by: null });
+            }
+            return;
+        }
         const p = this.whereNow(s);
         const { physics, box } = this.physicsIn(s.place);
         let to: Standing;
@@ -1181,6 +1206,7 @@ export class World {
     //  drifting to a stop. |toward| is a direction (east, up, south).
     //  Returns what to tell them if they can't
     jump(did: string, toward: { x: number; y: number; z: number } | null = null): string | null {
+        this.stand(did);
         const s = this.where.get(did);
         if (!s) {
             return "You're not in the world: open the chat to step in.";
@@ -1599,7 +1625,8 @@ export class World {
     //  and taken back, those still in it counted as having left |at|
     remembered(): { did: string; standing: Standing; at: number | null }[] {
         return [
-            ...[...this.where].map(([did, s]) => ({ did, standing: { ...s, at: this.whereNow(s), from: null }, at: null })),
+            //  (standing: a seat isn't kept)
+            ...[...this.where].map(([did, { seat: _seat, ...s }]) => ({ did, standing: { ...s, at: this.whereNow(s), from: null }, at: null })),
             ...[...this.left].map(([did, l]) => ({ did, standing: l.standing, at: l.at })),
         ];
     }
@@ -1631,7 +1658,9 @@ export class World {
         }
         this.where.delete(did);
         //  where they stopped, if they left mid-walk
-        this.left.set(did, { standing: { ...standing, at: this.whereNow(standing), from: null }, at: this.now() });
+        const { seat: _seat, ...kept } = standing;
+        void _seat;
+        this.left.set(did, { standing: { ...kept, at: this.whereNow(standing), from: null }, at: this.now() });
         for (const [k, at] of this.left) {
             if (this.now() - at.at >= RememberMs) {
                 this.left.delete(k);
@@ -1765,9 +1794,49 @@ export class World {
         return null;
     }
 
+    //  Sit |did| on |seat|, at |at| (the seat, at its height), facing
+    //  |facing|: in the place they're in. Returns what to tell them if not
+    sit(did: string, seat: Seat, at: Point, facing: number): string | null {
+        const s = this.where.get(did);
+        if (!s) {
+            return "You're not in the world: open the chat to step in.";
+        }
+        const to: Standing = { place: s.place, near: `built:${seat.thing}`, since: this.stamp(), at, from: null, speed: this.walkSpeed, facing: roundFacing(facing), seat };
+        this.where.set(did, to);
+        this.tell({ did, from: s, to, exit: null, by: null });
+        return null;
+    }
+
+    //  Who sits on |thing|'s seats, and on which
+    sittersOn(thing: string): { did: string; index: number }[] {
+        const out: { did: string; index: number }[] = [];
+        for (const [did, s] of this.where) {
+            if (s.seat?.thing === thing) {
+                out.push({ did, index: s.seat.index });
+            }
+        }
+        return out;
+    }
+
+    //  |did| up from their seat, if they sit: standing on the floor a step
+    //  ahead of it. Returns whether they sat
+    stand(did: string): boolean {
+        const s = this.where.get(did);
+        if (!s?.seat) {
+            return false;
+        }
+        const f = ((s.facing ?? 0) * Math.PI) / 180;
+        const at = inside(this.byId.get(s.place)!.size, point(s.at.x + Math.sin(f) * StandAhead, s.at.z - Math.cos(f) * StandAhead));
+        const to: Standing = { place: s.place, near: this.nearest(s.place, at, `person:${did}`), since: this.stamp(), at, from: null, speed: this.walkSpeed, ...(undefined !== s.facing ? { facing: s.facing } : {}) };
+        this.where.set(did, to);
+        this.tell({ did, from: s, to, exit: null, by: null });
+        return true;
+    }
+
     //  Walk to a spot in the place they're in: |x|, |z| metres from its
     //  middle (east, south). Returns what to tell them if they can't
     walk(did: string, x: number, z: number): string | null {
+        this.stand(did);
         const s = this.where.get(did);
         if (!s) {
             return "You're not in the world: open the chat to step in.";
@@ -1786,6 +1855,7 @@ export class World {
     //  |present| (the place's shown people, leaves, objects) holds, an exit
     //  ("exit:<name>"), or null for the entrance
     approach(did: string, near: string | null, present: ReadonlySet<string>): string | null {
+        this.stand(did);
         const s = this.where.get(did);
         if (!s) {
             return "You're not in the world: open the chat to step in.";
@@ -1832,6 +1902,7 @@ export class World {
     }
 
     private moveTo(did: string, placeId: string, near: string | null, exit: string | null, by: string | null): void {
+        this.stand(did);
         const s = this.where.get(did)!;
         const there = this.byId.get(placeId)!;
         //  by an exit: they stand by the way back, if there is one

@@ -18,6 +18,7 @@
 
 import {
     AnimationMixer,
+    LoopOnce,
     Box3,
     BoxGeometry,
     BufferGeometry,
@@ -174,6 +175,8 @@ const OldDetails = { light: 'low', standard: 'medium', full: 'high' };
 //  (radians); the grid things snap to, and their turning steps
 //  how far in front a grabber holds a thing out (building.ts GrabAhead)
 const GrabAhead3d = 2;
+//  how far a seat is above one's feet, for a look without hips (H43 step c)
+const SeatHeight = 0.45;
 const BuildPitch = 0.8;
 const BuildPitchLow = 0.12;
 const BuildPitchHigh = 1.45;
@@ -956,6 +959,17 @@ class View3D {
                 this.map.useOn(d.id);
                 return;
             }
+            //  a seat that stays where it is (H43 step c): held or
+            //  right-clicked, sat on, on the seat nearest where it was
+            //  pressed; one that may be carried, its panel, to choose
+            if ('built' === d.kind && here && !go && this.map.sitOn) {
+                const m = this.movers.get(d.id);
+                const t = m && m.item;
+                if (t && (t.seats || []).length && !t.carry && !t.heldBy) {
+                    this.map.sitOn(d.id, this.seatAimed(d.id, t, hit.point));
+                    return;
+                }
+            }
             if ('object' === d.kind || 'built' === d.kind) {
                 const mob = here && this.map.mobsAt(this.map.zone().id).some(m => m.id === d.id);
                 if (go && mob) {
@@ -1191,8 +1205,30 @@ class View3D {
                 //  its walk and run, where it has them: played as it moves (tick)
                 const walk = clips.find(c => 'walk' === c.name);
                 const run = clips.find(c => 'run' === c.name);
+                //  and sitting down, sat, and standing up (H43 step c), where
+                //  it has them: the first and last once each
+                const once = name => {
+                    const c = clips.find(x => name === x.name);
+                    if (!c) {
+                        return null;
+                    }
+                    const a = mixer.clipAction(c);
+                    a.setLoop(LoopOnce, 1);
+                    a.clampWhenFinished = true;
+                    return a;
+                };
+                const sit = clips.find(c => 'sit' === c.name);
                 if (walk) {
-                    group.userData.moves = { mixer, idle: playing, walk: mixer.clipAction(walk), run: run ? mixer.clipAction(run) : null, now: playing };
+                    group.userData.moves = {
+                        mixer,
+                        idle: playing,
+                        walk: mixer.clipAction(walk),
+                        run: run ? mixer.clipAction(run) : null,
+                        sit: sit ? mixer.clipAction(sit) : null,
+                        sitDown: sit ? once('sit_down') : null,
+                        standUp: sit ? once('stand_up') : null,
+                        now: playing,
+                    };
                 }
                 this.mixers.add(mixer);
             }
@@ -2861,6 +2897,40 @@ class View3D {
         return (dir.dot(w0) - b * ray.direction.dot(w0)) / den;
     }
 
+    //  Which of thing |t|'s seats is nearest |point| (in the world), as
+    //  drawn; undefined if it isn't drawn
+    seatAimed(id, t, point) {
+        const lean = this.leanOf(id);
+        if (!lean) {
+            return undefined;
+        }
+        lean.updateWorldMatrix(true, false);
+        let best;
+        let far = Infinity;
+        (t.seats || []).forEach((a, i) => {
+            const d = lean.localToWorld(new Vector3(-a.at.x, a.at.y, a.at.z)).distanceTo(point);
+            if (d < far) {
+                far = d;
+                best = i;
+            }
+        });
+        return best;
+    }
+
+    //  Where someone sitting is drawn (H43 step c): their hips at the seat
+    //  (|p|, at its height), as their look last stood (an avatar's hips
+    //  bone); a look without one, standing at the seat's foot
+    seatedAt(m, p) {
+        const vrm = m.group.userData.vrm;
+        const hips = vrm && this.vrms.has(vrm) && vrm.humanoid && vrm.humanoid.getRawBoneNode('hips');
+        if (!hips) {
+            return { ...p, y: Math.max(0, (p.y || 0) - SeatHeight) };
+        }
+        const at = hips.getWorldPosition(new Vector3());
+        const g = m.group.position;
+        return { ...p, x: p.x - (at.x - g.x), y: (p.y || 0) - (at.y - g.y), z: p.z - (at.z - g.z) };
+    }
+
     //  a thing's own lean frame, as drawn: where its seats and holds are
     leanOf(id) {
         const m = this.movers.get(id);
@@ -3060,6 +3130,9 @@ class View3D {
                 } else {
                     this.face(m, p, dt, id === this.map.you() && !this.build.on);
                 }
+                if (m.item.seat && !held) {
+                    p = this.seatedAt(m, p);
+                }
                 m.group.position.set(p.x, p.y || 0, p.z);
                 this.moveLook(m, p);
                 m.shadow.visible = (p.y || 0) > 0.05;
@@ -3112,7 +3185,24 @@ class View3D {
             return;
         }
         const speed = (m.item && m.item.speed) || 0;
-        const want = p.moving ? (speed > 2.5 && moves.run ? moves.run : moves.walk) : moves.idle;
+        const seated = !!(m.item && m.item.seat);
+        const now = performance.now();
+        let want;
+        if (seated && moves.sit) {
+            //  sitting (H43 step c): down first, once, then sat
+            if (!moves.seated) {
+                moves.seated = true;
+                moves.until = moves.sitDown ? now + moves.sitDown.getClip().duration * 1000 : 0;
+            }
+            want = moves.sitDown && now < moves.until ? moves.sitDown : moves.sit;
+        } else {
+            //  up again: standing up, once, unless walking straight off
+            if (moves.seated) {
+                moves.seated = false;
+                moves.until = moves.standUp && !p.moving ? now + moves.standUp.getClip().duration * 1000 : 0;
+            }
+            want = p.moving ? (speed > 2.5 && moves.run ? moves.run : moves.walk) : moves.standUp && now < moves.until ? moves.standUp : moves.idle;
+        }
         if (want === moves.now) {
             return;
         }

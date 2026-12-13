@@ -692,6 +692,61 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal((store.rawPlaces() as { id: string; items?: unknown }[]).find(p => 'garden' === p.id)!.items, undefined, 'the defaults again: none kept');
     });
 
+    it('lets people sit on a seat (H43 step c): the nearest free one or the one named, walking over first; up again by moving, by /stand, or when the seat moves', async () => {
+        const { building, world, quiet, told } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        await building.edit(Ana, { op: 'make', kind: 'seat', title: 'bench', at: { x: 3, z: 0 } });
+        await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'bone', at: { x: -3, z: 0 } });
+        assert.match(await building.say(Ben, '/sit bone'), /The bone has nowhere to sit/);
+        assert.match(await building.say(Ben, '/sit'), /Sit where\?/);
+        await building.edit(Ana, { op: 'facts', thing: 'i1', seats: [{ at: { x: -0.4, y: 0.45, z: 0 } }, { at: { x: 0.4, y: 0.45, z: 0 } }] });
+        const bench = world.whereNow(world.where.get(Ana)!) && (building.entities('en').find(e => 'built:i1' === e.id) as unknown as { at: { x: number; z: number }; facing?: number });
+        //  too far: one walks over, and sits on arriving
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'sit', thing: 'i1', seat: 1 })), [true, 'sit.going']);
+        quiet();
+        const ben = world.where.get(Ben)!;
+        assert.deepEqual(ben.seat, { thing: 'i1', index: 1 });
+        assert.equal(ben.at.y, 0.45, 'at the seat, at its height');
+        assert.ok(Math.abs(Math.hypot(ben.at.x - bench.at.x, ben.at.z - bench.at.z) - 0.35) < 1e-9, 'its anchor (0.4 m out, kept inside its box: 0.35) from the middle');
+        assert.equal(ben.facing ?? 0, ((bench.facing ?? 0) + 360) % 360, 'facing the way the seat does');
+        assert.ok(told.some(([who, line]) => Ana === who && /@ben sits on the bench/.test(line)));
+        //  that seat is taken; the other is free, and the nearest free one is it
+        assert.match(await building.say(Ana, '/sit bench 2'), /@ben is sitting there/);
+        assert.match(await building.say(Ana, '/sit bench 3'), /no such seat on the bench: it has 2/);
+        await building.say(Ana, '/sit bench');
+        quiet();
+        assert.deepEqual(world.where.get(Ana)!.seat, { thing: 'i1', index: 0 });
+        assert.match(await building.say(Ana, '/sit bench'), /The bench has no free seat|You sit on the bench/);
+        //  not picked up while someone sits on it
+        await building.say(Ana, '/carry bench any');
+        assert.match(await building.say(Ana, '/stand'), /You stand up/);
+        assert.equal(world.where.get(Ana)!.seat, undefined);
+        assert.equal(world.where.get(Ana)!.at.y, 0, 'on the floor again');
+        assert.match(await building.say(Ana, '/stand'), /You're not sitting/);
+        assert.match(await building.say(Ana, '/take bench'), /The bench has @ben sitting on it/);
+        //  a stop (keys let go) leaves one seated; moving stands one up
+        world.stop(Ben);
+        quiet();
+        assert.deepEqual(world.where.get(Ben)!.seat, { thing: 'i1', index: 1 });
+        await building.say(Ana, '/sit bench');
+        quiet();
+        world.walk(Ana, 0, 2);
+        assert.equal(world.where.get(Ana)!.seat, undefined, 'walking off stands one up');
+        //  its builder moves it: who sat on it stands
+        await building.edit(Ana, { op: 'move', thing: 'i1', at: { x: 5, z: 1 } });
+        assert.equal(world.where.get(Ben)!.seat, undefined);
+        //  leaving the world: not seated on coming back
+        await building.say(Ben, '/sit bench');
+        quiet();
+        assert.ok(world.where.get(Ben)!.seat);
+        world.leave(Ben);
+        world.enter(Ben);
+        assert.equal(world.where.get(Ben)!.seat, undefined);
+    });
+
     it('puts down what someone held when they leave, and sends things home after a day away', async () => {
         const { building, world, quiet } = made();
         world.enter(Ana);
@@ -1087,7 +1142,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.15', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.16', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool']);
     });
@@ -1099,7 +1154,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'floor', 'walls', 'take', 'drop', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'floor', 'walls', 'take', 'drop', 'sit', 'stand', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });
