@@ -443,3 +443,43 @@ key.
   person's alone, never offered). Looks kept before this aren't checked
   again; the public hub's one avatar (Revali: anyone may wear it and
   pass it on, with credit) passes.
+
+## As built: an avatar's lighter copy, for Low (2026-12-12)
+
+The known gap above, closed: the hub's own copy of an avatar for viewers
+at Low is an avatar still (`src/cutdown_vrm.ts`, used by `cutdown.ts`).
+
+- **Bones folded to Low's 64:** a bone that nothing moves on its own (not
+  the humanoid's, not a spring's, not one an animation names: Revali's
+  feathers, Seed-san's robotic arm) gives its vertices to the nearest
+  bone above it that stays. A part modelled in another pose than it
+  stands in (Seed-san's arm, modelled bent and straightened by its bones)
+  has its vertices moved to where its bones held them, so it stands as
+  before. Then spring bones, from each chain's root down, those carrying
+  the most of the body first, as room allows; only where the humanoid's
+  own are too many, its fingers into the hands, tips first. Every skin
+  counted together, as the checker counts them.
+- **VRM's parts carried across glTF Transform**, which drops what it
+  doesn't know: the nodes, materials and pictures they name marked in
+  `extras` before, found after, and the parts written back naming where
+  they are now (humanoid, expressions, look-at, first person, spring bones
+  cut where their bones were folded, colliders, MToon with its pictures
+  made KTX2 with the rest, node constraints). The thumbnail isn't kept.
+  MToon's outlines are left off at Low: a second drawing of each part,
+  and on a simplified surface the outline's shell showed through the
+  clothes in dark patches.
+- **Pictures held to Low's total** (8 million pixels): where many pictures
+  at 1,024 a side would be more, the largest are halved until they aren't
+  (Seed-san's 14).
+- **Tried again after a deploy:** the copier has a version; a copy an
+  older one failed at, or an avatar's plain copy, is made again the next
+  time it's wanted.
+- **The results** (on the preview page, beside the originals): Revali
+  64,472 triangles to 9,500, 162 bones to 64 (the tail's 8, 13 spring
+  chains in all; its tail-tip feathers no longer sway), 5.6 MB, made in
+  7 s; Seed-san 45,058 to 13,787 triangles (the simplifier stops where the
+  shape would suffer), 128 bones to 64, its MToon, expressions and 3 of 9
+  springs, 2.5 MB. Both walk with the shared clips, arms turned out.
+- **Not yet:** a 0.x avatar's copy is a plain model still. Simplified
+  layered clothing can let the body show through at a bent knee
+  (Seed-san, walking).

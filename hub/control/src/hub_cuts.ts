@@ -29,11 +29,22 @@ export interface FillConfig {
 
 //  what came of a model, by its hash and the target; |at|, when it was
 //  last wanted (ms)
-type Entry = { at: number } & (
+//  |v|, the copier's version that made it (none: 1)
+type Entry = { at: number; v?: number } & (
     | { sha256: string; figures: CutFigures } //  made, and kept
     | { fits: true } //  already within the level: none needed
     | { failed: string }
 );
+
+//  The copier's version: raised when it learns what it couldn't do before,
+//  so what it failed at is tried again (2: avatars, H43, their bones folded
+//  and their VRM parts kept; their plain copies made again too)
+export const CopierVersion = 2;
+
+//  a model with VRM's parts (a glance at its JSON's start)
+function isVrm(body: Buffer | null): boolean {
+    return !!body && body.length > 20 && body.toString('utf8', 20, 20 + Math.min(body.readUInt32LE(12), body.length - 20)).includes('"VRMC_vrm"');
+}
 
 //  how long the copies of a model no longer seen are kept: a model is only
 //  known to be served once it's wanted again after a restart
@@ -139,7 +150,17 @@ export class HubCuts {
         }
         const target = this.target(cls);
         const key = this.keyOf(source, target);
-        const e = this.index.get(key);
+        let e = this.index.get(key);
+        //  made by an older copier: what it failed at, and an avatar's
+        //  plain copy, made again
+        if (e && (e.v ?? 1) < CopierVersion) {
+            if ('failed' in e || ('sha256' in e && isVrm(read()))) {
+                this.index.delete(key);
+                e = undefined;
+            } else {
+                e.v = CopierVersion;
+            }
+        }
         if (e) {
             e.at = this.now();
             return 'sha256' in e && existsSync(join(this.dir, e.sha256)) ? { url: `/assets/${e.sha256}`, sha256: e.sha256 } : null;
@@ -191,10 +212,11 @@ export class HubCuts {
         const made = await cut(body, job.target, this.deps.fill().seconds * 1000);
         let e: Entry;
         const at = this.now();
+        const v = CopierVersion;
         if ('fits' in made) {
-            e = { at, fits: true };
+            e = { at, v, fits: true };
         } else if ('error' in made) {
-            e = { at, failed: made.error };
+            e = { at, v, failed: made.error };
         } else {
             try {
                 const checked = checkGlb(made.glb, hubCopyBudget('3d-low', this.deps.budgets()['3d-low'].fileBytes));
@@ -202,9 +224,9 @@ export class HubCuts {
                 const path = join(this.dir, checked.sha256);
                 writeFileSync(`${path}.tmp`, checked.cleaned);
                 renameSync(`${path}.tmp`, path);
-                e = { at, sha256: checked.sha256, figures: made.figures };
+                e = { at, v, sha256: checked.sha256, figures: made.figures };
             } catch (err) {
-                e = { at, failed: `its copy didn't pass the check: ${(err as Error).message}` };
+                e = { at, v, failed: `its copy didn't pass the check: ${(err as Error).message}` };
             }
         }
         this.index.set(job.key, e);

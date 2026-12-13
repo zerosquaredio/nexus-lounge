@@ -5,14 +5,14 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cutDown, shrink } from '../src/cutdown.ts';
 import { budgetForLevel, checkGlb, checkKtx2, hubCopyBudget } from '../src/gltf.ts';
 import { cutInWorker, HubCuts, type Cutter, type Made } from '../src/hub_cuts.ts';
 import { DefaultBudgets, type LevelBudgets } from '../src/levels.ts';
-import { box, buildGlb, makeJpeg, makePng, readGlb, sphere } from './glb.ts';
+import { box, buildGlb, editGlb, makeJpeg, makePng, readGlb, sphere, type Json } from './glb.ts';
 
 const MB = 1024 * 1024;
 
@@ -288,6 +288,164 @@ test("copies of models no longer served are let go once unwanted for a week", as
         assert.ok(!existsSync(join(s.dir, low.sha256)));
         assert.equal(s.cuts.file(low.sha256), null);
         assert.equal(s.cuts.state(Source, 'object'), null);
+    } finally {
+        s.done();
+    }
+});
+
+//  ---- an avatar's copy (cutdown_vrm.ts, H43) ----
+
+//  15 humanoid bones, 80 feathers that nothing moves on their own (the
+//  first bound where it doesn't stand, as a part modelled bent is), and a
+//  tail of 5 spring bones: 100 bones, over Low's 64. A triangle on each
+function featheredAvatar(): Buffer {
+    const human = ['hips', 'spine', 'head', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'leftUpperArm', 'leftLowerArm', 'leftHand', 'rightUpperArm', 'rightLowerArm', 'rightHand'];
+    type N = { name: string; translation: [number, number, number]; children?: number[] };
+    const nodes: N[] = human.map((name, i) => ({ name, translation: [0, i ? 0.1 : 1, 0] }));
+    const feather = (k: number) => human.length + k;
+    const tail = (k: number) => human.length + 80 + k;
+    nodes[0]!.children = human.slice(1).map((_, i) => i + 1);
+    nodes[1]!.children = Array.from({ length: 80 }, (_, k) => feather(k));
+    for (let k = 0; k < 80; k++) {
+        nodes.push({ name: `feather${k}`, translation: [0.01 * k, 0.05, 0] });
+    }
+    nodes[0]!.children.push(tail(0));
+    for (let k = 0; k < 5; k++) {
+        nodes.push({ name: `tail${k}`, translation: [0, 0, -0.1], ...(k < 4 ? { children: [tail(k + 1)] } : {}) });
+    }
+    //  where each stands, at rest
+    const parent = new Map<number, number>();
+    nodes.forEach((n, i) => (n.children ?? []).forEach(c => parent.set(c, i)));
+    const place = (i: number): [number, number, number] => {
+        const p: [number, number, number] = [0, 0, 0];
+        for (let at: number | undefined = i; undefined !== at; at = parent.get(at)) {
+            nodes[at]!.translation.forEach((v, c) => (p[c] = p[c]! + v));
+        }
+        return p;
+    };
+    const joints = nodes.map((_, i) => i);
+    //  feather 0 bound half a metre above where it stands
+    const matrices = joints.flatMap(i => {
+        const p = place(i);
+        const lift = i === feather(0) ? 0.5 : 0;
+        return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -p[0], -p[1] - lift, -p[2], 1];
+    });
+    const positions: number[] = [];
+    const vjoints: number[] = [];
+    const weights: number[] = [];
+    joints.forEach(i => {
+        const [x, y, z] = place(i);
+        const lift = i === feather(0) ? 0.5 : 0;
+        positions.push(x, y + lift, z, x + 0.01, y + lift, z, x, y + lift + 0.01, z);
+        for (let v = 0; v < 3; v++) {
+            vjoints.push(i, 0, 0, 0);
+            weights.push(1, 0, 0, 0);
+        }
+    });
+    const glb = buildGlb({
+        meshes: [{ primitives: [{ positions, joints: vjoints, weights, material: 0 }] }],
+        materials: [{ colour: [1, 1, 1, 1] }],
+        nodes: [...nodes, { name: 'body', mesh: 0, skin: 0 }],
+        skins: [{ joints, inverseBindMatrices: matrices }],
+    });
+    return editGlb(glb, json => {
+        json.extensionsUsed = ['VRMC_vrm', 'VRMC_springBone'];
+        json.extensions = {
+            VRMC_vrm: {
+                specVersion: '1.0',
+                meta: { name: 'Feathers', authors: ['Ana'], licenseUrl: 'https://vrm.dev/licenses/1.0/', avatarPermission: 'everyone', allowRedistribution: true },
+                humanoid: { humanBones: Object.fromEntries(human.map((b, i) => [b, { node: i }])) },
+            },
+            VRMC_springBone: { specVersion: '1.0', springs: [{ name: 'tail', joints: [0, 1, 2, 3, 4].map(k => ({ node: tail(k), stiffness: 1 })) }] },
+        };
+    });
+}
+
+//  each vertex where its skin holds it, at rest
+async function restPlaces(glb: Uint8Array): Promise<number[][]> {
+    const { NodeIO, Logger } = await import('@gltf-transform/core');
+    const doc = await new NodeIO().setLogger(new Logger(Logger.Verbosity.ERROR)).readBinary(glb);
+    const out: number[][] = [];
+    for (const node of doc.getRoot().listNodes()) {
+        const skin = node.getSkin();
+        for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+            const pos = prim.getAttribute('POSITION')!;
+            const js = prim.getAttribute('JOINTS_0')!;
+            const ws = prim.getAttribute('WEIGHTS_0')!;
+            for (let v = 0; v < pos.getCount(); v++) {
+                const p = pos.getElement(v, []);
+                const j = js.getElement(v, []);
+                const w = ws.getElement(v, []);
+                const at = [0, 0, 0];
+                j.forEach((joint, k) => {
+                    if (!w[k]) {
+                        return;
+                    }
+                    const world = skin!.listJoints()[joint]!.getWorldMatrix();
+                    const ibm = skin!.getInverseBindMatrices()!.getElement(joint, []);
+                    const local = [0, 1, 2].map(r => ibm[r]! * p[0]! + ibm[4 + r]! * p[1]! + ibm[8 + r]! * p[2]! + ibm[12 + r]!);
+                    [0, 1, 2].forEach(r => (at[r]! += w[k]! * (world[r]! * local[0]! + world[4 + r]! * local[1]! + world[8 + r]! * local[2]! + world[12 + r]!)));
+                });
+                out.push(at);
+            }
+        }
+    }
+    return out;
+}
+
+test("an avatar's copy (H43): bones folded to Low's 64, each vertex where it stood, the VRM parts carried and the spring tail kept", async () => {
+    const original = featheredAvatar();
+    const made = await cutDown(original, { triangles: 10_000, textureSide: 1024 });
+    assert.ok(!('fits' in made));
+    assert.equal(made.figures.bonesBefore, 100);
+    assert.ok(made.figures.bonesAfter! <= 64);
+    const checked = checkGlb(made.glb, hubCopyBudget('3d-low', 8 * 1024 * 1024));
+    assert.ok(checked.measured.bones <= 64);
+    assert.equal(checked.measured.vrm?.name, 'Feathers');
+    const json = readGlb(checked.cleaned).json;
+    const names = (i: number) => json.nodes[i].name;
+    const bones = json.extensions.VRMC_vrm.humanoid.humanBones;
+    assert.equal(names(bones.hips.node), 'hips');
+    assert.equal(names(bones.rightHand.node), 'rightHand');
+    //  the tail first among what's left room for: all five of its bones
+    const spring = json.extensions.VRMC_springBone.springs[0];
+    assert.deepEqual(spring.joints.map((j: Json) => names(j.node)), ['tail0', 'tail1', 'tail2', 'tail3', 'tail4']);
+    assert.ok(json.skins[0].joints.some((j: number) => 'tail4' === names(j)));
+    //  every vertex stands where it did, the lifted feather's too
+    const before = await restPlaces(original);
+    const after = await restPlaces(made.glb);
+    assert.equal(after.length, before.length);
+    const key = (q: number[]) => q.map(x => (Math.round(x * 1e4) / 1e4 + 0).toFixed(4)).join(',');
+    assert.deepEqual(after.map(key).sort(), before.map(key).sort());
+    //  no marks left behind
+    assert.ok(!JSON.stringify(json).includes('hubNode'));
+});
+
+test("an older copier's failure is tried again, and an avatar's plain copy made again; others' copies kept", async () => {
+    const s = setup({ cut: body => (body.equals(Body) ? { error: 'too many bones' } : { glb: checkGlb(buildGlb({ meshes: [{ primitives: [box(0.5, 0.5, 0.5)] }], nodes: [{ mesh: 0 }] }), hubCopyBudget('3d-low', 8 * MB)).cleaned, figures: { trianglesBefore: 50, trianglesAfter: 12, drawCallsBefore: 1, drawCallsAfter: 1, textures: 0 } }) });
+    try {
+        const avatar = featheredAvatar();
+        const plain = Buffer.from('a plain model');
+        s.cuts.low(Source, 'person', () => Body);
+        s.cuts.low('b'.repeat(64), 'person', () => avatar);
+        s.cuts.low('c'.repeat(64), 'person', () => plain);
+        await s.cuts.idle();
+        assert.equal(s.calls.length, 3);
+        //  as an older copier left them
+        const path = join(s.dir, 'index.json');
+        const index = JSON.parse(readFileSync(path, 'utf8')) as Record<string, { v?: number }>;
+        for (const e of Object.values(index)) {
+            delete e.v;
+        }
+        writeFileSync(path, JSON.stringify(index));
+        const again = s.make();
+        for (const [source, body] of [[Source, Body], ['b'.repeat(64), avatar], ['c'.repeat(64), plain]] as const) {
+            again.low(source, 'person', () => body);
+        }
+        await again.idle();
+        assert.equal(s.calls.length, 5, 'the failure and the avatar, not the plain model');
+        assert.ok(s.calls.slice(3).some(b => b.equals(avatar)));
+        assert.ok(!s.calls.slice(3).some(b => b.equals(plain)));
     } finally {
         s.done();
     }

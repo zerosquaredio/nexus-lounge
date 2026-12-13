@@ -269,7 +269,7 @@ async function show(report, title) {
         note(
             fb,
             'hub' === low.by
-                ? 'The hub’s own copy' + (low.cut ? ', from ' + num(low.cut.trianglesBefore) + ' triangles and ' + num(low.cut.drawCallsBefore) + ' draw call' + (1 === low.cut.drawCallsBefore ? '' : 's') : '') + (undefined !== low.seconds ? ', made in ' + low.seconds + ' s' : '') + '.'
+                ? 'The hub’s own copy' + (low.cut ? ', from ' + num(low.cut.trianglesBefore) + ' triangles and ' + num(low.cut.drawCallsBefore) + ' draw call' + (1 === low.cut.drawCallsBefore ? '' : 's') + (low.cut.bonesBefore ? ', its ' + num(low.cut.bonesBefore) + ' bones folded to ' + num(low.cut.bonesAfter) : '') : '') + (undefined !== low.seconds ? ', made in ' + low.seconds + ' s' : '') + '.'
                 : 'Its maker’s own lighter version.'
         );
     } else if (low.fits) {

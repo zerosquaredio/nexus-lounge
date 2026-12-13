@@ -19,12 +19,13 @@
 //  preview and the technical view, which show it as the hub's.
 
 import { createRequire } from 'node:module';
-import { NodeIO, type Accessor, type Document, type Material, type Node, type Primitive, type Texture } from '@gltf-transform/core';
+import { Logger, NodeIO, type Accessor, type Document, type Material, type Node, type Primitive, type Texture } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, KHRTextureBasisu } from '@gltf-transform/extensions';
 import jpeg from 'jpeg-js';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { PNG } from 'pngjs';
 import { LightBudget } from './gltf.ts';
+import { foldBones, markedMaterial, markedPicture, markedUse, planVrm, restoreVrm } from './cutdown_vrm.ts';
 
 export interface CutTarget {
     triangles: number; //  of the whole model, each mesh counted for each node showing it
@@ -40,6 +41,9 @@ export interface CutFigures {
     drawCallsBefore: number;
     drawCallsAfter: number;
     textures: number; //  pictures encoded
+    //  an avatar's bones folded (cutdown_vrm.ts), where they were
+    bonesBefore?: number;
+    bonesAfter?: number;
 }
 
 export interface CutModel {
@@ -147,6 +151,11 @@ function useOf(doc: Document, texture: Texture): Use {
         .map(edge => edge.getName());
     if (names.some(n => ColourEntries.has(n))) {
         return 'colour';
+    }
+    //  one an avatar's MToon shows, as it shows it
+    const marked = markedUse(texture.getExtras());
+    if (marked && !names.some(n => NormalEntries.has(n))) {
+        return marked;
     }
     return names.some(n => NormalEntries.has(n)) ? 'normal' : 'data';
 }
@@ -326,7 +335,7 @@ function simplify(doc: Document, prim: Primitive, ratio: number): void {
 //  A material with no pictures and no extensions, as what it is besides
 //  its colour; null for any other
 function plainKey(m: Material): string | null {
-    if (m.getBaseColorTexture() || m.getMetallicRoughnessTexture() || m.getNormalTexture() || m.getOcclusionTexture() || m.getEmissiveTexture() || m.listExtensions().length > 0) {
+    if (m.getBaseColorTexture() || m.getMetallicRoughnessTexture() || m.getNormalTexture() || m.getOcclusionTexture() || m.getEmissiveTexture() || m.listExtensions().length > 0 || markedMaterial(m.getExtras())) {
         return null;
     }
     const r = (v: number) => Math.round(v * 1000) / 1000;
@@ -557,7 +566,7 @@ function prune(doc: Document): void {
         }
     }
     for (const t of root.listTextures()) {
-        if (unused(t)) {
+        if (unused(t) && !markedPicture(t.getExtras())) {
             t.dispose();
         }
     }
@@ -572,8 +581,14 @@ function prune(doc: Document): void {
 
 //  The copy of |bytes| within |target|; or none, if it's within already
 export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<CutModel | { fits: true }> {
-    const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
-    const doc = await io.readBinary(bytes);
+    //  (quiet about the VRM extensions it doesn't know: they're carried below)
+    const io = new NodeIO().setLogger(new Logger(Logger.Verbosity.ERROR)).registerExtensions(ALL_EXTENSIONS);
+    //  an avatar's VRM parts, which glTF Transform doesn't know, marked
+    //  to be written back after
+    const vrm = planVrm(bytes);
+    const doc = await io.readBinary(vrm?.bytes ?? bytes);
+    const nodes = doc.getRoot().listNodes();
+    const bonesBefore = new Set(doc.getRoot().listSkins().flatMap(s => s.listJoints())).size;
     if (doc.getRoot().listBuffers().length < 1) {
         doc.createBuffer();
     }
@@ -581,9 +596,11 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
     const trianglesBefore = shownTriangles(doc);
     const largest = Math.max(0, ...doc.getRoot().listTextures().map(t => Math.max(...(t.getSize() ?? [0, 0]))));
     const drawCallsBefore = shownDrawCalls(doc);
-    if (trianglesBefore <= target.triangles && largest <= target.textureSide && drawCallsBefore <= (target.drawCalls ?? LightBudget.drawCalls)) {
+    if (trianglesBefore <= target.triangles && largest <= target.textureSide && drawCallsBefore <= (target.drawCalls ?? LightBudget.drawCalls) && bonesBefore <= LightBudget.bones) {
         return { fits: true };
     }
+    //  bones first, so what's simplified is weighted as it'll be drawn
+    const folded = foldBones(doc, nodes, LightBudget.bones, vrm?.plan ?? null);
     //  plain colours onto the vertices first, so the simplifier weighs them
     foldColours(doc);
     if (trianglesBefore > target.triangles) {
@@ -605,13 +622,30 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
 
     let textures = 0;
     const basisu = doc.createExtension(KHRTextureBasisu).setRequired(true);
+    //  each picture's side: the level's, and where together they'd be more
+    //  pixels than the checker takes (an avatar's many), the largest halved
+    //  until they aren't
+    const pictures = doc.getRoot().listTextures().filter(t => t.getImage() && ['image/png', 'image/jpeg'].includes(t.getMimeType()));
+    const sides = new Map(pictures.map(t => [t, Math.min(target.textureSide, Math.max(...(t.getSize() ?? [target.textureSide, target.textureSide])))]));
+    const area = (t: Texture) => {
+        const [w, h] = t.getSize() ?? [1, 1];
+        const scale = Math.min(1, sides.get(t)! / Math.max(w, h));
+        return Math.round(w * scale) * Math.round(h * scale);
+    };
+    while (pictures.reduce((n, t) => n + area(t), 0) > LightBudget.texturePixels) {
+        const largest = pictures.reduce((a, b) => (area(b) > area(a) ? b : a));
+        if (sides.get(largest)! <= 64) {
+            break;
+        }
+        sides.set(largest, Math.floor(sides.get(largest)! / 2));
+    }
     for (const texture of doc.getRoot().listTextures()) {
         const type = texture.getMimeType();
         const image = texture.getImage();
         if (!image || ('image/png' !== type && 'image/jpeg' !== type)) {
             continue;
         }
-        const pixels = shrink(decode(image, type), target.textureSide);
+        const pixels = shrink(decode(image, type), sides.get(texture) ?? target.textureSide);
         texture.setImage(await encodeKtx2(pixels, useOf(doc, texture))).setMimeType('image/ktx2');
         textures++;
     }
@@ -619,6 +653,10 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
         basisu.dispose();
     }
 
-    const glb = Buffer.from(await io.writeBinary(doc));
-    return { glb, figures: { trianglesBefore, trianglesAfter: shownTriangles(doc), drawCallsBefore, drawCallsAfter: shownDrawCalls(doc), textures } };
+    const written = Buffer.from(await io.writeBinary(doc));
+    const glb = vrm ? restoreVrm(written, vrm.plan) : written;
+    return {
+        glb,
+        figures: { trianglesBefore, trianglesAfter: shownTriangles(doc), drawCallsBefore, drawCallsAfter: shownDrawCalls(doc), textures, ...(folded ? { bonesBefore: folded.before, bonesAfter: folded.after } : {}) },
+    };
 }
