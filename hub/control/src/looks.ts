@@ -104,7 +104,8 @@ export const SlotFileKinds: Readonly<Record<SlotKind, FileKind>> = {
 
 export const MaxPictureSide = 2048;
 //  the hub's offered looks for people (decision 13): a few, not a shop
-export const MaxOffered = 12;
+//  (12 at first; 24 from 2026-12-12, room for avatars beside the figures)
+export const MaxOffered = 24;
 
 export interface CheckedLook {
     body: Buffer;

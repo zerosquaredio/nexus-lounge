@@ -249,7 +249,7 @@ of at most 2048 pixels a side, a sound as Ogg Vorbis or Opus. The
 hub's own looks are kept beside the database in `hub-looks/`
 (`looks.json`, and the files by hash), set with `hubctl looks`,
 `look set|clear`, and `look offer|withdraw` for the looks people may
-choose (at most 12); the running hub reads them again within two
+choose (at most 24); the running hub reads them again within two
 seconds of a change. Served at `/assets/<hash>` like boards' models,
 listed in `/.well-known/cyberspace` (`looks`: the slots, the hub's
 files in a manifest's shape with `for: slot:<name>`, and the looks
