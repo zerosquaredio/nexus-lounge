@@ -16,7 +16,7 @@
 //  lighter copies have (build_asset_levels decision 10), script-src
 //  'wasm-unsafe-eval' and worker-src blob: (model_files.ts DrawingModels).
 
-import { LoadingManager, TextureLoader } from '../vendor/three/build/three.module.js';
+import { LoadingManager, Matrix4, Quaternion, TextureLoader, Vector3 } from '../vendor/three/build/three.module.js';
 import { GLTFLoader } from '../vendor/three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from '../vendor/three/examples/jsm/loaders/KTX2Loader.js';
 import { VRMLoaderPlugin, VRMUtils } from '../vendor/three/examples/jsm/libs/three-vrm.module.min.js';
@@ -165,6 +165,98 @@ export async function sharedClips(vrm, fetcher = globalThis.fetch.bind(globalThi
         }
     }
     return clips;
+}
+
+//  How far an avatar's arms are turned out from the shared clips' (H43),
+//  in radians: the clips are a slim human's, and on a body wider at the
+//  thighs than at the shoulders the hands swing through the legs. Just
+//  enough for an arm hanging from its shoulder to clear the thigh, by an
+//  eighth of the drop from shoulder to hip, beyond what the clips' own
+//  body needs (so none for a body like theirs), at most 30°.
+//  Measured once, from the avatar as it was bound to its skeleton: where
+//  its shoulders and hips are, and how far out reach the vertices its
+//  thigh bones mostly move.
+export function armSpread(vrm) {
+    const h = vrm.humanoid;
+    const raw = name => h && h.getRawBoneNode(name);
+    const bones = ['leftUpperArm', 'rightUpperArm', 'leftUpperLeg', 'rightUpperLeg'].map(raw);
+    if (bones.some(b => !b)) {
+        return 0;
+    }
+    //  every part bound to those bones (a model's materials are parts of
+    //  their own), the bones' places from the first
+    const meshes = [];
+    vrm.scene.traverse(o => {
+        if (o.isSkinnedMesh && bones.every(b => o.skeleton.bones.includes(b))) {
+            meshes.push(o);
+        }
+    });
+    if (!meshes.length) {
+        return 0;
+    }
+    const sk = meshes[0].skeleton;
+    //  each bone's place as bound: its inverse undone
+    const at = bone => new Vector3().setFromMatrixPosition(new Matrix4().copy(sk.boneInverses[sk.bones.indexOf(bone)]).invert());
+    const [armL, armR, legL, legR] = bones.map(at);
+    const middle = (legL.x + legR.x) / 2;
+    const v = new Vector3();
+    const out = [];
+    for (const mesh of meshes) {
+        const legs = new Set([mesh.skeleton.bones.indexOf(bones[2]), mesh.skeleton.bones.indexOf(bones[3])]);
+        const pos = mesh.geometry.attributes.position;
+        const index = mesh.geometry.attributes.skinIndex;
+        const weight = mesh.geometry.attributes.skinWeight;
+        if (!pos || !index || !weight) {
+            continue;
+        }
+        for (let i = 0; i < pos.count; i++) {
+            let best = 0;
+            for (let k = 1; k < 4; k++) {
+                if (weight.getComponent(i, k) > weight.getComponent(i, best)) {
+                    best = k;
+                }
+            }
+            if (weight.getComponent(i, best) >= 0.5 && legs.has(index.getComponent(i, best))) {
+                v.fromBufferAttribute(pos, i).applyMatrix4(mesh.bindMatrix);
+                out.push(Math.abs(v.x - middle));
+            }
+        }
+    }
+    if (out.length < 8) {
+        return 0;
+    }
+    out.sort((a, b) => a - b);
+    const thigh = out[Math.floor(out.length * 0.9)];
+    const shoulder = (Math.abs(armL.x - middle) + Math.abs(armR.x - middle)) / 2;
+    const drop = (armL.y + armR.y) / 2 - (legL.y + legR.y) / 2;
+    if (drop <= 0) {
+        return 0;
+    }
+    //  the room to make: past the thigh by an eighth of the drop (some 3 cm
+    //  on a small avatar, 6 on a grown human), for the arm's own thickness
+    const clear = thigh + drop / 8 - shoulder;
+    const needs = clear <= 0 ? 0 : Math.asin(Math.min(1, clear / drop));
+    //  less what the clips' own body needs by the same measure: their arms
+    //  already clear it
+    return Math.max(0, Math.min(Math.PI / 6, needs - ClipsOwnSpread));
+}
+
+//  armSpread's measure of the body the shared clips were made on
+//  (Quaternius's mannequin: thighs reaching 0.151 m out, shoulders 0.192 m,
+//  0.509 m above the hips): 2.5°
+const ClipsOwnSpread = (2.5 * Math.PI) / 180;
+
+//  The arms turned out by |angle| (armSpread), on what a clip just set:
+//  called after each update of the clip, before the avatar's own
+const turnOut = new Quaternion();
+const outward = new Vector3(0, 0, 1);
+export function spreadArms(vrm, angle) {
+    for (const [name, sign] of [['leftUpperArm', 1], ['rightUpperArm', -1]]) {
+        const node = vrm.humanoid.getNormalizedBoneNode(name);
+        if (node) {
+            node.quaternion.premultiply(turnOut.setFromAxisAngle(outward, sign * angle));
+        }
+    }
 }
 
 //  A model fetched from the hub and read; |signal| stops it

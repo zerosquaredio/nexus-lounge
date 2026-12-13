@@ -65,7 +65,7 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
-import { fetchGlb, freeModel, restingPose, sharedClips, useRenderer } from './model_load.js';
+import { armSpread, fetchGlb, freeModel, restingPose, sharedClips, spreadArms, useRenderer } from './model_load.js';
 
 //  Looks (looks.ts, build_board_manifest.md decision 12): what the hub
 //  says to draw for a slot, in place of the shape built in here. A model is
@@ -1169,6 +1169,9 @@ class View3D {
             if (vrm && !clips.length && !this.still && !frozen) {
                 try {
                     clips = await sharedClips(vrm);
+                    //  its arms turned out from the clips', as far as its
+                    //  shape needs (each frame, in tick)
+                    vrm.hubArmSpread = armSpread(vrm);
                 } catch {
                     clips = [];
                 }
@@ -3075,6 +3078,10 @@ class View3D {
             mixer.update(dt);
         }
         for (const vrm of this.vrms) {
+            //  on what the shared clips just set (wear)
+            if (vrm.hubArmSpread) {
+                spreadArms(vrm, vrm.hubArmSpread);
+            }
             vrm.update(dt);
         }
         this.placeCamera(zone, me, dt);

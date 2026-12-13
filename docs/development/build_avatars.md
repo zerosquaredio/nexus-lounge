@@ -337,3 +337,15 @@ seat will use the sit clips.
 - **Tried:** Revali and Seed-san on the preview page and Revali in the 3D
   view: each clip plays, facing the right way, at each one's own size;
   Revali's spring bones (its tail, ears, feathers) sway on top.
+- **Arms turned out for wide bodies** (`armSpread`, `spreadArms` in
+  `model_load.js`, after the owner saw Revali's hands swing through its
+  legs): the clips are a slim human's, so on an avatar wider at the
+  thighs than at the shoulders the upper arms are turned outward, on top
+  of each frame of the shared clips (never an avatar's own), just enough
+  for a hanging arm to clear the thigh by an eighth of the drop from
+  shoulder to hip, less what the clips' own mannequin needs by the same
+  measure (2.5°), at most 30°. Measured once at load from the avatar as
+  bound to its skeleton: its shoulders, its hips, and how far out the
+  vertices its thigh bones mostly move reach (every part of the mesh, as
+  each material is a part). Revali gets 15°, its hands now beside its
+  hips; Seed-san 6° (its trousers flare), hardly to be seen.

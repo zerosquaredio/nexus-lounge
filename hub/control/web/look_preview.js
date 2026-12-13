@@ -25,7 +25,7 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { OrbitControls } from '../vendor/three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
-import { fetchGlb, freeModel, restingPose, sharedClips, useRenderer } from './model_load.js';
+import { armSpread, fetchGlb, freeModel, restingPose, sharedClips, spreadArms, useRenderer } from './model_load.js';
 
 const PreviewPath = '/looks/preview';
 const $ = id => document.getElementById(id);
@@ -86,6 +86,11 @@ function setUp() {
             camera.aspect = c.clientWidth / Math.max(1, c.clientHeight);
             camera.updateProjectionMatrix();
             s.mixer?.update(dt);
+            //  the arms turned out from the shared clips' (model_load.js
+            //  armSpread), on what a playing clip just set
+            if (s.playing && s.spread) {
+                spreadArms(s.vrm, s.spread);
+            }
             s.vrm?.update(dt);
             s.renderer.render(s.scene, camera);
         }
@@ -109,6 +114,8 @@ function put(n, gltf) {
         restingPose(s.vrm);
     }
     s.mixer = s.model && s.clips.length ? new AnimationMixer(s.model) : null;
+    s.spread = s.vrm && gltf.userData.sharedClips ? armSpread(s.vrm) : 0;
+    s.playing = false;
     if (s.model) {
         s.scene.add(s.model);
     }
@@ -135,6 +142,7 @@ function animate() {
             if (clip) {
                 s.mixer.clipAction(clip).play();
             }
+            s.playing = !!clip;
         }
     }
 }
