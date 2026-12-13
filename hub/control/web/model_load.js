@@ -20,6 +20,7 @@ import { LoadingManager, TextureLoader } from '../vendor/three/build/three.modul
 import { GLTFLoader } from '../vendor/three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from '../vendor/three/examples/jsm/loaders/KTX2Loader.js';
 import { VRMLoaderPlugin, VRMUtils } from '../vendor/three/examples/jsm/libs/three-vrm.module.min.js';
+import { VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy, createVRMAnimationClip } from '../vendor/three/examples/jsm/libs/three-vrm-animation.module.min.js';
 import { addressesNamed, modelJson } from './model_file.js';
 
 //  KTX2 textures need to know what the graphics card takes, so the loader
@@ -95,6 +96,8 @@ export async function parseGlb(data) {
     //  avatars (H43): a VRM look's skeleton, toon materials, spring bones
     //  and expressions, as the hub's checker kept them (vrm.ts)
     loader.register(parser => new VRMLoaderPlugin(parser));
+    //  and VRM Animation clips (.vrma), the hub's shared ones
+    loader.register(parser => new VRMAnimationLoaderPlugin(parser));
     if (ktx2) {
         loader.setKTX2Loader(ktx2);
     }
@@ -125,6 +128,43 @@ export function restingPose(vrm) {
     set('leftUpperArm', -1.2);
     set('rightUpperArm', 1.2);
     vrm.update(0);
+}
+
+//  The hub's shared clips (H43 step e, model_files.ts SharedClips): each
+//  read once for the page, from the hub, then made a clip for each avatar
+//  that wears none of its own, through its normalized bones; named as a
+//  model's own are (idle, walk, run, sit_down, sit, stand_up). Those the
+//  hub hasn't, or that fail to read, are left out.
+const SharedClipNames = ['idle', 'walk', 'run', 'sit_down', 'sit', 'stand_up'];
+let sharedRead = null;
+export async function sharedClips(vrm, fetcher = globalThis.fetch.bind(globalThis)) {
+    if (!sharedRead) {
+        sharedRead = Promise.all(
+            SharedClipNames.map(name =>
+                fetchGlb(`/web/clips/${name}.vrma`, undefined, fetcher).then(
+                    read => ({ name, animation: (read.gltf.userData.vrmAnimations || [])[0] || null }),
+                    () => ({ name, animation: null })
+                )
+            )
+        );
+    }
+    const read = await sharedRead;
+    //  what the clips turn the eyes with, made here rather than by the
+    //  library, which warns as it makes one
+    if (vrm.lookAt && !vrm.scene.getObjectByName('VRMLookAtQuaternionProxy')) {
+        const proxy = new VRMLookAtQuaternionProxy(vrm.lookAt);
+        proxy.name = 'VRMLookAtQuaternionProxy';
+        vrm.scene.add(proxy);
+    }
+    const clips = [];
+    for (const { name, animation } of read) {
+        if (animation) {
+            const clip = createVRMAnimationClip(animation, vrm);
+            clip.name = name;
+            clips.push(clip);
+        }
+    }
+    return clips;
 }
 
 //  A model fetched from the hub and read; |signal| stops it

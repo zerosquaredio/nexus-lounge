@@ -25,7 +25,7 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { OrbitControls } from '../vendor/three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
-import { fetchGlb, freeModel, restingPose, useRenderer } from './model_load.js';
+import { fetchGlb, freeModel, restingPose, sharedClips, useRenderer } from './model_load.js';
 
 const PreviewPath = '/looks/preview';
 const $ = id => document.getElementById(id);
@@ -198,6 +198,18 @@ function figures(f) {
 
 async function load(n, url) {
     const { gltf } = await fetchGlb(url);
+    //  an avatar with no clips of its own: the hub's shared ones (H43
+    //  step e), as the 3D view gives it, to be tried here
+    const vrm = gltf.userData && gltf.userData.vrm;
+    if (vrm && !gltf.animations.length) {
+        restingPose(vrm);
+        try {
+            gltf.animations = await sharedClips(vrm);
+            gltf.userData.sharedClips = true;
+        } catch {
+            gltf.animations = [];
+        }
+    }
     put(n, gltf);
     return gltf;
 }
@@ -256,7 +268,7 @@ async function show(report, title) {
         for (const c of gltf.animations) {
             const opt = document.createElement('option');
             opt.value = c.name;
-            opt.textContent = c.name || 'unnamed';
+            opt.textContent = (c.name || 'unnamed') + (gltf.userData.sharedClips ? ' (the hub’s)' : '');
             anim.append(opt);
         }
         anim.value = keep;

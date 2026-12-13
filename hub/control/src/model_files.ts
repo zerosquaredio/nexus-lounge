@@ -36,13 +36,23 @@ export const VendoredScripts = [
     'examples/jsm/libs/basis/basis_transcoder.wasm',
     //  avatars (H43): pixiv's three-vrm, which reads VRM looks
     'examples/jsm/libs/three-vrm.module.min.js',
+    //  and its companion, which plays VRM Animation clips (the shared
+    //  clips, below) on any VRM avatar
+    'examples/jsm/libs/three-vrm-animation.module.min.js',
 ];
+
+//  The hub's shared clips (H43 step e): what any VRM avatar without clips
+//  of its own does as it stands, walks, runs and sits. VRM Animation files
+//  in looks/clips/, made by looks/tools/make_vrma.ts from Quaternius's
+//  Universal Animation Library (CC0); served at /web/clips/<name>.vrma
+export const SharedClips = ['idle', 'walk', 'run', 'sit_down', 'sit', 'stand_up'];
 
 const Files = new Map<string, string>([
     ...ViewerScripts.map(name => [`/web/${name}`, join(control, 'web', name)] as [string, string]),
     ...VendoredScripts.map(
         path => [`/vendor/three/${path}`, join(control, 'vendor', 'three', ...path.split('/'))] as [string, string]
     ),
+    ...SharedClips.map(name => [`/web/clips/${name}.vrma`, join(control, 'looks', 'clips', `${name}.vrma`)] as [string, string]),
 ]);
 
 export interface ViewerFile {
@@ -65,7 +75,7 @@ export function viewerFile(path: string): ViewerFile | null {
         file = {
             body,
             etag: `"${createHash('sha256').update(body).digest('hex').slice(0, 32)}"`,
-            type: path.endsWith('.wasm') ? 'application/wasm' : 'text/javascript; charset=utf-8',
+            type: path.endsWith('.wasm') ? 'application/wasm' : path.endsWith('.vrma') ? 'model/gltf-binary' : 'text/javascript; charset=utf-8',
         };
         read.set(path, file);
     }

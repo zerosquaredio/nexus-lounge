@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { budgetForLevel, checkGlb } from '../src/gltf.ts';
 import { box, buildGlb, editGlb, packGlb, readGlb, type Json } from './glb.ts';
+import { SharedClips, viewerFile } from '../src/model_files.ts';
 
 const MB = 1024 * 1024;
 const Full = budgetForLevel('3d', 32 * MB);
@@ -141,4 +142,23 @@ test('a sparse accessor (shape keys as avatars come) taken where it holds, refus
     //  not to the file's size (24 vertices of 12 bytes: 288)
     checkGlb(morph([2, 7]), { ...Full, sparseBytes: 288 });
     assert.throws(() => checkGlb(morph([2, 7]), { ...Full, sparseBytes: 287 }), /sparse data of 288 bytes as drawn, over the limit of 287/);
+});
+
+test("the hub's shared clips (H43 step e): each served, a VRM Animation of the bones every avatar has, naming no address", () => {
+    assert.deepEqual(SharedClips, ['idle', 'walk', 'run', 'sit_down', 'sit', 'stand_up']);
+    for (const name of SharedClips) {
+        const file = viewerFile(`/web/clips/${name}.vrma`);
+        assert.ok(file, name);
+        assert.equal(file.type, 'model/gltf-binary');
+        const { json } = readGlb(file.body);
+        const bones = json.extensions.VRMC_vrm_animation.humanoid.humanBones;
+        for (const bone of ['hips', 'spine', 'head', 'leftUpperArm', 'rightUpperArm', 'leftUpperLeg', 'rightUpperLeg', 'leftFoot', 'rightFoot']) {
+            assert.ok(bones[bone], `${name}: ${bone}`);
+        }
+        assert.equal(json.animations.length, 1);
+        assert.equal(json.animations[0].name, name);
+        assert.ok(!JSON.stringify(json).includes('://'), name);
+        assert.ok(!json.buffers.some((b: Json) => b.uri) && !(json.images ?? []).length, name);
+    }
+    assert.equal(viewerFile('/web/clips/dance.vrma'), null);
 });

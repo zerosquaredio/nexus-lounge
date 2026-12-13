@@ -65,7 +65,7 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
-import { fetchGlb, freeModel, restingPose, useRenderer } from './model_load.js';
+import { fetchGlb, freeModel, restingPose, sharedClips, useRenderer } from './model_load.js';
 
 //  Looks (looks.ts, build_board_manifest.md decision 12): what the hub
 //  says to draw for a slot, in place of the shape built in here. A model is
@@ -1163,7 +1163,19 @@ class View3D {
                     }
                 });
             }
-            const clips = gltf.animations || [];
+            let clips = gltf.animations || [];
+            //  an avatar with none of its own: the hub's shared clips
+            //  (H43 step e), made for its bones
+            if (vrm && !clips.length && !this.still && !frozen) {
+                try {
+                    clips = await sharedClips(vrm);
+                } catch {
+                    clips = [];
+                }
+                if (this.stopped || group.userData.gone) {
+                    return;
+                }
+            }
             if (clips.length && !this.still && !frozen) {
                 const mixer = new AnimationMixer(model);
                 const idle = clips.find(c => 'idle' === c.name) || clips[0];

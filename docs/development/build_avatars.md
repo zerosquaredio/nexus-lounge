@@ -289,3 +289,40 @@ others); what's kept here is how.
   extensions, and can't merge away bones; an avatar needs its own lighter
   copy (fewer bones folded into their parents, the VRM parts carried
   across) before Low viewers see it as an avatar.
+
+## As built: phase 1 (e), shared clips (2026-12-12)
+
+Taken before (c), held things and seats, as walking matters more and a
+seat will use the sit clips.
+
+- **Where they come from:** the free tier of Quaternius's Universal
+  Animation Library (CC0; 45 clips on one Unreal-style skeleton, its rest
+  pose a T-pose facing +z). Weighed and not taken: MoCap Online's free
+  packs (their licence forbids handing out the raw files, which a hub
+  does), VRCMods (no licences, many clips taken from games), Carnegie
+  Mellon's motion capture (free to copy and pass on, but raw: kept for
+  motions Quaternius hasn't). Quaternius's Ultimate Modular Men and Women
+  (CC0, 21 rigged characters, 24 clips on a skeleton of their own, a wave
+  among them) are the next source, and candidates for starter avatars.
+- **The format:** VRM Animation (`.vrma`, `VRMC_vrm_animation` 1.0),
+  VRM's own: clips by VRM's bone names, played on any VRM avatar through
+  its normalized bones by pixiv's `three-vrm-animation` 3.6.1 (MIT),
+  vendored beside three-vrm the same way (its 20 imports of `three`
+  pointed at the hub's copy; 34 KB).
+- **`looks/tools/make_vrma.ts`:** a rigged model's clips made `.vrma`
+  files: each frame, each bone's world rotation relative to its T-pose,
+  undone by its parent's, so no skeleton's own bone axes matter; the
+  file's skeleton the mapped bones alone, unrotated at their T-pose
+  places, which is what the normalized bones are; the hips' place kept.
+  `--pose` prints where the limbs point, to find a T-pose.
+- **Six clips** in `looks/clips/` (25–65 KB each, with a README of their
+  source): idle, walk, run (the jog), sit_down, sit, stand_up. Served at
+  `/web/clips/<name>.vrma` from the viewer's fixed list of files.
+- **In the viewers:** an avatar without clips of its own gets them, made
+  for its bones (`sharedClips` in `model_load.js`, each read once for the
+  page), played as a model's own are: idle standing, walk and run as its
+  wearer moves. The preview page offers them by name, marked as the hub's.
+  Sitting waits for seats (c).
+- **Tried:** Revali and Seed-san on the preview page and Revali in the 3D
+  view: each clip plays, facing the right way, at each one's own size;
+  Revali's spring bones (its tail, ears, feathers) sway on top.

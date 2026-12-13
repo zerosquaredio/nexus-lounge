@@ -38,6 +38,8 @@ the tarball.
 | `examples/jsm/libs/basis/basis_transcoder.js` | Basis Universal's transcoder (Apache-2.0, Binomial), which the KTX2 loader fetches and runs in its workers: **not the package's** but built by the hub, below | `24ef1b0c2d32eeee8b21d7d42d5f5c0b8ba391b69743164728d67fe292160577` |
 | `examples/jsm/libs/three-vrm.module.min.js` | pixiv's [three-vrm](https://github.com/pixiv/three-vrm) 3.6.1 (`@pixiv/three-vrm` on npm, tarball SHA-256 `d0d05ac76ba315e5979697ac06129c249380f8959f2399cf990881ad26e8b31f`; MIT, see `three-vrm.LICENSE`), its `lib/three-vrm.module.min.js`, for avatars in VRM (H43; build_avatars.md); added 2026-12-12, with its 57 imports of `three` changed as below | `3bb1eeaf34562993c4b9856941f28d3b66aecde47f18fdc8faf3966f4145eb2c` |
 | `examples/jsm/libs/three-vrm.LICENSE` | three-vrm's licence, from the same package | `279ec82987aec7e72ecb9850bb704a87e352d577bc7581454c30f3551a88ea92` |
+| `examples/jsm/libs/three-vrm-animation.module.min.js` | pixiv's three-vrm-animation 3.6.1 (`@pixiv/three-vrm-animation` on npm, tarball SHA-256 `0eb3ff2d9eb71bffd2dcbd9339fd1774a09649a3807b0832694c9be4c13a2b21`; MIT, see `three-vrm-animation.LICENSE`), its `lib/three-vrm-animation.module.min.js`: plays VRM Animation clips (.vrma), the hub's shared clips, on any VRM avatar (H43 step e); added 2026-12-12, with its 20 imports of `three` changed as three-vrm's are | `b4a46d2e37f6f978f56daadc68467304786340a83e4afa93c4011ff8720b5c47` |
+| `examples/jsm/libs/three-vrm-animation.LICENSE` | its licence, from the same package (the same text as three-vrm's) | `279ec82987aec7e72ecb9850bb704a87e352d577bc7581454c30f3551a88ea92` |
 | `examples/jsm/libs/basis/basis_transcoder.wasm` | The transcoder's WebAssembly, built with it | `ee5bd7f0833df45683de55d43cbb7e7d7c74d45806ed0c62779d47a3f1dc1048` |
 
 This release of the package has no minified build (`build/` holds only
@@ -58,8 +60,8 @@ is changed to:
     } from '../../../build/three.module.js';
 
 Nothing else is changed. `LICENSE`, the two files under `build/`, `utils/WorkerPool.js` and the
-files under `libs/` but the transcoder's two and three-vrm (its imports
-of `three` changed as above, all 57, in its one line) are byte for byte
+files under `libs/` but the transcoder's two, three-vrm and three-vrm-animation (their
+imports of `three` changed as above, 57 and 20, each in its one line) are byte for byte
 the package's (the package's `libs/basis/README.md` isn't copied). The line
 ends are the package's (LF), which the repo's `.gitattributes` keeps.
 
