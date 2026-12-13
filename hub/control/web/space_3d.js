@@ -1145,6 +1145,8 @@ class View3D {
             group.add(model);
             if (vrm) {
                 model.userData.vrm = vrm;
+                //  and on what wears it, for its hand (inHand)
+                group.userData.vrm = vrm;
                 this.vrms.add(vrm);
                 //  its springs start from where it now stands
                 if (vrm.springBoneManager) {
@@ -3048,7 +3050,7 @@ class View3D {
         let me = null;
         if (zone && zone.layout) {
             for (const [id, m] of this.movers) {
-                let p = (m.item.heldBy && this.inHand(m.item, zone)) || this.map.posAt(m.item, zone);
+                let p = (m.item.heldBy && this.inHand(m.item, zone, m)) || this.map.posAt(m.item, zone);
                 const held = this.heldAt(id, p);
                 if (held) {
                     p = held;
@@ -3122,12 +3124,20 @@ class View3D {
     //  Where a thing someone holds is (step 10a): in its holder's right
     //  hand, as they walk (a figure faces +z, its right is -x when
     //  unturned); null if they aren't drawn here
-    inHand(item, zone) {
+    inHand(item, zone, held = null) {
         const by = this.movers.get(item.heldBy);
         if (by && item.grabbed) {
             //  held out by a grabber (10d): in front, at chest height
             const g = by.group, yaw = g.rotation.y;
             return { x: g.position.x + Math.sin(yaw) * GrabAhead3d, y: g.position.y + 1.2, z: g.position.z + Math.cos(yaw) * GrabAhead3d };
+        }
+        //  in an avatar's own right hand (H43 step c): where its hand is as
+        //  last drawn, the thing placed so the first of its hand holds, or
+        //  else its middle, meets it
+        const palm = by && this.palmOf(by.group);
+        if (palm) {
+            const grip = this.gripOf(item, held);
+            return { x: palm.x - grip.x, y: palm.y - grip.y, z: palm.z - grip.z };
         }
         if (by) {
             const g = by.group, yaw = g.rotation.y;
@@ -3148,6 +3158,38 @@ class View3D {
         }
         const p = this.map.posAt(found, zone);
         return { x: p.x, y: (p.y || 0) + 0.6, z: p.z };
+    }
+
+    //  Where an avatar's right palm is, as last drawn: between the wrist
+    //  and the middle finger's first joint (the wrist alone, without one);
+    //  null for a look that isn't an avatar (VRM)
+    palmOf(group) {
+        const vrm = group.userData.vrm;
+        if (!vrm || !this.vrms.has(vrm) || !vrm.humanoid) {
+            return null;
+        }
+        const wrist = vrm.humanoid.getRawBoneNode('rightHand');
+        if (!wrist) {
+            return null;
+        }
+        const at = wrist.getWorldPosition(new Vector3());
+        const finger = vrm.humanoid.getRawBoneNode('rightMiddleProximal');
+        return finger ? at.lerp(finger.getWorldPosition(new Vector3()), 0.6) : at;
+    }
+
+    //  How far a held thing's grip is from where it stands (its group's
+    //  place), in the world as it's turned and leant: its first hand hold
+    //  (in its lean frame, drawn at -x), or the middle of its size
+    gripOf(item, held) {
+        const lean = held && held.group.children.find(o => o.userData.lean);
+        const hold = (item.holds || [])[0];
+        const size = item.size || this.kindSize(item.kind);
+        const local = hold ? new Vector3(-hold.at.x, hold.at.y, hold.at.z) : new Vector3(0, (size.y || 0) / 2, 0);
+        if (!lean) {
+            return local;
+        }
+        held.group.updateWorldMatrix(true, true);
+        return lean.localToWorld(local).sub(held.group.getWorldPosition(new Vector3()));
     }
 
     //  A figure turns, not at once, to the way it faces (facing.md): one's

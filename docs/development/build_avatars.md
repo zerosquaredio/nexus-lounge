@@ -360,3 +360,18 @@ seat will use the sit clips.
   one, which the flat renderer draws), then brightened by hand (a gamma of
   0.5): its own colours are dark browns that the hub's lighting lifts and
   a flat render doesn't.
+
+## As built: phase 1 (c), held things in the hand (2026-12-12)
+
+- **In the 3D view** (`palmOf`, `gripOf`, `inHand` in `space_3d.js`): a
+  thing someone holds goes in their avatar's own right hand: its palm
+  (between the wrist and the middle finger's first joint, as last drawn),
+  the thing placed so its first hand hold (the anchor builders place, in
+  its lean frame), or without one the middle of its size, meets it. Looks
+  that aren't avatars keep the spot beside the hip worked out from the
+  holder's place, as before; a grabber's thing held out in front too.
+- **Not yet:** the thing turning with the wrist (it faces the holder's
+  way); the left hand; and sitting, which needs the hub as well (who sits
+  where), not only the viewer.
+- **Tried:** Revali picking up the grabber in the test hub's Workshop:
+  in its hand as it turns and walks.
