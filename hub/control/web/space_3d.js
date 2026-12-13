@@ -1171,7 +1171,8 @@ class View3D {
                     clips = await sharedClips(vrm);
                     //  its arms turned out from the clips', as far as its
                     //  shape needs (each frame, in tick)
-                    vrm.hubArmSpread = armSpread(vrm);
+                    vrm.hubArmSpread = armSpread(vrm, clips);
+                    restingPose(vrm);
                 } catch {
                     clips = [];
                 }

@@ -340,12 +340,15 @@ seat will use the sit clips.
 - **Arms turned out for wide bodies** (`armSpread`, `spreadArms` in
   `model_load.js`, after the owner saw Revali's hands swing through its
   legs): the clips are a slim human's, so on an avatar wider at the
-  thighs than at the shoulders the upper arms are turned outward, on top
-  of each frame of the shared clips (never an avatar's own), just enough
-  for a hanging arm to clear the thigh by an eighth of the drop from
-  shoulder to hip, less what the clips' own mannequin needs by the same
-  measure (2.5°), at most 30°. Measured once at load from the avatar as
-  bound to its skeleton: its shoulders, its hips, and how far out the
-  vertices its thigh bones mostly move reach (every part of the mesh, as
-  each material is a part). Revali gets 15°, its hands now beside its
-  hips; Seed-san 6° (its trousers flare), hardly to be seen.
+  thighs, or whose legs bulge forward as a bird's do, the upper arms are
+  turned outward on top of each frame of the shared clips (never an
+  avatar's own), the forearms half as much again, which lifts the hands
+  to the side. How far is found by trying, once at load (under 10 ms):
+  the walk and idle played on the avatar at eight moments each, and the
+  least turn (0 to 30°, by 2°) at which its hands, fingertips and
+  forearms stay out of its legs at every one; the legs capsules as thick
+  as nearly all the vertices each bone mostly moves reach, measured as
+  bound, and a twelfth of the leg's length more. A first try measuring
+  the standing shape alone missed that the hands swing forward, into
+  thighs that bulge forward. Revali gets 16° (24° at the hands), clear
+  at every step; Seed-san 10°, a relaxed arm.

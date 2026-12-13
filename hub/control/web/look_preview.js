@@ -114,7 +114,10 @@ function put(n, gltf) {
         restingPose(s.vrm);
     }
     s.mixer = s.model && s.clips.length ? new AnimationMixer(s.model) : null;
-    s.spread = s.vrm && gltf.userData.sharedClips ? armSpread(s.vrm) : 0;
+    s.spread = s.vrm && gltf.userData.sharedClips ? armSpread(s.vrm, s.clips) : 0;
+    if (s.spread) {
+        restingPose(s.vrm);
+    }
     s.playing = false;
     if (s.model) {
         s.scene.add(s.model);

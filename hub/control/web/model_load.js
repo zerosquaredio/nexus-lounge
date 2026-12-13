@@ -16,7 +16,7 @@
 //  lighter copies have (build_asset_levels decision 10), script-src
 //  'wasm-unsafe-eval' and worker-src blob: (model_files.ts DrawingModels).
 
-import { LoadingManager, Matrix4, Quaternion, TextureLoader, Vector3 } from '../vendor/three/build/three.module.js';
+import { AnimationMixer, LoadingManager, Matrix4, Quaternion, TextureLoader, Vector3 } from '../vendor/three/build/three.module.js';
 import { GLTFLoader } from '../vendor/three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from '../vendor/three/examples/jsm/loaders/KTX2Loader.js';
 import { VRMLoaderPlugin, VRMUtils } from '../vendor/three/examples/jsm/libs/three-vrm.module.min.js';
@@ -169,92 +169,144 @@ export async function sharedClips(vrm, fetcher = globalThis.fetch.bind(globalThi
 
 //  How far an avatar's arms are turned out from the shared clips' (H43),
 //  in radians: the clips are a slim human's, and on a body wider at the
-//  thighs than at the shoulders the hands swing through the legs. Just
-//  enough for an arm hanging from its shoulder to clear the thigh, by an
-//  eighth of the drop from shoulder to hip, beyond what the clips' own
-//  body needs (so none for a body like theirs), at most 30°.
-//  Measured once, from the avatar as it was bound to its skeleton: where
-//  its shoulders and hips are, and how far out reach the vertices its
-//  thigh bones mostly move.
-export function armSpread(vrm) {
+//  thighs, or with legs that bulge forward as a bird's do, the hands swing
+//  through the legs. Found by trying: the walk and idle |clips| played on
+//  the avatar at a few moments each, and the least turn (0 to 30°, the
+//  forearm turned half as much again; spreadArms) at which its hands and
+//  forearms stay out of its legs at every one. The legs are capsules, each
+//  as thick as nearly all the vertices its bone mostly moves reach
+//  (measured as bound), and a twelfth of the leg's length more.
+//  Called once, before the clips play; leaves the pose as it found it.
+export function armSpread(vrm, clips) {
     const h = vrm.humanoid;
-    const raw = name => h && h.getRawBoneNode(name);
-    const bones = ['leftUpperArm', 'rightUpperArm', 'leftUpperLeg', 'rightUpperLeg'].map(raw);
-    if (bones.some(b => !b)) {
+    const legBones = ['leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot'].map(n => h && h.getRawBoneNode(n));
+    const armBones = ['leftLowerArm', 'leftHand', 'rightLowerArm', 'rightHand'].map(n => h && h.getRawBoneNode(n));
+    const tried = clips.filter(c => 'walk' === c.name || 'idle' === c.name);
+    if (legBones.some(x => !x) || armBones.some(x => !x) || !tried.length) {
         return 0;
     }
-    //  every part bound to those bones (a model's materials are parts of
-    //  their own), the bones' places from the first
+    //  each leg segment's thickness, from the vertices its bone mostly moves
     const meshes = [];
     vrm.scene.traverse(o => {
-        if (o.isSkinnedMesh && bones.every(b => o.skeleton.bones.includes(b))) {
+        if (o.isSkinnedMesh) {
             meshes.push(o);
         }
     });
-    if (!meshes.length) {
-        return 0;
-    }
-    const sk = meshes[0].skeleton;
-    //  each bone's place as bound: its inverse undone
-    const at = bone => new Vector3().setFromMatrixPosition(new Matrix4().copy(sk.boneInverses[sk.bones.indexOf(bone)]).invert());
-    const [armL, armR, legL, legR] = bones.map(at);
-    const middle = (legL.x + legR.x) / 2;
-    const v = new Vector3();
-    const out = [];
-    for (const mesh of meshes) {
-        const legs = new Set([mesh.skeleton.bones.indexOf(bones[2]), mesh.skeleton.bones.indexOf(bones[3])]);
-        const pos = mesh.geometry.attributes.position;
-        const index = mesh.geometry.attributes.skinIndex;
-        const weight = mesh.geometry.attributes.skinWeight;
-        if (!pos || !index || !weight) {
-            continue;
-        }
-        for (let i = 0; i < pos.count; i++) {
-            let best = 0;
-            for (let k = 1; k < 4; k++) {
-                if (weight.getComponent(i, k) > weight.getComponent(i, best)) {
-                    best = k;
+    const bound = (mesh, bone) => new Vector3().setFromMatrixPosition(new Matrix4().copy(mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(bone)]).invert());
+    const toLine = (q, a, b) => {
+        const ab = b.clone().sub(a);
+        const t = Math.max(0, Math.min(1, q.clone().sub(a).dot(ab) / (ab.lengthSq() || 1)));
+        return q.distanceTo(a.clone().addScaledVector(ab, t));
+    };
+    const segments = [
+        [0, 1],
+        [1, 2],
+        [3, 4],
+        [4, 5],
+    ];
+    const radius = segments.map(([from, to]) => {
+        const out = [];
+        const v = new Vector3();
+        for (const mesh of meshes) {
+            const sk = mesh.skeleton;
+            const at = sk.bones.indexOf(legBones[from]);
+            if (at < 0 || !sk.bones.includes(legBones[to])) {
+                continue;
+            }
+            const a0 = bound(mesh, legBones[from]);
+            const b0 = bound(mesh, legBones[to]);
+            const { position: pos, skinIndex: index, skinWeight: weight } = mesh.geometry.attributes;
+            if (!pos || !index || !weight) {
+                continue;
+            }
+            for (let i = 0; i < pos.count; i++) {
+                let best = 0;
+                for (let k = 1; k < 4; k++) {
+                    if (weight.getComponent(i, k) > weight.getComponent(i, best)) {
+                        best = k;
+                    }
+                }
+                if (weight.getComponent(i, best) >= 0.5 && at === index.getComponent(i, best)) {
+                    out.push(toLine(v.fromBufferAttribute(pos, i).applyMatrix4(mesh.bindMatrix), a0, b0));
                 }
             }
-            if (weight.getComponent(i, best) >= 0.5 && legs.has(index.getComponent(i, best))) {
-                v.fromBufferAttribute(pos, i).applyMatrix4(mesh.bindMatrix);
-                out.push(Math.abs(v.x - middle));
-            }
+        }
+        out.sort((x, y) => x - y);
+        return out.length ? out[Math.floor(out.length * 0.98)] : 0;
+    });
+    //  in the scene's units, as bound: a margin of a twelfth of the leg
+    const world = x => x.getWorldPosition(new Vector3());
+    vrm.scene.updateWorldMatrix(true, true);
+    //  (the bound places from a part bound to the legs: not every part is)
+    const legged = meshes.find(m => m.skeleton.bones.includes(legBones[0]) && m.skeleton.bones.includes(legBones[2]));
+    if (!legged) {
+        return 0;
+    }
+    const scale = world(legBones[0]).distanceTo(world(legBones[2])) / Math.max(1e-6, bound(legged, legBones[0]).distanceTo(bound(legged, legBones[2])));
+    const margin = world(legBones[0]).distanceTo(world(legBones[2])) / 12;
+    const mixer = new AnimationMixer(vrm.scene);
+    const moments = [];
+    for (const clip of tried) {
+        for (let k = 0; k < 8; k++) {
+            moments.push([clip, (clip.duration * k) / 8]);
         }
     }
-    if (out.length < 8) {
-        return 0;
+    const clear = angle => {
+        for (const [clip, t] of moments) {
+            mixer.stopAllAction();
+            mixer.clipAction(clip).play();
+            mixer.setTime(t);
+            spreadArms(vrm, angle);
+            h.update();
+            vrm.scene.updateWorldMatrix(true, true);
+            const [elbowL, handL, elbowR, handR] = armBones.map(world);
+            //  the hand, its fingers' end (as far again as a third of the
+            //  forearm), and the forearm's middle
+            const points = [
+                [elbowL, handL],
+                [elbowR, handR],
+            ].flatMap(([e, w]) => [w, w.clone().addScaledVector(w.clone().sub(e), 0.35), e.clone().lerp(w, 0.5)]);
+            const legs = legBones.map(world);
+            for (const q of points) {
+                for (let i = 0; i < segments.length; i++) {
+                    const [from, to] = segments[i];
+                    if (toLine(q, legs[from], legs[to]) < radius[i] * scale + margin) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    };
+    let found = Math.PI / 6;
+    for (let d = 0; d <= 30; d += 2) {
+        if (clear((d * Math.PI) / 180)) {
+            found = (d * Math.PI) / 180;
+            break;
+        }
     }
-    out.sort((a, b) => a - b);
-    const thigh = out[Math.floor(out.length * 0.9)];
-    const shoulder = (Math.abs(armL.x - middle) + Math.abs(armR.x - middle)) / 2;
-    const drop = (armL.y + armR.y) / 2 - (legL.y + legR.y) / 2;
-    if (drop <= 0) {
-        return 0;
-    }
-    //  the room to make: past the thigh by an eighth of the drop (some 3 cm
-    //  on a small avatar, 6 on a grown human), for the arm's own thickness
-    const clear = thigh + drop / 8 - shoulder;
-    const needs = clear <= 0 ? 0 : Math.asin(Math.min(1, clear / drop));
-    //  less what the clips' own body needs by the same measure: their arms
-    //  already clear it
-    return Math.max(0, Math.min(Math.PI / 6, needs - ClipsOwnSpread));
+    mixer.stopAllAction();
+    mixer.uncacheRoot(vrm.scene);
+    h.resetNormalizedPose();
+    h.update();
+    return found;
 }
 
-//  armSpread's measure of the body the shared clips were made on
-//  (Quaternius's mannequin: thighs reaching 0.151 m out, shoulders 0.192 m,
-//  0.509 m above the hips): 2.5°
-const ClipsOwnSpread = (2.5 * Math.PI) / 180;
-
-//  The arms turned out by |angle| (armSpread), on what a clip just set:
-//  called after each update of the clip, before the avatar's own
+//  The arms turned out by |angle| (armSpread), on what a clip just set,
+//  the forearms half as much again: called after each update of the clip,
+//  before the avatar's own
 const turnOut = new Quaternion();
 const outward = new Vector3(0, 0, 1);
 export function spreadArms(vrm, angle) {
-    for (const [name, sign] of [['leftUpperArm', 1], ['rightUpperArm', -1]]) {
+    for (const [name, sign, share] of [
+        ['leftUpperArm', 1, 1],
+        ['rightUpperArm', -1, 1],
+        ['leftLowerArm', 1, 0.5],
+        ['rightLowerArm', -1, 0.5],
+    ]) {
         const node = vrm.humanoid.getNormalizedBoneNode(name);
         if (node) {
-            node.quaternion.premultiply(turnOut.setFromAxisAngle(outward, sign * angle));
+            node.quaternion.premultiply(turnOut.setFromAxisAngle(outward, sign * angle * share));
         }
     }
 }
