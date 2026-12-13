@@ -416,3 +416,30 @@ key.
 - **Not yet:** the left hand, a held thing turning with the wrist; mobs
   sitting; a seat's colliders for spring bones (a tail through a chair
   back); moving smoothly between seat and floor (it snaps).
+
+## As built: phase 1 (d), the terms enforced (2026-12-12)
+
+- **One rule** (`termsForbid` in `vrm.ts`): an avatar whose maker's terms
+  let only its author (or those they license separately) wear it, or
+  don't allow passing it on, is one the hub won't pass on. A model that
+  isn't an avatar has no terms in the file and is taken as before (its
+  credit and licence are what the admin or uploader says).
+- **Where it holds** (`passable` in `looks.ts`): a look offered on `/me`
+  (`hubctl look offer`, `look import`), the hub's own look for a slot
+  (`look set`), the library (an upload on the web or by hubctl, and a
+  variant's file replaced), a board's look (not used, the reason in the
+  log, as a look that fails the checker is) and a board's model kept for
+  the hub's gallery (refused, as a blocked one is). Each says why: "The
+  hub won't pass this on to others: its maker's terms (in the file) let
+  only its author wear it."
+- **The credit from the terms:** an avatar offered without `--credit`
+  gets its own (its name, its authors, its licence and the link to it).
+- **On the preview page:** an avatar's terms under its figures (whose,
+  its licence, who may wear it, whether it may be passed on, commercial
+  use), and where they forbid it, that the hub won't offer it, put it in
+  the library or show it as a board's look.
+- **Not yet:** a person wearing their own avatar that only they may (no
+  way to bring one's own look exists yet; when it does, it's that
+  person's alone, never offered). Looks kept before this aren't checked
+  again; the public hub's one avatar (Revali: anyone may wear it and
+  pass it on, with credit) passes.

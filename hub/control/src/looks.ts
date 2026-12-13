@@ -22,6 +22,7 @@ import { pictureSize, PictureTypes } from './pictures.ts';
 import type { FileKind } from './config.ts';
 import type { BoardFiles } from './board_files.ts';
 import type { RoomOwn } from './board_places.ts';
+import { termsForbid, type VrmTerms } from './vrm.ts';
 
 export type SlotKind = 'model' | 'picture' | 'sound';
 
@@ -200,6 +201,17 @@ export function checkLook(kind: SlotKind, body: Buffer, maxBytes: number, level?
         );
     }
     return { body, sha256: sha(body), mediaType: 'audio/ogg' };
+}
+
+//  A checked look the hub may pass on to others (offer, serve as a slot's,
+//  put in the library): not an avatar whose maker's terms forbid it (H43
+//  decision 3). Throws a HubError saying why not
+export function passable(checked: CheckedLook): CheckedLook {
+    const why = termsForbid(checked.measured?.vrm);
+    if (why) {
+        throw new HubError('terms', `The hub won't pass this on to others: ${why}.`);
+    }
+    return checked;
 }
 
 export interface LookFile {
@@ -439,7 +451,7 @@ export class HubLooks {
                 `"${slot}" isn't a slot. The slots: ${SlotNames.join(', ')}, and object:<type>.`
             );
         }
-        const checked = checkLook(info.kind, body, limitFor(this.maxBytes(), info.kind, '3d'), '3d');
+        const checked = passable(checkLook(info.kind, body, limitFor(this.maxBytes(), info.kind, '3d'), '3d'));
         this.keep(checked);
         this.load(true);
         const file: LookFile = {
@@ -474,7 +486,7 @@ export class HubLooks {
             throw new HubError('usage', 'A look offered needs a --title of 1 to 40 characters.');
         }
         this.load(true);
-        const checked = checkLook('model', body, limitFor(this.maxBytes(), 'model', '3d'), '3d');
+        const checked = passable(checkLook('model', body, limitFor(this.maxBytes(), 'model', '3d'), '3d'));
         if (this.state.offered.some(f => f.sha256 === checked.sha256)) {
             throw new HubError('usage', 'That look is offered already.');
         }
@@ -490,7 +502,7 @@ export class HubLooks {
             name: name.slice(0, 100),
             setAt: new Date(this.now()).toISOString(),
             title: text,
-            ...(credit ? { credit: creditOf(credit) } : {}),
+            ...(credit ? { credit: creditOf(credit) } : termsCredit(checked.measured?.vrm)),
         };
         this.state.offered.push(look);
         this.save();
@@ -571,7 +583,7 @@ export class HubLooks {
         if (!v) {
             throw new HubError('usage', `The library has no "${name}" ${n}.`);
         }
-        const checked = checkLook(v.kind, body, limitFor(this.maxBytes(), v.kind, v.level), v.level);
+        const checked = passable(checkLook(v.kind, body, limitFor(this.maxBytes(), v.kind, v.level), v.level));
         if (checked.sha256 !== v.sha256) {
             this.keep(checked);
             Object.assign(v, { sha256: checked.sha256, size: checked.body.length, mediaType: checked.mediaType });
@@ -652,7 +664,7 @@ export class HubLooks {
         if (undefined !== given.made && !(Mades as readonly string[]).includes(given.made)) {
             throw new HubError('usage', 'How it was made (--made) is hand or checked.');
         }
-        const checked = checkLook(kind, body, limitFor(this.maxBytes(), kind, level), level);
+        const checked = passable(checkLook(kind, body, limitFor(this.maxBytes(), kind, level), level));
         if (l.variants.some(v => v.sha256 === checked.sha256)) {
             throw new HubError('usage', `That file is "${key}" already.`);
         }
@@ -919,6 +931,22 @@ function creditOf(c: LibraryCredit): LibraryCredit {
     };
 }
 
+//  an avatar's credit from its maker's terms (H43 decision 3), where the
+//  admin gave none
+function termsCredit(t: VrmTerms | undefined): { credit?: LibraryCredit } {
+    const by = t?.authors.filter(a => a.trim()).join(', ');
+    if (!t || !by) {
+        return {};
+    }
+    return {
+        credit: {
+            text: (t.name.trim() ? `${t.name.trim()} by ${by}` : by).slice(0, 200),
+            licence: t.licence.slice(0, 60),
+            ...(t.licenceUrl ? { licenceUrl: t.licenceUrl } : {}),
+        },
+    };
+}
+
 //  as a look carries it
 const fileCredit = (c: LibraryCredit): FileCredit => ({ text: c.text, ...(c.url ? { url: c.url } : {}), licence: c.licence, ...(c.licenceUrl ? { licenceUrl: c.licenceUrl } : {}) });
 
@@ -1033,7 +1061,7 @@ export class WorldLooks {
                 return null; //  not kept yet: asked again next time
             }
             try {
-                const look = checkLook(f.kind, body, limitFor(this.deps.maxBytes(), f.kind, f.level), f.level);
+                const look = passable(checkLook(f.kind, body, limitFor(this.deps.maxBytes(), f.kind, f.level), f.level));
                 let path = files.path(f.sha256) ?? '';
                 if ('model' === f.kind) {
                     //  the cleaned model, which is what's served

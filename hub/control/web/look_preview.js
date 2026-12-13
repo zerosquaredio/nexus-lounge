@@ -199,11 +199,23 @@ function note(box, text) {
     box.append(p);
 }
 
+//  an avatar's maker's terms (H43 decision 3), as the file gives them
+function terms(t) {
+    if (!t) {
+        return [];
+    }
+    return [
+        'An avatar (VRM ' + t.version + ')' + (t.name ? ', “' + t.name + '”' : '') + (t.authors.length ? ' by ' + t.authors.join(', ') : '') + '; ' + t.licence,
+        (t.authorOnly ? 'only its author may wear it' : 'anyone may wear it') + '; ' + (t.redistribution ? 'it may be passed on' : 'it may not be passed on') + '; ' + (t.commercial ? 'commercial use allowed' : 'not for commercial use'),
+    ];
+}
+
 function figures(f) {
     return [
         num(f.triangles) + ' triangles, ' + num(f.drawCalls) + ' draw call' + (1 === f.drawCalls ? '' : 's'),
         'the file ' + mb(f.bytes) + '; pictures ' + mb(f.textureBytes) + (f.maxTextureSide ? ', the largest ' + num(f.maxTextureSide) + ' a side' : ''),
         num(f.bones) + ' bones; ' + (f.animations.length ? f.animations.length + ' clip' + (1 === f.animations.length ? '' : 's') : 'no clips'),
+        ...terms(f.vrm),
     ];
 }
 
@@ -246,6 +258,10 @@ async function show(report, title) {
     }
     say((title ? title + ': ' : '') + 'as this hub takes it, as made and at Low. Drag to turn, scroll to come nearer.');
     list(fa, figures(o.figures));
+    const t = o.figures.vrm;
+    if (t && (t.authorOnly || !t.redistribution)) {
+        note(fa, (t.authorOnly ? 'Its maker’s terms let only its author wear it' : 'Its maker’s terms don’t let it be passed on') + ': this hub won’t offer it to others, put it in the library, or show it as a board’s look.');
+    }
     note(fa, o.over3d.length ? 'Over this hub’s budget as made: ' + o.over3d.join('; ') + '.' : 'Within this hub’s budget as made.');
     const low = report.low;
     if (low.url) {

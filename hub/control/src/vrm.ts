@@ -374,6 +374,22 @@ export interface VrmTerms {
     commercial: boolean;
 }
 
+//  Why a model's maker's terms keep the hub from passing it on (offering it
+//  to others, putting it in the library, serving a board's look to its
+//  visitors: H43 decision 3); null where they don't, or it's no avatar
+export function termsForbid(t: VrmTerms | undefined | null): string | null {
+    if (!t) {
+        return null;
+    }
+    if (t.authorOnly) {
+        return "its maker's terms (in the file) let only its author wear it";
+    }
+    if (!t.redistribution) {
+        return "its maker's terms (in the file) don't allow passing it on";
+    }
+    return null;
+}
+
 function termsOf(vrm1: Json | undefined, vrm0: Json | undefined): VrmTerms | null {
     const httpsUrl = (u: unknown) => ('string' === typeof u && /^https:\/\/\S{3,600}$/.test(u) ? u : undefined);
     if (vrm1) {

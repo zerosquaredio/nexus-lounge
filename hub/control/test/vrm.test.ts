@@ -8,6 +8,11 @@ import assert from 'node:assert/strict';
 import { budgetForLevel, checkGlb } from '../src/gltf.ts';
 import { box, buildGlb, editGlb, packGlb, readGlb, type Json } from './glb.ts';
 import { SharedClips, viewerFile } from '../src/model_files.ts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { HubLooks } from '../src/looks.ts';
+import { termsForbid } from '../src/vrm.ts';
 
 const MB = 1024 * 1024;
 const Full = budgetForLevel('3d', 32 * MB);
@@ -161,4 +166,33 @@ test("the hub's shared clips (H43 step e): each served, a VRM Animation of the b
         assert.ok(!json.buffers.some((b: Json) => b.uri) && !(json.images ?? []).length, name);
     }
     assert.equal(viewerFile('/web/clips/dance.vrma'), null);
+});
+
+test("an avatar's terms enforced (H43 step d): one only its author may wear, or not to be passed on, is never offered, a slot's or in the library; one that allows it is, its credit from its terms", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hub-vrm-terms-'));
+    try {
+        const looks = new HubLooks(dir, () => ({ model: 4 * MB, picture: 64 * 1024, sound: 64 * 1024 }));
+        const meta = (over: Json) => ({ name: 'Ada', authors: ['Ana'], licenseUrl: 'https://vrm.dev/licenses/1.0/', ...over });
+        const authorOnly = withVrm({ VRMC_vrm: vrm1({ meta: meta({ avatarPermission: 'onlyAuthor', allowRedistribution: true }) }) });
+        const kept = withVrm({ VRMC_vrm: vrm1({ meta: meta({ avatarPermission: 'everyone', allowRedistribution: false }) }) });
+        assert.match(termsForbid(checkGlb(authorOnly, Full).measured.vrm)!, /only its author/);
+        assert.match(termsForbid(checkGlb(kept, Full).measured.vrm)!, /passing it on/);
+        for (const body of [authorOnly, kept]) {
+            assert.throws(() => looks.offer(body, 'Ada', 'ada.vrm'), /won't pass this on/);
+            assert.throws(() => looks.set('person', body, 'ada.vrm'), /won't pass this on/);
+            assert.throws(
+                () => looks.addVariant('statue', body, { words: 'a statue', suits: ['decoration'], credit: { text: 'Ana', licence: 'VRM' }, by: 'did:plc:someone', reviewed: false }),
+                /won't pass this on/
+            );
+        }
+        assert.equal(looks.offered().length, 0);
+        assert.equal(looks.library().length, 0);
+        //  one whose terms allow it: offered, credited from its terms
+        const o = looks.offer(withVrm({ VRMC_vrm: vrm1() }), 'Ada', 'ada.vrm');
+        assert.deepEqual(o.credit, { text: 'Ada by Ana', licence: 'VRM Public License (its terms in the file)', licenceUrl: 'https://vrm.dev/licenses/1.0/' });
+        //  and a model that's no avatar, as before
+        assert.equal(termsForbid(undefined), null);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
 });

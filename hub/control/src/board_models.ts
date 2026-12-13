@@ -22,6 +22,7 @@ import { keptFile, NotKeptYet, type BoardFiles } from './board_files.ts';
 import type { HubConfig } from './config.ts';
 import { budgetForLevel, checkGlb, checkPreviewPng, type ModelFigures } from './gltf.ts';
 import { modelBytes } from './levels.ts';
+import { termsForbid } from './vrm.ts';
 import type { Bbs } from './registry.ts';
 import type { Granted } from './access.ts';
 import { recordNames } from './nsids.ts';
@@ -449,6 +450,11 @@ export class BoardModels {
         const checked = checkGlb(body, budgetForLevel('3d', this.maxBytes));
         if (this.isBlocked(checked.sha256)) {
             throw new Error('the model is blocked on this hub');
+        }
+        //  an avatar whose maker's terms forbid passing it on (H43 decision 3)
+        const forbid = termsForbid(checked.measured.vrm);
+        if (forbid) {
+            throw new Error(`the hub won't pass it on: ${forbid}`);
         }
         //  (its room was held above, with the model's)
         const preview = await this.fetchPreview(bbs, record);
