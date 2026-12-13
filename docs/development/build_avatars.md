@@ -352,3 +352,11 @@ seat will use the sit clips.
   the standing shape alone missed that the hands swing forward, into
   thighs that bulge forward. Revali gets 16° (24° at the hands), clear
   at every step; Seed-san 10°, a relaxed arm.
+- **Revali offered on the public hub** (2026-12-12, the owner's copy,
+  non-commercial with credit as its terms allow; the cap on offered looks
+  raised from 12 to 24 for it). Its map icon by `render_icons.py` with the
+  new `--lower` (an avatar's upper arms brought down from its T-pose
+  before the picture; and each material's colour picture made the active
+  one, which the flat renderer draws), then brightened by hand (a gamma of
+  0.5): its own colours are dark browns that the hub's lighting lifts and
+  a flat render doesn't.
