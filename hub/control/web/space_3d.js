@@ -215,7 +215,18 @@ const OldDetails = { light: 'low', standard: 'medium', full: 'high' };
 //  how far in front a grabber holds a thing out (building.ts GrabAhead)
 const GrabAhead3d = 2;
 //  how far a seat is above one's feet, for a look without hips (H43 step c)
-const SeatHeight = 0.45;
+//  whether |a| holds |b|, however deep
+const isAncestor = (a, b) => {
+    for (let o = b.parent; o; o = o.parent) {
+        if (o === a) {
+            return true;
+        }
+    }
+    return false;
+};
+//  how far a look with no joints (so no sitting pose) sinks into a seat,
+//  as a share of its height: about its legs, hidden in the seat
+const PerchSink = 0.4;
 const BuildPitch = 0.8;
 const BuildPitchLow = 0.12;
 const BuildPitchHigh = 1.45;
@@ -3234,17 +3245,65 @@ class View3D {
     }
 
     //  Where someone sitting is drawn (H43 step c): their hips at the seat
-    //  (|p|, at its height), as their look last stood (an avatar's hips
-    //  bone); a look without one, standing at the seat's foot
+    //  (|p|, at its height), as their look last stood: an avatar's hips
+    //  bone, or a figure's own hips (hipsOf); a look with none (no joints,
+    //  so no sitting pose), sunk into the seat by about its legs
     seatedAt(m, p) {
         const vrm = m.group.userData.vrm;
-        const hips = vrm && this.vrms.has(vrm) && vrm.humanoid && vrm.humanoid.getRawBoneNode('hips');
-        if (!hips) {
-            return { ...p, y: Math.max(0, (p.y || 0) - SeatHeight) };
+        const bone = vrm && this.vrms.has(vrm) && vrm.humanoid && vrm.humanoid.getRawBoneNode('hips');
+        const hips = bone ? [bone] : this.hipsOf(m.group);
+        if (!hips.length) {
+            return { ...p, y: Math.max(0, (p.y || 0) - PerchSink * m.group.userData.hips.height) };
         }
-        const at = hips.getWorldPosition(new Vector3());
+        const at = new Vector3();
+        const v = new Vector3();
+        for (const h of hips) {
+            at.add(h.getWorldPosition(v));
+        }
+        at.divideScalar(hips.length);
         const g = m.group.position;
         return { ...p, x: p.x - (at.x - g.x), y: (p.y || 0) - (at.y - g.y), z: p.z - (at.z - g.z) };
+    }
+
+    //  A figure's hips, without an avatar's: a node named hips or pelvis
+    //  (KayKit's, Mixamo's), else where its legs join it (Kenney's
+    //  leg-left and leg-right, an upper leg's pivot); none for a look
+    //  without joints. Found again only when its look changes (with the
+    //  look's height, for one without)
+    hipsOf(group) {
+        const key = group.children.map(o => o.uuid).join();
+        const kept = group.userData.hips;
+        if (kept && kept.key === key) {
+            return kept.nodes;
+        }
+        const look = group;
+        let hips = null;
+        const legs = [];
+        look.traverse(o => {
+            if (o.isMesh || o.isSkinnedMesh) {
+                return;
+            }
+            const n = String(o.name || '');
+            if (!hips && /(^|[:_.\s-])(hips|pelvis)$/i.test(n)) {
+                hips = o;
+            } else if (/leg/i.test(n) && !/lower|shin|calf|foot|knee/i.test(n)) {
+                legs.push(o);
+            }
+        });
+        //  the pair of legs nearest the figure's top: upper legs, not their
+        //  children
+        const top = legs.filter(l => !legs.some(o => o !== l && isAncestor(o, l)));
+        const found = hips ? [hips] : top.length >= 2 ? top.slice(0, 2) : [];
+        //  its own shape's height (not its name above it)
+        const box = new Box3();
+        group.traverse(o => {
+            if (o.isMesh && !o.isSprite && o.visible) {
+                box.union(new Box3().setFromObject(o));
+            }
+        });
+        const height = box.isEmpty() ? 0 : box.max.y - box.min.y;
+        group.userData.hips = { key, nodes: found, height: Math.min(height, 3) };
+        return found;
     }
 
     //  a thing's own lean frame, as drawn: where its seats and holds are
