@@ -23,6 +23,8 @@ import { slotInfo, slotOfFor, SlotFileKinds, type SlotKind } from './looks.ts';
 import { budgetForLevel, checkGlb } from './gltf.ts';
 import { classOfSlot, defaultLevel, levelOfFile, LevelNames, levelsFor, modelBytes, overBudget, ruledOut, rulesFor, type Level, type Made } from './levels.ts';
 import { pictureSize } from './pictures.ts';
+import { creditOf } from './board_places.ts';
+import type { FileCredit } from './looks.ts';
 
 //  A look file a manifest names (build_asset_levels.md step 1): a slot's or
 //  a record's, at the level it says (or its kind's), and how it was made.
@@ -36,6 +38,8 @@ export interface LookFile {
     made: Made;
     //  whether the manifest said its level
     said: boolean;
+    //  who made it, and its licence, as the manifest says (a slot's look)
+    credit?: FileCredit;
 }
 
 //  A slot's file, the one drawn now (its kind's level, else the first),
@@ -49,6 +53,8 @@ export interface SlotFile {
     //  its picture for the map (a `map`-level picture beside a model:
     //  build_asset_levels step 5), drawn there in place of a shape
     icon?: { sha256: string; made: Made };
+    //  who made it, and its licence (a credit not one left out)
+    credit?: FileCredit;
 }
 
 //  How a look file measures against its level's budget (step 2)
@@ -79,7 +85,8 @@ export function manifestLooks(value: unknown): LookFile[] {
         }
         const slot = slotOfFor(e.for);
         const { level, made, said } = levelOfFile(e, e.kind, slot);
-        out.push({ sha256: e.sha256.toLowerCase(), kind: e.kind, for: 'string' === typeof e.for ? e.for : '', slot, level, made, said });
+        const credit = creditOf(e.credit) ?? undefined;
+        out.push({ sha256: e.sha256.toLowerCase(), kind: e.kind, for: 'string' === typeof e.for ? e.for : '', slot, level, made, said, ...(credit ? { credit } : {}) });
     }
     return out;
 }
@@ -143,8 +150,12 @@ export function manifestSlots(value: unknown): Record<string, SlotFile> {
         }
         const had = out[f.slot];
         if (!had) {
-            out[f.slot] = { sha256: f.sha256, kind, level: f.level, made: f.made, levels: { [f.level]: { sha256: f.sha256, made: f.made } } };
+            out[f.slot] = { sha256: f.sha256, kind, level: f.level, made: f.made, levels: { [f.level]: { sha256: f.sha256, made: f.made } }, ...(f.credit ? { credit: f.credit } : {}) };
             continue;
+        }
+        had.credit ??= f.credit;
+        if (!had.credit) {
+            delete had.credit;
         }
         had.levels[f.level] ??= { sha256: f.sha256, made: f.made };
         //  the kind's own level drawn, where a later file is at it

@@ -900,7 +900,7 @@ export interface WorldLooksDeps {
     hub: HubLooks | null;
     files: BoardFiles | null;
     //  the slots a board's manifest fills with files the hub took
-    slotsOf: (board: string) => Record<string, { sha256: string; kind: SlotKind; level?: string; levels?: Partial<Record<string, { sha256: string }>>; icon?: { sha256: string } }>;
+    slotsOf: (board: string) => Record<string, { sha256: string; kind: SlotKind; level?: string; levels?: Partial<Record<string, { sha256: string }>>; icon?: { sha256: string }; credit?: FileCredit }>;
     //  a file the admin blocked (asset_blocks.ts), by the hash it was
     //  offered by or the one it's served by
     blocked?: (sha256: string) => boolean;
@@ -1034,9 +1034,11 @@ export class WorldLooks {
         if (!checked) {
             return null;
         }
-        //  its picture for the map, once kept and passed as a picture
+        //  its picture for the map, once kept and passed as a picture; and
+        //  its credit, as its manifest gives it
         const icon = f.icon ? this.checkedLook(board, slot, { kind: 'picture', sha256: f.icon.sha256, level: 'map' }) : null;
-        const look = icon ? { ...checked, icon: { url: icon.url, sha256: icon.sha256 } } : checked;
+        const pictured = icon ? { ...checked, icon: { url: icon.url, sha256: icon.sha256 } } : checked;
+        const look = f.credit ? { ...pictured, credit: f.credit } : pictured;
         const lighter = low && low.sha256 !== f.sha256 ? this.checkedLook(board, slot, { kind: f.kind, sha256: low.sha256, level: '3d-low' }) : null;
         if (lighter) {
             return { ...look, low: { url: lighter.url, sha256: lighter.sha256 } };

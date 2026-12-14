@@ -670,6 +670,16 @@ export const ChatScript = String.raw`(function () {
         if (!z) { return system(live ? "You aren't standing anywhere yet." : 'The places are still loading.'); }
         if (name) {
             var found = findHere(name);
+            //  a way out, by the start of its name: where it leads, and its
+            //  door's credit
+            var want = name.toLowerCase();
+            var exit = found ? null : (z.exits || []).filter(function (x) { return 0 === String(x.name).toLowerCase().indexOf(want); })[0];
+            if (exit) {
+                var to = exit.to && live.entities.get(exit.to);
+                system('The way ' + exit.name + (to ? ', to ' + (to.title || to.name || '') : '') + '.');
+                modelCredit('Its door', exit.model);
+                return;
+            }
             if (!found) { return system('Nobody here called ' + name + '.'); }
             var thing = live.entities.get(found);
             if (thing && 'object' === thing.type) { return lookAt(thing); }
@@ -751,44 +761,46 @@ export const ChatScript = String.raw`(function () {
         if (live) { live.entities.forEach(function (e) { if ('object' === e.type && e.mob && e.zone === zoneId) { out.push(e); } }); }
         return out;
     }
+    //  A model's credit, as its licence asks (https links only), as a line:
+    //  "LABEL: TEXT, LICENCE", the hub's simplified copy said (a change to
+    //  the work), or its maker's lighter version's own credit
+    function modelCredit(label, model) {
+        var c = model && model.credit;
+        if (!c || 'string' !== typeof c.text) { return; }
+        var p = document.createElement('p'), link = function (text, url) {
+            if ('string' !== typeof url || !/^https:\/\//.test(url)) { return document.createTextNode(text); }
+            var a = document.createElement('a');
+            a.textContent = text;
+            a.href = url;
+            a.rel = 'noopener nofollow ugc';
+            a.target = '_blank';
+            return a;
+        };
+        var credit = function (c) {
+            p.appendChild(link(c.text, c.url));
+            if ('string' === typeof c.licence) {
+                p.appendChild(document.createTextNode(', '));
+                p.appendChild(link(c.licence, c.licenceUrl));
+            }
+        };
+        p.className = 'system';
+        p.appendChild(document.createTextNode(label + ': '));
+        credit(c);
+        var low = model.low;
+        if (low && low.hub) {
+            p.appendChild(document.createTextNode('; ' + SimplifiedNote));
+        } else if (low && low.credit && 'string' === typeof low.credit.text) {
+            p.appendChild(document.createTextNode('; at Low: '));
+            credit(low.credit);
+        }
+        p.appendChild(document.createTextNode('.'));
+        addLine(p);
+    }
     //  an object looked at: a mob's description, and its values in words
     function lookAt(e) {
         system(e.title + (e.mob ? ': ' + e.mob.long : '.'));
         if (e.mob && e.near) { system('It is by ' + (e.near === liveYou ? 'you' : thingName(e.near)) + '.'); }
-        //  its own model's credit, as its licence asks (https links only)
-        var c = e.model && e.model.credit;
-        if (c && 'string' === typeof c.text) {
-            var p = document.createElement('p'), link = function (text, url) {
-                if ('string' !== typeof url || !/^https:\/\//.test(url)) { return document.createTextNode(text); }
-                var a = document.createElement('a');
-                a.textContent = text;
-                a.href = url;
-                a.rel = 'noopener nofollow ugc';
-                a.target = '_blank';
-                return a;
-            };
-            var credit = function (c) {
-                p.appendChild(link(c.text, c.url));
-                if ('string' === typeof c.licence) {
-                    p.appendChild(document.createTextNode(', '));
-                    p.appendChild(link(c.licence, c.licenceUrl));
-                }
-            };
-            p.className = 'system';
-            p.appendChild(document.createTextNode('Its model: '));
-            credit(c);
-            //  the hub's simplified copy, a change to the work, said; or its
-            //  maker's lighter version's own credit, where it has one
-            var low = e.model.low;
-            if (low && low.hub) {
-                p.appendChild(document.createTextNode('; ' + SimplifiedNote));
-            } else if (low && low.credit && 'string' === typeof low.credit.text) {
-                p.appendChild(document.createTextNode('; at Low: '));
-                credit(low.credit);
-            }
-            p.appendChild(document.createTextNode('.'));
-            addLine(p);
-        }
+        modelCredit('Its model', e.model);
         var fields = e.boardType ? e.boardType.fields : Object.keys(e.values || {}).map(function (k) { return { name: k, label: k }; });
         var words = fields.filter(function (f) { return undefined !== (e.values || {})[f.name]; }).map(function (f) {
             var v = e.values[f.name];

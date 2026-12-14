@@ -222,6 +222,16 @@ test("a manifest's slots: each once, by the first file of the kind it takes", ()
         }
     );
     assert.deepEqual(manifestSlots(null), {});
+    //  a look's credit, from its files (one not a credit left out)
+    const credit = { text: 'Doors by angeliqueshelley', url: 'https://skfb.ly/oRHUM', licence: 'CC-BY-4.0' };
+    const credited = manifestSlots({
+        files: [
+            { sha256: a, size: 1, kind: 'model', for: 'slot:door', credit },
+            { sha256: b, size: 1, kind: 'model', for: 'slot:person', credit: { licence: 'CC0-1.0' } },
+        ],
+    });
+    assert.deepEqual(credited.door!.credit, credit);
+    assert.equal(credited.person!.credit, undefined);
 });
 
 test("a manifest's files at each level (build_asset_levels.md step 1): said or their kind's, how made, and the usual one drawn", () => {
@@ -270,7 +280,7 @@ function layers(cuts?: HubCuts, ruled?: (board: string, slot: string) => string 
     files.name('cool', named);
     files.put(named[0]!.sha256, boardDoor);
     files.put(named[1]!.sha256, Junk);
-    const slots: Record<string, Record<string, { sha256: string; kind: 'model'; level?: string; levels?: Record<string, { sha256: string }>; icon?: { sha256: string } }>> = {
+    const slots: Record<string, Record<string, { sha256: string; kind: 'model'; level?: string; levels?: Record<string, { sha256: string }>; icon?: { sha256: string }; credit?: { text: string; licence?: string } }>> = {
         cool: {
             door: { sha256: named[0]!.sha256, kind: 'model' },
             mob: { sha256: named[1]!.sha256, kind: 'model' },
@@ -313,6 +323,11 @@ test("looks by layer: a board's own over the hub's, the hub's over the built-in 
         assert.deepEqual(Object.keys(s.world.place('cool')), ['door']);
         assert.equal(s.world.place('cool').door!.sha256, theirs.sha256);
         assert.equal(s.world.place(null).door!.sha256, hubDoor.sha256);
+        //  its credit, as its manifest gives it, with the look
+        const credit = { text: 'Doors by angeliqueshelley', licence: 'CC-BY-4.0' };
+        s.slots.cool!.door!.credit = credit;
+        assert.deepEqual(s.world.pick('cool', ['door'])!.credit, credit);
+        delete s.slots.cool!.door!.credit;
         //  the board's layer first, whatever the slot: its "object" before
         //  the hub's "object:cat"
         s.looks.set('object:cat', door(), 'cat.glb');

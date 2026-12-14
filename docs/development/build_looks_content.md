@@ -384,5 +384,10 @@ shut, opens as someone comes, and shuts again after.
   "CLIP=close:8.33-16.67:2"` cuts a maker's one opening-and-closing clip
   in two, sped up. The first: "Cyberpunk Japanese Doors Opening
   Animation" by angeliqueshelley (CC BY 4.0), for test's door.
+- **A slot's look's credit** (for the door, CC BY): a board's `looks` may
+  give a `credit` beside its levels, listed with each file in its
+  manifest (`leaf.manifest#file` `credit`), carried with the look; said
+  by `/look NAME` for a way out ("Its door: ...") and, at Debug, under
+  the room's ways out.
 - **Not yet:** a door that asks first, or opens only for some (a "use"
   door the hub decides on); sound.

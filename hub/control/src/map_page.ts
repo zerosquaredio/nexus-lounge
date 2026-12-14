@@ -2301,6 +2301,14 @@ export const MapScript = String.raw`(function () {
                     var to = state.entities.get(x.to);
                     return x.name + (to ? ' (' + nameOf(to) + ')' : '');
                 }).join(', '), 'dim'));
+                //  each door's model's credit (a board's door): in the Debug
+                //  view only; /look NAME gives it otherwise
+                if ('debug' === detail3d) {
+                    zone.exits.forEach(function (x) {
+                        var line = creditLine('The door ' + x.name, x.model);
+                        if (line) { list.appendChild(line); }
+                    });
+                }
             }
         }
         var all = p.rooms.concat(p.leaves.filter(function (l) { return l.online; }), p.leaves.filter(function (l) { return !l.online; }));
