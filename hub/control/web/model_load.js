@@ -244,13 +244,48 @@ export function armSpread(vrm, clips) {
     }
     const scale = world(legBones[0]).distanceTo(world(legBones[2])) / Math.max(1e-6, bound(legged, legBones[0]).distanceTo(bound(legged, legBones[2])));
     const margin = world(legBones[0]).distanceTo(world(legBones[2])) / 12;
+    //  the arms' own surface: a sample of the vertices each forearm, hand
+    //  and finger mostly moves (not what hangs from the arm, as feathers
+    //  do: the colliders keep those out), each with its bone, as bound
+    const armed = new Set();
+    for (const side of ['left', 'right']) {
+        const hand = h.getRawBoneNode(side + 'Hand');
+        armed.add(h.getRawBoneNode(side + 'LowerArm'));
+        hand.traverse(o => armed.add(o));
+    }
+    const surface = [];
+    for (const mesh of meshes) {
+        const { position: pos, skinIndex: index, skinWeight: weight } = mesh.geometry.attributes;
+        if (!pos || !index || !weight) {
+            continue;
+        }
+        const step = Math.max(1, Math.floor(pos.count / 20000));
+        for (let i = 0; i < pos.count; i += step) {
+            let best = 0;
+            for (let k = 1; k < 4; k++) {
+                if (weight.getComponent(i, k) > weight.getComponent(i, best)) {
+                    best = k;
+                }
+            }
+            const at = index.getComponent(i, best);
+            const bone = mesh.skeleton.bones[at];
+            if (bone && armed.has(bone) && weight.getComponent(i, best) >= 0.5) {
+                //  where the bone holds it, as it stands bound
+                surface.push({ mesh, bone, local: new Vector3().fromBufferAttribute(pos, i).applyMatrix4(mesh.bindMatrix).applyMatrix4(mesh.skeleton.boneInverses[at]) });
+            }
+        }
+    }
+    //  no more than a few hundred, evenly
+    const every = Math.max(1, Math.floor(surface.length / 400));
+    const sampled = surface.filter((_, i) => 0 === i % every);
     const mixer = new AnimationMixer(vrm.scene);
     const moments = [];
     for (const clip of tried) {
-        for (let k = 0; k < 8; k++) {
-            moments.push([clip, (clip.duration * k) / 8]);
+        for (let k = 0; k < 16; k++) {
+            moments.push([clip, (clip.duration * k) / 16]);
         }
     }
+    const placed = new Vector3();
     const clear = angle => {
         for (const [clip, t] of moments) {
             mixer.stopAllAction();
@@ -260,12 +295,15 @@ export function armSpread(vrm, clips) {
             h.update();
             vrm.scene.updateWorldMatrix(true, true);
             const [elbowL, handL, elbowR, handR] = armBones.map(world);
-            //  the hand, its fingers' end (as far again as a third of the
-            //  forearm), and the forearm's middle
-            const points = [
-                [elbowL, handL],
-                [elbowR, handR],
-            ].flatMap(([e, w]) => [w, w.clone().addScaledVector(w.clone().sub(e), 0.35), e.clone().lerp(w, 0.5)]);
+            //  the arms' surface where it is now; or, for an avatar whose
+            //  arms move no vertices, the hand, its fingers' end (as far
+            //  again as a third of the forearm) and the forearm's middle
+            const points = sampled.length
+                ? sampled.map(({ mesh, bone, local }) => placed.copy(local).applyMatrix4(bone.matrixWorld).applyMatrix4(mesh.bindMatrixInverse).applyMatrix4(mesh.matrixWorld).clone())
+                : [
+                      [elbowL, handL],
+                      [elbowR, handR],
+                  ].flatMap(([e, w]) => [w, w.clone().addScaledVector(w.clone().sub(e), 0.35), e.clone().lerp(w, 0.5)]);
             const legs = legBones.map(world);
             for (const q of points) {
                 for (let i = 0; i < segments.length; i++) {

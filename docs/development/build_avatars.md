@@ -483,3 +483,16 @@ at Low is an avatar still (`src/cutdown_vrm.ts`, used by `cutdown.ts`).
 - **Not yet:** a 0.x avatar's copy is a plain model still. Simplified
   layered clothing can let the body show through at a bent knee
   (Seed-san, walking).
+
+## Arms turned out, measured on the arms' surface (2026-12-13)
+
+The owner saw Revali's hands still in its legs. The turn was found by
+testing points along each arm (wrist, a guessed fingertip, the forearm's
+middle), which miss how thick a hand and forearm are, at eight moments
+of each clip. Now `armSpread` tests the arms' own surface: a sample of up
+to 400 vertices each forearm, hand and finger mostly moves (not what
+hangs from the arm, as Revali's feathers: the colliders keep those out),
+each placed by its bone, at sixteen moments of the walk and idle; the
+points as before only for an avatar whose arms move no vertices. The same
+gap to the legs (a twelfth of the leg). Revali 16° to 24°, its hands
+clear of its thighs through the walk; Seed-san 10° to 12°.
