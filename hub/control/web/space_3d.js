@@ -163,6 +163,9 @@ const AvatarMetres = [0.3, 2.5];
 const Behind = 3.5;
 const NearBehind = 1.5;
 const FarBehind = 12;
+//  how long after turning oneself the hub's echo of one's facing is let
+//  catch up, not followed (it lags behind a drag)
+const OwnTurnMs = 800;
 //  in first person, how far ahead of one's eyes the view may go (a pinch,
 //  the wheel, - +), never behind them
 const FarAhead = 8;
@@ -910,6 +913,7 @@ class View3D {
             }
             if (down.moved) {
                 this.yawTarget = null;
+                this.turnedAt = performance.now();
                 this.setYaw(down.yaw + dx * 0.006);
                 this.setPitch(down.pitch - dy * 0.005);
             }
@@ -3615,7 +3619,15 @@ class View3D {
             }
         } else if (turn) {
             this.yawTarget = null;
+            this.turnedAt = now;
             this.setYaw(this.yaw + turn * TurnSpeed * dt);
+        } else if (now - (this.turnedAt || 0) < OwnTurnMs) {
+            //  turning oneself (keys, or dragging just now): the hub's word
+            //  of one's facing lags behind it, so isn't followed back
+            const mine = this.map.standing();
+            if (mine && 'number' === typeof mine.facing) {
+                this.facingSeen = mine.facing;
+            }
         } else {
             this.followFacing();
             this.turnToTarget(dt);
