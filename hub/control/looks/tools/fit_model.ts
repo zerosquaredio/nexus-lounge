@@ -4,7 +4,7 @@
 //
 //    node fit_model.ts IN.(glb|gltf) OUT.glb [--turn DEGREES] [--height M |
 //      --length M] [--clip FROM=TO ...] [--drop CLIP ...]
-//      [--colour MATERIAL=#RRGGBB ...]
+//      [--colour MATERIAL=#RRGGBB ...] [--max-side PIXELS]
 //
 //  --turn     degrees about the vertical, turning the model left (counter-
 //             clockwise seen from above), so that its front faces +z
@@ -15,6 +15,9 @@
 //  --drop     a clip left out (a single pose, say)
 //  --colour   a material's colour, by its name, as a web colour (sRGB; its
 //             see-through kept): another colouring of the same model
+//  --max-side its pictures made no larger than this a side (each side a
+//             multiple of four), PNG kept PNG and JPEG kept JPEG: for a
+//             file over a board's limit, or pictures larger than wanted
 //
 //  Its JPEG pictures lose any colour profile (APP2 ICC_PROFILE segments),
 //  byte for byte otherwise: the hub draws pictures as sRGB, and refuses a
@@ -26,11 +29,14 @@
 
 import { Logger, NodeIO, getBounds } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import jpeg from 'jpeg-js';
+import { PNG } from 'pngjs';
+import { shrink } from '../../src/cutdown.ts';
 
 const args = process.argv.slice(2);
 const [input, output] = args;
 if (!input || !output) {
-    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB]');
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS]');
     process.exit(2);
 }
 const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
@@ -97,6 +103,11 @@ for (const clip of root.listAnimations()) {
 }
 
 //  the colours asked for: sRGB to the linear values glTF keeps
+const maxSide = option('--max-side')[0] ? Number(option('--max-side')[0]) : null;
+if (null !== maxSide && !(Number.isInteger(maxSide) && maxSide >= 4)) {
+    console.error('--max-side is a whole number of pixels, at least 4');
+    process.exit(2);
+}
 const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 for (const [name, hex] of colours) {
     const m = root.listMaterials().find(x => x.getName() === name);
@@ -139,6 +150,35 @@ for (const t of root.listTextures()) {
             console.log(`picture ${t.getName() || t.getURI() || '(unnamed)'}: its colour profile left out`);
         }
     }
+}
+
+//  pictures no larger than --max-side
+for (const t of null === maxSide ? [] : root.listTextures()) {
+    const image = t.getImage();
+    const type = t.getMimeType();
+    if (!image || ('image/png' !== type && 'image/jpeg' !== type)) {
+        continue;
+    }
+    const decoded =
+        'image/png' === type
+            ? (() => {
+                  const png = PNG.sync.read(Buffer.from(image));
+                  return { width: png.width, height: png.height, rgba: new Uint8Array(png.data.buffer, png.data.byteOffset, png.data.length) };
+              })()
+            : (() => {
+                  const j = jpeg.decode(image, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 1024 });
+                  return { width: j.width, height: j.height, rgba: j.data };
+              })();
+    if (Math.max(decoded.width, decoded.height) <= maxSide!) {
+        continue;
+    }
+    const small = shrink(decoded, maxSide!);
+    const body =
+        'image/png' === type
+            ? PNG.sync.write(Object.assign(new PNG({ width: small.width, height: small.height }), { data: Buffer.from(small.rgba) }))
+            : Buffer.from(jpeg.encode({ width: small.width, height: small.height, data: Buffer.from(small.rgba) }, 90).data);
+    t.setImage(new Uint8Array(body));
+    console.log(`picture ${t.getName() || t.getURI() || '(unnamed)'}: ${decoded.width}x${decoded.height} to ${small.width}x${small.height}`);
 }
 
 //  turned and scaled: the scene's roots under one new node
