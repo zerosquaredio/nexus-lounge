@@ -1803,7 +1803,10 @@ export class World {
         if (!s) {
             return "You're not in the world: open the chat to step in.";
         }
-        const to: Standing = { place: s.place, near: `built:${seat.thing}`, since: this.stamp(), at, from: null, speed: this.walkSpeed, facing: roundFacing(facing), seat };
+        //  (a built thing's seat: by it; a piece of furniture's: by nothing
+        //  else in the place, the seat saying where)
+        const near = seat.thing.startsWith('furniture:') ? null : `built:${seat.thing}`;
+        const to: Standing = { place: s.place, near, since: this.stamp(), at, from: null, speed: this.walkSpeed, facing: roundFacing(facing), seat };
         this.where.set(did, to);
         this.tell({ did, from: s, to, exit: null, by: null });
         return null;

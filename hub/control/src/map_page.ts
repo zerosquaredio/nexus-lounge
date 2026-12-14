@@ -1322,6 +1322,13 @@ export const MapScript = String.raw`(function () {
             var d = Math.hypot(e.at.x - at.x, e.at.z - at.z);
             if (d < far) { far = d; best = e; }
         });
+        //  a board's room's furniture: by its nearest seat (sat on by name)
+        (zone.furniture || []).forEach(function (f) {
+            (f.seats || []).forEach(function (s) {
+                var d = Math.hypot(s.x - at.x, s.z - at.z);
+                if (d < far) { far = d; best = { id: 'furniture:' + f.name }; }
+            });
+        });
         return best;
     }
     //  a throw being aimed (10b): the next click on the floor throws there

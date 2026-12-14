@@ -968,6 +968,14 @@ class View3D {
                 }
                 return;
             }
+            //  a piece of furniture with seats: sat on (the nearest free
+            //  seat; walking over first)
+            if ('furniture' === d.kind) {
+                if (here && d.seats && this.map.sitOn) {
+                    this.map.sitOn('furniture:' + d.name);
+                }
+                return;
+            }
             if ('door' === d.kind || 'gate' === d.kind) {
                 //  either: up to it and through
                 if (here) {
@@ -1513,7 +1521,7 @@ class View3D {
             const piece = new Group();
             piece.position.set(f.at.x, f.up || 0, f.at.z);
             piece.rotation.y = ((f.turn || 0) * Math.PI) / 180;
-            piece.userData = { kind: 'furniture', name: f.name };
+            piece.userData = { kind: 'furniture', name: f.name, seats: (f.seats || []).length };
             room.add(piece);
             this.wear(piece, f.model, SlotBoxes.object, [], piece.userData, false, false, room);
         }

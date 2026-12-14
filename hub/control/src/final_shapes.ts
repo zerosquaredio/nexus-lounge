@@ -71,7 +71,16 @@ export function placeFromFinal(value: unknown): Record<string, unknown> | null {
             const e = { ...obj(f) };
             const at = pairInMetres(e.at);
             const up = undefined === e.up ? undefined : metres(e.up);
-            return { ...e, at: at ?? null, ...(undefined === e.up ? {} : { up }) };
+            //  its seats' places, centimetres to metres (one not three
+            //  whole numbers left for the reading to refuse)
+            const seats = Array.isArray(e.seats)
+                ? e.seats.map(raw => {
+                      const s = { ...obj(raw) };
+                      const xyz = Array.isArray(s.at) && 3 === s.at.length ? s.at.map(metres) : null;
+                      return { ...s, at: xyz && xyz.every(n => null !== n) ? xyz : null };
+                  })
+                : e.seats;
+            return { ...e, at: at ?? null, ...(undefined === e.up ? {} : { up }), ...(undefined === e.seats ? {} : { seats }) };
         });
     }
     return v;

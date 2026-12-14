@@ -73,9 +73,57 @@ export interface Furniture {
     at: { x: number; z: number };
     up: number;
     turn: number;
+    //  where people may sit on it, in the model's own frame (its front +z),
+    //  and a sitter's turn from its front, clockwise seen from above
+    seats?: { at: { x: number; y: number; z: number }; facing: number }[];
 }
 
 export const MaxFurniture = 64;
+export const MaxFurnitureSeats = 8;
+
+//  Where |f|'s seat |index| is in its room, at its height, and the way one
+//  sitting there faces (degrees clockwise from north): the piece turned as
+//  the 3D view turns it (its front, +z, toward +x as |turn| grows), so a
+//  sitter faces 180 - turn, and the seat's own facing more; null if none
+export function furnitureSeatAt(f: Furniture, index: number): { at: Point; facing: number } | null {
+    const s = f.seats?.[index];
+    if (!s) {
+        return null;
+    }
+    const t = (f.turn * Math.PI) / 180;
+    const x = s.at.x * Math.cos(t) + s.at.z * Math.sin(t);
+    const z = -s.at.x * Math.sin(t) + s.at.z * Math.cos(t);
+    const round = (n: number) => Math.round(n * 1000) / 1000;
+    return {
+        at: point(round(f.at.x + x), round(f.at.z + z), round(f.up + s.at.y)),
+        facing: (((180 - f.turn + s.facing) % 360) + 360) % 360,
+    };
+}
+
+//  The furniture a seat names (World Seat thing "furniture:<name>"), its
+//  name; null for any other seat
+export function furnitureOfSeat(thing: string): string | null {
+    return thing.startsWith('furniture:') ? thing.slice('furniture:'.length) : null;
+}
+
+//  A piece's seats as its record gives them: up to MaxFurnitureSeats, each
+//  [x, y, z] within 50 m; null when they aren't
+function furnitureSeatsOf(v: unknown): NonNullable<Furniture['seats']> | null {
+    if (!Array.isArray(v) || v.length > MaxFurnitureSeats) {
+        return null;
+    }
+    const out: NonNullable<Furniture['seats']> = [];
+    for (const raw of v) {
+        const s = obj(raw);
+        const at = s.at;
+        const facing = undefined === s.facing ? 0 : s.facing;
+        if (!Array.isArray(at) || 3 !== at.length || !at.every(n => 'number' === typeof n && Number.isFinite(n) && Math.abs(n) <= 50) || 'number' !== typeof facing || !(Math.abs(facing) <= 360)) {
+            return null;
+        }
+        out.push({ at: { x: at[0], y: at[1], z: at[2] }, facing });
+    }
+    return out;
+}
 
 //  A room's furniture as its record gives it: a piece that isn't one left
 //  out, the room taken as without it; each name once
@@ -92,7 +140,9 @@ export function furnitureOf(value: unknown): Furniture[] {
         const up = undefined === f.up ? 0 : f.up;
         const turn = undefined === f.turn ? 0 : f.turn;
         const credit = creditOf(f.modelCredit);
+        const seats = undefined === f.seats ? [] : furnitureSeatsOf(f.seats);
         if (
+            null === seats ||
             !n ||
             !/^[a-z0-9][a-z0-9 -]{0,23}$/.test(n) ||
             out.some(x => x.name === n) ||
@@ -107,7 +157,7 @@ export function furnitureOf(value: unknown): Furniture[] {
         ) {
             continue;
         }
-        out.push({ name: n, model, ...(credit ? { credit } : {}), at: { x: xz[0], z: xz[1] }, up, turn });
+        out.push({ name: n, model, ...(credit ? { credit } : {}), at: { x: xz[0], z: xz[1] }, up, turn, ...(seats.length ? { seats } : {}) });
     }
     return out;
 }

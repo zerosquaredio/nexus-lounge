@@ -472,3 +472,26 @@ yellow surround missing, then the three left over from §15.
   a limit of their own for 4096 walls (the owner's offer).
 - **Not yet:** the statue (left out: a scan of unknown source), lamps
   casting shadows, a room saying its own lights.
+
+## 17. Sitting on a room's furniture (2026-12-14)
+
+The owner's next after the graphics: the furnished room's sofa, chairs and
+bed to sit on.
+
+- **The record:** a piece of `world.place#furniture` may list up to 8
+  `seats` (`#furnitureSeat`): each where a sitter's hips rest in the
+  model's own frame ([x, y, z], front +z), and a facing from its front.
+  Centimetres under the final names. The fork takes `seats` in a room's
+  `furniture` config, in metres.
+- **The hub:** `/sit sofa` (or `sofa 2`), E near it (the map page's nearest
+  seat), or a click on it in 3D sits one there: the nearest free seat,
+  walking over first when it's out of reach, the room told, as for a
+  built thing's seat. A piece's seats are worked out where it stands and
+  how it's turned (`furnitureSeatAt`: a sitter faces 180 - turn); a sitter
+  is near nothing else. Standing up, the sitting clips and who sits where
+  are the world's, as for any seat; a piece gone, its sitters stand.
+- **The futuristic room's seats,** measured on its models (the surface
+  under each spot): the sofa three at 0.44 m, the office chair one at
+  0.62, the lounge chair one at 0.47, the bed two on its edge at 0.56.
+- **Not yet:** furniture stopping people (physics level 2), and the 2D
+  map drawing furniture.

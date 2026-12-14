@@ -45,6 +45,7 @@ import { SignOnPath } from './signon.ts';
 import { mudPlayPath, WebTermPath } from './webterm.ts';
 import { acceptWebSocket, isUpgrade, type WsPeer } from './websocket.ts';
 import type { Layout, Point } from './space.ts';
+import { furnitureSeatAt } from './board_places.ts';
 import type { Move, Place, Seat, World } from './world.ts';
 import { DefaultHeight, DefaultPhysics, type Physics, type Piece } from './physics.ts';
 import type { MobMove, Mobs } from './mobs.ts';
@@ -135,7 +136,9 @@ export interface ZoneEntity {
     //  a board's room's furnishings: each where it stands, how high and
     //  how turned, in its own model (drawn as made), once that's kept and
     //  passed
-    furniture?: { name: string; at: { x: number; z: number }; up: number; turn: number; model: LookRef & { asMade: true } }[];
+    //  (|seats|: where its seats are in the place, for a view to find the
+    //  nearest; sitting is the hub's, by "sit furniture:<name>")
+    furniture?: { name: string; at: { x: number; z: number }; up: number; turn: number; model: LookRef & { asMade: true }; seats?: Point[] }[];
     //  its floor and walls by name from the hub's library, where its
     //  builders chose them (their looks are in |looks|)
     floor?: { name: string; n: number };
@@ -343,7 +346,8 @@ export function furnished(s: Pick<LiveSources, 'looks'>, p: Place): { furniture?
     for (const f of p.furniture) {
         const look = s.looks.ownLook(p.owner, { model: f.model, ...(f.credit ? { credit: f.credit } : {}) }, 'object');
         if (look) {
-            out.push({ name: f.name, at: f.at, up: f.up, turn: f.turn, model: { ...look, asMade: true } });
+            const seats = (f.seats ?? []).map((_, i) => furnitureSeatAt(f, i)!.at);
+            out.push({ name: f.name, at: f.at, up: f.up, turn: f.turn, model: { ...look, asMade: true }, ...(seats.length ? { seats } : {}) });
         }
     }
     return out.length ? { furniture: out } : {};

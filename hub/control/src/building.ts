@@ -30,6 +30,7 @@ import {
     type Kind,
 } from './placement.ts';
 import { inside, layoutOf, point, type Layout, type Point } from './space.ts';
+import { furnitureOfSeat, furnitureSeatAt, type Furniture } from './board_places.ts';
 import { DefaultHeight, drifting, flight, type Physics } from './physics.ts';
 import { Protocols } from './protocols.ts';
 import type { Strings, UnitSystem } from './strings.ts';
@@ -3968,6 +3969,11 @@ export class Building {
         }
         const thing = pick(named, here);
         if (!thing) {
+            //  a piece of the room's furniture (a board's room's), by name
+            const piece = this.furnitureNamed(named, place);
+            if (piece) {
+                return this.sitOnFurniture(did, piece, wanted, place, t);
+            }
             return named ? r('build.thing.unknown', { name: unquote(named) }) : r('sit.usage');
         }
         const seats = (thing.data.seats as Anchor[] | undefined) ?? [];
@@ -4030,6 +4036,86 @@ export class Building {
         return r('sit.sat', { thing: the(thing) });
     }
 
+    //  The piece of |place|'s furniture |text| names ("furniture:sofa" as a
+    //  view sends it, or its name, or the start of it); null if none
+    private furnitureNamed(text: string | undefined, place: Place): Furniture | null {
+        const pieces = place.furniture ?? [];
+        const raw = String(text ?? '').trim();
+        const want = plainName(unquote(furnitureOfSeat(raw) ?? raw));
+        if (!want || !pieces.length) {
+            return null;
+        }
+        return pieces.find(f => f.name === want) ?? pieces.find(f => f.name.startsWith(want)) ?? null;
+    }
+
+    //  |did| sits on |piece|'s seat |wanted| (the nearest free one, left
+    //  out): walking over first when it's out of reach; the room told
+    private sitOnFurniture(did: string, piece: Furniture, wanted: number | undefined, place: Place, t: T): EditReply {
+        const r = replier(t);
+        const world = this.deps.world;
+        const name = withArticle(piece.name, 'the');
+        const seats = piece.seats ?? [];
+        if (!seats.length) {
+            return r('sit.noSeat', { thing: cap(name) });
+        }
+        const id = `furniture:${piece.name}`;
+        const taken = new Map(world.sittersOn(id).filter(x => x.did !== did).map(x => [x.index, x.did] as [number, string]));
+        const s = world.where.get(did)!;
+        const me = world.whereNow(s);
+        let index: number;
+        if (undefined !== wanted) {
+            if (!Number.isInteger(wanted) || wanted < 0 || wanted >= seats.length) {
+                return r('sit.noSuchSeat', { thing: name, count: seats.length });
+            }
+            if (taken.has(wanted)) {
+                return r('sit.taken', { who: this.nameOf(taken.get(wanted)!) });
+            }
+            index = wanted;
+        } else {
+            let best = -1;
+            let far = Infinity;
+            seats.forEach((_, i) => {
+                const at = furnitureSeatAt(piece, i)!.at;
+                const d = Math.hypot(at.x - me.x, at.z - me.z);
+                if (!taken.has(i) && d < far) {
+                    far = d;
+                    best = i;
+                }
+            });
+            if (best < 0) {
+                return r('sit.full', { thing: cap(name) });
+            }
+            index = best;
+        }
+        const seat = furnitureSeatAt(piece, index)!;
+        const sitNow = (): boolean => {
+            if (world.sittersOn(id).some(x => x.index === index && x.did !== did) || world.sit(did, { thing: id, index }, seat.at, seat.facing)) {
+                return false;
+            }
+            this.tellRoom(did, place.id, null, accept => this.deps.strings.t(this.deps.strings.choose([], accept), 'sit.room.sat', { who: this.nameOf(did), thing: name }));
+            this.deps.changed?.();
+            return true;
+        };
+        if (Math.hypot(me.x - seat.at.x, me.z - seat.at.z) > ReachM) {
+            //  too far: to a step in front of it, and sitting on arriving
+            const f = (seat.facing * Math.PI) / 180;
+            const why = world.walk(did, seat.at.x + Math.sin(f) * 0.45, seat.at.z - Math.cos(f) * 0.45);
+            if (why) {
+                return r('carry.cannot.reach', { why });
+            }
+            const walking = world.where.get(did)!;
+            const later = this.deps.later ?? ((ms: number, fn: () => void) => void setTimeout(fn, ms).unref?.());
+            later(Math.max(0, world.arrivesAt(walking) - this.now()), () => {
+                const now = world.where.get(did);
+                if (now && now.place === place.id && now.since === walking.since && !sitNow()) {
+                    this.deps.tell?.(did, accept => this.deps.strings.t(this.deps.strings.choose([], accept), 'sit.missed', { thing: name }));
+                }
+            });
+            return r('sit.going', { thing: name });
+        }
+        return sitNow() ? r('sit.sat', { thing: name }) : r('sit.taken', { who: name });
+    }
+
     //  |did| sits on |id|'s seat |index| in |placeId|, if it's still free
     //  and still there; the room told
     private sitNow(did: string, id: string, index: number, placeId: string): boolean {
@@ -4080,6 +4166,16 @@ export class Building {
         const world = this.deps.world;
         for (const [did, s] of [...world.where]) {
             if (!s.seat) {
+                continue;
+            }
+            //  a piece of furniture's seat: still there, where it was
+            const pieceName = furnitureOfSeat(s.seat.thing);
+            if (null !== pieceName) {
+                const piece = this.deps.world.place(s.place)?.furniture?.find(f => f.name === pieceName);
+                const at = piece && furnitureSeatAt(piece, s.seat.index);
+                if (!at || Math.hypot(at.at.x - s.at.x, at.at.z - s.at.z, at.at.y - s.at.y) > 0.05) {
+                    world.stand(did);
+                }
                 continue;
             }
             const raw = this.store.byId(s.seat.thing);

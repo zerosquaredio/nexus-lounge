@@ -692,6 +692,53 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal((store.rawPlaces() as { id: string; items?: unknown }[]).find(p => 'garden' === p.id)!.items, undefined, 'the defaults again: none kept');
     });
 
+    it("lets people sit on a board's room's furniture by its seats: walking over, the seat named, full, by a view's name, and up when it goes", async () => {
+        const { building, world, quiet, told } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        //  a sofa (as a board's room has it), turned 90: its front toward +x
+        const garden = world.place('garden')!;
+        garden.furniture = [
+            {
+                name: 'sofa',
+                model: 'a'.repeat(64),
+                at: { x: -3, z: 0 },
+                up: 0.05,
+                turn: 90,
+                seats: [
+                    { at: { x: -0.5, y: 0.4, z: 0.1 }, facing: 0 },
+                    { at: { x: 0.5, y: 0.4, z: 0.1 }, facing: 0 },
+                ],
+            },
+            { name: 'plant', model: 'b'.repeat(64), at: { x: 3, z: 2 }, up: 0, turn: 0 },
+        ];
+        assert.match(await building.say(Ben, '/sit plant'), /The plant has nowhere to sit/);
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'sit', thing: 'sofa', seat: 1 })), [true, 'sit.going']);
+        quiet();
+        const ben = world.where.get(Ben)!;
+        assert.deepEqual(ben.seat, { thing: 'furniture:sofa', index: 1 });
+        //  seat 1, 0.5 m to the model's +x and 0.1 ahead, turned 90: at
+        //  (-3 + 0.1, 0 - 0.5), 0.45 up; facing 180 - 90
+        assert.deepEqual([ben.at.x, ben.at.z, ben.at.y], [-2.9, -0.5, 0.45]);
+        assert.equal(ben.facing, 90);
+        assert.equal(ben.near, null);
+        assert.ok(told.some(([who, line]) => Ana === who && /@ben sits on the sofa/.test(line)));
+        assert.match(await building.say(Ana, '/sit sofa 2'), /@ben is sitting there/);
+        //  as the map page sends it, by its name
+        await building.edit(Ana, { op: 'sit', thing: 'furniture:sofa' });
+        quiet();
+        assert.deepEqual(world.where.get(Ana)!.seat, { thing: 'furniture:sofa', index: 0 });
+        world.stand(Ana);
+        world.go(Ana, 'south');
+        world.go(Ana, 'north');
+        //  the sofa gone from the room: those on it stand
+        garden.furniture = [];
+        await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'bone', at: { x: 3, z: 0 } });
+        assert.equal(world.where.get(Ben)!.seat, undefined);
+    });
+
     it('lets people sit on a seat (H43 step c): the nearest free one or the one named, walking over first; up again by moving, by /stand, or when the seat moves', async () => {
         const { building, world, quiet, told } = made();
         world.enter(Ana);
