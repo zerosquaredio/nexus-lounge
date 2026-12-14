@@ -1163,7 +1163,8 @@ export class WorldLooks {
                 continue;
             }
             const mine = owner && own && ('room' === slot || 'sound' === slot) ? own[slot] : undefined;
-            const checked = mine ? this.checkedLook(owner!, slot, { kind: slotInfo(slot)!.kind, sha256: mine }) : null;
+            //  (a model at `3d`'s ceilings: the hub makes its own lighter copy)
+            const checked = mine ? this.checkedLook(owner!, slot, { kind: slotInfo(slot)!.kind, sha256: mine, ...('room' === slot ? { level: '3d' } : {}) }) : null;
             const theirs = checked ? this.withLow(checked, slotInfo(slot)!.kind, slot) : null;
             const credit = 'room' === slot || 'sound' === slot ? own?.credits?.[slot] : undefined;
             const r = (theirs && credit ? { ...theirs, credit } : theirs) ?? this.pick(owner, [slot]);

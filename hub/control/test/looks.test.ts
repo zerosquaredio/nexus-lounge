@@ -511,6 +511,11 @@ test("a board's room wears its own model and sound over its board's and the hub'
         assert.deepEqual(s.world.place('cool', { ...own, credits: { sound: credit } }).sound!.credit, credit);
         assert.equal(s.world.place('cool', { ...own, credits: { sound: credit } }).room!.credit, undefined);
         assert.equal(s.world.file(own.sound)!.type, 'audio/ogg');
+        //  checked at `3d`'s ceilings, not Low's
+        const hall = buildGlb({ meshes: [{ primitives: [strip(40000)] }], nodes: [{ mesh: 0 }] });
+        s.files.name('cool', [...s.named, { sha256: own.room, size: shell.length, kind: 'model' }, { sha256: own.sound, size: drip.length, kind: 'sound' }, { sha256: sha(hall), size: hall.length, kind: 'model' }]);
+        s.files.put(sha(hall), hall);
+        assert.notEqual(s.world.place('cool', { room: sha(hall) }).room!.sha256, hubShell.sha256, 'over Low, within 3d');
         //  a hub place names none of its own
         assert.equal(s.world.place(null, own).room!.sha256, hubShell.sha256);
         //  blocked: the hub's again
