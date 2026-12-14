@@ -150,6 +150,28 @@ Get-MpThreat | Where-Object { $_.ThreatName -match 'FRProxy' } | Select-Object T
      `nowPlaying` (an AzuraCast or Icecast status address, in JSON), the
      node reads it once a minute to show what's on and whether the
      station is live. Offer only stations you're allowed to share.
+
+     A station can also be **your own tracks**: Ogg audio files (`.opus`
+     or `.ogg`) in one of your folders, with a `tracks.json` beside them
+     saying each one's title, artist and licence, in the order they play:
+
+     ```json
+     { "name": "neon", "kind": "station", "tracks": "music/neon",
+       "rooms": ["workshop"], "download": true }
+     ```
+
+     ```json
+     { "default": { "artist": "Ana", "licence": "CC-BY-4.0" },
+       "tracks": [ { "file": "first.opus", "title": "First",
+                     "url": "https://...", "credit": "Ana, 2026" } ] }
+     ```
+
+     A track is played only under a licence that lets it be passed on
+     (`CC0-1.0`, `CC-BY-3.0`, `CC-BY-4.0`, `CC-BY-SA-3.0`,
+     `CC-BY-SA-4.0`, or `own` for your own work); anything else is left
+     out, and the node's log says why. The hub serves your tracks to the
+     listeners in the room, so it plays them only if its admin lets your
+     node share audio. `download` lets listeners keep them, credited.
    - `dropbox` (optional) holds the keys of the project's two Dropbox
      apps, to connect your Dropbox on the settings page (below):
 

@@ -1193,6 +1193,20 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         stations = [{ id: 'hubnode/one', name: 'one' }];
         await building.say(Ben, '/tune radio');
         assert.deepEqual([radio().on, radio().tuned], [true, 'hubnode/one']);
+        //  its station begun when switched on or changed
+        assert.ok(radio().playingSince);
+        //  no more playing in a room than it allows: two where it doesn't say
+        stations = [{ id: 'hubnode/one', name: 'one' }];
+        await building.say(Ana, '/make decoration radio two');
+        await building.say(Ana, '/make decoration radio three');
+        await building.edit(Ana, { op: 'facts', thing: 'i3', player: 'radio' });
+        await building.edit(Ana, { op: 'facts', thing: 'i4', player: 'radio' });
+        assert.match(await building.say(Ben, '/tune radio two on'), /plays one/);
+        assert.match(await building.say(Ben, '/tune radio three on'), /2 radios are playing here already/);
+        await building.say(Ben, '/tune radio off');
+        assert.equal(radio().playingSince, undefined, 'none while off');
+        assert.match(await building.say(Ben, '/tune radio three on'), /plays one/);
+        await building.say(Ben, '/tune radio three off');
         stations = [];
         assert.match(await building.say(Ben, '/tune radio on'), /no node offers a station here/);
         assert.match(await building.say(Ben, '/tune lamp on'), /doesn't play anything/);

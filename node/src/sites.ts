@@ -9,6 +9,7 @@
 import { createHash } from 'node:crypto';
 import { FeedError, parseFeed, type Feed } from './feeds.ts';
 import { FetchError, fetchListed, httpsGet, type Getter } from './net.ts';
+import type { Track } from './playlists.ts';
 
 export type SiteKind = 'feed' | 'picture' | 'station';
 
@@ -24,6 +25,11 @@ export interface SiteConfig {
     nowPlaying?: string;
     credit?: string;
     rooms?: string[];
+    //  a station of the node's own tracks: where they are ("<folder>/<path>",
+    //  with a tracks.json), in place of a stream's url; and whether
+    //  listeners may download them
+    tracks?: string;
+    download?: boolean;
 }
 
 //  a station offered wherever its node's owner is (their deck)
@@ -63,6 +69,8 @@ interface SiteState {
     //  a station's, from its status: whether it's on the air, and what's on
     live: boolean | null;
     playing: string | null;
+    //  a station of its own tracks: them, as last read (playlists.ts)
+    playlist: Track[] | null;
 }
 
 //  What a station's status says (AzuraCast's now playing, or Icecast's
@@ -133,6 +141,7 @@ export class Sites {
             picture: null,
             live: null,
             playing: null,
+            playlist: null,
         }));
         //  a station's stream is never fetched here: only its status
         const host = (u: string) => new URL(u).hostname.replace(/^\[|\]$/g, '').toLowerCase();
@@ -140,6 +149,20 @@ export class Sites {
         this.get = opts.get ?? httpsGet;
         this.now = opts.now ?? Date.now;
         this.log = opts.log ?? (() => {});
+    }
+
+    //  The stations of the node's own tracks, by name and where their
+    //  tracks are
+    playlists(): { name: string; tracks: string }[] {
+        return this.sites.flatMap(s => (s.config.tracks ? [{ name: s.config.name, tracks: s.config.tracks }] : []));
+    }
+
+    //  A station's tracks, as just read
+    setPlaylist(name: string, tracks: Track[]): void {
+        const s = this.sites.find(x => x.config.name === name && x.config.tracks);
+        if (s) {
+            s.playlist = tracks;
+        }
     }
 
     //  Fetch each site whose time has come, one at a time
@@ -210,14 +233,25 @@ export class Sites {
         return this.sites.map(s => ({
             name: s.config.name,
             kind: s.config.kind,
-            url: s.config.url,
+            ...(s.config.url ? { url: s.config.url } : {}),
             ...(s.config.description ? { description: s.config.description } : {}),
             fetchedAt: s.fetchedAt,
             problem: s.problem,
             ...(s.feed ? { title: s.feed.title, items: s.feed.items } : {}),
             ...(s.picture ? { picture: { sha256: s.picture.sha256, size: s.picture.size, type: s.picture.type } } : {}),
             ...('station' === s.config.kind
-                ? { rooms: s.config.rooms ?? [], ...(s.config.credit ? { credit: s.config.credit } : {}), live: s.live, playing: s.playing }
+                ? {
+                      rooms: s.config.rooms ?? [],
+                      ...(s.config.credit ? { credit: s.config.credit } : {}),
+                      live: s.config.tracks ? null !== s.playlist && s.playlist.length > 0 : s.live,
+                      playing: s.playing,
+                      ...(s.config.tracks
+                          ? {
+                                playlist: (s.playlist ?? []).map(({ path, ...t }) => ({ ...t, name: path.split('/').pop() })),
+                                ...(s.config.download ? { download: true } : {}),
+                            }
+                          : {}),
+                  }
                 : {}),
         }));
     }

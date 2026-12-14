@@ -12,16 +12,18 @@ import { HubError } from './errors.ts';
 import { Moderation } from './moderation.ts';
 import type { Registry } from './registry.ts';
 
-export type NodeLimitForm = 'image' | 'text' | 'ansi' | 'model';
+//  (audio: a station's own tracks, Ogg; resource_node.md §1.2)
+export type NodeLimitForm = 'image' | 'text' | 'ansi' | 'model' | 'audio';
 export type NodeLimits = Record<NodeLimitForm, number>;
 
-export const LimitForms: readonly NodeLimitForm[] = ['image', 'text', 'ansi', 'model'];
+export const LimitForms: readonly NodeLimitForm[] = ['image', 'text', 'ansi', 'model', 'audio'];
 
 export const DefaultLimits: Readonly<NodeLimits> = {
     image: MaxImageBytes,
     text: MaxTextBytes,
     ansi: MaxAnsiBytes,
     model: 8 * 1024 * 1024,
+    audio: 16 * 1024 * 1024,
 };
 
 //  The most an admin may set: what the hub can open in memory at once
@@ -30,6 +32,7 @@ export const CeilingLimits: Readonly<NodeLimits> = {
     text: 4 * 1024 * 1024,
     ansi: 1024 * 1024,
     model: 64 * 1024 * 1024,
+    audio: 64 * 1024 * 1024,
 };
 export const FloorBytes = 1024;
 

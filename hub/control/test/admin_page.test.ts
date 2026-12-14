@@ -363,7 +363,7 @@ describe('the admin page, stage 2', () => {
         assert.match(page, /name="model"[^>]*value="8192"/);
         const done = await act(alice, { what: 'nodes', id: 'limits', act: 'set', image: '4096', text: '256', ansi: '64', model: '16384' });
         assert.equal(done.location, `/admin/boards?done=set&x=${encodeURIComponent('node file limits')}`);
-        assert.deepEqual(nodeLimits(registry), { image: 4 * 1024 * 1024, text: 256 * 1024, ansi: 64 * 1024, model: 16 * 1024 * 1024 });
+        assert.deepEqual(nodeLimits(registry), { image: 4 * 1024 * 1024, text: 256 * 1024, ansi: 64 * 1024, model: 16 * 1024 * 1024, audio: 16 * 1024 * 1024 });
         assert.match((await call('GET', done.location!, alice)).body, /Saved: node file limits\.[\s\S]*name="image"[^>]*value="4096"/);
         const log = new Moderation(registry.db).history(10).filter(e => 'node-limits' === e.action);
         assert.deepEqual(log.map(e => e.actor), [`web:${Root}`]);

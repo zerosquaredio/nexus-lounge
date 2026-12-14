@@ -377,6 +377,7 @@ ${field('image', 'Pictures (PNG, JPEG, WebP)')}
 ${field('text', 'Text')}
 ${field('ansi', 'ANSI art')}
 ${field('model', 'Models (GLB)')}
+${field('audio', 'Audio (Ogg), a station’s own tracks')}
 <button>Save limits</button></form>`;
 }
 

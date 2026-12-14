@@ -6,9 +6,9 @@ import { describe, it } from 'node:test';
 import { makeConfig } from '../src/config.ts';
 import { linksOf, type Entity } from '../src/live.ts';
 import type { NodeSite } from '../src/node_sites.ts';
-import { sitesOf } from '../src/node_sites.ts';
+import { sitesOf, tracksOf } from '../src/node_sites.ts';
 import type { Bbs } from '../src/registry.ts';
-import { allowedStream, offersIn, stationsByZone, stepStation } from '../src/stations.ts';
+import { allowedStream, mayShareAudio, offersIn, stationsByZone, stepStation } from '../src/stations.ts';
 import type { Place } from '../src/world.ts';
 
 const Ana = 'did:plc:anaaaaaaaaaaaaaaaaaaaaaa';
@@ -85,6 +85,46 @@ describe('stations on offer', () => {
         assert.equal(offersIn({ offers: 'any' } as Place, 'x'), true);
         assert.equal(offersIn({} as Place, 'x'), false);
         assert.deepEqual([stepStation(['a', 'b', 'c'], 'c', 1), stepStation(['a', 'b', 'c'], 'a', -1), stepStation(['a', 'b'], 'gone', 1), stepStation([], 'a', 1)], ['a', 'c', 'a', undefined]);
+    });
+});
+
+describe("a station of a node's own tracks", () => {
+    const sha = (c: string) => c.repeat(64);
+    const track = (more: object = {}) => ({ name: 'a.opus', sha256: sha('a'), size: 1000, type: 'audio/ogg', title: 'A', artist: 'Ana', licence: 'CC-BY-4.0', seconds: 120.5, ...more });
+
+    it('takes only tracks declared under a licence that lets them be passed on, measured, Ogg', () => {
+        assert.deepEqual(
+            tracksOf([
+                track({ url: 'https://example.org/a', credit: 'Ana, 2026' }),
+                track({ licence: 'all rights reserved' }),
+                track({ type: 'audio/mpeg' }),
+                track({ seconds: 0 }),
+                track({ sha256: 'nope' }),
+                track({ title: '' }),
+            ]),
+            [{ ...track(), url: 'https://example.org/a', credit: 'Ana, 2026' }]
+        );
+        const [s] = sitesOf({ sites: [{ name: 'neon', kind: 'station', rooms: ['workshop'], playlist: [track()], download: true }] });
+        assert.deepEqual([s!.url, s!.live, s!.download, s!.playlist!.length], ['', true, true, 1]);
+    });
+
+    it("is offered from nodes the admin lets share audio, the hub's own unless it's off, needing no stream site", () => {
+        const sites = { hubnode: [{ name: 'neon', kind: 'station', url: '', fetchedAt: null, problem: null, rooms: ['workshop'], live: true, playing: null, playlist: tracksOf([track()]), download: true }] as NodeSite[] };
+        const deps = (audio: object) => ({
+            config: makeConfig({ space: { enabled: true }, nodes: { hubNode: 'hubnode', ...audio } }),
+            nodes: () => [node('hubnode', Ana), node('anadeck', Ana)],
+            sites: (n: string) => (sites as Record<string, NodeSite[]>)[n] ?? (sites as Record<string, NodeSite[]>).hubnode!,
+            place: (id: string) => ({ id, offers: 'any' }) as Place,
+            whereIs: () => null,
+        });
+        const ids = (audio: object) => stationsByZone(deps(audio)).get('zone:workshop')?.map(s => s.id) ?? [];
+        assert.deepEqual(ids({}), ['hubnode/neon'], "trusted, the default: the hub's own node alone");
+        const [st] = stationsByZone(deps({})).get('zone:workshop')!;
+        assert.deepEqual([st!.url, st!.tracks?.length, st!.download], [undefined, 1, true]);
+        assert.deepEqual(ids({ audioTrusted: ['anadeck'] }), ['anadeck/neon', 'hubnode/neon']);
+        assert.deepEqual(ids({ audio: 'open' }), ['anadeck/neon', 'hubnode/neon']);
+        assert.deepEqual(ids({ audio: 'off' }), []);
+        assert.equal(mayShareAudio(makeConfig({ nodes: { hubNode: 'hubnode', audio: 'off' } }), 'hubnode'), false);
     });
 });
 

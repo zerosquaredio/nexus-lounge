@@ -37,6 +37,52 @@ export interface NodeSite {
     credit?: string;
     live?: boolean | null;
     playing?: string | null;
+    //  a station of the node's own tracks: them, in order, and whether
+    //  listeners may download them (it has no url then)
+    playlist?: NodeTrack[];
+    download?: boolean;
+}
+
+//  the licences a shared track may have: each lets it be passed on
+export const TrackLicences = ['CC0-1.0', 'CC-BY-3.0', 'CC-BY-4.0', 'CC-BY-SA-3.0', 'CC-BY-SA-4.0', 'own'] as const;
+export const MaxTracks = 200;
+
+export interface NodeTrack {
+    //  its file's name, hash, size and type (Ogg)
+    name: string;
+    sha256: string;
+    size: number;
+    type: 'audio/ogg';
+    title: string;
+    artist: string;
+    licence: (typeof TrackLicences)[number];
+    url?: string;
+    credit?: string;
+    seconds: number;
+}
+
+//  A node's tracks, checked: each declared under a licence that lets it be
+//  passed on, measured, Ogg
+export function tracksOf(raw: unknown): NodeTrack[] {
+    if (!Array.isArray(raw)) {
+        return [];
+    }
+    const out: NodeTrack[] = [];
+    for (const t of raw.slice(0, MaxTracks)) {
+        const r = (t ?? {}) as Record<string, unknown>;
+        const licence = TrackLicences.find(l => l === r.licence);
+        const title = plain(r.title, 200);
+        const artist = plain(r.artist, 200);
+        const name = plain(r.name, 200);
+        const seconds = 'number' === typeof r.seconds && Number.isFinite(r.seconds) && r.seconds > 0 && r.seconds <= 3 * 3600 ? Math.round(r.seconds * 100) / 100 : 0;
+        if (!licence || !title || !artist || !name || !seconds || 'audio/ogg' !== r.type || 'string' !== typeof r.sha256 || !Sha256Re.test(r.sha256) || !Number.isSafeInteger(r.size) || (r.size as number) <= 0) {
+            continue;
+        }
+        const url = link(r.url, true);
+        const credit = plain(r.credit, 200);
+        out.push({ name, sha256: r.sha256, size: r.size as number, type: 'audio/ogg', title, artist, licence, ...(url ? { url } : {}), ...(credit ? { credit } : {}), seconds });
+    }
+    return out;
 }
 
 export const WithMe = 'with me';
@@ -65,11 +111,13 @@ export function sitesOf(raw: unknown): NodeSite[] {
         const r = (s ?? {}) as Record<string, unknown>;
         const name = 'string' === typeof r.name && NameRe.test(r.name) ? r.name : null;
         const kind = 'feed' === r.kind || 'picture' === r.kind || 'station' === r.kind ? r.kind : null;
-        const url = link(r.url, true);
-        if (!name || !kind || !url || out.some(x => x.name === name)) {
+        //  a station of the node's own tracks has them in place of a url
+        const own = 'station' === kind && Array.isArray(r.playlist);
+        const url = own ? '' : link(r.url, true);
+        if (!name || !kind || (!own && !url) || out.some(x => x.name === name)) {
             continue;
         }
-        const site: NodeSite = { name, kind, url, fetchedAt: iso(r.fetchedAt), problem: plain(r.problem, 200) || null };
+        const site: NodeSite = { name, kind, url: url ?? '', fetchedAt: iso(r.fetchedAt), problem: plain(r.problem, 200) || null };
         const description = plain(r.description, 300);
         if (description) {
             site.description = description;
@@ -101,6 +149,13 @@ export function sitesOf(raw: unknown): NodeSite[] {
             }
             site.live = 'boolean' === typeof r.live ? r.live : null;
             site.playing = plain(r.playing, 200) || null;
+            if (own) {
+                site.playlist = tracksOf(r.playlist);
+                site.live = site.playlist.length > 0;
+                if (true === r.download) {
+                    site.download = true;
+                }
+            }
         }
         out.push(site);
     }

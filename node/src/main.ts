@@ -11,6 +11,7 @@ import { Files } from './files.ts';
 import { openTokenStore } from './secrets.ts';
 import { createNodeServer } from './server.ts';
 import { settingsHandler } from './settings.ts';
+import { readPlaylist } from './playlists.ts';
 import { Sites } from './sites.ts';
 
 const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`);
@@ -25,8 +26,16 @@ try {
 }
 
 const files = new Files(config.folders);
+//  (its sites first: a station of its own tracks is read after each look)
+const sites = new Sites(config.sites, { log });
 const look = async () => {
     await files.scan();
+    for (const p of sites.playlists()) {
+        const problems: string[] = [];
+        const tracks = await readPlaylist(p.tracks, config.folders, files, problems);
+        sites.setPlaylist(p.name, tracks);
+        log(`station ${p.name}: ${tracks.length} track(s)${problems.length ? `; left out: ${problems.slice(0, 5).join('; ')}` : ''}`);
+    }
     log(`${files.list().length} files in ${config.folders.length} folder(s)${files.truncated ? ' (stopped at the most a node lists)' : ''}`);
     for (const p of files.problems.slice(0, 20)) {
         log(`  ${p}`);
@@ -46,7 +55,6 @@ setInterval(() => {
 
 //  the sites its owner listed, fetched on their own schedule (a feed every
 //  15 minutes, a picture every 5), looked at each minute
-const sites = new Sites(config.sites, { log });
 if (config.sites.length) {
     log(`${config.sites.length} site(s): ${config.sites.map(s => `${s.name} (${s.kind})`).join(', ')}`);
     const fetchSites = () => void sites.fetchDue().catch(e => log(`couldn't fetch the sites: ${(e as Error).message}`));

@@ -299,8 +299,7 @@
         "id",
         "node",
         "of",
-        "name",
-        "url"
+        "name"
       ],
       "nullable": [
         "live",
@@ -335,7 +334,21 @@
         "url": {
           "type": "string",
           "format": "uri",
-          "maxLength": 600
+          "maxLength": 600,
+          "description": "A stream's address; none for a station of the node's own tracks."
+        },
+        "tracks": {
+          "type": "array",
+          "maxLength": 200,
+          "items": {
+            "type": "ref",
+            "ref": "nexus.cyberspace.node.defs#track"
+          },
+          "description": "A station of the node's own tracks, which the hub serves to listeners in the room (/node/tracks/<node>/<sha256>)."
+        },
+        "download": {
+          "type": "boolean",
+          "description": "Whether listeners may download its tracks (?download)."
         },
         "credit": {
           "type": "string",
@@ -1158,6 +1171,11 @@
           "type": "string",
           "maxLength": 120,
           "description": "A player's: the station it's tuned to, <node>/<name> (1.18)."
+        },
+        "playingSince": {
+          "type": "string",
+          "format": "datetime",
+          "description": "A player's, while on: when its station began, which track of a node's own and how far in following from it (1.18)."
         }
       }
     }

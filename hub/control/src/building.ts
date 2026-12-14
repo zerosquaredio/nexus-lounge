@@ -401,6 +401,8 @@ export const MaxReactions = 8;
 //  (resource_node.md §1.2): the hub's alone, until a node can grant a
 //  room's things to its own
 export const NodeIds = /^hub$/;
+//  how many radios may play at once in a place that doesn't say
+export const DefaultPlayers = 2;
 //  the built-in shapes a thing may take where the library has nothing
 //  (looks step c): drawn in its colour, fitted to its size
 export const Shapes = ['ball', 'box', 'cylinder', 'rod', 'cone', 'dart'] as const;
@@ -898,6 +900,9 @@ export interface BuiltEntity {
     player?: 'radio';
     on?: boolean;
     tuned?: string;
+    //  when its station began playing, for a station of a node's own tracks
+    //  (which track, how far in, worked out from it, the same for everyone)
+    playingSince?: string;
     weight?: number;
     bounce?: number;
     drag?: number;
@@ -983,7 +988,7 @@ export class Building {
     private last = new Map<string, string>();
     //  each player's power and station, by its instance (resource_node.md
     //  §1.2): play, not building, so kept only while the hub runs
-    private tunes = new Map<string, { on: boolean; tuned?: string }>();
+    private tunes = new Map<string, { on: boolean; tuned?: string; since?: number }>();
     private undos = new Map<string, Undo[]>();
     //  runs of edits not yet told to the room: by builder, place and draft
     private runs = new Map<string, { count: number; gen: number }>();
@@ -1340,7 +1345,7 @@ export class Building {
             ...('string' === typeof i.data.shape ? { shape: i.data.shape } : {}),
             ...('string' === typeof i.data.node ? { node: i.data.node } : {}),
             ...('all' === i.data.terminal || Array.isArray(i.data.terminal) ? { terminal: i.data.terminal as 'all' | string[] } : {}),
-            ...('radio' === i.data.player ? { player: 'radio' as const, on: !!this.tunes.get(i.id)?.on, ...(this.tunes.get(i.id)?.tuned ? { tuned: this.tunes.get(i.id)!.tuned } : {}) } : {}),
+            ...('radio' === i.data.player ? this.playerOf(i.id) : {}),
             ...(draft ? { draft: true } : {}),
             said: this.sentence(lang, i, place, true),
         };
@@ -4040,6 +4045,17 @@ export class Building {
     //  sit (H43 step c): on a thing's seat, |input|'s or the one typed
     //  after its name (from 1), or else the nearest free one; walking over
     //  first when it's out of reach
+    //  A player's power and station, as play set them
+    private playerOf(id: string): Pick<BuiltEntity, 'player' | 'on' | 'tuned' | 'playingSince'> {
+        const t = this.tunes.get(id);
+        return {
+            player: 'radio',
+            on: !!t?.on,
+            ...(t?.tuned ? { tuned: t.tuned } : {}),
+            ...(t?.on && t.since ? { playingSince: new Date(t.since).toISOString() } : {}),
+        };
+    }
+
     //  A player's power and station (resource_node.md §1.2): /tune radio
     //  on, off, next or previous (back); anyone in the room. Stepping turns
     //  it on; the whole room hears the one station
@@ -4069,7 +4085,8 @@ export class Building {
             return r('tune.notPlayer', { thing: cap(the) });
         }
         const stations = this.deps.stations?.(place.id) ?? [];
-        const now = { ...(this.tunes.get(thing.id) ?? { on: false }) };
+        const was = this.tunes.get(thing.id) ?? { on: false };
+        const now = { ...was };
         if (undefined === on && undefined === step) {
             on = !now.on;
         }
@@ -4082,6 +4099,18 @@ export class Building {
         }
         if (now.on && !stations.some(s => s.id === now.tuned)) {
             now.tuned = stations[0]?.id;
+        }
+        //  no more playing in a room than its owners allow (two unless it says)
+        if (now.on && !was.on) {
+            const max = place.players ?? DefaultPlayers;
+            const playing = this.thingsNowIn(place.id).filter(i => i.id !== thing.id && 'radio' === i.data.player && this.tunes.get(i.id)?.on).length;
+            if (playing >= max) {
+                return r('tune.full', { max });
+            }
+        }
+        //  a station begun again when it's switched on or changed
+        if (now.on && (!was.on || now.tuned !== was.tuned)) {
+            now.since = this.now();
         }
         this.tunes.set(thing.id, now);
         this.deps.changed?.();

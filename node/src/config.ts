@@ -124,7 +124,7 @@ export function makeConfig(raw: unknown, base = process.cwd()): NodeConfig {
         }
         folders.push({ name, path: isAbsolute(path) ? path : resolve(base, path) });
     }
-    const sites = sitesOf(c.sites);
+    const sites = sitesOf(c.sites, new Set(folders.map(f => f.name)));
     const settingsPort = undefined === c.settingsPort ? DefaultSettingsPort : c.settingsPort;
     if (!Number.isInteger(settingsPort) || (settingsPort as number) < 1 || (settingsPort as number) > 65535 || settingsPort === port) {
         throw new ConfigError('settingsPort is where its settings page listens on loopback, 1 to 65535, not the same as port');
@@ -168,7 +168,7 @@ export function makeConfig(raw: unknown, base = process.cwd()): NodeConfig {
 
 //  The sites listed: each a name of its own, a plain https:// address, and
 //  "feed" or "picture", and perhaps a description
-function sitesOf(raw: unknown): SiteConfig[] {
+function sitesOf(raw: unknown, folderNames: ReadonlySet<string> = new Set()): SiteConfig[] {
     if (undefined === raw) {
         return [];
     }
@@ -177,12 +177,23 @@ function sitesOf(raw: unknown): SiteConfig[] {
     }
     const sites: SiteConfig[] = [];
     for (const s of raw as unknown[]) {
-        const { name, url, kind, description, nowPlaying, credit, rooms } = (s ?? {}) as Record<string, unknown>;
+        const { name, url, kind, description, nowPlaying, credit, rooms, tracks, download } = (s ?? {}) as Record<string, unknown>;
         if ('string' !== typeof name || !FolderNameRe.test(name) || sites.some(x => x.name === name)) {
             throw new ConfigError('each site has a name of its own: letters, digits, spaces, _ . -, up to 40');
         }
         if ('feed' !== kind && 'picture' !== kind && 'station' !== kind) {
             throw new ConfigError(`site ${name}'s kind is "feed", "picture" or "station"`);
+        }
+        //  a station of the node's own tracks has them in place of a url
+        const own = 'station' === kind && undefined !== tracks;
+        if (own && ('string' !== typeof tracks || !/^[^/\\]+(\/[^/\\]+)*$/.test(tracks) || tracks.split('/').includes('..') || !folderNames.has(tracks.split('/')[0]!))) {
+            throw new ConfigError(`station ${name}'s tracks are in one of the node's folders: "<folder>/<path>"`);
+        }
+        if (own && undefined !== url) {
+            throw new ConfigError(`station ${name} has a url or tracks, not both`);
+        }
+        if (undefined !== download && (!own || 'boolean' !== typeof download)) {
+            throw new ConfigError(`station ${name}: download (true or false) is for a station of the node's own tracks`);
         }
         let target: URL | null = null;
         try {
@@ -190,7 +201,7 @@ function sitesOf(raw: unknown): SiteConfig[] {
         } catch {
             target = null;
         }
-        if (!target || 'https:' !== target.protocol || target.username || target.password || target.href.length > 600) {
+        if (!own && (!target || 'https:' !== target.protocol || target.username || target.password || target.href.length > 600)) {
             throw new ConfigError(`site ${name}'s url is a plain https:// address`);
         }
         if (undefined !== description && ('string' !== typeof description || Array.from(description).length > MaxDescription)) {
@@ -219,7 +230,13 @@ function sitesOf(raw: unknown): SiteConfig[] {
         } else if (undefined !== nowPlaying || undefined !== credit || undefined !== rooms) {
             throw new ConfigError(`site ${name}: nowPlaying, credit and rooms are a station's`);
         }
-        sites.push({ name, url: target.href, kind, ...(said ? { description: said } : {}), ...station });
+        if (own) {
+            station.tracks = tracks as string;
+            if (download) {
+                station.download = true;
+            }
+        }
+        sites.push({ name, url: target ? target.href : '', kind, ...(said ? { description: said } : {}), ...station });
     }
     return sites;
 }

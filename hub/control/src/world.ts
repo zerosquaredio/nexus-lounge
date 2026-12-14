@@ -174,6 +174,8 @@ export interface Place {
     //  stations, say), by name, or any; none where it doesn't say. Its
     //  owners' to give, as placing a terminal is
     offers?: 'any' | string[];
+    //  how many radios may play at once there (two where it doesn't say)
+    players?: number;
     //  the things it lets be carried out and in, and how many from
     //  elsewhere it holds (build_building.md §10.3); all, and MaxItems,
     //  where it doesn't say. A thing's own rule says where it may go
@@ -687,6 +689,9 @@ export function placesOf(config: HubConfig): Place[] {
                 offers = 'any' === o ? 'any' : [...new Set(o as string[])];
             }
         }
+        if (undefined !== p.players && (!Number.isInteger(p.players) || (p.players as number) < 0 || (p.players as number) > 10)) {
+            throw bad(`${id}'s players are how many radios may play at once, 0 to 10`);
+        }
         let reset: ResetRule | undefined;
         if (undefined !== p.reset) {
             const r = resetRuleOf(p.reset);
@@ -728,6 +733,7 @@ export function placesOf(config: HubConfig): Place[] {
             ...(build.length ? { build } : {}),
             ...(rules ? { rules } : {}),
             ...(offers ? { offers } : {}),
+            ...(undefined !== p.players ? { players: p.players as number } : {}),
             ...(items ? { items } : {}),
             ...(reset ? { reset } : {}),
             ...(Object.keys(features).length ? { features } : {}),

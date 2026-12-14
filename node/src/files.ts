@@ -24,6 +24,9 @@ const Types: Record<string, string> = {
     '.md': 'text/plain',
     '.ans': 'text/x-ansi',
     '.glb': 'model/gltf-binary',
+    //  audio, for a station of the node's own tracks (playlists.ts)
+    '.opus': 'audio/ogg',
+    '.ogg': 'audio/ogg',
 };
 
 //  files no one means to share: Windows' and macOS's own

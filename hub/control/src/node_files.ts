@@ -34,6 +34,7 @@ export const Forms: Readonly<Record<string, { form: NodeForm }>> = {
     'text/plain': { form: 'text' },
     'text/x-ansi': { form: 'ansi' },
     'model/gltf-binary': { form: 'model' },
+    'audio/ogg': { form: 'audio' },
 };
 
 //  How each form is served
@@ -42,6 +43,7 @@ const ServedAs: Readonly<Record<NodeForm, string>> = {
     text: 'text/plain; charset=utf-8',
     ansi: 'text/plain; charset=ibm437',
     model: 'model/gltf-binary',
+    audio: 'audio/ogg',
 };
 
 //  Files this small are fetched when the list is read, not when opened
@@ -393,6 +395,21 @@ export class NodeFiles {
         return { body, type: ServedAs[form.form] || row.type, form: form.form };
     }
 
+    //  A station's track, |node|'s file |sha256|, for a listener the caller
+    //  found may hear it (stations.ts): its bytes, as the node listed them
+    async openTrack(node: string, sha256: string): Promise<Buffer | null> {
+        if (!Sha256Re.test(sha256)) {
+            return null;
+        }
+        const row = this.db
+            .prepare(
+                `SELECT f.type, f.size FROM node_file f JOIN bbs b ON b.name = f.node
+                 WHERE f.node = ? AND f.sha256 = ? AND f.type = 'audio/ogg' AND b.kind = 'node' AND b.state = 'active' LIMIT 1`
+            )
+            .get(node, sha256) as { type: string; size: number } | undefined;
+        return row ? this.take(node, sha256, row.type, row.size) : null;
+    }
+
     //  Whether |did| may open |sha256|: which node lists it for them, as
     //  what, without fetching it
     mayOpen(did: string, sha256: string): { node: string; type: string; size: number; path: string } | null {
@@ -556,6 +573,11 @@ export function checkNodeFile(body: Buffer, sha256: string, size: number, type: 
                 return `not a model the hub takes: ${(e as Error).message}`.slice(0, 200);
             }
             return null;
+        case 'audio': {
+            //  Ogg, carrying Opus or Vorbis, from its first page
+            const head = body.subarray(0, 4096);
+            return 'OggS' === body.toString('latin1', 0, 4) && (head.includes('OpusHead') || head.includes('\x01vorbis', 0, 'latin1')) ? null : 'not Ogg audio (Opus or Vorbis)';
+        }
     }
 }
 

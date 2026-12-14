@@ -204,6 +204,11 @@ export interface HubConfig {
         //  the hub's places need from outside (the Workshop radio's
         //  stations); its wires the hub's colours. Empty for none
         hubNode: string;
+        //  who may share audio from their node, a station of its own tracks
+        //  the hub then serves to listeners (resource_node.md §1.2): no
+        //  one, the hub's own node and those trusted (by name), or any node
+        audio: 'off' | 'trusted' | 'open';
+        audioTrusted: string[];
     };
     //  the web terminal the hub serves for every BBS: a copy of enig-term's
     //  release (its dist/ directory); empty for none. digest pins the
@@ -423,7 +428,7 @@ export const Defaults: HubConfig = {
         maxConnections: 200,
         perKey: 3,
     },
-    nodes: { enabled: false, approval: true, maxPerPerson: 1, cacheBytes: 2 * 1024 ** 3, maxListed: 10_000, hubNode: '' },
+    nodes: { enabled: false, approval: true, maxPerPerson: 1, cacheBytes: 2 * 1024 ** 3, maxListed: 10_000, hubNode: '', audio: 'trusted', audioTrusted: [] },
     webTerminal: { root: '', digest: '' },
     directory: {
         enabled: true,
@@ -655,6 +660,9 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
     }
     if (!Array.isArray(config.space.streamHosts) || !config.space.streamHosts.every(h => 'string' === typeof h && /^[a-z0-9]([a-z0-9-]{0,62}\.)+[a-z]{2,63}$/.test(h))) {
         throw new HubError('config', 'space.streamHosts is a list of host names (radio.example.org), lower case');
+    }
+    if (!['off', 'trusted', 'open'].includes(config.nodes.audio) || !Array.isArray(config.nodes.audioTrusted) || !config.nodes.audioTrusted.every(n => 'string' === typeof n)) {
+        throw new HubError('config', 'nodes.audio is "off", "trusted" or "open", and nodes.audioTrusted a list of nodes\' names');
     }
     if ('string' !== typeof config.nodes.hubNode) {
         throw new HubError('config', 'nodes.hubNode is a node\'s name, or empty');

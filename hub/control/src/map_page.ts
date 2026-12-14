@@ -713,28 +713,81 @@ export const MapScript = String.raw`(function () {
     //  The radio one listens to (resource_node.md §1.2): its station played
     //  here, from the station itself, while one chose to listen, it's on,
     //  and one stands in its room; nothing plays otherwise
-    var radio = { id: null, audio: null, url: '' };
+    //  Listening (resource_node.md §1.2): once one chose to, the nearest
+    //  radio playing in the room one stands in, quieter further off, and
+    //  nothing once one leaves; a stream from its station, or a node's own
+    //  tracks from the hub, in step with everyone (which track, how far in,
+    //  from when its station began)
+    var radio = { on: false, audio: null, key: '', timer: null };
+    var LicenceNames = { 'CC0-1.0': 'CC0', 'CC-BY-3.0': 'CC BY 3.0', 'CC-BY-4.0': 'CC BY 4.0', 'CC-BY-SA-3.0': 'CC BY-SA 3.0', 'CC-BY-SA-4.0': 'CC BY-SA 4.0', 'own': 'the node owner’s own' };
     function stationOf(o) {
         var z = o && state && state.entities.get(o.zone), list = (z && z.stations) || [], found = null;
         list.forEach(function (s) { if (s.id === o.tuned) { found = s; } });
         return { here: list, station: found };
     }
+    //  a station of a node's own tracks: which plays now, and how far in
+    function trackNow(o, st) {
+        var ts = (st && st.tracks) || [], total = 0;
+        ts.forEach(function (t) { total += t.seconds; });
+        var began = Date.parse(o.playingSince || '');
+        if (!total || !began) { return null; }
+        var at = ((hubNow() - began) / 1000) % total;
+        if (at < 0) { at += total; }
+        for (var i = 0; i < ts.length; i++) {
+            if (at < ts[i].seconds) { return { n: i, track: ts[i], offset: at, left: ts[i].seconds - at }; }
+            at -= ts[i].seconds;
+        }
+        return { n: 0, track: ts[0], offset: 0, left: ts[0].seconds };
+    }
+    function trackUrl(st, t) { return '/node/tracks/' + st.node.replace(/^leaf:/, '') + '/' + t.sha256; }
+    function nearestRadio() {
+        var me = state && standing(), best = null, far = Infinity;
+        if (!me || !me.at) { return null; }
+        state.entities.forEach(function (e) {
+            if ('built' !== e.type || 'radio' !== e.player || !e.on || e.zone !== me.place || !e.at) { return; }
+            var d = Math.hypot(e.at.x - me.at.x, e.at.z - me.at.z);
+            if (d < far) { far = d; best = e; }
+        });
+        return best && { o: best, far: far };
+    }
+    function stopRadio() {
+        radio.key = '';
+        if (radio.audio) { radio.audio.pause(); radio.audio.removeAttribute('src'); radio.audio.load(); }
+    }
     function syncRadio() {
-        var o = radio.id && state && state.entities.get(radio.id), me = state && standing();
-        var url = '';
-        if (o && o.on && me && me.place === o.zone) {
-            var st = stationOf(o).station;
-            url = (st && false !== st.live && st.url) || '';
+        var near = radio.on ? nearestRadio() : null;
+        var st = near && stationOf(near.o).station;
+        if (!near || !st || false === st.live) { return stopRadio(); }
+        var now = st.url ? null : trackNow(near.o, st);
+        var url = st.url || (now ? trackUrl(st, now.track) : '');
+        if (!url) { return stopRadio(); }
+        if (!radio.audio) {
+            radio.audio = new Audio();
+            radio.audio.preload = 'auto';
+            //  a track over: the next, as the room hears it
+            radio.audio.addEventListener('ended', function () { radio.key = ''; syncRadio(); });
         }
-        if (url === radio.url) { return; }
-        radio.url = url;
-        if (!url) {
-            if (radio.audio) { radio.audio.pause(); radio.audio.removeAttribute('src'); radio.audio.load(); }
-            return;
+        //  full within 3 metres, fading to a murmur by 15
+        radio.audio.volume = Math.max(0.08, Math.min(1, 1 - (near.far - 3) / 12));
+        var key = near.o.id + '|' + url + '|' + (near.o.playingSince || '');
+        if (key !== radio.key) {
+            radio.key = key;
+            radio.audio.src = url;
+            if (now) {
+                var seek = function () { radio.audio.currentTime = trackNow(near.o, st) ? trackNow(near.o, st).offset : 0; };
+                radio.audio.addEventListener('loadedmetadata', seek, { once: true });
+            }
+            radio.audio.play().catch(function () { radio.key = ''; });
+        } else if (now && !radio.audio.paused && Math.abs(radio.audio.currentTime - now.offset) > 3) {
+            //  drifted: back in step with the room
+            radio.audio.currentTime = now.offset;
         }
-        if (!radio.audio) { radio.audio = new Audio(); radio.audio.preload = 'none'; }
-        radio.audio.src = url;
-        radio.audio.play().catch(function () { radio.url = ''; });
+    }
+    function listen(on) {
+        radio.on = on;
+        clearInterval(radio.timer);
+        radio.timer = on ? setInterval(function () { syncRadio(); if (shown && !shown.iface) { updateObject(); } }, 2000) : null;
+        syncRadio();
     }
     function hostOf(url) { try { return new URL(url).host; } catch (e) { return url; } }
     function draw() {
@@ -1636,7 +1689,7 @@ export const MapScript = String.raw`(function () {
         //  the chat open), as the hub's rules say; others only look
         var inWorld = canAct();
         var tuning = 'radio' === o.player ? stationOf(o) : null;
-        var said = JSON.stringify([o.actions || [], inWorld, o.carry || null, o.heldBy || null, !!o.away, o.reacts || null, o.tool || null, tuning && [o.on, o.tuned, tuning.here, radio.id === o.id]]);
+        var said = JSON.stringify([o.actions || [], inWorld, o.carry || null, o.heldBy || null, !!o.away, o.reacts || null, o.tool || null, tuning && [o.on, o.tuned, o.playingSince, tuning.here, radio.on, o.on && tuning.station && !tuning.station.url && trackNow(o, tuning.station) ? trackNow(o, tuning.station).n : null]]);
         if (said !== shown.actions) {
             shown.actions = said;
             while (shown.forms.firstChild) { shown.forms.removeChild(shown.forms.firstChild); }
@@ -1711,13 +1764,22 @@ export const MapScript = String.raw`(function () {
                 //  a radio (resource_node.md §1.2): what it plays, from whose
                 //  node; its power and station, for anyone here; and
                 //  listening, each one's own choice, saying where it connects
-                var st = tuning.station, from = st ? nodeTitle(st.node) + (st.with ? '’s deck' : '’s node') : '';
+                var st = tuning.station, from = st ? ('hub' === st.of ? 'the hub' : nodeTitle(st.node) + (st.with ? '’s deck' : '’s node')) : '';
+                var tn = o.on && st && !st.url ? trackNow(o, st) : null;
                 var line = !o.on
                     ? 'Off. ' + (tuning.here.length ? tuning.here.length + (1 === tuning.here.length ? ' station' : ' stations') + ' on offer here.' : 'No node offers a station here.')
                     : st
                       ? 'Playing ' + st.name + ', from ' + from + (st.playing ? ': ' + st.playing : '') + (false === st.live ? ' (off the air just now)' : '') + '.'
                       : 'On, but no node offers a station here.';
                 shown.forms.appendChild(html('p', line));
+                if (tn) {
+                    //  the track now, credited as its licence asks; to keep, where its station lets
+                    var tp = html('p'), t = tn.track;
+                    tp.appendChild(document.createTextNode('Now: ' + t.title + ' by ' + t.artist + ' (' + (LicenceNames[t.licence] || t.licence) + ')' + (t.credit ? '. ' + t.credit : '') + ' '));
+                    if (t.url) { var src = html('a', 'Its page'); src.href = t.url; src.rel = 'noopener noreferrer'; src.target = '_blank'; tp.appendChild(src); tp.appendChild(document.createTextNode(' ')); }
+                    if (st.download) { var dl = html('a', 'Download'); dl.href = trackUrl(st, t) + '?download'; tp.appendChild(dl); }
+                    shown.forms.appendChild(tp);
+                }
                 if (st && st.credit) { shown.forms.appendChild(html('p', st.credit, 'dim')); }
                 var rrow = html('div', undefined, 'row'), rid = o.id.replace(/^built:/, '');
                 var tune = function (label, tip, m) {
@@ -1736,15 +1798,15 @@ export const MapScript = String.raw`(function () {
                     tune('Previous', 'The station before, for the whole room', { step: -1 });
                     tune('Next', 'The next station on offer here, for the whole room', { step: 1 });
                 }
-                var lb = html('button', radio.id === o.id ? 'Stop listening' : 'Listen');
+                var lb = html('button', radio.on ? 'Stop listening' : 'Listen');
                 lb.type = 'button';
-                lb.title = radio.id === o.id ? 'Stop playing it on this device' : 'Play it on this device while you’re in the room';
+                lb.title = radio.on ? 'Stop playing radios on this device' : 'Hear the nearest radio playing in the room you’re in, on this device';
                 lb.addEventListener('click', function () {
-                    if (radio.id === o.id) { radio.id = null; syncRadio(); updateObject(); return; }
-                    var hosts = tuning.here.map(function (s) { return hostOf(s.url); }).filter(function (h, i, a) { return a.indexOf(h) === i; });
-                    if (hosts.length && !window.confirm('Your browser will play the station straight from ' + hosts.join(', ') + ', which sees your address, as any web radio does. Listen?')) { return; }
-                    radio.id = o.id;
-                    syncRadio();
+                    if (radio.on) { listen(false); updateObject(); return; }
+                    //  an outside station's site sees the listener; the hub's own tracks don't leave it
+                    var hosts = tuning.here.filter(function (s) { return s.url; }).map(function (s) { return hostOf(s.url); }).filter(function (h, i, a) { return a.indexOf(h) === i; });
+                    if (hosts.length && !window.confirm('Some stations here play straight from ' + hosts.join(', ') + ', which then sees your address, as any web radio does. Listen?')) { return; }
+                    listen(true);
                     updateObject();
                 });
                 rrow.appendChild(lb);

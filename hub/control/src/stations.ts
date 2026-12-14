@@ -8,7 +8,7 @@
 //  never through the node or the hub.
 
 import type { HubConfig } from './config.ts';
-import { WithMe, type NodeSite } from './node_sites.ts';
+import { WithMe, type NodeSite, type NodeTrack } from './node_sites.ts';
 import type { Bbs } from './registry.ts';
 import type { Place } from './world.ts';
 
@@ -25,7 +25,12 @@ export interface RoomStation {
     of: NodeOf;
     with?: string;
     name: string;
-    url: string;
+    //  a stream's address (the listener's browser plays it from there); or
+    //  a station of the node's own tracks, which the hub serves, and
+    //  whether listeners may download them
+    url?: string;
+    tracks?: NodeTrack[];
+    download?: boolean;
     credit?: string;
     live: boolean | null;
     playing: string | null;
@@ -55,21 +60,29 @@ export function allowedStream(url: string, hosts: readonly string[]): string | n
     }
 }
 
+//  Whether |node| may share audio of its own, as the admin set it: the
+//  hub's own node unless it's off, those trusted, or any where it's open
+export function mayShareAudio(config: Pick<HubConfig, 'nodes'>, node: string): boolean {
+    const n = config.nodes;
+    return 'open' === n.audio || ('trusted' === n.audio && (node === n.hubNode || n.audioTrusted.includes(node)));
+}
+
 //  Each zone's stations (zone:<place>), in a fixed order: by node, then name
 export function stationsByZone(deps: StationDeps): Map<string, RoomStation[]> {
     const out = new Map<string, RoomStation[]>();
     const hosts = deps.config.space.streamHosts;
-    if (!hosts.length) {
-        return out;
-    }
     for (const node of deps.nodes()) {
         if ('node' !== node.kind || 'active' !== node.state || !node.connected) {
             continue;
         }
         const of: NodeOf = node.name === deps.config.nodes.hubNode ? 'hub' : 'person';
         for (const s of deps.sites(node.name)) {
-            const url = 'station' === s.kind ? allowedStream(s.url, hosts) : null;
-            if (!url) {
+            if ('station' !== s.kind) {
+                continue;
+            }
+            const own = s.playlist ? (mayShareAudio(deps.config, node.name) && s.playlist.length ? s.playlist : null) : null;
+            const url = s.playlist ? null : allowedStream(s.url, hosts);
+            if (!url && !own) {
                 continue;
             }
             const rooms = new Map<string, string | undefined>();
@@ -95,7 +108,7 @@ export function stationsByZone(deps: StationDeps): Map<string, RoomStation[]> {
                     of,
                     ...(carried ? { with: carried } : {}),
                     name: s.name,
-                    url,
+                    ...(url ? { url } : { tracks: own!, ...(s.download ? { download: true } : {}) }),
                     ...(s.credit ? { credit: s.credit } : {}),
                     live: s.live ?? null,
                     playing: s.playing ?? null,

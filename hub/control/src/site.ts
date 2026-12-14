@@ -1296,7 +1296,7 @@ export function createSite(deps: SiteDeps): Site {
             if ('nodes' === what && 'set' === act && 'limits' === id) {
                 const set = setNodeLimits(
                     registry,
-                    { image: form.get('image'), text: form.get('text'), ansi: form.get('ansi'), model: form.get('model') },
+                    { image: form.get('image'), text: form.get('text'), ansi: form.get('ansi'), model: form.get('model'), audio: form.get('audio') },
                     `web:${who.did}`
                 );
                 log(`admin page: node file limits now ${limitsQuery(set)}`);
@@ -5263,6 +5263,53 @@ ${footer()}`,
                 'Cross-Origin-Resource-Policy': 'same-site',
             });
             return void res.end('HEAD' === req.method ? undefined : file.body);
+        }
+
+        //  a station's track (resource_node.md §1.2): /node/tracks/<node>/<sha256>,
+        //  for someone standing in a room where that node's station with it is
+        //  on offer now (anyone else gets the same 404 as for nothing there);
+        //  a part of it as asked (a listener joining partway through); with
+        //  ?download, to keep, where its station lets listeners download
+        const track = /^\/node\/tracks\/([a-z0-9][a-z0-9-]{0,39})\/([0-9a-f]{64})$/.exec(path);
+        if (deps.nodeFiles && world && track) {
+            const [, node, sha] = track as unknown as [string, string, string];
+            const here = who ? world.where.get(who.did)?.place : undefined;
+            const station = here
+                ? (stationsNow().get(`zone:${here}`) ?? []).find(s => s.node === `leaf:${node}` && s.tracks?.some(t => t.sha256 === sha))
+                : undefined;
+            const t = station?.tracks?.find(x => x.sha256 === sha);
+            const download = new URL(req.url ?? '/', 'http://x').searchParams.has('download');
+            const body = t && (!download || station!.download) ? await deps.nodeFiles.openTrack(node, sha) : null;
+            if (!body || !t) {
+                return send(res, 404, notFound(req, who ?? undefined));
+            }
+            const headers: Record<string, string> = {
+                'Content-Type': 'audio/ogg',
+                'Accept-Ranges': 'bytes',
+                //  by its hash, so a browser keeps it: each listener fetches a track once
+                'Cache-Control': 'private, max-age=31536000, immutable',
+                'X-Content-Type-Options': 'nosniff',
+                'Content-Security-Policy': "default-src 'none'; sandbox",
+                'Cross-Origin-Resource-Policy': 'same-origin',
+            };
+            if (download) {
+                const name = `${t.artist} - ${t.title}`.replace(/[^\p{L}\p{N} ._()-]/gu, '').slice(0, 120) || 'track';
+                headers['Content-Disposition'] = `attachment; filename="track.opus"; filename*=UTF-8''${encodeURIComponent(name)}.opus`;
+            }
+            const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''));
+            if (range && (range[1] || range[2])) {
+                const size = body.length;
+                const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+                const end = range[1] && range[2] ? Math.min(size - 1, Number(range[2])) : size - 1;
+                if (start >= size || start > end) {
+                    res.writeHead(416, { 'Content-Range': `bytes */${size}` });
+                    return void res.end();
+                }
+                res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1) });
+                return void res.end('HEAD' === req.method ? undefined : body.subarray(start, end + 1));
+            }
+            res.writeHead(200, { ...headers, 'Content-Length': String(body.length) });
+            return void res.end('HEAD' === req.method ? undefined : body);
         }
 
         //  a person's own resource node's files (build_resource_nodes.md): the
