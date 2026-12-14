@@ -146,11 +146,13 @@ direction, 2026-12-06):
   any other object, and its owner chooses which of the nodes merged there
   it gives access to: one, some, or all (all as nodes come and go). One
   node: it is drawn in that node's colour; more: white.
-- **Colours:** each node has a shade of its own, from its id, the same in
-  every room. Hub and board nodes are blues (the hub's own a fixed
-  cyan-blue), people's nodes reds. A shade is the quick read, not the
-  name: pointing at a wire, or the tracer, names the node. A broken link
-  is shown by its line (dashed or flickering), not by a colour.
+- **Colours** (the owner's, 2026-12-14, from a cyberpunk palette): each
+  node has a shade of its own, from its id, the same in every room. The
+  hub is a fixed neon green, boards' nodes blues and purples, people's
+  pinks and oranges. Reds are kept for trouble, so no node is one. A
+  shade is the quick read, not the name: pointing at a wire, or the
+  tracer, names the node. A broken link is shown by its line (dashed or
+  flickering, perhaps red), not by a node's colour.
 - **A person's node** has its wires at the wall while they're away. While
   they're in the room, the wires run to their deck (until decks have a
   model, to their avatar). They can choose to keep them at the wall.
@@ -158,6 +160,15 @@ direction, 2026-12-06):
   thing by the tracer (build_building.md), which also works on a person
   or their deck. Traffic shows as a wire's thickness at Low detail, and
   as packets moving along it at Medium and High; never what passes.
+- **In words, for the text views** (the owner's, 2026-12-14; to come):
+  someone on a MUD-level door uses the node interface as a command, the
+  same panel as words: the nodes merged into the room, what each drives
+  here and how busy it is, and a node terminal's own interface where it
+  has a text one.
+- **Debug as wireframes** (the owner's wish, 2026-12-14; to come): every
+  thing at Debug drawn as a wireframe of its low model, in place of the
+  boxes and plain shapes, tuned so things stay easy to tell apart and the
+  wires stay readable over them.
 
 **Terminals and nodes are many to many** (the owner's direction,
 2026-12-06; the details later):

@@ -20,8 +20,10 @@ import {
     Vector3,
 } from '../vendor/three/build/three.module.js';
 
-//  the hub's own colour; boards' and other hubs' nodes blues, people's reds
-export const HubColour = 0x2fb8ff;
+//  the hub's own colour, a neon green; boards' and other hubs' nodes blues
+//  and purples, people's pinks and oranges. Reds are kept for trouble (a
+//  broken link, say), so no node is one
+export const HubColour = 0x2bff88;
 const White = 0xffffff;
 const IfaceRadius = 0.25;
 const PacketSpeed = 1.2;
@@ -36,8 +38,9 @@ export function nodeColour(id) {
         h = (h * 31 + id.charCodeAt(i)) >>> 0;
     }
     const person = id.startsWith('person:');
-    //  blues 205 to 245 degrees, reds 345 to 15; lighter or darker
-    const hue = person ? (345 + (h % 30)) % 360 : 205 + (h % 40);
+    //  blues to purples 205 to 285 degrees; pinks 310 to 335 or oranges 22
+    //  to 40, by turns; lighter or darker
+    const hue = person ? (h & 1 ? 310 + (h % 26) : 22 + (h % 19)) : 205 + (h % 81);
     const light = 0.42 + ((h >>> 8) % 28) / 100;
     return new Color().setHSL(hue / 360, 0.85, light);
 }
@@ -150,9 +153,9 @@ export class Wires {
             const sphere = new Group();
             const shell = new Mesh(
                 new SphereGeometry(IfaceRadius, 24, 16),
-                new MeshBasicMaterial({ color: 0x8fd4ff, transparent: true, opacity: 0.55, depthWrite: false })
+                new MeshBasicMaterial({ color: 0xc8f0ff, transparent: true, opacity: 0.55, depthWrite: false })
             );
-            const core = new Mesh(new SphereGeometry(IfaceRadius * 0.55, 12, 8), new MeshBasicMaterial({ color: HubColour }));
+            const core = new Mesh(new SphereGeometry(IfaceRadius * 0.55, 12, 8), new MeshBasicMaterial({ color: White }));
             core.raycast = () => {};
             sphere.add(shell, core);
             sphere.position.set(this.spot.x, this.spot.y, this.spot.z);
