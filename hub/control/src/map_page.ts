@@ -721,7 +721,9 @@ export const MapScript = String.raw`(function () {
     //  nothing once one leaves; a stream from its station, or a node's own
     //  tracks from the hub, in step with everyone (which track, how far in,
     //  from when its station began)
-    var radio = { on: false, audio: null, key: '', timer: null };
+    //  (on unless one muted radios on this device; an outside station's site,
+    //  which sees the listener, only once one said yes to it here)
+    var radio = { on: false, audio: null, key: '', timer: null, sites: {} };
     var LicenceNames = { 'CC0-1.0': 'CC0', 'CC-BY-3.0': 'CC BY 3.0', 'CC-BY-4.0': 'CC BY 4.0', 'CC-BY-SA-3.0': 'CC BY-SA 3.0', 'CC-BY-SA-4.0': 'CC BY-SA 4.0', 'own': 'the node owner’s own' };
     function stationOf(o) {
         var z = o && state && state.entities.get(o.zone), list = (z && z.stations) || [], found = null;
@@ -760,7 +762,7 @@ export const MapScript = String.raw`(function () {
     function syncRadio() {
         var near = radio.on ? nearestRadio() : null;
         var st = near && stationOf(near.o).station;
-        if (!near || !st || false === st.live) { return stopRadio(); }
+        if (!near || !st || false === st.live || (st.url && !radio.sites[hostOf(st.url)])) { return stopRadio(); }
         var now = st.url ? null : trackNow(near.o, st);
         var url = st.url || (now ? trackUrl(st, now.track) : '');
         if (!url) { return stopRadio(); }
@@ -788,10 +790,22 @@ export const MapScript = String.raw`(function () {
     }
     function listen(on) {
         radio.on = on;
+        try { localStorage.setItem('hub-radio-muted', on ? '0' : '1'); } catch (e) { /* this page only */ }
         clearInterval(radio.timer);
         radio.timer = on ? setInterval(function () { syncRadio(); if (shown && !shown.iface) { updateObject(); } }, 2000) : null;
         syncRadio();
     }
+    //  outside stations' sites here one hasn't said yes to
+    function sitesToAsk(stations) {
+        return stations.filter(function (s) { return s.url && !radio.sites[hostOf(s.url)]; })
+            .map(function (s) { return hostOf(s.url); })
+            .filter(function (h, i, a) { return a.indexOf(h) === i; });
+    }
+    (function () {
+        var muted = false;
+        try { muted = '1' === localStorage.getItem('hub-radio-muted'); } catch (e) { /* none kept */ }
+        if (!muted) { listen(true); }
+    })();
     function hostOf(url) { try { return new URL(url).host; } catch (e) { return url; } }
     function draw() {
         syncRadio();
@@ -1788,10 +1802,13 @@ export const MapScript = String.raw`(function () {
                 //  listening on this device: an outside station's site sees the
                 //  listener (the hub's own tracks don't leave it), so asked first
                 var startListening = function () {
-                    var hosts = tuning.here.filter(function (s) { return s.url; }).map(function (s) { return hostOf(s.url); }).filter(function (h, i, a) { return a.indexOf(h) === i; });
+                    var hosts = sitesToAsk(tuning.here);
                     if (hosts.length && !window.confirm('Some stations here play straight from ' + hosts.join(', ') + ', which then sees your address, as any web radio does. Listen?')) { return; }
+                    hosts.forEach(function (h) { radio.sites[h] = true; });
                     listen(true);
                 };
+                //  hearing it now: listening, and its station one the hub serves or a site one said yes to
+                var hearing = radio.on && !(st && st.url && !radio.sites[hostOf(st.url)]);
                 var tune = function (label, tip, m, then) {
                     var b = html('button', label);
                     b.type = 'button';
@@ -1806,15 +1823,15 @@ export const MapScript = String.raw`(function () {
                 };
                 if (inWorld) {
                     //  switching it on, one means to hear it too
-                    tune(o.on ? 'Switch off' : 'Switch on', 'For the whole room' + (o.on ? '' : '; and you hear it'), { on: !o.on }, o.on || radio.on ? null : startListening);
+                    tune(o.on ? 'Switch off' : 'Switch on', 'For the whole room' + (o.on ? '' : '; and you hear it'), { on: !o.on }, o.on || hearing ? null : startListening);
                     tune('Previous', 'The station before, for the whole room', { step: -1 });
                     tune('Next', 'The next station on offer here, for the whole room', { step: 1 });
                 }
-                var lb = html('button', radio.on ? 'Mute (personal)' : 'Listen');
+                var lb = html('button', hearing ? 'Mute (personal)' : 'Listen');
                 lb.type = 'button';
-                lb.title = radio.on ? 'Silence radios on this device only; the room still hears them' : 'Hear the nearest radio playing in the room you’re in, on this device';
+                lb.title = hearing ? 'Silence radios on this device only; the room still hears them' : 'Hear the nearest radio playing in the room you’re in, on this device';
                 lb.addEventListener('click', function () {
-                    if (radio.on) { listen(false); } else { startListening(); }
+                    if (hearing) { listen(false); } else { startListening(); }
                     updateObject();
                 });
                 rrow.appendChild(lb);
