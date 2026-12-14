@@ -64,6 +64,16 @@ export function placeFromFinal(value: unknown): Record<string, unknown> | null {
         }
         v.spots = spots;
     }
+    //  its furniture: where each stands, and how high, in metres (a piece
+    //  that doesn't say so plainly is left for the room's reading to drop)
+    if (Array.isArray(v.furniture)) {
+        v.furniture = v.furniture.map(f => {
+            const e = { ...obj(f) };
+            const at = pairInMetres(e.at);
+            const up = undefined === e.up ? undefined : metres(e.up);
+            return { ...e, at: at ?? null, ...(undefined === e.up ? {} : { up }) };
+        });
+    }
     return v;
 }
 

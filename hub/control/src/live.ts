@@ -132,6 +132,10 @@ export interface ZoneEntity {
     open: boolean;
     //  model: a board's own door, where it leads into its rooms
     exits: { name: string; to: string; model?: LookRef }[];
+    //  a board's room's furnishings: each where it stands, how high and
+    //  how turned, in its own model (drawn as made), once that's kept and
+    //  passed
+    furniture?: { name: string; at: { x: number; z: number }; up: number; turn: number; model: LookRef & { asMade: true } }[];
     //  its floor and walls by name from the hub's library, where its
     //  builders chose them (their looks are in |looks|)
     floor?: { name: string; n: number };
@@ -327,6 +331,23 @@ export const zoneId = (place: string) => `zone:${place}`;
 
 //  a look as an entity's field, only where there is one
 const modelOf = (m: LookRef | null | undefined): { model?: LookRef } => (m ? { model: m } : {});
+
+//  A board's room's furniture, each piece in its own model (checked as a
+//  board's look: looks.ts ownLook), drawn as made; a piece whose model
+//  isn't kept yet, or failed, left out
+export function furnished(s: Pick<LiveSources, 'looks'>, p: Place): { furniture?: ZoneEntity['furniture'] } {
+    if (!p.owner || !p.furniture?.length || !s.looks) {
+        return {};
+    }
+    const out: NonNullable<ZoneEntity['furniture']> = [];
+    for (const f of p.furniture) {
+        const look = s.looks.ownLook(p.owner, { model: f.model, ...(f.credit ? { credit: f.credit } : {}) }, 'object');
+        if (look) {
+            out.push({ name: f.name, at: f.at, up: f.up, turn: f.turn, model: { ...look, asMade: true } });
+        }
+    }
+    return out.length ? { furniture: out } : {};
+}
 const lookMap = (m: Record<string, LookRef> | undefined): { looks?: Record<string, LookRef> } => (m && Object.keys(m).length ? { looks: m } : {});
 
 export interface ZonePhysics extends Physics {
@@ -465,6 +486,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 owner: p.owner ? `leaf:${p.owner}` : null,
                 open: world.isOpen(p.id),
                 exits: p.exits.map(e => ({ name: e.name, to: zoneId(e.to), ...modelOf(e.board ? s.looks?.boardLook(e.board, 'door') : null) })),
+                ...furnished(s, p),
                 ...lookMap(s.looks?.place(p.owner ?? null, p.own, { ...(p.floor ? { floor: p.floor } : {}), ...(p.walls ? { walls: p.walls } : {}) })),
                 //  its builders' floor and walls, by name (looks step c)
                 ...(p.floor ? { floor: p.floor } : {}),

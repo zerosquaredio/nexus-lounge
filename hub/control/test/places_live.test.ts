@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Chat } from '../src/chat.ts';
-import { buildState, Live, type LiveState } from '../src/live.ts';
+import { buildState, furnished, Live, type LiveState } from '../src/live.ts';
 import { Presence } from '../src/presence.ts';
 import { Profiles } from '../src/profiles.ts';
 import { Registry } from '../src/registry.ts';
@@ -541,4 +541,27 @@ describe("the admin's moves", () => {
         //  an action's line is a line of its place's activity, for its mobs
         assert.ok(mobs.view(dog)!.lately.some(l => /sends The robot dog/.test(l)));
     });
+});
+
+describe("a board's room's furniture", () => {
+it("each piece in its own model drawn as made, a piece not kept left out", () => {
+    const credit = { text: 'Futuristic Room by denis_cliofas', licence: 'CC-BY-4.0' };
+    const asked: unknown[] = [];
+    const looks = {
+        ownLook: (board: string, own: { model: string }, slot: string) => (asked.push([board, own, slot]), 'a'.repeat(64) === own.model ? { url: '/assets/' + 'c'.repeat(64), sha256: 'c'.repeat(64), credit } : null),
+    } as never;
+    const place = {
+        id: 'coolbbs.reading',
+        owner: 'coolbbs',
+        furniture: [
+            { name: 'sofa', model: 'a'.repeat(64), credit, at: { x: -4, z: 0.2 }, up: 0, turn: 90 },
+            { name: 'lamp', model: 'b'.repeat(64), at: { x: 1, z: 1 }, up: 0, turn: 0 },
+        ],
+    } as never;
+    assert.deepEqual(furnished({ looks }, place).furniture, [
+        { name: 'sofa', at: { x: -4, z: 0.2 }, up: 0, turn: 90, model: { url: '/assets/' + 'c'.repeat(64), sha256: 'c'.repeat(64), credit, asMade: true } },
+    ]);
+    assert.deepEqual(asked[0], ['coolbbs', { model: 'a'.repeat(64), credit }, 'object']);
+    assert.deepEqual(furnished({ looks }, { id: 'entry' } as never), {}, "a hub place's: none");
+});
 });

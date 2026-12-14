@@ -23,7 +23,7 @@
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import { parseSet, settingSets } from './groups.ts';
-import type { RoomOwn } from './board_places.ts';
+import type { Furniture, RoomOwn } from './board_places.ts';
 import {
     DefaultHeight,
     DefaultPhysics,
@@ -188,6 +188,8 @@ export interface Place {
     //  a board's room's own looks by slot (its record's model and sound),
     //  by hash, over its board's (looks.ts WorldLooks.place)
     own?: RoomOwn;
+    //  a board's room's furnishings (its record's furniture), drawn as made
+    furniture?: Furniture[];
     //  a place dug in a draft (build_building.md, private copies): its
     //  builder's, in their draft of |place|; seen and entered only by them
     //  and those they share it with

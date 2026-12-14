@@ -53,12 +53,63 @@ export interface BoardRoom {
     //  hash: files the board serves, listed in its manifest, checked when
     //  they're first worn (looks.ts)
     own?: RoomOwn;
+    //  its furnishings: models standing where each says, drawn as made
+    furniture?: Furniture[];
     //  build_building.md §10.3 and §10.4 (step 10c): what may be carried
     //  out and in (by default nothing from outside), the mobs it takes,
     //  and when what play changed in it is put back
     items?: Items;
     mobs?: { visitors: MobVisitors; max: number };
     reset?: ResetRule;
+}
+
+//  A piece of a room's furniture (world.place#furniture): its model by
+//  hash, its credit, where its middle stands from the room's middle, how
+//  high, and how turned (degrees, positive turning +z toward +x)
+export interface Furniture {
+    name: string;
+    model: string;
+    credit?: FileCredit;
+    at: { x: number; z: number };
+    up: number;
+    turn: number;
+}
+
+export const MaxFurniture = 64;
+
+//  A room's furniture as its record gives it: a piece that isn't one left
+//  out, the room taken as without it; each name once
+export function furnitureOf(value: unknown): Furniture[] {
+    if (!Array.isArray(value)) {
+        return [];
+    }
+    const out: Furniture[] = [];
+    for (const raw of value.slice(0, MaxFurniture)) {
+        const f = obj(raw);
+        const n = name(f.name);
+        const model = fileRefOf(f.model, 'model/gltf-binary');
+        const xz = pairOf(f.at);
+        const up = undefined === f.up ? 0 : f.up;
+        const turn = undefined === f.turn ? 0 : f.turn;
+        const credit = creditOf(f.modelCredit);
+        if (
+            !n ||
+            !/^[a-z0-9][a-z0-9 -]{0,23}$/.test(n) ||
+            out.some(x => x.name === n) ||
+            !model ||
+            !xz ||
+            xz.some(c => Math.abs(c) > MaxSize) ||
+            'number' !== typeof up ||
+            !(up >= 0 && up <= MaxSize) ||
+            'number' !== typeof turn ||
+            !(Math.abs(turn) <= 360) ||
+            null === credit
+        ) {
+            continue;
+        }
+        out.push({ name: n, model, ...(credit ? { credit } : {}), at: { x: xz[0], z: xz[1] }, up, turn });
+    }
+    return out;
 }
 
 //  A room's own looks by slot: its model fills "room", its sound "sound",
@@ -300,6 +351,7 @@ export function roomRecordOf(
         ...(items ? { items } : {}),
         ...(mobs ? { mobs } : {}),
         ...(reset ? { reset } : {}),
+        ...(furnitureOf(v.furniture).length ? { furniture: furnitureOf(v.furniture) } : {}),
         ...(model || sound
             ? {
                   own: {
@@ -367,6 +419,7 @@ export function placesOf(rooms: BoardRoom[], host: string): Place[] {
             owner: r.bbs,
             ...(r.portals ? { portals: r.portals.map(p => ({ ...p, board: r.bbs })) } : {}),
             ...(r.own ? { own: r.own } : {}),
+            ...(r.furniture?.length ? { furniture: r.furniture } : {}),
         };
     });
 }

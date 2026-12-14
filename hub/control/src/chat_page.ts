@@ -673,6 +673,13 @@ export const ChatScript = String.raw`(function () {
             //  a way out, by the start of its name: where it leads, and its
             //  door's credit
             var want = name.toLowerCase();
+            //  a piece of the room's furniture, by the start of its name
+            var piece = found ? null : (z.furniture || []).filter(function (x) { return 0 === String(x.name).toLowerCase().indexOf(want); })[0];
+            if (piece) {
+                system('The ' + piece.name + '.');
+                modelCredit('Its model', piece.model);
+                return;
+            }
             var exit = found ? null : (z.exits || []).filter(function (x) { return 0 === String(x.name).toLowerCase().indexOf(want); })[0];
             if (exit) {
                 var to = exit.to && live.entities.get(exit.to);

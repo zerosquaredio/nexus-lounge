@@ -1449,6 +1449,17 @@ class View3D {
             this.wear(door, exit.model || looks.door, SlotBoxes.door, [frame, fill], door.userData);
         }
 
+        //  a board's room's furniture: each piece in its own model, where
+        //  it stands, as made (nothing in its place till it comes)
+        for (const f of zone.furniture || []) {
+            const piece = new Group();
+            piece.position.set(f.at.x, f.up || 0, f.at.z);
+            piece.rotation.y = ((f.turn || 0) * Math.PI) / 180;
+            piece.userData = { kind: 'furniture', name: f.name };
+            room.add(piece);
+            this.wear(piece, f.model, SlotBoxes.object, [], piece.userData);
+        }
+
         //  gates: a glowing ring, as wide and as high as the opening
         for (const g of zone.gates || []) {
             const f = gateFrame(zone, g);

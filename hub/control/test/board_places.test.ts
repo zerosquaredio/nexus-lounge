@@ -91,6 +91,33 @@ describe("a board's room records", () => {
         assert.deepEqual(place!.own, { room: m, sound: o });
     });
 
+    it('takes its furniture, each piece where it stands, leaving out one that isn\'t one; in centimetres under the final names', () => {
+        const sofa = { sha256: 'e'.repeat(64), size: 900, mediaType: 'model/gltf-binary' };
+        const credit = { text: 'Futuristic Room by denis_cliofas', licence: 'CC-BY-4.0' };
+        const r = roomRecordOf('coolbbs', 'reading', {
+            ...reading,
+            furniture: [
+                { name: 'Sofa', model: sofa, modelCredit: credit, at: [-4.04, 0.2], turn: 90 },
+                { name: 'shelf', model: sofa, at: [2.5, -1], up: 1.2 },
+                { name: 'sofa', model: sofa, at: [0, 0] },
+                { name: 'lamp', model: { ...sofa, mediaType: 'image/png' }, at: [1, 1] },
+                { name: 'rug', model: sofa, at: [1, 1], turn: 720 },
+                { name: 'table', model: sofa, at: 'here' },
+            ],
+        }, Limits)!;
+        assert.deepEqual(r.furniture, [
+            { name: 'sofa', model: sofa.sha256, credit, at: { x: -4.04, z: 0.2 }, up: 0, turn: 90 },
+            { name: 'shelf', model: sofa.sha256, at: { x: 2.5, z: -1 }, up: 1.2, turn: 0 },
+        ], 'a name twice, not a model, turned too far, or nowhere: left out');
+        assert.deepEqual(placesOf([r], 'entry')[0]!.furniture, r.furniture);
+        const final = roomRecordOf('coolbbs', 'reading', {
+            ...reading,
+            size: [2000, 1400],
+            furniture: [{ name: 'sofa', model: sofa, at: [-404, 20], up: 120, turn: 90 }, { name: 'odd', model: sofa, at: [1.5, 2] }],
+        }, Limits, '', 'nexus.cyberspace')!;
+        assert.deepEqual(final.furniture, [{ name: 'sofa', model: sofa.sha256, at: { x: -4.04, z: 0.2 }, up: 1.2, turn: 90 }]);
+    });
+
     it("takes a credit with its file, its links https only, and refuses one with no text", () => {
         const o = 'b'.repeat(64);
         const sound = { sha256: o, size: 50, mediaType: 'audio/ogg' };

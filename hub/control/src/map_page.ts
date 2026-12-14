@@ -2308,6 +2308,10 @@ export const MapScript = String.raw`(function () {
                         var line = creditLine('The door ' + x.name, x.model);
                         if (line) { list.appendChild(line); }
                     });
+                    (zone.furniture || []).forEach(function (f) {
+                        var line = creditLine('The ' + f.name, f.model);
+                        if (line) { list.appendChild(line); }
+                    });
                 }
             }
         }

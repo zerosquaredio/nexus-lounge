@@ -391,3 +391,26 @@ shut, opens as someone comes, and shuts again after.
   the room's ways out.
 - **Not yet:** a door that asks first, or opens only for some (a "use"
   door the hub decides on); sound.
+
+## 14. A board's room furnished (2026-12-14)
+
+For the futuristic room, split into its shell and its furniture
+(`looks/tools/split_model.ts`, which writes where each piece stood): a
+board's room record lists its furniture, each piece a model the board
+serves, standing where it says, drawn as made.
+
+- **The record** (`world.place#furniture`, up to 64): a name (to look at it
+  by), its model by hash and its credit, `at` [across, deep] from the
+  room's middle, `up` above the floor, and `turn` in degrees (as glTF
+  turns: positive turns its front, +z, toward +x). Centimetres under the
+  final names, as a room's size and spots are.
+- **The fork:** `furniture: [ { name, model, modelCredit, at, up, turn } ]`
+  in a room of `atProto.publishing.places`, each model read as it
+  publishes and listed in the manifest for the room; one that can't be
+  read left out, the room published without it.
+- **The hub:** each piece checked as a board's look (`ownLook`), with the
+  hub's lighter copy for Low, and drawn as made in the 3D view; `/look
+  NAME` gives it and its credit, and the room's text at Debug its credit.
+  A piece whose model isn't kept yet comes once it is.
+- **Not yet:** sitting on a sofa or chair (a piece as a seat), pieces
+  stopping people (physics level 2), builders moving them, and the map.
