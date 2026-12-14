@@ -14,6 +14,7 @@
 import { Cp437 } from './ansi.ts';
 import { AnsiColours, VgaFontPath } from './art_html.ts';
 import { esc } from './html.ts';
+import { SimplifiedNote } from './levels.ts';
 
 export { VgaFontPath };
 
@@ -98,6 +99,7 @@ ${ChatHint}
 
 export const ChatScript = String.raw`(function () {
     'use strict';
+    var SimplifiedNote = ${JSON.stringify(SimplifiedNote)};
     var byId = function (id) { return document.getElementById(id); };
     var log = byId('chat-log'), status = byId('chat-status'), people = byId('chat-people');
     var form = byId('chat-say'), input = byId('chat-text'), send = byId('chat-send'), roomName = byId('chat-room');
@@ -772,7 +774,8 @@ export const ChatScript = String.raw`(function () {
                 p.appendChild(document.createTextNode(', '));
                 p.appendChild(link(c.licence, c.licenceUrl));
             }
-            p.appendChild(document.createTextNode('.'));
+            //  the hub's simplified copy, a change to the work, said
+            p.appendChild(document.createTextNode((e.model.low && e.model.low.hub ? '; ' + SimplifiedNote : '') + '.'));
             addLine(p);
         }
         var fields = e.boardType ? e.boardType.fields : Object.keys(e.values || {}).map(function (k) { return { name: k, label: k }; });

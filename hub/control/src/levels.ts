@@ -102,6 +102,10 @@ export function modelBytes(budgets: LevelBudgets, level: string | null | undefin
     return '3d' === level ? budgets['3d'].fileBytes : budgets['3d-low'].fileBytes;
 }
 
+//  Said beside a model's credit where the hub made its lighter copy (a
+//  change to the work, which licences such as CC BY 4.0 ask be noted)
+export const SimplifiedNote = 'simplified for low-resolution viewers';
+
 export const LevelNames: Record<Level, string> = {
     text: 'Text',
     ansi: 'ANSI',

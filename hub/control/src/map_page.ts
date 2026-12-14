@@ -14,6 +14,7 @@
 //  the page as text.
 
 import { Colours, GrabAhead, KindSizes, MaxAnchors } from './building.ts';
+import { SimplifiedNote } from './levels.ts';
 import { Protocols } from './protocols.ts';
 
 export const MapScriptPath = '/space/map.js';
@@ -249,6 +250,7 @@ ${chat ? '<p><a href="/space">The whole space</a> · <a href="/space/chat">Chat<
 export const MapScript = String.raw`(function () {
     'use strict';
     var SpaceVersion = '${Protocols.space.version}';
+    var SimplifiedNote = ${JSON.stringify(SimplifiedNote)};
     //  each kind's size box when a thing has none of its own (5b)
     var KindSizes = ${JSON.stringify(KindSizes)}, MaxAnchors = ${MaxAnchors}, Colours = ${JSON.stringify(Colours)}, GrabAhead = ${GrabAhead};
     var NS = 'http://www.w3.org/2000/svg';
@@ -2249,8 +2251,10 @@ export const MapScript = String.raw`(function () {
     }
 
     //  A file's credit, as its licence asks: the work and its licence linked,
-    //  https only; null without one
-    function creditLine(what, c) {
+    //  https only, and the hub's simplified copy said (a change to the work);
+    //  null without one
+    function creditLine(what, look) {
+        var c = look && look.credit;
         if (!c || 'string' !== typeof c.text) { return null; }
         var line = html('p', '', 'dim');
         line.appendChild(document.createTextNode(what + ': '));
@@ -2266,6 +2270,7 @@ export const MapScript = String.raw`(function () {
             line.appendChild(document.createTextNode(', '));
             line.appendChild(link(c.licence, c.licenceUrl));
         }
+        if (look.low && look.low.hub) { line.appendChild(document.createTextNode('; ' + SimplifiedNote)); }
         return line;
     }
 
@@ -2279,7 +2284,7 @@ export const MapScript = String.raw`(function () {
             //  the room's own model's and sound's credits, as their licences
             //  ask: the work and its licence linked, https only
             [['room', 'Room model'], ['sound', 'Sound']].forEach(function (k) {
-                var line = creditLine(k[1], zone.looks && zone.looks[k[0]] && zone.looks[k[0]].credit);
+                var line = creditLine(k[1], zone.looks && zone.looks[k[0]]);
                 if (line) { list.appendChild(line); }
             });
             if (zone.exits.length) {
@@ -2339,7 +2344,7 @@ export const MapScript = String.raw`(function () {
                     list.appendChild(mob);
                     //  its own model's credit (a board's mob's look): in
                     //  the Debug view only; /look NAME gives it otherwise
-                    var made = 'debug' === detail3d && creditLine(o.title + ', its model', o.model && o.model.credit);
+                    var made = 'debug' === detail3d && creditLine(o.title + ', its model', o.model);
                     if (made) { list.appendChild(made); }
                 });
             }

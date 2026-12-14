@@ -159,7 +159,7 @@ import type { Pictures } from './pictures.ts';
 import { claimsOf, type MemberAssets } from './member_assets.ts';
 import { sizeText, type BoardFiles } from './board_files.ts';
 import type { BoardManifests } from './board_manifests.ts';
-import { classOfSlot, LevelNames, modelBytes } from './levels.ts';
+import { classOfSlot, LevelNames, modelBytes, SimplifiedNote } from './levels.ts';
 import type { HubLooks, LibraryName, LibraryVariant, LookRef, WorldLooks } from './looks.ts';
 import { LibrarySuits, libraryOf, lookLimits } from './looks.ts';
 import type { UploadRoom } from './building.ts';
@@ -2288,7 +2288,10 @@ ${nodeAskForm(nodeError)}`,
                 //  its picture and whose it is, beside the choice
                 const pic = o.icon ? `<img src="/assets/${esc(o.icon.sha256)}" alt="" width="32" height="32"> ` : '';
                 const by = o.credit
-                    ? ` <span class="dim">${esc(o.credit.text)}, ${o.credit.licenceUrl ? `<a href="${esc(o.credit.licenceUrl)}" rel="nofollow noopener">${esc(o.credit.licence)}</a>` : esc(o.credit.licence)}${o.credit.url ? ` (<a href="${esc(o.credit.url)}" rel="nofollow noopener">its source</a>)` : ''}</span>`
+                    ? ` <span class="dim">${esc(o.credit.text)}, ${o.credit.licenceUrl ? `<a href="${esc(o.credit.licenceUrl)}" rel="nofollow noopener">${esc(o.credit.licence)}</a>` : esc(o.credit.licence)}${o.credit.url ? ` (<a href="${esc(o.credit.url)}" rel="nofollow noopener">its source</a>)` : ''}${
+                          //  the hub's simplified copy, a change to the work, said
+                          looks.offeredLook(o.sha256)?.low?.hub ? `; ${SimplifiedNote}` : ''
+                      }</span>`
                     : '';
                 return pic + choose(`offer:${o.sha256}`, o.title, from === `offer:${o.sha256}`) + by;
             }),
