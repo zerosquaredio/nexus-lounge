@@ -132,6 +132,24 @@ Get-MpThreat | Where-Object { $_.ThreatName -match 'FRProxy' } | Select-Object T
      never your router or anything else on your own network, even if a
      name points there, and a redirect elsewhere is refused. Up to 20
      sites.
+
+     A `station` is a radio stream your node offers to rooms in the
+     world, for a radio there to play:
+
+     ```json
+     { "name": "nightride", "kind": "station", "url": "https://radio.example/live.mp3",
+       "nowPlaying": "https://radio.example/api/nowplaying/1",
+       "credit": "Example Radio", "rooms": ["workshop", "with me"] }
+     ```
+
+     `rooms` are the hub's places it's offered in; `with me` offers it
+     wherever you are in the world, your deck. The room must let your node
+     offer things there, and the hub's admin must allow the stream's site;
+     otherwise it isn't offered. The node never fetches the stream: each
+     listener's browser plays it straight from the station. If you give
+     `nowPlaying` (an AzuraCast or Icecast status address, in JSON), the
+     node reads it once a minute to show what's on and whether the
+     station is live. Offer only stations you're allowed to share.
    - `dropbox` (optional) holds the keys of the project's two Dropbox
      apps, to connect your Dropbox on the settings page (below):
 
