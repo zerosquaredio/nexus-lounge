@@ -574,7 +574,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 speed: at.speed,
                 ...(at.flight?.length ? { flight: at.flight } : {}),
                 ...(undefined !== at.facing ? { facing: at.facing } : {}),
-                ...(at.seat ? { seat: { thing: at.seat.thing, index: at.seat.index, ...(undefined !== at.seat.facing ? { facing: at.seat.facing } : {}) } } : {}),
+                ...(at.seat ? { seat: { thing: at.seat.thing, index: at.seat.index, ...(undefined !== at.seat.facing ? { facing: at.seat.facing } : {}), ...(at.seat.turning ? { turning: at.seat.turning } : {}) } } : {}),
             });
             members.get(zone)?.push(id);
         }

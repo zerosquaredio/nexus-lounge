@@ -491,10 +491,18 @@ bed to sit on.
   is near nothing else. Standing up, the sitting clips and who sits where
   are the world's, as for any seat; a piece gone, its sitters stand.
 - **Turning while sitting** (any seat, built or furniture): one sits
-  facing the way the seat does, and turns at most 45 degrees either way
-  of it (`SeatTurn`; the seat's facing kept with it as `seat.facing`).
-  The hub holds any turn within that; the 3D view turns one to the seat's
-  facing on sitting down and holds the camera within it too.
+  facing the way the seat does, and turns from that only as far as the
+  seat lets one: its `turning`, a number N (N degrees either way) or
+  [left, right] with left 0 or less and right 0 or more (degrees
+  clockwise, so [-60, 0] is up to 60 to the left and none to the right;
+  [-180, 180], or 180, all the way round, as a stool). A piece of
+  furniture's `seatTurning` is for its seats that give none; the hub's
+  `SeatTurning`, 45 either way, when neither does. A built seat's is set
+  on the build panel ("Sitters may turn", for all its seats) or per seat
+  by the `facts` op. The record keeps [left, right] in whole degrees. The
+  hub holds any turn within it (past both ends, the nearer); the 3D view
+  turns one to the seat's facing on sitting down and holds the camera
+  within it too.
 - **The futuristic room's seats,** measured on its models (the surface
   under each spot): the sofa three at 0.44 m, the office chair one at
   0.62, the lounge chair one at 0.47, the bed two on its edge at 0.56.

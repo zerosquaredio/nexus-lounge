@@ -3337,6 +3337,10 @@ export const MapScript = String.raw`(function () {
         var phys = numbers('Physics:', [['weight, kg', undefined === t.weight ? '' : t.weight, 0.1], ['bounce (0–0.9)', undefined === t.bounce ? '' : t.bounce, 0.1], ['drag', undefined === t.drag ? '' : t.drag, 0.1]]);
         //  how it flies (10e): a paper plane lifts and drifts
         var fly = numbers('Flight:', [['lift (0–0.95)', t.lift || 0, 0.05], ['drift (0–3)', t.drift || 0, 0.1]]);
+        //  how far one sitting on its seats may turn (all its seats; 45 each
+        //  way when none is set; 180 both ways is all the way round)
+        var turning0 = ((t.seats || [])[0] || {}).turning || [-45, 45];
+        var seatTurns = (t.seats || []).length ? numbers('Sitters may turn, degrees:', [['to the left (0–180)', -turning0[0], 15], ['to the right (0–180)', turning0[1], 15]]) : null;
         //  its reactions (10e): when this, that
         var reacts = (t.reacts || []).slice();
         var rbox = html('div', undefined, 'reacts');
@@ -3463,6 +3467,11 @@ export const MapScript = String.raw`(function () {
             if (pchanged) { edit(pf); }
             var fl = fly.map(function (i) { return parseFloat(i.value) || 0; });
             if (fl[0] !== (t.lift || 0) || fl[1] !== (t.drift || 0)) { edit({ op: 'facts', thing: id, lift: fl[0], drift: fl[1] }); }
+            if (seatTurns) {
+                var tn = seatTurns.map(function (i) { return Math.max(0, Math.min(180, Math.round(parseFloat(i.value) || 0))); });
+                var allSame = (t.seats || []).every(function (a) { var w = a.turning || [-45, 45]; return w[0] === -tn[0] && w[1] === tn[1]; });
+                if (!allSame) { edit({ op: 'facts', thing: id, seats: (t.seats || []).map(function (a) { var b = {}; Object.keys(a).forEach(function (k) { b[k] = a[k]; }); b.turning = [tn[0] ? -tn[0] : 0, tn[1]]; return b; }) }); }
+            }
             if ('custom' !== ownColour.value && ownColour.value !== colour0) { edit({ op: 'facts', thing: id, colour: ownColour.value }); }
             //  its look or shape (looks step c)
             var vn = parseInt(variantSel.value, 10);

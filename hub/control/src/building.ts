@@ -34,7 +34,7 @@ import { furnitureOfSeat, furnitureSeatAt, type Furniture } from './board_places
 import { DefaultHeight, drifting, flight, type Physics } from './physics.ts';
 import { Protocols } from './protocols.ts';
 import type { Strings, UnitSystem } from './strings.ts';
-import { BoardItems, DefaultItems, facingOf, FeatureNameRe, HandHeight, placesOf, TextRules, ThrowMaxSpeed, type Move, type OwnExit, type Place, type TextRule, type World } from './world.ts';
+import { BoardItems, DefaultItems, facingOf, FeatureNameRe, HandHeight, placesOf, TextRules, ThrowMaxSpeed, turningOf, type Turning, type Move, type OwnExit, type Place, type TextRule, type World } from './world.ts';
 import { AwayMs, legAt, LooseThings, ReachM, resetIn, ResetTimes, type Loose, type PlayLeg } from './carrying.ts';
 import type { Piece } from './physics.ts';
 import type { Instance, Kit, KitData, WorldStore } from './world_store.ts';
@@ -299,6 +299,9 @@ export interface Tilt {
 export interface Anchor {
     at: { x: number; y: number; z: number };
     facing?: number;
+    //  a seat's: how far one sitting there may turn from its facing
+    //  (world.ts Turning; 45 degrees either way when not given)
+    turning?: Turning;
 }
 
 //  a thing's size box when none is set, by kind (what the views draw)
@@ -743,10 +746,11 @@ export function checkOp(raw: unknown): EditOp | string {
         for (const one of v as unknown[]) {
             const a = one as Record<string, unknown> | null;
             const at = a && 'object' === typeof a ? (a.at as Record<string, unknown> | null) : null;
-            if (!at || 'object' !== typeof at || !num(at.x, 1000) || !num(at.y, 1000) || !num(at.z, 1000) || (undefined !== a!.facing && !num(a!.facing, 1000))) {
+            const turning = a && undefined !== a.turning && 'seats' === k ? turningOf(a.turning) : undefined;
+            if (!at || 'object' !== typeof at || !num(at.x, 1000) || !num(at.y, 1000) || !num(at.z, 1000) || (undefined !== a!.facing && !num(a!.facing, 1000)) || null === turning || (undefined !== a!.turning && 'seats' !== k)) {
                 return k;
             }
-            list.push({ at: { x: at.x as number, y: at.y as number, z: at.z as number }, ...(undefined !== a!.facing ? { facing: a!.facing as number } : {}) });
+            list.push({ at: { x: at.x as number, y: at.y as number, z: at.z as number }, ...(undefined !== a!.facing ? { facing: a!.facing as number } : {}), ...(turning ? { turning } : {}) });
         }
         op[k] = list;
     }
@@ -1880,6 +1884,7 @@ export class Building {
                         z: cm(Math.max(-box.z / 2 - 0.1, Math.min(box.z / 2 + 0.1, a.at.z))),
                     },
                     ...(undefined !== a.facing ? { facing: norm(a.facing) } : {}),
+                    ...(a.turning ? { turning: a.turning } : {}),
                 });
                 for (const k of ['seats', 'holds'] as const) {
                     const list = op[k];
@@ -4089,7 +4094,7 @@ export class Building {
         }
         const seat = furnitureSeatAt(piece, index)!;
         const sitNow = (): boolean => {
-            if (world.sittersOn(id).some(x => x.index === index && x.did !== did) || world.sit(did, { thing: id, index }, seat.at, seat.facing)) {
+            if (world.sittersOn(id).some(x => x.index === index && x.did !== did) || world.sit(did, { thing: id, index, ...(seat.turning ? { turning: seat.turning } : {}) }, seat.at, seat.facing)) {
                 return false;
             }
             this.tellRoom(did, place.id, null, accept => this.deps.strings.t(this.deps.strings.choose([], accept), 'sit.room.sat', { who: this.nameOf(did), thing: name }));
@@ -4130,7 +4135,7 @@ export class Building {
         }
         const thing = this.resolve(raw);
         const seat = this.seatAt(thing, index);
-        if (!seat || world.sit(did, { thing: id, index }, seat.at, seat.facing)) {
+        if (!seat || world.sit(did, { thing: id, index, ...(seat.turning ? { turning: seat.turning } : {}) }, seat.at, seat.facing)) {
             return false;
         }
         this.tellRoom(did, placeId, null, accept => this.deps.strings.t(this.deps.strings.choose([], accept), 'sit.room.sat', { who: this.nameOf(did), thing: withArticle(title(thing), 'the') }));
@@ -4141,7 +4146,7 @@ export class Building {
     //  Where |thing|'s seat |index| is now, in the place (its anchor, x to
     //  the thing's right, z ahead, turned as the thing faces), and the way
     //  one sitting there faces
-    private seatAt(thing: Instance, index: number): { at: Point; facing: number } | null {
+    private seatAt(thing: Instance, index: number): { at: Point; facing: number; turning?: Turning } | null {
         const a = ((thing.data.seats as Anchor[] | undefined) ?? [])[index];
         if (!a) {
             return null;
@@ -4157,6 +4162,7 @@ export class Building {
         return {
             at: point(base.x + vx * Math.cos(th) + vz * Math.sin(th), base.z - vx * Math.sin(th) + vz * Math.cos(th), (base.y ?? 0) + a.at.y),
             facing: (((facing + (a.facing ?? 0)) % 360) + 360) % 360,
+            ...(a.turning ? { turning: a.turning } : {}),
         };
     }
 

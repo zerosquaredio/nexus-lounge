@@ -297,26 +297,59 @@ export interface Standing {
 }
 
 //  A seat someone sits on: a built thing's id and the place in its list;
-//  |facing|, the way the seat faces (set on sitting), which one turns at
-//  most SeatTurn either side of while sitting
+//  |facing|, the way the seat faces (set on sitting), and |turning|, how far
+//  one may turn from it while sitting: [left, right] in degrees, left 0 or
+//  less, right 0 or more (SeatTurning when the seat doesn't say)
 export interface Seat {
     thing: string;
     index: number;
     facing?: number;
+    turning?: Turning;
 }
 
-//  how far, in degrees, one may turn either way from a seat's facing while
-//  sitting on it
-export const SeatTurn = 45;
+//  how far one may turn from a seat's facing: [left (0 or less), right (0
+//  or more)], degrees clockwise; [-180, 180] is all the way round
+export type Turning = [number, number];
 
-//  |turn| held within SeatTurn of |seat|'s facing (as it is, if it has none)
+//  a seat's turning when it gives none: 45 degrees either way
+export const SeatTurning: Turning = [-45, 45];
+
+//  A seat's turning as a record or config gives it: a number N (0 to 180),
+//  N either way; or [left, right], left -180 to 0, right 0 to 180. Null when
+//  it's neither
+export function turningOf(v: unknown): Turning | null {
+    const ok = (n: unknown): n is number => 'number' === typeof n && Number.isFinite(n);
+    if (ok(v)) {
+        return v >= 0 && v <= 180 ? [-v === 0 ? 0 : -v, v] : null;
+    }
+    if (Array.isArray(v) && 2 === v.length && ok(v[0]) && ok(v[1]) && v[0] >= -180 && v[0] <= 0 && v[1] >= 0 && v[1] <= 180) {
+        return [v[0], v[1]];
+    }
+    return null;
+}
+
+//  |turn| held within |seat|'s turning of its facing (as it is, if it has
+//  no facing; any way, if it turns all the way round)
 export function seatTurn(seat: Seat, turn: number): number {
     if (undefined === seat.facing) {
         return turn;
     }
+    const [left, right] = seat.turning ?? SeatTurning;
+    if (right - left >= 360) {
+        return turn;
+    }
     const off = ((((turn - seat.facing + 540) % 360) + 360) % 360) - 180;
-    const held = Math.max(-SeatTurn, Math.min(SeatTurn, off));
-    return roundFacing(seat.facing + held);
+    //  past both ends (behind): the nearer end
+    let held = off;
+    if (off < left || off > right) {
+        const away = (end: number) => Math.abs(((((off - end + 540) % 360) + 360) % 360) - 180);
+        held = away(left) <= away(right) ? left : right;
+    }
+    //  one of the FaceSteps ways, unless that's past an end: then the end,
+    //  to the whole degree
+    const stepped = roundFacing(seat.facing + held);
+    const steppedOff = ((((stepped - seat.facing + 540) % 360) + 360) % 360) - 180;
+    return steppedOff < left || steppedOff > right ? (((Math.round(seat.facing + held) % 360) + 360) % 360) : stepped;
 }
 
 //  Someone moved: arrived (from null), left (to null), went by an exit, or
@@ -1829,7 +1862,7 @@ export class World {
         //  (a built thing's seat: by it; a piece of furniture's: by nothing
         //  else in the place, the seat saying where)
         const near = seat.thing.startsWith('furniture:') ? null : `built:${seat.thing}`;
-        const to: Standing = { place: s.place, near, since: this.stamp(), at, from: null, speed: this.walkSpeed, facing: roundFacing(facing), seat: { thing: seat.thing, index: seat.index, facing: roundFacing(facing) } };
+        const to: Standing = { place: s.place, near, since: this.stamp(), at, from: null, speed: this.walkSpeed, facing: roundFacing(facing), seat: { thing: seat.thing, index: seat.index, facing: roundFacing(facing), ...(seat.turning ? { turning: seat.turning } : {}) } };
         this.where.set(did, to);
         this.tell({ did, from: s, to, exit: null, by: null });
         return null;

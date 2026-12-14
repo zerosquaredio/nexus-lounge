@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { BoardPlaces, placesOf, roomRecordOf, roomsOf, type BoardRoom } from '../src/board_places.ts';
+import { BoardPlaces, furnitureSeatAt, placesOf, roomRecordOf, roomsOf, type BoardRoom } from '../src/board_places.ts';
 import { hideMuted, type LiveState } from '../src/live.ts';
 import { Moderation } from '../src/moderation.ts';
 import { Registry } from '../src/registry.ts';
@@ -97,8 +97,10 @@ describe("a board's room records", () => {
         const r = roomRecordOf('coolbbs', 'reading', {
             ...reading,
             furniture: [
-                { name: 'Sofa', model: sofa, modelCredit: credit, at: [-4.04, 0.2], turn: 90, seats: [{ at: [-0.6, 0.45, 0.1] }, { at: [0.6, 0.45, 0.1], facing: 10 }] },
+                { name: 'Sofa', model: sofa, modelCredit: credit, at: [-4.04, 0.2], turn: 90, seatTurning: 30, seats: [{ at: [-0.6, 0.45, 0.1], turning: [-60, 0] }, { at: [0.6, 0.45, 0.1], facing: 10 }] },
                 { name: 'stool', model: sofa, at: [1, 1], seats: [{ at: [0, 1] }] },
+                { name: 'pouf', model: sofa, at: [1, 1], seats: [{ at: [0, 0.4, 0], turning: [10, 20] }] },
+                { name: 'bench', model: sofa, at: [1, 1], seatTurning: 200, seats: [{ at: [0, 0.4, 0] }] },
                 { name: 'shelf', model: sofa, at: [2.5, -1], up: 1.2 },
                 { name: 'sofa', model: sofa, at: [0, 0] },
                 { name: 'lamp', model: { ...sofa, mediaType: 'image/png' }, at: [1, 1] },
@@ -115,12 +117,16 @@ describe("a board's room records", () => {
                 up: 0,
                 turn: 90,
                 seats: [
-                    { at: { x: -0.6, y: 0.45, z: 0.1 }, facing: 0 },
+                    { at: { x: -0.6, y: 0.45, z: 0.1 }, facing: 0, turning: [-60, 0] },
                     { at: { x: 0.6, y: 0.45, z: 0.1 }, facing: 10 },
                 ],
+                seatTurning: [-30, 30],
             },
             { name: 'shelf', model: sofa.sha256, at: { x: 2.5, z: -1 }, up: 1.2, turn: 0 },
-        ], 'a name twice, not a model, turned too far, nowhere, or a seat not [x, y, z]: left out');
+        ], 'a name twice, not a model, turned too far, nowhere, a seat not [x, y, z], or a turning not a number to 180 or [left, right] round 0: left out');
+        //  where each seat is, and how far one may turn there: its own, else the piece's
+        assert.deepEqual(furnitureSeatAt(r.furniture![0]!, 0)!.turning, [-60, 0]);
+        assert.deepEqual(furnitureSeatAt(r.furniture![0]!, 1)!.turning, [-30, 30]);
         assert.deepEqual(placesOf([r], 'entry')[0]!.furniture, r.furniture);
         const final = roomRecordOf('coolbbs', 'reading', {
             ...reading,

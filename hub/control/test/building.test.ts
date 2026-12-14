@@ -708,7 +708,8 @@ describe('the edit API (space.edit v1, step 4a)', () => {
                 up: 0.05,
                 turn: 90,
                 seats: [
-                    { at: { x: -0.5, y: 0.4, z: 0.1 }, facing: 0 },
+                    //  its end: turning only to the left, up to 60
+                    { at: { x: -0.5, y: 0.4, z: 0.1 }, facing: 0, turning: [-60, 0] },
                     { at: { x: 0.5, y: 0.4, z: 0.1 }, facing: 0 },
                 ],
             },
@@ -740,7 +741,14 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         //  as the map page sends it, by its name
         await building.edit(Ana, { op: 'sit', thing: 'furniture:sofa' });
         quiet();
-        assert.deepEqual(world.where.get(Ana)!.seat, { thing: 'furniture:sofa', index: 0, facing: 90 });
+        assert.deepEqual(world.where.get(Ana)!.seat, { thing: 'furniture:sofa', index: 0, facing: 90, turning: [-60, 0] });
+        //  its own turning: none to the right, 60 to the left
+        world.face(Ana, 180);
+        quiet();
+        assert.equal(world.where.get(Ana)!.facing, 90);
+        world.face(Ana, 0);
+        quiet();
+        assert.equal(world.where.get(Ana)!.facing, 34, 'the nearest of the 32 ways within 60 to the left');
         world.stand(Ana);
         world.go(Ana, 'south');
         world.go(Ana, 'north');
@@ -760,7 +768,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'bone', at: { x: -3, z: 0 } });
         assert.match(await building.say(Ben, '/sit bone'), /The bone has nowhere to sit/);
         assert.match(await building.say(Ben, '/sit'), /Sit where\?/);
-        await building.edit(Ana, { op: 'facts', thing: 'i1', seats: [{ at: { x: -0.4, y: 0.45, z: 0 } }, { at: { x: 0.4, y: 0.45, z: 0 } }] });
+        await building.edit(Ana, { op: 'facts', thing: 'i1', seats: [{ at: { x: -0.4, y: 0.45, z: 0 }, turning: 180 }, { at: { x: 0.4, y: 0.45, z: 0 } }] });
         const bench = world.whereNow(world.where.get(Ana)!) && (building.entities('en').find(e => 'built:i1' === e.id) as unknown as { at: { x: number; z: number }; facing?: number });
         //  too far: one walks over, and sits on arriving
         assert.deepEqual(pick(await building.edit(Ben, { op: 'sit', thing: 'i1', seat: 1 })), [true, 'sit.going']);
@@ -776,7 +784,11 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.match(await building.say(Ana, '/sit bench 3'), /no such seat on the bench: it has 2/);
         await building.say(Ana, '/sit bench');
         quiet();
-        assert.deepEqual(world.where.get(Ana)!.seat, { thing: 'i1', index: 0, facing: 0 });
+        assert.deepEqual(world.where.get(Ana)!.seat, { thing: 'i1', index: 0, facing: 0, turning: [-180, 180] });
+        //  that seat turns all the way round (a stool's)
+        world.face(Ana, 180);
+        quiet();
+        assert.equal(world.where.get(Ana)!.facing, 180);
         assert.match(await building.say(Ana, '/sit bench'), /The bench has no free seat|You sit on the bench/);
         //  not picked up while someone sits on it
         await building.say(Ana, '/carry bench any');

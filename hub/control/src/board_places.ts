@@ -18,7 +18,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { AtClient } from './atproto.ts';
 import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
-import { BoardItems, DefaultPlaceMobs, itemsOf, PlaceIdRe, resetRuleOf, type Exit, type Items, type MobVisitors, type Place, type ResetRule } from './world.ts';
+import { BoardItems, DefaultPlaceMobs, itemsOf, PlaceIdRe, resetRuleOf, turningOf, type Exit, type Turning, type Items, type MobVisitors, type Place, type ResetRule } from './world.ts';
 import { DefaultSize, MaxSize, MinSize, pairOf, point, type Point } from './space.ts';
 import { recordSets } from './groups.ts';
 import { roomSettingOf, type Granted } from './access.ts';
@@ -74,8 +74,11 @@ export interface Furniture {
     up: number;
     turn: number;
     //  where people may sit on it, in the model's own frame (its front +z),
-    //  and a sitter's turn from its front, clockwise seen from above
-    seats?: { at: { x: number; y: number; z: number }; facing: number }[];
+    //  a sitter's turn from its front, clockwise seen from above, and how
+    //  far they may turn from that while sitting (world.ts Turning)
+    seats?: { at: { x: number; y: number; z: number }; facing: number; turning?: Turning }[];
+    //  how far a sitter may turn on any of its seats that doesn't say
+    seatTurning?: Turning;
 }
 
 export const MaxFurniture = 64;
@@ -85,7 +88,7 @@ export const MaxFurnitureSeats = 8;
 //  sitting there faces (degrees clockwise from north): the piece turned as
 //  the 3D view turns it (its front, +z, toward +x as |turn| grows), so a
 //  sitter faces 180 - turn, and the seat's own facing more; null if none
-export function furnitureSeatAt(f: Furniture, index: number): { at: Point; facing: number } | null {
+export function furnitureSeatAt(f: Furniture, index: number): { at: Point; facing: number; turning?: Turning } | null {
     const s = f.seats?.[index];
     if (!s) {
         return null;
@@ -97,6 +100,7 @@ export function furnitureSeatAt(f: Furniture, index: number): { at: Point; facin
     return {
         at: point(round(f.at.x + x), round(f.at.z + z), round(f.up + s.at.y)),
         facing: (((180 - f.turn + s.facing) % 360) + 360) % 360,
+        ...(s.turning ?? f.seatTurning ? { turning: (s.turning ?? f.seatTurning)! } : {}),
     };
 }
 
@@ -117,10 +121,11 @@ function furnitureSeatsOf(v: unknown): NonNullable<Furniture['seats']> | null {
         const s = obj(raw);
         const at = s.at;
         const facing = undefined === s.facing ? 0 : s.facing;
-        if (!Array.isArray(at) || 3 !== at.length || !at.every(n => 'number' === typeof n && Number.isFinite(n) && Math.abs(n) <= 50) || 'number' !== typeof facing || !(Math.abs(facing) <= 360)) {
+        const turning = undefined === s.turning ? undefined : turningOf(s.turning);
+        if (!Array.isArray(at) || 3 !== at.length || !at.every(n => 'number' === typeof n && Number.isFinite(n) && Math.abs(n) <= 50) || 'number' !== typeof facing || !(Math.abs(facing) <= 360) || null === turning) {
             return null;
         }
-        out.push({ at: { x: at[0], y: at[1], z: at[2] }, facing });
+        out.push({ at: { x: at[0], y: at[1], z: at[2] }, facing, ...(turning ? { turning } : {}) });
     }
     return out;
 }
@@ -141,8 +146,10 @@ export function furnitureOf(value: unknown): Furniture[] {
         const turn = undefined === f.turn ? 0 : f.turn;
         const credit = creditOf(f.modelCredit);
         const seats = undefined === f.seats ? [] : furnitureSeatsOf(f.seats);
+        const seatTurning = undefined === f.seatTurning ? undefined : turningOf(f.seatTurning);
         if (
             null === seats ||
+            null === seatTurning ||
             !n ||
             !/^[a-z0-9][a-z0-9 -]{0,23}$/.test(n) ||
             out.some(x => x.name === n) ||
@@ -157,7 +164,7 @@ export function furnitureOf(value: unknown): Furniture[] {
         ) {
             continue;
         }
-        out.push({ name: n, model, ...(credit ? { credit } : {}), at: { x: xz[0], z: xz[1] }, up, turn, ...(seats.length ? { seats } : {}) });
+        out.push({ name: n, model, ...(credit ? { credit } : {}), at: { x: xz[0], z: xz[1] }, up, turn, ...(seats.length ? { seats } : {}), ...(seatTurning && seats.length ? { seatTurning } : {}) });
     }
     return out;
 }
