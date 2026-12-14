@@ -9,13 +9,35 @@ import { CanvasTexture, Color, SRGBColorSpace } from '../vendor/three/build/thre
 
 export const ScreenKinds = ['rain'];
 const ScreenRe = /screen|display|monitor/i;
-//  half-width katakana, digits and a few signs
+//  half-width katakana, digits and a few signs, from the system's own fonts
 const Glyphs = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789:=+*<>|';
-const Mint = '#00ff9f';
-const Head = '#e6fff5';
 //  frames a second it's drawn at
-const Fps = 20;
+const Fps = 24;
+//  the trail's colours, dark to bright, ending near white at a drop's head:
+//  the hub's mint (#00ff9f)
+const Ramp = [
+    [0, 0, 0],
+    [0, 40, 25],
+    [0, 110, 70],
+    [0, 200, 125],
+    [0, 255, 159],
+    [170, 255, 215],
+    [235, 255, 245],
+];
+const rampAt = b => {
+    const x = Math.max(0, Math.min(1, b)) * (Ramp.length - 1);
+    const i = Math.min(Ramp.length - 2, Math.floor(x));
+    const t = x - i;
+    const [a, c] = [Ramp[i], Ramp[i + 1]];
+    return `rgb(${Math.round(a[0] + (c[0] - a[0]) * t)},${Math.round(a[1] + (c[1] - a[1]) * t)},${Math.round(a[2] + (c[2] - a[2]) * t)})`;
+};
+const glyph = () => Glyphs[Math.floor(Math.random() * Glyphs.length)];
 
+//  Digital rain, after the techniques of Rezmason's "matrix" (MIT,
+//  github.com/Rezmason/matrix), with glyphs and colours of our own: the
+//  glyphs stay in a fixed grid, changing now and then in place; what falls
+//  are waves of light down each column, bright at the head and fading
+//  smoothly behind, each column's drops of their own speed and length
 export class RainScreen {
     constructor(width = 384, height = 256, size = 14) {
         this.canvas = document.createElement('canvas');
@@ -24,13 +46,15 @@ export class RainScreen {
         this.ctx = this.canvas.getContext('2d');
         this.size = size;
         this.cols = Math.ceil(width / size);
-        this.rows = Math.ceil(height / size);
-        //  each column's head (in rows) and pace
-        this.drops = Array.from({ length: this.cols }, () => -Math.random() * this.rows);
-        this.pace = Array.from({ length: this.cols }, () => 0.35 + Math.random() * 0.65);
-        this.prev = Array.from({ length: this.cols }, () => '');
-        this.ctx.fillStyle = '#000';
-        this.ctx.fillRect(0, 0, width, height);
+        this.rows = Math.ceil(height / size) + 1;
+        this.cells = Array.from({ length: this.cols * this.rows }, glyph);
+        //  two drops a column, apart
+        this.drops = [];
+        for (let c = 0; c < this.cols; c++) {
+            for (let k = 0; k < 2; k++) {
+                this.drops.push(this.newDrop(c, -Math.random() * this.rows * 2));
+            }
+        }
         this.texture = new CanvasTexture(this.canvas);
         this.texture.colorSpace = SRGBColorSpace;
         //  as a glTF model's pictures are
@@ -38,36 +62,56 @@ export class RainScreen {
         this.last = 0;
     }
 
+    newDrop(col, head) {
+        return { col, head, speed: 6 + Math.random() * 10, length: 6 + Math.random() * 18 };
+    }
+
     //  One frame, if one is due at |now| (ms)
     step(now) {
-        if (now - this.last < 1000 / Fps) {
+        const dt = this.last ? Math.min(0.2, (now - this.last) / 1000) : 0;
+        if (this.last && now - this.last < 1000 / Fps) {
             return;
         }
         this.last = now;
-        const { ctx, size } = this;
-        //  everything fades a little each frame: the trails
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.11)';
+        const { ctx, size, cols, rows } = this;
+        //  each cell's light: the brightest drop over it
+        const light = new Float32Array(cols * rows);
+        for (const d of this.drops) {
+            d.head += d.speed * dt;
+            if (d.head - d.length > rows) {
+                Object.assign(d, this.newDrop(d.col, -Math.random() * rows));
+            }
+            const top = Math.max(0, Math.floor(d.head - d.length));
+            const bottom = Math.min(rows - 1, Math.floor(d.head));
+            for (let r = top; r <= bottom; r++) {
+                const behind = d.head - r;
+                const b = behind < 1 ? 1 : Math.pow(1 - behind / d.length, 1.6) * 0.82;
+                const i = r * cols + d.col;
+                if (b > light[i]) {
+                    light[i] = b;
+                }
+            }
+        }
+        //  glyphs change now and then, more often where the light is
+        for (let n = 0; n < cols; n++) {
+            this.cells[Math.floor(Math.random() * this.cells.length)] = glyph();
+        }
+        ctx.fillStyle = '#000';
         ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
         ctx.font = `${size}px monospace`;
         ctx.textBaseline = 'top';
-        for (let c = 0; c < this.cols; c++) {
-            const y = Math.floor(this.drops[c]);
-            const x = c * size;
-            //  the glyph the head left behind turns mint; a new head below it
-            if (this.prev[c] && y > 0) {
-                ctx.fillStyle = Mint;
-                ctx.fillText(this.prev[c], x, (y - 1) * size);
-            }
-            const g = Glyphs[Math.floor(Math.random() * Glyphs.length)];
-            if (y >= 0) {
-                ctx.fillStyle = Head;
-                ctx.fillText(g, x, y * size);
-            }
-            this.prev[c] = g;
-            this.drops[c] += this.pace[c];
-            if (this.drops[c] > this.rows && Math.random() > 0.96) {
-                this.drops[c] = -Math.random() * 8;
-                this.pace[c] = 0.35 + Math.random() * 0.65;
+        ctx.textAlign = 'center';
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                const b = light[r * cols + c];
+                if (b < 0.04) {
+                    continue;
+                }
+                if (b > 0.9 && Math.random() < 0.3) {
+                    this.cells[r * cols + c] = glyph();
+                }
+                ctx.fillStyle = rampAt(b);
+                ctx.fillText(this.cells[r * cols + c], c * size + size / 2, r * size);
             }
         }
         this.texture.needsUpdate = true;
