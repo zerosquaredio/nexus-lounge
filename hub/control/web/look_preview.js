@@ -25,7 +25,7 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { OrbitControls } from '../vendor/three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
-import { armSpread, fetchGlb, freeModel, restingPose, sharedClips, spreadArms, useRenderer } from './model_load.js';
+import { armFit, fetchGlb, fitArms, freeModel, restingPose, sharedClips, useRenderer } from './model_load.js';
 
 const PreviewPath = '/looks/preview';
 const $ = id => document.getElementById(id);
@@ -86,10 +86,11 @@ function setUp() {
             camera.aspect = c.clientWidth / Math.max(1, c.clientHeight);
             camera.updateProjectionMatrix();
             s.mixer?.update(dt);
-            //  the arms turned out from the shared clips' (model_load.js
-            //  armSpread), on what a playing clip just set
-            if (s.playing && s.spread) {
-                spreadArms(s.vrm, s.spread);
+            //  the arms fitted to the avatar (model_load.js armFit): turned
+            //  out, or its hands on its thighs as it sits, on what a
+            //  playing clip just set
+            if (s.playing && s.arms) {
+                fitArms(s.vrm, s.arms, s.mixer, s.clips);
             }
             s.vrm?.update(dt);
             s.renderer.render(s.scene, camera);
@@ -114,8 +115,8 @@ function put(n, gltf) {
         restingPose(s.vrm);
     }
     s.mixer = s.model && s.clips.length ? new AnimationMixer(s.model) : null;
-    s.spread = s.vrm && gltf.userData.sharedClips ? armSpread(s.vrm, s.clips) : 0;
-    if (s.spread) {
+    s.arms = s.vrm && gltf.userData.sharedClips ? armFit(s.vrm, s.clips) : null;
+    if (s.arms) {
         restingPose(s.vrm);
     }
     s.playing = false;

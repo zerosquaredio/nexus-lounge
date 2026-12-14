@@ -66,7 +66,7 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
-import { armSpread, fetchGlb, freeModel, restingPose, sharedClips, spreadArms, useRenderer } from './model_load.js';
+import { armFit, fetchGlb, fitArms, freeModel, restingPose, sharedClips, useRenderer } from './model_load.js';
 
 //  Looks (looks.ts, build_board_manifest.md decision 12): what the hub
 //  says to draw for a slot, in place of the shape built in here. A model is
@@ -1185,9 +1185,10 @@ class View3D {
             if (vrm && !clips.length && !this.still && !frozen) {
                 try {
                     clips = await sharedClips(vrm);
-                    //  its arms turned out from the clips', as far as its
-                    //  shape needs (each frame, in tick)
-                    vrm.hubArmSpread = armSpread(vrm, clips);
+                    //  its arms fitted to its shape (each frame, in tick):
+                    //  turned out from the clips' as far as it needs, its
+                    //  hands on its thighs as it sits
+                    vrm.hubArms = armFit(vrm, clips);
                     restingPose(vrm);
                 } catch {
                     clips = [];
@@ -1202,6 +1203,10 @@ class View3D {
                 const playing = mixer.clipAction(idle);
                 playing.play();
                 model.userData.mixer = mixer;
+                if (vrm) {
+                    vrm.hubMixer = mixer;
+                    vrm.hubClips = clips;
+                }
                 //  its walk and run, where it has them: played as it moves (tick)
                 const walk = clips.find(c => 'walk' === c.name);
                 const run = clips.find(c => 'run' === c.name);
@@ -3155,8 +3160,8 @@ class View3D {
         }
         for (const vrm of this.vrms) {
             //  on what the shared clips just set (wear)
-            if (vrm.hubArmSpread) {
-                spreadArms(vrm, vrm.hubArmSpread);
+            if (vrm.hubArms) {
+                fitArms(vrm, vrm.hubArms, vrm.hubMixer, vrm.hubClips);
             }
             vrm.update(dt);
         }

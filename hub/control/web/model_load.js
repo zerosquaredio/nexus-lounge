@@ -177,13 +177,14 @@ export async function sharedClips(vrm, fetcher = globalThis.fetch.bind(globalThi
 //  as thick as nearly all the vertices its bone mostly moves reach
 //  (measured as bound), and a twelfth of the leg's length more.
 //  Called once, before the clips play; leaves the pose as it found it.
-export function armSpread(vrm, clips) {
+//  An avatar's legs, measured: each segment's thickness (thigh, shin; left,
+//  right) from the vertices its bone mostly moves, and the factor from the
+//  sizes as bound to the scene's; null where it has no legs to measure
+function legsOf(vrm) {
     const h = vrm.humanoid;
     const legBones = ['leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot'].map(n => h && h.getRawBoneNode(n));
-    const armBones = ['leftLowerArm', 'leftHand', 'rightLowerArm', 'rightHand'].map(n => h && h.getRawBoneNode(n));
-    const tried = clips.filter(c => 'walk' === c.name || 'idle' === c.name);
-    if (legBones.some(x => !x) || armBones.some(x => !x) || !tried.length) {
-        return 0;
+    if (legBones.some(x => !x)) {
+        return null;
     }
     //  each leg segment's thickness, from the vertices its bone mostly moves
     const meshes = [];
@@ -234,15 +235,31 @@ export function armSpread(vrm, clips) {
         out.sort((x, y) => x - y);
         return out.length ? out[Math.floor(out.length * 0.98)] : 0;
     });
-    //  in the scene's units, as bound: a margin of a twelfth of the leg
     const world = x => x.getWorldPosition(new Vector3());
     vrm.scene.updateWorldMatrix(true, true);
     //  (the bound places from a part bound to the legs: not every part is)
     const legged = meshes.find(m => m.skeleton.bones.includes(legBones[0]) && m.skeleton.bones.includes(legBones[2]));
     if (!legged) {
-        return 0;
+        return null;
     }
     const scale = world(legBones[0]).distanceTo(world(legBones[2])) / Math.max(1e-6, bound(legged, legBones[0]).distanceTo(bound(legged, legBones[2])));
+    return { legBones, meshes, segments, radius, scale, toLine };
+}
+
+export function armSpread(vrm, clips) {
+    const h = vrm.humanoid;
+    const legBones = ['leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot'].map(n => h && h.getRawBoneNode(n));
+    const armBones = ['leftLowerArm', 'leftHand', 'rightLowerArm', 'rightHand'].map(n => h && h.getRawBoneNode(n));
+    const tried = clips.filter(c => 'walk' === c.name || 'idle' === c.name);
+    if (legBones.some(x => !x) || armBones.some(x => !x) || !tried.length) {
+        return 0;
+    }
+    const legs0 = legsOf(vrm);
+    if (!legs0) {
+        return 0;
+    }
+    const { meshes, segments, radius, scale, toLine } = legs0;
+    const world = x => x.getWorldPosition(new Vector3());
     const margin = world(legBones[0]).distanceTo(world(legBones[2])) / 12;
     //  the arms' own surface: a sample of the vertices each forearm, hand
     //  and finger mostly moves (not what hangs from the arm, as feathers
@@ -328,6 +345,83 @@ export function armSpread(vrm, clips) {
     h.resetNormalizedPose();
     h.update();
     return found;
+}
+
+//  An avatar's arms fitted to its shape, on top of the shared clips: turned
+//  out as it walks and stands (armSpread), and as it sits its hands on its
+//  thighs, a little above them, rather than in them or beside them (each
+//  hand's height over its thigh's line, as a share of the thigh's length)
+export function armFit(vrm, clips) {
+    const spread = armSpread(vrm, clips);
+    const legs = clips.some(c => 'sit' === c.name) ? legsOf(vrm) : null;
+    let lap = null;
+    if (legs) {
+        const world = x => x.getWorldPosition(new Vector3());
+        const [hipL, kneeL, footL, hipR, kneeR] = legs.legBones.map(world);
+        const margin = hipL.distanceTo(footL) / 12;
+        lap = {
+            left: (legs.radius[0] * legs.scale + margin) / Math.max(1e-6, hipL.distanceTo(kneeL)),
+            right: (legs.radius[2] * legs.scale + margin) / Math.max(1e-6, hipR.distanceTo(kneeR)),
+        };
+    }
+    return spread || lap ? { spread, lap } : null;
+}
+
+//  how far into sitting an avatar's clips are, 0 to 1: sat, or as far
+//  through sitting down, or not yet through standing up
+const Seated = { sit: () => 1, sit_down: f => f, stand_up: f => 1 - f };
+function seatedShare(mixer, clips) {
+    let w = 0;
+    for (const c of clips) {
+        const share = Seated[c.name];
+        const a = share && mixer.existingAction(c);
+        if (a && a.isScheduled()) {
+            w += a.getEffectiveWeight() * share(Math.min(1, a.time / (c.duration || 1)));
+        }
+    }
+    return Math.min(1, w);
+}
+
+//  The arms fitted (armFit) on what the clips just set, each frame before
+//  the avatar's own update: turned out as far as it stands, and the hands
+//  brought onto the thighs as far as it sits, the whole arm turned at the
+//  shoulder so the hand comes to rest over the middle of its thigh
+const turned = new Quaternion();
+const parentTurn = new Quaternion();
+export function fitArms(vrm, fit, mixer, clips) {
+    if (!fit) {
+        return;
+    }
+    const w = fit.lap && mixer ? seatedShare(mixer, clips) : 0;
+    if (fit.spread && w < 1) {
+        spreadArms(vrm, fit.spread * (1 - w));
+    }
+    if (w <= 0) {
+        return;
+    }
+    const h = vrm.humanoid;
+    for (const side of ['left', 'right']) {
+        const [upper, hand, hip, knee] = ['UpperArm', 'Hand', 'UpperLeg', 'LowerLeg'].map(b => h.getNormalizedBoneNode(side + b));
+        if (!upper || !hand || !hip || !knee || !upper.parent) {
+            continue;
+        }
+        upper.parent.updateWorldMatrix(true, false);
+        upper.updateWorldMatrix(false, true);
+        hip.updateWorldMatrix(true, false);
+        knee.updateWorldMatrix(false, false);
+        const shoulder = upper.getWorldPosition(new Vector3());
+        const wrist = hand.getWorldPosition(new Vector3());
+        const a = hip.getWorldPosition(new Vector3());
+        const thigh = knee.getWorldPosition(new Vector3()).sub(a);
+        //  the nearest place along the thigh, kept from its ends, and above it
+        const t = Math.max(0.3, Math.min(0.85, wrist.clone().sub(a).dot(thigh) / (thigh.lengthSq() || 1)));
+        const top = a.addScaledVector(thigh, t);
+        top.y += fit.lap[side] * thigh.length();
+        const target = wrist.clone().lerp(top, w);
+        turned.setFromUnitVectors(wrist.sub(shoulder).normalize(), target.sub(shoulder).normalize());
+        upper.parent.getWorldQuaternion(parentTurn);
+        upper.quaternion.premultiply(parentTurn.clone().invert().multiply(turned).multiply(parentTurn));
+    }
 }
 
 //  The arms turned out by |angle| (armSpread), on what a clip just set,

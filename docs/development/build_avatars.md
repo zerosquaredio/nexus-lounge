@@ -496,3 +496,18 @@ each placed by its bone, at sixteen moments of the walk and idle; the
 points as before only for an avatar whose arms move no vertices. The same
 gap to the legs (a twelfth of the leg). Revali 16° to 24°, its hands
 clear of its thighs through the walk; Seed-san 10° to 12°.
+
+## Hands on the lap when sitting (2026-12-13)
+
+The owner saw Revali's hands in its legs when sitting: the outward turn
+made for walking (above) was applied to every clip, and pushed the hands
+to the thighs' sides. Now `armFit` (in `model_load.js`) gives each avatar
+both: the turn while standing and walking, and, as it sits, each hand
+brought onto the top of its own thigh (over the thigh's line from hip to
+knee, kept from either end, and as far above it as the thigh is thick,
+measured as for the turn, and a twelfth of the leg more). The whole arm
+turns at the shoulder to get there, so the elbow keeps its bend. The
+change follows how far into sitting the clips are (`fitArms`, each frame):
+none standing, all of it sat, in step through sitting down and standing
+up, so nothing jumps. Revali's hands now rest together on its lap; a slim
+human's (Seed-san's) on its thighs as before.
