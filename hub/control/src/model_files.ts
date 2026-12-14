@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const control = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 //  the hub's own, in web/
-export const ViewerScripts = ['model_page.js', 'model_viewer.js', 'model_file.js', 'model_load.js', 'space_3d.js', 'look_preview.js'];
+export const ViewerScripts = ['model_page.js', 'model_viewer.js', 'model_file.js', 'model_load.js', 'space_3d.js', 'space_fx.js', 'look_preview.js'];
 
 //  the copy of three.js, by the paths the viewer and its files import
 export const VendoredScripts = [
@@ -39,6 +39,22 @@ export const VendoredScripts = [
     //  and its companion, which plays VRM Animation clips (the shared
     //  clips, below) on any VRM avatar
     'examples/jsm/libs/three-vrm-animation.module.min.js',
+    //  the 3D view's effects at High detail (space_fx.js): selective glow
+    //  and soft shadows in corners (ambient occlusion), and what they import
+    'examples/jsm/postprocessing/EffectComposer.js',
+    'examples/jsm/postprocessing/Pass.js',
+    'examples/jsm/postprocessing/MaskPass.js',
+    'examples/jsm/postprocessing/RenderPass.js',
+    'examples/jsm/postprocessing/ShaderPass.js',
+    'examples/jsm/postprocessing/OutputPass.js',
+    'examples/jsm/postprocessing/UnrealBloomPass.js',
+    'examples/jsm/postprocessing/GTAOPass.js',
+    'examples/jsm/shaders/CopyShader.js',
+    'examples/jsm/shaders/OutputShader.js',
+    'examples/jsm/shaders/LuminosityHighPassShader.js',
+    'examples/jsm/shaders/GTAOShader.js',
+    'examples/jsm/shaders/PoissonDenoiseShader.js',
+    'examples/jsm/math/SimplexNoise.js',
 ];
 
 //  The hub's shared clips (H43 step e): what any VRM avatar without clips

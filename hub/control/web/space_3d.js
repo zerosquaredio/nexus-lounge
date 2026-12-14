@@ -67,6 +67,7 @@ import {
 import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
 import { armFit, fetchGlb, fitArms, freeModel, restingPose, sharedClips, useRenderer } from './model_load.js';
+import { Effects } from './space_fx.js';
 
 //  Looks (looks.ts, build_board_manifest.md decision 12): what the hub
 //  says to draw for a slot, in place of the shape built in here. A model is
@@ -161,6 +162,10 @@ const FarBehind = 12;
 //  the camera's angle above one, behind, when looking level (radians)
 const Over = 0.38;
 const EyeHeight = 1.6;
+//  the sun's strength out of doors, and in a room with its own shell (its
+//  own lamps and glow matter more there: build_looks_content.md §15)
+const OutdoorSun = 1.6;
+const IndoorSun = 0.6;
 //  how near someone comes for a door that opens "near" to open (doorsAt)
 const DoorNear = 2.2;
 //  turning, radians a second, by the arrows or a controller's right stick
@@ -654,6 +659,7 @@ class View3D {
         this.w = w;
         this.h = h;
         this.renderer.setSize(w, h, false);
+        this.fx?.setSize(w, h);
         this.canvas.style.height = `${h}px`;
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
@@ -1110,7 +1116,22 @@ class View3D {
         let p = this.models.get(url);
         if (!p) {
             p = fetchGlb(url).then(
-                r => r.gltf,
+                r => {
+                    //  its pictures kept sharp when seen at a slant (a floor
+                    //  into the distance), once for every copy that shares them
+                    const most = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+                    r.gltf.scene?.traverse(o => {
+                        for (const m of [].concat(o.material || [])) {
+                            for (const v of Object.values(m)) {
+                                if (v && v.isTexture && v.anisotropy < most) {
+                                    v.anisotropy = most;
+                                    v.needsUpdate = true;
+                                }
+                            }
+                        }
+                    });
+                    return r.gltf;
+                },
                 e => {
                     console.warn(`3D view: the look ${url} couldn't be shown: ${e.message}`);
                     return null;
@@ -1126,7 +1147,9 @@ class View3D {
     //  |hide| hidden then. Until it comes, or if it can't, they stay. Its
     //  idle animation plays unless the viewer asked for less motion, or it
     //  is |frozen| (an object not run here: decision 9)
-    wear(group, look, size, hide = [], clickAs = null, frozen = false) {
+    //  (|shell|: a room's own model, which takes shadows but casts none, so
+    //  the light from above still reaches inside)
+    wear(group, look, size, hide = [], clickAs = null, frozen = false, shell = false) {
         const url = 'debug' === this.detail ? null : lookUrl(this.version(look));
         if (!url) {
             return;
@@ -1196,11 +1219,13 @@ class View3D {
             for (const h of hide) {
                 h.visible = false;
             }
-            //  casting the sun's shadows, at Standard and Full
+            //  casting the sun's shadows, at Standard and Full; a room's
+            //  shell taking them instead (its ceiling would shade all inside)
             if (this.shadows()) {
                 model.traverse(o => {
                     if (o.isMesh) {
-                        o.castShadow = true;
+                        o.castShadow = !shell;
+                        o.receiveShadow = shell;
                     }
                 });
             }
@@ -1396,7 +1421,12 @@ class View3D {
         shell.push(edgeLines);
         //  a room's own shell, at its own size, in place of all of that
         //  (the floor, hidden, is still where one clicks to walk)
-        this.wear(room, looks.room, null, shell);
+        //  (a room with its own shell is indoors: the sun from above lit less)
+        this.indoors = !!looks.room;
+        if (this.sun) {
+            this.sun.intensity = this.indoors ? IndoorSun : OutdoorSun;
+        }
+        this.wear(room, looks.room, null, shell, null, false, true);
 
         //  where one may fly, the top of the place, faintly
         if ('weightless' === ph.mode || ph.fly) {
@@ -3283,7 +3313,7 @@ class View3D {
             vrm.update(dt);
         }
         this.placeCamera(zone, me, dt);
-        this.renderer.render(this.scene, this.camera);
+        this.drawFrame();
         if (this.bench && this.bench.sampling) {
             this.bench.calls += this.renderer.info.render.calls;
             this.bench.triangles += this.renderer.info.render.triangles;
@@ -3525,14 +3555,17 @@ class View3D {
         this.scene.environment = lit ? this.environment : null;
         this.hemi.intensity = lit ? 0.9 : 2.2;
         if (lit && !this.sun) {
-            this.sun = new DirectionalLight(0xffffff, 1.6);
+            this.sun = new DirectionalLight(0xffffff, OutdoorSun);
             this.sun.castShadow = true;
             this.sun.shadow.bias = -0.0005;
             this.sun.shadow.normalBias = 0.02;
             this.scene.add(this.sun, this.sun.target);
         }
+        //  High's effects, read the first time they're wanted
+        this.effects('high' === this.detail);
         if (this.sun) {
             this.sun.visible = lit;
+            this.sun.intensity = this.indoors ? IndoorSun : OutdoorSun;
             const size = 'high' === this.detail ? 2048 : 1024;
             if (this.sun.shadow.mapSize.x !== size) {
                 this.sun.shadow.mapSize.set(size, size);
@@ -3549,6 +3582,36 @@ class View3D {
             }
             this.movers.clear();
             this.redrawRoom();
+        }
+    }
+
+    //  High's effects (space_fx.js: selective glow, soft shadows in
+    //  corners) made or let go
+    //  (wanted here; made at the next frame, once the view is ready, and
+    //  drawn without them if they can't be: drawFrame)
+    effects(on) {
+        this.fxWanted = on && !this.stopped;
+        if (!this.fxWanted) {
+            this.fx?.dispose();
+            this.fx = null;
+        }
+    }
+
+    //  A frame, at High with its effects (space_fx.js), else drawn plainly
+    drawFrame() {
+        if (this.fxWanted && !this.fx && !this.fxFailed) {
+            try {
+                this.fx = new Effects(this.renderer, this.scene, this.camera);
+                this.fx.setSize(this.w || 600, this.h || 400);
+            } catch (e) {
+                this.fxFailed = true;
+                console.warn(`3D view: High's effects couldn't be made, so it's drawn without them: ${e.message}`);
+            }
+        }
+        if (this.fx) {
+            this.fx.render();
+        } else {
+            this.renderer.render(this.scene, this.camera);
         }
     }
 
@@ -3641,6 +3704,7 @@ class View3D {
         this.stopped = true;
         cancelAnimationFrame(this.frame);
         clearTimeout(this.toldTimer);
+        this.effects(false);
         if (this.audio) {
             this.audio.pause();
             this.audio.removeAttribute('src');

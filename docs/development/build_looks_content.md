@@ -414,3 +414,30 @@ serves, standing where it says, drawn as made.
   A piece whose model isn't kept yet comes once it is.
 - **Not yet:** sitting on a sofa or chair (a piece as a seat), pieces
   stopping people (physics level 2), builders moving them, and the map.
+
+## 15. The view's graphics, first pass (2026-12-14)
+
+The owner's, after the furnished room looked flat beside its Sketchfab
+page. Sketchfab's downloads (the glTF, and the original FBX) carry no
+lights, cameras, shading maps or effect settings: its look is its own
+viewer's lighting and effects, so the hub's view makes its own.
+
+- **A room's shell lets the light in:** a room's own model takes the
+  sun's shadows but casts none (its ceiling had shaded everything inside,
+  the floor's shadow catcher too); its furniture casts them.
+- **Pictures sharp at a slant:** every model's pictures filtered
+  anisotropically (up to 8), as the library's floors already were.
+- **Indoors, a weaker sun** (0.6 for 1.6): a room with its own shell lit
+  more by its sky light, reflections and glow.
+- **High's effects** (`web/space_fx.js`, three.js's own passes copied into
+  `vendor/three` from the same release): *selective glow*, only what its
+  material says glows (emissive: lamps, screens, neon), drawn a second
+  time with each material swapped for its glow, blurred and added, so a
+  sunlit white page never glows; and *soft shadows in corners and under
+  things* (ambient occlusion, GTAO), names and lines left out of it. Made
+  at the first frame at High, and drawn without them if they can't be.
+- **Tried** on the furnished room in a test page, same corner, before and
+  after, and in the view on a local hub at every detail (no errors, the
+  frame rate held).
+- **Next:** lamps that light (a glowing lamp as a light), pictures by
+  pixels per metre for big surfaces, and a sky picture for the light.

@@ -41,6 +41,20 @@ the tarball.
 | `examples/jsm/libs/three-vrm-animation.module.min.js` | pixiv's three-vrm-animation 3.6.1 (`@pixiv/three-vrm-animation` on npm, tarball SHA-256 `0eb3ff2d9eb71bffd2dcbd9339fd1774a09649a3807b0832694c9be4c13a2b21`; MIT, see `three-vrm-animation.LICENSE`), its `lib/three-vrm-animation.module.min.js`: plays VRM Animation clips (.vrma), the hub's shared clips, on any VRM avatar (H43 step e); added 2026-12-12, with its 20 imports of `three` changed as three-vrm's are | `b4a46d2e37f6f978f56daadc68467304786340a83e4afa93c4011ff8720b5c47` |
 | `examples/jsm/libs/three-vrm-animation.LICENSE` | its licence, from the same package (the same text as three-vrm's) | `279ec82987aec7e72ecb9850bb704a87e352d577bc7581454c30f3551a88ea92` |
 | `examples/jsm/libs/basis/basis_transcoder.wasm` | The transcoder's WebAssembly, built with it | `ee5bd7f0833df45683de55d43cbb7e7d7c74d45806ed0c62779d47a3f1dc1048` |
+| `examples/jsm/postprocessing/EffectComposer.js` | Runs a chain of passes over the frame: the 3D view's effects at High detail (`web/space_fx.js`, build_looks_content.md §15); added 2026-12-14 from the same tarball, with the change below | `79a86f1e6c6a9be918b09b17936dc2dba12aaae8b5ccecdf8763ea57d162f23c` |
+| `examples/jsm/postprocessing/Pass.js` | Imported by the composer and every pass | `f873ec11f08728ee1301aae7d47e1243574d124ee108213ef93c5c10458afc5b` |
+| `examples/jsm/postprocessing/MaskPass.js` | Imported by the composer | `7cd08eee9d5d6f5578beaddbdcbe9c384f6873810af27f22ab7db3ceeb127aa3` |
+| `examples/jsm/postprocessing/RenderPass.js` | Draws the scene as a pass | `ad6c4ff61bf8339dd0604b96cb85d0c9642f1e06dc9ea4a1f476f0d01beec662` |
+| `examples/jsm/postprocessing/ShaderPass.js` | A pass of one shader: adds the glow over the frame | `5df4d3e1384f5cb108fa23ecf7f534edd10e1631cd3db06c0dda557372dc7e8f` |
+| `examples/jsm/postprocessing/OutputPass.js` | Tone mapping and colour space at the end, as a plain draw has them | `905fff0f3b850a962dd675d13fe5c9420b3e36a332739451b8b669379c8389d8` |
+| `examples/jsm/postprocessing/UnrealBloomPass.js` | The glow (bloom), over what glows only | `d0da111a74ea1d3256ee773745058e28e83ee0b9df06d52a968ad64756a46b3e` |
+| `examples/jsm/postprocessing/GTAOPass.js` | Soft shadows in corners and under things (ambient occlusion) | `d67491a60d70f616ffda1b3e674b9455649aaf9b4f76b56e97e62510a25fe0e0` |
+| `examples/jsm/shaders/CopyShader.js` | Imported by the passes | `a33057d5ac91c43304c186ac0e8816e62bb2ed471d3a00ff3018dfd5c0389718` |
+| `examples/jsm/shaders/OutputShader.js` | Imported by the output pass | `353479f77a8d7e2629d49ccac9fc2f5dbfdda5442e0adf867b00377a2fcb0cb2` |
+| `examples/jsm/shaders/LuminosityHighPassShader.js` | Imported by the glow | `3db5f13c9cab9f05cb572710a9fdb809a32ad0f2c7e68b2e261817c198ba813e` |
+| `examples/jsm/shaders/GTAOShader.js` | Imported by the corner shadows | `1622df528891ab8fb48d0aee6b85875241b0c702bd3f722fbd35b6457cb8ac1a` |
+| `examples/jsm/shaders/PoissonDenoiseShader.js` | Imported by the corner shadows: smooths them | `3c1f0ab10c76ed74d9548fd77ca9d0c02cac40d66ee9671e06a74bad234620de` |
+| `examples/jsm/math/SimplexNoise.js` | Imported by the corner shadows | `4b1455617135e6b477de76244de07547d95570643379b72f4758e50161b06072` |
 
 This release of the package has no minified build (`build/` holds only
 the full files), so the full ones are copied: about 2.1 MB together
