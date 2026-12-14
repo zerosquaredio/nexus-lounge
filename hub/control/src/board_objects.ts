@@ -57,6 +57,8 @@ import { isFinal, recordNames } from './nsids.ts';
 import { objectFromFinal, typeFromFinal } from './final_shapes.ts';
 import { BoardFollower } from './follower.ts';
 import { clean, obj } from './input.ts';
+import { creditOf as fileCreditOf, fileRefOf } from './board_places.ts';
+import type { FileCredit } from './looks.ts';
 import { creditOf, licenceOf, namedFile, type NamedFile } from './asset_record.ts';
 
 export const MaxModuleBytes = 1024 * 1024;
@@ -127,6 +129,14 @@ export interface ObjectRecord {
     //  "own", its board's own compute (a node), and "hub", this hub; none
     //  given is ["hub"], and none this hub knows is [], nowhere here
     run?: RunPlace[];
+    //  its own model, by hash, and who made it (world.object#model): a
+    //  mob's look, drawn for it in place of its board's
+    own?: OwnModel;
+}
+
+export interface OwnModel {
+    model: string;
+    credit?: FileCredit;
 }
 
 export type RunPlace = 'own' | 'hub';
@@ -201,6 +211,11 @@ export function objectRecordOf(
         }
         run = [...new Set(v.run.filter((p): p is RunPlace => 'string' === typeof p && RunPlaces.includes(p)))];
     }
+    //  its own model, where the record names one as it should (one that
+    //  doesn't is left out, the object taken as without it)
+    const model = fileRefOf(v.model, 'model/gltf-binary');
+    const credit = fileCreditOf(v.modelCredit);
+    const own: OwnModel | undefined = model ? { model, ...(credit ? { credit } : {}) } : undefined;
     const asked = Number.isInteger(v.interval) ? (v.interval as number) : minInterval;
     return {
         title: str(v.title, 60) ?? 'A live object',
@@ -212,6 +227,7 @@ export function objectRecordOf(
         ...(mob ? { mob } : {}),
         ...(who && Object.keys(who).length ? { who } : {}),
         ...(run ? { run } : {}),
+        ...(own ? { own } : {}),
     };
 }
 
@@ -464,6 +480,7 @@ export interface KeptObject {
     who?: Record<string, string[]>;
     //  as its record says (ObjectRecord.run); none: ["hub"]
     run?: RunPlace[];
+    own?: OwnModel;
 }
 
 //  Where an object runs now, and why not when it doesn't (decisions 9
@@ -873,6 +890,7 @@ export class BoardObjects {
                     ...(record.mob ? { mob: record.mob } : {}),
                     ...(record.who ? { who: record.who } : {}),
                     ...(record.run ? { run: record.run } : {}),
+                    ...(record.own ? { own: record.own } : {}),
                 });
                 this.save();
                 this.log(`board objects: ${kept ? 'read again' : 'took'} ${bbs.name}'s ${record.title}`);

@@ -108,12 +108,30 @@ test('a model already within the target: no copy', async () => {
     assert.deepEqual(await cutDown(light, Target), { fits: true });
 });
 
-test('a picture made smaller: the average of what each pixel covers', () => {
-    const rgba = new Uint8Array([0, 0, 0, 255, 100, 100, 100, 255, 200, 200, 200, 255, 50, 50, 50, 255]);
-    const small = shrink({ width: 2, height: 2, rgba }, 1);
-    assert.deepEqual([small.width, small.height], [1, 1]);
-    assert.deepEqual([...small.rgba], [88, 88, 88, 255]);
-    assert.equal(shrink({ width: 2, height: 2, rgba }, 4).rgba, rgba, 'within the side: as it was');
+test('a picture made smaller: the average of what each pixel covers, each side a multiple of four', () => {
+    //  8 by 8, each 2 by 2 block one of four greys: down to 4 a side, each
+    //  pixel its block's average
+    const grey = (x: number, y: number) => [0, 100, 200, 50][(x % 2) + 2 * (y % 2)]!;
+    const rgba = new Uint8Array(8 * 8 * 4);
+    for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+            rgba.set([grey(x, y), grey(x, y), grey(x, y), 255], (y * 8 + x) * 4);
+        }
+    }
+    const small = shrink({ width: 8, height: 8, rgba }, 4);
+    assert.deepEqual([small.width, small.height], [4, 4]);
+    assert.deepEqual([...small.rgba.subarray(0, 4)], [88, 88, 88, 255]);
+    assert.equal(shrink({ width: 8, height: 8, rgba }, 8).rgba, rgba, 'within the side and in fours: as it was');
+    //  within the side but not in fours (486 by 453, as a sticker came):
+    //  down to the fours below
+    const odd = shrink({ width: 486, height: 453, rgba: new Uint8Array(486 * 453 * 4).fill(9) }, 1024);
+    assert.deepEqual([odd.width, odd.height], [484, 452]);
+    assert.ok(odd.rgba.every(v => 9 === v));
+    //  under four a side: made four, from the nearest pixels
+    const tiny = shrink({ width: 2, height: 1, rgba: new Uint8Array([10, 10, 10, 255, 20, 20, 20, 255]) }, 1024);
+    assert.deepEqual([tiny.width, tiny.height], [4, 4]);
+    assert.deepEqual([...tiny.rgba.subarray(0, 4)], [10, 10, 10, 255]);
+    assert.deepEqual([...tiny.rgba.subarray(12, 16)], [20, 20, 20, 255]);
 });
 
 test('a KTX2 picture is held to its parts', async () => {

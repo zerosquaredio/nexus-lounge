@@ -98,6 +98,18 @@ describe('object and program records, as the hub reads them', () => {
         assert.equal(objectRecordOf(objectRecord({ run: ['a', 'b', 'c', 'd', 'e'] }), Prefix, 600), null);
     });
 
+    it("reads an object's own model and its credit (a mob's look), and leaves out one that isn't a model", () => {
+        const model = { sha256: 'a'.repeat(64), size: 1000, mediaType: 'model/gltf-binary' };
+        const credit = { text: 'Botdog by Nikki Morin', url: 'https://poly.pizza/m/1l7swaPrFcx', licence: 'CC-BY-3.0', licenceUrl: 'https://creativecommons.org/licenses/by/3.0/' };
+        assert.deepEqual(objectRecordOf(objectRecord({ model, modelCredit: credit }), Prefix, 600)!.own, { model: 'a'.repeat(64), credit });
+        assert.deepEqual(objectRecordOf(objectRecord({ model }), Prefix, 600)!.own, { model: 'a'.repeat(64) });
+        assert.equal(objectRecordOf(objectRecord(), Prefix, 600)!.own, undefined);
+        const odd = objectRecordOf(objectRecord({ model: { ...model, mediaType: 'image/png' }, modelCredit: credit }), Prefix, 600);
+        assert.ok(odd, 'the object is taken');
+        assert.equal(odd.own, undefined, 'without the model');
+        assert.deepEqual(objectRecordOf(objectRecord({ model, modelCredit: { text: 'x', url: 'http://plain' } }), Prefix, 600)!.own!.credit, { text: 'x' }, 'a link not https left out');
+    });
+
     it('reads an object: its program, input, interval and title', () => {
         const o = objectRecordOf(objectRecord(), Prefix, 600)!;
         assert.deepEqual(o.program, { sha256: Program, did: Author, rkey: Program });

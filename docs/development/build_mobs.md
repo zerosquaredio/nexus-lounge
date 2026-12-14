@@ -347,6 +347,43 @@ No more levels than that: anything finer (a handler who may only send
 it home) is the program's own rule, as whose turn it is is the
 chessboard's.
 
+## 9b. A mob's own model (2026-12-13)
+
+Until now every mob of a board wore the same look, its board's `mob` slot,
+fitted to a person's box (1 by 1.8 by 1 m). The owner chose (2026-12-13)
+that a mob names its own model in its record, as a room does:
+
+- **The record** (`world.object`, the vision repo's lexicon): `model`, a
+  file by hash (`defs#fileRef`, model/gltf-binary) the board serves, listed
+  in its manifest for the object's record; and `modelCredit`
+  (`world.place#fileCredit`), who made it and its licence. Made in metres,
+  standing on the floor, facing +z.
+- **The fork:** an object's `model` (a path to a .glb) and `modelCredit` in
+  `atProto.publishing.objects`, read as the object publishes; one that
+  can't be read is left out, the object published without it; the file
+  listed in the manifest for the object's record.
+- **The hub** (`board_objects.ts`, `live.ts`, `looks.ts` `ownLook`): the
+  model kept and checked as any board look (the avatar terms too), with
+  the hub's lighter copy for Low; worn over the board's slot look. A
+  record's model that isn't one is left out, the object taken as before.
+- **The views:** a mob's own model drawn as made (unless its height can't
+  be metres, under 5 cm or over 5 m, when it's fitted as before); its
+  credit, linked, under the mob's line in the room's text.
+- **The robot pets' looks** (test2's dog and cat): Botdog by Nikki Morin
+  (CC BY 3.0, Poly Pizza), turned to face +z and made 0.5 m tall; Robotic
+  Cat by thibsert (CC BY 4.0, Sketchfab), 0.7 m nose to tail, its "Ready
+  to jump" crouch its idle (it has no walk; its "Chilling", lying down,
+  kept as `rest`), and the tracks that never move left out, under the
+  hub's 64 a clip. Both made by `looks/tools/fit_model.ts`.
+- **The hub's lighter copies, on the way:** parts riding what an animation
+  moves (the cat's 102 pieces hung on its bones) are skinned to it, so
+  those of a material are drawn together (102 draw calls to 7); where hard
+  edges leave the simplifier little it may join (the dog: 59,814 vertices
+  on 15,701 points), it tries again joining across them (30,088 triangles
+  to 18,502, 52 draw calls to 2); and each picture's sides are made a
+  multiple of four, as compressed textures must be (a 486 by 453 sticker
+  came out a grey square).
+
 ## 10. Open questions
 
 - Whether someone other than its keeper may set a pet following them

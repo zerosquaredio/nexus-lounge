@@ -1088,6 +1088,14 @@ export class WorldLooks {
     //  The look for the first of |slots| filled, the board's layer before
     //  the hub's: so a board's "object" is worn before the hub's
     //  "object:<type>" by that board's objects
+    //  A record's own model (an object's, world.object#model: a mob's
+    //  look), kept and passed, as |slot|'s, with its credit; null until kept
+    ownLook(board: string, own: { model: string; credit?: FileCredit }, slot: string): LookRef | null {
+        const checked = this.checkedLook(board, slot, { kind: 'model', sha256: own.model });
+        const r = checked ? this.withLow(checked, 'model', slot) : null;
+        return r && own.credit ? { ...r, credit: own.credit } : r;
+    }
+
     pick(board: string | null, slots: string[]): LookRef | null {
         if (board) {
             for (const slot of slots) {

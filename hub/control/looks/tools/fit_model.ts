@@ -1,0 +1,144 @@
+//  A model from elsewhere made ready for the hub as a thing or a creature
+//  drawn as made (world.object#model): turned to face +z, scaled to metres,
+//  its clips named as the hub plays them, and written as one .glb.
+//
+//    node fit_model.ts IN.(glb|gltf) OUT.glb [--turn DEGREES] [--height M |
+//      --length M] [--clip FROM=TO ...] [--drop CLIP ...]
+//
+//  --turn     degrees about the vertical, turning the model left (counter-
+//             clockwise seen from above), so that its front faces +z
+//  --height   its height in metres; or --length, its longest side along
+//             the floor, for a creature longer than it is tall
+//  --clip     a clip renamed: "Cat|Chilling=idle" (the hub plays idle, walk
+//             and run by name)
+//  --drop     a clip left out (a single pose, say)
+//
+//  Its JPEG pictures lose any colour profile (APP2 ICC_PROFILE segments),
+//  byte for byte otherwise: the hub draws pictures as sRGB, and refuses a
+//  profile it can't read.
+//
+//  Each clip also loses the tracks that never move their node from where
+//  it stands (a scale of 1 throughout): the hub takes at most 64 a clip.
+//  The model is otherwise as it was; check it after with the preview page.
+
+import { Logger, NodeIO, getBounds } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+
+const args = process.argv.slice(2);
+const [input, output] = args;
+if (!input || !output) {
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP]');
+    process.exit(2);
+}
+const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
+const turn = Number(option('--turn')[0] ?? 0);
+const height = option('--height')[0];
+const length = option('--length')[0];
+const renames = new Map(option('--clip').map(c => c.split('=') as [string, string]));
+const drops = new Set(option('--drop'));
+
+const io = new NodeIO().setLogger(new Logger(Logger.Verbosity.ERROR)).registerExtensions(ALL_EXTENSIONS);
+const doc = await io.read(input);
+const root = doc.getRoot();
+const scene = root.getDefaultScene() ?? root.listScenes()[0]!;
+
+//  the clips: dropped, renamed, and their still tracks left out
+for (const clip of root.listAnimations()) {
+    if (drops.has(clip.getName())) {
+        clip.listChannels().forEach(c => c.dispose());
+        clip.listSamplers().forEach(s => s.dispose());
+        clip.dispose();
+        continue;
+    }
+    const to = renames.get(clip.getName());
+    if (to) {
+        clip.setName(to);
+    }
+    let still = 0;
+    for (const channel of clip.listChannels()) {
+        const node = channel.getTargetNode();
+        const path = channel.getTargetPath();
+        const values = channel.getSampler()?.getOutput();
+        if (!node || !values || 'weights' === path) {
+            continue;
+        }
+        const rest = 'translation' === path ? node.getTranslation() : 'rotation' === path ? node.getRotation() : node.getScale();
+        //  a cubic spline's values come as in-tangent, value, out-tangent:
+        //  still where each value is the rest and each tangent nothing
+        const spline = 'CUBICSPLINE' === channel.getSampler()?.getInterpolation();
+        const el: number[] = [];
+        let moves = false;
+        for (let i = 0; i < values.getCount() && !moves; i++) {
+            values.getElement(i, el);
+            const want = spline && 1 !== i % 3 ? rest.map(() => 0) : rest;
+            moves = el.some((v, k) => Math.abs(v - want[k]!) > 1e-5);
+        }
+        if (!moves) {
+            const sampler = channel.getSampler();
+            channel.dispose();
+            sampler?.dispose();
+            still++;
+        }
+    }
+    console.log(`clip ${clip.getName()}: ${clip.listChannels().length} tracks (${still} still ones left out)`);
+}
+
+//  JPEGs without their colour profiles
+const withoutProfile = (jpeg: Uint8Array): Uint8Array => {
+    const b = Buffer.from(jpeg);
+    const parts: Buffer[] = [b.subarray(0, 2)];
+    let at = 2;
+    while (at + 4 <= b.length && 0xff === b[at]) {
+        const marker = b[at + 1]!;
+        //  the picture's data follows the start of scan: kept as it is
+        if (0xda === marker) {
+            break;
+        }
+        const length = b.readUInt16BE(at + 2);
+        const icc = 0xe2 === marker && 'ICC_PROFILE' === b.toString('latin1', at + 4, at + 15);
+        if (!icc) {
+            parts.push(b.subarray(at, at + 2 + length));
+        }
+        at += 2 + length;
+    }
+    parts.push(b.subarray(at));
+    return Buffer.concat(parts);
+};
+for (const t of root.listTextures()) {
+    const image = t.getImage();
+    if (image && 'image/jpeg' === t.getMimeType()) {
+        const plain = withoutProfile(image);
+        if (plain.length !== image.length) {
+            t.setImage(plain);
+            console.log(`picture ${t.getName() || t.getURI() || '(unnamed)'}: its colour profile left out`);
+        }
+    }
+}
+
+//  turned and scaled: the scene's roots under one new node
+const holder = doc.createNode('fitted');
+for (const child of scene.listChildren()) {
+    scene.removeChild(child);
+    holder.addChild(child);
+}
+scene.addChild(holder);
+const half = (turn * Math.PI) / 360;
+holder.setRotation([0, Math.sin(half), 0, Math.cos(half)]);
+const before = getBounds(scene);
+const size = before.max.map((v, i) => v - before.min[i]!);
+const scale = height ? Number(height) / (size[1] || 1) : length ? Number(length) / (Math.max(size[0]!, size[2]!) || 1) : 1;
+holder.setScale([scale, scale, scale]);
+//  standing on the floor, in the middle
+const after = getBounds(scene);
+holder.setTranslation([-(after.min[0]! + after.max[0]!) / 2, -after.min[1]!, -(after.min[2]! + after.max[2]!) / 2]);
+const done = getBounds(scene);
+console.log(`size ${done.max.map((v, i) => (v - done.min[i]!).toFixed(3)).join(' by ')} m (x, y, z)`);
+
+//  what the dropped clips and tracks used, let go
+for (const a of root.listAccessors()) {
+    if (a.listParents().every(q => 'Root' === q.propertyType)) {
+        a.dispose();
+    }
+}
+await io.write(output, doc);
+console.log(`written ${output}`);

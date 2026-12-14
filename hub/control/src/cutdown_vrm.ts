@@ -156,7 +156,7 @@ export function markedMaterial(extras: Json | null | undefined): boolean {
 type Mat4 = number[];
 
 //  an affine matrix's inverse
-function invert(m: readonly number[]): Mat4 {
+export function invert(m: readonly number[]): Mat4 {
     const [a, b, c, d, e, f, g, h, i] = [m[0]!, m[1]!, m[2]!, m[4]!, m[5]!, m[6]!, m[8]!, m[9]!, m[10]!];
     const det = a * (e * i - f * h) - d * (b * i - c * h) + g * (b * f - c * e) || 1;
     //  the 3x3's inverse, by columns

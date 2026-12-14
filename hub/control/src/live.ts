@@ -579,10 +579,13 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
         //  a mob is in its own place; other objects where their boards are
         .map(o => (entryZone && !o.mob ? { ...o, zone: entryZone } : o))
         //  its look: its board's, else the hub's, for a mob or its type
-        .map(o => {
+        //  (its record's own model over those, a mob's own look)
+        .map(({ ownModel, ...o }) => {
             const board = o.owner.startsWith('leaf:') ? o.owner.slice(5) : null;
-            const m = s.looks?.pick(board, o.mob ? ['mob'] : [`object:${o.kind}`, 'object']);
-            return m ? { ...o, model: m } : o;
+            const own = board && ownModel ? (s.looks?.ownLook(board, ownModel, o.mob ? 'mob' : 'object') ?? null) : null;
+            const m = own ?? s.looks?.pick(board, o.mob ? ['mob'] : [`object:${o.kind}`, 'object']);
+            //  (its own drawn as made, in metres, as its record says)
+            return m ? { ...o, model: own ? { ...m, asMade: true as const } : m } : o;
         });
 
     const byId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

@@ -21,7 +21,8 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { BoardObjects, KeptObject, Look } from './board_objects.ts';
+import type { BoardObjects, KeptObject, Look, OwnModel } from './board_objects.ts';
+import type { FileCredit } from './looks.ts';
 import type { HubConfig } from './config.ts';
 import type { FetchReply } from './net.ts';
 import type { ActionArgs, ActionSpec } from './object_actions.ts';
@@ -113,7 +114,10 @@ export interface ObjectEntity {
     look: { kind: Look; credit: { text: string; url: string }[] };
     //  the model it's drawn as in 3D (looks.ts): its board's look for a mob
     //  or its type, else the hub's; none, the view's built-in post
-    model?: { url: string; sha256: string };
+    model?: { url: string; sha256: string; credit?: FileCredit; asMade?: true };
+    //  its record's own model (a mob's look), for the live model to turn
+    //  into |model|; not sent
+    ownModel?: OwnModel;
     //  what people may do with it (build_object_actions.md §2)
     actions: ActionSpec[];
     //  when its first type is its board's own (build_board_types.md §4),
@@ -591,6 +595,7 @@ export class LiveObjects {
                     type: 'object',
                     owner: 'hub' === o.bbs ? 'hub' : `leaf:${o.bbs}`,
                     title: o.title,
+                    ...(o.own ? { ownModel: o.own } : {}),
                     kind: this.deps.objects.programs.get(o.program)?.values ?? '',
                     kinds: [],
                     more: {},
@@ -666,6 +671,7 @@ export class LiveObjects {
                 //  the hub's own: "hub", its admins answering for it
                 owner: 'hub' === o.bbs ? 'hub' : `leaf:${o.bbs}`,
                 title: o.title,
+                ...(o.own ? { ownModel: o.own } : {}),
                 kind: program?.values ?? '',
                 kinds,
                 more,

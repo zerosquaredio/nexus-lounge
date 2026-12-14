@@ -2248,6 +2248,27 @@ export const MapScript = String.raw`(function () {
         });
     }
 
+    //  A file's credit, as its licence asks: the work and its licence linked,
+    //  https only; null without one
+    function creditLine(what, c) {
+        if (!c || 'string' !== typeof c.text) { return null; }
+        var line = html('p', '', 'dim');
+        line.appendChild(document.createTextNode(what + ': '));
+        var link = function (text, url) {
+            if ('string' !== typeof url || !/^https:\/\//.test(url)) { return html('span', text); }
+            var a = html('a', text);
+            a.href = url;
+            a.rel = 'noopener nofollow ugc';
+            return a;
+        };
+        line.appendChild(link(c.text, c.url));
+        if ('string' === typeof c.licence) {
+            line.appendChild(document.createTextNode(', '));
+            line.appendChild(link(c.licence, c.licenceUrl));
+        }
+        return line;
+    }
+
     //  The same as text
     function drawList(p) {
         drawPlaces();
@@ -2258,23 +2279,8 @@ export const MapScript = String.raw`(function () {
             //  the room's own model's and sound's credits, as their licences
             //  ask: the work and its licence linked, https only
             [['room', 'Room model'], ['sound', 'Sound']].forEach(function (k) {
-                var c = zone.looks && zone.looks[k[0]] && zone.looks[k[0]].credit;
-                if (!c || 'string' !== typeof c.text) { return; }
-                var line = html('p', '', 'dim');
-                line.appendChild(document.createTextNode(k[1] + ': '));
-                var link = function (text, url) {
-                    if ('string' !== typeof url || !/^https:\/\//.test(url)) { return html('span', text); }
-                    var a = html('a', text);
-                    a.href = url;
-                    a.rel = 'noopener nofollow ugc';
-                    return a;
-                };
-                line.appendChild(link(c.text, c.url));
-                if ('string' === typeof c.licence) {
-                    line.appendChild(document.createTextNode(', '));
-                    line.appendChild(link(c.licence, c.licenceUrl));
-                }
-                list.appendChild(line);
+                var line = creditLine(k[1], zone.looks && zone.looks[k[0]] && zone.looks[k[0]].credit);
+                if (line) { list.appendChild(line); }
             });
             if (zone.exits.length) {
                 list.appendChild(html('p', 'Ways out: ' + zone.exits.map(function (x) {
@@ -2331,6 +2337,9 @@ export const MapScript = String.raw`(function () {
                         mob.appendChild(use);
                     }
                     list.appendChild(mob);
+                    //  its own model's credit (a board's mob's look)
+                    var made = creditLine(o.title + ', its model', o.model && o.model.credit);
+                    if (made) { list.appendChild(made); }
                 });
             }
             var objects = objectsOf(place.id);

@@ -25,7 +25,7 @@ import jpeg from 'jpeg-js';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { PNG } from 'pngjs';
 import { LightBudget } from './gltf.ts';
-import { foldBones, markedMaterial, markedPicture, markedUse, planVrm, restoreVrm } from './cutdown_vrm.ts';
+import { foldBones, invert, markedMaterial, markedPicture, markedUse, planVrm, restoreVrm } from './cutdown_vrm.ts';
 
 export interface CutTarget {
     triangles: number; //  of the whole model, each mesh counted for each node showing it
@@ -111,12 +111,15 @@ function decode(bytes: Uint8Array, mediaType: string): Pixels {
 //  |p| made no larger than |side| a side, each new pixel the average of
 //  those it covers (in the stored values: near enough at these scales)
 export function shrink(p: Pixels, side: number): Pixels {
-    const scale = side / Math.max(p.width, p.height);
-    if (scale >= 1) {
+    const scale = Math.min(1, side / Math.max(p.width, p.height));
+    //  each side a multiple of four, as compressed textures must be (a
+    //  graphics card refuses one that isn't), rounded down
+    const fours = (n: number) => Math.max(4, Math.floor(n / 4) * 4);
+    const width = fours(Math.round(p.width * scale));
+    const height = fours(Math.round(p.height * scale));
+    if (width === p.width && height === p.height) {
         return p;
     }
-    const width = Math.max(1, Math.round(p.width * scale));
-    const height = Math.max(1, Math.round(p.height * scale));
     const sums = new Float64Array(width * height * 4);
     const counts = new Uint32Array(width * height);
     for (let y = 0; y < p.height; y++) {
@@ -132,8 +135,10 @@ export function shrink(p: Pixels, side: number): Pixels {
     }
     const rgba = new Uint8Array(width * height * 4);
     for (let i = 0; i < width * height; i++) {
+        //  (a picture under four a side made larger: the nearest pixel)
+        const from = counts[i] ? -1 : (Math.min(p.height - 1, Math.floor(((Math.floor(i / width) + 0.5) * p.height) / height)) * p.width + Math.min(p.width - 1, Math.floor((((i % width) + 0.5) * p.width) / width))) * 4;
         for (let c = 0; c < 4; c++) {
-            rgba[i * 4 + c] = Math.round(sums[i * 4 + c]! / counts[i]!);
+            rgba[i * 4 + c] = from < 0 ? Math.round(sums[i * 4 + c]! / counts[i]!) : p.rgba[from + c]!;
         }
     }
     return { width, height, rgba };
@@ -295,7 +300,16 @@ function simplify(doc: Document, prim: Primitive, ratio: number): void {
         }
     }
     const weights = [UvWeight, UvWeight, NormalWeight, NormalWeight, NormalWeight, ColourWeight, ColourWeight, ColourWeight];
-    const [out] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, attributes, 8, weights, null, target, MaxShapeError);
+    let [out] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, attributes, 8, weights, null, target, MaxShapeError);
+    //  hard edges everywhere (a vertex for each face it touches, as flat
+    //  shaded models come) leave it little it may join: tried again letting
+    //  it join across them, where that gets much nearer the share
+    if (out.length > target * 1.5) {
+        const [across] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, attributes, 8, weights, null, target, MaxShapeError, ['Permissive']);
+        if (across.length < out.length * 0.8) {
+            out = across;
+        }
+    }
     //  a small part simplified away is kept as it was: a primitive needs
     //  something to draw
     if (out.length < 3) {
@@ -548,6 +562,97 @@ function mergeParts(doc: Document): void {
     }
 }
 
+//  Parts riding what an animation moves (a robot's pieces hung on its bones
+//  rather than skinned to them, as many models from elsewhere come), made
+//  skinned to what they ride: worked into where they stand, each vertex
+//  wholly the nearest moved node's above it, on one node of their own with
+//  a skin of those nodes. They move as before; and, now skinned by one skin
+//  from one place, those of a material can be drawn together (mergeParts).
+//  Not where any has morph targets, or the nodes would be over |bones|
+function skinRiders(doc: Document, bones: number): void {
+    const root = doc.getRoot();
+    const scene = root.getDefaultScene() ?? root.listScenes()[0];
+    const moved = new Set(root.listAnimations().flatMap(a => a.listChannels().map(c => c.getTargetNode())));
+    if (!scene || !moved.size) {
+        return;
+    }
+    const riders: { node: Node; joint: Node }[] = [];
+    for (const node of root.listNodes()) {
+        const mesh = node.getMesh();
+        if (!mesh || node.getSkin()) {
+            continue;
+        }
+        let joint: Node | null = null;
+        for (let n: Node | null = node; n && !joint; n = n.getParentNode()) {
+            joint = moved.has(n) ? n : null;
+        }
+        if (joint) {
+            riders.push({ node, joint });
+        }
+    }
+    const joints = [...new Set(riders.map(r => r.joint))];
+    const usable = (prim: Primitive) => Triangles === prim.getMode() && !!prim.getAttribute('POSITION') && 0 === prim.listTargets().length;
+    const bonesNow = new Set([...root.listSkins().flatMap(x => x.listJoints()), ...joints]).size;
+    if (riders.length < 2 || bonesNow > bones || riders.some(r => !r.node.getMesh()!.listPrimitives().every(usable))) {
+        return;
+    }
+    const buffer = root.listBuffers()[0]!;
+    const skin = doc.createSkin('riding');
+    const matrices = doc.createAccessor().setType('MAT4').setArray(new Float32Array(joints.length * 16)).setBuffer(buffer);
+    joints.forEach((j, k) => {
+        skin.addJoint(j);
+        matrices.setElement(k, invert(j.getWorldMatrix()));
+    });
+    skin.setInverseBindMatrices(matrices);
+    const mesh = doc.createMesh('riding');
+    const holder = doc.createNode('riding').setMesh(mesh).setSkin(skin);
+    scene.addChild(holder);
+    const el: number[] = [];
+    for (const { node, joint } of riders) {
+        const m = node.getWorldMatrix();
+        const turn = cofactors(m);
+        const k = joints.indexOf(joint);
+        for (const from of node.getMesh()!.listPrimitives()) {
+            const prim = from.clone();
+            const n = from.getAttribute('POSITION')!.getCount();
+            for (const s of from.listSemantics()) {
+                const a = from.getAttribute(s)!;
+                if (!['POSITION', 'NORMAL', 'TANGENT'].includes(s)) {
+                    continue;
+                }
+                const to = doc.createAccessor().setType(a.getType()).setArray(new Float32Array(n * a.getElementSize())).setBuffer(buffer);
+                for (let i = 0; i < n; i++) {
+                    const v = a.getElement(i, el).slice();
+                    to.setElement(
+                        i,
+                        'POSITION' === s
+                            ? apply(m, v, 1)
+                            : 'NORMAL' === s
+                              ? unit(apply(turn.c, v, 0).map(x => x * Math.sign(turn.det)) as [number, number, number])
+                              : [...unit(apply(m, v, 0)), v[3]! * Math.sign(turn.det)]
+                    );
+                }
+                prim.setAttribute(s, to);
+            }
+            prim.setAttribute('JOINTS_0', doc.createAccessor().setType('VEC4').setArray(new Uint16Array(n * 4).map((_, i) => (0 === i % 4 ? k : 0))).setBuffer(buffer));
+            prim.setAttribute('WEIGHTS_0', doc.createAccessor().setType('VEC4').setArray(new Float32Array(n * 4).map((_, i) => (0 === i % 4 ? 1 : 0))).setBuffer(buffer));
+            //  a mirrored node turns its triangles inside out once worked in
+            if (turn.det < 0) {
+                const given = from.getIndices();
+                const count = given ? given.getCount() : n;
+                const flipped = new Uint32Array(count);
+                for (let t = 0; t < count; t += 3) {
+                    const tri = [0, 1, 2].map(j => (given ? given.getScalar(t + j) : t + j));
+                    flipped.set([tri[0]!, tri[2]!, tri[1]!], t);
+                }
+                prim.setIndices(doc.createAccessor().setType('SCALAR').setArray(n < 65536 ? new Uint16Array(flipped) : flipped).setBuffer(buffer));
+            }
+            mesh.addPrimitive(prim);
+        }
+        node.setMesh(null);
+    }
+}
+
 //  What nothing uses any more, let go, so it isn't written
 function prune(doc: Document): void {
     const root = doc.getRoot();
@@ -601,6 +706,8 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
     }
     //  bones first, so what's simplified is weighted as it'll be drawn
     const folded = foldBones(doc, nodes, LightBudget.bones, vrm?.plan ?? null);
+    //  parts riding moved nodes skinned to them, so they can be merged
+    skinRiders(doc, LightBudget.bones);
     //  plain colours onto the vertices first, so the simplifier weighs them
     foldColours(doc);
     if (trianglesBefore > target.triangles) {

@@ -549,6 +549,20 @@ test("a board's look that fails its check, or is blocked, isn't used: the hub's 
     }
 });
 
+test("a record's own model (a mob's look): the board's file checked, with its credit; none until it passes", () => {
+    const s = layers();
+    try {
+        const credit = { text: 'Botdog by Nikki Morin', licence: 'CC-BY-3.0' };
+        const own = s.world.ownLook('cool', { model: s.named[0]!.sha256, credit }, 'mob')!;
+        assert.match(own.url, /^\/assets\/[0-9a-f]{64}$/);
+        assert.deepEqual(own.credit, credit);
+        assert.equal(s.world.ownLook('cool', { model: s.named[1]!.sha256 }, 'mob'), null, 'not a model');
+        assert.equal(s.world.ownLook('cool', { model: 'b'.repeat(64) }, 'mob'), null, 'not kept');
+    } finally {
+        s.done();
+    }
+});
+
 test('the live model carries the looks: a place its own, a board its stand', () => {
     const s = layers();
     try {

@@ -120,6 +120,21 @@ function fit(model, [w, h, d]) {
     model.position.y -= fitted.min.y;
 }
 
+//  A model as made, in metres (an object's own: world.object#model), stood
+//  on the floor in the middle; fitted to |box| instead where its height
+//  can't be metres
+function fitAsMade(model, box) {
+    const size = new Box3().setFromObject(model).getSize(new Vector3());
+    if (size.y < 0.05 || size.y > 5) {
+        return fit(model, box);
+    }
+    const fitted = new Box3().setFromObject(model);
+    const middle = fitted.getCenter(new Vector3());
+    model.position.x -= middle.x;
+    model.position.z -= middle.z;
+    model.position.y -= fitted.min.y;
+}
+
 //  A VRM avatar (H43) at its own size: made in metres, as tall as its
 //  maker meant (its arms and anything it carries left out of it), unless
 //  that's not a person's height, when it's made one; stood on the floor
@@ -1147,6 +1162,8 @@ class View3D {
             }
             if (vrm) {
                 fitAvatar(vrm, model);
+            } else if (size && look && look.asMade) {
+                fitAsMade(model, size);
             } else if (size) {
                 fit(model, size);
             }

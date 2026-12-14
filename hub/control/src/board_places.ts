@@ -74,7 +74,7 @@ const HttpsRe = /^https:\/\/[^\s"'<>]+$/;
 //  A file's credit as a record gives it (world.place#fileCredit): its text,
 //  and links only when https; undefined when not given, null when it isn't
 //  one
-function creditOf(value: unknown): FileCredit | null | undefined {
+export function creditOf(value: unknown): FileCredit | null | undefined {
     if (undefined === value) {
         return undefined;
     }
@@ -95,7 +95,7 @@ function creditOf(value: unknown): FileCredit | null | undefined {
 
 //  A file a record names (nexus.cyberspace.defs#fileRef) of |mediaType|:
 //  its hash; undefined when not given, null when it isn't one
-function fileRefOf(value: unknown, mediaType: string): string | null | undefined {
+export function fileRefOf(value: unknown, mediaType: string): string | null | undefined {
     if (undefined === value) {
         return undefined;
     }
