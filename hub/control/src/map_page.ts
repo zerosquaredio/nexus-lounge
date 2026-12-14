@@ -2265,12 +2265,21 @@ export const MapScript = String.raw`(function () {
             a.rel = 'noopener nofollow ugc';
             return a;
         };
-        line.appendChild(link(c.text, c.url));
-        if ('string' === typeof c.licence) {
-            line.appendChild(document.createTextNode(', '));
-            line.appendChild(link(c.licence, c.licenceUrl));
-        }
+        var credit = function (c) {
+            line.appendChild(link(c.text, c.url));
+            if ('string' === typeof c.licence) {
+                line.appendChild(document.createTextNode(', '));
+                line.appendChild(link(c.licence, c.licenceUrl));
+            }
+        };
+        credit(c);
         if (look.low && look.low.hub) { line.appendChild(document.createTextNode('; ' + SimplifiedNote)); }
+        //  its maker's lighter version's own credit, where it has one
+        var lc = look.low && !look.low.hub && look.low.credit;
+        if (lc && 'string' === typeof lc.text) {
+            line.appendChild(document.createTextNode('; at Low: '));
+            credit(lc);
+        }
         return line;
     }
 

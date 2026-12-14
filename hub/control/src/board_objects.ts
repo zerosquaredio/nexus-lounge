@@ -137,7 +137,7 @@ export interface ObjectRecord {
 //  (a board's: its file by hash, with the record's credit; the hub's own
 //  mobs: a model in the hub's library, by name and variant, its credit
 //  the library's)
-export type OwnModel = { model: string; credit?: FileCredit } | { library: string; variant?: number };
+export type OwnModel = { model: string; credit?: FileCredit; low?: { model: string; credit?: FileCredit } } | { library: string; variant?: number };
 
 export type RunPlace = 'own' | 'hub';
 const RunPlaces: readonly string[] = ['own', 'hub'];
@@ -215,7 +215,11 @@ export function objectRecordOf(
     //  doesn't is left out, the object taken as without it)
     const model = fileRefOf(v.model, 'model/gltf-binary');
     const credit = fileCreditOf(v.modelCredit);
-    const own: OwnModel | undefined = model ? { model, ...(credit ? { credit } : {}) } : undefined;
+    //  and its maker's lighter version for 3D Low, only with it
+    const lowModel = model ? fileRefOf(v.modelLow, 'model/gltf-binary') : undefined;
+    const lowCredit = lowModel ? fileCreditOf(v.modelLowCredit) : undefined;
+    const low = lowModel ? { model: lowModel, ...(lowCredit ? { credit: lowCredit } : {}) } : undefined;
+    const own: OwnModel | undefined = model ? { model, ...(credit ? { credit } : {}), ...(low ? { low } : {}) } : undefined;
     const asked = Number.isInteger(v.interval) ? (v.interval as number) : minInterval;
     return {
         title: str(v.title, 60) ?? 'A live object',

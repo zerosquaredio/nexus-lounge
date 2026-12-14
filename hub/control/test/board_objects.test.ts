@@ -108,6 +108,16 @@ describe('object and program records, as the hub reads them', () => {
         assert.ok(odd, 'the object is taken');
         assert.equal(odd.own, undefined, 'without the model');
         assert.deepEqual(objectRecordOf(objectRecord({ model, modelCredit: { text: 'x', url: 'http://plain' } }), Prefix, 600)!.own, { model: model.sha256, credit: { text: 'x' } }, 'a link not https left out');
+        //  its maker's lighter model and its own credit; only with the model
+        const modelLow = { sha256: 'b'.repeat(64), size: 100, mediaType: 'model/gltf-binary' };
+        const lowCredit = { text: 'Low dog by Ben', licence: 'CC0-1.0' };
+        assert.deepEqual(objectRecordOf(objectRecord({ model, modelLow, modelLowCredit: lowCredit }), Prefix, 600)!.own, {
+            model: model.sha256,
+            low: { model: modelLow.sha256, credit: lowCredit },
+        });
+        assert.deepEqual(objectRecordOf(objectRecord({ model, modelLow }), Prefix, 600)!.own, { model: model.sha256, low: { model: modelLow.sha256 } });
+        assert.equal(objectRecordOf(objectRecord({ modelLow }), Prefix, 600)!.own, undefined, 'without the model');
+        assert.deepEqual(objectRecordOf(objectRecord({ model, modelLow: { ...modelLow, size: 0 } }), Prefix, 600)!.own, { model: model.sha256 }, 'not a model: left out');
     });
 
     it('reads an object: its program, input, interval and title', () => {

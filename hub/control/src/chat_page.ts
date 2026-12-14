@@ -767,15 +767,26 @@ export const ChatScript = String.raw`(function () {
                 a.target = '_blank';
                 return a;
             };
+            var credit = function (c) {
+                p.appendChild(link(c.text, c.url));
+                if ('string' === typeof c.licence) {
+                    p.appendChild(document.createTextNode(', '));
+                    p.appendChild(link(c.licence, c.licenceUrl));
+                }
+            };
             p.className = 'system';
             p.appendChild(document.createTextNode('Its model: '));
-            p.appendChild(link(c.text, c.url));
-            if ('string' === typeof c.licence) {
-                p.appendChild(document.createTextNode(', '));
-                p.appendChild(link(c.licence, c.licenceUrl));
+            credit(c);
+            //  the hub's simplified copy, a change to the work, said; or its
+            //  maker's lighter version's own credit, where it has one
+            var low = e.model.low;
+            if (low && low.hub) {
+                p.appendChild(document.createTextNode('; ' + SimplifiedNote));
+            } else if (low && low.credit && 'string' === typeof low.credit.text) {
+                p.appendChild(document.createTextNode('; at Low: '));
+                credit(low.credit);
             }
-            //  the hub's simplified copy, a change to the work, said
-            p.appendChild(document.createTextNode((e.model.low && e.model.low.hub ? '; ' + SimplifiedNote : '') + '.'));
+            p.appendChild(document.createTextNode('.'));
             addLine(p);
         }
         var fields = e.boardType ? e.boardType.fields : Object.keys(e.values || {}).map(function (k) { return { name: k, label: k }; });

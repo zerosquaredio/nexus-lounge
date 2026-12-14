@@ -392,6 +392,34 @@ that a mob names its own model in its record, as a room does:
   multiple of four, as compressed textures must be (a 486 by 453 sticker
   came out a grey square).
 
+## 9c. A maker's own lighter model, and credits for copies (2026-12-14)
+
+The owner asked that a maker's own Low version is never replaced by the
+hub's, and keeps its own credit; and that the hub's copies say they're
+changed (CC BY 4.0 asks that changes be noted).
+
+- **The records** (vision repo): `world.object` and `world.place` gain
+  `modelLow` (a file by hash, its maker's lighter version for 3D Low,
+  the same size and facing) and `modelLowCredit` (where its credit isn't
+  `modelCredit`'s). Each only beside `model`.
+- **The fork:** `modelLow` (a path) and `modelLowCredit` beside `model` in
+  `atProto.publishing.objects` and `.places`, listed in the manifest for
+  the record. One that can't be read is left out and the sysop told; the
+  object or room is published with its model all the same.
+- **The hub** (`looks.ts` `lowGiven`): a maker's lighter model is checked
+  at 3D Low's ceilings and drawn for Low viewers as it is, its credit
+  with it (`LookRef.low.credit`); the hub makes no copy of its own. One
+  over Low's budget, not kept yet, or missing: the hub's copy, as before.
+  The hub never changes a board's files; its copies are files of its own.
+- **Credits:** where the hub made the lighter copy, the credit says
+  "simplified for low-resolution viewers" (`SimplifiedNote`, levels.ts):
+  in the room's text, `/look NAME`, and the avatars offered on the
+  profile page. A maker's own lighter model's credit follows the model's:
+  "…; at Low: Low dog by Ben, CC0-1.0".
+- **Also found:** a record's own model (a mob's or a room's) was checked
+  at Low's ceilings, so the robot dog (30,088 triangles) and cat were
+  refused and drawn in the slot look; now at `3d`'s.
+
 ## 10. Open questions
 
 - Whether someone other than its keeper may set a pet following them

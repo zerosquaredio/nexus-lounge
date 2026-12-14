@@ -105,6 +105,18 @@ describe("a board's room records", () => {
             sound: o,
             credits: { sound: { text: credit.text, url: credit.url, licence: 'CC-BY-4.0' } },
         }, 'no model: its credit left out, and the licence link not https');
+        //  its maker's lighter model, with its own credit; only with the
+        //  model, and one that isn't a model left out
+        const model = { sha256: 'c'.repeat(64), size: 900, mediaType: 'model/gltf-binary' };
+        const modelLow = { sha256: 'd'.repeat(64), size: 90, mediaType: 'model/gltf-binary' };
+        const lowCredit = { text: 'Low hall by Ben', licence: 'CC0-1.0' };
+        assert.deepEqual(roomRecordOf('coolbbs', 'reading', { ...reading, model, modelLow, modelLowCredit: lowCredit }, Limits)!.own, {
+            room: model.sha256,
+            roomLow: modelLow.sha256,
+            credits: { roomLow: lowCredit },
+        });
+        assert.equal(roomRecordOf('coolbbs', 'reading', { ...reading, modelLow }, Limits)!.own, undefined, 'without the model');
+        assert.deepEqual(roomRecordOf('coolbbs', 'reading', { ...reading, model, modelLow: { ...modelLow, mediaType: 'image/png' } }, Limits)!.own, { room: model.sha256 });
         assert.equal(roomRecordOf('coolbbs', 'reading', { ...reading, sound, soundCredit: { licence: 'CC0-1.0' } }, Limits), null);
         assert.equal(roomRecordOf('coolbbs', 'reading', { ...reading, sound, soundCredit: 'Erokia' }, Limits), null);
     });

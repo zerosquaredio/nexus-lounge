@@ -65,8 +65,10 @@ export interface BoardRoom {
 //  each with its credit where the record gives one
 export interface RoomOwn {
     room?: string;
+    //  its maker's lighter version of the room's model, for 3D Low
+    roomLow?: string;
     sound?: string;
-    credits?: { room?: FileCredit; sound?: FileCredit };
+    credits?: { room?: FileCredit; roomLow?: FileCredit; sound?: FileCredit };
 }
 
 const HttpsRe = /^https:\/\/[^\s"'<>]+$/;
@@ -232,9 +234,14 @@ export function roomRecordOf(
     if (null === model || null === sound || null === modelCredit || null === soundCredit) {
         return null;
     }
+    //  its maker's lighter model, only with the model (one that isn't a
+    //  model, or its credit not one, left out: the room taken as without)
+    const low = model ? fileRefOf(v.modelLow, 'model/gltf-binary') : undefined;
+    const lowCredit = low ? creditOf(v.modelLowCredit) : undefined;
     //  a credit only with its file
     const credits = {
         ...(model && modelCredit ? { room: modelCredit } : {}),
+        ...(low && lowCredit ? { roomLow: lowCredit } : {}),
         ...(sound && soundCredit ? { sound: soundCredit } : {}),
     };
     const door = undefined === v.door ? null : name(obj(v.door).name);
@@ -297,6 +304,7 @@ export function roomRecordOf(
             ? {
                   own: {
                       ...(model ? { room: model } : {}),
+                      ...(low ? { roomLow: low } : {}),
                       ...(sound ? { sound } : {}),
                       ...(Object.keys(credits).length ? { credits } : {}),
                   },

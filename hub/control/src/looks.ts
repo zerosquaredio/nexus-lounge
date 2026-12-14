@@ -875,7 +875,9 @@ export interface LookRef {
     //  made by hand, where its board gave one, or else the hub's own copy
     //  (decision 10, `hub` then true), once made: drawn at the viewer's
     //  Low, and in place of this one when a room is over its Detail's total
-    low?: { url: string; sha256: string; hub?: true };
+    //  (its credit, where its maker's isn't the model's: a record's
+    //  modelLowCredit)
+    low?: { url: string; sha256: string; hub?: true; credit?: FileCredit };
     //  its picture for the 2D map (a `map`-level picture: build_asset_levels
     //  step 5), drawn there in place of a shape, where its maker gave one
     icon?: { url: string; sha256: string };
@@ -1090,11 +1092,23 @@ export class WorldLooks {
     //  "object:<type>" by that board's objects
     //  A record's own model (an object's, world.object#model: a mob's
     //  look), kept and passed, as |slot|'s, with its credit; null until kept
-    ownLook(board: string, own: { model: string; credit?: FileCredit }, slot: string): LookRef | null {
-        //  (at `3d`'s ceilings: the hub makes its own lighter copy for Low)
+    ownLook(board: string, own: { model: string; credit?: FileCredit; low?: { model: string; credit?: FileCredit } }, slot: string): LookRef | null {
+        //  (at `3d`'s ceilings: the hub makes its own lighter copy for Low,
+        //  where its maker gave none)
         const checked = this.checkedLook(board, slot, { kind: 'model', sha256: own.model, level: '3d' });
-        const r = checked ? this.withLow(checked, 'model', slot) : null;
+        const r = checked ? this.lowGiven(board, slot, checked, own.low) : null;
         return r && own.credit ? { ...r, credit: own.credit } : r;
+    }
+
+    //  |look| with its maker's lighter version |low| for 3D Low, checked at
+    //  Low's ceilings, as it is, with its own credit where it has one; the
+    //  hub's own copy where none was given, or until it's kept, or if it
+    //  failed
+    private lowGiven(board: string, slot: string, look: LookRef, low?: { model: string; credit?: FileCredit }): LookRef {
+        const lighter = low && low.model !== look.sha256 ? this.checkedLook(board, slot, { kind: 'model', sha256: low.model, level: '3d-low' }) : null;
+        return lighter
+            ? { ...look, low: { url: lighter.url, sha256: lighter.sha256, ...(low!.credit ? { credit: low!.credit } : {}) } }
+            : this.withLow(look, 'model', slot);
     }
 
     pick(board: string | null, slots: string[]): LookRef | null {
@@ -1165,7 +1179,11 @@ export class WorldLooks {
             const mine = owner && own && ('room' === slot || 'sound' === slot) ? own[slot] : undefined;
             //  (a model at `3d`'s ceilings: the hub makes its own lighter copy)
             const checked = mine ? this.checkedLook(owner!, slot, { kind: slotInfo(slot)!.kind, sha256: mine, ...('room' === slot ? { level: '3d' } : {}) }) : null;
-            const theirs = checked ? this.withLow(checked, slotInfo(slot)!.kind, slot) : null;
+            const theirs = !checked
+                ? null
+                : 'room' === slot
+                  ? this.lowGiven(owner!, slot, checked, own?.roomLow ? { model: own.roomLow, ...(own.credits?.roomLow ? { credit: own.credits.roomLow } : {}) } : undefined)
+                  : this.withLow(checked, slotInfo(slot)!.kind, slot);
             const credit = 'room' === slot || 'sound' === slot ? own?.credits?.[slot] : undefined;
             const r = (theirs && credit ? { ...theirs, credit } : theirs) ?? this.pick(owner, [slot]);
             if (r) {

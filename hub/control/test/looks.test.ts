@@ -516,6 +516,12 @@ test("a board's room wears its own model and sound over its board's and the hub'
         s.files.name('cool', [...s.named, { sha256: own.room, size: shell.length, kind: 'model' }, { sha256: own.sound, size: drip.length, kind: 'sound' }, { sha256: sha(hall), size: hall.length, kind: 'model' }]);
         s.files.put(sha(hall), hall);
         assert.notEqual(s.world.place('cool', { room: sha(hall) }).room!.sha256, hubShell.sha256, 'over Low, within 3d');
+        //  its maker's lighter version, with its own credit
+        const lowCredit = { text: 'Low hall by Ben', licence: 'CC0-1.0' };
+        const lit = s.world.place('cool', { room: sha(hall), roomLow: own.room, credits: { roomLow: lowCredit } }).room!;
+        assert.equal(lit.low!.sha256, looks.room!.sha256, 'its cleaned copy');
+        assert.deepEqual(lit.low!.credit, lowCredit);
+        assert.equal(lit.low!.hub, undefined);
         //  a hub place names none of its own
         assert.equal(s.world.place(null, own).room!.sha256, hubShell.sha256);
         //  blocked: the hub's again
@@ -568,6 +574,16 @@ test("a record's own model (a mob's look): the board's file checked, with its cr
         s.files.name('cool', [...s.named, { sha256: sha(big), size: big.length, kind: 'model' }]);
         s.files.put(sha(big), big);
         assert.ok(s.world.ownLook('cool', { model: sha(big) }, 'mob'), 'over Low, within 3d');
+        //  its maker's lighter version: drawn at Low as it is, with its
+        //  own credit, the hub making none; too heavy for Low, or not kept,
+        //  and the hub's copy as before (none here: no copier)
+        const lowCredit = { text: 'Low dog by Ben', licence: 'CC0-1.0' };
+        const low = s.world.ownLook('cool', { model: sha(big), low: { model: s.named[0]!.sha256, credit: lowCredit } }, 'mob')!;
+        assert.equal(low.low!.hub, undefined);
+        assert.deepEqual(low.low!.credit, lowCredit);
+        assert.match(low.low!.url, /^\/assets\/[0-9a-f]{64}$/);
+        assert.equal(s.world.ownLook('cool', { model: s.named[0]!.sha256, low: { model: sha(big) } }, 'mob')!.low, undefined, 'over Low: not used');
+        assert.equal(s.world.ownLook('cool', { model: sha(big), low: { model: 'e'.repeat(64) } }, 'mob')!.low, undefined, 'not kept');
     } finally {
         s.done();
     }
