@@ -718,18 +718,29 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.deepEqual(pick(await building.edit(Ben, { op: 'sit', thing: 'sofa', seat: 1 })), [true, 'sit.going']);
         quiet();
         const ben = world.where.get(Ben)!;
-        assert.deepEqual(ben.seat, { thing: 'furniture:sofa', index: 1 });
+        assert.deepEqual(ben.seat, { thing: 'furniture:sofa', index: 1, facing: 90 });
         //  seat 1, 0.5 m to the model's +x and 0.1 ahead, turned 90: at
         //  (-3 + 0.1, 0 - 0.5), 0.45 up; facing 180 - 90
         assert.deepEqual([ben.at.x, ben.at.z, ben.at.y], [-2.9, -0.5, 0.45]);
         assert.equal(ben.facing, 90);
         assert.equal(ben.near, null);
+        //  turning while sitting: at most 45 either way from the seat's facing
+        world.face(Ben, 250);
+        quiet();
+        assert.equal(world.where.get(Ben)!.facing, 135);
+        world.head(Ben, { x: 0, y: 0, z: 0 }, false, 0);
+        quiet();
+        assert.equal(world.where.get(Ben)!.facing, 45);
+        world.face(Ben, 67.5);
+        quiet();
+        assert.equal(world.where.get(Ben)!.facing, 68);
+        assert.deepEqual(world.where.get(Ben)!.seat, { thing: 'furniture:sofa', index: 1, facing: 90 });
         assert.ok(told.some(([who, line]) => Ana === who && /@ben sits on the sofa/.test(line)));
         assert.match(await building.say(Ana, '/sit sofa 2'), /@ben is sitting there/);
         //  as the map page sends it, by its name
         await building.edit(Ana, { op: 'sit', thing: 'furniture:sofa' });
         quiet();
-        assert.deepEqual(world.where.get(Ana)!.seat, { thing: 'furniture:sofa', index: 0 });
+        assert.deepEqual(world.where.get(Ana)!.seat, { thing: 'furniture:sofa', index: 0, facing: 90 });
         world.stand(Ana);
         world.go(Ana, 'south');
         world.go(Ana, 'north');
@@ -755,7 +766,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.deepEqual(pick(await building.edit(Ben, { op: 'sit', thing: 'i1', seat: 1 })), [true, 'sit.going']);
         quiet();
         const ben = world.where.get(Ben)!;
-        assert.deepEqual(ben.seat, { thing: 'i1', index: 1 });
+        assert.deepEqual(ben.seat, { thing: 'i1', index: 1, facing: 0 });
         assert.equal(ben.at.y, 0.45, 'at the seat, at its height');
         assert.ok(Math.abs(Math.hypot(ben.at.x - bench.at.x, ben.at.z - bench.at.z) - 0.35) < 1e-9, 'its anchor (0.4 m out, kept inside its box: 0.35) from the middle');
         assert.equal(ben.facing ?? 0, ((bench.facing ?? 0) + 360) % 360, 'facing the way the seat does');
@@ -765,7 +776,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.match(await building.say(Ana, '/sit bench 3'), /no such seat on the bench: it has 2/);
         await building.say(Ana, '/sit bench');
         quiet();
-        assert.deepEqual(world.where.get(Ana)!.seat, { thing: 'i1', index: 0 });
+        assert.deepEqual(world.where.get(Ana)!.seat, { thing: 'i1', index: 0, facing: 0 });
         assert.match(await building.say(Ana, '/sit bench'), /The bench has no free seat|You sit on the bench/);
         //  not picked up while someone sits on it
         await building.say(Ana, '/carry bench any');
@@ -777,7 +788,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         //  a stop (keys let go) leaves one seated; moving stands one up
         world.stop(Ben);
         quiet();
-        assert.deepEqual(world.where.get(Ben)!.seat, { thing: 'i1', index: 1 });
+        assert.deepEqual(world.where.get(Ben)!.seat, { thing: 'i1', index: 1, facing: 0 });
         await building.say(Ana, '/sit bench');
         quiet();
         world.walk(Ana, 0, 2);

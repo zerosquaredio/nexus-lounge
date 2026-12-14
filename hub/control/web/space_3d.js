@@ -192,6 +192,9 @@ const FaceSpeed = 10;
 //  the camera turning with one when the hub turns one: as fast as the hub
 //  turns one before a walk (world.ts TurnDegPerSecond, 540 degrees a second)
 const FollowRadPerSecond = (540 * Math.PI) / 180;
+//  how far one may turn either way from a seat's facing while sitting on
+//  it, in radians (as the hub's SeatTurn)
+const SeatTurnRad = (45 * Math.PI) / 180;
 //  looking up and down: radians a second (Page Up, Page Down, the right
 //  stick), and as far as one may look either way
 const PitchSpeed = 1.4;
@@ -638,6 +641,8 @@ class View3D {
         const mine = map.standing();
         this.yawTarget = null;
         this.facingSeen = null;
+        this.seatSeen = mine && mine.seat ? mine.seat.thing + '#' + mine.seat.index : null;
+        this.sayTurned = false;
         if (mine && 'number' === typeof mine.facing) {
             this.yaw = (mine.facing * Math.PI) / 180;
             this.facingSeen = mine.facing;
@@ -888,8 +893,21 @@ class View3D {
     }
 
     setYaw(yaw, quiet = false) {
+        //  sitting: not past SeatTurnRad either side of the seat's facing
+        //  (the camera goes round freely while building)
+        const seat = this.build && this.build.on ? null : this.seatFacing();
+        if (null !== seat) {
+            const off = Math.atan2(Math.sin(yaw - seat), Math.cos(yaw - seat));
+            yaw = seat + Math.max(-SeatTurnRad, Math.min(SeatTurnRad, off));
+        }
         this.yaw = ((yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
         this.map.setYaw(this.yaw, quiet);
+    }
+
+    //  The way the seat one sits on faces, in radians as yaw, or null
+    seatFacing() {
+        const mine = this.map && this.map.standing();
+        return mine && mine.seat && 'number' === typeof mine.seat.facing ? (mine.seat.facing * Math.PI) / 180 : null;
     }
 
     //  One's facing is where one looks (facing.md). When the hub turns one
@@ -897,6 +915,19 @@ class View3D {
     //  as the hub turns one, saying nothing back meanwhile
     followFacing() {
         const mine = this.map.standing();
+        //  sitting down: turned to face the way the seat does, saying so
+        //  once there (whatever one looked at before)
+        const seatNow = mine && mine.seat ? mine.seat.thing + '#' + mine.seat.index : null;
+        if (seatNow !== this.seatSeen) {
+            this.seatSeen = seatNow;
+            const seat = this.seatFacing();
+            if (null !== seat) {
+                this.facingSeen = mine.facing;
+                this.yawTarget = seat;
+                this.sayTurned = true;
+                return;
+            }
+        }
         const f = mine && 'number' === typeof mine.facing ? mine.facing : null;
         if (null === f || f === this.facingSeen) {
             return;
@@ -915,8 +946,9 @@ class View3D {
         const by = Math.atan2(Math.sin(this.yawTarget - this.yaw), Math.cos(this.yawTarget - this.yaw));
         const step = FollowRadPerSecond * dt;
         if (Math.abs(by) <= step || this.still) {
-            this.setYaw(this.yawTarget, true);
+            this.setYaw(this.yawTarget, !this.sayTurned);
             this.yawTarget = null;
+            this.sayTurned = false;
             return;
         }
         this.setYaw(this.yaw + Math.sign(by) * step, true);

@@ -296,10 +296,27 @@ export interface Standing {
     seat?: Seat;
 }
 
-//  A seat someone sits on: a built thing's id and the place in its list
+//  A seat someone sits on: a built thing's id and the place in its list;
+//  |facing|, the way the seat faces (set on sitting), which one turns at
+//  most SeatTurn either side of while sitting
 export interface Seat {
     thing: string;
     index: number;
+    facing?: number;
+}
+
+//  how far, in degrees, one may turn either way from a seat's facing while
+//  sitting on it
+export const SeatTurn = 45;
+
+//  |turn| held within SeatTurn of |seat|'s facing (as it is, if it has none)
+export function seatTurn(seat: Seat, turn: number): number {
+    if (undefined === seat.facing) {
+        return turn;
+    }
+    const off = ((((turn - seat.facing + 540) % 360) + 360) % 360) - 180;
+    const held = Math.max(-SeatTurn, Math.min(SeatTurn, off));
+    return roundFacing(seat.facing + held);
 }
 
 //  Someone moved: arrived (from null), left (to null), went by an exit, or
@@ -970,6 +987,9 @@ export class World {
 
     private faceNow(did: string, facing: number): void {
         const s = this.where.get(did);
+        if (s?.seat) {
+            facing = seatTurn(s.seat, facing);
+        }
         if (!s || s.facing === facing) {
             return;
         }
@@ -1172,8 +1192,11 @@ export class World {
         if (!s || (s.flight?.length && this.arrivesAt(s) > this.now())) {
             return;
         }
-        //  sitting: still sitting, turned if they turned
+        //  sitting: still sitting, turned if they turned (not past SeatTurn)
         if (s.seat) {
+            if (null !== turn) {
+                turn = seatTurn(s.seat, turn);
+            }
             if (null !== turn && turn !== s.facing) {
                 const to: Standing = { ...s, facing: turn };
                 this.where.set(did, to);
@@ -1806,7 +1829,7 @@ export class World {
         //  (a built thing's seat: by it; a piece of furniture's: by nothing
         //  else in the place, the seat saying where)
         const near = seat.thing.startsWith('furniture:') ? null : `built:${seat.thing}`;
-        const to: Standing = { place: s.place, near, since: this.stamp(), at, from: null, speed: this.walkSpeed, facing: roundFacing(facing), seat };
+        const to: Standing = { place: s.place, near, since: this.stamp(), at, from: null, speed: this.walkSpeed, facing: roundFacing(facing), seat: { thing: seat.thing, index: seat.index, facing: roundFacing(facing) } };
         this.where.set(did, to);
         this.tell({ did, from: s, to, exit: null, by: null });
         return null;
