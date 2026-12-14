@@ -128,7 +128,7 @@ export function createNodeServer(
 }
 
 //  The version of the hub's node protocol this program speaks
-export const NodeProtocol = 'node=1.0';
+export const NodeProtocol = 'node=1.1';
 
 //  A call by its XRPC name, as the path it had before; |asked| itself when
 //  it isn't one; null for an XRPC name this node doesn't have

@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "The sites the node's owner lists: feeds and pictures, as the node last read them.",
+      "description": "The sites the node's owner lists: feeds, pictures and stations (1.1), as the node last read them.",
       "output": {
         "encoding": "application/json",
         "schema": {

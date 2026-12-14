@@ -312,6 +312,13 @@ the `node` driving it (or a node terminal's `nodes`) and how `busy` it
 has been lately; a built thing's `node` and `terminal`, set by `facts`.
 Additions only, a minor version.
 
+**`space` 1.18** (2026-12-14): a zone's `stations`, those nodes offer
+there (resource_node.md §1.2); a built thing's `player` (radio), `on` and
+`tuned`; `tune` (on, step), anyone in the room; a link's `of` (whose
+node) and `streaming`. **`node` 1.1**: a station among a node's sites,
+with its `rooms`, `credit`, `live` and `playing`. Additions only, minor
+versions.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the

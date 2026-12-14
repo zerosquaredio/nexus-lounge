@@ -52,7 +52,9 @@
       ],
       "nullable": [
         "fetchedAt",
-        "problem"
+        "problem",
+        "live",
+        "playing"
       ],
       "properties": {
         "name": {
@@ -64,7 +66,8 @@
           "maxLength": 32,
           "knownValues": [
             "feed",
-            "picture"
+            "picture",
+            "station"
           ]
         },
         "url": {
@@ -102,6 +105,31 @@
         "picture": {
           "type": "ref",
           "ref": "#picture"
+        },
+        "rooms": {
+          "type": "array",
+          "maxLength": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "description": "A station's (1.1): the hub's places it's offered in, by id, or 'with me' (wherever the node's owner is)."
+        },
+        "credit": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000,
+          "description": "A station's credit (1.1)."
+        },
+        "live": {
+          "type": "boolean",
+          "description": "A station's (1.1): whether its status says it's on the air; null where unknown."
+        },
+        "playing": {
+          "type": "string",
+          "maxGraphemes": 200,
+          "maxLength": 2000,
+          "description": "A station's (1.1): what's on, as its status says; null where unknown."
         }
       }
     },

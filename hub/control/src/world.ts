@@ -133,6 +133,9 @@ export interface Exit {
     board?: string;
 }
 
+//  a node's name, as the registry keeps them
+export const NodeNameRe = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
 export interface Place {
     id: string;
     title: string;
@@ -167,6 +170,10 @@ export interface Place {
     //  make only kits (kits), or nothing that places, moves or shapes
     //  things (exact: the map and 3D do that)
     rules?: { text: TextRule };
+    //  the nodes that may offer things here (resource_node.md §1.2: a radio's
+    //  stations, say), by name, or any; none where it doesn't say. Its
+    //  owners' to give, as placing a terminal is
+    offers?: 'any' | string[];
     //  the things it lets be carried out and in, and how many from
     //  elsewhere it holds (build_building.md §10.3); all, and MaxItems,
     //  where it doesn't say. A thing's own rule says where it may go
@@ -670,6 +677,16 @@ export function placesOf(config: HubConfig): Place[] {
                 rules = { text: r.text as TextRule };
             }
         }
+        let offers: Place['offers'];
+        if (undefined !== p.offers) {
+            const o = p.offers;
+            if (!('any' === o || (Array.isArray(o) && o.length <= 50 && o.every(n => 'string' === typeof n && NodeNameRe.test(n))))) {
+                throw bad(`${id}'s offers are "any" or a list of nodes' names`);
+            }
+            if ('any' === o || o.length) {
+                offers = 'any' === o ? 'any' : [...new Set(o as string[])];
+            }
+        }
         let reset: ResetRule | undefined;
         if (undefined !== p.reset) {
             const r = resetRuleOf(p.reset);
@@ -710,6 +727,7 @@ export function placesOf(config: HubConfig): Place[] {
             ...(owners.length ? { owners } : {}),
             ...(build.length ? { build } : {}),
             ...(rules ? { rules } : {}),
+            ...(offers ? { offers } : {}),
             ...(items ? { items } : {}),
             ...(reset ? { reset } : {}),
             ...(Object.keys(features).length ? { features } : {}),

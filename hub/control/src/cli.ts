@@ -327,6 +327,9 @@ the first time). Changes to places are used when the hub restarts
   world builders PLACE [SET...]
                          whom its owners let build there, or set it; only
                          those space.building.builders allows build
+  world offers PLACE [any | none | NODE...]
+                         the nodes that may offer things there (a radio's
+                         stations), or set them
 
 Groups: sets of people the admin keeps, for permissions that name people
 (group:NAME; build_groups.md has the other forms)
@@ -1846,7 +1849,7 @@ ${Usage}`);
                 //  boards' rooms: as the running hub last saved them; what
                 //  the admin says, the running hub does (its log says)
                 const moderation = new Moderation(registry.db);
-                const what = need(positional, 1, 'rooms, approve, refuse, suspend, restore, door, places, export, import, apply, things, history, revert, owners or builders');
+                const what = need(positional, 1, 'rooms, approve, refuse, suspend, restore, door, places, export, import, apply, things, history, revert, owners, builders or offers');
                 const store = new WorldStore(registry.db);
                 const restart = 'Restart the hub to use them: sudo systemctl restart hub-control';
                 if ('owners' === what || 'builders' === what) {
@@ -1871,6 +1874,24 @@ ${Usage}`);
                             ? `${place}'s ${what}: ${sets.length ? sets.join(', ') : 'none'}. Used at once.`
                             : `${place}'s ${what} were that already.`
                     );
+                    return;
+                }
+                //  the nodes that may offer things in a place (resource_node.md §1.2)
+                if ('offers' === what) {
+                    const place = need(positional, 2, 'PLACE');
+                    const p = (store.rawPlaces() as { id?: string; offers?: unknown }[]).find(x => x.id === place);
+                    if (!p) {
+                        throw new HubError('usage', `${place} isn't one of the hub's places: hubctl world places lists them`);
+                    }
+                    if (positional.length <= 3) {
+                        const o = p.offers;
+                        console.log('any' === o ? 'Any node may offer things there.' : Array.isArray(o) && o.length ? (o as string[]).join('\n') : `No node may offer things in ${place}.`);
+                        return;
+                    }
+                    const words = positional.slice(3).map(w => w.toLowerCase());
+                    const value = 'any' === words[0] ? 'any' : 'none' === words[0] ? undefined : words;
+                    const changed = store.setPlaceSetting(config, place, 'offers', value, 'hubctl', `offers: ${words.join(' ')}`);
+                    console.log(changed ? `${place}: ${'any' === value ? 'any node' : value ? value.join(', ') : 'no node'} may offer things there. Used at once.` : `${place}'s offers were that already.`);
                     return;
                 }
                 if ('places' === what) {

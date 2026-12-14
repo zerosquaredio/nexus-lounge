@@ -19,7 +19,7 @@ export interface SiteItem {
 
 export interface NodeSite {
     name: string;
-    kind: 'feed' | 'picture';
+    kind: 'feed' | 'picture' | 'station';
     url: string;
     //  what it is, in its owner's words
     description?: string;
@@ -30,7 +30,17 @@ export interface NodeSite {
     items?: SiteItem[];
     //  a picture's, by the hash it's listed under among the node's files
     picture?: { sha256: string; size: number; type: 'image/png' | 'image/jpeg' | 'image/webp' };
+    //  a station's (node 1.1; resource_node.md §1.2): the hub's places it's
+    //  offered in (WithMe: wherever its node's owner is), its credit, and
+    //  whether it's on the air and what's on, as its status said
+    rooms?: string[];
+    credit?: string;
+    live?: boolean | null;
+    playing?: string | null;
 }
+
+export const WithMe = 'with me';
+const RoomRe = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 const NameRe = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$/;
 
@@ -54,7 +64,7 @@ export function sitesOf(raw: unknown): NodeSite[] {
     for (const s of list.slice(0, MaxSites)) {
         const r = (s ?? {}) as Record<string, unknown>;
         const name = 'string' === typeof r.name && NameRe.test(r.name) ? r.name : null;
-        const kind = 'feed' === r.kind || 'picture' === r.kind ? r.kind : null;
+        const kind = 'feed' === r.kind || 'picture' === r.kind || 'station' === r.kind ? r.kind : null;
         const url = link(r.url, true);
         if (!name || !kind || !url || out.some(x => x.name === name)) {
             continue;
@@ -82,6 +92,15 @@ export function sitesOf(raw: unknown): NodeSite[] {
             ('image/png' === p.type || 'image/jpeg' === p.type || 'image/webp' === p.type)
         ) {
             site.picture = { sha256: p.sha256, size: p.size as number, type: p.type };
+        }
+        if ('station' === kind) {
+            site.rooms = Array.isArray(r.rooms) ? [...new Set(r.rooms.slice(0, 20).filter((x): x is string => 'string' === typeof x && (WithMe === x || RoomRe.test(x))))] : [];
+            const credit = plain(r.credit, 200);
+            if (credit) {
+                site.credit = credit;
+            }
+            site.live = 'boolean' === typeof r.live ? r.live : null;
+            site.playing = plain(r.playing, 200) || null;
         }
         out.push(site);
     }

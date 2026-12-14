@@ -1164,6 +1164,40 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal(store.byId('i1')!.data.shape, 'dart');
     });
 
+    it("plays the room's stations on a radio: on and off, stepping round, anyone in the room (resource_node.md §1.2)", async () => {
+        const { building, world } = made();
+        let stations = [{ id: 'hubnode/one', name: 'one' }, { id: 'anadeck/two', name: 'two' }];
+        building.deps.stations = place => ('garden' === place ? stations : []);
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.say(Ana, '/make decoration radio');
+        await building.say(Ana, '/make decoration lamp');
+        await building.edit(Ana, { op: 'mode', on: true });
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i1', player: 'radio' })).ok);
+        assert.ok(!(await building.edit(Ana, { op: 'facts', thing: 'i1', player: 'jukebox' })).ok);
+        const radio = () => building.entities('en').find(e => 'built:i1' === e.id)!;
+        assert.deepEqual([radio().player, radio().on, radio().tuned], ['radio', false, undefined]);
+        //  anyone in the room, typed or by the edit API
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        assert.match(await building.say(Ben, '/tune radio on'), /radio plays one, from hubnode's node/);
+        assert.deepEqual([radio().on, radio().tuned], [true, 'hubnode/one']);
+        assert.match(await building.say(Ben, '/tune radio next'), /plays two/);
+        assert.match(await building.say(Ben, '/tune radio next'), /plays one/);
+        assert.match(await building.say(Ben, '/tune radio previous'), /plays two/);
+        const off = await building.edit(Ben, { op: 'tune', thing: 'i1', on: false });
+        assert.ok(off.ok, JSON.stringify(off));
+        assert.equal(radio().on, false);
+        assert.equal(radio().tuned, 'anadeck/two', 'its station kept while off');
+        //  its station gone: the first there is
+        stations = [{ id: 'hubnode/one', name: 'one' }];
+        await building.say(Ben, '/tune radio');
+        assert.deepEqual([radio().on, radio().tuned], [true, 'hubnode/one']);
+        stations = [];
+        assert.match(await building.say(Ben, '/tune radio on'), /no node offers a station here/);
+        assert.match(await building.say(Ben, '/tune lamp on'), /doesn't play anything/);
+    });
+
     it("wires a thing to a node, and makes one a node terminal (resource_node.md §1.2)", async () => {
         const { building, world, store } = made();
         world.enter(Ana);
@@ -1240,7 +1274,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.17', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.18', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool']);
     });
@@ -1252,7 +1286,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'floor', 'walls', 'take', 'drop', 'sit', 'stand', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'floor', 'walls', 'take', 'drop', 'sit', 'stand', 'tune', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });

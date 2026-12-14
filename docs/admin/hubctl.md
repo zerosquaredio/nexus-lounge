@@ -327,6 +327,7 @@ entrances, boards' objects and mobs are each kept there as an
 | `hubctl world history PLACE` | A place's versions, newest first: when, by whom, and why. The last 20 are kept. |
 | `hubctl world revert PLACE VERSION` | Put a place back as it was at `VERSION`: its own settings, and its instances where they stood then (things placed in it since are taken away). |
 | `hubctl world owners PLACE [SET...]` | Who owns a place, or set it (`none`: the hub's admins alone, who own every place). Sets as for groups: DIDs, `@handles` (looked up), `group:NAME`, `board:NAME` or `board:NAME/sysop`; never a Bluesky list. Used at once; each change a version. Also on the admin page's **Places**. |
+| `hubctl world offers PLACE [any \| none \| NODE...]` | The nodes that may offer things in a place, such as stations for its radio (resource_node.md §1.2), or set them: `any`, `none`, or nodes by name. A node offers a station only where its owner names the place and the place lets it, and only from stream sites `space.streamHosts` allows. Used at once. |
 | `hubctl world builders PLACE [SET...]` | Whom a place's owners let build there, or set it. Only those `space.building.builders` allows ever build (`group:signed-in` by default), so an owner can narrow the hub's rule, never widen it. |
 
 ```sh

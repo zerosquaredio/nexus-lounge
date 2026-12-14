@@ -135,6 +135,7 @@ import {
 import { MudKeys, MudPagePath, type MudKey } from './mud_keys.ts';
 import { whoPanel, WhoScript, WhoScriptPath } from './moderation_page.ts';
 import { MapPagePath, spacePageBody, SpaceScript, SpaceScriptPath } from './space_page.ts';
+import { stationsByZone, type RoomStation } from './stations.ts';
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import { AbuseKinds, AbuseReports, MaxContact, MaxDetails } from './abuse.ts';
@@ -605,6 +606,27 @@ export function createSite(deps: SiteDeps): Site {
     //  building in text (building.ts, H36 step 3a): in the hub's own places,
     //  by their builders, published at once; built things can be walked up
     //  to and faced as anything else
+    //  the stations each room has on offer (stations.ts): nodes' stations,
+    //  from the sites the hub last read of each, where their rooms let them
+    //  (read again at most every few seconds: the live model asks each tick)
+    let stationsRead: { at: number; map: Map<string, RoomStation[]> } | null = null;
+    const stationsNow = (): Map<string, RoomStation[]> => {
+        const at = Date.now();
+        if (!stationsRead || at - stationsRead.at > 3000) {
+            stationsRead = { at, map: readStations() };
+        }
+        return stationsRead.map;
+    };
+    const readStations = (): Map<string, RoomStation[]> =>
+        world && deps.nodeFiles
+            ? stationsByZone({
+                  config,
+                  nodes: () => registry.leaves('node'),
+                  sites: node => deps.nodeFiles!.sites(node),
+                  place: id => world.place(id),
+                  whereIs: did => world.where.get(did)?.place ?? null,
+              })
+            : new Map();
     let building: Building | null = null;
     if (world && worldStore && buildRights) {
         building = new Building({
@@ -626,6 +648,7 @@ export function createSite(deps: SiteDeps): Site {
             //  where it was chosen, nothing blocked offered
             ...(deps.hubLooks ? libraryOf(deps.hubLooks, deps.lookBlocked ?? undefined) : {}),
             uploads: did => uploadRoom(did),
+            stations: place => (stationsNow().get(`zone:${place}`) ?? []).map(s => ({ id: s.id, name: s.name })),
         });
         //  things left away from home go home after a day; what someone
         //  held before a restart is put down (carrying, step 10a)
@@ -917,6 +940,7 @@ export function createSite(deps: SiteDeps): Site {
                       pictureOf: did => pictureOf(did),
                       portraitOf: (bbs, member) => deps.memberAssets?.portrait(bbs, member, true) ?? null,
                       objects: () => liveObjects?.entities() ?? [],
+                      stations: stationsNow,
                       built: () => building?.entities() ?? [],
                       build: building
                           ? (did, text, accept) => {
@@ -2542,8 +2566,11 @@ the name the system gives, never as your own account.</p>
             return {};
         }
         const socket = config.site.publicUrl.replace(/^http/, 'ws');
+        //  the stream sites the admin allows (resource_node.md §1.2): a
+        //  station plays from its source straight into the listener's browser
+        const streams = config.space.streamHosts.map(h => ` https://${h}`).join('');
         return {
-            'Content-Security-Policy': `default-src 'none'; script-src 'self' ${DrawingModels}; ${DrawingWorkers}; connect-src 'self' ${socket}; style-src 'unsafe-inline'; img-src 'self' blob:; media-src 'self'; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
+            'Content-Security-Policy': `default-src 'none'; script-src 'self' ${DrawingModels}; ${DrawingWorkers}; connect-src 'self' ${socket}; style-src 'unsafe-inline'; img-src 'self' blob:; media-src 'self'${streams}; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
         };
     }
 

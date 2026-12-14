@@ -199,6 +199,11 @@ export interface HubConfig {
         maxPerPerson: number;
         cacheBytes: number;
         maxListed: number;
+        //  the hub's own node, by its name (resource_node.md §1.2): a node
+        //  on the hub's server, registered to an admin, that offers what
+        //  the hub's places need from outside (the Workshop radio's
+        //  stations); its wires the hub's colours. Empty for none
+        hubNode: string;
     };
     //  the web terminal the hub serves for every BBS: a copy of enig-term's
     //  release (its dist/ directory); empty for none. digest pins the
@@ -240,6 +245,11 @@ export interface HubConfig {
         //  BBSes whose mobs count as the hub's own, for places that take
         //  their own mobs (build_mobs.md §5); none by default
         ownMobsFrom: string[];
+        //  the stream sites a viewer's browser may play from (resource_node.md
+        //  §6.2, compute.md §10.6): host names, https only, each an outside
+        //  service the admin chose; none by default, so no station plays.
+        //  A node's stations are offered only from these
+        streamHosts: string[];
         //  building (build_building.md decisions 1 and 9): whom a place's
         //  owners may name as its builders (sets of people; a place's
         //  owners themselves always may), and the limits on building,
@@ -413,7 +423,7 @@ export const Defaults: HubConfig = {
         maxConnections: 200,
         perKey: 3,
     },
-    nodes: { enabled: false, approval: true, maxPerPerson: 1, cacheBytes: 2 * 1024 ** 3, maxListed: 10_000 },
+    nodes: { enabled: false, approval: true, maxPerPerson: 1, cacheBytes: 2 * 1024 ** 3, maxListed: 10_000, hubNode: '' },
     webTerminal: { root: '', digest: '' },
     directory: {
         enabled: true,
@@ -431,6 +441,7 @@ export const Defaults: HubConfig = {
         excludeOpenBbses: false,
         vouchedFrom: [],
         ownMobsFrom: [],
+        streamHosts: [],
         building: {
             builders: ['group:signed-in'],
             limits: { thingsPerPlace: 200, placesPerBuilder: 10, thingsPerBuilder: 500, editsPerMinute: 60, drafts: 20, draftsOnHub: 500 },
@@ -641,6 +652,12 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         !config.space.ownMobsFrom.every(n => 'string' === typeof n)
     ) {
         throw new HubError('config', 'space.ownMobsFrom is a list of BBS names');
+    }
+    if (!Array.isArray(config.space.streamHosts) || !config.space.streamHosts.every(h => 'string' === typeof h && /^[a-z0-9]([a-z0-9-]{0,62}\.)+[a-z]{2,63}$/.test(h))) {
+        throw new HubError('config', 'space.streamHosts is a list of host names (radio.example.org), lower case');
+    }
+    if ('string' !== typeof config.nodes.hubNode) {
+        throw new HubError('config', 'nodes.hubNode is a node\'s name, or empty');
     }
     const building = config.space.building;
     if (!building || 'object' !== typeof building) {

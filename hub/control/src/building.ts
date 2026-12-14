@@ -35,6 +35,7 @@ import { DefaultHeight, drifting, flight, type Physics } from './physics.ts';
 import { Protocols } from './protocols.ts';
 import type { Strings, UnitSystem } from './strings.ts';
 import { BoardItems, DefaultItems, facingOf, FeatureNameRe, HandHeight, placesOf, TextRules, ThrowMaxSpeed, turningOf, type Turning, type Move, type OwnExit, type Place, type TextRule, type World } from './world.ts';
+import { stepStation } from './stations.ts';
 import { AwayMs, legAt, LooseThings, ReachM, resetIn, ResetTimes, type Loose, type PlayLeg } from './carrying.ts';
 import type { Piece } from './physics.ts';
 import type { Instance, Kit, KitData, WorldStore } from './world_store.ts';
@@ -76,6 +77,7 @@ export const Commands = [
     'drop',
     'sit',
     'stand',
+    'tune',
     'throw',
     'grab',
     'touch',
@@ -143,6 +145,7 @@ export const EditOps = [
     'drop',
     'sit',
     'stand',
+    'tune',
     'home',
     'items',
     'throw',
@@ -156,7 +159,8 @@ export const EditOps = [
 //  the edits anyone in the world may make, not only builders: picking
 //  things up and putting them down (§10, step 10a)
 //  and sitting on seats and standing up (H43 step c)
-const CarryOps: readonly string[] = ['take', 'drop', 'home', 'throw', 'use', 'touch', 'sit', 'stand'];
+//  and a player's power and station (resource_node.md §1.2)
+const CarryOps: readonly string[] = ['take', 'drop', 'home', 'throw', 'use', 'touch', 'sit', 'stand', 'tune'];
 //  a thing's weight when it says none (kg), how hard one throws (m/s for
 //  a thing of 1 kg, less for heavier, never above the hub's cap), and
 //  throws a minute
@@ -278,6 +282,10 @@ export interface EditOp {
     //  none); a node terminal's nodes (all, or a list; empty, none)
     node?: string;
     terminal?: 'all' | string[];
+    //  for facts: makes it a player of the room's stations (radio, or none);
+    //  for tune: one step through them (1 next, -1 previous), and on or off
+    player?: string;
+    step?: number;
     //  for surface: the floor or the walls (with look and variant); for
     //  library: the names suiting a floor, a wall or a kind (with name:
     //  one name's variants)
@@ -567,6 +575,8 @@ const Done = new Set([
     'sit.sat',
     'sit.going',
     'sit.stood',
+    'tune.on',
+    'tune.off',
     'carry.dropped',
     'carry.home',
     'carry.thrown',
@@ -687,6 +697,7 @@ export function checkOp(raw: unknown): EditOp | string {
         ['look', 40],
         ['shape', 16],
         ['node', 40],
+        ['player', 16],
         ['surface', 8],
         ['suits', 16],
     ];
@@ -700,7 +711,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         (op as unknown as Record<string, unknown>)[k] = v;
     }
-    for (const k of ['facing', 'x', 'z', 'height', 'front', 'pitch', 'strength', 'weight', 'bounce', 'drag', 'every', 'empty', 'lift', 'drift', 'variant', 'seat'] as const) {
+    for (const k of ['facing', 'x', 'z', 'height', 'front', 'pitch', 'strength', 'weight', 'bounce', 'drag', 'every', 'empty', 'lift', 'drift', 'variant', 'seat', 'step'] as const) {
         const v = m[k];
         if (undefined === v) {
             continue;
@@ -882,6 +893,11 @@ export interface BuiltEntity {
     //  the node driving it, and a node terminal's nodes (resource_node.md §1.2)
     node?: string;
     terminal?: 'all' | string[];
+    //  a player of the room's stations (radio): whether it's on, and the
+    //  station it's tuned to (<node>/<name>), as play set them
+    player?: 'radio';
+    on?: boolean;
+    tuned?: string;
     weight?: number;
     bounce?: number;
     drag?: number;
@@ -909,6 +925,8 @@ export interface BuildingDeps {
     uploads?: (did: string) => UploadRoom | null;
     //  something changed: the live model shows it
     changed?: () => void;
+    //  the stations a place has on offer, for its players (stations.ts)
+    stations?: (place: string) => { id: string; name: string }[];
     //  builders' drafts (drafts.ts, step 3b); none: no drafting
     drafts?: Drafts;
     //  a line for someone, on every stream they have, in their language
@@ -963,6 +981,9 @@ export class Building {
     now: () => number;
     private edits = new Map<string, number[]>();
     private last = new Map<string, string>();
+    //  each player's power and station, by its instance (resource_node.md
+    //  §1.2): play, not building, so kept only while the hub runs
+    private tunes = new Map<string, { on: boolean; tuned?: string }>();
     private undos = new Map<string, Undo[]>();
     //  runs of edits not yet told to the room: by builder, place and draft
     private runs = new Map<string, { count: number; gen: number }>();
@@ -1319,6 +1340,7 @@ export class Building {
             ...('string' === typeof i.data.shape ? { shape: i.data.shape } : {}),
             ...('string' === typeof i.data.node ? { node: i.data.node } : {}),
             ...('all' === i.data.terminal || Array.isArray(i.data.terminal) ? { terminal: i.data.terminal as 'all' | string[] } : {}),
+            ...('radio' === i.data.player ? { player: 'radio' as const, on: !!this.tunes.get(i.id)?.on, ...(this.tunes.get(i.id)?.tuned ? { tuned: this.tunes.get(i.id)!.tuned } : {}) } : {}),
             ...(draft ? { draft: true } : {}),
             said: this.sentence(lang, i, place, true),
         };
@@ -1874,7 +1896,7 @@ export class Building {
                 const physical = undefined !== op.weight || undefined !== op.bounce || undefined !== op.drag;
                 const flies = undefined !== op.lift || undefined !== op.drift;
                 const looks = undefined !== op.look || undefined !== op.shape;
-                const wired = undefined !== op.node || undefined !== op.terminal;
+                const wired = undefined !== op.node || undefined !== op.terminal || undefined !== op.player;
                 if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired) {
                     return r('build.usage.facts');
                 }
@@ -2008,6 +2030,17 @@ export class Building {
                         data.node = n;
                     }
                 }
+                if (undefined !== op.player) {
+                    const p = op.player.trim().toLowerCase();
+                    if (!p || 'none' === p) {
+                        delete data.player;
+                        this.tunes.delete(thing.id);
+                    } else if ('radio' !== p) {
+                        return r('build.player.unknown', { player: op.player });
+                    } else {
+                        data.player = 'radio';
+                    }
+                }
                 if (undefined !== op.terminal) {
                     const list = 'all' === op.terminal ? 'all' : [...new Set(op.terminal.map(n => n.trim().toLowerCase()).filter(Boolean))];
                     if ('all' !== list && list.some(n => !NodeIds.test(n))) {
@@ -2028,7 +2061,7 @@ export class Building {
                     }
                     data.changes = next;
                 }
-                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal'].filter(Boolean) as string[];
+                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player'].filter(Boolean) as string[];
                 const after = this.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
                 if (1 === given.length && sz && op.size) {
@@ -3925,6 +3958,9 @@ export class Building {
         if ('sit' === name) {
             return this.sitEdit(did, input, text, place, here, pick, t);
         }
+        if ('tune' === name) {
+            return this.tuneEdit(input, text, place, here, pick, t);
+        }
         //  take
         const thing = pick(text, here);
         if (!thing) {
@@ -4004,6 +4040,58 @@ export class Building {
     //  sit (H43 step c): on a thing's seat, |input|'s or the one typed
     //  after its name (from 1), or else the nearest free one; walking over
     //  first when it's out of reach
+    //  A player's power and station (resource_node.md §1.2): /tune radio
+    //  on, off, next or previous (back); anyone in the room. Stepping turns
+    //  it on; the whole room hears the one station
+    private tuneEdit(input: Input, text: string | undefined, place: Place, here: Instance[], pick: (text: string | undefined, list: Instance[]) => Instance | null, t: T): EditReply {
+        const r = replier(t);
+        let named = text;
+        let on: boolean | undefined = 'line' in input ? undefined : input.op.on;
+        let step: number | undefined = 'line' in input ? undefined : input.op.step;
+        if ('line' in input && text) {
+            const m = /^(.*\S)\s+(on|off|next|previous|back)$/i.exec(text.trim());
+            if (m) {
+                named = m[1];
+                const w = m[2]!.toLowerCase();
+                if ('on' === w || 'off' === w) {
+                    on = 'on' === w;
+                } else {
+                    step = 'next' === w ? 1 : -1;
+                }
+            }
+        }
+        const thing = pick(named, here);
+        if (!thing) {
+            return named ? r('build.thing.unknown', { name: unquote(named) }) : r('tune.usage');
+        }
+        const the = withArticle(title(thing), 'the');
+        if ('radio' !== thing.data.player) {
+            return r('tune.notPlayer', { thing: cap(the) });
+        }
+        const stations = this.deps.stations?.(place.id) ?? [];
+        const now = { ...(this.tunes.get(thing.id) ?? { on: false }) };
+        if (undefined === on && undefined === step) {
+            on = !now.on;
+        }
+        if (undefined !== step) {
+            now.tuned = stepStation(stations.map(s => s.id), now.tuned, step < 0 ? -1 : 1);
+            now.on = true;
+        }
+        if (undefined !== on) {
+            now.on = on;
+        }
+        if (now.on && !stations.some(s => s.id === now.tuned)) {
+            now.tuned = stations[0]?.id;
+        }
+        this.tunes.set(thing.id, now);
+        this.deps.changed?.();
+        if (!now.on) {
+            return r('tune.off', { thing: cap(the) });
+        }
+        const station = stations.find(s => s.id === now.tuned);
+        return station ? r('tune.on', { thing: cap(the), station: station.name, node: station.id.split('/')[0]! }) : r('tune.none', { thing: cap(the) });
+    }
+
     private sitEdit(did: string, input: Input, text: string | undefined, place: Place, here: Instance[], pick: (text: string | undefined, list: Instance[]) => Instance | null, t: T): EditReply {
         const r = replier(t);
         const world = this.deps.world;

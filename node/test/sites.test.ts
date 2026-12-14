@@ -12,7 +12,7 @@ import { parseFeed } from '../src/feeds.ts';
 import { Files } from '../src/files.ts';
 import { checkTarget, fetchListed, isPublicAddress, type Getter, type Reply } from '../src/net.ts';
 import { createNodeServer } from '../src/server.ts';
-import { FeedEveryMs, PictureEveryMs, Sites } from '../src/sites.ts';
+import { FeedEveryMs, PictureEveryMs, Sites, StationEveryMs, stationStatus } from '../src/sites.ts';
 
 const Owner = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const Png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 1)]);
@@ -158,7 +158,7 @@ describe("a node's sites", () => {
         assert.equal(new Sites(described.sites, { get: async () => reply(500) }).list().map(x => (x as { description?: string }).description)[0], 'The harbour, looking west');
         assert.throws(() => makeConfig({ ...base, sites: [{ name: 'n', url: 'https://x.example/', kind: 'feed', description: 'x'.repeat(301) }] }), /up to 300/);
         assert.throws(() => makeConfig({ ...base, sites: [{ name: 'n', url: 'http://x.example/', kind: 'feed' }] }), /plain https/);
-        assert.throws(() => makeConfig({ ...base, sites: [{ name: 'n', url: 'https://x.example/', kind: 'page' }] }), /"feed" or "picture"/);
+        assert.throws(() => makeConfig({ ...base, sites: [{ name: 'n', url: 'https://x.example/', kind: 'page' }] }), /"feed", "picture" or "station"/);
         assert.throws(
             () =>
                 makeConfig({
@@ -170,6 +170,44 @@ describe("a node's sites", () => {
                 }),
             /a name of its own/
         );
+    });
+
+    it("are stations too (resource_node.md §1.2): never fetched, their status read for what's on, offered in the rooms named", async () => {
+        const base = { name: 'anasnode', domain: 'hub.test', owner: Owner };
+        const station = { name: 'radio', kind: 'station', url: 'https://radio.example/live.mp3', nowPlaying: 'https://api.example/np', credit: ' Radio  X ', rooms: ['workshop', 'with me'] };
+        const c = makeConfig({ ...base, sites: [station] });
+        assert.deepEqual(c.sites[0], { ...station, credit: 'Radio X' });
+        assert.throws(() => makeConfig({ ...base, sites: [{ ...station, rooms: ['Bad Room'] }] }), /rooms are/);
+        assert.throws(() => makeConfig({ ...base, sites: [{ ...station, nowPlaying: 'http://api.example/np' }] }), /nowPlaying is a plain https/);
+        assert.throws(() => makeConfig({ ...base, sites: [{ name: 'f', kind: 'feed', url: 'https://x.example/', rooms: [] }] }), /a station's/);
+        //  only its status is fetched, never the stream
+        const asked: string[] = [];
+        let now = 1_000_000;
+        const sites = new Sites(c.sites, {
+            now: () => now,
+            get: async (url: URL) => {
+                asked.push(url.href);
+                return reply(200, JSON.stringify({ is_online: true, now_playing: { song: { artist: 'Ana', title: 'Night\u0007 drive' } } }));
+            },
+        });
+        await sites.fetchDue();
+        assert.deepEqual(asked, ['https://api.example/np']);
+        const listed = sites.list()[0] as Record<string, unknown>;
+        assert.deepEqual([listed.kind, listed.live, listed.playing, listed.credit, listed.rooms], ['station', true, 'Ana - Night drive', 'Radio X', ['workshop', 'with me']]);
+        //  read again each minute
+        await sites.fetchDue();
+        assert.equal(asked.length, 1);
+        now += StationEveryMs;
+        await sites.fetchDue();
+        assert.equal(asked.length, 2);
+        //  without a status, nothing is fetched and nothing is known
+        const quiet = new Sites(makeConfig({ ...base, sites: [{ ...station, nowPlaying: undefined }] }).sites, { get: async () => assert.fail('fetched') });
+        await quiet.fetchDue();
+        assert.equal((quiet.list()[0] as { live: unknown }).live, null);
+        //  Icecast's status too
+        assert.deepEqual(stationStatus({ icestats: { source: { title: 'Track one' } } }), { live: true, playing: 'Track one' });
+        assert.deepEqual(stationStatus({ icestats: {} }), { live: false, playing: null });
+        assert.deepEqual(stationStatus('nonsense'), { live: null, playing: null });
     });
 
     it('are served to the hub: the list, and pictures among the files', async () => {

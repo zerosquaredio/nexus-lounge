@@ -15,14 +15,33 @@
 //    }
 //
 //  Folders are read-only: the node only reads them. Sites (step 2a) are
-//  fetched by the node, https only, each a feed or a picture. Dropbox (2b)
+//  fetched by the node, https only, each a feed or a picture. A station (a
+//  radio stream: resource_node.md §1.2) is never fetched: listeners' own
+//  browsers play it straight from its source. The node offers it in the
+//  hub's places it names in "rooms" ("with me": wherever its owner is),
+//  each place letting it, and reads what's on from "nowPlaying", if given
+//  (AzuraCast's or Icecast's status, JSON):
+//      { "name": "dizgraf", "kind": "station", "url": "https://.../radio.mp3",
+//        "nowPlaying": "https://.../api/nowplaying/x", "credit": "DizGraf Radio",
+//        "rooms": ["workshop"] } Dropbox (2b)
 //  is connected on the settings page, with the app keys given here (they
 //  are public; the node needs no app secret). A node needs at least one
 //  folder, site or Dropbox key.
 
 import { readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
-import { MaxDescription, MaxSites, type SiteConfig } from './sites.ts';
+import { MaxCredit, MaxDescription, MaxSites, WithMe, type SiteConfig } from './sites.ts';
+
+//  A plain https:// address, or null
+function httpsUrl(v: unknown): string | null {
+    let u: URL | null = null;
+    try {
+        u = 'string' === typeof v ? new URL(v) : null;
+    } catch {
+        u = null;
+    }
+    return u && 'https:' === u.protocol && !u.username && !u.password && u.href.length <= 600 ? u.href : null;
+}
 
 export const DefaultPort = 8830;
 //  the settings page's, registered with the Dropbox apps' redirect address
@@ -158,12 +177,12 @@ function sitesOf(raw: unknown): SiteConfig[] {
     }
     const sites: SiteConfig[] = [];
     for (const s of raw as unknown[]) {
-        const { name, url, kind, description } = (s ?? {}) as Record<string, unknown>;
+        const { name, url, kind, description, nowPlaying, credit, rooms } = (s ?? {}) as Record<string, unknown>;
         if ('string' !== typeof name || !FolderNameRe.test(name) || sites.some(x => x.name === name)) {
             throw new ConfigError('each site has a name of its own: letters, digits, spaces, _ . -, up to 40');
         }
-        if ('feed' !== kind && 'picture' !== kind) {
-            throw new ConfigError(`site ${name}'s kind is "feed" or "picture"`);
+        if ('feed' !== kind && 'picture' !== kind && 'station' !== kind) {
+            throw new ConfigError(`site ${name}'s kind is "feed", "picture" or "station"`);
         }
         let target: URL | null = null;
         try {
@@ -178,7 +197,29 @@ function sitesOf(raw: unknown): SiteConfig[] {
             throw new ConfigError(`site ${name}'s description is text, up to ${MaxDescription} characters`);
         }
         const said = 'string' === typeof description ? description.replace(/\s+/g, ' ').trim() : '';
-        sites.push({ name, url: target.href, kind, ...(said ? { description: said } : {}) });
+        const station: Partial<SiteConfig> = {};
+        if ('station' === kind) {
+            if (undefined !== nowPlaying) {
+                const np = httpsUrl(nowPlaying);
+                if (!np) {
+                    throw new ConfigError(`station ${name}'s nowPlaying is a plain https:// address`);
+                }
+                station.nowPlaying = np;
+            }
+            if (undefined !== credit && ('string' !== typeof credit || Array.from(credit).length > MaxCredit)) {
+                throw new ConfigError(`station ${name}'s credit is text, up to ${MaxCredit} characters`);
+            }
+            if ('string' === typeof credit && credit.trim()) {
+                station.credit = credit.replace(/\s+/g, ' ').trim();
+            }
+            if (undefined !== rooms && (!Array.isArray(rooms) || rooms.length > 20 || !rooms.every(r => 'string' === typeof r && (WithMe === r || /^[a-z0-9][a-z0-9_-]{0,63}$/.test(r))))) {
+                throw new ConfigError(`station ${name}'s rooms are the hub's places' ids, or "${WithMe}"`);
+            }
+            station.rooms = [...new Set((rooms as string[] | undefined) ?? [])];
+        } else if (undefined !== nowPlaying || undefined !== credit || undefined !== rooms) {
+            throw new ConfigError(`site ${name}: nowPlaying, credit and rooms are a station's`);
+        }
+        sites.push({ name, url: target.href, kind, ...(said ? { description: said } : {}), ...station });
     }
     return sites;
 }

@@ -86,7 +86,7 @@ test("a node answering a version the hub doesn't speak: the read fails, saying w
     try {
         const get = fetchThroughNode(config, spoke);
         assert.equal((await get('anasnode', '/_node/files.json', 1000)).toString(), '{}');
-        assert.equal(seen[0], 'node=1.0', 'the hub says its own');
+        assert.equal(seen[0], 'node=1.1', 'the hub says its own');
         answers = 'node=9.0';
         await assert.rejects(get('anasnode', '/_node/files.json', 1000), /does not/);
     } finally {

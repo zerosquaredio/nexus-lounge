@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { FeedError, parseFeed, type Feed } from './feeds.ts';
 import { FetchError, fetchListed, httpsGet, type Getter } from './net.ts';
 
-export type SiteKind = 'feed' | 'picture';
+export type SiteKind = 'feed' | 'picture' | 'station';
 
 export interface SiteConfig {
     name: string;
@@ -18,7 +18,19 @@ export interface SiteConfig {
     kind: SiteKind;
     //  what it is, in the owner's words, if they gave any
     description?: string;
+    //  a station's (resource_node.md §1.2): where what's on is read, its
+    //  credit, and the hub's places it's offered in (WithMe: where its
+    //  owner is)
+    nowPlaying?: string;
+    credit?: string;
+    rooms?: string[];
 }
+
+//  a station offered wherever its node's owner is (their deck)
+export const WithMe = 'with me';
+export const MaxCredit = 200;
+export const StationEveryMs = 60_000;
+export const MaxStatusBytes = 256 * 1024;
 
 export const MaxSites = 20;
 export const MaxDescription = 300;
@@ -48,6 +60,32 @@ interface SiteState {
     problem: string | null;
     feed: Feed | null;
     picture: Picture | null;
+    //  a station's, from its status: whether it's on the air, and what's on
+    live: boolean | null;
+    playing: string | null;
+}
+
+//  What a station's status says (AzuraCast's now playing, or Icecast's
+//  status-json): whether it's on the air and what's on, plain text only
+export function stationStatus(raw: unknown): { live: boolean | null; playing: string | null } {
+    const text = (v: unknown) => ('string' === typeof v ? v.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200) : '');
+    const r = (Array.isArray(raw) ? raw[0] : raw) as Record<string, unknown> | null;
+    if (!r || 'object' !== typeof r) {
+        return { live: null, playing: null };
+    }
+    //  AzuraCast
+    if ('now_playing' in r || 'is_online' in r) {
+        const song = ((r.now_playing as Record<string, unknown> | null)?.song ?? {}) as Record<string, unknown>;
+        const playing = text(song.text) || [text(song.artist), text(song.title)].filter(Boolean).join(' - ');
+        return { live: 'boolean' === typeof r.is_online ? r.is_online : null, playing: playing || null };
+    }
+    //  Icecast
+    const ice = r.icestats as Record<string, unknown> | undefined;
+    if (ice && 'object' === typeof ice) {
+        const source = (Array.isArray(ice.source) ? ice.source[0] : ice.source) as Record<string, unknown> | undefined;
+        return { live: !!source, playing: (source && text(source.title)) || null };
+    }
+    return { live: null, playing: null };
 }
 
 //  What a picture is, from its first bytes: PNG, JPEG or WebP, or not one
@@ -93,8 +131,12 @@ export class Sites {
             problem: null,
             feed: null,
             picture: null,
+            live: null,
+            playing: null,
         }));
-        this.hosts = new Set(sites.map(s => new URL(s.url).hostname.replace(/^\[|\]$/g, '').toLowerCase()));
+        //  a station's stream is never fetched here: only its status
+        const host = (u: string) => new URL(u).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+        this.hosts = new Set(sites.flatMap(s => ('station' === s.kind ? (s.nowPlaying ? [host(s.nowPlaying)] : []) : [host(s.url)])));
         this.get = opts.get ?? httpsGet;
         this.now = opts.now ?? Date.now;
         this.log = opts.log ?? (() => {});
@@ -108,7 +150,10 @@ export class Sites {
         this.fetching = true;
         try {
             for (const s of this.sites) {
-                const every = 'feed' === s.config.kind ? FeedEveryMs : PictureEveryMs;
+                if ('station' === s.config.kind && !s.config.nowPlaying) {
+                    continue;
+                }
+                const every = 'feed' === s.config.kind ? FeedEveryMs : 'station' === s.config.kind ? StationEveryMs : PictureEveryMs;
                 if (this.now() - s.triedAt >= every) {
                     await this.fetchOne(s);
                 }
@@ -120,10 +165,21 @@ export class Sites {
 
     private async fetchOne(s: SiteState): Promise<void> {
         s.triedAt = this.now();
-        const max = 'feed' === s.config.kind ? MaxFeedBytes : MaxPictureBytes;
+        const max = 'feed' === s.config.kind ? MaxFeedBytes : 'station' === s.config.kind ? MaxStatusBytes : MaxPictureBytes;
+        const url = 'station' === s.config.kind ? s.config.nowPlaying! : s.config.url;
         try {
-            const reply = await fetchListed(s.config.url, this.hosts, { maxBytes: max, timeoutMs: TimeoutMs }, this.get);
-            if ('feed' === s.config.kind) {
+            const reply = await fetchListed(url, this.hosts, { maxBytes: max, timeoutMs: TimeoutMs }, this.get);
+            if ('station' === s.config.kind) {
+                let raw: unknown;
+                try {
+                    raw = JSON.parse(reply.body.toString('utf8'));
+                } catch {
+                    throw new FetchError('its status is not JSON');
+                }
+                const status = stationStatus(raw);
+                s.live = status.live;
+                s.playing = status.playing;
+            } else if ('feed' === s.config.kind) {
                 s.feed = parseFeed(feedText(reply.body), s.config.url);
             } else {
                 const type = pictureType(reply.body);
@@ -160,6 +216,9 @@ export class Sites {
             problem: s.problem,
             ...(s.feed ? { title: s.feed.title, items: s.feed.items } : {}),
             ...(s.picture ? { picture: { sha256: s.picture.sha256, size: s.picture.size, type: s.picture.type } } : {}),
+            ...('station' === s.config.kind
+                ? { rooms: s.config.rooms ?? [], ...(s.config.credit ? { credit: s.config.credit } : {}), live: s.live, playing: s.playing }
+                : {}),
         }));
     }
 

@@ -47,6 +47,7 @@ import { acceptWebSocket, isUpgrade, type WsPeer } from './websocket.ts';
 import type { Layout, Point } from './space.ts';
 import { furnitureSeatAt } from './board_places.ts';
 import type { Move, Place, Seat, World } from './world.ts';
+import type { NodeOf, RoomStation } from './stations.ts';
 import { DefaultHeight, DefaultPhysics, type Physics, type Piece } from './physics.ts';
 import type { MobMove, Mobs } from './mobs.ts';
 import { recordNames } from './nsids.ts';
@@ -139,6 +140,11 @@ export interface ZoneEntity {
     //  (|seats|: where its seats are in the place, for a view to find the
     //  nearest; sitting is the hub's, by "sit furniture:<name>")
     furniture?: { name: string; at: { x: number; z: number }; up: number; turn: number; model: LookRef & { asMade: true }; seats?: Point[] }[];
+    //  the stations nodes offer here (resource_node.md §1.2), for its
+    //  players: each by <node>/<name>, its node and whose, its stream (the
+    //  listener's browser plays it from there), credit and what's on; |with|
+    //  the person whose deck carries it, while they're here and seen
+    stations?: (Omit<RoomStation, 'with'> & { with?: string })[];
     //  its floor and walls by name from the hub's library, where its
     //  builders chose them (their looks are in |looks|)
     floor?: { name: string; n: number };
@@ -239,7 +245,12 @@ export interface Link {
     zone?: string;
     node?: string;
     nodes?: string[];
+    //  whose its one node is, for its colours: the hub's, a board's, a
+    //  person's (stations.ts NodeOf)
+    of?: NodeOf;
     busy?: number;
+    //  a player's, while it plays a station from this node: as busy as can be
+    streaming?: boolean;
 }
 
 //  A room's node interface, by its zone's id
@@ -265,10 +276,17 @@ const changedData = (a: Entity, b: Entity | undefined) => {
 export function linksOf(entities: Entity[]): Link[] {
     const links: Link[] = [];
     const inRoom = new Map<string, Set<string>>();
+    const ofNode = (node: string): NodeOf => ('hub' === node ? 'hub' : 'board');
     const add = (from: string, zone: string, node: string) => {
-        links.push({ id: `link:${from}`, from, to: ifaceOf(zone), kind: 'data', zone, node });
+        links.push({ id: `link:${from}`, from, to: ifaceOf(zone), kind: 'data', zone, node, of: ofNode(node) });
         inRoom.set(zone, (inRoom.get(zone) ?? new Set()).add(node));
     };
+    const stations = new Map<string, NonNullable<ZoneEntity['stations']>>();
+    for (const e of entities) {
+        if ('zone' === e.type && (e as ZoneEntity).stations) {
+            stations.set(e.id, (e as ZoneEntity).stations!);
+        }
+    }
     const terminals: { id: string; zone: string; terminal: 'all' | string[] }[] = [];
     for (const e of entities) {
         const x = e as { id: string; type: string; zone?: string | null; owner?: string; node?: string; terminal?: 'all' | string[] };
@@ -277,6 +295,34 @@ export function linksOf(entities: Entity[]): Link[] {
         }
         if ('object' === x.type && x.owner) {
             add(x.id, x.zone, x.owner);
+        } else if ('built' === x.type && (x as { player?: string }).player) {
+            //  a player: wired to each node offering a station here (to its
+            //  owner, where their deck carries it), the hub's while none does
+            const b = x as { id: string; zone: string; on?: boolean; tuned?: string };
+            const here = stations.get(b.zone) ?? [];
+            const playing = b.on ? here.find(st => st.id === b.tuned) : undefined;
+            const nodes = new Map<string, (typeof here)[number]>();
+            for (const st of here) {
+                if (!nodes.has(st.node)) {
+                    nodes.set(st.node, st);
+                }
+            }
+            if (!nodes.size) {
+                add(b.id, b.zone, 'hub');
+            }
+            for (const [node, st] of nodes) {
+                links.push({
+                    id: `link:${b.id}:${node}`,
+                    from: b.id,
+                    to: st.with ?? ifaceOf(b.zone),
+                    kind: 'data',
+                    zone: b.zone,
+                    node,
+                    of: st.of,
+                    ...(playing?.node === node ? { streaming: true } : {}),
+                });
+                inRoom.set(b.zone, (inRoom.get(b.zone) ?? new Set()).add(node));
+            }
         } else if ('built' === x.type && x.terminal) {
             terminals.push({ id: x.id, zone: x.zone, terminal: x.terminal });
         } else if ('built' === x.type && x.node) {
@@ -285,7 +331,8 @@ export function linksOf(entities: Entity[]): Link[] {
     }
     for (const t of terminals) {
         const nodes = 'all' === t.terminal ? [...(inRoom.get(t.zone) ?? [])].sort() : t.terminal;
-        links.push({ id: `link:${t.id}`, from: t.id, to: ifaceOf(t.zone), kind: 'terminal', zone: t.zone, nodes: nodes.length ? nodes : ['hub'] });
+        const opens = nodes.length ? nodes : ['hub'];
+        links.push({ id: `link:${t.id}`, from: t.id, to: ifaceOf(t.zone), kind: 'terminal', zone: t.zone, nodes: opens, ...(1 === opens.length && 'hub' === opens[0] ? { of: 'hub' as const } : {}) });
     }
     return links.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
@@ -318,6 +365,8 @@ export interface LiveSources {
     portraitOf?: (bbs: string, member: string) => PersonEntity['picture'];
     //  live objects (live_objects.ts), shown with the leaves they belong to
     objects?: () => ObjectEntity[];
+    //  the stations each zone has on offer (stations.ts)
+    stations?: () => Map<string, RoomStation[]>;
     //  places, and who stands where (H23)
     world?: World | null;
     //  someone acts on a live object, as checked here: what its program
@@ -534,6 +583,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
     }
 
     const zones: ZoneEntity[] = [];
+    const offered = s.stations?.() ?? new Map<string, RoomStation[]>();
     if (world) {
         //  the places, and who stands in each: people in the world with
         //  their own setting on, as their account
@@ -548,6 +598,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 open: world.isOpen(p.id),
                 exits: p.exits.map(e => ({ name: e.name, to: zoneId(e.to), ...modelOf(e.board ? s.looks?.boardLook(e.board, 'door') : null) })),
                 ...furnished(s, p),
+                ...(offered.get(zoneId(p.id))?.length ? { stations: offered.get(zoneId(p.id))! } : {}),
                 ...lookMap(s.looks?.place(p.owner ?? null, p.own, { ...(p.floor ? { floor: p.floor } : {}), ...(p.walls ? { walls: p.walls } : {}) })),
                 //  its builders' floor and walls, by name (looks step c)
                 ...(p.floor ? { floor: p.floor } : {}),
@@ -679,6 +730,16 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
         });
 
     const byId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    //  a deck's stations lead to its owner while they're seen here, else to
+    //  the wall: whoever hides from the map isn't shown by their stations
+    for (const z of zones) {
+        if (z.stations) {
+            z.stations = z.stations.map(({ with: did, ...st }) => {
+                const id = did ? `person:${did}` : null;
+                return id && presence.some(p => p.person === id && p.place === z.id) ? { ...st, with: id } : st;
+            });
+        }
+    }
     const entities: Entity[] = [
             ...leaves.sort(byId),
             ...zones,
@@ -1105,7 +1166,7 @@ export class Live {
             kept.set(l.from, times);
         }
         this.changed = kept;
-        return { ...next, links: next.links.map(l => ({ ...l, busy: busyOf(kept.get(l.from)?.length ?? 0) })) };
+        return { ...next, links: next.links.map(l => ({ ...l, busy: l.streaming ? 4 : busyOf(kept.get(l.from)?.length ?? 0) })) };
     }
 
     //  What a viewer tells the hub: { "$type": "<nsid>.at", "place": "leaf:<name>" | null }

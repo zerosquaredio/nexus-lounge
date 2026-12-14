@@ -163,6 +163,20 @@ direction, 2026-12-06):
   thing by the tracer (build_building.md), which also works on a person
   or their deck. Traffic shows as a wire's thickness at Low detail, and
   as packets moving along it at Medium and High; never what passes.
+- **Stations, and a radio to play them** (the owner's, 2026-12-14): a
+  node offers radio stations among its sites, each naming the hub's
+  places it's offered in, or "with me" (wherever its owner is: their
+  deck). A place says which nodes may offer things there (`hubctl world
+  offers`), and the hub's admin which stream sites browsers may play
+  from (`space.streamHosts`, none by default). A radio is a plain
+  player: it steps through every station on offer in its room, one for
+  the whole room, anyone there choosing; with none on offer it's silent.
+  It's wired to each node offering one, to its owner while their deck
+  carries it, the wire of the station playing streaming. The node only
+  says what's on and whether it's live; each listener's browser plays the
+  stream straight from the station, after being told where it connects,
+  never through the node or the hub. The hub has a node of its own
+  (`nodes.hubNode`) for what its own places offer, the Workshop's.
 - **In words, for the text views** (the owner's, 2026-12-14; to come):
   someone on a MUD-level door uses the node interface as a command, the
   same panel as words: the nodes merged into the room, what each drives

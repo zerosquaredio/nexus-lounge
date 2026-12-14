@@ -280,6 +280,75 @@
           "type": "ref",
           "ref": "#libraryPick",
           "description": "Its walls from the hub's library, where chosen (1.11); their look is looks.wall."
+        },
+        "stations": {
+          "type": "array",
+          "maxLength": 100,
+          "items": {
+            "type": "ref",
+            "ref": "#station"
+          },
+          "description": "The stations nodes offer here, for its players (1.18; resource_node.md §1.2)."
+        }
+      }
+    },
+    "station": {
+      "type": "object",
+      "description": "A station a node offers in a room (1.18). Its stream plays from url straight into the listener's browser, never through the hub or the node.",
+      "required": [
+        "id",
+        "node",
+        "of",
+        "name",
+        "url"
+      ],
+      "nullable": [
+        "live",
+        "playing"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "<node>/<name>"
+        },
+        "node": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Its node, as a leaf: leaf:<name>."
+        },
+        "of": {
+          "type": "string",
+          "maxLength": 16,
+          "knownValues": ["hub", "board", "person"],
+          "description": "Whose node it is, for its wire's colours."
+        },
+        "with": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "The person whose deck carries it, while they're here and seen."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 600
+        },
+        "credit": {
+          "type": "string",
+          "maxLength": 2000,
+          "maxGraphemes": 200
+        },
+        "live": {
+          "type": "boolean"
+        },
+        "playing": {
+          "type": "string",
+          "maxLength": 2000,
+          "maxGraphemes": 200
         }
       }
     },
@@ -757,6 +826,16 @@
           "minimum": 0,
           "maximum": 4,
           "description": "How busy it has been lately, 0 (idle) to 4; never what passes"
+        },
+        "of": {
+          "type": "string",
+          "maxLength": 16,
+          "knownValues": ["hub", "board", "person"],
+          "description": "Whose its one node is, for its colours (1.18)."
+        },
+        "streaming": {
+          "type": "boolean",
+          "description": "A player's, while it plays a station from this link's node (1.18)."
         }
       }
     },
@@ -1064,6 +1143,21 @@
         "terminal": {
           "type": "unknown",
           "description": "A node terminal's nodes (1.17): all (those in its room), or a list of node ids."
+        },
+        "player": {
+          "type": "string",
+          "maxLength": 16,
+          "knownValues": ["radio"],
+          "description": "A player of the room's stations (1.18)."
+        },
+        "on": {
+          "type": "boolean",
+          "description": "A player's: whether it's on (1.18)."
+        },
+        "tuned": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "A player's: the station it's tuned to, <node>/<name> (1.18)."
         }
       }
     }

@@ -60,13 +60,13 @@ describe('links to node interfaces (resource_node.md §1.2)', () => {
             { id: 'built:i5', type: 'built', zone: 'zone:hall', terminal: 'all' },
         ] as unknown as Entity[];
         assert.deepEqual(linksOf(entities), [
-            { id: 'link:built:i1', from: 'built:i1', to: 'iface:zone:lobby', kind: 'data', zone: 'zone:lobby', node: 'hub' },
+            { id: 'link:built:i1', from: 'built:i1', to: 'iface:zone:lobby', kind: 'data', zone: 'zone:lobby', node: 'hub', of: 'hub' },
             { id: 'link:built:i2', from: 'built:i2', to: 'iface:zone:lobby', kind: 'terminal', zone: 'zone:lobby', nodes: ['hub', 'leaf:a'] },
-            { id: 'link:built:i3', from: 'built:i3', to: 'iface:zone:lobby', kind: 'terminal', zone: 'zone:lobby', nodes: ['hub'] },
+            { id: 'link:built:i3', from: 'built:i3', to: 'iface:zone:lobby', kind: 'terminal', zone: 'zone:lobby', nodes: ['hub'], of: 'hub' },
             //  all, where no node has anything: the hub's
-            { id: 'link:built:i5', from: 'built:i5', to: 'iface:zone:hall', kind: 'terminal', zone: 'zone:hall', nodes: ['hub'] },
-            { id: 'link:object:1', from: 'object:1', to: 'iface:zone:lobby', kind: 'data', zone: 'zone:lobby', node: 'leaf:a' },
-            { id: 'link:object:2', from: 'object:2', to: 'iface:zone:yard', kind: 'data', zone: 'zone:yard', node: 'hub' },
+            { id: 'link:built:i5', from: 'built:i5', to: 'iface:zone:hall', kind: 'terminal', zone: 'zone:hall', nodes: ['hub'], of: 'hub' },
+            { id: 'link:object:1', from: 'object:1', to: 'iface:zone:lobby', kind: 'data', zone: 'zone:lobby', node: 'leaf:a', of: 'board' },
+            { id: 'link:object:2', from: 'object:2', to: 'iface:zone:yard', kind: 'data', zone: 'zone:yard', node: 'hub', of: 'hub' },
         ]);
     });
 
