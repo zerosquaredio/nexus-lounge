@@ -177,6 +177,33 @@ direction, 2026-12-06):
   stream straight from the station, after being told where it connects,
   never through the node or the hub. The hub has a node of its own
   (`nodes.hubNode`) for what its own places offer, the Workshop's.
+- **A node's own tracks** (the owner's, 2026-12-14): a station can also be
+  a playlist of the node's own audio files, shared with the rooms it's
+  offered in (and offered for download, with their credits). The hub
+  keeps the room in step (which track, how far in) and serves each
+  listener the hub's copy, so then **the hub distributes it**, in law and
+  in bandwidth (about 43 MB a listener-hour at 96 kbps Opus, each track
+  kept by the browser by its hash). Outside stations stay as they are:
+  the hub carries only what's on, never the audio. Live audio relayed
+  through a node's tunnel isn't allowed.
+- **Who may share audio from their node** (the owner's, 2026-12-14): not a
+  curator checking every track, which wouldn't scale. The admin chooses,
+  as for builders' uploads: **off**; **trusted** (the default): nodes an
+  admin trusted once share wherever they're let in, others only in their
+  owner's own rooms and to those they invite; or **open**: everyone, with
+  reports. In every mode: each track's licence declared from a list (CC0,
+  CC BY, CC BY-SA, the owner's own work) with its credit and the terms
+  agreed to; limits on size, length and what a node may share and the
+  hub send for it; a report hides a track at once until looked at, and a
+  block by its hash keeps it out everywhere (a takedown process with a
+  named contact, abuse@). An audio fingerprint check flagging commercial
+  songs could come later, opt-in, as an outside service. Until this is
+  built, only the hub's own node shares audio.
+- **How many radios are heard** (the owner's, 2026-12-14): each person
+  hears at most the nearest one or two playing radios, fading with
+  distance, so what each is sent stays one or two tracks however many
+  are on; and a room's owners set how many may play at once (two by
+  default), one more refused while that many play.
 - **In words, for the text views** (the owner's, 2026-12-14; to come):
   someone on a MUD-level door uses the node interface as a command, the
   same panel as words: the nodes merged into the room, what each drives
