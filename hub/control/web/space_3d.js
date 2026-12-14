@@ -27,6 +27,7 @@ import {
     Color,
     CylinderGeometry,
     DoubleSide,
+    EquirectangularReflectionMapping,
     FrontSide,
     EdgesGeometry,
     Float32BufferAttribute,
@@ -52,6 +53,7 @@ import {
     RingGeometry,
     PerspectiveCamera,
     PlaneGeometry,
+    PointLight,
     Raycaster,
     RepeatWrapping,
     Scene,
@@ -66,6 +68,7 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
+import { HDRLoader } from '../vendor/three/examples/jsm/loaders/HDRLoader.js';
 import { armFit, fetchGlb, fitArms, freeModel, restingPose, sharedClips, useRenderer } from './model_load.js';
 import { Effects } from './space_fx.js';
 
@@ -162,10 +165,21 @@ const FarBehind = 12;
 //  the camera's angle above one, behind, when looking level (radians)
 const Over = 0.38;
 const EyeHeight = 1.6;
-//  the sun's strength out of doors, and in a room with its own shell (its
-//  own lamps and glow matter more there: build_looks_content.md §15)
+//  the light out of doors, and in a room with its own shell, dimmer, its
+//  own lamps and glow lighting it more (build_looks_content.md §15, §16):
+//  the sun, the sky's light and the reflections' strength
+//  the sky picture that lights outdoor places (served by the hub: model_files.ts)
+const SkyUrl = '/web/sky/sky.hdr';
 const OutdoorSun = 1.6;
-const IndoorSun = 0.6;
+const IndoorSun = 0.25;
+const OutdoorSky = 0.9;
+const IndoorSky = 0.3;
+const IndoorReflections = 0.4;
+//  a room's lamps (lampsIn): the parts of its models that glow and are no
+//  bigger than this a side, as lights, the biggest few
+const LampMost = 3;
+const MaxLamps = 6;
+const LampPower = 7;
 //  how near someone comes for a door that opens "near" to open (doorsAt)
 const DoorNear = 2.2;
 //  turning, radians a second, by the arrows or a controller's right stick
@@ -1149,7 +1163,8 @@ class View3D {
     //  is |frozen| (an object not run here: decision 9)
     //  (|shell|: a room's own model, which takes shadows but casts none, so
     //  the light from above still reaches inside)
-    wear(group, look, size, hide = [], clickAs = null, frozen = false, shell = false) {
+    //  (|lampsInto|: a room whose lamps this model's glowing parts may be)
+    wear(group, look, size, hide = [], clickAs = null, frozen = false, shell = false, lampsInto = null) {
         const url = 'debug' === this.detail ? null : lookUrl(this.version(look));
         if (!url) {
             return;
@@ -1218,6 +1233,9 @@ class View3D {
             }
             for (const h of hide) {
                 h.visible = false;
+            }
+            if (lampsInto) {
+                this.lampsIn(model, lampsInto);
             }
             //  casting the sun's shadows, at Standard and Full; a room's
             //  shell taking them instead (its ceiling would shade all inside)
@@ -1426,7 +1444,17 @@ class View3D {
         if (this.sun) {
             this.sun.intensity = this.indoors ? IndoorSun : OutdoorSun;
         }
-        this.wear(room, looks.room, null, shell, null, false, true);
+        if (this.hemi && this.shadows()) {
+            this.hemi.intensity = this.indoors ? IndoorSky : OutdoorSky;
+        }
+        this.scene.environmentIntensity = this.indoors ? IndoorReflections : 1;
+        if (this.shadows()) {
+            this.scene.environment = this.environmentHere();
+        }
+        //  its lamps, found again as its models come
+        this.lampsWanted = [];
+        this.lampLights = [];
+        this.wear(room, looks.room, null, shell, null, false, true, room);
 
         //  where one may fly, the top of the place, faintly
         if ('weightless' === ph.mode || ph.fly) {
@@ -1487,7 +1515,7 @@ class View3D {
             piece.rotation.y = ((f.turn || 0) * Math.PI) / 180;
             piece.userData = { kind: 'furniture', name: f.name };
             room.add(piece);
-            this.wear(piece, f.model, SlotBoxes.object, [], piece.userData);
+            this.wear(piece, f.model, SlotBoxes.object, [], piece.userData, false, false, room);
         }
 
         //  gates: a glowing ring, as wide and as high as the opening
@@ -1706,6 +1734,87 @@ class View3D {
         if (this.still) {
             d.mixer.update(0);
         }
+    }
+
+    //  A room's lamps (Standard and Full): each part of |model| that glows
+    //  (an emissive material) and is lamp-sized, not a whole wall, as a
+    //  light where it is, coloured as its glow's lit pixels are; the room's
+    //  MaxLamps biggest kept, placed again as each model comes
+    lampsIn(model, room) {
+        if (!this.shadows() || room.userData.gone) {
+            return;
+        }
+        model.updateWorldMatrix(true, true);
+        const box = new Box3();
+        const size = new Vector3();
+        model.traverse(o => {
+            const m = o.isMesh && (Array.isArray(o.material) ? o.material[0] : o.material);
+            if (!m || !m.emissive || m.emissive.r + m.emissive.g + m.emissive.b < 0.01) {
+                return;
+            }
+            box.setFromObject(o);
+            box.getSize(size);
+            if (Math.max(size.x, size.y, size.z) > LampMost) {
+                return;
+            }
+            const at = room.worldToLocal(box.getCenter(new Vector3()));
+            this.lampsWanted.push({ at, colour: this.glowColour(m), size: size.length() });
+        });
+        for (const l of this.lampLights) {
+            l.parent?.remove(l);
+            l.dispose();
+        }
+        this.lampLights = [...this.lampsWanted]
+            .sort((a, b) => b.size - a.size)
+            .slice(0, MaxLamps)
+            .map(w => {
+                const light = new PointLight(w.colour, LampPower, 0, 2);
+                //  a little below the lamp, so it lights the room, not itself
+                light.position.set(w.at.x, w.at.y - 0.15, w.at.z);
+                room.add(light);
+                return light;
+            });
+    }
+
+    //  The colour |m| glows: its glow picture's lit pixels on average (read
+    //  once a picture), else its emissive colour; white if the picture
+    //  can't be read (a compressed copy's)
+    glowColour(m) {
+        if (!m.emissiveMap) {
+            return m.emissive.clone();
+        }
+        this.glowColours ??= new WeakMap();
+        let c = this.glowColours.get(m.emissiveMap);
+        if (!c) {
+            c = new Color(1, 1, 1);
+            try {
+                const canvas = document.createElement('canvas');
+                canvas.width = 32;
+                canvas.height = 32;
+                const g = canvas.getContext('2d');
+                g.drawImage(m.emissiveMap.image, 0, 0, 32, 32);
+                const d = g.getImageData(0, 0, 32, 32).data;
+                let r = 0;
+                let gr = 0;
+                let b = 0;
+                let n = 0;
+                for (let i = 0; i < d.length; i += 4) {
+                    if (Math.max(d[i], d[i + 1], d[i + 2]) > 60) {
+                        r += d[i];
+                        gr += d[i + 1];
+                        b += d[i + 2];
+                        n++;
+                    }
+                }
+                if (n) {
+                    c = new Color(r / n / 255, gr / n / 255, b / n / 255);
+                }
+            } catch {
+                //  white
+            }
+            this.glowColours.set(m.emissiveMap, c);
+        }
+        return c;
     }
 
     //  Someone: their picture on a glowing post, their name above, as a
@@ -3552,8 +3661,9 @@ class View3D {
             this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
             pmrem.dispose();
         }
-        this.scene.environment = lit ? this.environment : null;
-        this.hemi.intensity = lit ? 0.9 : 2.2;
+        this.scene.environment = lit ? this.environmentHere() : null;
+        this.hemi.intensity = lit ? (this.indoors ? IndoorSky : OutdoorSky) : 2.2;
+        this.scene.environmentIntensity = this.indoors ? IndoorReflections : 1;
         if (lit && !this.sun) {
             this.sun = new DirectionalLight(0xffffff, OutdoorSun);
             this.sun.castShadow = true;
@@ -3583,6 +3693,39 @@ class View3D {
             this.movers.clear();
             this.redrawRoom();
         }
+    }
+
+    //  The light reflected and taken from all round (Standard and Full): in a
+    //  room with its own shell, the studio light made in code; out of doors,
+    //  the sky picture once read (read the first time it's wanted), the
+    //  studio light till then
+    environmentHere() {
+        if (this.indoors) {
+            return this.environment;
+        }
+        if (!this.sky && !this.skyAsked) {
+            this.skyAsked = true;
+            new HDRLoader().load(
+                SkyUrl,
+                picture => {
+                    if (this.stopped) {
+                        picture.dispose();
+                        return;
+                    }
+                    picture.mapping = EquirectangularReflectionMapping;
+                    const pmrem = new PMREMGenerator(this.renderer);
+                    this.sky = pmrem.fromEquirectangular(picture).texture;
+                    pmrem.dispose();
+                    picture.dispose();
+                    if (this.shadows() && !this.indoors) {
+                        this.scene.environment = this.sky;
+                    }
+                },
+                undefined,
+                e => console.warn(`3D view: the sky couldn't be read: ${e?.message ?? e}`)
+            );
+        }
+        return this.sky || this.environment;
     }
 
     //  High's effects (space_fx.js: selective glow, soft shadows in

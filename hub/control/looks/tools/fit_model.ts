@@ -6,6 +6,7 @@
 //      --length M] [--clip FROM=TO ...] [--drop CLIP ...]
 //      [--colour MATERIAL=#RRGGBB ...] [--max-side PIXELS] [--jpeg]
 //      [--cut CLIP=NAME:START-END[:SECONDS] ...] [--opens near|use]
+//      [--px-per-metre N] [--opaque MATERIAL ...]
 //
 //  --turn     degrees about the vertical, turning the model left (counter-
 //             clockwise seen from above), so that its front faces +z
@@ -23,12 +24,19 @@
 //             played in SECONDS if given (faster or slower): "Door
 //             Animation=open:0-8.33:2". The clip cut from is left out
 //             (linear keys only)
+//  --px-per-metre  each picture sized for N pixels per metre of the surface
+//             it covers (measured: the surfaces' area in metres and in the
+//             picture), never larger than it was or than --max-side; a big
+//             wall's picture kept large, a small prop's made small
+//  --opaque   a material drawn solid, not blended (one exported as
+//             transparent that needn't be; glass by transmission stays glass)
 //  --opens    for a door or gate with "open" and "close" clips: whether
 //             it opens as someone comes near ("near", the default) or only
 //             as someone goes through it ("use"); kept in the model
 //  --jpeg     PNG pictures stored as JPEG (quality 92), far smaller, but for
 //             normal maps (JPEG's blocks show in the shading) and any with
-//             transparency
+//             transparency; --jpeg-normals: normal maps too (at quality 95,
+//             for a file that must be smaller)
 //
 //  Its JPEG pictures lose any colour profile (APP2 ICC_PROFILE segments),
 //  byte for byte otherwise: the hub draws pictures as sRGB, and refuses a
@@ -47,7 +55,7 @@ import { shrink } from '../../src/cutdown.ts';
 const args = process.argv.slice(2);
 const [input, output] = args;
 if (!input || !output) {
-    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use]');
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL]');
     process.exit(2);
 }
 const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
@@ -233,8 +241,92 @@ for (const t of root.listTextures()) {
     }
 }
 
-//  pictures no larger than --max-side
-for (const t of null === maxSide ? [] : root.listTextures()) {
+//  materials drawn solid
+for (const name of option('--opaque')) {
+    const m = root.listMaterials().find(x => x.getName() === name);
+    if (!m) {
+        console.error(`--opaque: no material named ${name}`);
+        process.exit(2);
+    }
+    m.setAlphaMode('OPAQUE');
+    console.log(`material ${name}: opaque`);
+}
+
+//  each picture's pixels per metre of what it covers: the surfaces using it
+//  (in the world, as placed), their area in square metres and in the
+//  picture (UV units), so side * sqrt(uv / area)
+const perMetre = option('--px-per-metre')[0] ? Number(option('--px-per-metre')[0]) : null;
+if (null !== perMetre && !(perMetre >= 16 && perMetre <= 8192)) {
+    console.error('--px-per-metre is 16 to 8192');
+    process.exit(2);
+}
+const wanted = new Map<object, number>();
+if (null !== perMetre) {
+    const areas = new Map<object, { world: number; uv: number }>();
+    const v = (a: number[], b: number[]) => [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!];
+    const cross = (a: number[], b: number[]) => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
+    const len = (a: number[]) => Math.hypot(a[0]!, a[1]!, a[2]!);
+    const apply = (m: number[], p: number[]) => [0, 1, 2].map(i => m[i]! * p[0]! + m[4 + i]! * p[1]! + m[8 + i]! * p[2]! + m[12 + i]!);
+    for (const node of root.listNodes()) {
+        const mesh = node.getMesh();
+        if (!mesh) {
+            continue;
+        }
+        const world = node.getWorldMatrix() as unknown as number[];
+        for (const prim of mesh.listPrimitives()) {
+            const mat = prim.getMaterial();
+            const pos = prim.getAttribute('POSITION');
+            if (!mat || !pos) {
+                continue;
+            }
+            const slots = [
+                [mat.getBaseColorTexture(), mat.getBaseColorTextureInfo()],
+                [mat.getEmissiveTexture(), mat.getEmissiveTextureInfo()],
+                [mat.getNormalTexture(), mat.getNormalTextureInfo()],
+                [mat.getMetallicRoughnessTexture(), mat.getMetallicRoughnessTextureInfo()],
+                [mat.getOcclusionTexture(), mat.getOcclusionTextureInfo()],
+            ] as const;
+            const idx = prim.getIndices();
+            const count = idx ? idx.getCount() : pos.getCount();
+            const at = (i: number) => (idx ? idx.getScalar(i) : i);
+            for (const [tex, info] of slots) {
+                if (!tex || !info) {
+                    continue;
+                }
+                const uvs = prim.getAttribute(`TEXCOORD_${info.getTexCoord()}`);
+                if (!uvs) {
+                    continue;
+                }
+                let worldArea = 0;
+                let uvArea = 0;
+                for (let i = 0; i + 2 < count; i += 3) {
+                    const [a, b, c] = [at(i), at(i + 1), at(i + 2)];
+                    const [pa, pb, pc] = [a, b, c].map(k => apply(world, pos.getElement(k, [])));
+                    worldArea += len(cross(v(pa!, pb!), v(pa!, pc!))) / 2;
+                    const [ua, ub, uc] = [a, b, c].map(k => uvs.getElement(k, []));
+                    uvArea += Math.abs((ub![0]! - ua![0]!) * (uc![1]! - ua![1]!) - (uc![0]! - ua![0]!) * (ub![1]! - ua![1]!)) / 2;
+                }
+                const had = areas.get(tex) ?? { world: 0, uv: 0 };
+                areas.set(tex, { world: had.world + worldArea, uv: had.uv + uvArea });
+            }
+        }
+    }
+    for (const t of root.listTextures()) {
+        const a = areas.get(t);
+        const size = t.getSize();
+        if (!a || !size || a.world <= 0 || a.uv <= 0) {
+            continue;
+        }
+        const side = Math.max(size[0], size[1]);
+        const density = side * Math.sqrt(a.uv / a.world);
+        const target = Math.max(64, Math.min(side, Math.round((side * perMetre) / density / 4) * 4));
+        wanted.set(t, target);
+        console.log(`picture ${t.getName() || t.getURI() || '(unnamed)'}: ${Math.round(density)} px/m over ${a.world.toFixed(2)} m², ${side} to ${target}`);
+    }
+}
+
+//  pictures no larger than --max-side, or than their pixels per metre want
+for (const t of null === maxSide && !wanted.size ? [] : root.listTextures()) {
     const image = t.getImage();
     const type = t.getMimeType();
     if (!image || ('image/png' !== type && 'image/jpeg' !== type)) {
@@ -250,10 +342,11 @@ for (const t of null === maxSide ? [] : root.listTextures()) {
                   const j = jpeg.decode(image, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 1024 });
                   return { width: j.width, height: j.height, rgba: j.data };
               })();
-    if (Math.max(decoded.width, decoded.height) <= maxSide!) {
+    const limit = Math.min(maxSide ?? Infinity, wanted.get(t) ?? Infinity);
+    if (Math.max(decoded.width, decoded.height) <= limit) {
         continue;
     }
-    const small = shrink(decoded, maxSide!);
+    const small = shrink(decoded, limit);
     const body =
         'image/png' === type
             ? PNG.sync.write(Object.assign(new PNG({ width: small.width, height: small.height }), { data: Buffer.from(small.rgba) }))
@@ -263,8 +356,9 @@ for (const t of null === maxSide ? [] : root.listTextures()) {
 }
 
 //  PNGs as JPEG, but normal maps and those with transparency
-if (args.includes('--jpeg')) {
-    const normals = new Set(root.listMaterials().map(m => m.getNormalTexture()).filter(Boolean));
+if (args.includes('--jpeg') || args.includes('--jpeg-normals')) {
+    const normals = new Set(args.includes('--jpeg-normals') ? [] : root.listMaterials().map(m => m.getNormalTexture()).filter(Boolean));
+    const normalMaps = new Set(root.listMaterials().map(m => m.getNormalTexture()).filter(Boolean));
     for (const t of root.listTextures()) {
         const image = t.getImage();
         if (!image || 'image/png' !== t.getMimeType() || normals.has(t)) {
@@ -278,7 +372,7 @@ if (args.includes('--jpeg')) {
         if (clear) {
             continue;
         }
-        const body = Buffer.from(jpeg.encode({ width: png.width, height: png.height, data: png.data }, 92).data);
+        const body = Buffer.from(jpeg.encode({ width: png.width, height: png.height, data: png.data }, normalMaps.has(t) ? 95 : 92).data);
         t.setImage(new Uint8Array(body)).setMimeType('image/jpeg');
         if (t.getURI()) {
             t.setURI(t.getURI().replace(/\.png$/i, '.jpg'));

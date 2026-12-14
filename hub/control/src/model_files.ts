@@ -55,7 +55,15 @@ export const VendoredScripts = [
     'examples/jsm/shaders/GTAOShader.js',
     'examples/jsm/shaders/PoissonDenoiseShader.js',
     'examples/jsm/math/SimplexNoise.js',
+    //  reads the sky picture (below), an HDR file
+    'examples/jsm/loaders/HDRLoader.js',
 ];
+
+//  The sky picture that lights outdoor places at Standard and Full detail
+//  (build_looks_content.md §16): Poly Haven's "Kloofendal 48d Partly Cloudy
+//  (Pure Sky)" by Greg Zaal, CC0, at 1k; in looks/sky/, served at
+//  /web/sky/sky.hdr
+export const SkyPath = '/web/sky/sky.hdr';
 
 //  The hub's shared clips (H43 step e): what any VRM avatar without clips
 //  of its own does as it stands, walks, runs and sits. VRM Animation files
@@ -69,6 +77,7 @@ const Files = new Map<string, string>([
         path => [`/vendor/three/${path}`, join(control, 'vendor', 'three', ...path.split('/'))] as [string, string]
     ),
     ...SharedClips.map(name => [`/web/clips/${name}.vrma`, join(control, 'looks', 'clips', `${name}.vrma`)] as [string, string]),
+    [SkyPath, join(control, 'looks', 'sky', 'sky.hdr')],
 ]);
 
 export interface ViewerFile {
@@ -91,7 +100,7 @@ export function viewerFile(path: string): ViewerFile | null {
         file = {
             body,
             etag: `"${createHash('sha256').update(body).digest('hex').slice(0, 32)}"`,
-            type: path.endsWith('.wasm') ? 'application/wasm' : path.endsWith('.vrma') ? 'model/gltf-binary' : 'text/javascript; charset=utf-8',
+            type: path.endsWith('.wasm') ? 'application/wasm' : path.endsWith('.vrma') ? 'model/gltf-binary' : path.endsWith('.hdr') ? 'image/vnd.radiance' : 'text/javascript; charset=utf-8',
         };
         read.set(path, file);
     }

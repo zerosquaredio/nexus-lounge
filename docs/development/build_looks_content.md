@@ -441,3 +441,34 @@ viewer's lighting and effects, so the hub's view makes its own.
   frame rate held).
 - **Next:** lamps that light (a glowing lamp as a light), pictures by
   pixels per metre for big surfaces, and a sky picture for the light.
+
+## 16. Lamps, the sky, and pictures by pixels per metre (2026-12-14)
+
+The owner's, after pass 1: dimmer light and lamps that light, the window's
+yellow surround missing, then the three left over from §15.
+
+- **The walls' colour:** the futuristic room's wall material multiplied its
+  colour picture by black and was blended, an export Sketchfab shows but
+  three.js draws black (the yellow round the window lost). Made white and
+  solid (`fit_model.ts --colour Walls=#ffffff --opaque Walls`); its round
+  window stays glass by its transmission picture.
+- **Indoors, dimmer:** a room with its own shell lit by sky 0.3,
+  reflections 0.4, sun 0.25 (out of doors 0.9, 1, 1.6).
+- **Lamps that light** (`space_3d.js` `lampsIn`, Standard and Full): each
+  part of a room's shell or furniture that glows and is no bigger than 3 m
+  a side (a lamp, a screen, a door's lights; not a wall with neon on it)
+  a point light where it is, coloured as its glow picture's lit pixels,
+  the six biggest kept.
+- **The sky:** out of doors, the light reflected and taken from all round
+  is Poly Haven's "Kloofendal 48d Partly Cloudy (Pure Sky)" by Greg Zaal
+  (CC0, 1k HDR, `looks/sky/sky.hdr`, served at `/web/sky/sky.hdr`, read by
+  three's HDRLoader, vendored); indoors the studio light made in code.
+- **Pictures by pixels per metre** (`fit_model.ts --px-per-metre N`): each
+  picture's density measured over the surfaces it covers, and sized to N,
+  never larger than it was or than `--max-side`. The room at 512 and 2048:
+  its walls and floor (353 and 396 px/m at 4096, 88 at the 1024 they'd
+  been) at 2048, its props 800 to 1,400; normal maps as JPEG too
+  (`--jpeg-normals`, quality 95) to fit test's 24 MB. Room models may want
+  a limit of their own for 4096 walls (the owner's offer).
+- **Not yet:** the statue (left out: a scan of unknown source), lamps
+  casting shadows, a room saying its own lights.

@@ -55,6 +55,7 @@ the tarball.
 | `examples/jsm/shaders/GTAOShader.js` | Imported by the corner shadows | `1622df528891ab8fb48d0aee6b85875241b0c702bd3f722fbd35b6457cb8ac1a` |
 | `examples/jsm/shaders/PoissonDenoiseShader.js` | Imported by the corner shadows: smooths them | `3c1f0ab10c76ed74d9548fd77ca9d0c02cac40d66ee9671e06a74bad234620de` |
 | `examples/jsm/math/SimplexNoise.js` | Imported by the corner shadows | `4b1455617135e6b477de76244de07547d95570643379b72f4758e50161b06072` |
+| `examples/jsm/loaders/HDRLoader.js` | Reads the sky picture (an HDR file) that lights outdoor places at Standard and Full detail (build_looks_content.md §16); added 2026-12-14 from the same tarball, with the change below | `56dfb8d544538b96e6cbfdd7fc1aa9d0f0f19d90de7c81d7940305f383861483` |
 
 This release of the package has no minified build (`build/` holds only
 the full files), so the full ones are copied: about 2.1 MB together
