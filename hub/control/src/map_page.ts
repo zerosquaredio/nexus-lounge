@@ -1785,7 +1785,14 @@ export const MapScript = String.raw`(function () {
                 }
                 if (st && st.credit) { shown.forms.appendChild(html('p', st.credit, 'dim')); }
                 var rrow = html('div', undefined, 'row'), rid = o.id.replace(/^built:/, '');
-                var tune = function (label, tip, m) {
+                //  listening on this device: an outside station's site sees the
+                //  listener (the hub's own tracks don't leave it), so asked first
+                var startListening = function () {
+                    var hosts = tuning.here.filter(function (s) { return s.url; }).map(function (s) { return hostOf(s.url); }).filter(function (h, i, a) { return a.indexOf(h) === i; });
+                    if (hosts.length && !window.confirm('Some stations here play straight from ' + hosts.join(', ') + ', which then sees your address, as any web radio does. Listen?')) { return; }
+                    listen(true);
+                };
+                var tune = function (label, tip, m, then) {
                     var b = html('button', label);
                     b.type = 'button';
                     b.title = tip;
@@ -1793,23 +1800,21 @@ export const MapScript = String.raw`(function () {
                         m.op = 'tune';
                         m.thing = rid;
                         edit(m, function (r) { if (shown) { shown.said.textContent = String(r.said || ''); } });
+                        if (then) { then(); }
                     });
                     rrow.appendChild(b);
                 };
                 if (inWorld) {
-                    tune(o.on ? 'Switch off' : 'Switch on', 'For the whole room', { on: !o.on });
+                    //  switching it on, one means to hear it too
+                    tune(o.on ? 'Switch off' : 'Switch on', 'For the whole room' + (o.on ? '' : '; and you hear it'), { on: !o.on }, o.on || radio.on ? null : startListening);
                     tune('Previous', 'The station before, for the whole room', { step: -1 });
                     tune('Next', 'The next station on offer here, for the whole room', { step: 1 });
                 }
-                var lb = html('button', radio.on ? 'Stop listening' : 'Listen');
+                var lb = html('button', radio.on ? 'Mute (personal)' : 'Listen');
                 lb.type = 'button';
-                lb.title = radio.on ? 'Stop playing radios on this device' : 'Hear the nearest radio playing in the room you’re in, on this device';
+                lb.title = radio.on ? 'Silence radios on this device only; the room still hears them' : 'Hear the nearest radio playing in the room you’re in, on this device';
                 lb.addEventListener('click', function () {
-                    if (radio.on) { listen(false); updateObject(); return; }
-                    //  an outside station's site sees the listener; the hub's own tracks don't leave it
-                    var hosts = tuning.here.filter(function (s) { return s.url; }).map(function (s) { return hostOf(s.url); }).filter(function (h, i, a) { return a.indexOf(h) === i; });
-                    if (hosts.length && !window.confirm('Some stations here play straight from ' + hosts.join(', ') + ', which then sees your address, as any web radio does. Listen?')) { return; }
-                    listen(true);
+                    if (radio.on) { listen(false); } else { startListening(); }
                     updateObject();
                 });
                 rrow.appendChild(lb);
