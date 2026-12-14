@@ -237,7 +237,7 @@ them as they take BBSes
   node applications [--all]
                          those waiting (approve or reject them as a BBS's)
   node agent-config NAME --token TOKEN [--local-port N]
-  node limits [image=KB] [text=KB] [ansi=KB] [model=KB]
+  node limits [image=KB] [text=KB] [ansi=KB] [model=KB] [audio=KB]
                          the most of each kind of file the hub opens from
                          nodes (also on the admin page); with none, shows
                          them. Nodes are told within a few minutes
@@ -1493,9 +1493,9 @@ Token (shown once): ${token}`);
                     if (given.length) {
                         const kb: Partial<Record<NodeLimitForm, string>> = {};
                         for (const g of given) {
-                            const m = /^(image|text|ansi|model)=(.*)$/.exec(g);
+                            const m = /^(image|text|ansi|model|audio)=(.*)$/.exec(g);
                             if (!m) {
-                                throw new HubError('usage', 'node limits image=KB text=KB ansi=KB model=KB (any of them)');
+                                throw new HubError('usage', 'node limits image=KB text=KB ansi=KB model=KB audio=KB (any of them)');
                             }
                             kb[m[1] as NodeLimitForm] = m[2]!;
                         }
