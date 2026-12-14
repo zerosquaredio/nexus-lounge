@@ -16,7 +16,7 @@ import { World } from '../src/world.ts';
 import { draftConfig, SysopDid } from './helpers.ts';
 import { makeConfig } from '../src/config.ts';
 import { manifest, protocolPage } from '../src/protocols.ts';
-import { box, buildGlb, makePng } from './glb.ts';
+import { box, buildGlb, makePng, strip } from './glb.ts';
 import { DefaultBudgets } from '../src/levels.ts';
 import { HubCuts } from '../src/hub_cuts.ts';
 import { checkGlb, hubCopyBudget } from '../src/gltf.ts';
@@ -558,6 +558,11 @@ test("a record's own model (a mob's look): the board's file checked, with its cr
         assert.deepEqual(own.credit, credit);
         assert.equal(s.world.ownLook('cool', { model: s.named[1]!.sha256 }, 'mob'), null, 'not a model');
         assert.equal(s.world.ownLook('cool', { model: 'b'.repeat(64) }, 'mob'), null, 'not kept');
+        //  checked at `3d`'s ceilings, not Low's (the robot dog's 30,088)
+        const big = buildGlb({ meshes: [{ primitives: [strip(40000)] }], nodes: [{ mesh: 0 }] });
+        s.files.name('cool', [...s.named, { sha256: sha(big), size: big.length, kind: 'model' }]);
+        s.files.put(sha(big), big);
+        assert.ok(s.world.ownLook('cool', { model: sha(big) }, 'mob'), 'over Low, within 3d');
     } finally {
         s.done();
     }

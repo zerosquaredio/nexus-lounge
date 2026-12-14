@@ -1091,7 +1091,8 @@ export class WorldLooks {
     //  A record's own model (an object's, world.object#model: a mob's
     //  look), kept and passed, as |slot|'s, with its credit; null until kept
     ownLook(board: string, own: { model: string; credit?: FileCredit }, slot: string): LookRef | null {
-        const checked = this.checkedLook(board, slot, { kind: 'model', sha256: own.model });
+        //  (at `3d`'s ceilings: the hub makes its own lighter copy for Low)
+        const checked = this.checkedLook(board, slot, { kind: 'model', sha256: own.model, level: '3d' });
         const r = checked ? this.withLow(checked, 'model', slot) : null;
         return r && own.credit ? { ...r, credit: own.credit } : r;
     }
