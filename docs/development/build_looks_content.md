@@ -363,3 +363,26 @@ cones: a built thing had only its kind's slot, and a kind with none
 - **Not yet:** walked through by the owner on a computer and a phone;
   a sky.
 
+## 13. Doors that open (2026-12-14)
+
+The owner's, for a cyberpunk door with an opening animation as a board's
+door: a door's or gate's look with clips named `open` and `close` stands
+shut, opens as someone comes, and shuts again after.
+
+- **When it opens** (`space_3d.js` `doorsAt`): while anyone is going
+  through it (their spot `exit:NAME`, walking up to it or just come
+  through), or, for a door that opens `near` (the default), stands within
+  2.2 m. Every view works it out from the same people, so all see it
+  alike, with nothing new on the live stream.
+- **Which kind:** the model says, in its scene's extras: `opens` is `near`
+  or `use` (`fit_model.ts --opens`). A look without both clips plays its
+  first clip on a loop, as before.
+- **Opening part way:** a door shutting as someone comes opens from where
+  it is (the close taken as the open played back); at once where motion
+  is reduced.
+- **Making one:** `fit_model.ts --cut "CLIP=open:0-8.33:2" --cut
+  "CLIP=close:8.33-16.67:2"` cuts a maker's one opening-and-closing clip
+  in two, sped up. The first: "Cyberpunk Japanese Doors Opening
+  Animation" by angeliqueshelley (CC BY 4.0), for test's door.
+- **Not yet:** a door that asks first, or opens only for some (a "use"
+  door the hub decides on); sound.

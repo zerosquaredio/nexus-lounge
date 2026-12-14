@@ -161,6 +161,8 @@ const FarBehind = 12;
 //  the camera's angle above one, behind, when looking level (radians)
 const Over = 0.38;
 const EyeHeight = 1.6;
+//  how near someone comes for a door that opens "near" to open (doorsAt)
+const DoorNear = 2.2;
 //  turning, radians a second, by the arrows or a controller's right stick
 const TurnSpeed = 2.2;
 //  at Debug, the names of things this near one are shown (thingTags_)
@@ -387,6 +389,9 @@ class View3D {
         //  model, null if it couldn't be), and those playing
         this.models = new Map();
         this.mixers = new Set();
+        //  doors and gates whose looks open and close (their "open" and
+        //  "close" clips), checked each frame (doorsAt)
+        this.doors = new Set();
         //  the VRM avatars worn (H43), each updated each frame: its spring
         //  bones, its expressions
         this.vrms = new Set();
@@ -1147,6 +1152,9 @@ class View3D {
                     return;
                 }
             }
+            //  what its maker set on the model (glTF extras): a door's
+            //  "opens", "near" or "use"
+            const extras = (gltf.scene && gltf.scene.userData) || {};
             const model = vrm ? gltf.scene : cloneModel(gltf.scene);
             //  its geometry and materials are the read model's, shared:
             //  given back when the view stops, not when this is taken away
@@ -1213,6 +1221,29 @@ class View3D {
                 if (this.stopped || group.userData.gone) {
                     return;
                 }
+            }
+            //  a door's or gate's look that opens: shut until someone comes
+            //  (doorsAt), its "open" played then, its "close" after
+            const openClip = clips.find(c => 'open' === c.name);
+            const closeClip = clips.find(c => 'close' === c.name);
+            if (openClip && closeClip && ('door' === group.userData.kind || 'gate' === group.userData.kind) && !frozen) {
+                const mixer = new AnimationMixer(model);
+                const once = c => {
+                    const a = mixer.clipAction(c);
+                    a.setLoop(LoopOnce, 1);
+                    a.clampWhenFinished = true;
+                    return a;
+                };
+                const opening = { mixer, open: once(openClip), close: once(closeClip), isOpen: false, opens: 'use' === extras.opens ? 'use' : 'near', name: group.userData.name };
+                //  shut: the close at its end
+                opening.close.play();
+                opening.close.time = closeClip.duration;
+                mixer.update(0);
+                model.userData.mixer = mixer;
+                group.userData.opening = opening;
+                this.mixers.add(mixer);
+                this.doors.add(group);
+                return;
             }
             if (clips.length && !this.still && !frozen) {
                 const mixer = new AnimationMixer(model);
@@ -1576,6 +1607,63 @@ class View3D {
                 this.dispose(b.group);
                 this.boards.delete(id);
             }
+        }
+    }
+
+    //  Doors and gates that open (wear): open while someone is going
+    //  through (their spot "exit:NAME", walking up to it or come through
+    //  it) or, for a door that opens "near" (the default), stands within
+    //  DoorNear metres; shut again once no one is. Everyone's view works it
+    //  out from the same people, so all see it alike
+    doorsAt(zone) {
+        if (!this.doors.size) {
+            return;
+        }
+        const at = new Vector3();
+        const there = new Vector3();
+        for (const g of this.doors) {
+            if (g.userData.gone || !g.parent) {
+                this.doors.delete(g);
+                continue;
+            }
+            const d = g.userData.opening;
+            let wanted = false;
+            if (zone) {
+                g.getWorldPosition(at);
+                for (const [, m] of this.movers) {
+                    if (m.item.near === 'exit:' + d.name) {
+                        wanted = true;
+                        break;
+                    }
+                    if ('near' === d.opens) {
+                        m.group.getWorldPosition(there);
+                        if (Math.hypot(there.x - at.x, there.z - at.z) < DoorNear) {
+                            wanted = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (wanted !== d.isOpen) {
+                this.swing(d, wanted);
+            }
+        }
+    }
+
+    //  |d| opening or shutting from where it is: part way through one, the
+    //  other starts as far along (the close the open played back); at
+    //  once where motion is reduced
+    swing(d, open) {
+        d.isOpen = open;
+        const [on, off] = open ? [d.open, d.close] : [d.close, d.open];
+        const offLength = off.getClip().duration;
+        const done = off.isRunning() ? off.time / offLength : 1;
+        off.stop();
+        on.reset();
+        on.play();
+        on.time = this.still ? on.getClip().duration : (1 - done) * on.getClip().duration;
+        if (this.still) {
+            d.mixer.update(0);
         }
     }
 
@@ -3172,6 +3260,7 @@ class View3D {
         }
         this.me = me;
         this.placeHandles();
+        this.doorsAt(zone);
         for (const mixer of this.mixers) {
             mixer.update(dt);
         }

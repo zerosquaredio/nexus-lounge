@@ -5,7 +5,7 @@
 //    node fit_model.ts IN.(glb|gltf) OUT.glb [--turn DEGREES] [--height M |
 //      --length M] [--clip FROM=TO ...] [--drop CLIP ...]
 //      [--colour MATERIAL=#RRGGBB ...] [--max-side PIXELS] [--jpeg]
-//      [--cut CLIP=NAME:START-END[:SECONDS] ...]
+//      [--cut CLIP=NAME:START-END[:SECONDS] ...] [--opens near|use]
 //
 //  --turn     degrees about the vertical, turning the model left (counter-
 //             clockwise seen from above), so that its front faces +z
@@ -23,6 +23,9 @@
 //             played in SECONDS if given (faster or slower): "Door
 //             Animation=open:0-8.33:2". The clip cut from is left out
 //             (linear keys only)
+//  --opens    for a door or gate with "open" and "close" clips: whether
+//             it opens as someone comes near ("near", the default) or only
+//             as someone goes through it ("use"); kept in the model
 //  --jpeg     PNG pictures stored as JPEG (quality 92), far smaller, but for
 //             normal maps (JPEG's blocks show in the shading) and any with
 //             transparency
@@ -44,7 +47,7 @@ import { shrink } from '../../src/cutdown.ts';
 const args = process.argv.slice(2);
 const [input, output] = args;
 if (!input || !output) {
-    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]]');
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use]');
     process.exit(2);
 }
 const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
@@ -282,6 +285,17 @@ if (args.includes('--jpeg')) {
         }
         console.log(`picture ${t.getName() || t.getURI() || '(unnamed)'}: as JPEG, ${(image.length / 1e6).toFixed(2)} to ${(body.length / 1e6).toFixed(2)} MB`);
     }
+}
+
+//  how a door opens, kept in the scene's extras
+const opens = option('--opens')[0];
+if (opens) {
+    if ('near' !== opens && 'use' !== opens) {
+        console.error('--opens is near or use');
+        process.exit(2);
+    }
+    scene.setExtras({ ...(scene.getExtras() ?? {}), opens });
+    console.log(`opens: ${opens}`);
 }
 
 //  turned and scaled: the scene's roots under one new node
