@@ -725,6 +725,17 @@ class View3D {
 
     fullChanged() {
         const full = this.full();
+        //  the panel of what one clicked (a radio's buttons, say) over the
+        //  view in full screen, as it can't be seen beside it then; back
+        //  where it was after
+        const panel = document.getElementById('space-object');
+        if (panel && full && panel.parentNode !== this.view) {
+            this.panelHome = { parent: panel.parentNode, next: panel.nextSibling };
+            this.view.append(panel);
+        } else if (panel && !full && this.panelHome) {
+            this.panelHome.parent.insertBefore(panel, this.panelHome.next);
+            this.panelHome = null;
+        }
         this.fullButton.textContent = full ? 'Exit full screen' : 'Full screen';
         this.fullButton.title = full ? 'Exit full screen (F or Esc)' : 'Full screen (F)';
         this.fullButton.setAttribute('aria-label', this.fullButton.title);
@@ -735,7 +746,9 @@ class View3D {
 
     //  In full screen, what object |id| says, over the view for a while
     tell(id) {
-        const o = this.full() ? this.map.state()?.entities?.get(id) : null;
+        //  (none where its panel shows over the view)
+        const shows = document.getElementById('space-object')?.parentNode === this.view;
+        const o = this.full() && !shows ? this.map.state()?.entities?.get(id) : null;
         clearTimeout(this.toldTimer);
         this.told.textContent = o ? this.map.describe(o) : '';
         this.told.hidden = !o;

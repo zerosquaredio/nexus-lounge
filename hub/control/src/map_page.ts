@@ -200,6 +200,7 @@ body:has(.map-stage.full) { overflow: hidden; }
 .space-3d .bench { position: absolute; left: .5rem; right: .5rem; bottom: .5rem; max-height: 80%; overflow: auto; padding: .5rem; background: var(--bg); opacity: .95; border-radius: 4px; }
 .space-3d .bench pre { margin: 0 0 .4rem; font-size: .75rem; white-space: pre; overflow-x: auto; }
 .space-3d .by { position: absolute; left: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .85rem; background: var(--bg); opacity: .85; }
+.space-3d .view > .space-object { position: absolute; top: 2.2rem; right: .4rem; width: min(24rem, 46%); max-height: 70%; overflow: auto; margin: 0; background: var(--bg); opacity: .95; z-index: 5; }
 .space-3d .told { position: absolute; top: 2.2rem; left: 50%; transform: translateX(-50%); max-width: 80%; margin: 0; padding: .3rem .6rem; font-size: .9rem; background: var(--bg); opacity: .9; border-radius: 4px; }
 .space-3d .credit { position: absolute; right: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .75rem; color: var(--dim); background: var(--bg); opacity: .85; }
 .space-3d .bar { margin: .2rem 0; font-size: .85rem; }
@@ -379,6 +380,8 @@ export const MapScript = String.raw`(function () {
     //  An object's values as a sentence, for its badge's title and the list:
     //  each of its types, the first first
     function describe(o) {
+        //  a built thing: as the hub says it
+        if ('built' === o.type) { return [o.said || o.title, o.description || ''].join(' ').trim(); }
         //  one not run here (static, or waiting for its board's compute):
         //  why, in place of its values
         if (o.note) { return o.title + ': ' + o.note; }
