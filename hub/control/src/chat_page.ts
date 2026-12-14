@@ -753,6 +753,28 @@ export const ChatScript = String.raw`(function () {
     function lookAt(e) {
         system(e.title + (e.mob ? ': ' + e.mob.long : '.'));
         if (e.mob && e.near) { system('It is by ' + (e.near === liveYou ? 'you' : thingName(e.near)) + '.'); }
+        //  its own model's credit, as its licence asks (https links only)
+        var c = e.model && e.model.credit;
+        if (c && 'string' === typeof c.text) {
+            var p = document.createElement('p'), link = function (text, url) {
+                if ('string' !== typeof url || !/^https:\/\//.test(url)) { return document.createTextNode(text); }
+                var a = document.createElement('a');
+                a.textContent = text;
+                a.href = url;
+                a.rel = 'noopener nofollow ugc';
+                a.target = '_blank';
+                return a;
+            };
+            p.className = 'system';
+            p.appendChild(document.createTextNode('Its model: '));
+            p.appendChild(link(c.text, c.url));
+            if ('string' === typeof c.licence) {
+                p.appendChild(document.createTextNode(', '));
+                p.appendChild(link(c.licence, c.licenceUrl));
+            }
+            p.appendChild(document.createTextNode('.'));
+            addLine(p);
+        }
         var fields = e.boardType ? e.boardType.fields : Object.keys(e.values || {}).map(function (k) { return { name: k, label: k }; });
         var words = fields.filter(function (f) { return undefined !== (e.values || {})[f.name]; }).map(function (f) {
             var v = e.values[f.name];

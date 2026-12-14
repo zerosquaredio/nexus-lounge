@@ -368,7 +368,9 @@ that a mob names its own model in its record, as a room does:
   record's model that isn't one is left out, the object taken as before.
 - **The views:** a mob's own model drawn as made (unless its height can't
   be metres, under 5 cm or over 5 m, when it's fitted as before); its
-  credit, linked, under the mob's line in the room's text.
+  credit, linked, when someone looks at it (`/look NAME` in the chat), and
+  under the mob's line in the room's text only in the Debug view (not in
+  everyone's way).
 - **The robot pets' looks** (test2's dog and cat): Botdog by Nikki Morin
   (CC BY 3.0, Poly Pizza), turned to face +z and made 0.5 m tall; Robotic
   Cat by thibsert (CC BY 4.0, Sketchfab), 0.7 m nose to tail, its "Ready

@@ -2337,8 +2337,9 @@ export const MapScript = String.raw`(function () {
                         mob.appendChild(use);
                     }
                     list.appendChild(mob);
-                    //  its own model's credit (a board's mob's look)
-                    var made = creditLine(o.title + ', its model', o.model && o.model.credit);
+                    //  its own model's credit (a board's mob's look): in
+                    //  the Debug view only; /look NAME gives it otherwise
+                    var made = 'debug' === detail3d && creditLine(o.title + ', its model', o.model && o.model.credit);
                     if (made) { list.appendChild(made); }
                 });
             }
@@ -3637,7 +3638,7 @@ export const MapScript = String.raw`(function () {
         buildAt: function (at) { buildAt(at); },
         walkTo: function (at) { send('walk', { x: Math.round(at.x * 10) / 10, z: Math.round(at.z * 10) / 10 }); },
         detail: function () { return detail3d; },
-        setDetail: function (d) { detail3d = d; try { localStorage.setItem('hub-detail-3d', d); } catch (e) { /* this page only */ } },
+        setDetail: function (d) { var was = detail3d; detail3d = d; try { localStorage.setItem('hub-detail-3d', d); } catch (e) { /* this page only */ } if (('debug' === was) !== ('debug' === d)) { draw(); } },
         throwAim: function () { return throwAim; },
         throwAt: throwAt,
         useAim: function () { return useAim; },
