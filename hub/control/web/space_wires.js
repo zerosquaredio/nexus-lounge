@@ -20,10 +20,14 @@ import {
     Vector3,
 } from '../vendor/three/build/three.module.js';
 
-//  the hub's own colour, a neon green; boards' and other hubs' nodes blues
-//  and purples, people's pinks and oranges. Reds are kept for trouble (a
-//  broken link, say), so no node is one
-export const HubColour = 0x2bff88;
+//  Colours from the owner's cyberpunk palette (Color Hex's Cyberpunk, 2026-12-14):
+//  the hub's own its neon mint; boards' and other hubs' nodes its cyan,
+//  cobalt and violet; people's its magenta, and an orange beside it (the
+//  palette has none). Reds are kept for trouble (a broken link, say), so
+//  no node is one
+const Boards = [0x00b8ff, 0x001eff, 0xbd00ff];
+const People = [0xd600ff, 0xff9f00];
+export const HubColour = 0x00ff9f;
 const White = 0xffffff;
 const IfaceRadius = 0.25;
 const PacketSpeed = 1.2;
@@ -37,12 +41,13 @@ export function nodeColour(id) {
     for (let i = 0; i < id.length; i++) {
         h = (h * 31 + id.charCodeAt(i)) >>> 0;
     }
-    const person = id.startsWith('person:');
-    //  blues to purples 205 to 285 degrees; pinks 310 to 335 or oranges 22
-    //  to 40, by turns; lighter or darker
-    const hue = person ? (h & 1 ? 310 + (h % 26) : 22 + (h % 19)) : 205 + (h % 81);
-    const light = 0.42 + ((h >>> 8) % 28) / 100;
-    return new Color().setHSL(hue / 360, 0.85, light);
+    //  one of its kind's, lighter or darker by the id, so nodes of a kind
+    //  differ (cobalt lifted, to be seen against a dark room)
+    const list = id.startsWith('person:') ? People : Boards;
+    const c = new Color(list[h % list.length]);
+    const hsl = c.getHSL({});
+    const light = Math.max(0.4, hsl.l) + (((h >>> 8) % 5) - 2) * 0.05;
+    return c.setHSL(hsl.h, hsl.s, Math.min(0.7, Math.max(0.38, light)));
 }
 
 //  A link's nodes: a node terminal's, or the one driving a thing

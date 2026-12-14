@@ -147,9 +147,12 @@ direction, 2026-12-06):
   it gives access to: one, some, or all (all as nodes come and go). One
   node: it is drawn in that node's colour; more: white.
 - **Colours** (the owner's, 2026-12-14, from a cyberpunk palette): each
-  node has a shade of its own, from its id, the same in every room. The
-  hub is a fixed neon green, boards' nodes blues and purples, people's
-  pinks and oranges. Reds are kept for trouble, so no node is one. A
+  node has a shade of its own, from its id, the same in every room, from
+  Color Hex's Cyberpunk palette. The hub is its neon mint (#00ff9f);
+  boards' nodes its cyan (#00b8ff), cobalt (#001eff, lightened to be
+  seen) and violet (#bd00ff); people's its magenta (#d600ff) and an
+  orange (#ff9f00, the palette has none); each lighter or darker by its
+  id. Reds are kept for trouble, so no node is one. A
   shade is the quick read, not the name: pointing at a wire, or the
   tracer, names the node. A broken link is shown by its line (dashed or
   flickering, perhaps red), not by a node's colour.
