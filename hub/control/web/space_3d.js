@@ -163,6 +163,9 @@ const AvatarMetres = [0.3, 2.5];
 const Behind = 3.5;
 const NearBehind = 1.5;
 const FarBehind = 12;
+//  in first person, how far ahead of one's eyes the view may go (a pinch,
+//  the wheel, - +), never behind them
+const FarAhead = 8;
 //  the camera's angle above one, behind, when looking level (radians)
 const Over = 0.38;
 const EyeHeight = 1.6;
@@ -245,7 +248,7 @@ const onTop = (color, opacity = 1) => new MeshBasicMaterial({ color, transparent
 const HandleKinds = /^(turn|lift|corner|anchor|front|leanF|leanS|sizeX|sizeY|sizeZ)$/;
 
 const WalkHelp =
-    'Drag, or ← → and Page Up / Page Down, to look around; the wheel or - + to come nearer; V first person; F full screen; Q R or the arrows to turn; click or tap to turn and walk to a spot, someone or something; hold, right-click or E to use it (open it, go through, face someone).';
+    'Drag, or ← → and Page Up / Page Down, to look around; the wheel, - + or two fingers to come nearer (in first person, to look further ahead); V first person; F full screen; Q R or the arrows to turn; click or tap to turn and walk to a spot, someone or something; hold, right-click or E to use it (open it, go through, face someone).';
 const BuildHelp =
     'Building: drag empty space, or Q R and Page Up / Page Down, to go round the room; the wheel, - + or two fingers to come nearer; right-drag, Shift-drag or two fingers to slide; C circles yourself or the room. Click a thing to choose it, drag it to move it, its ring to turn it, its arrow to raise it (Alt: finer). Hold or right-click the floor to walk there; keys walk too.';
 const BuildHelpTouch =
@@ -409,6 +412,7 @@ class View3D {
         this.yaw = 0;
         this.pitch = 0;
         this.behind = Behind;
+        this.ahead = 0;
         this.ceiling = 0;
         //  where one is now, for clicks (placeCamera)
         this.me = null;
@@ -808,9 +812,7 @@ class View3D {
     toggleFirstPerson(button) {
         this.firstPerson = !this.firstPerson;
         button.setAttribute('aria-pressed', this.firstPerson ? 'true' : 'false');
-        for (const b of this.zoomButtons) {
-            b.hidden = this.firstPerson;
-        }
+        this.ahead = 0;
         this.syncMovers();
     }
 
@@ -829,6 +831,10 @@ class View3D {
     zoom(way) {
         if (this.build.on) {
             this.build.dist = Math.min(80, Math.max(2, this.build.dist * (way > 0 ? 1.15 : 1 / 1.15)));
+            return;
+        }
+        if (this.firstPerson) {
+            this.ahead = Math.min(FarAhead, Math.max(0, (this.ahead || 0) + (way > 0 ? -0.5 : 0.5)));
             return;
         }
         this.behind = Math.min(FarBehind, Math.max(NearBehind, this.behind * (way > 0 ? 1.15 : 1 / 1.15)));
@@ -855,6 +861,18 @@ class View3D {
             if ('mouse' === e.pointerType && 0 !== e.button) {
                 return;
             }
+            //  two fingers: a pinch, nearer or farther (ahead, in first
+            //  person), not a turn or a tap
+            if ('touch' === e.pointerType) {
+                this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                if (this.fingers.size >= 2) {
+                    down = null;
+                    const [a, b] = [...this.fingers.values()];
+                    this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, behind: this.behind, ahead: this.ahead || 0 };
+                    this.capture(e.pointerId);
+                    return;
+                }
+            }
             down = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, moved: false, at: performance.now() };
             this.capture(e.pointerId);
         });
@@ -864,6 +882,21 @@ class View3D {
         this.on(this.canvas, 'pointermove', e => {
             if (this.build.on) {
                 this.buildMove(e);
+                return;
+            }
+            if (this.fingers.has(e.pointerId)) {
+                this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            }
+            if (this.pinch && this.fingers.size >= 2) {
+                const [a, b] = [...this.fingers.values()];
+                const k = (Math.hypot(a.x - b.x, a.y - b.y) || 1) / this.pinch.d;
+                if (this.firstPerson) {
+                    //  spread: forward, three metres for each time as far apart;
+                    //  pinched in: back, to the eyes at most
+                    this.ahead = Math.min(FarAhead, Math.max(0, this.pinch.ahead + 3 * Math.log(k)));
+                } else {
+                    this.behind = Math.min(FarBehind, Math.max(NearBehind, this.pinch.behind / k));
+                }
                 return;
             }
             if (!down) {
@@ -885,6 +918,14 @@ class View3D {
         this.on(this.canvas, 'pointerup', e => {
             if (this.build.on) {
                 this.buildUp(e);
+                return;
+            }
+            if (this.fingers.delete(e.pointerId) && this.pinch) {
+                if (this.fingers.size < 2) {
+                    this.pinch = null;
+                }
+                //  a pinch's last finger lifting isn't a tap
+                down = null;
                 return;
             }
             const was = down;
@@ -909,6 +950,9 @@ class View3D {
             if (this.build.on) {
                 this.buildCancel(e);
                 return;
+            }
+            if (this.fingers.delete(e.pointerId) && this.fingers.size < 2) {
+                this.pinch = null;
             }
             const was = down;
             down = null;
@@ -2652,7 +2696,7 @@ class View3D {
             this.backButton.hidden = !on;
             this.fpButton.hidden = on;
             for (const b of this.zoomButtons) {
-                b.hidden = on ? !!this.map.coarse : this.firstPerson;
+                b.hidden = on && !!this.map.coarse;
             }
             this.stage.classList.toggle('building', on);
             this.help.textContent = on ? (this.map.coarse ? BuildHelpTouch : BuildHelp) : WalkHelp;
@@ -3800,9 +3844,19 @@ class View3D {
             const y = me.y || 0;
             if (this.firstPerson) {
                 //  from the eyes, the way one looks, up or down too
+                //  ahead of them as far as a pinch took it, inside the walls
                 const level = Math.cos(this.pitch);
-                this.camera.position.set(me.x, y + EyeHeight, me.z);
-                this.camera.lookAt(me.x + forward.x * level, y + EyeHeight + Math.sin(this.pitch), me.z + forward.z * level);
+                let a = this.ahead || 0;
+                const hx = zone.layout.size.x / 2 - 0.3;
+                const hz = zone.layout.size.z / 2 - 0.3;
+                while (a > 0 && (Math.abs(me.x + forward.x * level * a) > hx || Math.abs(me.z + forward.z * level * a) > hz)) {
+                    a = Math.max(0, a - 0.25);
+                }
+                const eye = new Vector3(me.x + forward.x * level * a, y + EyeHeight + Math.sin(this.pitch) * a, me.z + forward.z * level * a);
+                const top = this.ceiling > 0 ? this.ceiling - 0.2 : Infinity;
+                eye.y = Math.min(top, Math.max(0.2, eye.y));
+                this.camera.position.copy(eye);
+                this.camera.lookAt(eye.x + forward.x * level, eye.y + Math.sin(this.pitch), eye.z + forward.z * level);
             } else {
                 //  behind and above, lower when looking up, higher when
                 //  looking down; inside the walls, nearer where there
