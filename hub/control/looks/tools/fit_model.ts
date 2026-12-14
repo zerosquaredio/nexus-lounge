@@ -5,6 +5,7 @@
 //    node fit_model.ts IN.(glb|gltf) OUT.glb [--turn DEGREES] [--height M |
 //      --length M] [--clip FROM=TO ...] [--drop CLIP ...]
 //      [--colour MATERIAL=#RRGGBB ...] [--max-side PIXELS] [--jpeg]
+//      [--cut CLIP=NAME:START-END[:SECONDS] ...]
 //
 //  --turn     degrees about the vertical, turning the model left (counter-
 //             clockwise seen from above), so that its front faces +z
@@ -18,6 +19,10 @@
 //  --max-side its pictures made no larger than this a side (each side a
 //             multiple of four), PNG kept PNG and JPEG kept JPEG: for a
 //             file over a board's limit, or pictures larger than wanted
+//  --cut      a clip made from part of another, its seconds START to END,
+//             played in SECONDS if given (faster or slower): "Door
+//             Animation=open:0-8.33:2". The clip cut from is left out
+//             (linear keys only)
 //  --jpeg     PNG pictures stored as JPEG (quality 92), far smaller, but for
 //             normal maps (JPEG's blocks show in the shading) and any with
 //             transparency
@@ -39,7 +44,7 @@ import { shrink } from '../../src/cutdown.ts';
 const args = process.argv.slice(2);
 const [input, output] = args;
 if (!input || !output) {
-    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg]');
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]]');
     process.exit(2);
 }
 const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
@@ -63,6 +68,76 @@ const io = new NodeIO().setLogger(new Logger(Logger.Verbosity.ERROR)).registerEx
 const doc = await io.read(input);
 const root = doc.getRoot();
 const scene = root.getDefaultScene() ?? root.listScenes()[0]!;
+
+//  clips cut from others, the others then left out
+const cuts = option('--cut').map(c => {
+    const m = /^(.+)=([A-Za-z0-9_ -]+):([0-9.]+)-([0-9.]+)(?::([0-9.]+))?$/.exec(c);
+    if (!m) {
+        console.error(`--cut ${c}: CLIP=NAME:START-END[:SECONDS]`);
+        process.exit(2);
+    }
+    return { from: m[1]!, name: m[2]!, start: Number(m[3]), end: Number(m[4]), seconds: m[5] ? Number(m[5]) : null };
+});
+const cutFrom = new Set<string>();
+for (const cut of cuts) {
+    const source = root.listAnimations().find(a => a.getName() === cut.from);
+    if (!source || !(cut.end > cut.start)) {
+        console.error(`--cut: no clip named ${cut.from}, or its end not after its start`);
+        process.exit(2);
+    }
+    cutFrom.add(source.getName());
+    const scale = cut.seconds ? cut.seconds / (cut.end - cut.start) : 1;
+    const clip = doc.createAnimation(cut.name);
+    for (const channel of source.listChannels()) {
+        const sampler = channel.getSampler()!;
+        if ('LINEAR' !== sampler.getInterpolation() && 'STEP' !== sampler.getInterpolation()) {
+            console.error(`--cut: ${cut.from} has ${sampler.getInterpolation()} keys; only linear and step are cut`);
+            process.exit(2);
+        }
+        const input = sampler.getInput()!;
+        const output = sampler.getOutput()!;
+        const times: number[] = [];
+        for (let i = 0; i < input.getCount(); i++) {
+            times.push(input.getElement(i, [])[0]!);
+        }
+        //  the value at |t|, between keys
+        const at = (t: number): number[] => {
+            if (t <= times[0]!) {
+                return output.getElement(0, []);
+            }
+            if (t >= times.at(-1)!) {
+                return output.getElement(times.length - 1, []);
+            }
+            const i = times.findIndex(x => x > t) - 1;
+            const a = output.getElement(i, []);
+            const b = output.getElement(i + 1, []);
+            const f = 'STEP' === sampler.getInterpolation() ? 0 : (t - times[i]!) / (times[i + 1]! - times[i]!);
+            const v = a.map((x, k) => x + (b[k]! - x) * f);
+            //  a turn kept a unit quaternion
+            if ('rotation' === channel.getTargetPath()) {
+                const len = Math.hypot(...v) || 1;
+                return v.map(x => x / len);
+            }
+            return v;
+        };
+        const keys = [cut.start, ...times.filter(t => t > cut.start && t < cut.end), cut.end];
+        const newTimes = new Float32Array(keys.map(t => (t - cut.start) * scale));
+        const newValues = new Float32Array(keys.flatMap(t => at(t)));
+        const buffer = root.listBuffers()[0];
+        const inAcc = doc.createAccessor().setType('SCALAR').setArray(newTimes).setBuffer(buffer ?? null);
+        const outAcc = doc.createAccessor().setType(output.getType()).setArray(newValues).setBuffer(buffer ?? null);
+        const newSampler = doc.createAnimationSampler().setInput(inAcc).setOutput(outAcc).setInterpolation(sampler.getInterpolation());
+        clip.addSampler(newSampler).addChannel(doc.createAnimationChannel().setTargetNode(channel.getTargetNode()).setTargetPath(channel.getTargetPath()).setSampler(newSampler));
+    }
+    console.log(`clip ${cut.name}: ${cut.from} from ${cut.start} s to ${cut.end} s, in ${((cut.end - cut.start) * scale).toFixed(2)} s`);
+}
+for (const a of root.listAnimations()) {
+    if (cutFrom.has(a.getName())) {
+        a.listChannels().forEach(c => c.dispose());
+        a.listSamplers().forEach(x => x.dispose());
+        a.dispose();
+    }
+}
 
 //  the clips: dropped, renamed, and their still tracks left out
 for (const clip of root.listAnimations()) {
