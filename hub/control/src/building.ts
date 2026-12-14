@@ -286,6 +286,9 @@ export interface EditOp {
     //  for tune: one step through them (1 next, -1 previous), and on or off
     player?: string;
     step?: number;
+    //  for facts: what its screen shows (rain, or none), where its model
+    //  has one
+    screen?: string;
     //  for surface: the floor or the walls (with look and variant); for
     //  library: the names suiting a floor, a wall or a kind (with name:
     //  one name's variants)
@@ -401,6 +404,8 @@ export const MaxReactions = 8;
 //  (resource_node.md §1.2): the hub's alone, until a node can grant a
 //  room's things to its own
 export const NodeIds = /^hub$/;
+//  what a built thing's screen may show (the views draw it)
+export const Screens = ['rain'] as const;
 //  how many radios may play at once in a place that doesn't say
 export const DefaultPlayers = 2;
 //  the built-in shapes a thing may take where the library has nothing
@@ -700,6 +705,7 @@ export function checkOp(raw: unknown): EditOp | string {
         ['shape', 16],
         ['node', 40],
         ['player', 16],
+        ['screen', 16],
         ['surface', 8],
         ['suits', 16],
     ];
@@ -898,6 +904,8 @@ export interface BuiltEntity {
     //  a player of the room's stations (radio): whether it's on, and the
     //  station it's tuned to (<node>/<name>), as play set them
     player?: 'radio';
+    //  what its model's screen shows (the view draws it: space_screens.js)
+    screen?: 'rain';
     on?: boolean;
     tuned?: string;
     //  when its station began playing, for a station of a node's own tracks
@@ -1346,6 +1354,7 @@ export class Building {
             ...('string' === typeof i.data.node ? { node: i.data.node } : {}),
             ...('all' === i.data.terminal || Array.isArray(i.data.terminal) ? { terminal: i.data.terminal as 'all' | string[] } : {}),
             ...('radio' === i.data.player ? this.playerOf(i.id) : {}),
+            ...((Screens as readonly string[]).includes(String(i.data.screen)) ? { screen: i.data.screen as 'rain' } : {}),
             ...(draft ? { draft: true } : {}),
             said: this.sentence(lang, i, place, true),
         };
@@ -1901,7 +1910,7 @@ export class Building {
                 const physical = undefined !== op.weight || undefined !== op.bounce || undefined !== op.drag;
                 const flies = undefined !== op.lift || undefined !== op.drift;
                 const looks = undefined !== op.look || undefined !== op.shape;
-                const wired = undefined !== op.node || undefined !== op.terminal || undefined !== op.player;
+                const wired = undefined !== op.node || undefined !== op.terminal || undefined !== op.player || undefined !== op.screen;
                 if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired) {
                     return r('build.usage.facts');
                 }
@@ -2035,6 +2044,16 @@ export class Building {
                         data.node = n;
                     }
                 }
+                if (undefined !== op.screen) {
+                    const sc = op.screen.trim().toLowerCase();
+                    if (!sc || 'none' === sc) {
+                        delete data.screen;
+                    } else if (!(Screens as readonly string[]).includes(sc)) {
+                        return r('build.screen.unknown', { screen: op.screen, screens: Screens.join(', ') });
+                    } else {
+                        data.screen = sc;
+                    }
+                }
                 if (undefined !== op.player) {
                     const p = op.player.trim().toLowerCase();
                     if (!p || 'none' === p) {
@@ -2066,7 +2085,7 @@ export class Building {
                     }
                     data.changes = next;
                 }
-                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player'].filter(Boolean) as string[];
+                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen'].filter(Boolean) as string[];
                 const after = this.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
                 if (1 === given.length && sz && op.size) {

@@ -1172,6 +1172,12 @@
           "maxLength": 120,
           "description": "A player's: the station it's tuned to, <node>/<name> (1.18)."
         },
+        "screen": {
+          "type": "string",
+          "maxLength": 16,
+          "knownValues": ["rain"],
+          "description": "What its model's screen shows, drawn by the view: rain, glyphs falling, a screensaver (1.19)."
+        },
         "playingSince": {
           "type": "string",
           "format": "datetime",

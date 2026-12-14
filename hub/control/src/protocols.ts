@@ -77,8 +77,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  (sit and stand; a presence's seat: build_avatars.md step c); 1.17:
         //  links filled (node interfaces: resource_node.md §1.2), a built
         //  thing's node and terminal; 1.18: a room's stations and its radio
-        //  (resource_node.md §1.2: tune, a player, a link's of and streaming)
-        version: '1.18',
+        //  (resource_node.md §1.2: tune, a player, a link's of and streaming);
+        //  1.19: a built thing's screen
+        version: '1.19',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

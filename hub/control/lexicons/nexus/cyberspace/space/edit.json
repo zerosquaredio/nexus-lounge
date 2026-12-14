@@ -343,6 +343,12 @@
           "knownValues": ["radio", "none"],
           "description": "For facts: makes the thing a player of the room's stations (radio), or not (none) (1.18)."
         },
+        "screen": {
+          "type": "string",
+          "maxLength": 16,
+          "knownValues": ["rain", "none"],
+          "description": "For facts: what the thing's screen shows, where its model has one (a part named screen, display or monitor): rain, or none (1.19)."
+        },
         "step": {
           "type": "integer",
           "minimum": -1,

@@ -72,6 +72,7 @@ import { HDRLoader } from '../vendor/three/examples/jsm/loaders/HDRLoader.js';
 import { armFit, fetchGlb, fitArms, freeModel, restingPose, sharedClips, useRenderer } from './model_load.js';
 import { Effects } from './space_fx.js';
 import { Wires } from './space_wires.js';
+import { RainScreen, screenParts, showOn } from './space_screens.js';
 
 //  Looks (looks.ts, build_board_manifest.md decision 12): what the hub
 //  says to draw for a slot, in place of the shape built in here. A model is
@@ -166,6 +167,8 @@ const FarBehind = 12;
 //  how long after turning oneself the hub's echo of one's facing is let
 //  catch up, not followed (it lags behind a drag)
 const OwnTurnMs = 800;
+//  how near a live screen must be to be drawn on, in metres
+const ScreenSeen = 20;
 //  in first person, how far ahead of one's eyes the view may go (a pinch,
 //  the wheel, - +), never behind them
 const FarAhead = 8;
@@ -1309,6 +1312,49 @@ class View3D {
             this.scene.add(this.wires.group);
         } else if (!on && this.wires.group.parent) {
             this.scene.remove(this.wires.group);
+        }
+    }
+
+    //  Built things' live screens (space_screens.js): each found on its model
+    //  once that's drawn (and again when it's drawn anew), drawn while near
+    //  enough to see; none at Debug, where models aren't drawn
+    screensTick(now) {
+        if (!this.screens) {
+            this.screens = new Map();
+        }
+        const seen = new Set();
+        for (const [id, m] of this.movers) {
+            if (!m.item || 'rain' !== m.item.screen || 'debug' === this.detail) {
+                continue;
+            }
+            seen.add(id);
+            let s = this.screens.get(id);
+            if (!s) {
+                s = { screen: new RainScreen(), parts: [], mats: [], tried: -Infinity };
+                this.screens.set(id, s);
+            }
+            if (!s.parts.length || !s.parts.every(p => isAncestor(m.group, p))) {
+                if (now - s.tried < 1000) {
+                    continue;
+                }
+                s.tried = now;
+                s.mats.forEach(x => x.dispose());
+                s.parts = screenParts(m.group);
+                s.mats = s.parts.length ? showOn(s.parts, s.screen) : [];
+                if (!s.parts.length) {
+                    continue;
+                }
+            }
+            if (m.group.position.distanceTo(this.camera.position) < ScreenSeen) {
+                s.screen.step(now);
+            }
+        }
+        for (const [id, s] of this.screens) {
+            if (!seen.has(id)) {
+                s.mats.forEach(x => x.dispose());
+                s.screen.dispose();
+                this.screens.delete(id);
+            }
         }
     }
 
@@ -3689,6 +3735,7 @@ class View3D {
             vrm.update(dt);
         }
         this.wires.tick(now / 1000);
+        this.screensTick(now);
         this.placeCamera(zone, me, dt);
         this.drawFrame();
         if (this.bench && this.bench.sampling) {

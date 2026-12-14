@@ -1238,6 +1238,12 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.ok(!(await building.edit(Ana, { op: 'facts', thing: 'i2', terminal: 'some' as never })).ok);
         assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i2', terminal: [] })).ok);
         assert.equal(store.byId('i2')!.data.terminal, undefined);
+        //  a screen showing rain, or nothing (1.19)
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i2', screen: 'Rain' })).ok);
+        assert.equal(building.entities('en').find(e => 'built:i2' === e.id)!.screen, 'rain');
+        assert.ok(!(await building.edit(Ana, { op: 'facts', thing: 'i2', screen: 'cartoons' })).ok);
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i2', screen: 'none' })).ok);
+        assert.equal(building.entities('en').find(e => 'built:i2' === e.id)!.screen, undefined);
     });
 
     it("chooses a place's floor and walls from the library by name and number, and says what it has (looks step c)", async () => {
@@ -1288,7 +1294,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.18', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.19', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool']);
     });

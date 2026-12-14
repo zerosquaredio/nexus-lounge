@@ -319,6 +319,10 @@ node) and `streaming`. **`node` 1.1**: a station among a node's sites,
 with its `rooms`, `credit`, `live` and `playing`. Additions only, minor
 versions.
 
+**`space` 1.19** (2026-12-15): a built thing's `screen` (rain: glyphs
+falling, drawn by the view on its model's part named screen, display or
+monitor), set by `facts`. Additions only, a minor version.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the
