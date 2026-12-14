@@ -4,7 +4,7 @@
 //
 //    node fit_model.ts IN.(glb|gltf) OUT.glb [--turn DEGREES] [--height M |
 //      --length M] [--clip FROM=TO ...] [--drop CLIP ...]
-//      [--colour MATERIAL=#RRGGBB ...] [--max-side PIXELS]
+//      [--colour MATERIAL=#RRGGBB ...] [--max-side PIXELS] [--jpeg]
 //
 //  --turn     degrees about the vertical, turning the model left (counter-
 //             clockwise seen from above), so that its front faces +z
@@ -18,6 +18,9 @@
 //  --max-side its pictures made no larger than this a side (each side a
 //             multiple of four), PNG kept PNG and JPEG kept JPEG: for a
 //             file over a board's limit, or pictures larger than wanted
+//  --jpeg     PNG pictures stored as JPEG (quality 92), far smaller, but for
+//             normal maps (JPEG's blocks show in the shading) and any with
+//             transparency
 //
 //  Its JPEG pictures lose any colour profile (APP2 ICC_PROFILE segments),
 //  byte for byte otherwise: the hub draws pictures as sRGB, and refuses a
@@ -36,7 +39,7 @@ import { shrink } from '../../src/cutdown.ts';
 const args = process.argv.slice(2);
 const [input, output] = args;
 if (!input || !output) {
-    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS]');
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg]');
     process.exit(2);
 }
 const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
@@ -179,6 +182,31 @@ for (const t of null === maxSide ? [] : root.listTextures()) {
             : Buffer.from(jpeg.encode({ width: small.width, height: small.height, data: Buffer.from(small.rgba) }, 90).data);
     t.setImage(new Uint8Array(body));
     console.log(`picture ${t.getName() || t.getURI() || '(unnamed)'}: ${decoded.width}x${decoded.height} to ${small.width}x${small.height}`);
+}
+
+//  PNGs as JPEG, but normal maps and those with transparency
+if (args.includes('--jpeg')) {
+    const normals = new Set(root.listMaterials().map(m => m.getNormalTexture()).filter(Boolean));
+    for (const t of root.listTextures()) {
+        const image = t.getImage();
+        if (!image || 'image/png' !== t.getMimeType() || normals.has(t)) {
+            continue;
+        }
+        const png = PNG.sync.read(Buffer.from(image));
+        let clear = false;
+        for (let i = 3; i < png.data.length && !clear; i += 4) {
+            clear = png.data[i]! < 255;
+        }
+        if (clear) {
+            continue;
+        }
+        const body = Buffer.from(jpeg.encode({ width: png.width, height: png.height, data: png.data }, 92).data);
+        t.setImage(new Uint8Array(body)).setMimeType('image/jpeg');
+        if (t.getURI()) {
+            t.setURI(t.getURI().replace(/\.png$/i, '.jpg'));
+        }
+        console.log(`picture ${t.getName() || t.getURI() || '(unnamed)'}: as JPEG, ${(image.length / 1e6).toFixed(2)} to ${(body.length / 1e6).toFixed(2)} MB`);
+    }
 }
 
 //  turned and scaled: the scene's roots under one new node
