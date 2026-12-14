@@ -801,9 +801,17 @@ export const MapScript = String.raw`(function () {
             .map(function (s) { return hostOf(s.url); })
             .filter(function (h, i, a) { return a.indexOf(h) === i; });
     }
+    //  the outside stations' sites one said yes to, kept on this device
+    function keepSites() {
+        try { localStorage.setItem('hub-radio-sites', JSON.stringify(Object.keys(radio.sites))); } catch (e) { /* this page only */ }
+    }
     (function () {
         var muted = false;
-        try { muted = '1' === localStorage.getItem('hub-radio-muted'); } catch (e) { /* none kept */ }
+        try {
+            muted = '1' === localStorage.getItem('hub-radio-muted');
+            var kept = JSON.parse(localStorage.getItem('hub-radio-sites') || '[]');
+            if (Array.isArray(kept)) { kept.forEach(function (h) { if ('string' === typeof h && h.length < 254) { radio.sites[h] = true; } }); }
+        } catch (e) { /* none kept */ }
         if (!muted) { listen(true); }
     })();
     function hostOf(url) { try { return new URL(url).host; } catch (e) { return url; } }
@@ -1706,7 +1714,7 @@ export const MapScript = String.raw`(function () {
         //  the chat open), as the hub's rules say; others only look
         var inWorld = canAct();
         var tuning = 'radio' === o.player ? stationOf(o) : null;
-        var said = JSON.stringify([o.actions || [], inWorld, o.carry || null, o.heldBy || null, !!o.away, o.reacts || null, o.tool || null, tuning && [o.on, o.tuned, o.playingSince, tuning.here, radio.on, o.on && tuning.station && !tuning.station.url && trackNow(o, tuning.station) ? trackNow(o, tuning.station).n : null]]);
+        var said = JSON.stringify([o.actions || [], inWorld, o.carry || null, o.heldBy || null, !!o.away, o.reacts || null, o.tool || null, tuning && [o.on, o.tuned, o.playingSince, tuning.here, radio.on, Object.keys(radio.sites).join(','), o.on && tuning.station && !tuning.station.url && trackNow(o, tuning.station) ? trackNow(o, tuning.station).n : null]]);
         if (said !== shown.actions) {
             shown.actions = said;
             while (shown.forms.firstChild) { shown.forms.removeChild(shown.forms.firstChild); }
@@ -1805,6 +1813,7 @@ export const MapScript = String.raw`(function () {
                     var hosts = sitesToAsk(tuning.here);
                     if (hosts.length && !window.confirm('Some stations here play straight from ' + hosts.join(', ') + ', which then sees your address, as any web radio does. Listen?')) { return; }
                     hosts.forEach(function (h) { radio.sites[h] = true; });
+                    keepSites();
                     listen(true);
                 };
                 //  hearing it now: listening, and its station one the hub serves or a site one said yes to
@@ -1836,6 +1845,23 @@ export const MapScript = String.raw`(function () {
                 });
                 rrow.appendChild(lb);
                 shown.forms.appendChild(rrow);
+                //  the yeses kept on this device, to take back
+                var kept = Object.keys(radio.sites);
+                if (kept.length) {
+                    var fp = html('p', '', 'dim'), fa = html('a', 'Forget approved stations');
+                    fa.href = '#';
+                    fa.title = 'Approved on this device: ' + kept.join(', ') + '. You’ll be asked again before they play.';
+                    fa.addEventListener('click', function (ev) {
+                        ev.preventDefault();
+                        radio.sites = {};
+                        keepSites();
+                        syncRadio();
+                        shown.actions = '';
+                        updateObject();
+                    });
+                    fp.appendChild(fa);
+                    shown.forms.appendChild(fp);
+                }
             }
             if (inWorld && 'built' === o.type && (o.seats || []).length && !o.heldBy) {
                 //  a seat (H43 step c): sit on it, or up again
