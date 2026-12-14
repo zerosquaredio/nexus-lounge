@@ -483,7 +483,7 @@ bed to sit on.
   model's own frame ([x, y, z], front +z), and a facing from its front.
   Centimetres under the final names. The fork takes `seats` in a room's
   `furniture` config, in metres.
-- **The hub:** `/sit sofa` (or `sofa 2`), E near it (the map page's nearest
+- **The hub:** `/sit sofa` (or `sofa 2`), X near it (the map page's nearest
   seat), or a click on it in 3D sits one there: the nearest free seat,
   walking over first when it's out of reach, the room told, as for a
   built thing's seat. A piece's seats are worked out where it stands and
