@@ -376,7 +376,7 @@ that a mob names its own model in its record, as a room does:
   without a variant), drawn as made with the library's credit. Another
   colouring of a model is another variant: `looks/tools/fit_model.ts
   --colour MATERIAL=#RRGGBB` makes it. The hub's robot dog is the Botdog
-  in silver and the hub's teal.
+  in gunmetal inside a teal shell ("robot dog" in the library).
 - **The robot pets' looks** (test2's dog and cat): Botdog by Nikki Morin
   (CC BY 3.0, Poly Pizza), turned to face +z and made 0.5 m tall; Robotic
   Cat by thibsert (CC BY 4.0, Sketchfab), 0.7 m nose to tail, its "Ready
