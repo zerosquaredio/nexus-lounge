@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { makeConfig } from '../src/config.ts';
 import { BoardFiles, fileOrBlob } from '../src/board_files.ts';
 import { BoardManifests, manifestFiles } from '../src/board_manifests.ts';
+import { RetrySoonMs } from '../src/follower.ts';
 import type { AtClient } from '../src/atproto.ts';
 import type { Bbs } from '../src/registry.ts';
 import { box, buildGlb, makePng } from './glb.ts';
@@ -171,6 +172,41 @@ test('a file the board serves wrong is not kept, and not asked again within the 
         await s.manifests.take();
         assert.equal(s.fetched.length, 1);
         assert.equal(s.kept(), 0);
+    } finally {
+        s.done();
+    }
+});
+
+test("a file the board hasn't listed again yet (404, a board just started) is tried again in minutes, not the hour", async () => {
+    const s = setup();
+    try {
+        let clock = Date.parse('2026-12-14T08:00:00Z');
+        s.manifests.now = () => clock;
+        const model = s.served.get(hash(Model))!;
+        s.served.delete(hash(Model));
+        await s.manifests.refresh();
+        assert.ok(!s.files.has(hash(Model)), 'answered 404');
+        //  served now; a minute on, still waiting
+        s.served.set(hash(Model), model);
+        clock += 60_000;
+        await s.manifests.take();
+        assert.ok(!s.files.has(hash(Model)));
+        //  past the short wait: kept
+        clock += RetrySoonMs;
+        await s.manifests.take();
+        assert.ok(s.files.has(hash(Model)));
+        //  one served wrong still waits the hour
+        const other = setup();
+        try {
+            other.manifests.now = () => clock;
+            other.served.set(hash(Model), Buffer.alloc(Model.length, 1));
+            await other.manifests.refresh();
+            clock += RetrySoonMs + 1;
+            await other.manifests.take();
+            assert.equal(other.fetched.filter(h => h === hash(Model)).length, 1);
+        } finally {
+            other.done();
+        }
     } finally {
         s.done();
     }

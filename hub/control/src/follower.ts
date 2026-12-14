@@ -10,6 +10,9 @@ import type { Bbs } from './registry.ts';
 
 //  a failure, and the hourly allowance's window
 export const RetryMs = 60 * 60 * 1000;
+//  what failed only for not being there yet (a board just started, still
+//  publishing: it answered 404), tried again sooner
+export const RetrySoonMs = 2 * 60 * 1000;
 export const FetchWindowMs = 60 * 60 * 1000;
 //  the least time between two readings of one board's records
 export const MinReadGapMs = 60 * 1000;
@@ -28,6 +31,8 @@ export class BoardFollower {
     settleMs = 5_000;
     //  by the reader's key: when it last failed
     failed = new Map<string, number>();
+    //  those of them to try again after RetrySoonMs
+    private soonKeys = new Set<string>();
     private queue: Promise<void> = Promise.resolve();
     private soon = new Map<string, ReturnType<typeof setTimeout>>();
     private lastRead = new Map<string, number>();
@@ -69,19 +74,31 @@ export class BoardFollower {
     //  Failures an hour old forgotten, to be tried again
     forgetOldFailures(): void {
         for (const [key, at] of this.failed) {
-            if (this.deps.now() - at >= RetryMs) {
+            if (this.deps.now() - at >= this.waitFor(key)) {
                 this.failed.delete(key);
+                this.soonKeys.delete(key);
             }
         }
     }
 
     //  Whether |key| failed within the hour
     failedLately(key: string): boolean {
-        return this.deps.now() - (this.failed.get(key) ?? -Infinity) < RetryMs;
+        return this.deps.now() - (this.failed.get(key) ?? -Infinity) < this.waitFor(key);
     }
 
-    fail(key: string): void {
+    //  |soon|: it failed for not being there yet, tried again after
+    //  RetrySoonMs, not the hour
+    fail(key: string, soon = false): void {
         this.failed.set(key, this.deps.now());
+        if (soon) {
+            this.soonKeys.add(key);
+        } else {
+            this.soonKeys.delete(key);
+        }
+    }
+
+    private waitFor(key: string): number {
+        return this.soonKeys.has(key) ? RetrySoonMs : RetryMs;
     }
 
     //  Count |bytes| against what |bbs| may have had fetched this hour,

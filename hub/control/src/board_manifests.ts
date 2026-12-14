@@ -15,7 +15,7 @@ import type { AtClient } from './atproto.ts';
 import { fetchThroughTunnel } from './board_art.ts';
 import type { BoardFiles, FileKind, NamedFile } from './board_files.ts';
 import type { HubConfig } from './config.ts';
-import { BoardFollower } from './follower.ts';
+import { BoardFollower, RetrySoonMs } from './follower.ts';
 import { obj } from './input.ts';
 import { recordNames } from './nsids.ts';
 import type { Bbs } from './registry.ts';
@@ -368,6 +368,7 @@ export class BoardManifests {
         const fetch = this.deps.fetch ?? ((b: Bbs, sha256: string, max: number) => fetchThroughTunnel(this.deps.config, max)(b, sha256));
         const allowance = 2 * this.deps.config.assets.boardFiles.totalBytes;
         let kept = 0;
+        let notThere = false;
         for (const f of this.files.wanted(bbs.name)) {
             const key = `${bbs.name}/${f.sha256}`;
             if (this.follow.failedLately(key)) {
@@ -379,9 +380,19 @@ export class BoardManifests {
                 this.files.put(f.sha256, body);
                 kept += 1;
             } catch (e) {
-                this.follow.fail(key);
-                this.log(`board files: ${bbs.name}'s ${f.kind} ${f.sha256.slice(0, 12)} not kept: ${(e as Error).message}`);
+                //  a 404: not there yet (a board just started answers before
+                //  it's listed its files again), so tried again soon
+                const soon = /answered 404\b/.test((e as Error).message);
+                notThere ||= soon;
+                this.follow.fail(key, soon);
+                this.log(`board files: ${bbs.name}'s ${f.kind} ${f.sha256.slice(0, 12)} not kept: ${(e as Error).message}${soon ? ' (tried again in a few minutes)' : ''}`);
             }
+        }
+        if (notThere) {
+            const timer = setTimeout(() => {
+                void this.refresh([bbs.name]).catch(e => this.log(`board files: ${(e as Error).message}`));
+            }, RetrySoonMs + 5_000);
+            timer.unref?.();
         }
         if (kept) {
             this.log(`board files: kept ${kept} of ${bbs.name}'s file(s)`);
