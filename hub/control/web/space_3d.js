@@ -867,6 +867,13 @@ class View3D {
             //  two fingers: a pinch, nearer or farther (ahead, in first
             //  person), not a turn or a tap
             if ('touch' === e.pointerType) {
+                //  the first finger of a new touch: any still counted was lifted
+                //  without a word (over a button, or the browser took it), so
+                //  this is a tap or a drag, not a pinch (as buildDown)
+                if (e.isPrimary) {
+                    this.fingers.clear();
+                    this.pinch = null;
+                }
                 this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
                 if (this.fingers.size >= 2) {
                     down = null;
