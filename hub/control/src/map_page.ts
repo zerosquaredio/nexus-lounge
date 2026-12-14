@@ -710,7 +710,35 @@ export const MapScript = String.raw`(function () {
     }
     function canOpen(place) { return 'leaf' === place.type && place.online && place.terminal; }
 
+    //  The radio one listens to (resource_node.md §1.2): its station played
+    //  here, from the station itself, while one chose to listen, it's on,
+    //  and one stands in its room; nothing plays otherwise
+    var radio = { id: null, audio: null, url: '' };
+    function stationOf(o) {
+        var z = o && state && state.entities.get(o.zone), list = (z && z.stations) || [], found = null;
+        list.forEach(function (s) { if (s.id === o.tuned) { found = s; } });
+        return { here: list, station: found };
+    }
+    function syncRadio() {
+        var o = radio.id && state && state.entities.get(radio.id), me = state && standing();
+        var url = '';
+        if (o && o.on && me && me.place === o.zone) {
+            var st = stationOf(o).station;
+            url = (st && false !== st.live && st.url) || '';
+        }
+        if (url === radio.url) { return; }
+        radio.url = url;
+        if (!url) {
+            if (radio.audio) { radio.audio.pause(); radio.audio.removeAttribute('src'); radio.audio.load(); }
+            return;
+        }
+        if (!radio.audio) { radio.audio = new Audio(); radio.audio.preload = 'none'; }
+        radio.audio.src = url;
+        radio.audio.play().catch(function () { radio.url = ''; });
+    }
+    function hostOf(url) { try { return new URL(url).host; } catch (e) { return url; } }
     function draw() {
+        syncRadio();
         var p = places(), all = p.rooms.concat(p.leaves), at = {};
         while (svg.firstChild) { svg.removeChild(svg.firstChild); }
         //  (an svg has no hidden property: the attribute itself)
@@ -1607,7 +1635,8 @@ export const MapScript = String.raw`(function () {
         //  what can be done with it is for those in the world (who have
         //  the chat open), as the hub's rules say; others only look
         var inWorld = canAct();
-        var said = JSON.stringify([o.actions || [], inWorld, o.carry || null, o.heldBy || null, !!o.away, o.reacts || null, o.tool || null]);
+        var tuning = 'radio' === o.player ? stationOf(o) : null;
+        var said = JSON.stringify([o.actions || [], inWorld, o.carry || null, o.heldBy || null, !!o.away, o.reacts || null, o.tool || null, tuning && [o.on, o.tuned, tuning.here, radio.id === o.id]]);
         if (said !== shown.actions) {
             shown.actions = said;
             while (shown.forms.firstChild) { shown.forms.removeChild(shown.forms.firstChild); }
@@ -1677,6 +1706,49 @@ export const MapScript = String.raw`(function () {
                 else if (o.carry && !o.heldBy) { act('Pick up', 'Pick it up (you walk over to it if it’s far); one thing at a time', 'take'); }
                 if (o.away) { act('Send home', 'Back where it was built (for its keepers: its place’s owners, whoever made it)', 'home'); }
                 shown.forms.appendChild(row);
+            }
+            if (tuning) {
+                //  a radio (resource_node.md §1.2): what it plays, from whose
+                //  node; its power and station, for anyone here; and
+                //  listening, each one's own choice, saying where it connects
+                var st = tuning.station, from = st ? nodeTitle(st.node) + (st.with ? '’s deck' : '’s node') : '';
+                var line = !o.on
+                    ? 'Off. ' + (tuning.here.length ? tuning.here.length + (1 === tuning.here.length ? ' station' : ' stations') + ' on offer here.' : 'No node offers a station here.')
+                    : st
+                      ? 'Playing ' + st.name + ', from ' + from + (st.playing ? ': ' + st.playing : '') + (false === st.live ? ' (off the air just now)' : '') + '.'
+                      : 'On, but no node offers a station here.';
+                shown.forms.appendChild(html('p', line));
+                if (st && st.credit) { shown.forms.appendChild(html('p', st.credit, 'dim')); }
+                var rrow = html('div', undefined, 'row'), rid = o.id.replace(/^built:/, '');
+                var tune = function (label, tip, m) {
+                    var b = html('button', label);
+                    b.type = 'button';
+                    b.title = tip;
+                    b.addEventListener('click', function () {
+                        m.op = 'tune';
+                        m.thing = rid;
+                        edit(m, function (r) { if (shown) { shown.said.textContent = String(r.said || ''); } });
+                    });
+                    rrow.appendChild(b);
+                };
+                if (inWorld) {
+                    tune(o.on ? 'Switch off' : 'Switch on', 'For the whole room', { on: !o.on });
+                    tune('Previous', 'The station before, for the whole room', { step: -1 });
+                    tune('Next', 'The next station on offer here, for the whole room', { step: 1 });
+                }
+                var lb = html('button', radio.id === o.id ? 'Stop listening' : 'Listen');
+                lb.type = 'button';
+                lb.title = radio.id === o.id ? 'Stop playing it on this device' : 'Play it on this device while you’re in the room';
+                lb.addEventListener('click', function () {
+                    if (radio.id === o.id) { radio.id = null; syncRadio(); updateObject(); return; }
+                    var hosts = tuning.here.map(function (s) { return hostOf(s.url); }).filter(function (h, i, a) { return a.indexOf(h) === i; });
+                    if (hosts.length && !window.confirm('Your browser will play the station straight from ' + hosts.join(', ') + ', which sees your address, as any web radio does. Listen?')) { return; }
+                    radio.id = o.id;
+                    syncRadio();
+                    updateObject();
+                });
+                rrow.appendChild(lb);
+                shown.forms.appendChild(rrow);
             }
             if (inWorld && 'built' === o.type && (o.seats || []).length && !o.heldBy) {
                 //  a seat (H43 step c): sit on it, or up again

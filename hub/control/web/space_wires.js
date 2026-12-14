@@ -32,8 +32,9 @@ const White = 0xffffff;
 const IfaceRadius = 0.25;
 const PacketSpeed = 1.2;
 
-//  A node's colour, from its id: the same in every room and every view
-export function nodeColour(id) {
+//  A node's colour, from its id and whose it is (|of|: hub, board or
+//  person): the same in every room and every view
+export function nodeColour(id, of) {
     if (!id || 'hub' === id) {
         return new Color(HubColour);
     }
@@ -43,7 +44,7 @@ export function nodeColour(id) {
     }
     //  one of its kind's, lighter or darker by the id, so nodes of a kind
     //  differ (cobalt lifted, to be seen against a dark room)
-    const list = id.startsWith('person:') ? People : Boards;
+    const list = 'hub' === of ? [HubColour] : 'person' === of || id.startsWith('person:') ? People : Boards;
     const c = new Color(list[h % list.length]);
     const hsl = c.getHSL({});
     const light = Math.max(0.4, hsl.l) + (((h >>> 8) % 5) - 2) * 0.05;
@@ -56,7 +57,7 @@ export const linkNodes = link => link.nodes || (link.node ? [link.node] : []);
 //  A wire's colour: its node's; a node terminal's opening several, white
 export const wireColour = link => {
     const nodes = linkNodes(link);
-    return 1 === nodes.length ? nodeColour(nodes[0]) : new Color(White);
+    return 1 === nodes.length ? nodeColour(nodes[0], link.of) : new Color(White);
 };
 
 //  Where a room's node interface is: the middle of a wall clear of its ways
@@ -177,14 +178,17 @@ export class Wires {
             }
             keep.add(link.id);
             const was = this.list.get(link.id);
-            const key = JSON.stringify([linkNodes(link), link.busy || 0, link.kind]);
-            if (was && was.key === key && was.obj === obj) {
+            //  its other end: the node interface, or a person whose deck
+            //  carries its node (where they're drawn)
+            const to = link.to && !link.to.startsWith('iface:') ? find(link.to) : null;
+            const key = JSON.stringify([linkNodes(link), link.of, link.busy || 0, link.kind, link.to]);
+            if (was && was.key === key && was.obj === obj && was.toObj === to) {
                 continue;
             }
             if (was) {
                 this.drop(was);
             }
-            this.list.set(link.id, { link, obj, key, colour: wireColour(link), tube: null, packets: [], ends: null, height: null, measured: 0 });
+            this.list.set(link.id, { link, obj, toObj: to, key, colour: wireColour(link), tube: null, packets: [], ends: null, height: null, measured: 0, toHeight: null });
         }
         for (const [id, w] of this.list) {
             if (!keep.has(id)) {
@@ -200,12 +204,13 @@ export class Wires {
         if (!this.shown || !this.sphere) {
             return;
         }
-        const end = this.sphere.position;
         const packets = 'medium' === this.detail || 'high' === this.detail;
         for (const w of this.list.values()) {
-            const start = this.anchor(w, seconds);
-            if (!w.ends || w.ends.distanceToSquared(start) > 0.0004) {
-                w.ends = start.clone();
+            const start = this.anchor(w, w.obj, 'height', seconds);
+            //  a deck's wire ends at its owner's hip, where a deck would hang
+            const end = w.toObj ? this.anchor(w, w.toObj, 'toHeight', seconds) : this.sphere.position;
+            if (!w.ends || w.ends[0].distanceToSquared(start) > 0.0004 || w.ends[1].distanceToSquared(end) > 0.0004) {
+                w.ends = [start.clone(), end.clone()];
                 this.lay(w, start, end, packets);
             }
             if (w.packets.length) {
@@ -221,15 +226,15 @@ export class Wires {
     }
 
     //  Where a wire leaves its thing: its middle, half its height up
-    anchor(w, seconds) {
-        const at = w.obj.getWorldPosition(new Vector3());
+    anchor(w, obj, key, seconds) {
+        const at = obj.getWorldPosition(new Vector3());
         //  its height, measured again until its model has come
-        if (null === w.height || (w.height < 0.05 && seconds - w.measured > 1)) {
-            const box = new Box3().setFromObject(w.obj);
-            w.height = box.isEmpty() ? 0 : Math.max(0, box.max.y - at.y);
-            w.measured = seconds;
+        if (null === w[key] || (w[key] < 0.05 && seconds - (w[key + 'At'] || 0) > 1)) {
+            const box = new Box3().setFromObject(obj);
+            w[key] = box.isEmpty() ? 0 : Math.max(0, box.max.y - at.y);
+            w[key + 'At'] = seconds;
         }
-        at.y += Math.max(0.1, w.height * 0.5);
+        at.y += Math.max(0.1, w[key] * 0.5);
         return at;
     }
 

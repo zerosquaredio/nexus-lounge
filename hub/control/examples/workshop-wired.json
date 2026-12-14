@@ -5,7 +5,7 @@
         { "op": "make", "kind": "decoration", "title": "wired desk", "at": { "x": -6, "z": -5.6 } },
         { "op": "facts", "thing": "wired desk", "size": { "x": 1.4, "y": 0.75, "z": 0.7 }, "look": "table", "variant": 1 },
         { "op": "make", "kind": "decoration", "title": "radio", "at": { "x": -6.4, "y": 0.75, "z": -5.6 }, "facing": 180 },
-        { "op": "facts", "thing": "radio", "size": { "x": 0.36, "y": 0.24, "z": 0.14 }, "look": "radio", "node": "hub" },
+        { "op": "facts", "thing": "radio", "size": { "x": 0.36, "y": 0.24, "z": 0.14 }, "look": "radio", "player": "radio" },
         { "op": "make", "kind": "decoration", "title": "laptop", "at": { "x": -5.7, "y": 0.75, "z": -5.6 }, "facing": 180 },
         { "op": "facts", "thing": "laptop", "size": { "x": 0.38, "y": 0.26, "z": 0.3 }, "look": "laptop", "node": "hub" },
         { "op": "make", "kind": "decoration", "title": "street terminal", "at": { "x": -7.8, "z": -5.4 }, "facing": 180 },
