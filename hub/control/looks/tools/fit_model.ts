@@ -4,6 +4,7 @@
 //
 //    node fit_model.ts IN.(glb|gltf) OUT.glb [--turn DEGREES] [--height M |
 //      --length M] [--clip FROM=TO ...] [--drop CLIP ...]
+//      [--colour MATERIAL=#RRGGBB ...]
 //
 //  --turn     degrees about the vertical, turning the model left (counter-
 //             clockwise seen from above), so that its front faces +z
@@ -12,6 +13,8 @@
 //  --clip     a clip renamed: "Cat|Chilling=idle" (the hub plays idle, walk
 //             and run by name)
 //  --drop     a clip left out (a single pose, say)
+//  --colour   a material's colour, by its name, as a web colour (sRGB; its
+//             see-through kept): another colouring of the same model
 //
 //  Its JPEG pictures lose any colour profile (APP2 ICC_PROFILE segments),
 //  byte for byte otherwise: the hub draws pictures as sRGB, and refuses a
@@ -27,7 +30,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 const args = process.argv.slice(2);
 const [input, output] = args;
 if (!input || !output) {
-    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP]');
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB]');
     process.exit(2);
 }
 const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
@@ -36,6 +39,16 @@ const height = option('--height')[0];
 const length = option('--length')[0];
 const renames = new Map(option('--clip').map(c => c.split('=') as [string, string]));
 const drops = new Set(option('--drop'));
+const colours = new Map(
+    option('--colour').map(c => {
+        const m = /^(.+)=#([0-9a-fA-F]{6})$/.exec(c);
+        if (!m) {
+            console.error(`--colour ${c}: MATERIAL=#RRGGBB`);
+            process.exit(2);
+        }
+        return [m[1]!, m[2]!] as [string, string];
+    })
+);
 
 const io = new NodeIO().setLogger(new Logger(Logger.Verbosity.ERROR)).registerExtensions(ALL_EXTENSIONS);
 const doc = await io.read(input);
@@ -81,6 +94,19 @@ for (const clip of root.listAnimations()) {
         }
     }
     console.log(`clip ${clip.getName()}: ${clip.listChannels().length} tracks (${still} still ones left out)`);
+}
+
+//  the colours asked for: sRGB to the linear values glTF keeps
+const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+for (const [name, hex] of colours) {
+    const m = root.listMaterials().find(x => x.getName() === name);
+    if (!m) {
+        console.error(`--colour: no material named ${name} (${root.listMaterials().map(x => x.getName()).join(', ')})`);
+        process.exit(2);
+    }
+    const rgb = [0, 2, 4].map(i => linear(parseInt(hex.slice(i, i + 2), 16) / 255));
+    m.setBaseColorFactor([rgb[0]!, rgb[1]!, rgb[2]!, m.getBaseColorFactor()[3]!]);
+    console.log(`material ${name}: #${hex}`);
 }
 
 //  JPEGs without their colour profiles

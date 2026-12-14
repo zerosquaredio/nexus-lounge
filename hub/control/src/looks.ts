@@ -973,7 +973,7 @@ export class WorldLooks {
     //  A variant from the hub's library (build_looks_content.md decision
     //  11), by name and number (its default without one), as a look; its
     //  credit with it. Withdrawn variants still found, for what uses them
-    libraryLook(name: string, n?: number, kind: SlotKind = 'model'): LookRef | null {
+    libraryLook(name: string, n?: number, kind: SlotKind = 'model', slot = 'object'): LookRef | null {
         const found = this.deps.hub?.variant(name, n);
         if (!found || kind !== found.variant.kind || this.deps.blocked?.(found.variant.sha256)) {
             return null;
@@ -988,7 +988,7 @@ export class WorldLooks {
                 ...(v.metres ? { metres: v.metres } : {}),
             },
             kind,
-            'object'
+            slot
         );
     }
 

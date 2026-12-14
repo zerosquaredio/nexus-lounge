@@ -107,7 +107,7 @@ describe('object and program records, as the hub reads them', () => {
         const odd = objectRecordOf(objectRecord({ model: { ...model, mediaType: 'image/png' }, modelCredit: credit }), Prefix, 600);
         assert.ok(odd, 'the object is taken');
         assert.equal(odd.own, undefined, 'without the model');
-        assert.deepEqual(objectRecordOf(objectRecord({ model, modelCredit: { text: 'x', url: 'http://plain' } }), Prefix, 600)!.own!.credit, { text: 'x' }, 'a link not https left out');
+        assert.deepEqual(objectRecordOf(objectRecord({ model, modelCredit: { text: 'x', url: 'http://plain' } }), Prefix, 600)!.own, { model: model.sha256, credit: { text: 'x' } }, 'a link not https left out');
     });
 
     it('reads an object: its program, input, interval and title', () => {
@@ -363,6 +363,14 @@ describe('the objects BBSes publish', () => {
             o.objects().map(x => [x.bbs, x.did, x.rkey, x.title, x.mob?.home]),
             [['hub', 'did:web:hub.example', 'mascot', 'The hub cat', 'entry']]
         );
+        assert.equal(o.objects()[0]!.own, undefined, 'no model named: the slot look');
+        //  its model from the hub's library: kept as its own
+        mobs = [{ ...mascot, model: { library: 'robot dog', variant: 2 } } as typeof mascot];
+        const named = hubOnly();
+        await named.refresh();
+        assert.deepEqual(named.objects()[0]!.own, { library: 'robot dog', variant: 2 });
+        assert.throws(() => draftConfig({ space: { enabled: true, mobs: [{ ...mascot, model: { library: '' } }] } }), /space.mobs/);
+        assert.throws(() => draftConfig({ space: { enabled: true, mobs: [{ ...mascot, model: { library: 'x', variant: 0 } }] } }), /space.mobs/);
         //  taken out of hub.json: let go
         mobs = [];
         const without = hubOnly();

@@ -479,6 +479,25 @@ describe("the admin's moves", () => {
             objects: () => [{ ...entity('zone:entry', true), id: 'object:did:web:hub.test/greeter', owner: 'hub' }],
         });
         assert.ok(hubs.entities.some(e => 'object:did:web:hub.test/greeter' === e.id));
+        //  its model from the hub's library: drawn as made, its credit the
+        //  library's
+        const credit = { text: 'Botdog by Nikki Morin', licence: 'CC-BY-3.0' };
+        const asked: unknown[] = [];
+        const dressed = buildState({
+            ...live.sources,
+            objects: () => [{ ...entity('zone:entry', true), id: 'object:did:web:hub.test/greeter', owner: 'hub', ownModel: { library: 'robot dog', variant: 2 } }],
+            looks: {
+                libraryLook: (...a: unknown[]) => (asked.push(a), { url: '/assets/' + 'c'.repeat(64), sha256: 'c'.repeat(64), credit }),
+                pick: () => null,
+                place: () => null,
+                boardLook: () => null,
+                ownLook: () => null,
+            } as never,
+        });
+        const greeter = dressed.entities.find(e => 'object:did:web:hub.test/greeter' === e.id) as { model?: unknown; ownModel?: unknown };
+        assert.deepEqual(greeter.model, { url: '/assets/' + 'c'.repeat(64), sha256: 'c'.repeat(64), credit, asMade: true });
+        assert.equal(greeter.ownModel, undefined, 'not sent on');
+        assert.deepEqual(asked, [['robot dog', 2, 'model', 'mob']]);
 
         const ana = peer();
         const ben = peer();

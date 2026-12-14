@@ -134,10 +134,10 @@ export interface ObjectRecord {
     own?: OwnModel;
 }
 
-export interface OwnModel {
-    model: string;
-    credit?: FileCredit;
-}
+//  (a board's: its file by hash, with the record's credit; the hub's own
+//  mobs: a model in the hub's library, by name and variant, its credit
+//  the library's)
+export type OwnModel = { model: string; credit?: FileCredit } | { library: string; variant?: number };
 
 export type RunPlace = 'own' | 'hub';
 const RunPlaces: readonly string[] = ['own', 'hub'];
@@ -851,8 +851,11 @@ export class BoardObjects {
                     input: m.input ?? {},
                     ...(undefined === m.interval ? { interval: 300 } : { interval: m.interval }),
                     mob: m.mob,
+                    ...(m.model ? { model: m.model } : {}),
                 };
-                const record = objectRecordOf(value, prefix, this.settings.minInterval, hub.bbsDid!);
+                const taken = objectRecordOf(value, prefix, this.settings.minInterval, hub.bbsDid!);
+                //  its model from the hub's library, as hub.json names it
+                const record = taken && m.model ? { ...taken, own: { library: m.model.library, ...(m.model.variant ? { variant: m.model.variant } : {}) } } : taken;
                 if (!record) {
                     this.log(`board objects: the hub's own ${m.name} can't be taken as hub.json gives it`);
                     continue;

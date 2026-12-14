@@ -19,6 +19,9 @@ export interface HubMob {
     input?: Record<string, unknown>;
     interval?: number;
     mob: Record<string, unknown>;
+    //  its model, from the hub's library (hubctl library): by name, and
+    //  variant (its default without one); drawn as made
+    model?: { library: string; variant?: number };
 }
 
 export interface HubConfig {
@@ -687,7 +690,7 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
     }
     const mobs = config.space.mobs;
     const hubMobBad =
-        'space.mobs is a list of { "name", "title", "program": { "sha256", "did" }, "input": {}, "interval": seconds, "mob": { "home", "short", ... } }';
+        'space.mobs is a list of { "name", "title", "program": { "sha256", "did" }, "input": {}, "interval": seconds, "mob": { "home", "short", ... }, "model": { "library", "variant" } (optional) }';
     if (!Array.isArray(mobs) || mobs.length > 20) {
         throw new HubError('config', `${hubMobBad}, up to 20`);
     }
@@ -702,7 +705,13 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
             !/^[0-9a-f]{64}$/.test(String(m.program.sha256)) ||
             !/^did:[a-z]+:[a-zA-Z0-9._:%-]{1,200}$/.test(String(m.program.did)) ||
             !m.mob ||
-            'object' !== typeof m.mob
+            'object' !== typeof m.mob ||
+            (undefined !== m.model &&
+                (!m.model ||
+                    'object' !== typeof m.model ||
+                    'string' !== typeof m.model.library ||
+                    !m.model.library ||
+                    (undefined !== m.model.variant && !(Number.isInteger(m.model.variant) && m.model.variant >= 1))))
         ) {
             throw new HubError('config', hubMobBad);
         }

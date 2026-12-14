@@ -582,7 +582,14 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
         //  (its record's own model over those, a mob's own look)
         .map(({ ownModel, ...o }) => {
             const board = o.owner.startsWith('leaf:') ? o.owner.slice(5) : null;
-            const own = board && ownModel ? (s.looks?.ownLook(board, ownModel, o.mob ? 'mob' : 'object') ?? null) : null;
+            const slot = o.mob ? 'mob' : 'object';
+            const own = !ownModel
+                ? null
+                : 'library' in ownModel
+                  ? (s.looks?.libraryLook(ownModel.library, ownModel.variant, 'model', slot) ?? null)
+                  : board
+                    ? (s.looks?.ownLook(board, ownModel, slot) ?? null)
+                    : null;
             const m = own ?? s.looks?.pick(board, o.mob ? ['mob'] : [`object:${o.kind}`, 'object']);
             //  (its own drawn as made, in metres, as its record says)
             return m ? { ...o, model: own ? { ...m, asMade: true as const } : m } : o;
