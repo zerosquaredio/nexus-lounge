@@ -226,11 +226,68 @@ export interface Group {
     members: string[];
 }
 
+//  A data connection (resource_node.md §1.2): from a thing to its room's
+//  node interface (iface:<zone>), the one every node with anything in the
+//  room is merged into. |kind| data for a thing a node drives (|node|),
+//  terminal for a node terminal (the |nodes| it opens); |busy| how busy it
+//  has been lately, 0 (idle) to 4, never what passes
 export interface Link {
     id: string;
     from: string;
     to: string;
     kind: string;
+    zone?: string;
+    node?: string;
+    nodes?: string[];
+    busy?: number;
+}
+
+//  A room's node interface, by its zone's id
+export const ifaceOf = (zone: string) => `iface:${zone}`;
+
+//  How busy a link is, from how many times its thing changed in the last
+//  BusyMs: none, a few, some, many, a stream
+export const BusyMs = 30_000;
+export const busyOf = (changes: number) => (changes <= 0 ? 0 : changes <= 3 ? 1 : changes <= 15 ? 2 : changes <= 60 ? 3 : 4);
+
+//  Whether a thing changed, for how busy its link is: not its words (a
+//  built thing's, saying where it is, change as others come and go) nor
+//  its look (the hub's lighter copy, made after it starts)
+const changedData = (a: Entity, b: Entity | undefined) => {
+    const plain = (e: Entity | undefined) => JSON.stringify(e, (k, v) => ('said' === k || 'model' === k ? undefined : v));
+    return plain(a) !== plain(b);
+};
+
+//  The links of a state's things: those a node drives (a board's objects
+//  and mobs, its own; built things wired to one), then node terminals,
+//  opening the nodes they name, or all those in their room (the hub's
+//  where there are none)
+export function linksOf(entities: Entity[]): Link[] {
+    const links: Link[] = [];
+    const inRoom = new Map<string, Set<string>>();
+    const add = (from: string, zone: string, node: string) => {
+        links.push({ id: `link:${from}`, from, to: ifaceOf(zone), kind: 'data', zone, node });
+        inRoom.set(zone, (inRoom.get(zone) ?? new Set()).add(node));
+    };
+    const terminals: { id: string; zone: string; terminal: 'all' | string[] }[] = [];
+    for (const e of entities) {
+        const x = e as { id: string; type: string; zone?: string | null; owner?: string; node?: string; terminal?: 'all' | string[] };
+        if (!x.zone) {
+            continue;
+        }
+        if ('object' === x.type && x.owner) {
+            add(x.id, x.zone, x.owner);
+        } else if ('built' === x.type && x.terminal) {
+            terminals.push({ id: x.id, zone: x.zone, terminal: x.terminal });
+        } else if ('built' === x.type && x.node) {
+            add(x.id, x.zone, x.node);
+        }
+    }
+    for (const t of terminals) {
+        const nodes = 'all' === t.terminal ? [...(inRoom.get(t.zone) ?? [])].sort() : t.terminal;
+        links.push({ id: `link:${t.id}`, from: t.id, to: ifaceOf(t.zone), kind: 'terminal', zone: t.zone, nodes: nodes.length ? nodes : ['hub'] });
+    }
+    return links.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 export interface LiveState {
@@ -622,8 +679,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
         });
 
     const byId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-    return {
-        entities: [
+    const entities: Entity[] = [
             ...leaves.sort(byId),
             ...zones,
             ...rooms,
@@ -641,10 +697,12 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                     return m && !b.model ? { ...b, model: m } : b;
                 })
                 .sort(byId),
-        ],
+    ];
+    return {
+        entities,
         presence: presence.sort(byId),
         groups,
-        links: [],
+        links: linksOf(entities),
     };
 }
 
@@ -671,7 +729,7 @@ export function hideMuted(state: LiveState, muted: ReadonlySet<string>, seesShut
             ),
         presence: state.presence.filter(p => !muted.has(p.person) && !shut.has(p.place)),
         groups: state.groups.map(g => ({ ...g, members: g.members.filter(m => !muted.has(m)) })),
-        links: state.links.filter(l => !muted.has(l.from) && !muted.has(l.to) && !shut.has(l.from) && !shut.has(l.to)),
+        links: state.links.filter(l => !muted.has(l.from) && !muted.has(l.to) && !shut.has(l.from) && !shut.has(l.to) && !shut.has(l.zone ?? '')),
     };
 }
 
@@ -752,6 +810,9 @@ export class Live {
     //  build_object_actions.md §5
     private usedBy = new Map<string, number[]>();
     private usedOn = new Map<string, number[]>();
+    //  when each linked thing last changed, in the last BusyMs, for how
+    //  busy its link is
+    private changed = new Map<string, number[]>();
 
     constructor(
         sources: LiveSources,
@@ -982,7 +1043,7 @@ export class Live {
             return;
         }
         const before = this.state;
-        const next = buildState(this.sources, this.visits());
+        const next = this.busy(before, buildState(this.sources, this.visits()));
         const shared = diffState(before, next);
         this.state = next;
         const seq = this.seq + 1;
@@ -1024,6 +1085,27 @@ export class Live {
         if (sent) {
             this.seq = seq;
         }
+    }
+
+    //  |next| with how busy each link is: how often its thing changed lately
+    busy(before: LiveState, next: LiveState): LiveState {
+        if (!next.links.length && !this.changed.size) {
+            return next;
+        }
+        const now = this.now();
+        const old = new Map(before.entities.map(e => [e.id, e]));
+        const things = new Map(next.entities.map(e => [e.id, e]));
+        const kept = new Map<string, number[]>();
+        for (const l of next.links) {
+            const times = (this.changed.get(l.from) ?? []).filter(t => now - t < BusyMs);
+            const was = old.get(l.from);
+            if (was && changedData(was, things.get(l.from))) {
+                times.push(now);
+            }
+            kept.set(l.from, times);
+        }
+        this.changed = kept;
+        return { ...next, links: next.links.map(l => ({ ...l, busy: busyOf(kept.get(l.from)?.length ?? 0) })) };
     }
 
     //  What a viewer tells the hub: { "$type": "<nsid>.at", "place": "leaf:<name>" | null }

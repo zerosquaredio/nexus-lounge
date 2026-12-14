@@ -189,6 +189,7 @@
         "build.facts.shape": "{thing} is now a {shape}, in its colour, at its size.",
         "build.look.unknown": "The hub's library has no \"{name}\"{n, plural, =0 {} other { {n}}} to choose: /model THING NAME [N], the names as the build panel's Look lists them.",
         "build.shape.unknown": "\"{shape}\" isn't a shape: {shapes}.",
+        "build.node.unknown": "\"{node}\" isn't a node a thing here can be wired to: only the hub, for now.",
         "build.usage.floor": "/floor NAME [N]: the floor from the hub's library, by its name and number (its default without one): /floor wood 2. /floor ? lists the names, /floor wood ? its variants; /floor none, back to the hub's.",
         "build.usage.walls": "/walls NAME [N]: the walls from the hub's library, by its name and number (its default without one): /walls plaster 2. /walls ? lists the names, /walls plaster ? its variants; /walls none, back to the hub's.",
         "build.floor.set": "{place}'s floor is now {words} ({name} {n}).",

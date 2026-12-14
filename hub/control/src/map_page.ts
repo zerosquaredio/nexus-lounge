@@ -306,6 +306,9 @@ export const MapScript = String.raw`(function () {
     //  the 3D view's detail (debug, low, medium, high), kept here for it
     var detail3d = null;
     try { detail3d = localStorage.getItem('hub-detail-3d'); } catch (e) { /* none kept */ }
+    //  and its Wires switch (resource_node.md §1.2)
+    var wires3d = false;
+    try { wires3d = '1' === localStorage.getItem('hub-wires-3d'); } catch (e) { /* none kept */ }
     function temperature(v, rounded) {
         if ('number' !== typeof v.temperature) { return ''; }
         var t = 'f' === units ? v.temperature * 9 / 5 + 32 : v.temperature;
@@ -1282,6 +1285,59 @@ export const MapScript = String.raw`(function () {
         h.setAttribute('tabindex', '-1');
         h.focus();
     }
+    //  A room's node interface (resource_node.md §1.2): its plain panel,
+    //  the nodes merged into it and what each drives here, kept up to date
+    function openIface(zone) {
+        if (!panel || !state) { return; }
+        while (panel.firstChild) { panel.removeChild(panel.firstChild); }
+        shown = { id: 'iface:' + zone, iface: zone, picked: null, from: null, turned: null, promote: 'q', actions: '' };
+        var h = html('h3', 'Node interface');
+        var close = html('button', 'Close');
+        close.type = 'button';
+        close.addEventListener('click', closeObject);
+        h.appendChild(close);
+        panel.appendChild(h);
+        panel.appendChild(html('p', 'Every node with anything in this room, merged into one. Each thing a node drives is wired to it; how busy a wire has been lately is shown, never what passes.', 'dim'));
+        shown.words = html('div');
+        panel.appendChild(shown.words);
+        shown.said = html('p', '', 'dim');
+        shown.forms = html('div');
+        panel.appendChild(shown.said);
+        panel.hidden = false;
+        updateIface();
+        h.setAttribute('tabindex', '-1');
+        h.focus();
+    }
+    var Busy = ['idle', 'a little busy', 'busy', 'very busy', 'streaming'];
+    function nodeTitle(n) {
+        if ('hub' === n) { return 'The hub'; }
+        var e = state && state.entities.get(n);
+        return e ? (e.title || e.name || n) : n.replace(/^leaf:/, '');
+    }
+    function updateIface() {
+        var into = shown.words, byNode = new Map();
+        while (into.firstChild) { into.removeChild(into.firstChild); }
+        state.links.forEach(function (l) {
+            if (l.zone !== shown.iface) { return; }
+            var thing = state.entities.get(l.from);
+            var name = thing ? (thing.title || nameOf(thing)) : l.from;
+            var line = 'terminal' === l.kind ? name + ' (a node terminal)' : name + ': ' + Busy[l.busy || 0];
+            (l.nodes || [l.node]).forEach(function (n) {
+                if (!byNode.has(n)) { byNode.set(n, []); }
+                byNode.get(n).push(line);
+            });
+        });
+        if (!byNode.size) {
+            into.appendChild(html('p', 'No node drives anything here yet.'));
+            return;
+        }
+        byNode.forEach(function (lines, n) {
+            into.appendChild(html('h4', nodeTitle(n)));
+            var ul = html('ul');
+            lines.sort().forEach(function (t) { ul.appendChild(html('li', t)); });
+            into.appendChild(ul);
+        });
+    }
     //  a tool being aimed (10d): the next thing clicked, with its colour or
     //  which way to grow
     var useAim = null;
@@ -1511,6 +1567,7 @@ export const MapScript = String.raw`(function () {
     //  The panel brought up to date with its object; closed if it's gone
     function updateObject() {
         if (!shown) { return; }
+        if (shown.iface) { if (state) { updateIface(); } return; }
         var o = state && state.entities.get(shown.id);
         if (!o) { closeObject(); return; }
         //  a built thing: where it is (or who holds it), and what it is
@@ -3656,6 +3713,7 @@ export const MapScript = String.raw`(function () {
         send: send,
         openBoard: function (leaf) { if (canOpen(leaf)) { openBoard(leaf); } },
         openObject: openObject,
+        openIface: openIface,
         enterPortal: function (name) {
             var z = shownZone(), x = z && (z.portals || []).filter(function (p) { return p.name === name; })[0];
             if (x) { enterPortal(x, window.hubMap.here()); }
@@ -3680,6 +3738,8 @@ export const MapScript = String.raw`(function () {
         buildAt: function (at) { buildAt(at); },
         walkTo: function (at) { send('walk', { x: Math.round(at.x * 10) / 10, z: Math.round(at.z * 10) / 10 }); },
         detail: function () { return detail3d; },
+        wires: function () { return wires3d; },
+        setWires: function (on) { wires3d = !!on; try { localStorage.setItem('hub-wires-3d', on ? '1' : '0'); } catch (e) { /* this page only */ } },
         setDetail: function (d) { var was = detail3d; detail3d = d; try { localStorage.setItem('hub-detail-3d', d); } catch (e) { /* this page only */ } if (('debug' === was) !== ('debug' === d)) { draw(); } },
         throwAim: function () { return throwAim; },
         throwAt: throwAt,

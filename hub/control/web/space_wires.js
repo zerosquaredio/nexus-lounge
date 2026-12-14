@@ -1,0 +1,290 @@
+//  The 3D view's data connections (resource_node.md §1.2): a room's node
+//  interface, an unseen sphere set halfway into the middle of a wall that
+//  every node with anything in the room is merged into, and a wire from
+//  each thing a node drives (and each node terminal) to it, in its node's
+//  colour. How busy a wire has been lately shows as its thickness at Debug
+//  and Low, and as packets moving along it at Medium and High; never what
+//  passes. Drawn when the view's Wires switch is on (always at Debug), or
+//  for the things traced alone.
+
+import {
+    AdditiveBlending,
+    Box3,
+    CatmullRomCurve3,
+    Color,
+    Group,
+    Mesh,
+    MeshBasicMaterial,
+    SphereGeometry,
+    TubeGeometry,
+    Vector3,
+} from '../vendor/three/build/three.module.js';
+
+//  the hub's own colour; boards' and other hubs' nodes blues, people's reds
+export const HubColour = 0x2fb8ff;
+const White = 0xffffff;
+const IfaceRadius = 0.25;
+const PacketSpeed = 1.2;
+
+//  A node's colour, from its id: the same in every room and every view
+export function nodeColour(id) {
+    if (!id || 'hub' === id) {
+        return new Color(HubColour);
+    }
+    let h = 7;
+    for (let i = 0; i < id.length; i++) {
+        h = (h * 31 + id.charCodeAt(i)) >>> 0;
+    }
+    const person = id.startsWith('person:');
+    //  blues 205 to 245 degrees, reds 345 to 15; lighter or darker
+    const hue = person ? (345 + (h % 30)) % 360 : 205 + (h % 40);
+    const light = 0.42 + ((h >>> 8) % 28) / 100;
+    return new Color().setHSL(hue / 360, 0.85, light);
+}
+
+//  A link's nodes: a node terminal's, or the one driving a thing
+export const linkNodes = link => link.nodes || (link.node ? [link.node] : []);
+
+//  A wire's colour: its node's; a node terminal's opening several, white
+export const wireColour = link => {
+    const nodes = linkNodes(link);
+    return 1 === nodes.length ? nodeColour(nodes[0]) : new Color(White);
+};
+
+//  Where a room's node interface is: the middle of a wall clear of its ways
+//  through (|ways|, points on the floor), the one nearest the things wired
+//  to it (|things|), else the wall farthest from the ways; at half the
+//  walls' height, and which way that wall faces; moved along the wall to
+//  the nearest place clear of what's on it (|others|: a sign, say)
+export const ClearOfWays = 2;
+const ClearOfThings = 1.2;
+export function ifaceSpot(zone, ways, wallHeight, things = [], others = []) {
+    const wall = pick(zone, ways, things);
+    const along = 0 === wall.turn || Math.PI === wall.turn ? 'x' : 'z';
+    const half = (along === 'x' ? zone.layout.size.x : zone.layout.size.z) / 2 - 1;
+    for (let d = 0; d <= half; d += 0.5) {
+        for (const at of d ? [d, -d] : [0]) {
+            const p = { ...wall, [along]: at };
+            if (others.every(o => Math.hypot(o.x - p.x, o.z - p.z) >= ClearOfThings)) {
+                return { ...p, y: wallHeight / 2 };
+            }
+        }
+    }
+    return { ...wall, y: wallHeight / 2 };
+}
+
+function pick(zone, ways, things) {
+    const hx = zone.layout.size.x / 2;
+    const hz = zone.layout.size.z / 2;
+    const mids = [
+        { x: 0, z: -hz, turn: 0 },
+        { x: hx, z: 0, turn: -Math.PI / 2 },
+        { x: 0, z: hz, turn: Math.PI },
+        { x: -hx, z: 0, turn: Math.PI / 2 },
+    ];
+    const clear = mids.filter(m => ways.every(w => Math.hypot(w.x - m.x, w.z - m.z) >= ClearOfWays));
+    if (clear.length && things.length) {
+        const cx = things.reduce((a, t) => a + t.x, 0) / things.length;
+        const cz = things.reduce((a, t) => a + t.z, 0) / things.length;
+        const by = m => Math.hypot(cx - m.x, cz - m.z);
+        return clear.reduce((a, m) => (by(m) < by(a) ? m : a));
+    }
+    let best = mids[0];
+    let far = -1;
+    for (const m of mids) {
+        const near = ways.length ? Math.min(...ways.map(w => Math.hypot(w.x - m.x, w.z - m.z))) : Infinity;
+        if (near > far + 0.01) {
+            far = near;
+            best = m;
+        }
+    }
+    return best;
+}
+
+export class Wires {
+    constructor() {
+        this.group = new Group();
+        this.group.name = 'wires';
+        //  by link id: { link, obj, colour, tube, packets, ends }
+        this.list = new Map();
+        this.sphere = null;
+        this.spot = null;
+        this.zone = null;
+        this.detail = 'medium';
+        this.shown = false;
+    }
+
+    //  What's drawn after each change: |links| those of the room |zone|,
+    //  |show| whether all are, |traced| the ids of things whose own are
+    //  (a node interface's id: all of them), |find| a thing's drawn object
+    //  by its id; returns whether anything is drawn
+    sync({ zone, links, show, traced, detail, find, ways, wallHeight, others = [] }) {
+        const iface = 'iface:' + zone.id;
+        const all = show || traced.has(iface);
+        const drawn = links.filter(l => l.zone === zone.id && (all || traced.has(l.from)));
+        const on = all || drawn.length > 0;
+        if (this.zone !== zone.id || this.detail !== detail) {
+            this.clear();
+            this.zone = zone.id;
+            this.detail = detail;
+        }
+        this.shown = on;
+        if (!on) {
+            this.clear();
+            return false;
+        }
+        //  the node interface itself: a faint sphere, its back half in the wall
+        //  placed by all its wired things, not just those shown, and placed
+        //  again as things come (their models are read after the room)
+        const things = links.filter(l => l.zone === zone.id).map(l => find(l.from)).filter(Boolean).map(o => o.getWorldPosition(new Vector3()));
+        const spot = ifaceSpot(zone, ways, wallHeight, things, others);
+        if (this.sphere && JSON.stringify(spot) !== JSON.stringify(this.spot)) {
+            this.sphere.position.set(spot.x, spot.y, spot.z);
+            this.sphere.rotation.y = spot.turn;
+            for (const w of this.list.values()) {
+                w.ends = null;
+            }
+        }
+        this.spot = spot;
+        if (!this.sphere) {
+            const sphere = new Group();
+            const shell = new Mesh(
+                new SphereGeometry(IfaceRadius, 24, 16),
+                new MeshBasicMaterial({ color: 0x8fd4ff, transparent: true, opacity: 0.55, depthWrite: false })
+            );
+            const core = new Mesh(new SphereGeometry(IfaceRadius * 0.55, 12, 8), new MeshBasicMaterial({ color: HubColour }));
+            core.raycast = () => {};
+            sphere.add(shell, core);
+            sphere.position.set(this.spot.x, this.spot.y, this.spot.z);
+            sphere.rotation.y = this.spot.turn;
+            sphere.userData = { kind: 'iface', id: iface, zone: zone.id };
+            this.group.add(sphere);
+            this.sphere = sphere;
+        }
+        const keep = new Set();
+        for (const link of drawn) {
+            const obj = find(link.from);
+            if (!obj) {
+                continue;
+            }
+            keep.add(link.id);
+            const was = this.list.get(link.id);
+            const key = JSON.stringify([linkNodes(link), link.busy || 0, link.kind]);
+            if (was && was.key === key && was.obj === obj) {
+                continue;
+            }
+            if (was) {
+                this.drop(was);
+            }
+            this.list.set(link.id, { link, obj, key, colour: wireColour(link), tube: null, packets: [], ends: null, height: null, measured: 0 });
+        }
+        for (const [id, w] of this.list) {
+            if (!keep.has(id)) {
+                this.drop(w);
+                this.list.delete(id);
+            }
+        }
+        return true;
+    }
+
+    //  Each frame: wires follow their things, packets move along them
+    tick(seconds) {
+        if (!this.shown || !this.sphere) {
+            return;
+        }
+        const end = this.sphere.position;
+        const packets = 'medium' === this.detail || 'high' === this.detail;
+        for (const w of this.list.values()) {
+            const start = this.anchor(w, seconds);
+            if (!w.ends || w.ends.distanceToSquared(start) > 0.0004) {
+                w.ends = start.clone();
+                this.lay(w, start, end, packets);
+            }
+            if (w.packets.length) {
+                const length = w.curve.getLength() || 1;
+                w.packets.forEach((p, i) => {
+                    let t = (seconds * PacketSpeed) / length + p.userData.offset;
+                    t -= Math.floor(t);
+                    //  half going in to the node interface, half coming out
+                    p.position.copy(w.curve.getPointAt(i % 2 ? 1 - t : t));
+                });
+            }
+        }
+    }
+
+    //  Where a wire leaves its thing: its middle, half its height up
+    anchor(w, seconds) {
+        const at = w.obj.getWorldPosition(new Vector3());
+        //  its height, measured again until its model has come
+        if (null === w.height || (w.height < 0.05 && seconds - w.measured > 1)) {
+            const box = new Box3().setFromObject(w.obj);
+            w.height = box.isEmpty() ? 0 : Math.max(0, box.max.y - at.y);
+            w.measured = seconds;
+        }
+        at.y += Math.max(0.1, w.height * 0.5);
+        return at;
+    }
+
+    //  A wire from |start| to |end|, hanging a little between them
+    lay(w, start, end, packets) {
+        if (w.tube) {
+            this.group.remove(w.tube);
+            w.tube.geometry.dispose();
+        }
+        const mid = start.clone().lerp(end, 0.5);
+        mid.y = Math.max(0.05, Math.min(start.y, end.y) - 0.15 * start.distanceTo(end));
+        w.curve = new CatmullRomCurve3([start.clone(), mid, end.clone()]);
+        const busy = w.link.busy || 0;
+        //  how busy, at Debug and Low: thicker; at Medium and High a thin
+        //  wire, its packets saying it
+        const radius = packets ? 0.008 : 0.006 + busy * 0.006;
+        if (!w.material) {
+            w.material = new MeshBasicMaterial({ color: w.colour, transparent: true, opacity: 0.85 });
+        }
+        w.tube = new Mesh(new TubeGeometry(w.curve, 32, radius, 6, false), w.material);
+        w.tube.raycast = () => {};
+        this.group.add(w.tube);
+        if (packets && busy && !w.packets.length) {
+            const n = busy * ('high' === this.detail ? 3 : 2);
+            const geometry = new SphereGeometry('high' === this.detail ? 0.045 : 0.035, 8, 6);
+            const material = new MeshBasicMaterial({ color: w.colour.clone().lerp(new Color(White), 0.5), blending: AdditiveBlending, transparent: true, depthWrite: false });
+            for (let i = 0; i < n; i++) {
+                const p = new Mesh(geometry, material);
+                p.raycast = () => {};
+                p.userData.offset = i / n;
+                this.group.add(p);
+                w.packets.push(p);
+            }
+        }
+    }
+
+    drop(w) {
+        if (w.tube) {
+            this.group.remove(w.tube);
+            w.tube.geometry.dispose();
+        }
+        w.material?.dispose();
+        if (w.packets.length) {
+            w.packets[0].geometry.dispose();
+            w.packets[0].material.dispose();
+            w.packets.forEach(p => this.group.remove(p));
+        }
+        w.packets = [];
+    }
+
+    clear() {
+        for (const w of this.list.values()) {
+            this.drop(w);
+        }
+        this.list.clear();
+        if (this.sphere) {
+            this.group.remove(this.sphere);
+            this.sphere.traverse(o => {
+                o.geometry?.dispose();
+                o.material?.dispose();
+            });
+            this.sphere = null;
+        }
+        this.shown = false;
+    }
+}

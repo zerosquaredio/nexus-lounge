@@ -327,6 +327,15 @@
           "knownValues": ["ball", "box", "cylinder", "rod", "cone", "dart"],
           "description": "For facts: a plain shape of its own, in its colour at its size, in place of a look (none: back to its kind's) (1.10)."
         },
+        "node": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "For facts: the node driving the thing, its data linked to the room's node interface: hub, for now (none: no node) (1.17)."
+        },
+        "terminal": {
+          "type": "unknown",
+          "description": "For facts: makes the thing a node terminal opening these nodes: all (those in its room) or a list of up to 16 node ids (an empty list: not a terminal) (1.17)."
+        },
         "surface": {
           "type": "string",
           "maxLength": 8,

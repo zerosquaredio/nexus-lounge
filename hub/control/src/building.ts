@@ -274,6 +274,10 @@ export interface EditOp {
     look?: string;
     variant?: number;
     shape?: string;
+    //  node interfaces (resource_node.md §1.2): the node driving it (hub, or
+    //  none); a node terminal's nodes (all, or a list; empty, none)
+    node?: string;
+    terminal?: 'all' | string[];
     //  for surface: the floor or the walls (with look and variant); for
     //  library: the names suiting a floor, a wall or a kind (with name:
     //  one name's variants)
@@ -385,6 +389,10 @@ export interface Reaction {
     value?: string;
 }
 export const MaxReactions = 8;
+//  the nodes a thing may be driven by or a node terminal open
+//  (resource_node.md §1.2): the hub's alone, until a node can grant a
+//  room's things to its own
+export const NodeIds = /^hub$/;
 //  the built-in shapes a thing may take where the library has nothing
 //  (looks step c): drawn in its colour, fitted to its size
 export const Shapes = ['ball', 'box', 'cylinder', 'rod', 'cone', 'dart'] as const;
@@ -678,6 +686,7 @@ export function checkOp(raw: unknown): EditOp | string {
         ['rename', 24],
         ['look', 40],
         ['shape', 16],
+        ['node', 40],
         ['surface', 8],
         ['suits', 16],
     ];
@@ -710,6 +719,13 @@ export function checkOp(raw: unknown): EditOp | string {
             return k;
         }
         op[k] = v;
+    }
+    if (undefined !== m.terminal) {
+        const v = m.terminal;
+        if ('all' !== v && (!Array.isArray(v) || v.length > 16 || v.some(n => 'string' !== typeof n || n.length > 40))) {
+            return 'terminal';
+        }
+        op.terminal = v as 'all' | string[];
     }
     if (undefined !== m.at) {
         const a = m.at as Record<string, unknown> | null;
@@ -863,6 +879,9 @@ export interface BuiltEntity {
     //  looks step c: its own look from the library, or a built-in shape
     look?: { name: string; n: number };
     shape?: string;
+    //  the node driving it, and a node terminal's nodes (resource_node.md §1.2)
+    node?: string;
+    terminal?: 'all' | string[];
     weight?: number;
     bounce?: number;
     drag?: number;
@@ -1298,6 +1317,8 @@ export class Building {
             ...('number' === typeof i.data.drift ? { drift: i.data.drift } : {}),
             ...(i.data.look ? { look: i.data.look as { name: string; n: number } } : {}),
             ...('string' === typeof i.data.shape ? { shape: i.data.shape } : {}),
+            ...('string' === typeof i.data.node ? { node: i.data.node } : {}),
+            ...('all' === i.data.terminal || Array.isArray(i.data.terminal) ? { terminal: i.data.terminal as 'all' | string[] } : {}),
             ...(draft ? { draft: true } : {}),
             said: this.sentence(lang, i, place, true),
         };
@@ -1853,7 +1874,8 @@ export class Building {
                 const physical = undefined !== op.weight || undefined !== op.bounce || undefined !== op.drag;
                 const flies = undefined !== op.lift || undefined !== op.drift;
                 const looks = undefined !== op.look || undefined !== op.shape;
-                if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks) {
+                const wired = undefined !== op.node || undefined !== op.terminal;
+                if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired) {
                     return r('build.usage.facts');
                 }
                 const data: Record<string, unknown> = { ...thing.data };
@@ -1973,6 +1995,30 @@ export class Building {
                         }
                     }
                 }
+                //  the node driving it, and a node terminal's nodes
+                //  (resource_node.md §1.2): the hub's alone for now, until
+                //  nodes can grant a room's things to theirs
+                if (undefined !== op.node) {
+                    const n = op.node.trim().toLowerCase();
+                    if (!n || 'none' === n) {
+                        delete data.node;
+                    } else if (!NodeIds.test(n)) {
+                        return r('build.node.unknown', { node: op.node });
+                    } else {
+                        data.node = n;
+                    }
+                }
+                if (undefined !== op.terminal) {
+                    const list = 'all' === op.terminal ? 'all' : [...new Set(op.terminal.map(n => n.trim().toLowerCase()).filter(Boolean))];
+                    if ('all' !== list && list.some(n => !NodeIds.test(n))) {
+                        return r('build.node.unknown', { node: list.find(n => !NodeIds.test(n))! });
+                    }
+                    if ('all' === list || list.length) {
+                        data.terminal = list;
+                    } else {
+                        delete data.terminal;
+                    }
+                }
                 if (op.changes) {
                     const next = { ...((data.changes as object | undefined) ?? {}), ...op.changes } as Record<string, CarryBy>;
                     for (const k of Object.keys(next)) {
@@ -1982,7 +2028,7 @@ export class Building {
                     }
                     data.changes = next;
                 }
-                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape'].filter(Boolean) as string[];
+                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal'].filter(Boolean) as string[];
                 const after = this.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
                 if (1 === given.length && sz && op.size) {

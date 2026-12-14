@@ -5,7 +5,7 @@ import { request, type Server } from 'node:http';
 import { connect, type AddressInfo, type Socket } from 'node:net';
 import type { Chat } from '../src/chat.ts';
 import { type HubConfig } from '../src/config.ts';
-import { AccessEnded, buildState, diffState, hideMuted, personId, type LiveState } from '../src/live.ts';
+import { AccessEnded, buildState, busyOf, diffState, hideMuted, linksOf, personId, type Entity, type LiveState } from '../src/live.ts';
 import { Moderation } from '../src/moderation.ts';
 import { Presence, type ReportedMember } from '../src/presence.ts';
 import { Profiles } from '../src/profiles.ts';
@@ -45,6 +45,35 @@ function setup(space: Record<string, unknown> = {}) {
     const presence = new Presence(registry, config, profiles);
     return { config, registry, profiles, presence, token };
 }
+
+describe('links to node interfaces (resource_node.md §1.2)', () => {
+    it("links a board's objects and mobs to their owner's node, wired built things to theirs, and terminals to the nodes they open", () => {
+        const entities = [
+            { id: 'leaf:a', type: 'leaf' },
+            { id: 'object:1', type: 'object', owner: 'leaf:a', zone: 'zone:lobby' },
+            { id: 'object:2', type: 'object', owner: 'hub', zone: 'zone:yard' },
+            { id: 'object:3', type: 'object', owner: 'hub', zone: null },
+            { id: 'built:i1', type: 'built', zone: 'zone:lobby', node: 'hub' },
+            { id: 'built:i2', type: 'built', zone: 'zone:lobby', terminal: 'all' },
+            { id: 'built:i3', type: 'built', zone: 'zone:lobby', terminal: ['hub'] },
+            { id: 'built:i4', type: 'built', zone: 'zone:yard' },
+            { id: 'built:i5', type: 'built', zone: 'zone:hall', terminal: 'all' },
+        ] as unknown as Entity[];
+        assert.deepEqual(linksOf(entities), [
+            { id: 'link:built:i1', from: 'built:i1', to: 'iface:zone:lobby', kind: 'data', zone: 'zone:lobby', node: 'hub' },
+            { id: 'link:built:i2', from: 'built:i2', to: 'iface:zone:lobby', kind: 'terminal', zone: 'zone:lobby', nodes: ['hub', 'leaf:a'] },
+            { id: 'link:built:i3', from: 'built:i3', to: 'iface:zone:lobby', kind: 'terminal', zone: 'zone:lobby', nodes: ['hub'] },
+            //  all, where no node has anything: the hub's
+            { id: 'link:built:i5', from: 'built:i5', to: 'iface:zone:hall', kind: 'terminal', zone: 'zone:hall', nodes: ['hub'] },
+            { id: 'link:object:1', from: 'object:1', to: 'iface:zone:lobby', kind: 'data', zone: 'zone:lobby', node: 'leaf:a' },
+            { id: 'link:object:2', from: 'object:2', to: 'iface:zone:yard', kind: 'data', zone: 'zone:yard', node: 'hub' },
+        ]);
+    });
+
+    it('says how busy a link is from how often its thing changed lately', () => {
+        assert.deepEqual([0, 1, 3, 4, 15, 16, 60, 61].map(busyOf), [0, 1, 1, 2, 2, 3, 3, 4]);
+    });
+});
 
 describe('the live model', () => {
     it('shows people from BBS reports, by what the hub knows of them', () => {

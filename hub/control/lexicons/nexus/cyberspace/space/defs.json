@@ -731,7 +731,32 @@
         },
         "kind": {
           "type": "string",
-          "maxLength": 64
+          "maxLength": 64,
+          "description": "data (a thing a node drives) or terminal (a node terminal)"
+        },
+        "zone": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "node": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "The node driving it: hub, or leaf:<name>"
+        },
+        "nodes": {
+          "type": "array",
+          "maxLength": 64,
+          "items": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "description": "A node terminal's: the nodes it opens"
+        },
+        "busy": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "How busy it has been lately, 0 (idle) to 4; never what passes"
         }
       }
     },
@@ -1030,6 +1055,15 @@
           "type": "string",
           "maxLength": 16,
           "description": "Its own plain shape, where chosen (1.10): ball, box, cylinder, rod, cone, dart. It wears no model then."
+        },
+        "node": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "The node driving it, its data linked to the room's node interface (1.17): hub, for now."
+        },
+        "terminal": {
+          "type": "unknown",
+          "description": "A node terminal's nodes (1.17): all (those in its room), or a list of node ids."
         }
       }
     }

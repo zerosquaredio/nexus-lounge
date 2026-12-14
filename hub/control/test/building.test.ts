@@ -1164,6 +1164,34 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal(store.byId('i1')!.data.shape, 'dart');
     });
 
+    it("wires a thing to a node, and makes one a node terminal (resource_node.md §1.2)", async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.say(Ana, '/make decoration radio');
+        await building.say(Ana, '/make decoration terminal');
+        await building.edit(Ana, { op: 'mode', on: true });
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i1', node: 'Hub' })).ok);
+        assert.equal(store.byId('i1')!.data.node, 'hub');
+        const entity = () => building.entities('en').find(e => 'built:i1' === e.id)!;
+        assert.equal(entity().node, 'hub');
+        //  only the hub's, for now
+        const r = await building.edit(Ana, { op: 'facts', thing: 'i1', node: 'leaf:other' });
+        assert.ok(!r.ok);
+        assert.equal(store.byId('i1')!.data.node, 'hub');
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i1', node: 'none' })).ok);
+        assert.equal(store.byId('i1')!.data.node, undefined);
+        //  a terminal: all, a list, or none
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i2', terminal: 'all' })).ok);
+        assert.equal(store.byId('i2')!.data.terminal, 'all');
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i2', terminal: ['hub', 'HUB'] })).ok);
+        assert.deepEqual(store.byId('i2')!.data.terminal, ['hub']);
+        assert.deepEqual(building.entities('en').find(e => 'built:i2' === e.id)!.terminal, ['hub']);
+        assert.ok(!(await building.edit(Ana, { op: 'facts', thing: 'i2', terminal: 'some' as never })).ok);
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i2', terminal: [] })).ok);
+        assert.equal(store.byId('i2')!.data.terminal, undefined);
+    });
+
     it("chooses a place's floor and walls from the library by name and number, and says what it has (looks step c)", async () => {
         const { building, world, store } = made();
         const library = [
@@ -1212,7 +1240,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.16', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.17', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool']);
     });

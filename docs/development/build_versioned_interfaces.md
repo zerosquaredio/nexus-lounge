@@ -306,6 +306,12 @@ Additions only, a minor version.
 cut-down copy, where the maker gave no `3d-low` (build_asset_levels.md
 §10), and then carries `hub: true`. Additions only, a minor version.
 
+**`space` 1.17** (2026-12-14): `links` filled, a thing's data connection
+to its room's node interface (resource_node.md §1.2), with its `zone`,
+the `node` driving it (or a node terminal's `nodes`) and how `busy` it
+has been lately; a built thing's `node` and `terminal`, set by `facts`.
+Additions only, a minor version.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the

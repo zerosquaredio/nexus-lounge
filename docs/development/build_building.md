@@ -164,20 +164,22 @@ withdrawn board room does now.
 - **A tracer** (the owner's idea, 2026-12-12): a tool, beside the paint
   gun, inflator and grabber, that when used on a thing draws lines from
   it to what it's connected to, each kind of link its own colour: its
-  data link to the terminal in the same room it's connected to (the
-  hub's, or one a node placed there: a node is unseen and acts in a room
-  only through a terminal, so a thing's link always ends at a terminal in
-  its room, and only the terminal's link to its node leaves it; vision.md
+  data link to its room's node interface (the one unseen sphere on a wall
+  that every node with anything in the room is merged into, or a
+  person's deck while they're present; resource_node.md §1.2, renamed
+  2026-12-14 from "terminal"), so a thing's link always ends in its room,
+  and only the node interface's links to its nodes leave it; vision.md
   §8.9 and the note of 2026-12-06, whose open question, how to draw that
   link out of the room, this tool would answer), what it reacts to and
   acts on (10e's reactions naming other things), its kit and the things
   made from it, its home spot. A link shows how busy it is, never what
   passes (vision.md, as decided). The same lines at Debug for the things
-  near one. **Waits for terminals** (the owner's, 2026-12-12): what the
-  world records today is a thing's kit, its home spot, and a board
+  near one. It works on a person or their deck too, showing their node's
+  links. **Waits for node interfaces** (the owner's, 2026-12-12): what
+  the world records today is a thing's kit, its home spot, and a board
   object's board and where its program runs; reactions act only on the
-  thing itself, and no terminals exist yet, so the tracer's purpose,
-  showing data flowing, comes with them.
+  thing itself, so the tracer's purpose, showing data flowing, comes with
+  node interfaces and their links.
 - **Doors that arrive at a door, choose, or sort** (the owner's,
   2026-12-10). Today every exit gets its own way back, so ten exits into
   a hall make ten doors in it. Later:

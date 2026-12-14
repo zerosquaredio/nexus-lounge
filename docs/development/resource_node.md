@@ -130,9 +130,34 @@ direction, 2026-12-06):
   devices in §4.
 - **Seen in the netmap (the debug view):** each terminal, its owner, and
   its connections to the room's objects, drawn as lines of data. In the
-  ordinary view a terminal can be hidden. In the netmap, a hidden one is
-  drawn as a default marker, a circle on the wall, say, that shows who
-  owns it and can be used like any terminal.
+  ordinary view a terminal can be hidden. See the node interface below
+  for what is drawn in its place.
+
+**The node interface and node terminals** (the owner's direction,
+2026-12-14; "terminal" alone is too common a word, so these two names):
+- **Each room has one node interface:** an unseen sphere set halfway into
+  the middle of a wall. Every node with anything in that room is merged
+  into it. It is the end of every data connection in the room. It is
+  drawn only when connections are shown, and has a plain built-in
+  interface: using it opens one panel, grouped by node.
+- **A node terminal** is a thing in the room, with its own model (a street
+  terminal, say) and its own interface, either a panel that pops up or
+  one usable on the model itself. It is wired to the node interface like
+  any other object, and its owner chooses which of the nodes merged there
+  it gives access to: one, some, or all (all as nodes come and go). One
+  node: it is drawn in that node's colour; more: white.
+- **Colours:** each node has a shade of its own, from its id, the same in
+  every room. Hub and board nodes are blues (the hub's own a fixed
+  cyan-blue), people's nodes reds. A shade is the quick read, not the
+  name: pointing at a wire, or the tracer, names the node. A broken link
+  is shown by its line (dashed or flickering), not by a colour.
+- **A person's node** has its wires at the wall while they're away. While
+  they're in the room, the wires run to their deck (until decks have a
+  model, to their avatar). They can choose to keep them at the wall.
+- **Showing connections:** a per-view switch, always on in Debug, and per
+  thing by the tracer (build_building.md), which also works on a person
+  or their deck. Traffic shows as a wire's thickness at Low detail, and
+  as packets moving along it at Medium and High; never what passes.
 
 **Terminals and nodes are many to many** (the owner's direction,
 2026-12-06; the details later):

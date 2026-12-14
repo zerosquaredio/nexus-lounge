@@ -71,6 +71,7 @@ import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomE
 import { HDRLoader } from '../vendor/three/examples/jsm/loaders/HDRLoader.js';
 import { armFit, fetchGlb, fitArms, freeModel, restingPose, sharedClips, useRenderer } from './model_load.js';
 import { Effects } from './space_fx.js';
+import { Wires } from './space_wires.js';
 
 //  Looks (looks.ts, build_board_manifest.md decision 12): what the hub
 //  says to draw for a slot, in place of the shape built in here. A model is
@@ -515,6 +516,14 @@ class View3D {
         this.thingTags = new Map();
         this.hovered = null;
         this.detailButton = button('Detail: ' + DetailNames[this.detail], 'How much the view draws: Debug, Low, Medium, High', () => this.cycleDetail());
+        //  data connections (resource_node.md §1.2): all of the room's
+        //  when switched on (always at Debug), else those of the things
+        //  traced alone
+        this.wires = new Wires();
+        this.traced = new Set();
+        this.wiresOn = !!(map.wires && map.wires());
+        this.wiresButton = button('Wires', "Show the room's data connections: each thing a node drives wired to the room's node interface, in its node's colour (always shown at Debug)", () => this.toggleWires());
+        this.wiresButton.setAttribute('aria-pressed', this.wiresOn ? 'true' : 'false');
         //  the bench (build_asset_levels.md §7), from the debug view
         this.bench = null;
         this.benchButton = button('Bench', 'Measure how this device draws this room at each Detail, and the largest crowd each holds (about two minutes)', () => this.runBench());
@@ -1009,6 +1018,13 @@ class View3D {
             if ('person' === d.kind && d.id === this.map.you()) {
                 continue;
             }
+            //  a room's node interface: its plain panel
+            if ('iface' === d.kind) {
+                if (this.map.openIface) {
+                    this.map.openIface(d.zone);
+                }
+                return;
+            }
             if ('floor' === d.kind) {
                 //  a throw being aimed (10b): there
                 if (here && this.map.throwAim && this.map.throwAim()) {
@@ -1188,6 +1204,66 @@ class View3D {
             this.syncBoards(zone);
             this.syncMovers();
         }
+        this.syncWires(zone);
+    }
+
+    //  The room's data connections, as the Wires switch, the Detail and
+    //  what's traced say
+    syncWires(zone) {
+        const links = [...(this.map.state()?.links?.values() || [])];
+        const show = this.wiresOn || 'debug' === this.detail;
+        if (!zone || !zone.layout) {
+            this.wires.clear();
+            this.scene.remove(this.wires.group);
+            return;
+        }
+        //  each drawn thing by its id: movers, and boards' objects' screens
+        const objects = new Map();
+        for (const b of this.boards.values()) {
+            b.group.traverse(o => {
+                if ('object' === o.userData.kind && o.userData.id) {
+                    objects.set(o.userData.id, o);
+                }
+            });
+        }
+        const find = id => this.movers.get(id)?.group || objects.get(id) || null;
+        //  its ways through, for the wall the node interface goes on
+        const spots = zone.layout.spots || {};
+        const ways = [
+            ...(zone.exits || []).map(x => spots['exit:' + x.name]),
+            ...(zone.portals || []).map(p => spots['portal:' + p.name]),
+            ...(zone.gates || []).map(g => gateFrame(zone, g)),
+        ].filter(Boolean);
+        //  what stands or hangs in the room, for a clear place on the wall
+        const others = [...this.movers.entries()].filter(([id]) => id.startsWith('built:')).map(([, m]) => m.group.position);
+        const on = this.wires.sync({ zone, links, show, traced: this.traced, detail: this.detail, find, ways, wallHeight: WallHeight, others });
+        if (on && !this.wires.group.parent) {
+            this.scene.add(this.wires.group);
+        } else if (!on && this.wires.group.parent) {
+            this.scene.remove(this.wires.group);
+        }
+    }
+
+    //  The Wires switch, kept on this device by the map page
+    toggleWires() {
+        this.wiresOn = !this.wiresOn;
+        if (this.map.setWires) {
+            this.map.setWires(this.wiresOn);
+        }
+        this.wiresButton.setAttribute('aria-pressed', this.wiresOn ? 'true' : 'false');
+        this.syncWires(this.map.zone());
+    }
+
+    //  One thing's own connections shown or hidden (the tracer, later); a
+    //  node interface's id, all of its room's
+    trace(id, on = !this.traced.has(id)) {
+        if (on) {
+            this.traced.add(id);
+        } else {
+            this.traced.delete(id);
+        }
+        this.syncWires(this.map.zone());
+        return on;
     }
 
     //  ── Looks ─────────────────────────────────────────────────────────
@@ -3536,6 +3612,7 @@ class View3D {
             }
             vrm.update(dt);
         }
+        this.wires.tick(now / 1000);
         this.placeCamera(zone, me, dt);
         this.drawFrame();
         if (this.bench && this.bench.sampling) {

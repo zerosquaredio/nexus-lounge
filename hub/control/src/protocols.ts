@@ -73,8 +73,10 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  by Detail: build_asset_levels.md step 5); 1.14: the hub's own
         //  cut-down copy as a low version, marked hub (step 6); 1.15: a
         //  look's icon, its picture for the 2D map (step 5); 1.16: sitting
-        //  (sit and stand; a presence's seat: build_avatars.md step c)
-        version: '1.16',
+        //  (sit and stand; a presence's seat: build_avatars.md step c); 1.17:
+        //  links filled (node interfaces: resource_node.md §1.2), a built
+        //  thing's node and terminal
+        version: '1.17',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },
