@@ -1525,7 +1525,15 @@ export const MapScript = String.raw`(function () {
                     a.target = '_blank';
                     a.rel = 'noopener';
                     li.appendChild(a);
-                    li.appendChild(document.createTextNode(' (' + f.form + ', ' + (f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : Math.round(f.size / 104857.6) / 10 + ' MB') + ', in ' + f.path.split('/').slice(0, -1).join('/') + ')'));
+                    li.appendChild(document.createTextNode(' (' + f.form + ', ' + (f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : Math.round(f.size / 104857.6) / 10 + ' MB') + ', in ' + f.path.split('/').slice(0, -1).join('/') + ') '));
+                    //  a copy into one's own node's inbox
+                    var cp = html('button', 'Copy to my node');
+                    cp.type = 'button';
+                    cp.title = 'Your own node fetches a copy into its inbox folder, with a note of where it came from';
+                    cp.addEventListener('click', function () {
+                        edit({ op: 'copy', file: f.sha256 || f.path }, function (r) { if (shown === mine) { mine.said.textContent = String(r.said || ''); } });
+                    });
+                    li.appendChild(cp);
                     ul.appendChild(li);
                 });
                 mine.files.appendChild(ul);

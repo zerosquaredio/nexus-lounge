@@ -1223,6 +1223,22 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.ok(r.ok);
     });
 
+    it("copies a file shared with one into one's own node, by typing or the edit API (resource_node.md §5.5)", async () => {
+        const { building, world } = made();
+        world.enter(Ben);
+        assert.match(await building.say(Ben, '/copy'), /\/copy/);
+        assert.match(await building.say(Ben, '/copy song.ogg'), /isn't on here|can't copy|not on/i);
+        const asked: [string, string][] = [];
+        building.deps.copyFile = async (did, file) => {
+            asked.push([did, file]);
+            return 'song.ogg' === file ? { ok: true, said: 'Your node bensnode is fetching song.ogg into its inbox.' } : { ok: false, said: 'Nothing called that is shared with you.' };
+        };
+        assert.equal(await building.say(Ben, '/copy song.ogg'), 'Your node bensnode is fetching song.ogg into its inbox.');
+        const r = await building.edit(Ben, { op: 'copy', file: 'nope.txt' });
+        assert.equal(r.said, 'Nothing called that is shared with you.');
+        assert.deepEqual(asked, [[Ben, 'song.ogg'], [Ben, 'nope.txt']]);
+    });
+
     it("wires a thing to a node, and makes one a node terminal (resource_node.md §1.2)", async () => {
         const { building, world, store } = made();
         world.enter(Ana);
@@ -1322,7 +1338,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.21', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.22', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool']);
     });
@@ -1334,7 +1350,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'floor', 'walls', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'floor', 'walls', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });

@@ -80,6 +80,7 @@ export const Commands = [
     'tune',
     'interface',
     'files',
+    'copy',
     'throw',
     'grab',
     'touch',
@@ -150,6 +151,7 @@ export const EditOps = [
     'tune',
     'interface',
     'files',
+    'copy',
     'home',
     'items',
     'throw',
@@ -165,7 +167,7 @@ export const EditOps = [
 //  and sitting on seats and standing up (H43 step c)
 //  and a player's power and station (resource_node.md §1.2)
 //  and the room's node interface, in words
-const CarryOps: readonly string[] = ['take', 'drop', 'home', 'throw', 'use', 'touch', 'sit', 'stand', 'tune', 'interface', 'files'];
+const CarryOps: readonly string[] = ['take', 'drop', 'home', 'throw', 'use', 'touch', 'sit', 'stand', 'tune', 'interface', 'files', 'copy'];
 //  a thing's weight when it says none (kg), how hard one throws (m/s for
 //  a thing of 1 kg, less for heavier, never above the hub's cap), and
 //  throws a minute
@@ -291,6 +293,8 @@ export interface EditOp {
     //  for tune: one step through them (1 next, -1 previous), and on or off
     player?: string;
     step?: number;
+    //  for copy: a file shared with one, by its path, name or hash
+    file?: string;
     //  for facts: what its screen shows (rain, or none), where its model
     //  has one
     screen?: string;
@@ -605,6 +609,7 @@ const Done = new Set([
     'tune.off',
     'interface.shown',
     'files.shown',
+    'copy.sent',
     'carry.dropped',
     'carry.home',
     'carry.thrown',
@@ -727,6 +732,7 @@ export function checkOp(raw: unknown): EditOp | string {
         ['node', 40],
         ['player', 16],
         ['screen', 16],
+        ['file', 600],
         ['surface', 8],
         ['suits', 16],
     ];
@@ -965,6 +971,8 @@ export interface BuildingDeps {
     nodeInterface?: (place: string) => string;
     //  what nodes there share with |did|, in words (site.ts)
     sharedFiles?: (did: string, place: string) => string;
+    //  a file shared with |did| sent to their own node (site.ts): what happened
+    copyFile?: (did: string, file: string) => Promise<{ ok: boolean; said: string }>;
     //  builders' drafts (drafts.ts, step 3b); none: no drafting
     drafts?: Drafts;
     //  a line for someone, on every stream they have, in their language
@@ -3915,7 +3923,7 @@ export class Building {
 
     //  Picking up, putting down and sending home (anyone in the world;
     //  sending home, its keepers)
-    private carryEdit(did: string, name: string, rest: string, input: Input, place: Place, t: T): EditReply {
+    private async carryEdit(did: string, name: string, rest: string, input: Input, place: Place, t: T): Promise<EditReply> {
         const r = replier(t);
         const world = this.deps.world;
         const here = this.thingsNowIn(place.id);
@@ -4007,6 +4015,15 @@ export class Building {
         }
         if ('throw' === name) {
             return this.throwHeld(did, input, rest, place, t);
+        }
+        if ('copy' === name) {
+            //  /copy FILE: a file shared with them, into their own node's inbox
+            const file = ('line' in input ? rest : input.op.file ?? '').trim();
+            if (!file) {
+                return r('copy.usage');
+            }
+            const done = await this.deps.copyFile?.(did, file);
+            return done ? said(done.ok ? 'copy.sent' : 'copy.refused', done.said) : r('copy.none');
         }
         if ('files' === name) {
             //  what the nodes of those here (and the hub's own) share with them

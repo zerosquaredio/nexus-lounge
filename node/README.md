@@ -183,6 +183,17 @@ Get-MpThreat | Where-Object { $_.ThreatName -match 'FRProxy' } | Select-Object T
      node runs that program for the screen, metered and sandboxed as the
      hub runs programs: it chooses which word everyone sees, and its
      wire pulses with how hard it works.
+   - `rules` (optional) share a folder with others: `[{ "who": "anyone",
+     "resource": "folder:music", "do": ["read"] }]` lets anyone signed in
+     to the hub read the folder `music`; `"who"` can instead be a list of
+     people's DIDs. The hub shows those files to them only where its
+     admin lets your node share, and serves them itself.
+   - `inbox` (optional) names one of your folders where copies of files
+     others share with you arrive, when you ask for one on the hub
+     (`/copy`, or *Copy to my node* in a deck's panel). Each lands in a
+     folder named for the node it came from, beside a `.from.txt` note of
+     where it came from, never over a file already there. `receiveMB`
+     (default 64) is the largest copy it takes.
    - `dropbox` (optional) holds the keys of the project's two Dropbox
      apps, to connect your Dropbox on the settings page (below):
 

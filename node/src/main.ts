@@ -12,6 +12,7 @@ import { openTokenStore } from './secrets.ts';
 import { createNodeServer } from './server.ts';
 import { settingsHandler } from './settings.ts';
 import { readPlaylist } from './playlists.ts';
+import { Inbox } from './inbox.ts';
 import { ScreenPrograms } from './screens.ts';
 import { Sites } from './sites.ts';
 
@@ -83,7 +84,9 @@ if (config.dropbox.folder || config.dropbox.full) {
 //  screens whose programs run here (screens.ts)
 const screens = new ScreenPrograms(config.sites, config.folders, config.dataDir, { log });
 await screens.start();
-const server = createNodeServer(config, files, log, sites, dropbox, screens);
+//  copies sent to it, into its inbox folder (inbox.ts), where it has one
+const inbox = new Inbox(config, { log });
+const server = createNodeServer(config, files, log, sites, dropbox, screens, inbox);
 server.listen(config.port, '127.0.0.1', () => log(`node ${config.name} on 127.0.0.1:${config.port}, for ${config.owner}`));
 
 //  the settings page, on loopback only (both of its addresses, as a

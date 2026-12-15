@@ -43,8 +43,8 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
     node: {
         //  1.1: stations among its sites (resource_node.md §1.2); 1.2: screens
         //  whose programs run on it (watchScreens); 1.3: a file for others, by
-        //  its rules
-        version: '1.3',
+        //  its rules; 1.4: a copy sent to its inbox (receiveFile)
+        version: '1.4',
         includes: { leaf: '1.0' },
         about: "A resource node: its owner's files, sites and accounts, listed for the hub",
         lexicons: 'nexus.cyberspace.node',
@@ -82,8 +82,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  (resource_node.md §1.2: tune, a player, a link's of and streaming);
         //  1.19: a built thing's screen; 1.20: a node's screen's program's
         //  values, and a link's compute and rate; 1.21: the tracer, a tool, and
-        //  interface, the node interface in words
-        version: '1.21',
+        //  interface, the node interface in words; 1.22: files and copy, a
+        //  shared file copied to one's own node
+        version: '1.22',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

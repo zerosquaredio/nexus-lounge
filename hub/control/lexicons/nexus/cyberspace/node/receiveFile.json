@@ -1,0 +1,35 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.node.receiveFile",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "A copy of a file someone may read, sent to their own node by the hub (1.4; resource_node.md §5.5). The node answers at once, taking it or not; when taken it fetches the bytes from its hub's https://<domain>/node/deliver/<token> (once, within 10 minutes), checks their size and sha256 and keeps them in its inbox folder under from, never over a file already there.",
+      "parameters": {
+        "type": "params",
+        "required": ["token", "sha256", "size", "name", "from"],
+        "properties": {
+          "token": { "type": "string", "maxLength": 64, "description": "The single-use delivery token." },
+          "sha256": { "type": "string", "minLength": 64, "maxLength": 64 },
+          "size": { "type": "integer", "minimum": 0 },
+          "name": { "type": "string", "maxLength": 200, "description": "The file's name, its last path part; made safe by the node." },
+          "from": { "type": "string", "maxLength": 63, "description": "The node it came from." },
+          "owner": { "type": "string", "maxLength": 2048, "description": "That node's owner's DID." },
+          "path": { "type": "string", "maxLength": 1024, "description": "Its path on that node." }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["accepted"],
+          "properties": {
+            "node": { "type": "string", "maxLength": 63 },
+            "accepted": { "type": "boolean" }
+          }
+        }
+      },
+      "errors": [{ "name": "Refused", "description": "No inbox, too big, or a bad request: its message says which." }]
+    }
+  }
+}

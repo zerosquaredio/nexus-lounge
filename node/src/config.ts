@@ -71,6 +71,10 @@ export interface NodeConfig {
     //  who may read which of its folders, besides its owner (resource_node.md
     //  §4: who, resource, do): anyone signed in to the hub, or people by DID
     rules: ShareRule[];
+    //  the folder copies sent to it go into (inbox.ts), by name; none: it
+    //  takes none. And the most one may be
+    inbox?: string;
+    receiveBytes: number;
 }
 
 export interface ShareRule {
@@ -104,6 +108,27 @@ function rulesOf(raw: unknown, folders: ReadonlySet<string>): ShareRule[] {
         }
         throw new ConfigError(`rule ${i + 1}'s who is "anyone" or a list of people's DIDs`);
     });
+}
+
+//  The inbox named: one of its folders
+function inboxOf(raw: unknown, folders: Folder[]): { inbox?: string } {
+    if (undefined === raw) {
+        return {};
+    }
+    if ('string' !== typeof raw || !folders.some(f => f.name === raw)) {
+        throw new ConfigError('inbox is one of the node\'s folders, by name: copies sent to it go there');
+    }
+    return { inbox: raw };
+}
+
+function receiveOf(raw: unknown): number {
+    if (undefined === raw) {
+        return 64 * 1024 * 1024;
+    }
+    if (!Number.isInteger(raw) || (raw as number) < 1 || (raw as number) > 4096) {
+        throw new ConfigError('receiveMB is the most a copy sent to it may be, 1 to 4096 MB');
+    }
+    return (raw as number) * 1024 * 1024;
 }
 
 //  Whom |path| (a file in "<folder>/...") is for: its owner, and whoever
@@ -216,6 +241,8 @@ export function makeConfig(raw: unknown, base = process.cwd()): NodeConfig {
         dropbox,
         dropboxCacheBytes: (cacheMb as number) * 1024 * 1024,
         rules: rulesOf(c.rules, new Set(folders.map(f => f.name))),
+        ...inboxOf(c.inbox, folders),
+        receiveBytes: receiveOf(c.receiveMB),
     };
 }
 

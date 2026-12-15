@@ -602,6 +602,18 @@ Sharing between people is their decks, and terminals, meeting. Two ways:
   refuses it; nothing lands on a deck unasked. Someone who has blocked the
   sender never sees the offer. An offer not taken expires.
 
+**Built so far (copy, a pull into one's own node):** a file shared with
+someone (§4) can be copied into their own node: `/copy FILE` (space 1.22,
+`copy` with `file`, its hash, path or name), or *Copy to my node* beside
+each file in a deck's *Shared with you*. The hub makes a link for that one
+copy (`/node/deliver/<token>`: once, for ten minutes, no sign-in, the link
+the key) and tells the person's node (`receiveFile`, node 1.4), which
+answers at once and then fetches it from its own hub's address alone,
+checks its size and hash, and keeps it in its `inbox` folder under the node
+it came from, with a note of where it was. A node with no inbox refuses;
+so does one asked for more than its `receiveMB`. The bytes go through the
+hub, as everything here does, and only kinds the hub opens.
+
 Both go through the hub's tunnels, so the hub carries the bytes and its
 limits apply: the kinds and sizes it opens (at first, what it opens
 already, pictures, text, ANSI art and models; other kinds later, as their

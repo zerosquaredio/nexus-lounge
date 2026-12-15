@@ -35,6 +35,7 @@ interface Fake {
     files: Map<string, Buffer>;
     listed: { path: string; sha256: string; size: number; type: string; for: string[] }[];
     asked: string[];
+    refuse?: boolean;
     down: boolean;
     //  what it says of its sites, if it says anything
     sites?: unknown;
@@ -86,6 +87,12 @@ describe("resource nodes' files on the hub", () => {
                 const path = oldPathOf(asked);
                 if (fake.down) {
                     throw new Error('connect ECONNREFUSED');
+                }
+                if (path.startsWith('/xrpc/nexus.cyberspace.node.receiveFile')) {
+                    if (fake.refuse) {
+                        throw new Error('the node answered 409');
+                    }
+                    return Buffer.from(JSON.stringify({ node, accepted: true }));
                 }
                 if (path.startsWith('/_node/files.json')) {
                     return Buffer.from(JSON.stringify({ node, files: fake.listed }));
@@ -262,6 +269,39 @@ describe("resource nodes' files on the hub", () => {
         assert.deepEqual(files.sharedWith(Ana), [], 'not their own');
     });
 
+    it("copies a file shared with someone into their own node, by a link made for that one copy (resource_node.md §5.5)", async () => {
+        const note = add('notes/for-ben.txt', Buffer.from('hi Ben'), 'text/plain', [Ana, Ben]);
+        add('private/diary.txt', Buffer.from('mine'), 'text/plain', [Ana]);
+        const files = hub(1024 * 1024, 100, { share: 'open' });
+        await files.refresh();
+        assert.match((await files.copy(Ben, 'for-ben.txt')).said, /node of your own/, 'Ben has no node yet');
+        registry.add('bensnode', Ben, null, {}, 'node');
+        registry.proxyOpened('bensnode', 'bensnode.node', null);
+        assert.match((await files.copy(Ben, 'diary.txt')).said, /Nothing called "diary.txt"/, 'not shared with him');
+        //  by its name, any case; the node is told where it's from and the link
+        const sent = await files.copy(Ben, 'FOR-BEN.TXT');
+        assert.ok(sent.ok, sent.said);
+        const asked = fake.asked.filter(a => a.startsWith('bensnode/xrpc/nexus.cyberspace.node.receiveFile'));
+        assert.equal(asked.length, 1);
+        const q = new URLSearchParams(asked[0]!.split('?')[1]);
+        assert.deepEqual([q.get('sha256'), q.get('size'), q.get('name'), q.get('from'), q.get('owner'), q.get('path')], [note, '6', 'for-ben.txt', 'anasnode', Ana, 'notes/for-ben.txt']);
+        const token = q.get('token')!;
+        assert.match(token, /^[A-Za-z0-9_-]{32}$/);
+        assert.equal((await files.delivered(token))?.toString(), 'hi Ben');
+        assert.equal(await files.delivered(token), null, 'once');
+        //  by its hash; a link lasts ten minutes
+        await files.copy(Ben, note);
+        const late = new URLSearchParams(fake.asked.filter(a => a.startsWith('bensnode/xrpc/nexus.cyberspace.node.receiveFile'))[1]!.split('?')[1]).get('token')!;
+        clock = new Date(clock.getTime() + NodeFiles.DeliverMs + 1000);
+        assert.equal(await files.delivered(late), null, 'too late');
+        //  a node that won't take it: no link is left behind
+        fake.refuse = true;
+        const refused = await files.copy(Ben, 'notes/for-ben.txt');
+        assert.equal(refused.ok, false);
+        assert.match(refused.said, /didn't take it/);
+        assert.equal(await files.delivered('x'.repeat(32)), null);
+    });
+
     it("doesn't read a node that isn't connected, or is suspended, or isn't due", async () => {
         add('art/cat.png', png(1), 'image/png');
         const files = hub();
@@ -401,6 +441,7 @@ describe("resource nodes' files on the hub", () => {
             assert.equal((await get(`/node/files/${cat}`, 'ben')).status, 404);
             assert.equal((await get(`/node/files/${cat}`)).status, 404);
             assert.equal((await get(`/assets/${cat}`, 'ana')).status, 404, 'never at the public address');
+            assert.equal((await get(`/node/deliver/${'x'.repeat(32)}`)).status, 404, 'no copy was sent by that link');
 
             const list = JSON.parse((await get('/node/files.json', 'ana')).body.toString()) as {
                 nodes: { name: string; files: { path: string; url: string | null }[] }[];

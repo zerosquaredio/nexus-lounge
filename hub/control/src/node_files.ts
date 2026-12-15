@@ -5,7 +5,7 @@
 //  for the whole hub, the least recently used leaving first; served to
 //  those each file is for, who in this step are its node's owner alone.
 
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
@@ -82,6 +82,10 @@ export class NodeFiles {
     deps: NodeFilesDeps;
     private fetching = new Map<string, Promise<Buffer | null>>();
     private listing = new Set<string>();
+    //  Copies on their way to someone's node (resource_node.md §5.5): each
+    //  link made for one copy, for a little while, then gone
+    private deliveries = new Map<string, { node: string; sha256: string; until: number }>();
+    static readonly DeliverMs = 10 * 60_000;
 
     constructor(deps: NodeFilesDeps) {
         this.deps = deps;
@@ -115,6 +119,7 @@ export class NodeFiles {
             [`${NodePath}sites.json`]: 'nexus.cyberspace.node.listSites',
             [`${NodePath}accounts.json`]: 'nexus.cyberspace.node.listAccounts',
             [`${NodePath}screens.json`]: 'nexus.cyberspace.node.watchScreens',
+            [`${NodePath}receive`]: 'nexus.cyberspace.node.receiveFile',
         };
         if (names[p]) {
             return `/xrpc/${names[p]}${query ? `?${query}` : ''}`;
@@ -429,6 +434,76 @@ export class NodeFiles {
         }
         const form = Forms[row.type]!;
         return { body, type: ServedAs[form.form] || row.type, form: form.form };
+    }
+
+    //  Tell |node| to fetch a copy (node 1.4, its inbox): what it said
+    async sendTo(node: string, d: { token: string; sha256: string; size: number; name: string; from: string; owner: string; path: string }): Promise<unknown> {
+        const q = new URLSearchParams({ token: d.token, sha256: d.sha256, size: String(d.size), name: d.name, from: d.from, owner: d.owner, path: d.path });
+        const body = await this.fetchVia(node, `${NodePath}receive?${q.toString()}`, 64 * 1024);
+        return JSON.parse(body.toString('utf8'));
+    }
+
+    //  A file shared with |did| (by its hash, path or name) sent to their own
+    //  node's inbox (resource_node.md §5.5): the hub tells their node to fetch
+    //  it by a link made for this one copy (delivered)
+    async copy(did: string, file: string): Promise<{ ok: boolean; said: string }> {
+        const want = file.trim().replace(/^["']|["']$/g, '');
+        const shared = this.sharedWith(did).filter(f => !f.path.startsWith('@'));
+        const f =
+            shared.find(x => x.sha256 === want) ??
+            shared.find(x => x.path === want) ??
+            shared.find(x => x.path.split('/').pop()!.toLowerCase() === want.toLowerCase());
+        if (!f) {
+            return { ok: false, said: `Nothing called "${want.slice(0, 80)}" is shared with you: /files lists what is.` };
+        }
+        const mine = this.deps.registry.leaves('node').find(n => n.sysopDid === did && 'active' === n.state && n.connected);
+        if (!mine) {
+            return { ok: false, said: 'You need a node of your own, connected, to copy into.' };
+        }
+        const token = randomBytes(24).toString('base64url');
+        const at = (this.deps.now ?? (() => new Date()))().getTime();
+        for (const [k, v] of this.deliveries) {
+            if (v.until < at) {
+                this.deliveries.delete(k);
+            }
+        }
+        this.deliveries.set(token, { node: f.node, sha256: f.sha256, until: at + NodeFiles.DeliverMs });
+        const name = f.path.split('/').pop()!;
+        try {
+            await this.sendTo(mine.name, { token, sha256: f.sha256, size: f.size, name, from: f.node, owner: f.owner, path: f.path });
+        } catch (e) {
+            this.deliveries.delete(token);
+            this.log(`copy: ${mine.name} refused ${f.node}/${f.path}: ${(e as Error).message}`);
+            return { ok: false, said: `Your node ${mine.name} didn't take it: it may have no inbox folder (its node.json names one as "inbox"), or it's larger than it takes.` };
+        }
+        this.log(`copy: ${f.node}/${f.path} to ${mine.name}`);
+        return { ok: true, said: `Your node ${mine.name} is fetching ${name} into its inbox, beside a note of where it came from.` };
+    }
+
+    //  The copy a delivery link was made for: once, while it lasts
+    async delivered(token: string): Promise<Buffer | null> {
+        const d = this.deliveries.get(token);
+        this.deliveries.delete(token);
+        if (!d || d.until < (this.deps.now ?? (() => new Date()))().getTime()) {
+            return null;
+        }
+        return (await this.openListed(d.node, d.sha256))?.body ?? null;
+    }
+
+    //  |node|'s file |sha256| as listed, of a kind the hub opens, for a copy
+    //  the caller found may be made: its bytes and type
+    async openListed(node: string, sha256: string): Promise<{ body: Buffer; type: string } | null> {
+        if (!Sha256Re.test(sha256)) {
+            return null;
+        }
+        const row = this.db
+            .prepare(`SELECT f.type, f.size FROM node_file f JOIN bbs b ON b.name = f.node WHERE f.node = ? AND f.sha256 = ? AND b.kind = 'node' AND b.state = 'active' LIMIT 1`)
+            .get(node, sha256) as { type: string; size: number } | undefined;
+        if (!row || !Forms[row.type]) {
+            return null;
+        }
+        const body = await this.take(node, sha256, row.type, row.size);
+        return body ? { body, type: row.type } : null;
     }
 
     //  A station's track, |node|'s file |sha256|, for a listener the caller

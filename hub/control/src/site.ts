@@ -721,6 +721,9 @@ export function createSite(deps: SiteDeps): Site {
             ...nodeTotals(place).map(t => `Totals: ${t}`),
         ].join('\n');
     };
+    //  A file shared with |did| sent to their own node's inbox
+    const copyFile = async (did: string, file: string): Promise<{ ok: boolean; said: string }> =>
+        deps.nodeFiles ? deps.nodeFiles.copy(did, file) : { ok: false, said: "Copying to your node isn't on here." };
     //  What the nodes of those in a place (and the hub's own node) share
     //  with |did|, in words, for the text views
     const sharedFilesText = (did: string, place: string): string => {
@@ -799,6 +802,7 @@ export function createSite(deps: SiteDeps): Site {
             stations: place => (stationsNow().get(`zone:${place}`) ?? []).map(s => ({ id: s.id, name: s.name })),
             nodeInterface: place => nodeInterfaceText(place),
             sharedFiles: (did, place) => sharedFilesText(did, place),
+            copyFile: (did, file) => copyFile(did, file),
         });
         //  things left away from home go home after a day; what someone
         //  held before a restart is put down (carrying, step 10a)
@@ -5465,6 +5469,23 @@ ${footer()}`,
             return void res.end('HEAD' === req.method ? undefined : body);
         }
 
+        //  a copy fetched by the node it was sent to, by the link made for it:
+        //  once, while it lasts; no sign-in, the link itself the key
+        const delivered = /^\/node\/deliver\/([A-Za-z0-9_-]{20,100})$/.exec(path);
+        if (deps.nodeFiles && delivered) {
+            const body = await deps.nodeFiles.delivered(delivered[1]!);
+            if (!body) {
+                return send(res, 404, notFound(req, who ?? undefined));
+            }
+            res.writeHead(200, {
+                'Content-Type': 'application/octet-stream',
+                'Content-Length': String(body.length),
+                'Cache-Control': 'no-store',
+                'X-Content-Type-Options': 'nosniff',
+            });
+            return void res.end('HEAD' === req.method ? undefined : body);
+        }
+
         //  what others' nodes share with someone signed in (resource_node.md §4):
         //  /node/shared.json, or ?owner=<DID> for one person's nodes (their deck)
         if (deps.nodeFiles && '/node/shared.json' === path) {
@@ -5478,6 +5499,7 @@ ${footer()}`,
                     node: f.node,
                     owner: f.owner,
                     path: f.path,
+                    sha256: f.sha256,
                     size: f.size,
                     form: f.form,
                     url: 'model' === f.form ? `/node/model/${f.sha256}` : `/node/files/${f.sha256}`,

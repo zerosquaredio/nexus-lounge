@@ -21,6 +21,7 @@ import { createServer, type Server } from 'node:http';
 import { forOf, type NodeConfig } from './config.ts';
 import type { Files } from './files.ts';
 import { parseLimits, type Dropbox } from './dropbox.ts';
+import type { Inbox } from './inbox.ts';
 import type { ScreenPrograms } from './screens.ts';
 import type { Sites } from './sites.ts';
 
@@ -32,7 +33,8 @@ export function createNodeServer(
     log: (line: string) => void = () => {},
     sites: Sites | null = null,
     dropbox: Dropbox | null = null,
-    screens: ScreenPrograms | null = null
+    screens: ScreenPrograms | null = null,
+    inbox: Inbox | null = null
 ): Server {
     const hosts = new Set([
         `${config.name}.${config.domain}`,
@@ -73,6 +75,26 @@ export function createNodeServer(
         };
         if ('/_node/accounts.json' === path) {
             return json({ node: config.name, accounts: dropbox?.accounts() ?? [], for: [config.owner] });
+        }
+        //  a copy sent to it (inbox.ts): taken at once, fetched and kept after
+        if ('/_node/receive' === path) {
+            const q = new URLSearchParams(query);
+            const d = {
+                token: q.get('token') ?? '',
+                sha256: q.get('sha256') ?? '',
+                size: Number(q.get('size') ?? 'NaN'),
+                name: q.get('name') ?? '',
+                from: q.get('from') ?? '',
+                ...(q.get('owner') ? { owner: q.get('owner')! } : {}),
+                ...(q.get('path') ? { path: q.get('path')! } : {}),
+            };
+            const why = inbox ? inbox.refuse(d) : 'this node has no inbox';
+            if (why) {
+                res.writeHead(409, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' });
+                return res.end(JSON.stringify({ error: 'Refused', message: why }));
+            }
+            void inbox!.receive(d).catch(e => log(`inbox: ${d.name} from ${d.from}: ${(e as Error).message}`));
+            return json({ node: config.name, accepted: true });
         }
         //  its screens' programs' values, once newer than ?since, or after ?wait ms
         if ('/_node/screens.json' === path) {
@@ -147,7 +169,7 @@ export function createNodeServer(
 }
 
 //  The version of the hub's node protocol this program speaks
-export const NodeProtocol = 'node=1.3';
+export const NodeProtocol = 'node=1.4';
 
 //  A call by its XRPC name, as the path it had before; |asked| itself when
 //  it isn't one; null for an XRPC name this node doesn't have
@@ -160,6 +182,7 @@ export function pathOf(asked: string, query: string): string | null {
         'nexus.cyberspace.node.listSites': '/_node/sites.json',
         'nexus.cyberspace.node.listAccounts': '/_node/accounts.json',
         'nexus.cyberspace.node.watchScreens': '/_node/screens.json',
+        'nexus.cyberspace.node.receiveFile': '/_node/receive',
     };
     const name = asked.slice('/xrpc/'.length);
     if (lists[name]) {
