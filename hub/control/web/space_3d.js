@@ -269,6 +269,14 @@ export function start(box, map) {
         adopt: (bar, button, panel) => view.adopt(bar, button, panel),
         showBuild: () => view.showBuild(),
         focus: () => view.canvas?.focus(),
+        //  the tracer: a thing's, a person's or the node interface's links
+        //  shown or hidden (|on| left out: the other way), and all hidden
+        trace: (id, on) => view.trace(id, on),
+        traced: () => [...view.traced],
+        untrace: () => {
+            view.traced.clear();
+            view.syncWires(view.map.zone());
+        },
     };
 }
 
@@ -1088,6 +1096,12 @@ class View3D {
             }
             if ('person' === d.kind && d.id === this.map.you()) {
                 continue;
+            }
+            //  the tracer aimed: what's clicked, its connections shown or hidden
+            const aim = this.map.useAim && this.map.useAim();
+            if (aim && aim.trace && ('built' === d.kind || 'object' === d.kind || 'person' === d.kind || 'iface' === d.kind)) {
+                this.map.useOn(d.id);
+                return;
             }
             //  a room's node interface: its plain panel
             if ('iface' === d.kind) {

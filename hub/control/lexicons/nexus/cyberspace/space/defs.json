@@ -1147,7 +1147,7 @@
         "tool": {
           "type": "string",
           "maxLength": 16,
-          "description": "A tool's kind: paint, inflate, grab (1.7)."
+          "description": "A tool's kind: paint, inflate, grab (1.7); trace, the tracer, whose use is in the views alone (1.21)."
         },
         "play": {
           "type": "unknown",

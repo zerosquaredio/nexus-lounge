@@ -1523,6 +1523,16 @@ export const MapScript = String.raw`(function () {
     function useOn(id) {
         var aim = useAim;
         useAim = null;
+        //  the tracer: in one's own view alone, nothing sent
+        if (aim && aim.trace) {
+            var on = view3d && view3d.trace ? view3d.trace(id) : false;
+            var e = state && state.entities.get(id);
+            var name = 0 === id.indexOf('iface:') ? 'the node interface' : e ? (e.title || nameOf(e) || e.label || id) : id;
+            var line = view3d ? (on ? 'Tracing ' + name + '\u2019s connections.' : 'No longer tracing ' + name + '.') : 'The tracer shows connections in 3D.';
+            if (shown && shown.said) { shown.said.textContent = line; }
+            setStatus(line);
+            return;
+        }
         var m = { op: 'use', thing: id.replace(/^built:/, '') };
         if (aim && aim.colour) { m.colour = aim.colour; }
         if (aim && false === aim.grow) { m.grow = false; }
@@ -1840,6 +1850,13 @@ export const MapScript = String.raw`(function () {
                         aimAt('Shrink…', 'Then click (or tap) the thing to make smaller', function () { return { grow: false }; });
                     } else if ('grab' === o.tool) {
                         aimAt('Grab…', 'Then click (or tap) the thing to hold out in front of you; Throw launches it', function () { return {}; });
+                    } else if ('trace' === o.tool) {
+                        aimAt('Trace…', 'Then click (or tap) a thing, a person or the sphere in the wall: its connections shown, straight, in your view (again: hidden)', function () { return { trace: true }; });
+                        var cb = html('button', 'Clear traces');
+                        cb.type = 'button';
+                        cb.title = 'Hide every connection you traced';
+                        cb.addEventListener('click', function () { if (view3d && view3d.untrace) { view3d.untrace(); } shown.said.textContent = 'No longer tracing anything.'; });
+                        row.appendChild(cb);
                     }
                 }
                 if (o.heldBy === you) {

@@ -382,9 +382,11 @@ export async function applyEdits(building: Building, edits: ApplyEdit[]): Promis
 //  The tools that need no code: a paint gun (a thing's colour), an
 //  inflator (its size), a grabber (holding a thing from afar, and
 //  launching it)
-export const Tools = ['paint', 'inflate', 'grab'] as const;
+//  (trace: the tracer, which shows a thing's connections in one's own view,
+//  build_building.md; nothing it does reaches the hub)
+export const Tools = ['paint', 'inflate', 'grab', 'trace'] as const;
 export type Tool = (typeof Tools)[number];
-const ToolTitles: Record<Tool, string> = { paint: 'paint gun', inflate: 'inflator', grab: 'grabber' };
+const ToolTitles: Record<Tool, string> = { paint: 'paint gun', inflate: 'inflator', grab: 'grabber', trace: 'tracer' };
 //  how far a tool reaches, a grabber holds out in front, and how much
 //  harder it launches; an inflator's step, and the sizes play may give
 const ToolReach = 12;
@@ -4474,6 +4476,10 @@ export class Building {
         const tool = toolRaw ? (this.resolve(toolRaw).data.tool as Tool | undefined) : undefined;
         if (!tool || !Tools.includes(tool)) {
             return r('tool.none');
+        }
+        //  the tracer shows connections in the views, not in the world
+        if ('trace' === tool) {
+            return r('tool.trace');
         }
         //  as sent, or as typed: /paint THING COLOUR, /inflate THING,
         //  /deflate THING, /grab THING (read before this into |rest|)

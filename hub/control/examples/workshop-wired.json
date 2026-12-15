@@ -11,6 +11,8 @@
         { "op": "facts", "thing": "laptop", "size": { "x": 0.38, "y": 0.26, "z": 0.3 }, "look": "laptop", "screen": "node" },
         { "op": "make", "kind": "decoration", "title": "street terminal", "at": { "x": -7.8, "z": -5.4 }, "facing": 180 },
         { "op": "facts", "thing": "street terminal", "size": { "x": 0.34, "y": 1.6, "z": 0.4 }, "look": "street terminal", "terminal": ["hub"] },
+        { "op": "make", "kind": "tool", "tool": "trace", "title": "tracer", "at": { "x": -6.05, "y": 0.75, "z": -5.35 }, "facing": 180 },
+        { "op": "facts", "thing": "tracer", "shape": "dart", "colour": "green", "carry": { "by": "any", "leaves": "home" } },
         { "op": "make", "kind": "sign", "title": "wired sign", "near": "the wired corner" },
         { "op": "set", "thing": "wired sign", "text": "The wired corner: the hub drives the radio and the laptop, and the street terminal is its node terminal. Switch on Wires in 3D, or choose Debug, to see them wired to the sphere in the wall: the room's node interface. Click it for what each node drives here." }
     ]

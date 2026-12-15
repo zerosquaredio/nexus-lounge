@@ -178,9 +178,17 @@ export class Wires {
         //  what stands in the room, for what a wired thing stands on
         this.outlines = outlines;
         const iface = 'iface:' + zone.id;
-        const all = show || traced.has(iface);
-        const drawn = links.filter(l => l.zone === zone.id && (all || traced.has(l.from)));
-        const on = all || drawn.length > 0;
+        const here = links.filter(l => l.zone === zone.id);
+        //  each wire as the room shows them (Wires on, or Debug), routed as a
+        //  cable; and what's traced (the tracer: a thing, a person, the node
+        //  interface itself) drawn again straight and bright over everything,
+        //  whatever the Wires switch says (build_building.md)
+        const isTraced = l => traced.has(iface) || traced.has(l.from) || traced.has(l.to);
+        const drawn = [
+            ...(show ? here.map(l => ({ key: l.id, link: l, traced: false })) : []),
+            ...here.filter(isTraced).map(l => ({ key: 'trace:' + l.id, link: l, traced: true })),
+        ];
+        const on = show || traced.has(iface) || drawn.length > 0;
         if (this.zone !== zone.id || this.detail !== detail) {
             this.clear();
             this.zone = zone.id;
@@ -220,13 +228,13 @@ export class Wires {
             this.sphere = sphere;
         }
         const keep = new Set();
-        for (const link of drawn) {
+        for (const { key: id, link, traced: bright } of drawn) {
             const obj = find(link.from);
             if (!obj) {
                 continue;
             }
-            keep.add(link.id);
-            const was = this.list.get(link.id);
+            keep.add(id);
+            const was = this.list.get(id);
             //  its other end: the node interface, or a person whose deck
             //  carries its node (where they're drawn)
             const to = link.to && !link.to.startsWith('iface:') ? find(link.to) : null;
@@ -239,7 +247,7 @@ export class Wires {
             if (was) {
                 this.drop(was);
             }
-            this.list.set(link.id, { link, obj, toObj: to, key, colour: wireColour(link), tube: null, packets: [], ends: null, height: null, measured: 0, toHeight: null });
+            this.list.set(id, { link, obj, toObj: to, key, traced: bright, colour: wireColour(link), tube: null, packets: [], ends: null, height: null, measured: 0, toHeight: null });
         }
         for (const [id, w] of this.list) {
             if (!keep.has(id)) {
@@ -392,7 +400,7 @@ export class Wires {
         }
         //  at Debug, straight across, hanging a little: what joins to what,
         //  plainly; else routed as a cable
-        if ('debug' === this.detail) {
+        if ('debug' === this.detail || w.traced) {
             const mid = start.clone().lerp(end, 0.5);
             mid.y = Math.max(0.05, Math.min(start.y, end.y) - 0.15 * start.distanceTo(end));
             w.curve = new CatmullRomCurve3([start.clone(), mid, end.clone()]);
@@ -404,9 +412,15 @@ export class Wires {
         //  wire, its packets saying it
         const radius = radiusOf(w.link, packets);
         if (!w.material) {
-            w.material = new MeshBasicMaterial({ color: w.colour, transparent: true, opacity: 0.85 });
+            w.material = w.traced
+                ? //  traced: brighter, thicker, seen through whatever's in the way
+                  new MeshBasicMaterial({ color: w.colour.clone().lerp(PulseWhite, 0.35), transparent: true, opacity: 1, depthTest: false })
+                : new MeshBasicMaterial({ color: w.colour, transparent: true, opacity: 0.85 });
         }
-        w.tube = new Mesh(new TubeGeometry(w.curve, 96, radius, 6, false), w.material);
+        w.tube = new Mesh(new TubeGeometry(w.curve, 96, w.traced ? radius * 1.8 : radius, 6, false), w.material);
+        if (w.traced) {
+            w.tube.renderOrder = 10;
+        }
         w.tube.raycast = () => {};
         this.group.add(w.tube);
         if (packets && busy && !w.packets.length) {

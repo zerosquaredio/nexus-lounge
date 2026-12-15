@@ -80,8 +80,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  thing's node and terminal; 1.18: a room's stations and its radio
         //  (resource_node.md §1.2: tune, a player, a link's of and streaming);
         //  1.19: a built thing's screen; 1.20: a node's screen's program's
-        //  values, and a link's compute and rate
-        version: '1.20',
+        //  values, and a link's compute and rate; 1.21: the tracer, a tool, and
+        //  interface, the node interface in words
+        version: '1.21',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },
