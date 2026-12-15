@@ -1714,10 +1714,14 @@ describe('the look someone wears in 3D, chosen on /me (build_board_manifest.md d
 
             let me = (await call('GET', '/me', { cookie })).body;
             assert.match(me, /<h2>Your look in 3D<\/h2>/);
-            //  whose each look offered is, beside it
-            assert.match(me, /Plain figure<\/button><\/form> <span class="dim">Kenney, Mini Characters, <a href="https:\/\/creativecommons\.org\/publicdomain\/zero\/1\.0\/" rel="nofollow noopener">CC0-1\.0<\/a><\/span>/);
-            assert.match(me, /Choose for me \(wearing\)/);
-            assert.doesNotMatch(me, /coolbbs's look/, 'not confirmed: not offered');
+            assert.match(me, /<a href="\/me\/look">Choose your look<\/a>/);
+            let looks = await call('GET', '/me/look', { cookie });
+            assert.equal(looks.status, 200);
+            assert.match(looks.body, /<script type="module" src="\/web\/chooser\.js"><\/script>/);
+            //  whose each look offered is, with it, and its model for the stage
+            assert.match(looks.body, /data-title="Plain figure" data-model="\/assets\/[0-9a-f]{64}" data-credit="Kenney, Mini Characters, CC0-1\.0"/);
+            assert.match(looks.body, /Choose for me \(wearing\)/);
+            assert.doesNotMatch(looks.body, /coolbbs's look/, 'not confirmed: not offered');
             assert.equal((await call('POST', '/me/look', { cookie, form: { look: 'board:coolbbs' } })).status, 400);
 
             //  they confirm they're its member (as /me/bbs does, once it reports them)
@@ -1726,9 +1730,12 @@ describe('the look someone wears in 3D, chosen on /me (build_board_manifest.md d
                 .run(Alice);
             me = (await call('GET', '/me', { cookie })).body;
             assert.match(me, /the look of coolbbs, the first of your boards that offers one/);
-            assert.equal((await call('POST', '/me/look', { cookie, form: { look: `offer:${offer.sha256}` } })).location, '/me');
+            looks = await call('GET', '/me/look', { cookie });
+            assert.match(looks.body, /<span class="chooser-name">coolbbs&#39;s look<\/span>/);
+            assert.equal((await call('POST', '/me/look', { cookie, form: { look: `offer:${offer.sha256}` } })).location, '/me/look');
             assert.equal(new Profiles(registry.db).get(Alice)?.lookFrom, `offer:${offer.sha256}`);
             assert.match((await call('GET', '/me', { cookie })).body, /<strong>Plain figure,<\/strong> a look this hub offers/);
+            assert.match((await call('GET', '/me/look', { cookie })).body, /Plain figure \(wearing\)/);
             await call('POST', '/me/look', { cookie, form: { look: 'auto' } });
             assert.equal(new Profiles(registry.db).get(Alice)?.lookFrom, null);
             assert.equal((await call('POST', '/me/look', { cookie, form: { look: 'offer:nope' } })).status, 400);
@@ -1769,12 +1776,12 @@ describe('the deck someone carries, chosen on /me/deck (resource_node.md §1.2)'
             const page = await call('GET', '/me/deck', { cookie });
             assert.equal(page.status, 200);
             assert.match(page.headers['content-security-policy'] as string, /script-src 'self'/);
-            assert.match(page.body, /<script type="module" src="\/web\/deck_choose\.js"><\/script>/);
+            assert.match(page.body, /<script type="module" src="\/web\/chooser\.js"><\/script>/);
             //  the default first, then none, then hovering decks before hip ones, by their models' names
-            const names = [...page.body.matchAll(/<span class="deck-name">([^<]*)<\/span>/g)].map(m => m[1]);
+            const names = [...page.body.matchAll(/<span class="chooser-name">([^<]*)<\/span>/g)].map(m => m[1]);
             assert.deepEqual(names, ['Chosen for you (carrying)', 'None', 'Orb', 'Sci-fi Tablet']);
             assert.match(page.body, /data-credit="Sci-fi Tablet by hirairmak, CC-BY-4\.0"/);
-            assert.match(page.body, /<span class="deck-source" data-for="cyberdeck - hip worn 1" hidden> \(<a href="https:\/\/skfb\.ly\/osryn" rel="nofollow noopener">its source<\/a>\)<\/span>/);
+            assert.match(page.body, /<span class="chooser-source" data-for="cyberdeck - hip worn 1" hidden> \(<a href="https:\/\/skfb\.ly\/osryn" rel="nofollow noopener">its source<\/a>\)<\/span>/);
 
             assert.equal((await call('POST', '/me/deck', { cookie, form: { deck: 'cyberdeck - hip worn 1' } })).location, '/me/deck');
             assert.equal(new Profiles(registry.db).get(Alice)?.deckFrom, 'cyberdeck - hip worn 1');

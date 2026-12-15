@@ -1,41 +1,38 @@
-//  The page where someone chooses the deck they carry (/me/deck,
-//  deck_page.ts). Without scripts each deck on the strip is a button that
-//  chooses it. With them, a deck picked is first shown on the stage above,
-//  in 3D and turning slowly (model_viewer.js), with its words and credit,
-//  and "Carry this one" chooses it. The arrow keys step along the strip;
-//  the stage is dark, or light at the press of a button (for this visit:
-//  the viewer's scripts keep nothing in the browser).
+//  A page to choose one thing by looking at it (chooser_page.ts): the deck
+//  someone carries, the look they wear. Without scripts each picture on the
+//  strip is a button that chooses it. With them, one picked is first shown
+//  on the stage above, in 3D and turning slowly (model_viewer.js), with its
+//  words and credit, and the stage's button chooses it. The arrow keys step
+//  along the strip; the stage is dark, or light at the press of a button
+//  (for the visit: the viewer's scripts keep nothing in the browser).
 
 import { createModelViewer } from './model_viewer.js';
 
-const stage = document.getElementById('deck-stage');
+const stage = document.getElementById('chooser-stage');
 const container = document.getElementById('model-viewer');
-const about = document.getElementById('deck-about');
-const sources = [...document.querySelectorAll('.deck-source')];
-const choice = document.getElementById('deck-choice');
-const carry = document.getElementById('deck-carry');
-const backdrop = document.getElementById('deck-backdrop');
-const buttons = [...document.querySelectorAll('.deck-strip button')];
+const about = document.getElementById('chooser-about');
+const choice = document.getElementById('chooser-choice');
+const choose = document.getElementById('chooser-choose');
+const backdrop = document.getElementById('chooser-backdrop');
+const sources = [...document.querySelectorAll('.chooser-source')];
+const buttons = [...document.querySelectorAll('.chooser-strip button')];
 
 let viewer = null;
 
-//  one deck on the stage, and ready to be carried
+//  one choice on the stage, and ready to be chosen
 function pick(button) {
     for (const b of buttons) {
         b.setAttribute('aria-pressed', b === button ? 'true' : 'false');
     }
-    const li = button.closest('li');
-    const form = button.closest('form');
-    choice.value = form.querySelector('input[name="deck"]').value;
-    const carrying = li.classList.contains('carrying');
-    carry.disabled = carrying;
-    carry.textContent = carrying ? 'You carry this one' : 'Carry this one';
-    const name = button.querySelector('.deck-name').textContent.replace(/ \(carrying\)$/, '');
-    const words = button.querySelector('.deck-words').textContent;
+    choice.value = button.closest('form').querySelector('input[type="hidden"]').value;
+    const current = 'true' === button.dataset.current;
+    choose.disabled = current;
+    choose.textContent = current ? stage.dataset.chosen : stage.dataset.choose;
+    const name = button.dataset.title || '';
     about.textContent = '';
     const title = document.createElement('strong');
     title.textContent = name;
-    about.append(title, ': ' + words);
+    about.append(title, ': ' + button.querySelector('.chooser-words').textContent);
     if (button.dataset.credit) {
         about.append(document.createElement('br'), button.dataset.credit);
     }
@@ -61,7 +58,7 @@ function setBackdrop(light) {
     backdrop.setAttribute('aria-pressed', light ? 'true' : 'false');
 }
 
-if (stage && container && about && choice && carry && backdrop && buttons.length) {
+if (stage && container && about && choice && choose && backdrop && buttons.length) {
     stage.hidden = false;
     setBackdrop(false);
     backdrop.addEventListener('click', () => setBackdrop('light' !== container.dataset.backdrop));
@@ -81,7 +78,7 @@ if (stage && container && about && choice && carry && backdrop && buttons.length
             }
         });
     });
-    //  the one they carry first, else the first deck
-    const now = buttons.find(b => b.closest('li').classList.contains('carrying'));
+    //  the one chosen now, where it has a model, else the first that has
+    const now = buttons.find(b => 'true' === b.dataset.current);
     pick(now && now.dataset.model ? now : buttons.find(b => b.dataset.model) || buttons[0]);
 }

@@ -108,9 +108,10 @@ and asks "is it headed?" wherever it shows leaves to people.
   picked turning in 3D above with its words and credit, and "Carry this
   one"; without scripts each picture is a button that chooses it. Only
   the deck picked loads in 3D, so a phone isn't asked for them all.
-  The same list is meant for other choices like it (the looks on `/me`)
-  and for a stage in the world later: a pedestal to step up to and
-  flick through. A deck's lights (what glows on its model; a block,
+  The page is a class (`chooser_page.ts` Chooser, with `web/chooser.js`)
+  that the look someone wears is chosen on too (`/me/look`), and meant
+  for a stage in the world later: a pedestal to step up to and flick
+  through. A deck's lights (what glows on its model; a block,
   its colour) are steady at rest and blink while the wires ending at it
   carry something, faster the busier, and flash with each step a
   program takes for them on their node, as its wire pulses

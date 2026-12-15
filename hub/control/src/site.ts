@@ -162,9 +162,10 @@ import type { Pictures } from './pictures.ts';
 import { claimsOf, type MemberAssets } from './member_assets.ts';
 import { sizeText, type BoardFiles } from './board_files.ts';
 import type { BoardManifests } from './board_manifests.ts';
-import { classOfSlot, LevelNames, modelBytes, SimplifiedNote } from './levels.ts';
+import { classOfSlot, LevelNames, modelBytes } from './levels.ts';
 import type { Deck, HubLooks, LibraryName, LibraryVariant, LookRef, WorldLooks } from './looks.ts';
-import { DeckPath, DeckStyle, deckTitle } from './deck_page.ts';
+import { DeckChooser, DeckPath, deckChoices, deckTitle } from './deck_page.ts';
+import { LookChooser, LookPath, lookChoices, type LookOffers } from './look_page.ts';
 import { LibrarySuits, libraryOf, lookLimits } from './looks.ts';
 import type { UploadRoom } from './building.ts';
 import type { ArtKind, BoardArt } from './board_art.ts';
@@ -2431,20 +2432,26 @@ ${nodeAskForm(nodeError)}`,
         return looks.person(profiles?.get(did)?.lookFrom ?? null, presence?.confirmedBoards(did) ?? []);
     }
 
-    //  /me: the look they wear in 3D, and the choices
-    function lookSection(profile: Profile): string {
+    //  The looks offered someone, and what they wear now in words; null
+    //  where there's nothing to choose (looks.ts person)
+    function lookOffers(profile: Profile): { offers: LookOffers; now: string } | null {
         const looks = deps.worldLooks;
         if (!looks || !live) {
-            return '';
+            return null;
         }
-        const boards = (presence?.confirmedBoards(profile.did) ?? []).filter(b => looks.boardLook(b, 'person'));
-        const offered = deps.hubLooks?.offered() ?? [];
-        const hubDefault = !!looks.pick(null, ['person']);
-        if (!boards.length && !offered.length && !hubDefault) {
-            return '';
+        const confirmed = presence?.confirmedBoards(profile.did) ?? [];
+        const boards = confirmed.filter(b => looks.boardLook(b, 'person'));
+        const offered = (deps.hubLooks?.offered() ?? []).flatMap(o => {
+            const look = looks.offeredLook(o.sha256);
+            return look ? [{ sha256: o.sha256, title: o.title, look }] : [];
+        });
+        const hub = looks.pick(null, ['person']);
+        if (!boards.length && !offered.length && !hub) {
+            return null;
         }
         const from = profile.lookFrom;
-        const wearing = looks.person(from, presence?.confirmedBoards(profile.did) ?? []);
+        const auto = looks.person(null, confirmed);
+        const autoFrom = auto && boards.length ? `the look of ${boards[0]!}, the first of your boards that offers one` : "the hub's look";
         const offer = from?.startsWith('offer:') ? offered.find(o => `offer:${o.sha256}` === from) : null;
         const now = from?.startsWith('board:')
             ? boards.includes(from.slice(6))
@@ -2453,36 +2460,32 @@ ${nodeAskForm(nodeError)}`,
             : offer
               ? `<p><strong>${esc(offer.title)},</strong> a look this hub offers.</p>`
               : 'hub' === from || from
-                ? `<p><strong>The hub's look${hubDefault ? '' : ' (a plain figure)'}.</strong></p>`
-                : `<p><strong>Chosen for you:</strong> ${
-                      wearing && boards.length ? `the look of ${esc(boards[0]!)}, the first of your boards that offers one` : "the hub's look"
-                  }.</p>`;
-        const choose = (value: string, label: string, current: boolean) =>
-            current
-                ? `<strong>${esc(label)} (wearing)</strong>`
-                : `<form class="inline" method="post" action="/me/look"><input type="hidden" name="look" value="${esc(value)}"><button>${esc(label)}</button></form>`;
-        const items = [
-            choose('auto', 'Choose for me', null === from),
-            choose('hub', "The hub's look", 'hub' === from),
-            ...boards.map(b => choose(`board:${b}`, `${b}'s look`, from === `board:${b}`)),
-            ...offered.map(o => {
-                //  its picture and whose it is, beside the choice
-                const pic = o.icon ? `<img src="/assets/${esc(o.icon.sha256)}" alt="" width="32" height="32"> ` : '';
-                const by = o.credit
-                    ? ` <span class="dim">${esc(o.credit.text)}, ${o.credit.licenceUrl ? `<a href="${esc(o.credit.licenceUrl)}" rel="nofollow noopener">${esc(o.credit.licence)}</a>` : esc(o.credit.licence)}${o.credit.url ? ` (<a href="${esc(o.credit.url)}" rel="nofollow noopener">its source</a>)` : ''}${
-                          //  the hub's simplified copy, a change to the work, said
-                          looks.offeredLook(o.sha256)?.low?.hub ? `; ${SimplifiedNote}` : ''
-                      }</span>`
-                    : '';
-                return pic + choose(`offer:${o.sha256}`, o.title, from === `offer:${o.sha256}`) + by;
-            }),
-        ];
-        return `<h2>Your look in 3D</h2>
-${now}
-<p>What others see you as in the 3D view. Your boards may offer a look for their members (you can wear one of a board you've confirmed, below), and the hub offers its own.</p>
-<ul>
-${items.map(i => `<li>${i}</li>`).join('\n')}
-</ul>`;
+                ? `<p><strong>The hub's look${hub ? '' : ' (a plain figure)'}.</strong></p>`
+                : `<p><strong>Chosen for you:</strong> ${esc(autoFrom)}.</p>`;
+        return {
+            offers: { auto, autoFrom, hub, boards: boards.map(b => ({ name: b, look: looks.boardLook(b, 'person')! })), offered },
+            now,
+        };
+    }
+
+    //  /me: the look they wear in 3D, and where to choose
+    function lookSection(profile: Profile): string {
+        const o = lookOffers(profile);
+        return o
+            ? `<h2>Your look in 3D</h2>
+${o.now}
+<p>What others see you as in the 3D view. Your boards may offer a look for their members (you can wear one of a board you've confirmed), and the hub offers its own. <a href="${LookPath}">Choose your look</a>.</p>`
+            : '';
+    }
+
+    //  /me/look: the looks to choose from, on a stage over a strip
+    //  (chooser_page.ts)
+    function lookPage(profile: Profile, o: { offers: LookOffers; now: string }): string {
+        return LookChooser.page(
+            `${o.now}
+<p>What others see you as in the 3D view. Pick one below to see it; your choice is what everyone sees you as. Your boards may offer a look for their members (you can wear one of a board you've confirmed), and the hub offers its own.</p>`,
+            lookChoices(o.offers, profile.lookFrom)
+        );
     }
 
     //  /me: the deck they carry (resource_node.md §1.2), and where to choose
@@ -2508,42 +2511,14 @@ ${deckNow(profile, decks)}
               : `<p><strong>Chosen for you:</strong> the first deck of its kind${from ? ` (the one you chose, ${esc(from)}, has gone)` : ''}: worn at your hip where your look has hips, else hovering by you.</p>`;
     }
 
-    //  /me/deck: the decks to choose from, on a stage (deck_choose.js),
-    //  each a button that chooses it without scripts
+    //  /me/deck: the decks to choose from, on a stage over a strip
+    //  (chooser_page.ts)
     function deckPage(profile: Profile, decks: Deck[]): string {
-        const from = profile.deckFrom;
-        const current = (value: string) => (null === from ? 'auto' === value : value === from);
-        const tile = (value: string, title: string, words: string, picture: string, extra: string) =>
-            `<li${current(value) ? ' class="carrying"' : ''}><form method="post" action="${DeckPath}"><input type="hidden" name="deck" value="${esc(value)}"><button${extra}>${picture}<span class="deck-name">${esc(title)}${current(value) ? ' (carrying)' : ''}</span><span class="dim deck-words">${esc(words)}</span></button></form></li>`;
-        const items = [
-            tile('auto', 'Chosen for you', 'the first deck of its kind: at your hip where your look has hips, else hovering', '<span class="deck-pic deck-blank">auto</span>', ''),
-            tile('none', 'None', 'carry no deck', '<span class="deck-pic deck-blank">none</span>', ''),
-            ...decks.map(d => {
-                const credit = d.look.credit;
-                const by = credit ? `${credit.text}${credit.licence ? `, ${credit.licence}` : ''}` : '';
-                const picture = d.look.icon ? `<img class="deck-pic" src="${esc(d.look.icon.url)}" alt="">` : '<span class="deck-pic deck-blank">3D</span>';
-                return tile(
-                    d.name,
-                    deckTitle(d),
-                    `${d.words}${d.hip ? ' (hip)' : ' (hovering)'}`,
-                    picture,
-                    ` data-model="${esc(d.look.url)}" data-credit="${esc(by)}"`
-                );
-            }),
-        ];
-        return `<style>${DeckStyle}</style>
-${deckNow(profile, decks)}
-<p>The device you carry to work the electronics around you. Pick one below to see it; your choice is what everyone sees you carry. Hip decks hang at your right hip where your look has hips, and hover by you where it doesn't.</p>
-<div id="deck-stage" hidden>
-<div id="model-viewer"></div>
-<p><span id="deck-about"></span>${decks.map(d => (d.look.credit?.url ? `<span class="deck-source" data-for="${esc(d.name)}" hidden> (<a href="${esc(d.look.credit.url)}" rel="nofollow noopener">its source</a>)</span>` : '')).join('')}</p>
-<form method="post" action="${DeckPath}"><input type="hidden" name="deck" id="deck-choice"><button id="deck-carry">Carry this one</button> <button type="button" id="deck-backdrop" aria-pressed="false">Light background</button></form>
-</div>
-<ul class="deck-strip">
-${items.join('\n')}
-</ul>
-<p><a href="/me">Back to your profile</a></p>
-<script type="module" src="/web/deck_choose.js"></script>`;
+        return DeckChooser.page(
+            `${deckNow(profile, decks)}
+<p>The device you carry to work the electronics around you. Pick one below to see it; your choice is what everyone sees you carry. Hip decks hang at your right hip where your look has hips, and hover by you where it doesn't.</p>`,
+            deckChoices(decks, profile.deckFrom)
+        );
     }
 
     //  /me: the picture the map draws them with, and the choices
@@ -5005,7 +4980,7 @@ ${footer()}`,
                 profiles.get(who.did) ?? profiles.signedIn(who);
                 profiles.setLookFrom(who.did, 'auto' === value ? null : value);
                 live?.tick();
-                return redirect(res, '/me');
+                return redirect(res, LookPath);
             }
 
             //  a resource node of one's own (build_resource_nodes.md)
@@ -5968,6 +5943,21 @@ ${footer()}`,
                 return send(res, 404, page('Not found', '<p>Nothing here.</p>', who));
             }
             return send(res, 200, mudPage(who, name, portal));
+        }
+
+        //  the look they wear, to choose (look_page.ts)
+        if (LookPath === path && profiles) {
+            if (!who) {
+                return redirect(res, '/signin');
+            }
+            const o = lookOffers(profiles.get(who.did) ?? profiles.signedIn(who));
+            if (!o) {
+                return send(res, 404, notFound(req, who));
+            }
+            return send(res, 200, page('Your look', lookPage(profiles.get(who.did)!, o), who), {
+                'Content-Security-Policy': modelPagePolicy(config.site.publicUrl),
+                'Cache-Control': 'private, no-store',
+            });
         }
 
         //  the deck they carry, to choose (deck_page.ts)

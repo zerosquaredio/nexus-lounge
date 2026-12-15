@@ -1,0 +1,97 @@
+//  A page to choose one thing from several by looking at them: a stage over
+//  a strip (resource_node.md §1.2). Each choice's picture on the strip, the
+//  one picked turning in 3D on the stage above, with its words and credit,
+//  and a button to choose it (web/chooser.js). Without scripts each picture
+//  on the strip is a button that chooses it. Only the one picked loads in
+//  3D, so a phone isn't asked for them all. The deck someone carries
+//  (/me/deck) and the look they wear (/me/look) are chosen on one; a stage
+//  in the world is to read the same choices later.
+
+import { esc } from './html.ts';
+import type { LookRef } from './looks.ts';
+
+//  One thing to choose: the value its form sends, its name and words, its
+//  picture (else a word in its place), its model for the stage, whose it
+//  is, and whether it's the one chosen now
+export interface Choice {
+    value: string;
+    title: string;
+    words: string;
+    picture?: string;
+    blank?: string;
+    model?: string;
+    credit?: string;
+    source?: string;
+    current: boolean;
+}
+
+//  What a page says: where its form goes and the field it sends; its
+//  button ("Carry this one"), what that says of the one chosen now ("You
+//  carry this one"), and the word beside it on the strip ("carrying")
+export interface ChooserWords {
+    path: string;
+    field: string;
+    choose: string;
+    chosen: string;
+    current: string;
+}
+
+//  A look's credit in a line ("Sci-fi Tablet by hirairmak, CC-BY-4.0"),
+//  its source, and a note added (a simplified copy, say)
+export function creditOf(look: LookRef, note = ''): { credit?: string; source?: string } {
+    const c = look.credit;
+    const text = c ? `${c.text}${c.licence ? `, ${c.licence}` : ''}${note ? `; ${note}` : ''}` : note;
+    return { ...(text ? { credit: text } : {}), ...(c?.url ? { source: c.url } : {}) };
+}
+
+export class Chooser {
+    readonly words: ChooserWords;
+
+    constructor(words: ChooserWords) {
+        this.words = words;
+    }
+
+    //  The page's body: |intro| (HTML) over the stage and the strip
+    page(intro: string, choices: Choice[], back = '<p><a href="/me">Back to your profile</a></p>'): string {
+        const w = this.words;
+        return `<style>${ChooserStyle}</style>
+${intro}
+<div id="chooser-stage" data-choose="${esc(w.choose)}" data-chosen="${esc(w.chosen)}" hidden>
+<div id="model-viewer"></div>
+<p><span id="chooser-about"></span>${choices.map(c => (c.source ? `<span class="chooser-source" data-for="${esc(c.value)}" hidden> (<a href="${esc(c.source)}" rel="nofollow noopener">its source</a>)</span>` : '')).join('')}</p>
+<form method="post" action="${esc(w.path)}"><input type="hidden" name="${esc(w.field)}" id="chooser-choice"><button id="chooser-choose">${esc(w.choose)}</button> <button type="button" id="chooser-backdrop" aria-pressed="false">Light background</button></form>
+</div>
+<ul class="chooser-strip">
+${choices.map(c => this.tile(c)).join('\n')}
+</ul>
+${back}
+<script type="module" src="/web/chooser.js"></script>`;
+    }
+
+    //  One choice on the strip: a button that chooses it
+    private tile(c: Choice): string {
+        const w = this.words;
+        const picture = c.picture ? `<img class="chooser-pic" src="${esc(c.picture)}" alt="">` : `<span class="chooser-pic chooser-blank">${esc(c.blank ?? '3D')}</span>`;
+        const data = [
+            ` data-title="${esc(c.title)}"`,
+            c.model ? ` data-model="${esc(c.model)}"` : '',
+            c.credit ? ` data-credit="${esc(c.credit)}"` : '',
+            c.current ? ' data-current="true"' : '',
+        ].join('');
+        return `<li${c.current ? ' class="chosen"' : ''}><form method="post" action="${esc(w.path)}"><input type="hidden" name="${esc(w.field)}" value="${esc(c.value)}"><button${data}>${picture}<span class="chooser-name">${esc(c.title)}${c.current ? ` (${esc(w.current)})` : ''}</span><span class="dim chooser-words">${esc(c.words)}</span></button></form></li>`;
+    }
+}
+
+export const ChooserStyle = `#model-viewer canvas { display: block; width: 100%; aspect-ratio: 4 / 3; border: 1px solid var(--line); touch-action: none; background: radial-gradient(circle, #1d1830, #07060c); }
+#model-viewer[data-backdrop="light"] canvas { background: radial-gradient(circle, #ffffff, #dcdce4); }
+.model-viewer-buttons { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; }
+.chooser-strip { list-style: none; padding: 0; margin: 1rem 0; display: flex; gap: .6rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: .4rem; }
+.chooser-strip li { flex: 0 0 9rem; scroll-snap-align: start; }
+.chooser-strip form { margin: 0; }
+.chooser-strip button { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: stretch; gap: .3rem; text-align: left; padding: .4rem; }
+.chooser-strip li.chosen button { outline: 2px solid currentColor; }
+.chooser-strip button[aria-pressed="true"] { outline: 3px solid var(--link, currentColor); }
+.chooser-pic { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; background: #111; }
+.chooser-blank { display: flex; align-items: center; justify-content: center; color: #ccc; font-family: monospace; }
+.chooser-name { font-weight: bold; }
+.chooser-words { font-size: .85em; }`;

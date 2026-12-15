@@ -296,9 +296,14 @@ choice takes effect at the live model's next tick. The 3D view puts
 the figure in place of the post and picture, the name kept above. The
 space lexicon's person has `model`. **Not yet:** a look of their own
 from their node (members' assets §4, item 3), which waits for nodes to
-serve one; a picture of each choice on `/me`; figures turning to face
+serve one; figures turning to face
 the way their person heads (the pictures always faced the camera); and
 the 2D map, unchanged. A test of the choices, and one of the page.
+**Since 2026-12-15 the choice has a page of its own,** `/me/look`: a
+stage over a strip (`chooser_page.ts`, the same as the deck one,
+resource_node.md §1.2), each look's picture on the strip and the one
+picked on the stage in 3D, playing its first clip, with its credit;
+`/me` says what they wear and links to it.
 
 **Step 6, the code** (2026-12-08). The asset lexicon's `blob` is
 optional (vision repo `f6bfd0a`; a sample with none in its check), so a

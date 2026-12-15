@@ -1,12 +1,13 @@
 //  The page where someone chooses the deck they carry (resource_node.md
-//  §1.2): /me/deck. Its decks on a strip of pictures, each a button that
-//  chooses it; with scripts, one picked is shown on a stage first, in 3D
-//  (web/deck_choose.js), and chosen with "Carry this one". The same list
-//  is meant for a stage in the world later.
+//  §1.2): /me/deck, a chooser (chooser_page.ts) of the library's decks,
+//  none, or the default.
 
+import { Chooser, creditOf, type Choice } from './chooser_page.ts';
 import type { Deck } from './looks.ts';
 
 export const DeckPath = '/me/deck';
+
+export const DeckChooser = new Chooser({ path: DeckPath, field: 'deck', choose: 'Carry this one', chosen: 'You carry this one', current: 'carrying' });
 
 //  A deck's name for people: its model's own, from its credit ("Sci-fi
 //  Tablet by …"), else its name in the library
@@ -16,16 +17,20 @@ export function deckTitle(d: Deck): string {
     return by > 0 ? text.slice(0, by) : d.name;
 }
 
-export const DeckStyle = `#model-viewer canvas { display: block; width: 100%; aspect-ratio: 4 / 3; border: 1px solid var(--line); touch-action: none; background: radial-gradient(circle, #1d1830, #07060c); }
-#model-viewer[data-backdrop="light"] canvas { background: radial-gradient(circle, #ffffff, #dcdce4); }
-.model-viewer-buttons { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; }
-.deck-strip { list-style: none; padding: 0; margin: 1rem 0; display: flex; gap: .6rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: .4rem; }
-.deck-strip li { flex: 0 0 9rem; scroll-snap-align: start; }
-.deck-strip form { margin: 0; }
-.deck-strip button { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: stretch; gap: .3rem; text-align: left; padding: .4rem; }
-.deck-strip li.carrying button { outline: 2px solid currentColor; }
-.deck-strip button[aria-pressed="true"] { outline: 3px solid var(--link, currentColor); }
-.deck-pic { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; background: #111; }
-.deck-blank { display: flex; align-items: center; justify-content: center; color: #ccc; font-family: monospace; }
-.deck-name { font-weight: bold; }
-.deck-words { font-size: .85em; }`;
+//  The choices: the default, none, then each deck (hovering ones first);
+//  |from| what they chose (Profile.deckFrom)
+export function deckChoices(decks: Deck[], from: string | null): Choice[] {
+    return [
+        { value: 'auto', title: 'Chosen for you', words: 'the first deck of its kind: at your hip where your look has hips, else hovering', blank: 'auto', current: null === from },
+        { value: 'none', title: 'None', words: 'carry no deck', blank: 'none', current: 'none' === from },
+        ...decks.map(d => ({
+            value: d.name,
+            title: deckTitle(d),
+            words: `${d.words}${d.hip ? ' (hip)' : ' (hovering)'}`,
+            ...(d.look.icon ? { picture: d.look.icon.url } : {}),
+            model: d.look.url,
+            ...creditOf(d.look),
+            current: d.name === from,
+        })),
+    ];
+}
