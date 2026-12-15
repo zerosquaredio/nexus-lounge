@@ -1500,7 +1500,7 @@ export const MapScript = String.raw`(function () {
         close.addEventListener('click', closeObject);
         h.appendChild(close);
         panel.appendChild(h);
-        panel.appendChild(html('p', 'Their own node, carried: what it offers in this room while they\u2019re here.', 'dim'));
+        panel.appendChild(html('p', 'The device they carry to work the electronics around them; with a node of their own, that node: what it offers in this room while they\u2019re here.', 'dim'));
         shown.words = html('div');
         panel.appendChild(shown.words);
         //  what their node shares with this person, to open (resource_node.md §4)

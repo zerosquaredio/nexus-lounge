@@ -171,6 +171,9 @@ const OwnTurnMs = 800;
 const ScreenSeen = 20;
 //  a deck's size, a little ball, in metres
 const DeckSize = 0.18;
+//  a deck's colour, drawn as a block, for someone whose node offers nothing
+//  here: the people's colour
+const PersonDeckColour = 0xd600ff;
 //  a deck worn at the hip: as wide, tall and deep as it may be drawn
 const HipDeckSize = [0.14, 0.22, 0.04];
 //  in first person, how far ahead of one's eyes the view may go (a pinch,
@@ -1304,25 +1307,21 @@ class View3D {
         this.syncWires(zone);
     }
 
-    //  People's decks (resource_node.md §1.2): a person whose node offers
-    //  something here "with me" (a station, a screen, as the room says)
-    //  carries it, a small glowing device at their hip in their node's
-    //  colour; their node's wires end at it. Nobody else's node is shown
+    //  People's decks (resource_node.md §1.2): everyone carries one, the
+    //  device that works the electronics around them. A person whose node
+    //  offers something here "with me" (a station, a screen, as the room
+    //  says) carries it in theirs: their node's wires end at it. Nobody
+    //  else's node is shown
     syncDecks(zone) {
         const offers = [...(zone.stations || []), ...(zone.screens || [])].filter(s => s.with);
         for (const [id, m] of this.movers) {
             if (!id.startsWith('person:')) {
                 continue;
             }
+            //  everyone carries one: the device that works the electronics
+            //  around them; with what their node offers here, their node
             const mine = offers.find(s => s.with === id);
             let deck = m.group.getObjectByName('deck');
-            if (!mine) {
-                if (deck) {
-                    m.group.remove(deck);
-                    this.dispose(deck);
-                }
-                continue;
-            }
             //  its look: worn at the right hip where they have hips (an
             //  avatar's hips bone, a figure's own) and the library has a
             //  "hip deck"; else the library's "deck", hovering; else a small
@@ -1351,7 +1350,7 @@ class View3D {
                 } else if (look) {
                     this.wear(deck, look, [DeckSize, DeckSize, DeckSize], [], deck.userData);
                 } else {
-                    const block = new Mesh(new BoxGeometry(0.16, 0.035, 0.22), new MeshBasicMaterial({ color: nodeColour(mine.node, mine.of) }));
+                    const block = new Mesh(new BoxGeometry(0.16, 0.035, 0.22), new MeshBasicMaterial({ color: mine ? nodeColour(mine.node, mine.of) : PersonDeckColour }));
                     block.rotation.set(0, 0, Math.PI / 2);
                     deck.add(block);
                 }

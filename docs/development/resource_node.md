@@ -89,6 +89,18 @@ and asks "is it headed?" wherever it shows leaves to people.
   the world's places and objects. What it shows them (an article they
   opened, say) is on its own screen, seen by them alone unless they
   share it.
+- **Everyone carries a deck by default,** with a node or without (the
+  owner's decision, 2026-12-15). In the world's lore it is the device
+  that lets them work the electronic things around them: devices,
+  computers, terminals. Having one is the default, not a requirement:
+  nothing is refused to someone without one, and turning it off is to
+  be a person's own setting. Those with hips (an avatar, a rigged
+  figure) wear it at the right hip, flat like a tablet (the library's
+  first "cyberdeck - hip worn"); others have one hovering by them, a
+  sphere, cube or pyramid (the first "cyberdeck - hovering", else
+  "deck"). Six to twelve of each, with lights, for people to choose
+  from, are the aim; their lights to blink with their node's traffic
+  and compute.
 
 **Owner's rights come from who is signed in, not from the terminal.**
 Owning a node means controlling the permissions it grants everyone else
@@ -157,8 +169,8 @@ direction, 2026-12-06):
   tracer, names the node. A broken link is shown by its line (dashed or
   flickering, perhaps red), not by a node's colour.
 - **A person's node** has its wires at the wall while they're away. While
-  they're in the room, the wires run to their deck (until decks have a
-  model, to their avatar). They can choose to keep them at the wall.
+  they're in the room, the wires run to their deck. They can choose to
+  keep them at the wall.
 - **Showing connections:** a per-view switch, always on in Debug, and per
   thing by the tracer (build_building.md), which also works on a person
   or their deck. Traffic shows as a wire's thickness at Low detail, and
