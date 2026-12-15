@@ -12,6 +12,9 @@ import {
     Box3,
     CatmullRomCurve3,
     Color,
+    CurvePath,
+    LineCurve3,
+    QuadraticBezierCurve3,
     Group,
     Mesh,
     MeshBasicMaterial,
@@ -121,6 +124,37 @@ export function meshBox(group) {
         }
     });
     return box;
+}
+
+//  A wire's thickness: thin with packets on it (Medium, High); at Debug
+//  and Low, thicker as it's busier
+const radiusOf = (link, packets) => (packets ? 0.008 : 0.006 + (link.busy || 0) * 0.006);
+
+//  A cable along |points|: straight runs, each corner rounded by a curve
+//  that stays within it (never below the floor it runs on)
+function cable(points) {
+    const path = new CurvePath();
+    let from = points[0].clone();
+    for (let i = 1; i < points.length - 1; i++) {
+        const at = points[i];
+        const inLen = from.distanceTo(at);
+        const outLen = at.distanceTo(points[i + 1]);
+        const r = Math.min(0.08, inLen / 2, outLen / 2);
+        const a = at.clone().lerp(from, inLen ? r / inLen : 0);
+        const b = at.clone().lerp(points[i + 1], outLen ? r / outLen : 0);
+        if (from.distanceTo(a) > 1e-4) {
+            path.add(new LineCurve3(from, a));
+        }
+        if (r > 1e-4) {
+            path.add(new QuadraticBezierCurve3(a, at.clone(), b));
+        }
+        from = b;
+    }
+    const last = points[points.length - 1];
+    if (from.distanceTo(last) > 1e-4 || !path.curves.length) {
+        path.add(new LineCurve3(from, last.clone()));
+    }
+    return path;
 }
 
 export class Wires {
@@ -313,8 +347,9 @@ export class Wires {
     //  of what its thing stands on to that one's edge, down to the floor,
     //  along the floor, and up to the node interface on the wall (|toWall|)
     //  or a person's hip
-    route(start, end, toWall) {
-        const Floor = 0.02;
+    route(start, end, toWall, radius = 0.008) {
+        //  the floor run just above the floor, by the wire's own thickness
+        const Floor = radius + 0.006;
         const dir = new Vector3(end.x - start.x, 0, end.z - start.z);
         const far = dir.length();
         if (far < 0.05) {
@@ -362,16 +397,16 @@ export class Wires {
             mid.y = Math.max(0.05, Math.min(start.y, end.y) - 0.15 * start.distanceTo(end));
             w.curve = new CatmullRomCurve3([start.clone(), mid, end.clone()]);
         } else {
-            w.curve = new CatmullRomCurve3(this.route(start, end, !w.toObj), false, 'centripetal');
+            w.curve = cable(this.route(start, end, !w.toObj, radiusOf(w.link, packets)));
         }
         const busy = w.link.busy || 0;
         //  how busy, at Debug and Low: thicker; at Medium and High a thin
         //  wire, its packets saying it
-        const radius = packets ? 0.008 : 0.006 + busy * 0.006;
+        const radius = radiusOf(w.link, packets);
         if (!w.material) {
             w.material = new MeshBasicMaterial({ color: w.colour, transparent: true, opacity: 0.85 });
         }
-        w.tube = new Mesh(new TubeGeometry(w.curve, 32, radius, 6, false), w.material);
+        w.tube = new Mesh(new TubeGeometry(w.curve, 96, radius, 6, false), w.material);
         w.tube.raycast = () => {};
         this.group.add(w.tube);
         if (packets && busy && !w.packets.length) {
