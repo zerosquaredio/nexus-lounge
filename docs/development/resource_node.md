@@ -118,7 +118,12 @@ and asks "is it headed?" wherever it shows leaves to people.
   (`space_3d.js` deckGlow); for those who'd rather nothing moved, they
   only brighten a little as it works. Never what passes. Some decks
   are made for the forearm (a wrist-mounted computer): a forearm mount
-  point is to come, one other models may use too.
+  point is to come, one other models may use too. **Live screens are
+  to come** (2026-12-15): a deck whose model has a screen of ours (a
+  tablet's, or one of the hip decks picked for it) shows what its owner
+  is doing, drawn live as the rooms' node screens are: its wires'
+  traffic, its compute, the board it's on, what's playing near. Never
+  what passes, and still for those who'd rather nothing moved.
 
 **Owner's rights come from who is signed in, not from the terminal.**
 Owning a node means controlling the permissions it grants everyone else
@@ -189,6 +194,9 @@ direction, 2026-12-06):
 - **A person's node** has its wires at the wall while they're away. While
   they're in the room, the wires run to their deck. They can choose to
   keep them at the wall.
+- **Wires around furniture** (to come, 2026-12-15): a wire still passes
+  through furniture standing in its way (a bookcase, say); it should go
+  around it, as a real cable would.
 - **Showing connections:** a per-view switch, always on in Debug, and per
   thing by the tracer (build_building.md), which also works on a person
   or their deck. Traffic shows as a wire's thickness at Low detail, and
@@ -649,6 +657,12 @@ limits apply: the kinds and sizes it opens (at first, what it opens
 already, pictures, text, ANSI art and models; other kinds later, as their
 risks are dealt with), its blocks and bans, and reports, as for anything
 else in the space. Nothing goes from one deck to another directly.
+
+**To come: a node's models as a gallery** (2026-12-15). A node's models
+(the owner's `glb_models`, say) browsed as pictures to pick from, with
+the one picked turning in 3D (the Chooser's stage and strip, §1.2), not
+as a list of files; and the node's viewer allowing fuller budgets than
+the light one it holds every model to now.
 
 ## 6. Compute and the internet
 

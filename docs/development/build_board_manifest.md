@@ -363,7 +363,10 @@ and the hub's, each checked the first time it's worn, as boards' slot
 files are. A sound is now also checked for how long it plays (from its
 last Ogg page and its rate): at most ten minutes (`MaxSoundSeconds`).
 A room given a new model or sound is a changed room, so it waits for the
-admin again where rooms need approval. **The 3D view** has a Sound
+admin again where rooms need approval. (**To come,** 2026-12-15: any
+change sends a room back, even a seat turned, and it disappears for
+everyone but admins until approved; the hub should keep its last
+approved version open while the change waits.) **The 3D view** has a Sound
 button, off on every visit (the viewer's rules keep nothing about the
 person in the browser): on, the room's sound loops quietly (a third of
 full volume), and stops when the room has none or the tab is out of

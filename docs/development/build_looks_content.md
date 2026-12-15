@@ -508,3 +508,12 @@ bed to sit on.
   0.62, the lounge chair one at 0.47, the bed two on its edge at 0.56.
 - **Not yet:** furniture stopping people (physics level 2), and the 2D
   map drawing furniture.
+
+## 18. Still to come (2026-12-15)
+
+- **Default looks for the hub and boards.** The hub's own `person` look
+  is Revali (`hubctl look set person … --credit …`, its credit shown
+  with it): a stand-in, a non-commercial model, credited, until the
+  owner finds default looks of our own for the hub and for boards.
+- **A dark and light background on the `/art` pages' 3D viewer,** as the
+  Chooser's stage has (`/me/deck`, `/me/look`), for the visit only.
