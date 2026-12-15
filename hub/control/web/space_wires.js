@@ -355,7 +355,15 @@ export class Wires {
             this.group.remove(w.tube);
             w.tube.geometry.dispose();
         }
-        w.curve = new CatmullRomCurve3(this.route(start, end, !w.toObj), false, 'centripetal');
+        //  at Debug, straight across, hanging a little: what joins to what,
+        //  plainly; else routed as a cable
+        if ('debug' === this.detail) {
+            const mid = start.clone().lerp(end, 0.5);
+            mid.y = Math.max(0.05, Math.min(start.y, end.y) - 0.15 * start.distanceTo(end));
+            w.curve = new CatmullRomCurve3([start.clone(), mid, end.clone()]);
+        } else {
+            w.curve = new CatmullRomCurve3(this.route(start, end, !w.toObj), false, 'centripetal');
+        }
         const busy = w.link.busy || 0;
         //  how busy, at Debug and Low: thicker; at Medium and High a thin
         //  wire, its packets saying it
