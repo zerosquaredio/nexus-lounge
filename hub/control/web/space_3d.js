@@ -1348,13 +1348,25 @@ class View3D {
             //  around them; with what their node offers here, their node
             const mine = offers.find(s => s.with === id);
             let deck = m.group.getObjectByName('deck');
+            //  the one they chose (null: none, so none drawn), or the room's
+            const chose = this.map.state()?.entities?.get(id)?.deck;
+            if (null === chose) {
+                if (deck) {
+                    m.group.remove(deck);
+                    this.dispose(deck);
+                }
+                continue;
+            }
             //  its look: worn at the right hip where they have hips (an
-            //  avatar's hips bone, a figure's own) and the library has a
-            //  "hip deck"; else the library's "deck", hovering; else a small
+            //  avatar's hips bone, a figure's own) and the deck is one for
+            //  the hip (the library's first "hip worn", if they chose none);
+            //  else hovering, the library's first "hovering"; else a small
             //  block in their node's colour
             const hips = this.hipBones(m);
-            const hipLook = hips.length && zone.looks && zone.looks.hipDeck ? zone.looks.hipDeck : null;
-            const look = hipLook || (zone.looks && zone.looks.deck);
+            const hipLook = chose
+                ? chose.hip && hips.length ? chose : null
+                : hips.length && zone.looks && zone.looks.hipDeck ? zone.looks.hipDeck : null;
+            const look = hipLook || chose || (zone.looks && zone.looks.deck);
             const lookKey = (look ? look.url : 'block') + (hipLook ? '@hip' : '');
             if (deck && deck.userData.lookKey !== lookKey) {
                 m.group.remove(deck);

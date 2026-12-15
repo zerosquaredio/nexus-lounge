@@ -899,6 +899,25 @@ export interface LookRef {
     icon?: { url: string; sha256: string };
 }
 
+//  The library's names for decks (resource_node.md §1.2): those that
+//  hover by their owner, and those worn at the hip
+export const HoverDeck = 'cyberdeck - hovering';
+export const HipDeck = 'cyberdeck - hip worn';
+
+//  A deck people may carry: its library name, whether it's worn at the
+//  hip, its words, its look
+export interface Deck {
+    name: string;
+    hip: boolean;
+    words: string;
+    look: LookRef;
+}
+
+//  The deck someone carries, as the 3D view gets it: its look, and
+//  whether it's worn at the hip (where their look has hips; else it
+//  hovers)
+export type PersonDeck = LookRef & { hip?: true };
+
 //  Credit for a file a room uses (world.place#fileCredit): the words
 //  shown, and https links to the work and its licence
 export interface FileCredit {
@@ -1008,6 +1027,38 @@ export class WorldLooks {
             kind,
             slot
         );
+    }
+
+    //  The decks people may carry (resource_node.md §1.2): the library's
+    //  "cyberdeck - hovering" and "cyberdeck - hip worn" names (and its
+    //  "deck", hovering), as people read their numbers (1 before 10),
+    //  hovering ones first; each its default variant, while reviewed
+    decks(): Deck[] {
+        const out: Deck[] = [];
+        const names = (this.deps.hub?.library() ?? [])
+            .map(l => l.name)
+            .filter(name => 'deck' === name || name.startsWith(HoverDeck) || name.startsWith(HipDeck))
+            .sort((a, b) => Number(a.startsWith(HipDeck)) - Number(b.startsWith(HipDeck)) || a.localeCompare(b, 'en', { numeric: true }));
+        for (const name of names) {
+            const found = this.deps.hub?.variant(name);
+            const look = found && 'reviewed' === found.variant.status ? this.libraryLook(name) : null;
+            if (look) {
+                out.push({ name, hip: name.startsWith(HipDeck), words: found!.variant.words, look });
+            }
+        }
+        return out;
+    }
+
+    //  The deck someone carries, by their choice (Profile.deckFrom): one
+    //  of the decks, while the library has it; none, if they said so;
+    //  undefined for the room's default (the first of its kind, as their
+    //  look has hips or not: place)
+    personDeck(choice: string | null): PersonDeck | null | undefined {
+        if ('none' === choice) {
+            return null;
+        }
+        const deck = choice ? this.decks().find(d => d.name === choice) : undefined;
+        return deck ? { ...deck.look, ...(deck.hip ? { hip: true as const } : {}) } : undefined;
     }
 
     //  The library's first look under a name starting |prefix| ("... 1"
@@ -1228,11 +1279,11 @@ export class WorldLooks {
         //  credited there, where it has one
         //  the first of its "cyberdeck - hovering" names (or its "deck"),
         //  and for those with hips, the first "cyberdeck - hip worn"
-        const deck = this.firstLook('cyberdeck - hovering') ?? this.libraryLook('deck');
+        const deck = this.firstLook(HoverDeck) ?? this.libraryLook('deck');
         if (deck) {
             out.deck = deck;
         }
-        const hipDeck = this.firstLook('cyberdeck - hip worn');
+        const hipDeck = this.firstLook(HipDeck);
         if (hipDeck) {
             out.hipDeck = hipDeck;
         }

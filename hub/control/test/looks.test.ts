@@ -472,6 +472,41 @@ test("people's decks wear the library's first \"cyberdeck - hovering\" (else its
     }
 });
 
+test('the decks people may carry, hovering ones first, and the one someone chose: theirs while the library has it, none, or the default (resource_node.md §1.2)', () => {
+    const s = layers();
+    try {
+        const credit = { text: 'Cube by Kenney', licence: 'CC0-1.0' };
+        assert.deepEqual(s.world.decks(), []);
+        s.looks.addVariant('cyberdeck - hip worn 1', figure(), { words: 'a tablet', about: 'a deck at the hip', suits: ['decoration'], credit, by: 'hubctl', reviewed: true });
+        s.looks.addVariant('cyberdeck - hovering 10', door(), { words: 'an orb', about: 'a deck', suits: ['decoration'], credit, by: 'hubctl', reviewed: true });
+        s.looks.addVariant('cyberdeck - hovering 2', figure(), { words: 'a cube', about: 'a deck', suits: ['decoration'], credit, by: 'hubctl', reviewed: true });
+        s.looks.addVariant('deck', door(), { words: 'a core', about: 'a deck', suits: ['decoration'], credit, by: 'hubctl', reviewed: true });
+        //  not yet reviewed: not offered
+        s.looks.addVariant('cyberdeck - hovering 3', door(), { words: 'a pyramid', about: 'a deck', suits: ['decoration'], credit, by: 'someone', reviewed: false });
+        s.looks.addVariant('lamp', door(), { words: 'a lamp', about: 'a lamp', suits: ['light'], credit, by: 'hubctl', reviewed: true });
+        const decks = s.world.decks();
+        assert.deepEqual(
+            decks.map(d => [d.name, d.hip]),
+            [
+                ['cyberdeck - hovering 2', false],
+                ['cyberdeck - hovering 10', false],
+                ['deck', false],
+                ['cyberdeck - hip worn 1', true],
+            ]
+        );
+        assert.equal(decks[0]!.words, 'a cube');
+        assert.equal(s.world.personDeck(null), undefined, 'the default');
+        assert.equal(s.world.personDeck('none'), null);
+        assert.equal(s.world.personDeck('cyberdeck - hip worn 1')!.hip, true);
+        assert.equal(s.world.personDeck('cyberdeck - hip worn 1')!.sha256, sha(figure()));
+        assert.equal(s.world.personDeck('cyberdeck - hovering 10')!.hip, undefined);
+        assert.equal(s.world.personDeck('cyberdeck - hovering 3'), undefined, 'one not offered: the default');
+        assert.equal(s.world.personDeck('lamp'), undefined, 'not a deck');
+    } finally {
+        s.done();
+    }
+});
+
 test("the hub's own looks carry their pictures for the map: its slots', the library's and those offered (looks step f)", () => {
     const s = layers();
     try {

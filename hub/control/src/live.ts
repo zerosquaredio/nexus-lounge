@@ -51,7 +51,7 @@ import type { NodeOf, RoomScreen, RoomStation } from './stations.ts';
 import { DefaultHeight, DefaultPhysics, type Physics, type Piece } from './physics.ts';
 import type { MobMove, Mobs } from './mobs.ts';
 import { recordNames } from './nsids.ts';
-import type { LookRef, WorldLooks } from './looks.ts';
+import type { LookRef, PersonDeck, WorldLooks } from './looks.ts';
 export type { ObjectEntity };
 
 export const LivePath = '/space/live';
@@ -91,6 +91,9 @@ export interface PersonEntity {
     picture: { url: string; width: number; height: number; credit?: string; description?: string } | null;
     //  the model they wear in 3D (looks.ts), where there is one
     model?: LookRef;
+    //  the deck they carry, as they chose it (looks.ts personDeck); null
+    //  for none; without it, the room's default
+    deck?: PersonDeck | null;
     //  building a draft where they stand (H36 step 3b), so what they do
     //  there, unseen by others, is explained
     drafting?: boolean;
@@ -427,6 +430,8 @@ export interface LiveSources {
     looks?: WorldLooks | null;
     //  the look someone signed in wears, as they chose it (looks.ts)
     personLookOf?: (did: string) => LookRef | null;
+    //  the deck they carry, as they chose it (looks.ts personDeck)
+    personDeckOf?: (did: string) => PersonDeck | null | undefined;
     //  things builders made (building.ts, H36 step 3), and a building
     //  command as typed, by someone in the world: what it did, in their
     //  language (|accept|: their browser's Accept-Language)
@@ -473,6 +478,7 @@ export const zoneId = (place: string) => `zone:${place}`;
 
 //  a look as an entity's field, only where there is one
 const modelOf = (m: LookRef | null | undefined): { model?: LookRef } => (m ? { model: m } : {});
+const deckOf = (d: PersonDeck | null | undefined): { deck?: PersonDeck | null } => (undefined === d ? {} : { deck: d });
 
 //  A board's room's furniture, each piece in its own model (checked as a
 //  board's look: looks.ts ownLook), drawn as made; a piece whose model
@@ -546,6 +552,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 kind: 'account',
                 picture: s.pictureOf?.(did) ?? null,
                 ...modelOf(s.personLookOf?.(did)),
+                ...deckOf(s.personDeckOf?.(did)),
             });
         }
         return id;
@@ -588,6 +595,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                         : (s.portraitOf?.(p.bbs, p.member) ?? null),
                 //  someone shown on a board's word wears its look for its members
                 ...modelOf('account' === p.kind && p.did ? s.personLookOf?.(p.did) : s.looks?.pick(p.bbs, ['person'])),
+                ...deckOf('account' === p.kind && p.did ? s.personDeckOf?.(p.did) : undefined),
             });
         }
         presence.push({

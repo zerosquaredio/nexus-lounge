@@ -93,13 +93,24 @@ and asks "is it headed?" wherever it shows leaves to people.
   owner's decision, 2026-12-15). In the world's lore it is the device
   that lets them work the electronic things around them: devices,
   computers, terminals. Having one is the default, not a requirement:
-  nothing is refused to someone without one, and turning it off is to
-  be a person's own setting. Those with hips (an avatar, a rigged
+  nothing is refused to someone without one, and each person may carry
+  none. Those with hips (an avatar, a rigged
   figure) wear it at the right hip, flat like a tablet (the library's
   first "cyberdeck - hip worn"); others have one hovering by them, a
   sphere, cube or pyramid (the first "cyberdeck - hovering", else
   "deck"). Six to twelve of each, with lights, for people to choose
-  from, are the aim. A deck's lights (what glows on its model; a block,
+  from, are the aim. **Each chooses theirs on `/me/deck`** (2026-12-15):
+  one of the library's decks (a hip one hovers for a look without
+  hips), none, or the default; kept as the profile's `deck_from`
+  (schema 41) and sent with them as their person's `deck` (null for
+  none), so everyone sees what they carry. The page is a stage over a
+  strip: each deck's picture on the strip (its library icon), the one
+  picked turning in 3D above with its words and credit, and "Carry this
+  one"; without scripts each picture is a button that chooses it. Only
+  the deck picked loads in 3D, so a phone isn't asked for them all.
+  The same list is meant for other choices like it (the looks on `/me`)
+  and for a stage in the world later: a pedestal to step up to and
+  flick through. A deck's lights (what glows on its model; a block,
   its colour) are steady at rest and blink while the wires ending at it
   carry something, faster the busier, and flash with each step a
   program takes for them on their node, as its wire pulses

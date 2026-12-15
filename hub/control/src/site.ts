@@ -163,7 +163,8 @@ import { claimsOf, type MemberAssets } from './member_assets.ts';
 import { sizeText, type BoardFiles } from './board_files.ts';
 import type { BoardManifests } from './board_manifests.ts';
 import { classOfSlot, LevelNames, modelBytes, SimplifiedNote } from './levels.ts';
-import type { HubLooks, LibraryName, LibraryVariant, LookRef, WorldLooks } from './looks.ts';
+import type { Deck, HubLooks, LibraryName, LibraryVariant, LookRef, WorldLooks } from './looks.ts';
+import { DeckPath, DeckStyle, deckTitle } from './deck_page.ts';
 import { LibrarySuits, libraryOf, lookLimits } from './looks.ts';
 import type { UploadRoom } from './building.ts';
 import type { ArtKind, BoardArt } from './board_art.ts';
@@ -1080,6 +1081,7 @@ export function createSite(deps: SiteDeps): Site {
                       mudClients: (bbs, portal) => takesMud(bbs) && registry.mudRoutes(bbs).includes(portal),
                       looks: deps.worldLooks ?? null,
                       personLookOf: did => lookOf(did),
+                      personDeckOf: did => deps.worldLooks?.personDeck(profiles?.get(did)?.deckFrom ?? null),
                       emblemOf: bbs => {
                           const emblem = emblemOf(bbs);
                           return emblem
@@ -2483,6 +2485,67 @@ ${items.map(i => `<li>${i}</li>`).join('\n')}
 </ul>`;
     }
 
+    //  /me: the deck they carry (resource_node.md §1.2), and where to choose
+    function deckSection(profile: Profile): string {
+        const looks = deps.worldLooks;
+        const decks = looks && live ? looks.decks() : [];
+        if (!decks.length) {
+            return '';
+        }
+        return `<h2>Your deck</h2>
+${deckNow(profile, decks)}
+<p>The device you carry to work the electronics around you; with a node of your own, it's that node. <a href="${DeckPath}">Choose your deck</a>.</p>`;
+    }
+
+    //  The deck they carry now, in words
+    function deckNow(profile: Profile, decks: Deck[]): string {
+        const from = profile.deckFrom;
+        const chosen = from ? decks.find(d => d.name === from) : null;
+        return 'none' === from
+            ? '<p><strong>None:</strong> you carry no deck.</p>'
+            : chosen
+              ? `<p><strong>${esc(deckTitle(chosen))}:</strong> ${esc(chosen.words)}${chosen.hip ? ', worn at your hip (hovering by you, where your look has no hips)' : ', hovering by you'}.</p>`
+              : `<p><strong>Chosen for you:</strong> the first deck of its kind${from ? ` (the one you chose, ${esc(from)}, has gone)` : ''}: worn at your hip where your look has hips, else hovering by you.</p>`;
+    }
+
+    //  /me/deck: the decks to choose from, on a stage (deck_choose.js),
+    //  each a button that chooses it without scripts
+    function deckPage(profile: Profile, decks: Deck[]): string {
+        const from = profile.deckFrom;
+        const current = (value: string) => (null === from ? 'auto' === value : value === from);
+        const tile = (value: string, title: string, words: string, picture: string, extra: string) =>
+            `<li${current(value) ? ' class="carrying"' : ''}><form method="post" action="${DeckPath}"><input type="hidden" name="deck" value="${esc(value)}"><button${extra}>${picture}<span class="deck-name">${esc(title)}${current(value) ? ' (carrying)' : ''}</span><span class="dim deck-words">${esc(words)}</span></button></form></li>`;
+        const items = [
+            tile('auto', 'Chosen for you', 'the first deck of its kind: at your hip where your look has hips, else hovering', '<span class="deck-pic deck-blank">auto</span>', ''),
+            tile('none', 'None', 'carry no deck', '<span class="deck-pic deck-blank">none</span>', ''),
+            ...decks.map(d => {
+                const credit = d.look.credit;
+                const by = credit ? `${credit.text}${credit.licence ? `, ${credit.licence}` : ''}` : '';
+                const picture = d.look.icon ? `<img class="deck-pic" src="${esc(d.look.icon.url)}" alt="">` : '<span class="deck-pic deck-blank">3D</span>';
+                return tile(
+                    d.name,
+                    deckTitle(d),
+                    `${d.words}${d.hip ? ' (hip)' : ' (hovering)'}`,
+                    picture,
+                    ` data-model="${esc(d.look.url)}" data-credit="${esc(by)}"`
+                );
+            }),
+        ];
+        return `<style>${DeckStyle}</style>
+${deckNow(profile, decks)}
+<p>The device you carry to work the electronics around you. Pick one below to see it; your choice is what everyone sees you carry. Hip decks hang at your right hip where your look has hips, and hover by you where it doesn't.</p>
+<div id="deck-stage" hidden>
+<div id="model-viewer"></div>
+<p><span id="deck-about"></span>${decks.map(d => (d.look.credit?.url ? `<span class="deck-source" data-for="${esc(d.name)}" hidden> (<a href="${esc(d.look.credit.url)}" rel="nofollow noopener">its source</a>)</span>` : '')).join('')}</p>
+<form method="post" action="${DeckPath}"><input type="hidden" name="deck" id="deck-choice"><button id="deck-carry">Carry this one</button></form>
+</div>
+<ul class="deck-strip">
+${items.join('\n')}
+</ul>
+<p><a href="/me">Back to your profile</a></p>
+<script type="module" src="/web/deck_choose.js"></script>`;
+    }
+
     //  /me: the picture the map draws them with, and the choices
     function pictureSection(profile: Profile): string {
         const offers = (deps.memberAssets?.forDid(profile.did) ?? []).map(c => ({
@@ -2545,7 +2608,7 @@ system you are on.</p>
 <form method="post" action="/me/presence"><input type="hidden" name="presence" value="off"><button>Stop showing me</button></form>`
             : `<p><strong>Off:</strong> nobody in the common space sees you, whatever system you are on.</p>
 <form method="post" action="/me/presence"><input type="hidden" name="presence" value="on"><button>Show me</button></form>`;
-        const picture = (deps.pictures || deps.memberAssets ? pictureSection(profile) : '') + lookSection(profile);
+        const picture = (deps.pictures || deps.memberAssets ? pictureSection(profile) : '') + lookSection(profile) + deckSection(profile);
         const signOnSection = config.signOn.enabled
             ? `<h2>Signing in to boards</h2>
 ${
@@ -4909,6 +4972,22 @@ ${footer()}`,
                 return redirect(res, '/me');
             }
 
+            //  the deck they carry (resource_node.md §1.2)
+            if (profiles && DeckPath === path) {
+                const value = form.get('deck') ?? '';
+                const ok = 'auto' === value || 'none' === value || !!deps.worldLooks?.decks().some(d => d.name === value);
+                if (!ok) {
+                    return send(res, 400, page('Not offered', "<p>That deck isn't offered here.</p>", who));
+                }
+                if (!changeLimit.allow(who.did)) {
+                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
+                }
+                profiles.get(who.did) ?? profiles.signedIn(who);
+                profiles.setDeckFrom(who.did, 'auto' === value ? null : value);
+                live?.tick();
+                return redirect(res, DeckPath);
+            }
+
             if (profiles && '/me/look' === path) {
                 const value = form.get('look') ?? '';
                 const ok =
@@ -5889,6 +5968,21 @@ ${footer()}`,
                 return send(res, 404, page('Not found', '<p>Nothing here.</p>', who));
             }
             return send(res, 200, mudPage(who, name, portal));
+        }
+
+        //  the deck they carry, to choose (deck_page.ts)
+        if (DeckPath === path && profiles && deps.worldLooks && live) {
+            if (!who) {
+                return redirect(res, '/signin');
+            }
+            const decks = deps.worldLooks.decks();
+            if (!decks.length) {
+                return send(res, 404, notFound(req, who));
+            }
+            return send(res, 200, page('Your deck', deckPage(profiles.get(who.did) ?? profiles.signedIn(who), decks), who), {
+                'Content-Security-Policy': modelPagePolicy(config.site.publicUrl),
+                'Cache-Control': 'private, no-store',
+            });
         }
 
         if ('/me' === path && profiles) {

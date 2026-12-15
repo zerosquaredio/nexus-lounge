@@ -255,6 +255,17 @@ describe('the live model', () => {
             source: 'hub',
         });
         assert.ok(state.entities.some(e => e.id === `person:${Bob}` && 'person' === e.type && '@bob.example' === e.label));
+        //  the deck each carries, as they chose it: theirs, none (null), or
+        //  the room's default (none said)
+        const deckOf = (st: typeof state, did: string) => {
+            const e = st.entities.find(x => x.id === `person:${did}`);
+            return e && 'person' === e.type ? e.deck : 'missing';
+        };
+        assert.equal(deckOf(state, Bob), undefined);
+        const tablet = { url: '/assets/' + 'a'.repeat(64), sha256: 'a'.repeat(64), hip: true as const };
+        state = buildState({ config, registry, presence, profiles, webterm: true, personDeckOf: did => (did === Bob ? tablet : null) }, visits);
+        assert.deepEqual(deckOf(state, Bob), tablet);
+        assert.equal(deckOf(state, Alice), null);
         const leaf = state.entities.find(e => 'leaf:coolbbs' === e.id);
         assert.equal(leaf && 'leaf' === leaf.type && leaf.terminal, 'https://coolbbs.hub.test:7443/_enig/ws-term/?connect=1');
     });

@@ -21,6 +21,9 @@ export interface Profile {
     //  default), "board:<name>", "offer:<sha256>" (one the hub offers), or
     //  null: their first confirmed board's, else the hub's
     lookFrom: string | null;
+    //  the deck they carry (looks.ts personDeck): a deck's name in the
+    //  hub's library, "none", or null: the one carried by default
+    deckFrom: string | null;
     //  whether opening a board from the hub signs them in there (signon.ts)
     signOn: boolean;
 }
@@ -34,6 +37,7 @@ interface ProfileRow {
     picture: number;
     portrait_from: string | null;
     look_from?: string | null;
+    deck_from?: string | null;
     sign_on: number;
 }
 
@@ -47,6 +51,7 @@ function toProfile(row: ProfileRow): Profile {
         picture: 0 !== row.picture,
         portraitFrom: row.portrait_from ?? null,
         lookFrom: row.look_from ?? null,
+        deckFrom: row.deck_from ?? null,
         signOn: 0 !== row.sign_on,
     };
 }
@@ -126,6 +131,12 @@ export class Profiles {
     //  The look they wear in 3D (null: chosen for them)
     setLookFrom(did: string, from: string | null): Profile | null {
         this.db.prepare('UPDATE profile SET look_from = ? WHERE did = ?').run(from, did);
+        return this.get(did);
+    }
+
+    //  The deck they carry (null: the default)
+    setDeckFrom(did: string, from: string | null): Profile | null {
+        this.db.prepare('UPDATE profile SET deck_from = ? WHERE did = ?').run(from, did);
         return this.get(did);
     }
 

@@ -80,7 +80,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 40;
+const SchemaVersion = 41;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -785,6 +785,10 @@ export class Registry {
         //  the look they chose to wear in 3D (schema 34, looks.ts)
         if (!profileColumns.some(c => 'look_from' === c.name)) {
             this.db.exec('ALTER TABLE profile ADD COLUMN look_from TEXT');
+        }
+        //  the deck they chose to carry (schema 41, looks.ts personDeck)
+        if (!profileColumns.some(c => 'deck_from' === c.name)) {
+            this.db.exec('ALTER TABLE profile ADD COLUMN deck_from TEXT');
         }
         //  the art a report is about, by hash (schema 13)
         const reportColumns = this.db.prepare('PRAGMA table_info(abuse_report)').all() as { name: string }[];

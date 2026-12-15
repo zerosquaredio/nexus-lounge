@@ -1739,6 +1739,60 @@ describe('the look someone wears in 3D, chosen on /me (build_board_manifest.md d
     });
 });
 
+describe('the deck someone carries, chosen on /me/deck (resource_node.md §1.2)', () => {
+    const Alice = 'did:plc:alicealicealicealicealic';
+    it('shows the decks on a strip, each a button that chooses it, and keeps the choice', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'site-decks-'));
+        try {
+            const tablet = buildGlb({ meshes: [{ primitives: [box(0.14, 0.22, 0.04)] }], nodes: [{ mesh: 0 }] });
+            const orb = buildGlb({ meshes: [{ primitives: [box(0.2, 0.2, 0.2)] }], nodes: [{ mesh: 0 }] });
+            let hub: HubLooks | null = null;
+            await start(false, {}, null, null, { space: { enabled: true, live: { enabled: true } } }, (_registry, config) => {
+                const limits = () => lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets);
+                hub = new HubLooks(join(dir, 'hub'), limits);
+                const worldLooks = new WorldLooks({ hub, files: new BoardFiles(join(dir, 'files'), () => config.assets.boardFiles), slotsOf: () => ({}), maxBytes: limits }, join(dir, 'board-looks'));
+                return { hubLooks: hub, worldLooks };
+            });
+            const cookie = await signedIn({ did: Alice, handle: 'alice.example' }, '/me');
+            //  none in the library: no deck to choose
+            assert.doesNotMatch((await call('GET', '/me', { cookie })).body, /<h2>Your deck<\/h2>/);
+            assert.equal((await call('GET', '/me/deck', { cookie })).status, 404);
+
+            const credit = { text: 'Sci-fi Tablet by hirairmak', url: 'https://skfb.ly/osryn', licence: 'CC-BY-4.0' };
+            hub!.addVariant('cyberdeck - hip worn 1', tablet, { words: 'a rugged tablet', about: 'a deck at the hip', suits: ['decoration'], credit, by: 'hubctl', reviewed: true });
+            hub!.addVariant('cyberdeck - hovering 1', orb, { words: 'a glowing orb', about: 'a deck', suits: ['decoration'], credit: { text: 'Orb by Someone', licence: 'CC-BY-4.0' }, by: 'hubctl', reviewed: true });
+            const me = (await call('GET', '/me', { cookie })).body;
+            assert.match(me, /<h2>Your deck<\/h2>/);
+            assert.match(me, /<strong>Chosen for you:<\/strong>/);
+            assert.match(me, /<a href="\/me\/deck">Choose your deck<\/a>/);
+
+            const page = await call('GET', '/me/deck', { cookie });
+            assert.equal(page.status, 200);
+            assert.match(page.headers['content-security-policy'] as string, /script-src 'self'/);
+            assert.match(page.body, /<script type="module" src="\/web\/deck_choose\.js"><\/script>/);
+            //  the default first, then none, then hovering decks before hip ones, by their models' names
+            const names = [...page.body.matchAll(/<span class="deck-name">([^<]*)<\/span>/g)].map(m => m[1]);
+            assert.deepEqual(names, ['Chosen for you (carrying)', 'None', 'Orb', 'Sci-fi Tablet']);
+            assert.match(page.body, /data-credit="Sci-fi Tablet by hirairmak, CC-BY-4\.0"/);
+            assert.match(page.body, /<span class="deck-source" data-for="cyberdeck - hip worn 1" hidden> \(<a href="https:\/\/skfb\.ly\/osryn" rel="nofollow noopener">its source<\/a>\)<\/span>/);
+
+            assert.equal((await call('POST', '/me/deck', { cookie, form: { deck: 'cyberdeck - hip worn 1' } })).location, '/me/deck');
+            assert.equal(new Profiles(registry.db).get(Alice)?.deckFrom, 'cyberdeck - hip worn 1');
+            assert.match((await call('GET', '/me/deck', { cookie })).body, /Sci-fi Tablet \(carrying\)/);
+            assert.match((await call('GET', '/me', { cookie })).body, /<strong>Sci-fi Tablet:<\/strong> a rugged tablet, worn at your hip/);
+            await call('POST', '/me/deck', { cookie, form: { deck: 'none' } });
+            assert.match((await call('GET', '/me', { cookie })).body, /<strong>None:<\/strong> you carry no deck/);
+            await call('POST', '/me/deck', { cookie, form: { deck: 'auto' } });
+            assert.equal(new Profiles(registry.db).get(Alice)?.deckFrom, null);
+            assert.equal((await call('POST', '/me/deck', { cookie, form: { deck: 'lamp' } })).status, 400);
+            //  signed out: to sign in
+            assert.equal((await call('GET', '/me/deck')).location, '/signin');
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+});
+
 it("the hub's words in the reader's language (H39): the header, the frame and pages not found", async () => {
     const english = readFileSync(new URL('en.json', LocalesDir), 'utf8');
     const french = JSON.stringify({

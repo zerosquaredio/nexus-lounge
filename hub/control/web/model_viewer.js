@@ -33,7 +33,7 @@
 //
 //      import { createModelViewer } from './model_viewer.js';
 //      const viewer = createModelViewer(container, '/art/file/<hash>.glb',
-//          { stats: element, label: "the model's name" });
+//          { stats: element, label: "the model's name", spin: false });
 //      button.addEventListener('click', () => viewer.load());
 //      ...
 //      viewer.dispose();
@@ -699,6 +699,16 @@ export function createModelViewer(container, url, options = {}) {
             //  the view glides to a stop after a drag, except for people who have
             //  asked their device for less motion
             controls.enableDamping = !stillness;
+            //  turning slowly by itself, where the page asks (a stage to
+            //  choose from), until it's dragged; never for those who've
+            //  asked for less motion
+            if (options.spin && !stillness) {
+                controls.autoRotate = true;
+                controls.autoRotateSpeed = 1.5;
+                controls.addEventListener('start', () => {
+                    controls.autoRotate = false;
+                });
+            }
             controls.addEventListener('change', () => {
                 needsDraw = true;
             });
