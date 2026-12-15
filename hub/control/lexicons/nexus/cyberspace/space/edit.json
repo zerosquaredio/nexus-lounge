@@ -346,8 +346,8 @@
         "screen": {
           "type": "string",
           "maxLength": 16,
-          "knownValues": ["rain", "none"],
-          "description": "For facts: what the thing's screen shows, where its model has one (a part named screen, display or monitor): rain, or none (1.19)."
+          "knownValues": ["rain", "node", "none"],
+          "description": "For facts: what the thing's screen shows, where its model has one (a part named screen, display or monitor): rain, the screen a node offers in its room (node), or none (1.19)."
         },
         "step": {
           "type": "integer",

@@ -158,7 +158,7 @@ describe("a node's sites", () => {
         assert.equal(new Sites(described.sites, { get: async () => reply(500) }).list().map(x => (x as { description?: string }).description)[0], 'The harbour, looking west');
         assert.throws(() => makeConfig({ ...base, sites: [{ name: 'n', url: 'https://x.example/', kind: 'feed', description: 'x'.repeat(301) }] }), /up to 300/);
         assert.throws(() => makeConfig({ ...base, sites: [{ name: 'n', url: 'http://x.example/', kind: 'feed' }] }), /plain https/);
-        assert.throws(() => makeConfig({ ...base, sites: [{ name: 'n', url: 'https://x.example/', kind: 'page' }] }), /"feed", "picture" or "station"/);
+        assert.throws(() => makeConfig({ ...base, sites: [{ name: 'n', url: 'https://x.example/', kind: 'page' }] }), /"feed", "picture", "station" or "screen"/);
         assert.throws(
             () =>
                 makeConfig({
@@ -208,6 +208,27 @@ describe("a node's sites", () => {
         assert.deepEqual(stationStatus({ icestats: { source: { title: 'Track one' } } }), { live: true, playing: 'Track one' });
         assert.deepEqual(stationStatus({ icestats: {} }), { live: false, playing: null });
         assert.deepEqual(stationStatus('nonsense'), { live: null, playing: null });
+    });
+
+    it("are screens too (resource_node.md §1.2): a style, words listed or from a feed, offered in the rooms named", async () => {
+        const base = { name: 'anasnode', domain: 'hub.test', owner: Owner };
+        const c = makeConfig({
+            ...base,
+            sites: [
+                { name: 'news', url: 'https://news.example/feed.xml', kind: 'feed' },
+                { name: 'wall', kind: 'screen', rooms: ['workshop'], words: ['  WAKE   UP '], wordsFrom: 'news' },
+            ],
+        });
+        assert.deepEqual(c.sites[1], { name: 'wall', url: '', kind: 'screen', style: 'rain', rooms: ['workshop'], words: ['WAKE UP'], wordsFrom: 'news' });
+        assert.throws(() => makeConfig({ ...base, sites: [{ name: 'w', kind: 'screen', style: 'cartoons' }] }), /style is rain/);
+        assert.throws(() => makeConfig({ ...base, sites: [{ name: 'w', kind: 'screen', url: 'https://x.example/' }] }), /has no url/);
+        assert.throws(() => makeConfig({ ...base, sites: [{ name: 'w', kind: 'screen', wordsFrom: 'nothing' }] }), /one of the node's feeds/);
+        assert.throws(() => makeConfig({ ...base, sites: [{ name: 'w', kind: 'screen', words: ['x'.repeat(61)] }] }), /up to 60/);
+        //  never fetched itself; its feed's titles follow its own words
+        const sites = new Sites(c.sites, { get: async () => reply(200, Rss) });
+        await sites.fetchDue();
+        const wall = sites.list()[1] as Record<string, unknown>;
+        assert.deepEqual([wall.kind, wall.style, wall.rooms, wall.words], ['screen', 'rain', ['workshop'], ['WAKE UP', 'First thing', 'Second — x']]);
     });
 
     it('are served to the hub: the list, and pictures among the files', async () => {

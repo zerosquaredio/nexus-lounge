@@ -177,6 +177,15 @@ direction, 2026-12-06):
   stream straight from the station, after being told where it connects,
   never through the node or the hub. The hub has a node of its own
   (`nodes.hubNode`) for what its own places offer, the Workshop's.
+- **Screens a node drives** (the owner's, 2026-12-15): a node offers a
+  screen among its sites, as it offers stations, in the rooms it names
+  that let it: a style the views draw (rain, for now) and words to show
+  in it, listed or from one of its feeds. A built thing whose screen is
+  `node` shows the screen a node offers in its room and is wired to that
+  node. Each viewer draws it; the node says what. Next, the node running
+  the screen's program itself (compute on nodes), its wire pulsing with
+  how hard it works: pulse rate its steps a second, strength its share of
+  its allowance, steady at Low; packets still say the traffic.
 - **A node's own tracks** (the owner's, 2026-12-14): a station can also be
   a playlist of the node's own audio files, shared with the rooms it's
   offered in (and offered for download, with their credits). The hub

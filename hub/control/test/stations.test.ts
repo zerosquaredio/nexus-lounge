@@ -8,7 +8,7 @@ import { linksOf, type Entity } from '../src/live.ts';
 import type { NodeSite } from '../src/node_sites.ts';
 import { sitesOf, tracksOf } from '../src/node_sites.ts';
 import type { Bbs } from '../src/registry.ts';
-import { allowedStream, mayShareAudio, offersIn, stationsByZone, stepStation } from '../src/stations.ts';
+import { allowedStream, mayShareAudio, offersIn, screensByZone, stationsByZone, stepStation } from '../src/stations.ts';
 import type { Place } from '../src/world.ts';
 
 const Ana = 'did:plc:anaaaaaaaaaaaaaaaaaaaaaa';
@@ -125,6 +125,33 @@ describe("a station of a node's own tracks", () => {
         assert.deepEqual(ids({ audio: 'open' }), ['anadeck/neon', 'hubnode/neon']);
         assert.deepEqual(ids({ audio: 'off' }), []);
         assert.equal(mayShareAudio(makeConfig({ nodes: { hubNode: 'hubnode', audio: 'off' } }), 'hubnode'), false);
+    });
+});
+
+describe("a node's screens", () => {
+    it('are read from its sites, and offered where its stations would be', () => {
+        const [s] = sitesOf({ sites: [{ name: 'wall', kind: 'screen', rooms: ['workshop', 'with me'], style: 'rain', words: ['Wake up', 'x'.repeat(80), 7] }] });
+        assert.deepEqual([s!.kind, s!.url, s!.style, s!.rooms, s!.words!.map(w => w.length)], ['screen', '', 'rain', ['workshop', 'with me'], [7, 60]]);
+        const deps = {
+            config: makeConfig({ space: { enabled: true }, nodes: { hubNode: 'hubnode' } }),
+            nodes: () => [node('hubnode', Ana), node('anadeck', Ana)],
+            sites: (n: string) => ('hubnode' === n ? [s!] : [{ ...s!, rooms: ['with me'] }]),
+            place: (id: string) => ({ id, offers: 'workshop' === id ? ['hubnode', 'anadeck'] : [] }) as unknown as Place,
+            whereIs: () => 'workshop',
+        };
+        assert.deepEqual(screensByZone(deps).get('zone:workshop'), [
+            { id: 'anadeck/wall', node: 'leaf:anadeck', of: 'person', with: Ana, name: 'wall', style: 'rain', words: s!.words },
+            { id: 'hubnode/wall', node: 'leaf:hubnode', of: 'hub', name: 'wall', style: 'rain', words: s!.words },
+        ]);
+    });
+
+    it("wire a screen showing a node's to that node, the hub's while none offers one", () => {
+        const laptop = { id: 'built:i7', type: 'built', zone: 'zone:workshop', screen: 'node' } as unknown as Entity;
+        const zone = (screens: object[]) => ({ id: 'zone:workshop', type: 'zone', screens }) as unknown as Entity;
+        assert.deepEqual(linksOf([zone([{ id: 'hubnode/wall', node: 'leaf:hubnode', of: 'hub' }]), laptop]), [
+            { id: 'link:built:i7', from: 'built:i7', to: 'iface:zone:workshop', kind: 'data', zone: 'zone:workshop', node: 'leaf:hubnode', of: 'hub' },
+        ]);
+        assert.equal(linksOf([zone([]), laptop])[0]!.node, 'hub');
     });
 });
 

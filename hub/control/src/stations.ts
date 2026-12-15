@@ -123,6 +123,55 @@ export function stationsByZone(deps: StationDeps): Map<string, RoomStation[]> {
     return out;
 }
 
+//  A screen a node offers in a room (resource_node.md §1.2): what a screen
+//  there showing a node's shows, in a style the views draw, with its words
+export interface RoomScreen {
+    id: string;
+    node: string;
+    of: NodeOf;
+    with?: string;
+    name: string;
+    style: 'rain';
+    words: string[];
+}
+
+//  Each zone's screens, as stationsByZone finds stations: a connected
+//  node's, in the places it names that let it (or where its owner is)
+export function screensByZone(deps: StationDeps): Map<string, RoomScreen[]> {
+    const out = new Map<string, RoomScreen[]>();
+    for (const node of deps.nodes()) {
+        if ('node' !== node.kind || 'active' !== node.state || !node.connected) {
+            continue;
+        }
+        const of: NodeOf = node.name === deps.config.nodes.hubNode ? 'hub' : 'person';
+        for (const s of deps.sites(node.name)) {
+            if ('screen' !== s.kind) {
+                continue;
+            }
+            const rooms = new Map<string, string | undefined>();
+            for (const r of s.rooms ?? []) {
+                const here = WithMe === r ? deps.whereIs(node.sysopDid) : r;
+                if (here && !rooms.has(here)) {
+                    rooms.set(here, WithMe === r ? node.sysopDid : undefined);
+                }
+            }
+            for (const [place, carried] of rooms) {
+                if (!offersIn(deps.place(place), node.name)) {
+                    continue;
+                }
+                const zone = `zone:${place}`;
+                const list = out.get(zone) ?? [];
+                list.push({ id: `${node.name}/${s.name}`, node: `leaf:${node.name}`, of, ...(carried ? { with: carried } : {}), name: s.name, style: 'rain', words: s.words ?? [] });
+                out.set(zone, list);
+            }
+        }
+    }
+    for (const list of out.values()) {
+        list.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    }
+    return out;
+}
+
 //  A player's station after |step| (1 next, -1 previous) from |tuned|, in
 //  |ids|; the first where it's not among them
 export function stepStation(ids: readonly string[], tuned: string | undefined, step: number): string | undefined {

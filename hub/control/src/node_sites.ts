@@ -19,7 +19,7 @@ export interface SiteItem {
 
 export interface NodeSite {
     name: string;
-    kind: 'feed' | 'picture' | 'station';
+    kind: 'feed' | 'picture' | 'station' | 'screen';
     url: string;
     //  what it is, in its owner's words
     description?: string;
@@ -41,6 +41,9 @@ export interface NodeSite {
     //  listeners may download them (it has no url then)
     playlist?: NodeTrack[];
     download?: boolean;
+    //  a screen's: the style views draw it in, and words to show in it
+    style?: 'rain';
+    words?: string[];
 }
 
 //  the licences a shared track may have: each lets it be passed on
@@ -110,9 +113,9 @@ export function sitesOf(raw: unknown): NodeSite[] {
     for (const s of list.slice(0, MaxSites)) {
         const r = (s ?? {}) as Record<string, unknown>;
         const name = 'string' === typeof r.name && NameRe.test(r.name) ? r.name : null;
-        const kind = 'feed' === r.kind || 'picture' === r.kind || 'station' === r.kind ? r.kind : null;
+        const kind = 'feed' === r.kind || 'picture' === r.kind || 'station' === r.kind || 'screen' === r.kind ? r.kind : null;
         //  a station of the node's own tracks has them in place of a url
-        const own = 'station' === kind && Array.isArray(r.playlist);
+        const own = ('station' === kind && Array.isArray(r.playlist)) || 'screen' === kind;
         const url = own ? '' : link(r.url, true);
         if (!name || !kind || (!own && !url) || out.some(x => x.name === name)) {
             continue;
@@ -140,6 +143,11 @@ export function sitesOf(raw: unknown): NodeSite[] {
             ('image/png' === p.type || 'image/jpeg' === p.type || 'image/webp' === p.type)
         ) {
             site.picture = { sha256: p.sha256, size: p.size as number, type: p.type };
+        }
+        if ('screen' === kind) {
+            site.rooms = Array.isArray(r.rooms) ? [...new Set(r.rooms.slice(0, 20).filter((x): x is string => 'string' === typeof x && (WithMe === x || RoomRe.test(x))))] : [];
+            site.style = 'rain';
+            site.words = Array.isArray(r.words) ? r.words.slice(0, 20).map(w => plain(w, 60) ?? '').filter(Boolean) : [];
         }
         if ('station' === kind) {
             site.rooms = Array.isArray(r.rooms) ? [...new Set(r.rooms.slice(0, 20).filter((x): x is string => 'string' === typeof x && (WithMe === x || RoomRe.test(x))))] : [];

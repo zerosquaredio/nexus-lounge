@@ -1324,7 +1324,7 @@ class View3D {
         }
         const seen = new Set();
         for (const [id, m] of this.movers) {
-            if (!m.item || 'rain' !== m.item.screen || 'debug' === this.detail) {
+            if (!m.item || !['rain', 'node'].includes(m.item.screen) || 'debug' === this.detail) {
                 continue;
             }
             seen.add(id);
@@ -1346,6 +1346,12 @@ class View3D {
                 }
             }
             if (m.group.position.distanceTo(this.camera.position) < ScreenSeen) {
+                //  a node's screen: its words, as its room says (rain alone while
+                //  no node offers one)
+                if ('node' === m.item.screen) {
+                    const zone = this.map.state()?.entities?.get(m.item.zone);
+                    s.screen.setWords(zone?.screens?.[0]?.words || []);
+                }
                 s.screen.step(now);
             }
         }

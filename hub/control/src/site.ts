@@ -135,7 +135,7 @@ import {
 import { MudKeys, MudPagePath, type MudKey } from './mud_keys.ts';
 import { whoPanel, WhoScript, WhoScriptPath } from './moderation_page.ts';
 import { MapPagePath, spacePageBody, SpaceScript, SpaceScriptPath } from './space_page.ts';
-import { stationsByZone, type RoomStation } from './stations.ts';
+import { screensByZone, stationsByZone, type RoomScreen, type RoomStation } from './stations.ts';
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import { AbuseKinds, AbuseReports, MaxContact, MaxDetails } from './abuse.ts';
@@ -627,6 +627,27 @@ export function createSite(deps: SiteDeps): Site {
                   whereIs: did => world.where.get(did)?.place ?? null,
               })
             : new Map();
+    //  and the screens nodes offer, likewise
+    let screensRead: { at: number; map: Map<string, RoomScreen[]> } | null = null;
+    const screensNow = (): Map<string, RoomScreen[]> => {
+        const at = Date.now();
+        if (!screensRead || at - screensRead.at > 3000) {
+            screensRead = {
+                at,
+                map:
+                    world && deps.nodeFiles
+                        ? screensByZone({
+                              config,
+                              nodes: () => registry.leaves('node'),
+                              sites: node => deps.nodeFiles!.sites(node),
+                              place: id => world.place(id),
+                              whereIs: did => world.where.get(did)?.place ?? null,
+                          })
+                        : new Map(),
+            };
+        }
+        return screensRead.map;
+    };
     let building: Building | null = null;
     if (world && worldStore && buildRights) {
         building = new Building({
@@ -941,6 +962,7 @@ export function createSite(deps: SiteDeps): Site {
                       portraitOf: (bbs, member) => deps.memberAssets?.portrait(bbs, member, true) ?? null,
                       objects: () => liveObjects?.entities() ?? [],
                       stations: stationsNow,
+                      screens: screensNow,
                       built: () => building?.entities() ?? [],
                       build: building
                           ? (did, text, accept) => {

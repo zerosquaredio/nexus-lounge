@@ -30,7 +30,7 @@
 
 import { readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
-import { MaxCredit, MaxDescription, MaxSites, WithMe, type SiteConfig } from './sites.ts';
+import { MaxCredit, MaxDescription, MaxSites, MaxWord, MaxWords, ScreenStyles, WithMe, type SiteConfig } from './sites.ts';
 
 //  A plain https:// address, or null
 function httpsUrl(v: unknown): string | null {
@@ -177,12 +177,44 @@ function sitesOf(raw: unknown, folderNames: ReadonlySet<string> = new Set()): Si
     }
     const sites: SiteConfig[] = [];
     for (const s of raw as unknown[]) {
-        const { name, url, kind, description, nowPlaying, credit, rooms, tracks, download } = (s ?? {}) as Record<string, unknown>;
+        const { name, url, kind, description, nowPlaying, credit, rooms, tracks, download, style, words, wordsFrom } = (s ?? {}) as Record<string, unknown>;
         if ('string' !== typeof name || !FolderNameRe.test(name) || sites.some(x => x.name === name)) {
             throw new ConfigError('each site has a name of its own: letters, digits, spaces, _ . -, up to 40');
         }
-        if ('feed' !== kind && 'picture' !== kind && 'station' !== kind) {
-            throw new ConfigError(`site ${name}'s kind is "feed", "picture" or "station"`);
+        if ('feed' !== kind && 'picture' !== kind && 'station' !== kind && 'screen' !== kind) {
+            throw new ConfigError(`site ${name}'s kind is "feed", "picture", "station" or "screen"`);
+        }
+        //  a screen (resource_node.md §1.2): what a screen in a room shows, in
+        //  a style the views draw, with words to show in it (listed here, or
+        //  from one of the node's feeds); it has no url
+        if ('screen' === kind) {
+            if (undefined !== url || undefined !== tracks || undefined !== nowPlaying) {
+                throw new ConfigError(`screen ${name} has no url, tracks or nowPlaying`);
+            }
+            if (!(ScreenStyles as readonly unknown[]).includes(style ?? 'rain')) {
+                throw new ConfigError(`screen ${name}'s style is ${ScreenStyles.join(' or ')}`);
+            }
+            if (undefined !== words && (!Array.isArray(words) || words.length > MaxWords || !words.every(w => 'string' === typeof w && w.trim() && Array.from(w).length <= MaxWord))) {
+                throw new ConfigError(`screen ${name}'s words are up to ${MaxWords} lines of up to ${MaxWord} characters`);
+            }
+            if (undefined !== wordsFrom && ('string' !== typeof wordsFrom || !(raw as { name?: unknown; kind?: unknown }[]).some(x => x?.name === wordsFrom && 'feed' === x?.kind))) {
+                throw new ConfigError(`screen ${name}'s wordsFrom names one of the node's feeds`);
+            }
+            if (undefined !== rooms && (!Array.isArray(rooms) || rooms.length > 20 || !rooms.every(r => 'string' === typeof r && (WithMe === r || /^[a-z0-9][a-z0-9_-]{0,63}$/.test(r))))) {
+                throw new ConfigError(`screen ${name}'s rooms are the hub's places' ids, or "${WithMe}"`);
+            }
+            const said = 'string' === typeof description ? description.replace(/\s+/g, ' ').trim().slice(0, MaxDescription) : '';
+            sites.push({
+                name,
+                url: '',
+                kind,
+                ...(said ? { description: said } : {}),
+                style: (style ?? 'rain') as (typeof ScreenStyles)[number],
+                rooms: [...new Set((rooms as string[] | undefined) ?? [])],
+                ...(words ? { words: (words as string[]).map(w => w.replace(/\s+/g, ' ').trim()) } : {}),
+                ...(wordsFrom ? { wordsFrom: wordsFrom as string } : {}),
+            });
+            continue;
         }
         //  a station of the node's own tracks has them in place of a url
         const own = 'station' === kind && undefined !== tracks;

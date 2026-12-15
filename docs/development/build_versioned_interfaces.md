@@ -321,7 +321,9 @@ versions.
 
 **`space` 1.19** (2026-12-15): a built thing's `screen` (rain: glyphs
 falling, drawn by the view on its model's part named screen, display or
-monitor), set by `facts`. Additions only, a minor version.
+monitor), set by `facts`; or `node`, the screen a node offers in its room
+(a zone's `screens`, each a style and words). **`node` 1.1** gains screens
+among a node's sites. Additions only, minor versions.
 
 ## 3. What's not in it
 

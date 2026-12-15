@@ -405,7 +405,8 @@ export const MaxReactions = 8;
 //  room's things to its own
 export const NodeIds = /^hub$/;
 //  what a built thing's screen may show (the views draw it)
-export const Screens = ['rain'] as const;
+//  (node: the screen a node offers in its room, as the zone says)
+export const Screens = ['rain', 'node'] as const;
 //  how many radios may play at once in a place that doesn't say
 export const DefaultPlayers = 2;
 //  the built-in shapes a thing may take where the library has nothing
@@ -905,7 +906,7 @@ export interface BuiltEntity {
     //  station it's tuned to (<node>/<name>), as play set them
     player?: 'radio';
     //  what its model's screen shows (the view draws it: space_screens.js)
-    screen?: 'rain';
+    screen?: 'rain' | 'node';
     on?: boolean;
     tuned?: string;
     //  when its station began playing, for a station of a node's own tracks
@@ -1354,7 +1355,7 @@ export class Building {
             ...('string' === typeof i.data.node ? { node: i.data.node } : {}),
             ...('all' === i.data.terminal || Array.isArray(i.data.terminal) ? { terminal: i.data.terminal as 'all' | string[] } : {}),
             ...('radio' === i.data.player ? this.playerOf(i.id) : {}),
-            ...((Screens as readonly string[]).includes(String(i.data.screen)) ? { screen: i.data.screen as 'rain' } : {}),
+            ...((Screens as readonly string[]).includes(String(i.data.screen)) ? { screen: i.data.screen as 'rain' | 'node' } : {}),
             ...(draft ? { draft: true } : {}),
             said: this.sentence(lang, i, place, true),
         };

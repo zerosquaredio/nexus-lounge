@@ -11,7 +11,7 @@ import { FeedError, parseFeed, type Feed } from './feeds.ts';
 import { FetchError, fetchListed, httpsGet, type Getter } from './net.ts';
 import type { Track } from './playlists.ts';
 
-export type SiteKind = 'feed' | 'picture' | 'station';
+export type SiteKind = 'feed' | 'picture' | 'station' | 'screen';
 
 export interface SiteConfig {
     name: string;
@@ -30,7 +30,16 @@ export interface SiteConfig {
     //  listeners may download them
     tracks?: string;
     download?: boolean;
+    //  a screen's: the style views draw it in, and words to show in it,
+    //  listed or from one of the node's feeds (its latest items' titles)
+    style?: (typeof ScreenStyles)[number];
+    words?: string[];
+    wordsFrom?: string;
 }
+
+export const ScreenStyles = ['rain'] as const;
+export const MaxWords = 20;
+export const MaxWord = 60;
 
 //  a station offered wherever its node's owner is (their deck)
 export const WithMe = 'with me';
@@ -145,10 +154,17 @@ export class Sites {
         }));
         //  a station's stream is never fetched here: only its status
         const host = (u: string) => new URL(u).hostname.replace(/^\[|\]$/g, '').toLowerCase();
-        this.hosts = new Set(sites.flatMap(s => ('station' === s.kind ? (s.nowPlaying ? [host(s.nowPlaying)] : []) : [host(s.url)])));
+        this.hosts = new Set(sites.flatMap(s => ('screen' === s.kind ? [] : 'station' === s.kind ? (s.nowPlaying ? [host(s.nowPlaying)] : []) : [host(s.url)])));
         this.get = opts.get ?? httpsGet;
         this.now = opts.now ?? Date.now;
         this.log = opts.log ?? (() => {});
+    }
+
+    //  A screen's words: its own, then its feed's latest titles
+    private wordsOf(c: SiteConfig): string[] {
+        const feed = c.wordsFrom ? this.sites.find(x => x.config.name === c.wordsFrom)?.feed : null;
+        const titles = (feed?.items ?? []).map(i => Array.from(i.title).slice(0, MaxWord).join(''));
+        return [...(c.words ?? []), ...titles].slice(0, MaxWords);
     }
 
     //  The stations of the node's own tracks, by name and where their
@@ -173,7 +189,7 @@ export class Sites {
         this.fetching = true;
         try {
             for (const s of this.sites) {
-                if ('station' === s.config.kind && !s.config.nowPlaying) {
+                if (('station' === s.config.kind && !s.config.nowPlaying) || 'screen' === s.config.kind) {
                     continue;
                 }
                 const every = 'feed' === s.config.kind ? FeedEveryMs : 'station' === s.config.kind ? StationEveryMs : PictureEveryMs;
@@ -253,6 +269,7 @@ export class Sites {
                           : {}),
                   }
                 : {}),
+            ...('screen' === s.config.kind ? { rooms: s.config.rooms ?? [], style: s.config.style ?? 'rain', words: this.wordsOf(s.config) } : {}),
         }));
     }
 

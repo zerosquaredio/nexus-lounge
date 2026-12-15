@@ -60,6 +60,39 @@ export class RainScreen {
         //  as a glTF model's pictures are
         this.texture.flipY = false;
         this.last = 0;
+        //  words a node gave it, shown one at a time across the rain
+        this.words = [];
+        this.next = 0;
+        this.message = null;
+    }
+
+    //  The words to show, from the node whose screen it shows (none: rain alone)
+    setWords(words) {
+        const list = (words || []).filter(w => 'string' === typeof w && w.trim());
+        if (list.join('\n') !== this.words.join('\n')) {
+            this.words = list;
+            this.next = 0;
+        }
+    }
+
+    //  A word's lines, broken to fit the screen's width, upper case
+    linesOf(text) {
+        const width = this.cols - 2;
+        const lines = [];
+        let line = '';
+        for (const w of text.toUpperCase().split(/\s+/)) {
+            const word = w.slice(0, width);
+            if (line && line.length + 1 + word.length > width) {
+                lines.push(line);
+                line = word;
+            } else {
+                line = line ? `${line} ${word}` : word;
+            }
+        }
+        if (line) {
+            lines.push(line);
+        }
+        return lines.slice(0, this.rows - 2);
     }
 
     newDrop(col, head) {
@@ -92,9 +125,45 @@ export class RainScreen {
                 }
             }
         }
+        //  a node's word now and then: lit across the middle, fading away
+        //  into the rain over a few seconds
+        if (this.words.length && !this.message && now >= this.next) {
+            const lines = this.linesOf(this.words[Math.floor(Math.random() * this.words.length)]);
+            const top = Math.max(1, Math.floor((rows - lines.length) / 2) - 1 + Math.floor(Math.random() * 3) - 1);
+            this.message = { lines, top, at: now };
+        }
+        if (this.message) {
+            const age = (now - this.message.at) / 1000;
+            const b = age < 0.4 ? Math.max(0.1, age / 0.4) : age < 3 ? 1 : Math.max(0, 1 - (age - 3) / 2.5);
+            if (age >= 5.5) {
+                this.message = null;
+                this.next = now + 4000 + Math.random() * 4000;
+            } else {
+                this.message.lines.forEach((text, k) => {
+                    const r = this.message.top + k;
+                    const left = Math.floor((cols - text.length) / 2);
+                    for (let j = 0; j < text.length; j++) {
+                        const i = r * cols + left + j;
+                        if (r >= rows) {
+                            continue;
+                        }
+                        //  the gaps between words dark, so it reads
+                        if (' ' === text[j]) {
+                            light[i] = light[i] * (1 - b);
+                        } else {
+                            this.cells[i] = text[j];
+                            light[i] = Math.max(light[i], b * 0.95);
+                        }
+                    }
+                });
+            }
+        }
         //  glyphs change now and then, more often where the light is
         for (let n = 0; n < cols; n++) {
-            this.cells[Math.floor(Math.random() * this.cells.length)] = glyph();
+            const i = Math.floor(Math.random() * this.cells.length);
+            if (!this.inMessage(Math.floor(i / cols), i % cols)) {
+                this.cells[i] = glyph();
+            }
         }
         ctx.fillStyle = '#000';
         ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
@@ -107,7 +176,7 @@ export class RainScreen {
                 if (b < 0.04) {
                     continue;
                 }
-                if (b > 0.9 && Math.random() < 0.3) {
+                if (b > 0.9 && Math.random() < 0.3 && !this.inMessage(r, c)) {
                     this.cells[r * cols + c] = glyph();
                 }
                 ctx.fillStyle = rampAt(b);
@@ -115,6 +184,17 @@ export class RainScreen {
             }
         }
         this.texture.needsUpdate = true;
+    }
+
+    //  Whether a cell holds a word being shown
+    inMessage(r, c) {
+        const m = this.message;
+        if (!m || r < m.top || r >= m.top + m.lines.length) {
+            return false;
+        }
+        const text = m.lines[r - m.top];
+        const left = Math.floor((this.cols - text.length) / 2);
+        return c >= left && c < left + text.length;
     }
 
     dispose() {

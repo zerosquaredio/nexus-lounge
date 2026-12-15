@@ -289,7 +289,30 @@
             "ref": "#station"
           },
           "description": "The stations nodes offer here, for its players (1.18; resource_node.md §1.2)."
+        },
+        "screens": {
+          "type": "array",
+          "maxLength": 100,
+          "items": {
+            "type": "ref",
+            "ref": "#roomScreen"
+          },
+          "description": "The screens nodes offer here, for a built thing whose screen is node (1.19)."
         }
+      }
+    },
+    "roomScreen": {
+      "type": "object",
+      "description": "A screen a node offers in a room (1.19): what a screen showing a node's shows, in a style the views draw, with its words.",
+      "required": ["id", "node", "of", "name", "style", "words"],
+      "properties": {
+        "id": { "type": "string", "maxLength": 120 },
+        "node": { "type": "string", "maxLength": 80 },
+        "of": { "type": "string", "maxLength": 16, "knownValues": ["hub", "board", "person"] },
+        "with": { "type": "string", "maxLength": 300 },
+        "name": { "type": "string", "maxLength": 40 },
+        "style": { "type": "string", "maxLength": 16, "knownValues": ["rain"] },
+        "words": { "type": "array", "maxLength": 20, "items": { "type": "string", "maxLength": 600, "maxGraphemes": 60 } }
       }
     },
     "station": {
@@ -1175,8 +1198,8 @@
         "screen": {
           "type": "string",
           "maxLength": 16,
-          "knownValues": ["rain"],
-          "description": "What its model's screen shows, drawn by the view: rain, glyphs falling, a screensaver (1.19)."
+          "knownValues": ["rain", "node"],
+          "description": "What its model's screen shows, drawn by the view: rain, glyphs falling, a screensaver; node, the screen a node offers in its room (the zone's screens) (1.19)."
         },
         "playingSince": {
           "type": "string",

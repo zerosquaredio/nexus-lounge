@@ -66,7 +66,8 @@
           "knownValues": [
             "feed",
             "picture",
-            "station"
+            "station",
+            "screen"
           ]
         },
         "url": {
@@ -143,6 +144,24 @@
         "download": {
           "type": "boolean",
           "description": "A station of the node's own tracks (1.1): whether listeners may download them."
+        },
+        "style": {
+          "type": "string",
+          "maxLength": 16,
+          "knownValues": [
+            "rain"
+          ],
+          "description": "A screen's (1.1): the style views draw it in."
+        },
+        "words": {
+          "type": "array",
+          "maxLength": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 600,
+            "maxGraphemes": 60
+          },
+          "description": "A screen's (1.1): words to show in it, its own then its feed's latest titles."
         }
       }
     },

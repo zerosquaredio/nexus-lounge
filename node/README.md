@@ -172,6 +172,12 @@ Get-MpThreat | Where-Object { $_.ThreatName -match 'FRProxy' } | Select-Object T
      out, and the node's log says why. The hub serves your tracks to the
      listeners in the room, so it plays them only if its admin lets your
      node share audio. `download` lets listeners keep them, credited.
+
+     A **screen** is what a screen in a room shows, offered like a
+     station: `{ "name": "wall", "kind": "screen", "rooms": ["workshop"],
+     "words": ["Wake up"], "wordsFrom": "news" }`. Viewers draw it as
+     falling glyphs (`style`: `rain`), your words lit across it now and
+     then: those listed, then the latest titles of one of your feeds.
    - `dropbox` (optional) holds the keys of the project's two Dropbox
      apps, to connect your Dropbox on the settings page (below):
 
