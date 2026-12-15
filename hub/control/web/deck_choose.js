@@ -2,7 +2,9 @@
 //  deck_page.ts). Without scripts each deck on the strip is a button that
 //  chooses it. With them, a deck picked is first shown on the stage above,
 //  in 3D and turning slowly (model_viewer.js), with its words and credit,
-//  and "Carry this one" chooses it. The arrow keys step along the strip.
+//  and "Carry this one" chooses it. The arrow keys step along the strip;
+//  the stage is dark, or light at the press of a button (for this visit:
+//  the viewer's scripts keep nothing in the browser).
 
 import { createModelViewer } from './model_viewer.js';
 
@@ -12,6 +14,7 @@ const about = document.getElementById('deck-about');
 const sources = [...document.querySelectorAll('.deck-source')];
 const choice = document.getElementById('deck-choice');
 const carry = document.getElementById('deck-carry');
+const backdrop = document.getElementById('deck-backdrop');
 const buttons = [...document.querySelectorAll('.deck-strip button')];
 
 let viewer = null;
@@ -52,8 +55,16 @@ function pick(button) {
     }
 }
 
-if (stage && container && about && choice && carry && buttons.length) {
+//  the stage dark (lights show best) or light
+function setBackdrop(light) {
+    container.dataset.backdrop = light ? 'light' : 'dark';
+    backdrop.setAttribute('aria-pressed', light ? 'true' : 'false');
+}
+
+if (stage && container && about && choice && carry && backdrop && buttons.length) {
     stage.hidden = false;
+    setBackdrop(false);
+    backdrop.addEventListener('click', () => setBackdrop('light' !== container.dataset.backdrop));
     buttons.forEach((b, i) => {
         b.closest('form').addEventListener('submit', e => {
             e.preventDefault();

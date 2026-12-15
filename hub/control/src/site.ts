@@ -2537,7 +2537,7 @@ ${deckNow(profile, decks)}
 <div id="deck-stage" hidden>
 <div id="model-viewer"></div>
 <p><span id="deck-about"></span>${decks.map(d => (d.look.credit?.url ? `<span class="deck-source" data-for="${esc(d.name)}" hidden> (<a href="${esc(d.look.credit.url)}" rel="nofollow noopener">its source</a>)</span>` : '')).join('')}</p>
-<form method="post" action="${DeckPath}"><input type="hidden" name="deck" id="deck-choice"><button id="deck-carry">Carry this one</button></form>
+<form method="post" action="${DeckPath}"><input type="hidden" name="deck" id="deck-choice"><button id="deck-carry">Carry this one</button> <button type="button" id="deck-backdrop" aria-pressed="false">Light background</button></form>
 </div>
 <ul class="deck-strip">
 ${items.join('\n')}

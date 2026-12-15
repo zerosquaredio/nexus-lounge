@@ -17,6 +17,7 @@ export function deckTitle(d: Deck): string {
 }
 
 export const DeckStyle = `#model-viewer canvas { display: block; width: 100%; aspect-ratio: 4 / 3; border: 1px solid var(--line); touch-action: none; background: radial-gradient(circle, #1d1830, #07060c); }
+#model-viewer[data-backdrop="light"] canvas { background: radial-gradient(circle, #ffffff, #dcdce4); }
 .model-viewer-buttons { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; }
 .deck-strip { list-style: none; padding: 0; margin: 1rem 0; display: flex; gap: .6rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: .4rem; }
 .deck-strip li { flex: 0 0 9rem; scroll-snap-align: start; }
