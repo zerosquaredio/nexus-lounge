@@ -71,7 +71,7 @@ import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomE
 import { HDRLoader } from '../vendor/three/examples/jsm/loaders/HDRLoader.js';
 import { armFit, fetchGlb, fitArms, freeModel, restingPose, sharedClips, useRenderer } from './model_load.js';
 import { Effects } from './space_fx.js';
-import { meshBox, Wires } from './space_wires.js';
+import { meshBox, nodeColour, Wires } from './space_wires.js';
 import { RainScreen, screenParts, showOn } from './space_screens.js';
 
 //  Looks (looks.ts, build_board_manifest.md decision 12): what the hub
@@ -1099,8 +1099,15 @@ class View3D {
             }
             //  the tracer aimed: what's clicked, its connections shown or hidden
             const aim = this.map.useAim && this.map.useAim();
-            if (aim && aim.trace && ('built' === d.kind || 'object' === d.kind || 'person' === d.kind || 'iface' === d.kind)) {
+            if (aim && aim.trace && ('built' === d.kind || 'object' === d.kind || 'person' === d.kind || 'deck' === d.kind || 'iface' === d.kind)) {
                 this.map.useOn(d.id);
+                return;
+            }
+            //  a person's deck: what their node offers here
+            if ('deck' === d.kind) {
+                if (this.map.openDeck) {
+                    this.map.openDeck(d.id);
+                }
                 return;
             }
             //  a room's node interface: its plain panel
@@ -1288,8 +1295,43 @@ class View3D {
             this.syncBuild(zone);
             this.syncBoards(zone);
             this.syncMovers();
+            this.syncDecks(zone);
         }
         this.syncWires(zone);
+    }
+
+    //  People's decks (resource_node.md §1.2): a person whose node offers
+    //  something here "with me" (a station, a screen, as the room says)
+    //  carries it, a small glowing device at their hip in their node's
+    //  colour; their node's wires end at it. Nobody else's node is shown
+    syncDecks(zone) {
+        const offers = [...(zone.stations || []), ...(zone.screens || [])].filter(s => s.with);
+        for (const [id, m] of this.movers) {
+            if (!id.startsWith('person:')) {
+                continue;
+            }
+            const mine = offers.find(s => s.with === id);
+            let deck = m.group.getObjectByName('deck');
+            if (!mine) {
+                if (deck) {
+                    m.group.remove(deck);
+                    deck.geometry.dispose();
+                    deck.material.dispose();
+                }
+                continue;
+            }
+            if (!deck) {
+                deck = new Mesh(new BoxGeometry(0.16, 0.035, 0.22), new MeshBasicMaterial({ color: nodeColour(mine.node, mine.of) }));
+                deck.name = 'deck';
+                deck.userData = { kind: 'deck', id };
+                m.group.add(deck);
+            }
+            //  at the hip, on the right: about half their drawn height
+            const box = meshBox(m.group);
+            const h = box.isEmpty() ? 1.6 : Math.max(0.6, box.max.y - box.min.y);
+            deck.position.set(-0.24, h * 0.48, 0);
+            deck.rotation.set(0, 0, Math.PI / 2);
+        }
     }
 
     //  The room's data connections, as the Wires switch, the Detail and
@@ -1311,7 +1353,11 @@ class View3D {
                 }
             });
         }
-        const find = id => this.movers.get(id)?.group || objects.get(id) || null;
+        //  (a person carrying a deck: their wires end at it)
+        const find = id => {
+            const m = this.movers.get(id);
+            return m ? m.group.getObjectByName('deck') || m.group : objects.get(id) || null;
+        };
         //  its ways through, for the wall the node interface goes on
         const spots = zone.layout.spots || {};
         const ways = [

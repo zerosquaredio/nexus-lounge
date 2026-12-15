@@ -1487,6 +1487,42 @@ export const MapScript = String.raw`(function () {
             setTimeout(askTotals, 10000);
         });
     }
+    //  A person's deck (resource_node.md §1.2): what their node offers in the
+    //  room they're in, kept up to date
+    function openDeck(personId) {
+        if (!panel || !state) { return; }
+        while (panel.firstChild) { panel.removeChild(panel.firstChild); }
+        var p = state.entities.get(personId);
+        shown = { id: 'deck:' + personId, deck: personId, iface: null, picked: null, from: null, turned: null, promote: 'q', actions: '' };
+        var h = html('h3', (p ? nameOf(p) || p.label : 'Someone') + '\u2019s deck');
+        var close = html('button', 'Close');
+        close.type = 'button';
+        close.addEventListener('click', closeObject);
+        h.appendChild(close);
+        panel.appendChild(h);
+        panel.appendChild(html('p', 'Their own node, carried: what it offers in this room while they\u2019re here.', 'dim'));
+        shown.words = html('div');
+        panel.appendChild(shown.words);
+        shown.said = html('p', '', 'dim');
+        shown.forms = html('div');
+        panel.appendChild(shown.said);
+        panel.hidden = false;
+        updateDeck();
+        h.setAttribute('tabindex', '-1');
+        h.focus();
+    }
+    function updateDeck() {
+        var into = shown.words, me = standing(), z = me && state.entities.get(me.place);
+        while (into.firstChild) { into.removeChild(into.firstChild); }
+        var offers = z ? (z.stations || []).concat(z.screens || []).filter(function (s) { return s.with === shown.deck; }) : [];
+        if (!offers.length) { into.appendChild(html('p', 'Their deck offers nothing here just now.')); return; }
+        var ul = html('ul');
+        offers.forEach(function (s) {
+            var line = s.style ? 'A screen, ' + s.name + (s.values && s.values.show ? ': \u201c' + s.values.show + '\u201d' : '') : 'A station, ' + s.name + (s.playing ? ': ' + s.playing : '') + (s.tracks ? ' (' + s.tracks.length + ' tracks of its own)' : '');
+            ul.appendChild(html('li', line + ', from ' + s.node.replace(/^leaf:/, '') + '.'));
+        });
+        into.appendChild(ul);
+    }
     var Busy = ['idle', 'a little busy', 'busy', 'very busy', 'streaming'];
     function nodeTitle(n) {
         if ('hub' === n) { return 'The hub'; }
@@ -1757,6 +1793,7 @@ export const MapScript = String.raw`(function () {
     function updateObject() {
         if (!shown) { return; }
         if (shown.iface) { if (state) { updateIface(); } return; }
+        if (shown.deck) { if (state) { updateDeck(); } return; }
         var o = state && state.entities.get(shown.id);
         if (!o) { closeObject(); return; }
         //  a built thing: where it is (or who holds it), and what it is
@@ -3998,6 +4035,7 @@ export const MapScript = String.raw`(function () {
         openBoard: function (leaf) { if (canOpen(leaf)) { openBoard(leaf); } },
         openObject: openObject,
         openIface: openIface,
+        openDeck: openDeck,
         enterPortal: function (name) {
             var z = shownZone(), x = z && (z.portals || []).filter(function (p) { return p.name === name; })[0];
             if (x) { enterPortal(x, window.hubMap.here()); }
