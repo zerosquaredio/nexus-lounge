@@ -210,9 +210,9 @@ export class Wires {
         const packets = 'medium' === this.detail || 'high' === this.detail;
         for (const w of this.list.values()) {
             this.pulse(w, seconds, packets);
-            const start = this.anchor(w, w.obj, 'height', seconds);
             //  a deck's wire ends at its owner's hip, where a deck would hang
             const end = w.toObj ? this.anchor(w, w.toObj, 'toHeight', seconds) : this.sphere.position;
+            const start = this.plug(w, end, seconds);
             if (!w.ends || w.ends[0].distanceToSquared(start) > 0.0004 || w.ends[1].distanceToSquared(end) > 0.0004) {
                 w.ends = [start.clone(), end.clone()];
                 this.lay(w, start, end, packets);
@@ -268,6 +268,31 @@ export class Wires {
         }
         at.y += Math.max(0.1, w[key] * 0.5);
         return at;
+    }
+
+    //  Where a wire goes into its thing: on the side facing |toward|, just
+    //  inside its outline, a little above its bottom (15% of its height, 5
+    //  to 25 cm), as a cable plugged in low; its outline measured again
+    //  until its model has come
+    plug(w, toward, seconds) {
+        const at = w.obj.getWorldPosition(new Vector3());
+        if (!w.box || (w.box.empty && seconds - w.boxAt > 1)) {
+            const box = new Box3().setFromObject(w.obj);
+            w.box = box.isEmpty() ? { empty: true } : { min: box.min.clone().sub(at), max: box.max.clone().sub(at) };
+            w.boxAt = seconds;
+        }
+        if (w.box.empty) {
+            at.y += 0.1;
+            return at;
+        }
+        const { min, max } = w.box;
+        const h = max.y - min.y;
+        //  just inside, by a tenth of its size each way
+        const inX = (max.x - min.x) * 0.1;
+        const inZ = (max.z - min.z) * 0.1;
+        const x = Math.min(at.x + max.x - inX, Math.max(at.x + min.x + inX, toward.x));
+        const z = Math.min(at.z + max.z - inZ, Math.max(at.z + min.z + inZ, toward.z));
+        return new Vector3(x, at.y + min.y + Math.min(0.25, Math.max(0.05, h * 0.15)), z);
     }
 
     //  A wire from |start| to |end|, hanging a little between them

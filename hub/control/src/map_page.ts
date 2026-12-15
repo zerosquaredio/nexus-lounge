@@ -203,7 +203,7 @@ body:has(.map-stage.full) { overflow: hidden; }
 .space-3d .view > .space-object { position: absolute; top: 2.2rem; right: .4rem; width: min(24rem, 46%); max-height: 70%; overflow: auto; margin: 0; background: var(--bg); opacity: .95; z-index: 5; }
 .screen-view { position: absolute; inset: 0; z-index: 20; background: #000; cursor: pointer; }
 body > .screen-view { position: fixed; z-index: 60; }
-.screen-view .screen-canvas { display: block; width: 100%; height: 100%; }
+.screen-view .screen-canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
 .screen-view button { position: absolute; top: .5rem; right: .5rem; }
 .space-3d .told { position: absolute; top: 2.2rem; left: 50%; transform: translateX(-50%); max-width: 80%; margin: 0; padding: .3rem .6rem; font-size: .9rem; background: var(--bg); opacity: .9; border-radius: 4px; }
 .space-3d .credit { position: absolute; right: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .75rem; color: var(--dim); background: var(--bg); opacity: .85; }
@@ -837,9 +837,12 @@ export const MapScript = String.raw`(function () {
             var box = html('div', undefined, 'screen-view');
             box.setAttribute('role', 'dialog');
             box.setAttribute('aria-label', 'Its screen, over the view');
-            var w = Math.max(320, Math.min(1920, host.clientWidth || window.innerWidth));
-            var h = Math.max(200, Math.min(1200, (host === document.body ? window.innerHeight : host.clientHeight) || 400));
-            var rain = new m.RainScreen(w, h, Math.max(14, Math.round(w / 48)));
+            //  the screen's own shape (3:2, as the laptop's), letterboxed to fit
+            var hw = host.clientWidth || window.innerWidth;
+            var hh = (host === document.body ? window.innerHeight : host.clientHeight) || 400;
+            var w = Math.max(300, Math.min(1920, Math.min(hw, hh * 1.5)));
+            var h = Math.round(w / 1.5);
+            var rain = new m.RainScreen(w, h, Math.max(14, Math.round(w / 40)));
             rain.canvas.className = 'screen-canvas';
             var x = html('button', 'Close');
             x.type = 'button';
