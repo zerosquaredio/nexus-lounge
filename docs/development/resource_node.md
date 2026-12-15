@@ -104,7 +104,9 @@ and asks "is it headed?" wherever it shows leaves to people.
   carry something, faster the busier, and flash with each step a
   program takes for them on their node, as its wire pulses
   (`space_3d.js` deckGlow); for those who'd rather nothing moved, they
-  only brighten a little as it works. Never what passes.
+  only brighten a little as it works. Never what passes. Some decks
+  are made for the forearm (a wrist-mounted computer): a forearm mount
+  point is to come, one other models may use too.
 
 **Owner's rights come from who is signed in, not from the terminal.**
 Owning a node means controlling the permissions it grants everyone else
