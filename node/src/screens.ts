@@ -36,6 +36,8 @@ interface Running {
     values: Record<string, unknown> | null;
     //  each step's time and fuel, in the window
     steps: { at: number; fuel: number }[];
+    //  its steps and fuel since the node started
+    total: { steps: number; fuel: number };
     timer: NodeJS.Timeout | null;
 }
 
@@ -79,7 +81,7 @@ export class ScreenPrograms {
             if ('screen' !== s.kind || !s.program) {
                 continue;
             }
-            const r: Running = { name: s.name, program: null, problem: null, words: s.words ?? [], state: kept[s.name] ?? null, values: null, steps: [], timer: null };
+            const r: Running = { name: s.name, program: null, problem: null, words: s.words ?? [], state: kept[s.name] ?? null, values: null, steps: [], total: { steps: 0, fuel: 0 }, timer: null };
             this.running.set(s.name, r);
             const [folder, ...rest] = s.program.split('/');
             const at = this.folders.find(f => f.name === folder);
@@ -120,6 +122,8 @@ export class ScreenPrograms {
         const at = this.now();
         r.steps = r.steps.filter(x => at - x.at < ComputeWindowMs);
         r.steps.push({ at, fuel: result.fuelUsed });
+        r.total.steps++;
+        r.total.fuel += result.fuelUsed;
         let wake = DefaultWake;
         if (result.ok) {
             if (result.values) {
@@ -175,7 +179,7 @@ export class ScreenPrograms {
                     name: r.name,
                     values: r.values,
                     problem: r.problem,
-                    compute: { steps: recent.length, share: Math.round(share * 10000) / 10000 },
+                    compute: { steps: recent.length, share: Math.round(share * 10000) / 10000, totalSteps: r.total.steps, totalFuel: r.total.fuel },
                 };
             }),
         };

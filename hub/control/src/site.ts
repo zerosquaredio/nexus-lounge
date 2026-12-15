@@ -137,6 +137,7 @@ import { whoPanel, WhoScript, WhoScriptPath } from './moderation_page.ts';
 import { MapPagePath, spacePageBody, SpaceScript, SpaceScriptPath } from './space_page.ts';
 import { screensByZone, stationsByZone, type RoomScreen, type RoomStation } from './stations.ts';
 import { NodeScreens } from './node_screens.ts';
+import { bytesWords, NodeStats } from './node_stats.ts';
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import { AbuseKinds, AbuseReports, MaxContact, MaxDetails } from './abuse.ts';
@@ -669,6 +670,7 @@ export function createSite(deps: SiteDeps): Site {
     //  text views: each node with anything there, what it drives and how
     //  busy, what it offers; worked out from the hub's own records, how
     //  busy each link is from the live model where it has it
+    const nodeStats = new NodeStats();
     const BusyWords = ['idle', 'a little busy', 'busy', 'very busy', 'streaming'];
     const WorkWords = ['', 'lightly', 'steadily', 'hard', 'flat out'];
     const nodeInterfaceText = (place: string): string => {
@@ -716,7 +718,33 @@ export function createSite(deps: SiteDeps): Site {
         return [
             `The node interface here joins ${nodes.length} ${1 === nodes.length ? 'node' : 'nodes'}.`,
             ...nodes.map(n => `${nodeName(n)}: ${[...new Set(byNode.get(n))].join('; ')}.`),
+            ...nodeTotals(place).map(t => `Totals: ${t}`),
         ].join('\n');
+    };
+    //  Each node's totals for a place: what it sent there through the hub,
+    //  and its programs' work there (never what passed or what they computed)
+    const nodeTotals = (place: string): string[] => {
+        const zone = `zone:${place}`;
+        const out: string[] = [];
+        const nodes = new Set([...(stationsNow().get(zone) ?? []).map(s => s.node), ...(screensNow().get(zone) ?? []).map(s => s.node)]);
+        for (const n of nodes) {
+            const parts: string[] = [];
+            const sent = nodeStats.of(n, zone);
+            if (sent.total) {
+                parts.push(`sent ${bytesWords(sent.hour)} to this room in the last hour, ${bytesWords(sent.total)} since the hub started`);
+            }
+            for (const s of (screensNow().get(zone) ?? []).filter(x => x.node === n)) {
+                const run = nodeScreens?.run(n.replace(/^leaf:/, ''), s.name);
+                if (run?.compute.totalSteps) {
+                    const fuel = run.compute.totalFuel ?? 0;
+                    parts.push(`its screen ${s.name}'s program has run ${run.compute.totalSteps} steps (${fuel >= 1e6 ? `${Math.round(fuel / 1e5) / 10} million` : fuel} fuel) since its node started, ${run.compute.steps} in the last minute`);
+                }
+            }
+            if (parts.length) {
+                out.push(`${n === `leaf:${config.nodes.hubNode}` ? `${n.slice(5)}, the hub's own node` : n.replace(/^leaf:/, '')}: ${parts.join('; ')}.`);
+            }
+        }
+        return out;
     };
     let building: Building | null = null;
     if (world && worldStore && buildRights) {
@@ -5398,9 +5426,11 @@ ${footer()}`,
                     res.writeHead(416, { 'Content-Range': `bytes */${size}` });
                     return void res.end();
                 }
+                nodeStats.record(`leaf:${node}`, `zone:${here}`, 'HEAD' === req.method ? 0 : end - start + 1);
                 res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1) });
                 return void res.end('HEAD' === req.method ? undefined : body.subarray(start, end + 1));
             }
+            nodeStats.record(`leaf:${node}`, `zone:${here}`, 'HEAD' === req.method ? 0 : body.length);
             res.writeHead(200, { ...headers, 'Content-Length': String(body.length) });
             return void res.end('HEAD' === req.method ? undefined : body);
         }

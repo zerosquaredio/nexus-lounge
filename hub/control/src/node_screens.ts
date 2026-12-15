@@ -15,8 +15,9 @@ export interface ScreenRun {
     //  what it shows: the word everyone sees, and its status line
     values: { show?: string; line?: string } | null;
     problem: string | null;
-    //  its steps in the last minute, and the share of its fuel each used
-    compute: { steps: number; share: number };
+    //  its steps in the last minute, and the share of its fuel each used;
+    //  its steps and fuel since its node started
+    compute: { steps: number; share: number; totalSteps?: number; totalFuel?: number };
 }
 
 //  How hard a program works, 0 (not running) to 4, from the share of its
@@ -47,6 +48,8 @@ export function screenRunsOf(raw: unknown): { seq: number; runs: Map<string, Scr
             compute: {
                 steps: Number.isSafeInteger(c.steps) && (c.steps as number) >= 0 ? Math.min(10_000, c.steps as number) : 0,
                 share: 'number' === typeof c.share && Number.isFinite(c.share) ? Math.min(1, Math.max(0, c.share)) : 0,
+                ...(Number.isSafeInteger(c.totalSteps) && (c.totalSteps as number) >= 0 ? { totalSteps: c.totalSteps as number } : {}),
+                ...('number' === typeof c.totalFuel && Number.isFinite(c.totalFuel) && c.totalFuel >= 0 ? { totalFuel: Math.round(c.totalFuel) } : {}),
             },
         });
     }

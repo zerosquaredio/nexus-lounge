@@ -1460,13 +1460,32 @@ export const MapScript = String.raw`(function () {
         panel.appendChild(html('p', 'Every node with anything in this room, merged into one. Each thing a node drives is wired to it; how busy a wire has been lately is shown, never what passes.', 'dim'));
         shown.words = html('div');
         panel.appendChild(shown.words);
+        //  its totals: what each node sent here and its programs' work, as the
+        //  hub counts them (asked again every few seconds while it's open)
+        shown.totals = html('div');
+        panel.appendChild(shown.totals);
         shown.said = html('p', '', 'dim');
         shown.forms = html('div');
         panel.appendChild(shown.said);
         panel.hidden = false;
         updateIface();
+        askTotals();
         h.setAttribute('tabindex', '-1');
         h.focus();
+    }
+    function askTotals() {
+        if (!shown || !shown.iface) { return; }
+        var mine = shown;
+        edit({ op: 'interface' }, function (r) {
+            if (shown !== mine) { return; }
+            var lines = String(r.said || '').split('\n').filter(function (l) { return 0 === l.indexOf('Totals: '); });
+            while (mine.totals.firstChild) { mine.totals.removeChild(mine.totals.firstChild); }
+            if (lines.length) {
+                mine.totals.appendChild(html('h4', 'Totals'));
+                lines.forEach(function (l) { mine.totals.appendChild(html('p', l.slice(8), 'dim')); });
+            }
+            setTimeout(askTotals, 10000);
+        });
     }
     var Busy = ['idle', 'a little busy', 'busy', 'very busy', 'streaming'];
     function nodeTitle(n) {

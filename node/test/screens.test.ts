@@ -35,6 +35,8 @@ describe("a screen's program on the node", () => {
             assert.equal(wall.values.show, 'One');
             assert.match(wall.values.line, /^PRIMES FOUND: 551 TO 4001$/);
             assert.equal(wall.compute.steps, 1);
+            assert.equal((wall.compute as { totalSteps?: number }).totalSteps, 1);
+            assert.ok(((wall.compute as { totalFuel?: number }).totalFuel ?? 0) > 0);
             assert.ok(wall.compute.share > 0 && wall.compute.share < 1, 'some of its fuel');
             //  nothing newer: answered after the wait, as it was
             const t0 = Date.now();
