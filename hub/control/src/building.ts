@@ -409,6 +409,15 @@ export const NodeIds = /^hub$/;
 export const Screens = ['rain', 'node'] as const;
 //  how many radios may play at once in a place that doesn't say
 export const DefaultPlayers = 2;
+
+//  A box of |model|'s proportions |height| tall, within a place's widest
+//  and its height (smaller all round where it wouldn't fit)
+export function proportioned(model: { x: number; y: number; z: number }, height: number, widest: number, top: number): { x: number; y: number; z: number } {
+    let k = height / model.y;
+    k = Math.min(k, widest / model.x, widest / model.z, top / model.y);
+    const cm = (n: number) => Math.round(Math.max(0.01, n) * 100) / 100;
+    return { x: cm(model.x * k), y: cm(model.y * k), z: cm(model.z * k) };
+}
 //  the built-in shapes a thing may take where the library has nothing
 //  (looks step c): drawn in its colour, fitted to its size
 export const Shapes = ['ball', 'box', 'cylinder', 'rod', 'cone', 'dart'] as const;
@@ -418,6 +427,8 @@ export interface LibraryPick {
     n: number;
     words: string;
     suits: string[];
+    //  a model's own size (model_bounds.ts), for its thing's proportions
+    size?: { x: number; y: number; z: number };
 }
 //  the library as the build panel shows it
 export interface LibraryEntry {
@@ -2000,6 +2011,13 @@ export class Building {
                         }
                         data.look = { name: picked.name, n: picked.n };
                         delete data.shape;
+                        //  its box the model's own proportions, at its height,
+                        //  so it's as tall as it's drawn and what's on it rests
+                        //  on it (unless its size is given with it)
+                        if (picked.size && !op.size) {
+                            const now = (data.size as { x: number; y: number; z: number } | undefined) ?? KindSizes[String(thing.data.kind)] ?? KindSizes.decoration!;
+                            data.size = proportioned(picked.size, now.y, widest, top);
+                        }
                     }
                 }
                 if (undefined !== op.shape) {

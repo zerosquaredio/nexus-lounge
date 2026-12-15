@@ -71,7 +71,7 @@ import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomE
 import { HDRLoader } from '../vendor/three/examples/jsm/loaders/HDRLoader.js';
 import { armFit, fetchGlb, fitArms, freeModel, restingPose, sharedClips, useRenderer } from './model_load.js';
 import { Effects } from './space_fx.js';
-import { Wires } from './space_wires.js';
+import { meshBox, Wires } from './space_wires.js';
 import { RainScreen, screenParts, showOn } from './space_screens.js';
 
 //  Looks (looks.ts, build_board_manifest.md decision 12): what the hub
@@ -1306,8 +1306,12 @@ class View3D {
             ...(zone.gates || []).map(g => gateFrame(zone, g)),
         ].filter(Boolean);
         //  what stands or hangs in the room, for a clear place on the wall
-        const others = [...this.movers.entries()].filter(([id]) => id.startsWith('built:')).map(([, m]) => m.group.position);
-        const on = this.wires.sync({ zone, links, show, traced: this.traced, detail: this.detail, find, ways, wallHeight: WallHeight, others });
+        const built = [...this.movers.entries()].filter(([id]) => id.startsWith('built:'));
+        const others = built.map(([, m]) => m.group.position);
+        //  their outlines, meshes only (not their name tags), for what a
+        //  wired thing stands on
+        const outlines = built.map(([, m]) => meshBox(m.group)).filter(b => !b.isEmpty());
+        const on = this.wires.sync({ zone, links, show, traced: this.traced, detail: this.detail, find, ways, wallHeight: WallHeight, others, outlines });
         if (on && !this.wires.group.parent) {
             this.scene.add(this.wires.group);
         } else if (!on && this.wires.group.parent) {

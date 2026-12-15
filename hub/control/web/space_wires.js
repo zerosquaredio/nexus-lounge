@@ -111,6 +111,18 @@ function pick(zone, ways, things) {
     return best;
 }
 
+//  The box round a group's meshes alone (not its sprites: a name tag)
+export function meshBox(group) {
+    const box = new Box3();
+    group.updateWorldMatrix(true, true);
+    group.traverse(o => {
+        if (o.isMesh && o.visible !== false) {
+            box.expandByObject(o);
+        }
+    });
+    return box;
+}
+
 export class Wires {
     constructor() {
         this.group = new Group();
@@ -128,7 +140,9 @@ export class Wires {
     //  |show| whether all are, |traced| the ids of things whose own are
     //  (a node interface's id: all of them), |find| a thing's drawn object
     //  by its id; returns whether anything is drawn
-    sync({ zone, links, show, traced, detail, find, ways, wallHeight, others = [] }) {
+    sync({ zone, links, show, traced, detail, find, ways, wallHeight, others = [], outlines = [] }) {
+        //  what stands in the room, for what a wired thing stands on
+        this.outlines = outlines;
         const iface = 'iface:' + zone.id;
         const all = show || traced.has(iface);
         const drawn = links.filter(l => l.zone === zone.id && (all || traced.has(l.from)));
@@ -262,7 +276,7 @@ export class Wires {
         const at = obj.getWorldPosition(new Vector3());
         //  its height, measured again until its model has come
         if (null === w[key] || (w[key] < 0.05 && seconds - (w[key + 'At'] || 0) > 1)) {
-            const box = new Box3().setFromObject(obj);
+            const box = meshBox(obj);
             w[key] = box.isEmpty() ? 0 : Math.max(0, box.max.y - at.y);
             w[key + 'At'] = seconds;
         }
@@ -277,7 +291,7 @@ export class Wires {
     plug(w, toward, seconds) {
         const at = w.obj.getWorldPosition(new Vector3());
         if (!w.box || (w.box.empty && seconds - w.boxAt > 1)) {
-            const box = new Box3().setFromObject(w.obj);
+            const box = meshBox(w.obj);
             w.box = box.isEmpty() ? { empty: true } : { min: box.min.clone().sub(at), max: box.max.clone().sub(at) };
             w.boxAt = seconds;
         }
@@ -295,15 +309,53 @@ export class Wires {
         return new Vector3(x, at.y + min.y + Math.min(0.25, Math.max(0.05, h * 0.15)), z);
     }
 
-    //  A wire from |start| to |end|, hanging a little between them
+    //  A wire's way, as a cable runs: from where it plugs in, along the top
+    //  of what its thing stands on to that one's edge, down to the floor,
+    //  along the floor, and up to the node interface on the wall (|toWall|)
+    //  or a person's hip
+    route(start, end, toWall) {
+        const Floor = 0.02;
+        const dir = new Vector3(end.x - start.x, 0, end.z - start.z);
+        const far = dir.length();
+        if (far < 0.05) {
+            return [start.clone(), end.clone()];
+        }
+        dir.divideScalar(far);
+        const points = [start.clone()];
+        if (start.y > Floor + 0.05) {
+            //  what it stands on: an outline under it whose top it's at
+            const on = (this.outlines || []).find(
+                b =>
+                    start.x >= b.min.x - 0.02 && start.x <= b.max.x + 0.02 && start.z >= b.min.z - 0.02 && start.z <= b.max.z + 0.02 &&
+                    b.max.y <= start.y + 0.03 && b.max.y >= start.y - 0.3
+            );
+            let edge = start.clone().addScaledVector(dir, 0.04);
+            if (on) {
+                //  where heading toward the end leaves its top, a little past
+                const tx = dir.x > 0 ? (on.max.x - start.x) / dir.x : dir.x < 0 ? (on.min.x - start.x) / dir.x : Infinity;
+                const tz = dir.z > 0 ? (on.max.z - start.z) / dir.z : dir.z < 0 ? (on.min.z - start.z) / dir.z : Infinity;
+                const t = Math.max(0, Math.min(tx, tz)) + 0.04;
+                edge = new Vector3(start.x + dir.x * t, on.max.y + 0.01, start.z + dir.z * t);
+                points.push(edge.clone());
+            }
+            points.push(new Vector3(edge.x, Floor, edge.z));
+        }
+        //  along the floor to below its end, then up
+        const foot = new Vector3(end.x - dir.x * (toWall ? 0.03 : 0), Floor, end.z - dir.z * (toWall ? 0.03 : 0));
+        if (points[points.length - 1].distanceTo(foot) > 0.05) {
+            points.push(foot);
+        }
+        points.push(end.clone());
+        return points;
+    }
+
+    //  A wire from |start| to |end|, along the way route() finds
     lay(w, start, end, packets) {
         if (w.tube) {
             this.group.remove(w.tube);
             w.tube.geometry.dispose();
         }
-        const mid = start.clone().lerp(end, 0.5);
-        mid.y = Math.max(0.05, Math.min(start.y, end.y) - 0.15 * start.distanceTo(end));
-        w.curve = new CatmullRomCurve3([start.clone(), mid, end.clone()]);
+        w.curve = new CatmullRomCurve3(this.route(start, end, !w.toObj), false, 'centripetal');
         const busy = w.link.busy || 0;
         //  how busy, at Debug and Low: thicker; at Medium and High a thin
         //  wire, its packets saying it

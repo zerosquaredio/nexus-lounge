@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { BuildRights } from '../src/build_rights.ts';
-import { applyEdits, Building, freshId, HubActor, lengthOf, splitAt, type BuildingState } from '../src/building.ts';
+import { applyEdits, Building, freshId, HubActor, lengthOf, proportioned, splitAt, type BuildingState } from '../src/building.ts';
 import { readFileSync } from 'node:fs';
 import { makeConfig } from '../src/config.ts';
 import type { GroupPerson, GroupSet } from '../src/groups.ts';
@@ -1244,6 +1244,23 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.ok(!(await building.edit(Ana, { op: 'facts', thing: 'i2', screen: 'cartoons' })).ok);
         assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i2', screen: 'none' })).ok);
         assert.equal(building.entities('en').find(e => 'built:i2' === e.id)!.screen, undefined);
+    });
+
+    it("gives a thing its look's own proportions at its height, so it's as tall as it's drawn", async () => {
+        const { building, world, store } = made();
+        building.deps.library = (name, n) => ('desk' === name ? { name, n: n ?? 1, words: 'a desk', suits: ['decoration'], size: { x: 0.73, y: 0.38, z: 0.39 } } : null);
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.say(Ana, '/make decoration desk');
+        await building.edit(Ana, { op: 'mode', on: true });
+        await building.edit(Ana, { op: 'facts', thing: 'i1', size: { x: 1.4, y: 0.75, z: 0.7 } });
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i1', look: 'desk' })).ok);
+        assert.deepEqual(store.byId('i1')!.data.size, { x: 1.44, y: 0.75, z: 0.77 });
+        //  a size given with it stands
+        await building.edit(Ana, { op: 'facts', thing: 'i1', look: 'desk', size: { x: 2, y: 0.5, z: 1 } });
+        assert.deepEqual(store.byId('i1')!.data.size, { x: 2, y: 0.5, z: 1 });
+        //  never wider than its place (the garden is 10 m across)
+        assert.deepEqual(proportioned({ x: 4, y: 1, z: 1 }, 5, 10, 6), { x: 10, y: 2.5, z: 2.5 });
     });
 
     it("chooses a place's floor and walls from the library by name and number, and says what it has (looks step c)", async () => {

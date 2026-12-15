@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { join } from 'node:path';
 import { HubError } from './errors.ts';
 import { budgetForLevel, checkGlb, LightBudget, type ModelFigures } from './gltf.ts';
+import { modelSize } from './model_bounds.ts';
 import { classOfSlot, defaultLevel, isLevel, levelsFor, Mades, modelBytes, type Level, type LevelBudgets, type Made } from './levels.ts';
 import type { HubCuts } from './hub_cuts.ts';
 import { pictureSize, PictureTypes } from './pictures.ts';
@@ -810,7 +811,7 @@ export function libraryOf(
     hub: HubLooks,
     blocked?: (sha256: string) => boolean
 ): {
-    library: (name: string, n?: number, kind?: 'model' | 'picture', did?: string) => { name: string; n: number; words: string; suits: string[] } | null;
+    library: (name: string, n?: number, kind?: 'model' | 'picture', did?: string) => { name: string; n: number; words: string; suits: string[]; size?: { x: number; y: number; z: number } } | null;
     libraryList: (did?: string) => { name: string; about: string; suits: string[]; kind: 'model' | 'picture'; default: number; variants: { n: number; words: string; mine?: boolean }[] }[];
 } {
     //  a name's models, or its pictures (a floor's, a wall's): a name is one
@@ -819,6 +820,7 @@ export function libraryOf(
     //  what |did| may choose: what's reviewed, and their own uploads still
     //  waiting (decision 11: usable in their places at once); nothing
     //  blocked
+    const sizes = new Map<string, { x: number; y: number; z: number } | null>();
     const offered = (v: LibraryVariant, did?: string) => ('reviewed' === v.status || (!!did && 'proposed' === v.status && v.by === did)) && !blocked?.(v.sha256);
     return {
         library: (name, n, kind = 'model', did) => {
@@ -829,7 +831,21 @@ export function libraryOf(
             //  without a number: its default, else (a name only their upload
             //  has) their first
             const v = undefined !== n ? l.variants.find(x => x.n === n) : (l.variants.find(x => x.n === l.default && offered(x, did)) ?? l.variants.find(x => offered(x, did)));
-            return v && offered(v, did) && kind === v.kind ? { name: l.name, n: v.n, words: v.words, suits: l.suits } : null;
+            if (!v || !offered(v, did) || kind !== v.kind) {
+                return null;
+            }
+            //  a model's own size, for its thing's proportions (model_bounds.ts)
+            let size = sizes.get(v.sha256);
+            if (undefined === size && 'model' === v.kind) {
+                const f = hub.file(v.sha256);
+                try {
+                    size = f ? modelSize(readFileSync(f.path)) : null;
+                } catch {
+                    size = null;
+                }
+                sizes.set(v.sha256, size);
+            }
+            return { name: l.name, n: v.n, words: v.words, suits: l.suits, ...(size ? { size } : {}) };
         },
         libraryList: did =>
             hub
