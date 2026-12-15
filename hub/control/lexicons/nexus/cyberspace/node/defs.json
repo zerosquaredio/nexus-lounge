@@ -37,9 +37,10 @@
           "type": "array",
           "items": {
             "type": "string",
-            "format": "did"
+            "maxLength": 300
           },
-          "description": "Whom it is for: its owner."
+          "description": "Whom it is for: its owner, and whom its rules let read its folder (1.3): people by DID, or \"anyone\" signed in to the hub (resource_node.md §4).",
+          "maxLength": 101
         }
       }
     },

@@ -68,6 +68,58 @@ export interface NodeConfig {
     //  the Dropbox apps' keys: the app folder's and full access's
     dropbox: { folder: string | null; full: string | null };
     dropboxCacheBytes: number;
+    //  who may read which of its folders, besides its owner (resource_node.md
+    //  §4: who, resource, do): anyone signed in to the hub, or people by DID
+    rules: ShareRule[];
+}
+
+export interface ShareRule {
+    who: 'anyone' | string[];
+    folder: string;
+}
+
+//  The rules given, checked: each { "who": "anyone" | [DID...], "resource":
+//  "folder:<name>", "do": ["read"] }; only reading folders, for now
+function rulesOf(raw: unknown, folders: ReadonlySet<string>): ShareRule[] {
+    if (undefined === raw) {
+        return [];
+    }
+    if (!Array.isArray(raw) || raw.length > 50) {
+        throw new ConfigError('rules lists up to 50 rules: [ { "who": "anyone", "resource": "folder:music", "do": ["read"] } ]');
+    }
+    return (raw as unknown[]).map((r, i) => {
+        const { who, resource, do: does } = (r ?? {}) as Record<string, unknown>;
+        const folder = 'string' === typeof resource && resource.startsWith('folder:') ? resource.slice(7) : '';
+        if (!folders.has(folder)) {
+            throw new ConfigError(`rule ${i + 1}'s resource is one of the node's folders: "folder:<name>"`);
+        }
+        if (!Array.isArray(does) || 1 !== does.length || 'read' !== does[0]) {
+            throw new ConfigError(`rule ${i + 1} may only allow ["read"], for now`);
+        }
+        if ('anyone' === who) {
+            return { who: 'anyone' as const, folder };
+        }
+        if (Array.isArray(who) && who.length > 0 && who.length <= 100 && who.every(d => 'string' === typeof d && DidRe.test(d))) {
+            return { who: [...new Set(who as string[])], folder };
+        }
+        throw new ConfigError(`rule ${i + 1}'s who is "anyone" or a list of people's DIDs`);
+    });
+}
+
+//  Whom |path| (a file in "<folder>/...") is for: its owner, and whoever
+//  the rules let read its folder
+export function forOf(config: Pick<NodeConfig, 'owner' | 'rules'>, path: string): string[] {
+    const folder = path.split('/')[0];
+    const out = new Set([config.owner]);
+    for (const r of config.rules) {
+        if (r.folder !== folder) {
+            continue;
+        }
+        for (const w of 'anyone' === r.who ? ['anyone'] : r.who) {
+            out.add(w);
+        }
+    }
+    return [...out];
 }
 
 const AppKeyRe = /^[a-z0-9]{8,40}$/;
@@ -163,6 +215,7 @@ export function makeConfig(raw: unknown, base = process.cwd()): NodeConfig {
         dataDir: isAbsolute(dataDir) ? dataDir : resolve(base, dataDir),
         dropbox,
         dropboxCacheBytes: (cacheMb as number) * 1024 * 1024,
+        rules: rulesOf(c.rules, new Set(folders.map(f => f.name))),
     };
 }
 

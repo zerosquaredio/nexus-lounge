@@ -20,6 +20,7 @@ import { answer, negotiate, offered, Protocols, ProtocolHeader, versionOf, versi
 import { Sha256Re } from './input.ts';
 import { MaxSitesBytes, sitesOf, type NodeSite } from './node_sites.ts';
 import { accountsOf, MaxAccountsBytes, type NodeAccount } from './node_accounts.ts';
+import { mayShareFiles } from './stations.ts';
 import { DefaultLimits, limitsQuery, nodeLimits, sizeName, type NodeLimitForm, type NodeLimits } from './node_limits.ts';
 
 //  the kinds of file a node lists, as its limits name them
@@ -194,10 +195,19 @@ export class NodeFiles {
                 const f = (raw ?? {}) as Record<string, unknown>;
                 const path = 'string' === typeof f.path ? f.path : '';
                 const type = 'string' === typeof f.type ? f.type : '';
-                //  in this step a node's files are for its owner alone,
-                //  whatever its list says (build_resource_nodes.md, decision 8)
+                //  for its owner, and where the hub lets this node share
+                //  (nodes.share), whoever its rules name: people by DID, or
+                //  anyone signed in (resource_node.md §4)
+                const sharing = mayShareFiles(this.deps.config, node.name);
                 const forDids = Array.isArray(f.for)
-                    ? f.for.filter((d): d is string => 'string' === typeof d && isDid(d) && d === node.sysopDid)
+                    ? [
+                          ...new Set(
+                              f.for.filter(
+                                  (d): d is string =>
+                                      'string' === typeof d && (d === node.sysopDid || (sharing && ('anyone' === d || isDid(d))))
+                              )
+                          ),
+                      ]
                     : [];
                 if (
                     !path ||
@@ -219,7 +229,11 @@ export class NodeFiles {
                     continue;
                 }
                 seen.add(path);
-                rows.push({ path, sha256: f.sha256, size: f.size as number, type, for: forDids.slice(0, 1) });
+                if (!forDids.includes(node.sysopDid)) {
+                    elsewhere++;
+                    continue;
+                }
+                rows.push({ path, sha256: f.sha256, size: f.size as number, type, for: forDids.slice(0, 101) });
             }
             this.db.exec('BEGIN');
             try {
@@ -321,6 +335,20 @@ export class NodeFiles {
     async watchScreens(node: string, since: number): Promise<unknown> {
         const body = await this.fetchVia(node, `${NodePath}screens.json?since=${since}&wait=10000`, 256 * 1024);
         return JSON.parse(body.toString('utf8'));
+    }
+
+    //  What nodes not |did|'s own share with them (resource_node.md §4):
+    //  each file they may open, of |owner|'s nodes where given
+    sharedWith(did: string, owner?: string): { node: string; owner: string; path: string; sha256: string; size: number; form: NodeForm }[] {
+        const rows = this.db
+            .prepare(
+                `SELECT f.node, b.sysop_did AS owner, f.path, f.sha256, f.size, f.type FROM node_file f JOIN bbs b ON b.name = f.node
+                 WHERE b.kind = 'node' AND b.state = 'active' AND b.sysop_did != ? AND (? IS NULL OR b.sysop_did = ?)
+                   AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE value = ? OR value = 'anyone')
+                 ORDER BY f.node, f.path LIMIT 500`
+            )
+            .all(did, owner ?? null, owner ?? null, did) as { node: string; owner: string; path: string; sha256: string; size: number; type: string }[];
+        return rows.flatMap(r => (Forms[r.type] ? [{ node: r.node, owner: r.owner, path: r.path, sha256: r.sha256, size: r.size, form: Forms[r.type]!.form }] : []));
     }
 
     //  A node's owner's accounts as last read
@@ -428,7 +456,7 @@ export class NodeFiles {
             .prepare(
                 `SELECT f.node, f.type, f.size, f.path FROM node_file f JOIN bbs b ON b.name = f.node
                  WHERE f.sha256 = ? AND b.kind = 'node' AND b.state = 'active'
-                   AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE value = ?)
+                   AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE value = ? OR value = 'anyone')
                  ORDER BY EXISTS (SELECT 1 FROM node_cache c WHERE c.node = f.node AND c.sha256 = f.sha256) DESC
                  LIMIT 1`
             )

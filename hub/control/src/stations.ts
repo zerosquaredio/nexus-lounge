@@ -70,6 +70,12 @@ export function mayShareAudio(config: Pick<HubConfig, 'nodes'>, node: string): b
     return 'open' === n.audio || ('trusted' === n.audio && (node === n.hubNode || n.audioTrusted.includes(node)));
 }
 
+//  Whether |node| may share its files with others, as the admin set it
+export function mayShareFiles(config: Pick<HubConfig, 'nodes'>, node: string): boolean {
+    const n = config.nodes;
+    return 'open' === n.share || ('trusted' === n.share && (node === n.hubNode || n.shareTrusted.includes(node)));
+}
+
 //  Each zone's stations (zone:<place>), in a fixed order: by node, then name
 export function stationsByZone(deps: StationDeps): Map<string, RoomStation[]> {
     const out = new Map<string, RoomStation[]>();

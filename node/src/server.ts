@@ -18,7 +18,7 @@
 
 import { createReadStream } from 'node:fs';
 import { createServer, type Server } from 'node:http';
-import type { NodeConfig } from './config.ts';
+import { forOf, type NodeConfig } from './config.ts';
 import type { Files } from './files.ts';
 import { parseLimits, type Dropbox } from './dropbox.ts';
 import type { ScreenPrograms } from './screens.ts';
@@ -96,7 +96,12 @@ export function createNodeServer(
                 node: config.name,
                 scannedAt: files.scannedAt,
                 truncated: files.truncated,
-                files: [...files.list(), ...(sites?.files() ?? []), ...(dropbox?.list() ?? [])].map(f => ({ ...f, for: [config.owner] })),
+                //  each with whom it's for: its owner, and those the rules let read
+                //  its folder (sites' pictures and Dropbox's files, its owner's)
+                files: [
+                    ...files.list().map(f => ({ ...f, for: forOf(config, f.path) })),
+                    ...[...(sites?.files() ?? []), ...(dropbox?.list() ?? [])].map(f => ({ ...f, for: [config.owner] })),
+                ],
             });
             res.writeHead(200, {
                 'Content-Type': 'application/json',
@@ -142,7 +147,7 @@ export function createNodeServer(
 }
 
 //  The version of the hub's node protocol this program speaks
-export const NodeProtocol = 'node=1.2';
+export const NodeProtocol = 'node=1.3';
 
 //  A call by its XRPC name, as the path it had before; |asked| itself when
 //  it isn't one; null for an XRPC name this node doesn't have

@@ -1503,11 +1503,34 @@ export const MapScript = String.raw`(function () {
         panel.appendChild(html('p', 'Their own node, carried: what it offers in this room while they\u2019re here.', 'dim'));
         shown.words = html('div');
         panel.appendChild(shown.words);
+        //  what their node shares with this person, to open (resource_node.md §4)
+        shown.files = html('div');
+        panel.appendChild(shown.files);
         shown.said = html('p', '', 'dim');
         shown.forms = html('div');
         panel.appendChild(shown.said);
         panel.hidden = false;
         updateDeck();
+        var mine = shown;
+        fetch('/node/shared.json?owner=' + encodeURIComponent(personId.replace(/^person:/, '')), { credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : { files: [] }; })
+            .then(function (j) {
+                if (shown !== mine) { return; }
+                mine.files.appendChild(html('h4', 'Shared with you'));
+                if (!j.files || !j.files.length) { mine.files.appendChild(html('p', 'Nothing of theirs is shared with you.', 'dim')); return; }
+                var ul = html('ul');
+                j.files.forEach(function (f) {
+                    var li = html('li'), a = html('a', f.path.split('/').pop());
+                    a.href = f.url;
+                    a.target = '_blank';
+                    a.rel = 'noopener';
+                    li.appendChild(a);
+                    li.appendChild(document.createTextNode(' (' + f.form + ', ' + (f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : Math.round(f.size / 104857.6) / 10 + ' MB') + ', in ' + f.path.split('/').slice(0, -1).join('/') + ')'));
+                    ul.appendChild(li);
+                });
+                mine.files.appendChild(ul);
+            })
+            .catch(function () { /* none to show */ });
         h.setAttribute('tabindex', '-1');
         h.focus();
     }

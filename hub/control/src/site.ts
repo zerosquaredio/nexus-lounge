@@ -721,6 +721,35 @@ export function createSite(deps: SiteDeps): Site {
             ...nodeTotals(place).map(t => `Totals: ${t}`),
         ].join('\n');
     };
+    //  What the nodes of those in a place (and the hub's own node) share
+    //  with |did|, in words, for the text views
+    const sharedFilesText = (did: string, place: string): string => {
+        if (!deps.nodeFiles || !world) {
+            return '';
+        }
+        const owners = new Set<string>();
+        for (const [d, s] of world.where) {
+            if (s.place === place && d !== did) {
+                owners.add(d);
+            }
+        }
+        const hubNode = config.nodes.hubNode ? registry.leaves('node').find(n => n.name === config.nodes.hubNode) : undefined;
+        if (hubNode) {
+            owners.add(hubNode.sysopDid);
+        }
+        const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${Math.round(n / 104857.6) / 10} MB`);
+        const lines: string[] = [];
+        for (const owner of owners) {
+            const files = deps.nodeFiles.sharedWith(did, owner).filter(f => !f.path.startsWith('@'));
+            const byNode = new Map<string, typeof files>();
+            files.forEach(f => byNode.set(f.node, [...(byNode.get(f.node) ?? []), f]));
+            for (const [node, list] of byNode) {
+                const who = node === config.nodes.hubNode ? "the hub's own node" : `${profiles?.get(owner)?.handle ? '@' + profiles.get(owner)!.handle : owner}'s node ${node}`;
+                lines.push(`From ${who}: ${list.slice(0, 30).map(f => `${f.path} (${f.form}, ${size(f.size)})`).join('; ')}${list.length > 30 ? `; and ${list.length - 30} more` : ''}.`);
+            }
+        }
+        return lines.join('\n');
+    };
     //  Each node's totals for a place: what it sent there through the hub,
     //  and its programs' work there (never what passed or what they computed)
     const nodeTotals = (place: string): string[] => {
@@ -769,6 +798,7 @@ export function createSite(deps: SiteDeps): Site {
             uploads: did => uploadRoom(did),
             stations: place => (stationsNow().get(`zone:${place}`) ?? []).map(s => ({ id: s.id, name: s.name })),
             nodeInterface: place => nodeInterfaceText(place),
+            sharedFiles: (did, place) => sharedFilesText(did, place),
         });
         //  things left away from home go home after a day; what someone
         //  held before a restart is put down (carrying, step 10a)
@@ -5433,6 +5463,26 @@ ${footer()}`,
             nodeStats.record(`leaf:${node}`, `zone:${here}`, 'HEAD' === req.method ? 0 : body.length);
             res.writeHead(200, { ...headers, 'Content-Length': String(body.length) });
             return void res.end('HEAD' === req.method ? undefined : body);
+        }
+
+        //  what others' nodes share with someone signed in (resource_node.md §4):
+        //  /node/shared.json, or ?owner=<DID> for one person's nodes (their deck)
+        if (deps.nodeFiles && '/node/shared.json' === path) {
+            if (!who) {
+                return json(res, 401, { error: 'Sign in first.' });
+            }
+            const owner = new URL(req.url ?? '/', 'http://x').searchParams.get('owner') ?? undefined;
+            const files = deps.nodeFiles.sharedWith(who.did, owner && isDid(owner) ? owner : undefined).filter(f => !f.path.startsWith('@'));
+            return json(res, 200, {
+                files: files.map(f => ({
+                    node: f.node,
+                    owner: f.owner,
+                    path: f.path,
+                    size: f.size,
+                    form: f.form,
+                    url: 'model' === f.form ? `/node/model/${f.sha256}` : `/node/files/${f.sha256}`,
+                })),
+            });
         }
 
         //  a person's own resource node's files (build_resource_nodes.md): the

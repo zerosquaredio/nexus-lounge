@@ -79,6 +79,7 @@ export const Commands = [
     'stand',
     'tune',
     'interface',
+    'files',
     'throw',
     'grab',
     'touch',
@@ -148,6 +149,7 @@ export const EditOps = [
     'stand',
     'tune',
     'interface',
+    'files',
     'home',
     'items',
     'throw',
@@ -163,7 +165,7 @@ export const EditOps = [
 //  and sitting on seats and standing up (H43 step c)
 //  and a player's power and station (resource_node.md §1.2)
 //  and the room's node interface, in words
-const CarryOps: readonly string[] = ['take', 'drop', 'home', 'throw', 'use', 'touch', 'sit', 'stand', 'tune', 'interface'];
+const CarryOps: readonly string[] = ['take', 'drop', 'home', 'throw', 'use', 'touch', 'sit', 'stand', 'tune', 'interface', 'files'];
 //  a thing's weight when it says none (kg), how hard one throws (m/s for
 //  a thing of 1 kg, less for heavier, never above the hub's cap), and
 //  throws a minute
@@ -602,6 +604,7 @@ const Done = new Set([
     'tune.on',
     'tune.off',
     'interface.shown',
+    'files.shown',
     'carry.dropped',
     'carry.home',
     'carry.thrown',
@@ -960,6 +963,8 @@ export interface BuildingDeps {
     stations?: (place: string) => { id: string; name: string }[];
     //  a place's node interface in words, for the text views (site.ts)
     nodeInterface?: (place: string) => string;
+    //  what nodes there share with |did|, in words (site.ts)
+    sharedFiles?: (did: string, place: string) => string;
     //  builders' drafts (drafts.ts, step 3b); none: no drafting
     drafts?: Drafts;
     //  a line for someone, on every stream they have, in their language
@@ -4002,6 +4007,11 @@ export class Building {
         }
         if ('throw' === name) {
             return this.throwHeld(did, input, rest, place, t);
+        }
+        if ('files' === name) {
+            //  what the nodes of those here (and the hub's own) share with them
+            const text = this.deps.sharedFiles?.(did, place.id) ?? '';
+            return text ? said('files.shown', text) : r('files.none');
         }
         if ('interface' === name) {
             //  the room's node interface (resource_node.md §1.2), in words

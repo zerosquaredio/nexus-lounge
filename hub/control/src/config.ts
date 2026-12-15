@@ -209,6 +209,12 @@ export interface HubConfig {
         //  one, the hub's own node and those trusted (by name), or any node
         audio: 'off' | 'trusted' | 'open';
         audioTrusted: string[];
+        //  who may share files from their node with others (resource_node.md
+        //  §4: a rule letting anyone, or named people, read a folder), the hub
+        //  then serving them: no one, the hub's own node and those trusted,
+        //  or any node
+        share: 'off' | 'trusted' | 'open';
+        shareTrusted: string[];
     };
     //  the web terminal the hub serves for every BBS: a copy of enig-term's
     //  release (its dist/ directory); empty for none. digest pins the
@@ -428,7 +434,7 @@ export const Defaults: HubConfig = {
         maxConnections: 200,
         perKey: 3,
     },
-    nodes: { enabled: false, approval: true, maxPerPerson: 1, cacheBytes: 2 * 1024 ** 3, maxListed: 10_000, hubNode: '', audio: 'trusted', audioTrusted: [] },
+    nodes: { enabled: false, approval: true, maxPerPerson: 1, cacheBytes: 2 * 1024 ** 3, maxListed: 10_000, hubNode: '', audio: 'trusted', audioTrusted: [], share: 'trusted', shareTrusted: [] },
     webTerminal: { root: '', digest: '' },
     directory: {
         enabled: true,
@@ -663,6 +669,9 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
     }
     if (!['off', 'trusted', 'open'].includes(config.nodes.audio) || !Array.isArray(config.nodes.audioTrusted) || !config.nodes.audioTrusted.every(n => 'string' === typeof n)) {
         throw new HubError('config', 'nodes.audio is "off", "trusted" or "open", and nodes.audioTrusted a list of nodes\' names');
+    }
+    if (!['off', 'trusted', 'open'].includes(config.nodes.share) || !Array.isArray(config.nodes.shareTrusted) || !config.nodes.shareTrusted.every(n => 'string' === typeof n)) {
+        throw new HubError('config', 'nodes.share is "off", "trusted" or "open", and nodes.shareTrusted a list of nodes\' names');
     }
     if ('string' !== typeof config.nodes.hubNode) {
         throw new HubError('config', 'nodes.hubNode is a node\'s name, or empty');

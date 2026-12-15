@@ -72,9 +72,9 @@ describe("resource nodes' files on the hub", () => {
         return sha(body);
     };
 
-    const hub = (cacheBytes = 1024 * 1024, maxListed = 100) =>
+    const hub = (cacheBytes = 1024 * 1024, maxListed = 100, more: object = {}) =>
         new NodeFiles({
-            config: makeConfig({ domain: 'hub.test', database: ':memory:', nodes: { enabled: true, cacheBytes, maxListed } }),
+            config: makeConfig({ domain: 'hub.test', database: ':memory:', nodes: { enabled: true, cacheBytes, maxListed, ...more } }),
             registry,
             dir,
             now: () => clock,
@@ -240,6 +240,26 @@ describe("resource nodes' files on the hub", () => {
         assert.equal(await files.open(Ben, cat), null);
         assert.equal(await files.open(Ana, sha(png(2))), null, "a file the node said was Ben's isn't listed");
         assert.equal((await files.open(Ana, sha(Buffer.from('hello'))))?.type, 'text/plain; charset=utf-8');
+    });
+
+    it("shares a node's files with whom its rules say, where the hub lets it share (resource_node.md §4)", async () => {
+        const song = add('music/song.ogg', Buffer.concat([Buffer.from('OggS'), Buffer.alloc(30), Buffer.from('OpusHead'), Buffer.alloc(40)]), 'audio/ogg', [Ana, 'anyone']);
+        const note = add('notes/for-ben.txt', Buffer.from('hi Ben'), 'text/plain', [Ana, Ben]);
+        add('private/diary.txt', Buffer.from('mine'), 'text/plain', [Ana]);
+        //  trusted, the default: this node isn't, so its files are its owner's alone
+        const closed = hub();
+        await closed.refresh();
+        assert.equal(await closed.open(Ben, note), null);
+        assert.deepEqual(closed.sharedWith(Ben), []);
+        //  open: whom its rules say, and anyone signed in
+        const files = hub(1024 * 1024, 100, { share: 'open' });
+        clock = new Date(clock.getTime() + 10 * 60_000);
+        await files.refresh();
+        assert.equal((await files.open(Ben, note))?.type, 'text/plain; charset=utf-8');
+        assert.ok(await files.open(Ben, song), 'anyone');
+        assert.equal(await files.open(Ben, sha(Buffer.from('mine'))), null, "its owner's alone");
+        assert.deepEqual(files.sharedWith(Ben).map(f => [f.path, f.form]), [['music/song.ogg', 'audio'], ['notes/for-ben.txt', 'text']]);
+        assert.deepEqual(files.sharedWith(Ana), [], 'not their own');
     });
 
     it("doesn't read a node that isn't connected, or is suspended, or isn't due", async () => {
