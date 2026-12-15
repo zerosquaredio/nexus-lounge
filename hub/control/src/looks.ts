@@ -1010,6 +1010,22 @@ export class WorldLooks {
         );
     }
 
+    //  The library's first look under a name starting |prefix| ("... 1"
+    //  before "... 2" and "... 10"), for the decks people carry
+    private firstLook(prefix: string): LookRef | null {
+        const names = (this.deps.hub?.library() ?? [])
+            .map(l => l.name)
+            .filter(name => name.startsWith(prefix))
+            .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+        for (const name of names) {
+            const look = this.libraryLook(name);
+            if (look) {
+                return look;
+            }
+        }
+        return null;
+    }
+
     private hubLook(slot: string): LookRef | null {
         const f = this.deps.hub?.slots()[slot];
         return f && !this.deps.blocked?.(f.sha256) ? this.withLow({ url: assetUrl(f.sha256), sha256: f.sha256, ...iconRef(f) }, slotInfo(slot)?.kind, slot) : null;
@@ -1210,12 +1226,13 @@ export class WorldLooks {
         }
         //  people's decks there (resource_node.md §1.2): the library's "deck",
         //  credited there, where it has one
-        const deck = this.libraryLook('deck');
+        //  the first of its "cyberdeck - hovering" names (or its "deck"),
+        //  and for those with hips, the first "cyberdeck - hip worn"
+        const deck = this.firstLook('cyberdeck - hovering') ?? this.libraryLook('deck');
         if (deck) {
             out.deck = deck;
         }
-        //  and the one worn at the hip, for those with hips: its "hip deck"
-        const hipDeck = this.libraryLook('hip deck');
+        const hipDeck = this.firstLook('cyberdeck - hip worn');
         if (hipDeck) {
             out.hipDeck = hipDeck;
         }

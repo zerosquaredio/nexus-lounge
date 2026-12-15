@@ -454,6 +454,24 @@ test("a board's look carries its picture for the map, once kept and passed as a 
     }
 });
 
+test("people's decks wear the library's first \"cyberdeck - hovering\" (else its \"deck\") and, at the hip, its first \"cyberdeck - hip worn\" (resource_node.md §1.2)", () => {
+    const s = layers();
+    try {
+        const credit = { text: 'Kenney', licence: 'CC0-1.0' };
+        assert.equal(s.world.place(null).deck, undefined);
+        s.looks.addVariant('deck', door(), { words: 'a glowing core', about: 'a deck', suits: ['decoration'], credit, by: 'hubctl', reviewed: true });
+        s.looks.addVariant('cyberdeck - hip worn 10', door(), { words: 'a round deck', about: 'a deck at the hip', suits: ['decoration'], credit, by: 'hubctl', reviewed: true });
+        s.looks.addVariant('cyberdeck - hip worn 1', figure(), { words: 'a tablet', about: 'a deck at the hip', suits: ['decoration'], credit, by: 'hubctl', reviewed: true });
+        const placed = s.world.place(null);
+        assert.equal(placed.deck!.sha256, sha(door()), 'its "deck" while it has no hovering cyberdeck');
+        assert.equal(placed.hipDeck!.sha256, sha(figure()), '1 before 10');
+        s.looks.addVariant('cyberdeck - hovering 1', figure(), { words: 'a cube of lights', about: 'a deck', suits: ['decoration'], credit, by: 'hubctl', reviewed: true });
+        assert.equal(s.world.place(null).deck!.sha256, sha(figure()));
+    } finally {
+        s.done();
+    }
+});
+
 test("the hub's own looks carry their pictures for the map: its slots', the library's and those offered (looks step f)", () => {
     const s = layers();
     try {
