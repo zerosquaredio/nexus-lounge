@@ -304,6 +304,19 @@ stage over a strip (`chooser_page.ts`, the same as the deck one,
 resource_node.md §1.2), each look's picture on the strip and the one
 picked on the stage in 3D, playing its first clip, with its credit;
 `/me` says what they wear and links to it.
+**Next, for looks and decks alike** (the owner's, 2026-12-15): the strip
+also shows the models a person may use on their confirmed boards' nodes
+and their own node (a `looks/` or `decks/` folder in its share, say),
+grouped by where they come from. They pick **a main one**, which may be
+a node's, and **one for when that node is away**, which must be one the
+hub always has (its own, or a board look it has checked); with none
+picked, the hub gives them one at random but stable (from their DID, so
+it doesn't change each time the node drops). A node's model is checked
+as a board's look is (size, budget, ratings), drawn from the hub's
+checked copy, never the node directly, and kept in the hub's capped
+cache, so it may stay drawn a while after the node goes; the file
+itself stays on the node, with its credit beside it (as `CREDITS.md` in
+`glb_models`). It builds on node file sharing (resource_node.md §5.5).
 
 **Step 6, the code** (2026-12-08). The asset lexicon's `blob` is
 optional (vision repo `f6bfd0a`; a sample with none in its check), so a
