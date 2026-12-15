@@ -1,0 +1,40 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.node.watchScreens",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "The node's screens whose programs run on it (1.2; resource_node.md §1.2): what each shows, and how hard its program works. Answered once there's something newer than since, or after wait milliseconds (at most 20000).",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "since": { "type": "integer", "description": "The seq last answered; -1 for now." },
+          "wait": { "type": "integer", "minimum": 0, "maximum": 20000 }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["seq", "screens"],
+          "properties": {
+            "node": { "type": "string", "maxLength": 63 },
+            "seq": { "type": "integer" },
+            "screens": { "type": "array", "maxLength": 20, "items": { "type": "ref", "ref": "#screenRun" } }
+          }
+        }
+      }
+    },
+    "screenRun": {
+      "type": "object",
+      "required": ["name", "compute"],
+      "nullable": ["values", "problem"],
+      "properties": {
+        "name": { "type": "string", "maxLength": 40 },
+        "values": { "type": "unknown", "description": "What the screen shows: { show: the word everyone sees, line: its status line }." },
+        "problem": { "type": "string", "maxLength": 2000, "maxGraphemes": 200 },
+        "compute": { "type": "unknown", "description": "{ steps: its steps in the last minute, share: the share of its fuel a step used, 0 to 1 }; never what it computes." }
+      }
+    }
+  }
+}

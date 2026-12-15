@@ -312,7 +312,9 @@
         "with": { "type": "string", "maxLength": 300 },
         "name": { "type": "string", "maxLength": 40 },
         "style": { "type": "string", "maxLength": 16, "knownValues": ["rain"] },
-        "words": { "type": "array", "maxLength": 20, "items": { "type": "string", "maxLength": 600, "maxGraphemes": 60 } }
+        "words": { "type": "array", "maxLength": 20, "items": { "type": "string", "maxLength": 600, "maxGraphemes": 60 } },
+        "values": { "type": "unknown", "description": "Where its program runs on its node (1.20): { show: the word everyone sees now, line: its status line }." },
+        "compute": { "type": "unknown", "description": "Where its program runs on its node (1.20): { level: how hard it works, 0 to 4, rate: its steps in the last minute }." }
       }
     },
     "station": {
@@ -872,6 +874,17 @@
         "streaming": {
           "type": "boolean",
           "description": "A player's, while it plays a station from this link's node (1.18)."
+        },
+        "compute": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "Where a program runs for its thing on its node: how hard it works, 0 to 4; never what it computes (1.20)."
+        },
+        "rate": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Its program's steps in the last minute (1.20)."
         }
       }
     },

@@ -1350,7 +1350,9 @@ class View3D {
                 //  no node offers one)
                 if ('node' === m.item.screen) {
                     const zone = this.map.state()?.entities?.get(m.item.zone);
-                    s.screen.setWords(zone?.screens?.[0]?.words || []);
+                    const sc = zone?.screens?.[0];
+                    s.screen.setWords(sc?.words || []);
+                    s.screen.setValues(sc?.values || null);
                 }
                 s.screen.step(now);
             }

@@ -64,6 +64,22 @@ export class RainScreen {
         this.words = [];
         this.next = 0;
         this.message = null;
+        //  a program on its node choosing: the word everyone sees now, and a
+        //  status line along the bottom
+        this.driven = false;
+        this.shown = null;
+        this.line = '';
+    }
+
+    //  What a program on the node says to show (null: none runs)
+    setValues(v) {
+        this.driven = !!v;
+        this.line = (v && 'string' === typeof v.line ? v.line : '').toUpperCase();
+        const show = v && 'string' === typeof v.show ? v.show : '';
+        if (show && show !== this.shown) {
+            this.shown = show;
+            this.pending = show;
+        }
     }
 
     //  The words to show, from the node whose screen it shows (none: rain alone)
@@ -127,8 +143,10 @@ export class RainScreen {
         }
         //  a node's word now and then: lit across the middle, fading away
         //  into the rain over a few seconds
-        if (this.words.length && !this.message && now >= this.next) {
-            const lines = this.linesOf(this.words[Math.floor(Math.random() * this.words.length)]);
+        const chosen = this.pending;
+        if (chosen || (!this.driven && this.words.length && !this.message && now >= this.next)) {
+            this.pending = null;
+            const lines = this.linesOf(chosen || this.words[Math.floor(Math.random() * this.words.length)]);
             const top = Math.max(1, Math.floor((rows - lines.length) / 2) - 1 + Math.floor(Math.random() * 3) - 1);
             this.message = { lines, top, at: now };
         }
@@ -156,6 +174,21 @@ export class RainScreen {
                         }
                     }
                 });
+            }
+        }
+        //  the program's status line, steady along the bottom
+        if (this.line) {
+            const text = this.line.slice(0, cols - 2);
+            const r = this.lineRow();
+            for (let j = 0; j < cols; j++) {
+                const i = r * cols + j;
+                const ch = j >= 1 && j - 1 < text.length ? text[j - 1] : ' ';
+                if (' ' === ch) {
+                    light[i] = 0;
+                } else {
+                    this.cells[i] = ch;
+                    light[i] = 0.55;
+                }
             }
         }
         //  glyphs change now and then, more often where the light is
@@ -186,8 +219,16 @@ export class RainScreen {
         this.texture.needsUpdate = true;
     }
 
-    //  Whether a cell holds a word being shown
+    //  the status line's row: the last that shows whole
+    lineRow() {
+        return Math.floor(this.canvas.height / this.size) - 1;
+    }
+
+    //  Whether a cell holds a word being shown (or the status line)
     inMessage(r, c) {
+        if (this.line && r === this.lineRow()) {
+            return true;
+        }
         const m = this.message;
         if (!m || r < m.top || r >= m.top + m.lines.length) {
             return false;

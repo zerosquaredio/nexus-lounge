@@ -136,6 +136,7 @@ import { MudKeys, MudPagePath, type MudKey } from './mud_keys.ts';
 import { whoPanel, WhoScript, WhoScriptPath } from './moderation_page.ts';
 import { MapPagePath, spacePageBody, SpaceScript, SpaceScriptPath } from './space_page.ts';
 import { screensByZone, stationsByZone, type RoomScreen, type RoomStation } from './stations.ts';
+import { NodeScreens } from './node_screens.ts';
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import { AbuseKinds, AbuseReports, MaxContact, MaxDetails } from './abuse.ts';
@@ -627,6 +628,21 @@ export function createSite(deps: SiteDeps): Site {
                   whereIs: did => world.where.get(did)?.place ?? null,
               })
             : new Map();
+    //  screens whose programs run on nodes, followed as they change
+    const nodeScreens = deps.nodeFiles
+        ? new NodeScreens({
+              files: deps.nodeFiles,
+              registry,
+              log,
+              changed: () => {
+                  screensRead = null;
+                  live?.poke();
+              },
+          })
+        : null;
+    if (nodeScreens) {
+        setInterval(() => nodeScreens.tick(), 5000).unref();
+    }
     //  and the screens nodes offer, likewise
     let screensRead: { at: number; map: Map<string, RoomScreen[]> } | null = null;
     const screensNow = (): Map<string, RoomScreen[]> => {
@@ -637,6 +653,7 @@ export function createSite(deps: SiteDeps): Site {
                 map:
                     world && deps.nodeFiles
                         ? screensByZone({
+                              run: (node, screen) => nodeScreens?.run(node, screen),
                               config,
                               nodes: () => registry.leaves('node'),
                               sites: node => deps.nodeFiles!.sites(node),

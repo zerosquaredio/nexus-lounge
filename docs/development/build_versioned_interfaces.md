@@ -325,6 +325,12 @@ monitor), set by `facts`; or `node`, the screen a node offers in its room
 (a zone's `screens`, each a style and words). **`node` 1.1** gains screens
 among a node's sites. Additions only, minor versions.
 
+**`space` 1.20** (2026-12-15): a zone's screen's `values` (the word everyone
+sees, a status line) and `compute` (level 0 to 4, rate) where its program
+runs on its node; a link's `compute` and `rate`, its wire pulsing with them.
+**`node` 1.2**: `watchScreens` (since, wait), answered once a screen's
+program has something newer; a screen's `program`. Additions only.
+
 ## 3. What's not in it
 
 - **Versions for views** (a deck or another hub's client reading the

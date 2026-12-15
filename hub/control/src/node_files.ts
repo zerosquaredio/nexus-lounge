@@ -113,6 +113,7 @@ export class NodeFiles {
             [`${NodePath}files.json`]: 'nexus.cyberspace.node.listFiles',
             [`${NodePath}sites.json`]: 'nexus.cyberspace.node.listSites',
             [`${NodePath}accounts.json`]: 'nexus.cyberspace.node.listAccounts',
+            [`${NodePath}screens.json`]: 'nexus.cyberspace.node.watchScreens',
         };
         if (names[p]) {
             return `/xrpc/${names[p]}${query ? `?${query}` : ''}`;
@@ -313,6 +314,13 @@ export class NodeFiles {
             return;
         }
         this.db.prepare('UPDATE node_list SET accounts = ? WHERE node = ?').run(JSON.stringify(accounts), node.name);
+    }
+
+    //  Its screens' programs' values, once newer than |since| (node 1.2),
+    //  the node holding the question at most 10 s (within the hub's wait)
+    async watchScreens(node: string, since: number): Promise<unknown> {
+        const body = await this.fetchVia(node, `${NodePath}screens.json?since=${since}&wait=10000`, 256 * 1024);
+        return JSON.parse(body.toString('utf8'));
     }
 
     //  A node's owner's accounts as last read

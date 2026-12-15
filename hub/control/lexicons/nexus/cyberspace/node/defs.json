@@ -162,6 +162,10 @@
             "maxGraphemes": 60
           },
           "description": "A screen's (1.1): words to show in it, its own then its feed's latest titles."
+        },
+        "program": {
+          "type": "boolean",
+          "description": "A screen's (1.2): its program runs on the node; its values come by watchScreens."
         }
       }
     },

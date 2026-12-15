@@ -44,6 +44,9 @@ export interface NodeSite {
     //  a screen's: the style views draw it in, and words to show in it
     style?: 'rain';
     words?: string[];
+    //  a screen whose program runs on the node (node 1.2): its values come
+    //  through /_node/screens.json
+    program?: boolean;
 }
 
 //  the licences a shared track may have: each lets it be passed on
@@ -148,6 +151,9 @@ export function sitesOf(raw: unknown): NodeSite[] {
             site.rooms = Array.isArray(r.rooms) ? [...new Set(r.rooms.slice(0, 20).filter((x): x is string => 'string' === typeof x && (WithMe === x || RoomRe.test(x))))] : [];
             site.style = 'rain';
             site.words = Array.isArray(r.words) ? r.words.slice(0, 20).map(w => plain(w, 60) ?? '').filter(Boolean) : [];
+            if (true === r.program) {
+                site.program = true;
+            }
         }
         if ('station' === kind) {
             site.rooms = Array.isArray(r.rooms) ? [...new Set(r.rooms.slice(0, 20).filter((x): x is string => 'string' === typeof x && (WithMe === x || RoomRe.test(x))))] : [];

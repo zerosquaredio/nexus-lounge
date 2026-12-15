@@ -1,0 +1,13 @@
+{
+    "name": "cyberspace-program-screen",
+    "version": "0.1.0",
+    "description": "A screen's program: which of its node's words is shown, and some work to show (counting primes), run on a resource node (resource_node.md §1.2)",
+    "private": true,
+    "license": "BSD-2-Clause",
+    "scripts": {
+        "build": "asc screen.ts -O3 --runtime stub --use abort= --maximumMemory 16 --exportStart _initialize -o screen.wasm"
+    },
+    "devDependencies": {
+        "assemblyscript": "0.28.20"
+    }
+}

@@ -182,10 +182,19 @@ direction, 2026-12-06):
   that let it: a style the views draw (rain, for now) and words to show
   in it, listed or from one of its feeds. A built thing whose screen is
   `node` shows the screen a node offers in its room and is wired to that
-  node. Each viewer draws it; the node says what. Next, the node running
-  the screen's program itself (compute on nodes), its wire pulsing with
-  how hard it works: pulse rate its steps a second, strength its share of
-  its allowance, steady at Low; packets still say the traffic.
+  node. Each viewer draws it; the node says what.
+- **A screen's program runs on its node** (2026-12-15; compute on nodes,
+  first slice): a screen may name a WebAssembly program in one of the
+  node's folders. The node runs it as the hub runs live objects' programs
+  (a copy of the hub's runner: metered with fuel, a worker each step,
+  reaching nothing but its input), keeps its state, and passes its values
+  on as they change: the hub asks `watchScreens?since=N` and is answered
+  as soon as something is newer, through the tunnel it already has. The
+  first, programs/screen, chooses which word everyone sees and counts
+  primes, its status line. How hard it works (its steps a minute, the
+  share of its fuel each used) makes its wire pulse: a flash each step,
+  brighter as it works harder, a steady glow at Debug and Low; packets
+  still say the traffic, never what passes or what it computes.
 - **A node's own tracks** (the owner's, 2026-12-14): a station can also be
   a playlist of the node's own audio files, shared with the rooms it's
   offered in (and offered for download, with their credits). The hub

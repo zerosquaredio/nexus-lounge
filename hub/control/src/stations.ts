@@ -11,6 +11,7 @@ import type { HubConfig } from './config.ts';
 import { WithMe, type NodeSite, type NodeTrack } from './node_sites.ts';
 import type { Bbs } from './registry.ts';
 import type { Place } from './world.ts';
+import { computeLevel, type ScreenRun } from './node_screens.ts';
 
 //  whose node it is, for its wire's colours: the hub's own node, a
 //  board's, or a person's (their deck)
@@ -37,6 +38,8 @@ export interface RoomStation {
 }
 
 export interface StationDeps {
+    //  a node's screen's program, as it last said (node_screens.ts)
+    run?: (node: string, screen: string) => ScreenRun | undefined;
     config: Pick<HubConfig, 'space' | 'nodes'>;
     nodes: () => Bbs[];
     sites: (node: string) => NodeSite[];
@@ -133,6 +136,11 @@ export interface RoomScreen {
     name: string;
     style: 'rain';
     words: string[];
+    //  where its program runs on its node: what it shows now (the word
+    //  everyone sees, a status line), and how hard it works, 0 to 4, at so
+    //  many steps a minute
+    values?: { show?: string; line?: string };
+    compute?: { level: number; rate: number };
 }
 
 //  Each zone's screens, as stationsByZone finds stations: a connected
@@ -161,7 +169,18 @@ export function screensByZone(deps: StationDeps): Map<string, RoomScreen[]> {
                 }
                 const zone = `zone:${place}`;
                 const list = out.get(zone) ?? [];
-                list.push({ id: `${node.name}/${s.name}`, node: `leaf:${node.name}`, of, ...(carried ? { with: carried } : {}), name: s.name, style: 'rain', words: s.words ?? [] });
+                const run = s.program ? deps.run?.(node.name, s.name) : undefined;
+                list.push({
+                    id: `${node.name}/${s.name}`,
+                    node: `leaf:${node.name}`,
+                    of,
+                    ...(carried ? { with: carried } : {}),
+                    name: s.name,
+                    style: 'rain',
+                    words: s.words ?? [],
+                    ...(run?.values ? { values: run.values } : {}),
+                    ...(run ? { compute: { level: computeLevel(run.compute), rate: run.compute.steps } } : {}),
+                });
                 out.set(zone, list);
             }
         }

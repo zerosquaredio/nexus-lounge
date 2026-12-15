@@ -254,6 +254,11 @@ export interface Link {
     busy?: number;
     //  a player's, while it plays a station from this node: as busy as can be
     streaming?: boolean;
+    //  where a program runs for it on its node: how hard it works, 0 to 4,
+    //  at so many steps a minute (its wire pulses with it); never what it
+    //  computes
+    compute?: number;
+    rate?: number;
 }
 
 //  A room's node interface, by its zone's id
@@ -335,7 +340,16 @@ export function linksOf(entities: Entity[]): Link[] {
             //  its owner, where their deck carries it), the hub's while none
             const sc = screens.get(x.zone)?.[0];
             if (sc) {
-                links.push({ id: `link:${x.id}`, from: x.id, to: sc.with ?? ifaceOf(x.zone), kind: 'data', zone: x.zone, node: sc.node, of: sc.of });
+                links.push({
+                    id: `link:${x.id}`,
+                    from: x.id,
+                    to: sc.with ?? ifaceOf(x.zone),
+                    kind: 'data',
+                    zone: x.zone,
+                    node: sc.node,
+                    of: sc.of,
+                    ...(sc.compute ? { compute: sc.compute.level, rate: sc.compute.rate } : {}),
+                });
                 inRoom.set(x.zone, (inRoom.get(x.zone) ?? new Set()).add(sc.node));
             } else {
                 add(x.id, x.zone, 'hub');

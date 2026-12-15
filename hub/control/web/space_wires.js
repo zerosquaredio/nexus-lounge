@@ -29,6 +29,7 @@ const Boards = [0x00b8ff, 0x001eff, 0xbd00ff];
 const People = [0xd600ff, 0xff9f00];
 export const HubColour = 0x00ff9f;
 const White = 0xffffff;
+const PulseWhite = new Color(0xffffff);
 const IfaceRadius = 0.25;
 const PacketSpeed = 1.2;
 
@@ -183,6 +184,8 @@ export class Wires {
             const to = link.to && !link.to.startsWith('iface:') ? find(link.to) : null;
             const key = JSON.stringify([linkNodes(link), link.of, link.busy || 0, link.kind, link.to]);
             if (was && was.key === key && was.obj === obj && was.toObj === to) {
+                //  how hard its program works changes without laying it again
+                was.link = link;
                 continue;
             }
             if (was) {
@@ -206,6 +209,7 @@ export class Wires {
         }
         const packets = 'medium' === this.detail || 'high' === this.detail;
         for (const w of this.list.values()) {
+            this.pulse(w, seconds, packets);
             const start = this.anchor(w, w.obj, 'height', seconds);
             //  a deck's wire ends at its owner's hip, where a deck would hang
             const end = w.toObj ? this.anchor(w, w.toObj, 'toHeight', seconds) : this.sphere.position;
@@ -223,6 +227,34 @@ export class Wires {
                 });
             }
         }
+    }
+
+    //  Compute on its node: the wire brightens with each step its program
+    //  runs (a pulse each, so as often as it steps), more as it works harder;
+    //  at Debug and Low a steady glow as bright as it works
+    pulse(w, seconds, animated) {
+        if (!w.material) {
+            return;
+        }
+        const level = w.link.compute || 0;
+        if (!level) {
+            if (w.pulsing) {
+                w.material.color.copy(w.colour);
+                w.pulsing = false;
+            }
+            return;
+        }
+        w.pulsing = true;
+        let k;
+        if (animated) {
+            const period = w.link.rate > 0 ? Math.max(0.5, 60 / w.link.rate) : 10;
+            const phase = (seconds % period) / period;
+            k = Math.exp(-phase * 5);
+        } else {
+            k = 0.6;
+        }
+        w.material.color.copy(w.colour).lerp(PulseWhite, Math.min(0.85, k * level * 0.22));
+        w.material.opacity = 0.85 + 0.15 * k;
     }
 
     //  Where a wire leaves its thing: its middle, half its height up

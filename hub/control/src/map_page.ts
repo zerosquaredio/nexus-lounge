@@ -855,7 +855,9 @@ export const MapScript = String.raw`(function () {
                 var o = state && state.entities.get(id);
                 if (!o || !o.screen) { return closeScreen(); }
                 var z = 'node' === o.screen ? state.entities.get(o.zone) : null;
-                rain.setWords((z && z.screens && z.screens[0] && z.screens[0].words) || []);
+                var sc = z && z.screens && z.screens[0];
+                rain.setWords((sc && sc.words) || []);
+                rain.setValues((sc && sc.values) || null);
                 rain.step(now);
                 screenView.frame = requestAnimationFrame(draw);
             };

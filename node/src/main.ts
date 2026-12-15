@@ -12,6 +12,7 @@ import { openTokenStore } from './secrets.ts';
 import { createNodeServer } from './server.ts';
 import { settingsHandler } from './settings.ts';
 import { readPlaylist } from './playlists.ts';
+import { ScreenPrograms } from './screens.ts';
 import { Sites } from './sites.ts';
 
 const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`);
@@ -79,7 +80,10 @@ if (config.dropbox.folder || config.dropbox.full) {
     setInterval(syncDropbox, SyncEveryMs);
 }
 
-const server = createNodeServer(config, files, log, sites, dropbox);
+//  screens whose programs run here (screens.ts)
+const screens = new ScreenPrograms(config.sites, config.folders, config.dataDir, { log });
+await screens.start();
+const server = createNodeServer(config, files, log, sites, dropbox, screens);
 server.listen(config.port, '127.0.0.1', () => log(`node ${config.name} on 127.0.0.1:${config.port}, for ${config.owner}`));
 
 //  the settings page, on loopback only (both of its addresses, as a
@@ -100,6 +104,7 @@ log(`settings: ${settings.link}`);
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.on(signal, () => {
         pages.forEach(p => p.close());
+        screens.stop();
         server.close(() => process.exit(0));
     });
 }

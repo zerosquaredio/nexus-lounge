@@ -178,6 +178,11 @@ Get-MpThreat | Where-Object { $_.ThreatName -match 'FRProxy' } | Select-Object T
      "words": ["Wake up"], "wordsFrom": "news" }`. Viewers draw it as
      falling glyphs (`style`: `rain`), your words lit across it now and
      then: those listed, then the latest titles of one of your feeds.
+     With `"program": "programs/screen.wasm"` (a WebAssembly file in one
+     of your folders; programs/screen in this repository is one), your
+     node runs that program for the screen, metered and sandboxed as the
+     hub runs programs: it chooses which word everyone sees, and its
+     wire pulses with how hard it works.
    - `dropbox` (optional) holds the keys of the project's two Dropbox
      apps, to connect your Dropbox on the settings page (below):
 

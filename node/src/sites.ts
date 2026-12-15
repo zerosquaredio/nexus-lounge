@@ -35,6 +35,8 @@ export interface SiteConfig {
     style?: (typeof ScreenStyles)[number];
     words?: string[];
     wordsFrom?: string;
+    //  its program, run on this node (screens.ts): "<folder>/<path>.wasm"
+    program?: string;
 }
 
 export const ScreenStyles = ['rain'] as const;
@@ -269,7 +271,7 @@ export class Sites {
                           : {}),
                   }
                 : {}),
-            ...('screen' === s.config.kind ? { rooms: s.config.rooms ?? [], style: s.config.style ?? 'rain', words: this.wordsOf(s.config) } : {}),
+            ...('screen' === s.config.kind ? { rooms: s.config.rooms ?? [], style: s.config.style ?? 'rain', words: this.wordsOf(s.config), ...(s.config.program ? { program: true } : {}) } : {}),
         }));
     }
 

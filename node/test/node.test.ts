@@ -119,7 +119,7 @@ describe("a node's files and what it serves", () => {
                 .on('error', reject)
                 .end();
         });
-        assert.equal(said, 'node=1.1');
+        assert.equal(said, 'node=1.2');
         const listed = await get('/xrpc/nexus.cyberspace.node.listFiles');
         assert.equal(listed.status, 200);
         const list = JSON.parse(listed.body.toString());

@@ -177,7 +177,7 @@ function sitesOf(raw: unknown, folderNames: ReadonlySet<string> = new Set()): Si
     }
     const sites: SiteConfig[] = [];
     for (const s of raw as unknown[]) {
-        const { name, url, kind, description, nowPlaying, credit, rooms, tracks, download, style, words, wordsFrom } = (s ?? {}) as Record<string, unknown>;
+        const { name, url, kind, description, nowPlaying, credit, rooms, tracks, download, style, words, wordsFrom, program } = (s ?? {}) as Record<string, unknown>;
         if ('string' !== typeof name || !FolderNameRe.test(name) || sites.some(x => x.name === name)) {
             throw new ConfigError('each site has a name of its own: letters, digits, spaces, _ . -, up to 40');
         }
@@ -203,6 +203,10 @@ function sitesOf(raw: unknown, folderNames: ReadonlySet<string> = new Set()): Si
             if (undefined !== rooms && (!Array.isArray(rooms) || rooms.length > 20 || !rooms.every(r => 'string' === typeof r && (WithMe === r || /^[a-z0-9][a-z0-9_-]{0,63}$/.test(r))))) {
                 throw new ConfigError(`screen ${name}'s rooms are the hub's places' ids, or "${WithMe}"`);
             }
+            //  its program, run on this node: a WebAssembly file in one of its folders
+            if (undefined !== program && ('string' !== typeof program || !/^[^/\\]+(\/[^/\\]+)*\.wasm$/.test(program) || program.split('/').includes('..') || !folderNames.has(program.split('/')[0]!))) {
+                throw new ConfigError(`screen ${name}'s program is a .wasm file in one of the node's folders: "<folder>/<path>.wasm"`);
+            }
             const said = 'string' === typeof description ? description.replace(/\s+/g, ' ').trim().slice(0, MaxDescription) : '';
             sites.push({
                 name,
@@ -213,6 +217,7 @@ function sitesOf(raw: unknown, folderNames: ReadonlySet<string> = new Set()): Si
                 rooms: [...new Set((rooms as string[] | undefined) ?? [])],
                 ...(words ? { words: (words as string[]).map(w => w.replace(/\s+/g, ' ').trim()) } : {}),
                 ...(wordsFrom ? { wordsFrom: wordsFrom as string } : {}),
+                ...(program ? { program: program as string } : {}),
             });
             continue;
         }

@@ -10,6 +10,8 @@
 //    GET /_node/files/<sha256>    a file's bytes
 //    GET /_node/sites.json        the sites, each with its last answer
 //    GET /_node/accounts.json     its owner's accounts, and how they are
+//    GET /_node/screens.json      its screens' programs' values, once newer
+//                                 than ?since (or after ?wait ms)
 //
 //  The hub reads files.json with "?max=image:N,text:N,..." for the most of
 //  each kind it opens, which the node keeps for what it fetches from Dropbox.
@@ -19,6 +21,7 @@ import { createServer, type Server } from 'node:http';
 import type { NodeConfig } from './config.ts';
 import type { Files } from './files.ts';
 import { parseLimits, type Dropbox } from './dropbox.ts';
+import type { ScreenPrograms } from './screens.ts';
 import type { Sites } from './sites.ts';
 
 const FileRe = /^\/_node\/files\/([0-9a-f]{64})$/;
@@ -28,7 +31,8 @@ export function createNodeServer(
     files: Files,
     log: (line: string) => void = () => {},
     sites: Sites | null = null,
-    dropbox: Dropbox | null = null
+    dropbox: Dropbox | null = null,
+    screens: ScreenPrograms | null = null
 ): Server {
     const hosts = new Set([
         `${config.name}.${config.domain}`,
@@ -69,6 +73,16 @@ export function createNodeServer(
         };
         if ('/_node/accounts.json' === path) {
             return json({ node: config.name, accounts: dropbox?.accounts() ?? [], for: [config.owner] });
+        }
+        //  its screens' programs' values, once newer than ?since, or after ?wait ms
+        if ('/_node/screens.json' === path) {
+            const q = new URLSearchParams(query);
+            const since = Number(q.get('since') ?? '-1');
+            const wait = Number(q.get('wait') ?? '0');
+            void (screens ? screens.after(Number.isFinite(since) ? since : -1, Number.isFinite(wait) ? wait : 0) : Promise.resolve({ seq: 0, screens: [] })).then(list =>
+                json({ node: config.name, ...list })
+            );
+            return;
         }
         if ('/_node/sites.json' === path) {
             return json({ node: config.name, sites: sites?.list() ?? [], for: [config.owner] });
@@ -128,7 +142,7 @@ export function createNodeServer(
 }
 
 //  The version of the hub's node protocol this program speaks
-export const NodeProtocol = 'node=1.1';
+export const NodeProtocol = 'node=1.2';
 
 //  A call by its XRPC name, as the path it had before; |asked| itself when
 //  it isn't one; null for an XRPC name this node doesn't have
@@ -140,6 +154,7 @@ export function pathOf(asked: string, query: string): string | null {
         'nexus.cyberspace.node.listFiles': '/_node/files.json',
         'nexus.cyberspace.node.listSites': '/_node/sites.json',
         'nexus.cyberspace.node.listAccounts': '/_node/accounts.json',
+        'nexus.cyberspace.node.watchScreens': '/_node/screens.json',
     };
     const name = asked.slice('/xrpc/'.length);
     if (lists[name]) {
