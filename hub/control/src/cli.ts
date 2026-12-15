@@ -149,11 +149,14 @@ The hub's looks (build_board_manifest.md decision 12; takes effect within
 seconds, for people as they next arrive somewhere)
   looks                  every slot and what fills it here, and the looks
                          offered to people
-  look set SLOT FILE [--name TEXT]
+  look set SLOT FILE [--name TEXT] [--credit TEXT --licence ID [--url URL]
+      [--licence-url URL]]
                          the hub's own look for a slot, in place of the
                          built-in shape: a .glb model, or for floor and wall
                          a PNG or JPEG, for sound an Ogg file; checked as
-                         boards' files are (a model by the model checker)
+                         boards' files are (a model by the model checker);
+                         whose it is, shown with it (a VRM's own terms
+                         where none is given)
   look clear SLOT        back to the built-in shape
   look offer FILE --title TEXT --credit TEXT --licence ID [--url URL]
       [--licence-url URL]
@@ -1057,7 +1060,7 @@ export async function run(argv: string[]): Promise<void> {
                 for (const slot of [...SlotNames, ...extra.sort()]) {
                     const f = set[slot];
                     console.log(
-                        `${slot.padEnd(16)} ${f ? `${f.sha256.slice(0, 12)}  ${sizeText(f.size)}  ${plain(f.name)} (set ${f.setAt.slice(0, 10)})` : 'built in'}`
+                        `${slot.padEnd(16)} ${f ? `${f.sha256.slice(0, 12)}  ${sizeText(f.size)}  ${plain(f.name)} (set ${f.setAt.slice(0, 10)})${f.credit ? `  ${plain(f.credit.text)}, ${plain(f.credit.licence)}` : ''}` : 'built in'}`
                     );
                 }
                 const offered = looks.offered();
@@ -1073,7 +1076,8 @@ export async function run(argv: string[]): Promise<void> {
                 if ('set' === what) {
                     const slot = need(positional, 2, 'SLOT');
                     const file = need(positional, 3, 'FILE');
-                    const f = looks.set(slot, readFileSync(file), options.name ?? basename(file));
+                    const credit = options.credit || options.licence ? { text: options.credit ?? '', licence: options.licence ?? '', ...(options.url ? { url: options.url } : {}), ...(options['licence-url'] ? { licenceUrl: options['licence-url'] } : {}) } : undefined;
+                    const f = looks.set(slot, readFileSync(file), options.name ?? basename(file), credit);
                     console.log(`The hub's ${slot} is now ${f.sha256.slice(0, 12)} (${sizeText(f.size)}).`);
                     return;
                 }

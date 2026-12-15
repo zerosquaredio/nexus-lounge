@@ -225,6 +225,9 @@ export interface LookFile {
     setAt: string;
     //  its picture for the 2D map (build_asset_levels step 5)
     icon?: LookIcon;
+    //  whose it is and under what licence, shown with it (a slot's since
+    //  2026-12-15, an offered look's since 2026-12-12)
+    credit?: LibraryCredit;
 }
 
 //  a look's picture for the map, kept in the hub's store beside it
@@ -236,8 +239,6 @@ export interface LookIcon {
 export interface OfferedLook extends LookFile {
     //  shown to people choosing on /me
     title: string;
-    //  whose it is and under what licence, shown with it (2026-12-12)
-    credit?: LibraryCredit;
 }
 
 interface State {
@@ -444,7 +445,7 @@ export class HubLooks {
     }
 
     //  The hub's default for |slot|, checked for it; replaces the one before
-    set(slot: string, body: Buffer, name: string): LookFile {
+    set(slot: string, body: Buffer, name: string, credit?: LibraryCredit): LookFile {
         const info = slotInfo(slot);
         if (!info) {
             throw new HubError(
@@ -462,6 +463,7 @@ export class HubLooks {
             mediaType: checked.mediaType,
             name: name.slice(0, 100),
             setAt: new Date(this.now()).toISOString(),
+            ...(credit ? { credit: creditOf(credit) } : 'model' === info.kind ? termsCredit(checked.measured?.vrm) : {}),
         };
         this.state.slots[slot] = file;
         this.save();
@@ -1079,7 +1081,9 @@ export class WorldLooks {
 
     private hubLook(slot: string): LookRef | null {
         const f = this.deps.hub?.slots()[slot];
-        return f && !this.deps.blocked?.(f.sha256) ? this.withLow({ url: assetUrl(f.sha256), sha256: f.sha256, ...iconRef(f) }, slotInfo(slot)?.kind, slot) : null;
+        return f && !this.deps.blocked?.(f.sha256)
+            ? this.withLow({ url: assetUrl(f.sha256), sha256: f.sha256, ...iconRef(f), ...(f.credit ? { credit: fileCredit(f.credit) } : {}) }, slotInfo(slot)?.kind, slot)
+            : null;
     }
 
     //  |look| with the hub's own lighter copy as its low version, where it

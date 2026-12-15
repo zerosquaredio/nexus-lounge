@@ -699,6 +699,19 @@ test('the live model carries the looks: a place its own, a board its stand', () 
     }
 });
 
+test("the hub's own look for a slot carries whose it is, shown with it (2026-12-15)", () => {
+    const s = layers();
+    try {
+        s.looks.set('person', figure(), 'figure.glb', { text: 'Someone, Some Pack', licence: 'CC-BY-4.0', url: 'https://example.com/pack' });
+        assert.deepEqual(s.world.person(null, [])!.credit, { text: 'Someone, Some Pack', url: 'https://example.com/pack', licence: 'CC-BY-4.0' });
+        //  set again without one: none
+        s.looks.set('person', figure(), 'figure.glb');
+        assert.equal(s.world.person(null, [])!.credit, undefined);
+    } finally {
+        s.done();
+    }
+});
+
 test("what someone wears: their choice while it's offered, else their first board's, else the hub's", () => {
     const s = layers();
     try {
