@@ -169,6 +169,8 @@ const FarBehind = 12;
 const OwnTurnMs = 800;
 //  how near a live screen must be to be drawn on, in metres
 const ScreenSeen = 20;
+//  a deck's size, a little ball, in metres
+const DeckSize = 0.18;
 //  in first person, how far ahead of one's eyes the view may go (a pinch,
 //  the wheel, - +), never behind them
 const FarAhead = 8;
@@ -1320,17 +1322,49 @@ class View3D {
                 }
                 continue;
             }
+            //  its look: the hub's (the library's "deck"), worn; else a small
+            //  block in their node's colour
+            const look = zone.looks && zone.looks.deck;
+            const lookKey = look ? look.url : 'block';
+            if (deck && deck.userData.lookKey !== lookKey) {
+                m.group.remove(deck);
+                this.dispose(deck);
+                deck = null;
+            }
             if (!deck) {
-                deck = new Mesh(new BoxGeometry(0.16, 0.035, 0.22), new MeshBasicMaterial({ color: nodeColour(mine.node, mine.of) }));
+                deck = new Group();
                 deck.name = 'deck';
-                deck.userData = { kind: 'deck', id };
+                deck.userData = { kind: 'deck', id, lookKey };
+                if (look) {
+                    this.wear(deck, look, [DeckSize, DeckSize, DeckSize], [], deck.userData);
+                } else {
+                    const block = new Mesh(new BoxGeometry(0.16, 0.035, 0.22), new MeshBasicMaterial({ color: nodeColour(mine.node, mine.of) }));
+                    block.rotation.set(0, 0, Math.PI / 2);
+                    deck.add(block);
+                }
                 m.group.add(deck);
             }
-            //  at the hip, on the right: about half their drawn height
-            const box = meshBox(m.group);
-            const h = box.isEmpty() ? 1.6 : Math.max(0.6, box.max.y - box.min.y);
-            deck.position.set(-0.24, h * 0.48, 0);
-            deck.rotation.set(0, 0, Math.PI / 2);
+            //  hovering by their right shoulder (the bob in tick), the height
+            //  of what they're drawn as, without the deck itself
+            const box = new Box3();
+            m.group.traverse(o => {
+                if (o.isMesh && !isAncestor(deck, o) && o !== deck) {
+                    box.expandByObject(o);
+                }
+            });
+            const h = box.isEmpty() ? 1.6 : Math.max(0.6, box.max.y - m.group.position.y);
+            deck.userData.hover = h * 0.86;
+            deck.position.set(-0.36, deck.userData.hover, 0.05);
+        }
+    }
+
+    //  Each frame: decks bob gently as they hover
+    bobDecks(seconds) {
+        for (const m of this.movers.values()) {
+            const deck = m.group.getObjectByName('deck');
+            if (deck && undefined !== deck.userData.hover) {
+                deck.position.y = deck.userData.hover + (this.still ? 0 : Math.sin(seconds * 1.6 + m.group.id) * 0.03);
+            }
         }
     }
 
@@ -3808,6 +3842,7 @@ class View3D {
         }
         this.wires.tick(now / 1000);
         this.screensTick(now);
+        this.bobDecks(now / 1000);
         this.placeCamera(zone, me, dt);
         this.drawFrame();
         if (this.bench && this.bench.sampling) {

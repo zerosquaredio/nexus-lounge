@@ -1208,6 +1208,12 @@ export class WorldLooks {
                 out[slot] = r;
             }
         }
+        //  people's decks there (resource_node.md §1.2): the library's "deck",
+        //  credited there, where it has one
+        const deck = this.libraryLook('deck');
+        if (deck) {
+            out.deck = deck;
+        }
         return out;
     }
 

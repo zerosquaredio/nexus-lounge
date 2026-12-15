@@ -33,6 +33,9 @@ export interface CutTarget {
     //  primitives, each once for each node showing it: `3d-low`'s checker
     //  ceiling (gltf.ts LightBudget)
     drawCalls?: number;
+    //  its pictures left as they are (PNG, JPEG): for a model made light to
+    //  go into the library, which takes no KTX2, not for the hub's own copy
+    keepPictures?: boolean;
 }
 
 export interface CutFigures {
@@ -746,7 +749,7 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
         }
         sides.set(largest, Math.floor(sides.get(largest)! / 2));
     }
-    for (const texture of doc.getRoot().listTextures()) {
+    for (const texture of target.keepPictures ? [] : doc.getRoot().listTextures()) {
         const type = texture.getMimeType();
         const image = texture.getImage();
         if (!image || ('image/png' !== type && 'image/jpeg' !== type)) {
