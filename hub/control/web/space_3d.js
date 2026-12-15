@@ -176,6 +176,32 @@ const DeckSize = 0.18;
 const PersonDeckColour = 0xd600ff;
 //  a deck worn at the hip: as wide, tall and deep as it may be drawn
 const HipDeckSize = [0.14, 0.22, 0.04];
+//  what a block deck brightens toward as it works
+const White = new Color(0xffffff);
+//  How bright a deck's lights are at a moment (resource_node.md §1.2), 1 as
+//  its model made them: they blink while its wires carry something, faster
+//  the busier (|busy| 0 to 4), and flash with each step a program takes on
+//  its node (|compute| 0 to 4, at |rate| steps a minute), as its wire
+//  pulses; steady at rest, and for those who'd rather nothing moved, a
+//  little brighter as they work. |seed| keeps one deck's blinking its own
+export function deckGlow(seconds, { busy = 0, compute = 0, rate = 0 } = {}, seed = 0, still = false) {
+    let f = 1;
+    if (busy > 0) {
+        if (still) {
+            f *= 1 + busy * 0.15;
+        } else {
+            const step = Math.floor(seconds * (1.5 + busy * 1.5));
+            const r = Math.sin(step * 12.9898 + seed * 78.233) * 43758.5453;
+            f *= r - Math.floor(r) > 0.35 ? 1.7 : 0.3;
+        }
+    }
+    if (compute > 0) {
+        const period = rate > 0 ? Math.max(0.5, 60 / rate) : 10;
+        const k = still ? 0.6 : Math.exp(-((seconds % period) / period) * 5);
+        f *= 1 + k * compute * 0.4;
+    }
+    return f;
+}
 //  in first person, how far ahead of one's eyes the view may go (a pinch,
 //  the wheel, - +), never behind them
 const FarAhead = 8;
@@ -1393,8 +1419,12 @@ class View3D {
     //  with the hips, by the right one, as they walk
     bobDecks(seconds) {
         const v = new Vector3();
-        for (const m of this.movers.values()) {
+        const activity = this.deckActivity();
+        for (const [id, m] of this.movers) {
             const deck = m.group.getObjectByName('deck');
+            if (deck) {
+                this.glowDeck(deck, seconds, activity.get(id), m.group.id);
+            }
             if (deck && deck.userData.hip) {
                 const hips = this.hipBones(m);
                 if (!hips.length) {
@@ -1430,6 +1460,65 @@ class View3D {
     rightLeg(m) {
         const vrm = m.group.userData.vrm;
         return (vrm && this.vrms.has(vrm) && vrm.humanoid && vrm.humanoid.getRawBoneNode('rightUpperLeg')) || null;
+    }
+
+    //  What each person's deck carries now, from the wires that end at it:
+    //  the busiest, and the hardest a program works for them
+    deckActivity() {
+        const out = new Map();
+        for (const l of this.map.state()?.links?.values() || []) {
+            if (!l.to || !l.to.startsWith('person:')) {
+                continue;
+            }
+            const a = out.get(l.to) || { busy: 0, compute: 0, rate: 0 };
+            a.busy = Math.max(a.busy, l.busy || 0);
+            if ((l.compute || 0) > a.compute) {
+                a.compute = l.compute;
+                a.rate = l.rate || 0;
+            }
+            out.set(l.to, a);
+        }
+        return out;
+    }
+
+    //  A deck's lights, as busy as its wires (deckGlow): what glows on its
+    //  model (its materials' own light), each its own copy, as the model's
+    //  are shared; a block, its colour. Found once its model has come
+    glowDeck(deck, seconds, activity, seed) {
+        let lights = deck.userData.lights;
+        if (!lights || (!lights.length && seconds - (deck.userData.lightsAt || 0) > 1)) {
+            deck.userData.lightsAt = seconds;
+            lights = deck.userData.lights = [];
+            deck.traverse(o => {
+                if (!o.isMesh || !o.material || Array.isArray(o.material)) {
+                    return;
+                }
+                const mat = o.material;
+                if (mat.isMeshBasicMaterial) {
+                    lights.push({ mat, colour: mat.color.clone() });
+                } else if (mat.emissive && (mat.emissiveMap || Math.max(mat.emissive.r, mat.emissive.g, mat.emissive.b) > 0.1)) {
+                    const own = mat.clone();
+                    o.material = own;
+                    o.userData.ownMaterial = true;
+                    lights.push({ mat: own, base: own.emissiveIntensity });
+                }
+            });
+        }
+        if (!lights.length) {
+            return;
+        }
+        const f = deckGlow(seconds, activity, seed, this.still);
+        if (f === deck.userData.glow) {
+            return;
+        }
+        deck.userData.glow = f;
+        for (const l of lights) {
+            if (l.colour) {
+                l.mat.color.copy(l.colour).multiplyScalar(Math.min(f, 1)).lerp(White, Math.max(0, Math.min(0.85, (f - 1) * 0.4)));
+            } else {
+                l.mat.emissiveIntensity = l.base * f;
+            }
+        }
     }
 
     //  The room's data connections, as the Wires switch, the Detail and
@@ -4323,8 +4412,12 @@ class View3D {
             if (o.userData.vrm) {
                 this.vrms.delete(o.userData.vrm);
             }
-            //  a look's model: the read model's own, kept for others
+            //  a look's model: the read model's own, kept for others (but
+            //  for a copy of its material made for this alone: a deck's lights)
             if (o.userData.shared) {
+                if (o.userData.ownMaterial) {
+                    o.material.dispose();
+                }
                 return;
             }
             o.geometry?.dispose?.();

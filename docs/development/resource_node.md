@@ -99,8 +99,12 @@ and asks "is it headed?" wherever it shows leaves to people.
   first "cyberdeck - hip worn"); others have one hovering by them, a
   sphere, cube or pyramid (the first "cyberdeck - hovering", else
   "deck"). Six to twelve of each, with lights, for people to choose
-  from, are the aim; their lights to blink with their node's traffic
-  and compute.
+  from, are the aim. A deck's lights (what glows on its model; a block,
+  its colour) are steady at rest and blink while the wires ending at it
+  carry something, faster the busier, and flash with each step a
+  program takes for them on their node, as its wire pulses
+  (`space_3d.js` deckGlow); for those who'd rather nothing moved, they
+  only brighten a little as it works. Never what passes.
 
 **Owner's rights come from who is signed in, not from the terminal.**
 Owning a node means controlling the permissions it grants everyone else
