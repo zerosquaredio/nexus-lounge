@@ -201,6 +201,10 @@ body:has(.map-stage.full) { overflow: hidden; }
 .space-3d .bench pre { margin: 0 0 .4rem; font-size: .75rem; white-space: pre; overflow-x: auto; }
 .space-3d .by { position: absolute; left: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .85rem; background: var(--bg); opacity: .85; }
 .space-3d .view > .space-object { position: absolute; top: 2.2rem; right: .4rem; width: min(24rem, 46%); max-height: 70%; overflow: auto; margin: 0; background: var(--bg); opacity: .95; z-index: 5; }
+.screen-view { position: absolute; inset: 0; z-index: 20; background: #000; cursor: pointer; }
+body > .screen-view { position: fixed; z-index: 60; }
+.screen-view .screen-canvas { display: block; width: 100%; height: 100%; }
+.screen-view button { position: absolute; top: .5rem; right: .5rem; }
 .space-3d .told { position: absolute; top: 2.2rem; left: 50%; transform: translateX(-50%); max-width: 80%; margin: 0; padding: .3rem .6rem; font-size: .9rem; background: var(--bg); opacity: .9; border-radius: 4px; }
 .space-3d .credit { position: absolute; right: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .75rem; color: var(--dim); background: var(--bg); opacity: .85; }
 .space-3d .bar { margin: .2rem 0; font-size: .85rem; }
@@ -814,6 +818,51 @@ export const MapScript = String.raw`(function () {
         } catch (e) { /* none kept */ }
         if (!muted) { listen(true); }
     })();
+    //  A thing's screen over the view (the 3D view's, in full screen too; else
+    //  the page), drawn live at its size: rain, with the words of the node
+    //  whose screen it shows; closed by Close, Esc or a click on it
+    var screenView = null;
+    function closeScreen() {
+        if (!screenView) { return; }
+        cancelAnimationFrame(screenView.frame);
+        document.removeEventListener('keydown', screenView.key, true);
+        screenView.rain.dispose();
+        screenView.box.remove();
+        screenView = null;
+    }
+    function viewScreen(id) {
+        closeScreen();
+        import('/web/space_screens.js').then(function (m) {
+            var host = document.querySelector('.space-3d .view') || document.body;
+            var box = html('div', undefined, 'screen-view');
+            box.setAttribute('role', 'dialog');
+            box.setAttribute('aria-label', 'Its screen, over the view');
+            var w = Math.max(320, Math.min(1920, host.clientWidth || window.innerWidth));
+            var h = Math.max(200, Math.min(1200, (host === document.body ? window.innerHeight : host.clientHeight) || 400));
+            var rain = new m.RainScreen(w, h, Math.max(14, Math.round(w / 48)));
+            rain.canvas.className = 'screen-canvas';
+            var x = html('button', 'Close');
+            x.type = 'button';
+            box.appendChild(rain.canvas);
+            box.appendChild(x);
+            host.appendChild(box);
+            var key = function (e) { if ('Escape' === e.key) { e.preventDefault(); e.stopPropagation(); closeScreen(); } };
+            screenView = { box: box, rain: rain, key: key, frame: 0 };
+            box.addEventListener('click', closeScreen);
+            document.addEventListener('keydown', key, true);
+            var draw = function (now) {
+                if (!screenView || screenView.rain !== rain) { return; }
+                var o = state && state.entities.get(id);
+                if (!o || !o.screen) { return closeScreen(); }
+                var z = 'node' === o.screen ? state.entities.get(o.zone) : null;
+                rain.setWords((z && z.screens && z.screens[0] && z.screens[0].words) || []);
+                rain.step(now);
+                screenView.frame = requestAnimationFrame(draw);
+            };
+            screenView.frame = requestAnimationFrame(draw);
+            x.focus();
+        });
+    }
     function hostOf(url) { try { return new URL(url).host; } catch (e) { return url; } }
     function draw() {
         syncRadio();
@@ -1784,6 +1833,15 @@ export const MapScript = String.raw`(function () {
                 else if (o.carry && !o.heldBy) { act('Pick up', 'Pick it up (you walk over to it if it’s far); one thing at a time', 'take'); }
                 if (o.away) { act('Send home', 'Back where it was built (for its keepers: its place’s owners, whoever made it)', 'home'); }
                 shown.forms.appendChild(row);
+            }
+            if ('built' === o.type && o.screen) {
+                //  its screen (rain, or a node's): seen over the view, large
+                var vrow = html('div', undefined, 'row'), vb = html('button', 'View screen');
+                vb.type = 'button';
+                vb.title = 'Its screen over the view, live; Esc or a click closes it';
+                vb.addEventListener('click', function () { viewScreen(o.id); });
+                vrow.appendChild(vb);
+                shown.forms.appendChild(vrow);
             }
             if (tuning) {
                 //  a radio (resource_node.md §1.2): what it plays, from whose
