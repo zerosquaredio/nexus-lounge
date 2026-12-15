@@ -179,7 +179,10 @@ withdrawn board room does now.
   the world records today is a thing's kit, its home spot, and a board
   object's board and where its program runs; reactions act only on the
   thing itself, so the tracer's purpose, showing data flowing, comes with
-  node interfaces and their links.
+  node interfaces and their links. **How it draws** (the owner's, 2026-12-15): a traced thing's
+  links as straight lines, as at Debug, not routed as cables, whatever the
+  room's Wires switch says: shown with Wires off, and over the routed ones,
+  highlighted, with Wires on.
 - **Doors that arrive at a door, choose, or sort** (the owner's,
   2026-12-10). Today every exit gets its own way back, so ten exits into
   a hall make ten doors in it. Later:
