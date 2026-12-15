@@ -62,7 +62,7 @@ import {
     MaxLabelLookups,
     VgaFontPath,
 } from './chat_page.ts';
-import { Live, LivePath, personId, type PersonEntity } from './live.ts';
+import { Live, LivePath, linksOf, personId, type Entity, type PersonEntity } from './live.ts';
 import { LocalesDir, Source, Strings, unitSystemOf, type Args, type UnitSystem } from './strings.ts';
 import { WorldStore } from './world_store.ts';
 import { BuildRights, setsFromText } from './build_rights.ts';
@@ -665,6 +665,59 @@ export function createSite(deps: SiteDeps): Site {
         }
         return screensRead.map;
     };
+    //  A place's node interface in words (resource_node.md §1.2), for the
+    //  text views: each node with anything there, what it drives and how
+    //  busy, what it offers; worked out from the hub's own records, how
+    //  busy each link is from the live model where it has it
+    const BusyWords = ['idle', 'a little busy', 'busy', 'very busy', 'streaming'];
+    const WorkWords = ['', 'lightly', 'steadily', 'hard', 'flat out'];
+    const nodeInterfaceText = (place: string): string => {
+        const zone = `zone:${place}`;
+        const stations = stationsNow().get(zone) ?? [];
+        const screens = screensNow().get(zone) ?? [];
+        const things = [...(building?.entities() ?? []), ...((liveObjects?.entities() ?? []) as unknown as Entity[])].filter(e => (e as { zone?: string }).zone === zone);
+        const links = linksOf([{ id: zone, type: 'zone', stations, screens } as unknown as Entity, ...(things as unknown as Entity[])]);
+        if (!links.length && !stations.length && !screens.length) {
+            return '';
+        }
+        const busy = new Map((live?.state.links ?? []).map(l => [l.id, l.busy ?? 0]));
+        const title = (id: string) => (things.find(t => t.id === id) as { title?: string } | undefined)?.title ?? id;
+        const nodeName = (n: string) =>
+            'hub' === n ? 'The hub' : n === `leaf:${config.nodes.hubNode}` ? `${n.slice(5)}, the hub's own node` : n.replace(/^leaf:/, '');
+        const byNode = new Map<string, string[]>();
+        const add = (n: string, line: string) => byNode.set(n, [...(byNode.get(n) ?? []), line]);
+        for (const l of links) {
+            const thing = things.find(t => t.id === l.from) as { player?: string; on?: boolean; tuned?: string; screen?: string } | undefined;
+            let line = title(l.from);
+            if ('terminal' === l.kind) {
+                line += ' (a node terminal)';
+            } else if (thing?.player) {
+                const st = stations.find(s => s.id === thing.tuned);
+                line += thing.on && st && st.node === l.node ? ` (a radio, playing ${st.name}${st.playing ? `: ${st.playing}` : ''})` : ` (a radio${thing.on ? '' : ', off'}, which can play its stations)`;
+            } else if ('node' === thing?.screen) {
+                const sc = screens.find(s => s.node === l.node);
+                const shows = sc?.values?.show ? `, showing "${sc.values.show}"` : '';
+                const work = l.compute ? `, its program working ${WorkWords[l.compute]} (${l.rate ?? 0} steps a minute)` : '';
+                line += ` (a screen${shows}${sc?.values?.line ? `; ${sc.values.line.toLowerCase()}` : ''}${work})`;
+            } else {
+                line += ` (${BusyWords[busy.get(l.id) ?? l.busy ?? 0]})`;
+            }
+            for (const n of l.nodes ?? (l.node ? [l.node] : [])) {
+                add(n, line);
+            }
+        }
+        for (const s of stations) {
+            add(s.node, `offers the station ${s.name}${s.tracks ? ` (${s.tracks.length} tracks of its own)` : ''}`);
+        }
+        for (const s of screens) {
+            add(s.node, `offers the screen ${s.name}`);
+        }
+        const nodes = [...byNode.keys()];
+        return [
+            `The node interface here joins ${nodes.length} ${1 === nodes.length ? 'node' : 'nodes'}.`,
+            ...nodes.map(n => `${nodeName(n)}: ${[...new Set(byNode.get(n))].join('; ')}.`),
+        ].join('\n');
+    };
     let building: Building | null = null;
     if (world && worldStore && buildRights) {
         building = new Building({
@@ -687,6 +740,7 @@ export function createSite(deps: SiteDeps): Site {
             ...(deps.hubLooks ? libraryOf(deps.hubLooks, deps.lookBlocked ?? undefined) : {}),
             uploads: did => uploadRoom(did),
             stations: place => (stationsNow().get(`zone:${place}`) ?? []).map(s => ({ id: s.id, name: s.name })),
+            nodeInterface: place => nodeInterfaceText(place),
         });
         //  things left away from home go home after a day; what someone
         //  held before a restart is put down (carrying, step 10a)

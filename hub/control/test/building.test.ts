@@ -1212,6 +1212,17 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.match(await building.say(Ben, '/tune lamp on'), /doesn't play anything/);
     });
 
+    it("says the room's node interface in words, for anyone there (resource_node.md §1.2)", async () => {
+        const { building, world } = made();
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        assert.match(await building.say(Ben, '/interface'), /Nothing here is wired to a node/);
+        building.deps.nodeInterface = place => ('garden' === place ? 'The node interface here joins 1 node.' : '');
+        assert.equal(await building.say(Ben, '/interface'), 'The node interface here joins 1 node.');
+        const r = await building.edit(Ben, { op: 'interface' });
+        assert.ok(r.ok);
+    });
+
     it("wires a thing to a node, and makes one a node terminal (resource_node.md §1.2)", async () => {
         const { building, world, store } = made();
         world.enter(Ana);
@@ -1323,7 +1334,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'floor', 'walls', 'take', 'drop', 'sit', 'stand', 'tune', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'floor', 'walls', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });
