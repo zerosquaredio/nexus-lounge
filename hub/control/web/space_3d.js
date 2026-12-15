@@ -171,6 +171,8 @@ const OwnTurnMs = 800;
 const ScreenSeen = 20;
 //  a deck's size, a little ball, in metres
 const DeckSize = 0.18;
+//  a deck worn at the hip: as wide, tall and deep as it may be drawn
+const HipDeckSize = [0.14, 0.22, 0.04];
 //  in first person, how far ahead of one's eyes the view may go (a pinch,
 //  the wheel, - +), never behind them
 const FarAhead = 8;
@@ -1317,15 +1319,18 @@ class View3D {
             if (!mine) {
                 if (deck) {
                     m.group.remove(deck);
-                    deck.geometry.dispose();
-                    deck.material.dispose();
+                    this.dispose(deck);
                 }
                 continue;
             }
-            //  its look: the hub's (the library's "deck"), worn; else a small
+            //  its look: worn at the right hip where they have hips (an
+            //  avatar's hips bone, a figure's own) and the library has a
+            //  "hip deck"; else the library's "deck", hovering; else a small
             //  block in their node's colour
-            const look = zone.looks && zone.looks.deck;
-            const lookKey = look ? look.url : 'block';
+            const hips = this.hipBones(m);
+            const hipLook = hips.length && zone.looks && zone.looks.hipDeck ? zone.looks.hipDeck : null;
+            const look = hipLook || (zone.looks && zone.looks.deck);
+            const lookKey = (look ? look.url : 'block') + (hipLook ? '@hip' : '');
             if (deck && deck.userData.lookKey !== lookKey) {
                 m.group.remove(deck);
                 this.dispose(deck);
@@ -1335,7 +1340,15 @@ class View3D {
                 deck = new Group();
                 deck.name = 'deck';
                 deck.userData = { kind: 'deck', id, lookKey };
-                if (look) {
+                if (hipLook) {
+                    //  stood on end, its screen facing out from their side
+                    const worn = new Group();
+                    worn.rotation.y = -Math.PI / 2;
+                    worn.position.y = -HipDeckSize[1] / 2;
+                    deck.add(worn);
+                    deck.userData.hip = true;
+                    this.wear(worn, look, HipDeckSize, [], deck.userData);
+                } else if (look) {
                     this.wear(deck, look, [DeckSize, DeckSize, DeckSize], [], deck.userData);
                 } else {
                     const block = new Mesh(new BoxGeometry(0.16, 0.035, 0.22), new MeshBasicMaterial({ color: nodeColour(mine.node, mine.of) }));
@@ -1343,6 +1356,25 @@ class View3D {
                     deck.add(block);
                 }
                 m.group.add(deck);
+            }
+            if (deck.userData.hip) {
+                //  placed each frame, with their hips (bobDecks), just
+                //  outside them: half as wide as they're drawn, in their
+                //  own frame (a figure's; an avatar's goes by its legs)
+                delete deck.userData.hover;
+                m.group.updateWorldMatrix(true, true);
+                const inv = m.group.matrixWorld.clone().invert();
+                const wide = new Box3();
+                m.group.traverse(o => {
+                    if (o.isMesh && o.geometry && !isAncestor(deck, o) && o !== deck) {
+                        if (!o.geometry.boundingBox) {
+                            o.geometry.computeBoundingBox();
+                        }
+                        wide.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld).applyMatrix4(inv));
+                    }
+                });
+                deck.userData.side = wide.isEmpty() ? 0.2 : Math.max(Math.abs(wide.min.x), Math.abs(wide.max.x));
+                continue;
             }
             //  hovering by their right shoulder (the bob in tick), the height
             //  of what they're drawn as, without the deck itself
@@ -1358,14 +1390,47 @@ class View3D {
         }
     }
 
-    //  Each frame: decks bob gently as they hover
+    //  Each frame: decks bob gently as they hover; one worn at the hip goes
+    //  with the hips, by the right one, as they walk
     bobDecks(seconds) {
+        const v = new Vector3();
         for (const m of this.movers.values()) {
             const deck = m.group.getObjectByName('deck');
-            if (deck && undefined !== deck.userData.hover) {
+            if (deck && deck.userData.hip) {
+                const hips = this.hipBones(m);
+                if (!hips.length) {
+                    continue;
+                }
+                const at = new Vector3();
+                for (const h of hips) {
+                    at.add(m.group.worldToLocal(h.getWorldPosition(v)));
+                }
+                at.divideScalar(hips.length);
+                //  out past the right hip: as wide as the legs are set apart
+                const leg = this.rightLeg(m);
+                const out = leg
+                    ? Math.min(0.32, Math.max(0.12, Math.abs(m.group.worldToLocal(leg.getWorldPosition(v)).x - at.x) * 2 + 0.04))
+                    : Math.min(0.6, (deck.userData.side || 0.2) * 0.85 + 0.03);
+                //  hung from the hips, never into the floor
+                deck.position.set(at.x - out, Math.max(at.y, HipDeckSize[1] / 2 + 0.02), at.z);
+            } else if (deck && undefined !== deck.userData.hover) {
                 deck.position.y = deck.userData.hover + (this.still ? 0 : Math.sin(seconds * 1.6 + m.group.id) * 0.03);
             }
         }
+    }
+
+    //  Someone's hips: their avatar's hips bone, or their figure's own
+    //  (hipsOf); none for a look without joints
+    hipBones(m) {
+        const vrm = m.group.userData.vrm;
+        const bone = vrm && this.vrms.has(vrm) && vrm.humanoid && vrm.humanoid.getRawBoneNode('hips');
+        return bone ? [bone] : this.hipsOf(m.group);
+    }
+
+    //  Their right upper leg, where their avatar names one
+    rightLeg(m) {
+        const vrm = m.group.userData.vrm;
+        return (vrm && this.vrms.has(vrm) && vrm.humanoid && vrm.humanoid.getRawBoneNode('rightUpperLeg')) || null;
     }
 
     //  The room's data connections, as the Wires switch, the Detail and

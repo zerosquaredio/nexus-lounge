@@ -1214,6 +1214,11 @@ export class WorldLooks {
         if (deck) {
             out.deck = deck;
         }
+        //  and the one worn at the hip, for those with hips: its "hip deck"
+        const hipDeck = this.libraryLook('hip deck');
+        if (hipDeck) {
+            out.hipDeck = hipDeck;
+        }
         return out;
     }
 
