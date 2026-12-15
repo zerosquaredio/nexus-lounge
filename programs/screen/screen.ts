@@ -35,8 +35,9 @@ function num(v: Value | null, d: f64): f64 {
 //  how many numbers each step looks at, and how often it runs
 const Chunk: i64 = 4000;
 const Every: i32 = 6;
-//  where it starts again, so the count stays small enough to say
-const Furthest: i64 = 50_000_000;
+//  where it starts again: each step costs more as the numbers grow, and
+//  near here one would run past its fuel
+const Furthest: i64 = 10_000_000;
 
 function isPrime(n: i64): bool {
     if (n < 2) return false;
