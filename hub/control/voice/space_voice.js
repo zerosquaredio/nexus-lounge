@@ -5,7 +5,8 @@
 //  Audio): fading over about 15 m and gone past 25, by the camera in 3D and
 //  by one's own spot on the map. Only the nearest eight speakers are
 //  fetched at once. The mic is off until its button is pressed. Nothing is
-//  kept: not in the browser, not by the hub.
+//  kept: not by the hub, and in the browser only the mic and speakers
+//  chosen.
 //
 //  The page gives it what only it knows:
 //
@@ -28,11 +29,15 @@
 //
 //  volume(v), 0 to 1, sets how loud all of it is.
 //
+//  The mic and speakers are those chosen on /me (voice_devices.js), and
+//  change with it while voice is on.
+//
 //  Someone who chose to hear others as text alone (the pass's
 //  words.hear, build_voice.md §2b) fetches nobody's voice; they can still
 //  be heard.
 
 import { DisconnectReason, Room, RoomEvent, Track } from '../vendor/livekit/livekit-client.esm.mjs';
+import { VoiceDevices } from './voice_devices.js';
 
 //  how far voices carry: full within Near, gone at Far, in metres
 const Near = 2;
@@ -62,6 +67,7 @@ export class SpaceVoice {
         //  everything heard goes through this, for the volume
         this.output = null;
         this.loudness = 1;
+        this.unwatch = null;
     }
 
     //  How loud everything heard is, 0 to 1
@@ -76,7 +82,9 @@ export class SpaceVoice {
     //  until asked)
     async start() {
         this.context = new AudioContext();
+        await VoiceDevices.useSpeakers(this.context);
         await this.context.resume();
+        this.unwatch = VoiceDevices.watch(() => this.devicesChanged());
         this.output = new GainNode(this.context, { gain: this.loudness });
         this.output.connect(this.context.destination);
         this.timers.push(setInterval(() => this.placeVoices(), PlaceEvery));
@@ -110,7 +118,7 @@ export class SpaceVoice {
             return;
         }
         await this.leave();
-        const room = new Room({ adaptiveStream: false, dynacast: false, audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        const room = new Room({ adaptiveStream: false, dynacast: false, audioCaptureDefaults: VoiceDevices.micConstraints() });
         room.on(RoomEvent.TrackSubscribed, (track, pub, who) => this.hear(track, who.identity));
         room.on(RoomEvent.TrackUnsubscribed, (track, pub, who) => this.unhear(who.identity));
         room.on(RoomEvent.ParticipantDisconnected, who => this.unhear(who.identity));
@@ -203,6 +211,30 @@ export class SpaceVoice {
         return this.mic;
     }
 
+    //  Another mic or speakers chosen (on /me, in another tab): taken up
+    //  now, the mic's new track handed on for writing down what's said.
+    //  Still asked as a preference, so a mic that's gone falls back to the
+    //  system's rather than failing
+    async devicesChanged() {
+        await VoiceDevices.useSpeakers(this.context);
+        if (!this.room) {
+            return;
+        }
+        this.room.options.audioCaptureDefaults = VoiceDevices.micConstraints();
+        const pub = this.room.localParticipant.getTrackPublication(Track.Source.Microphone);
+        if (!pub || !pub.audioTrack) {
+            return;
+        }
+        try {
+            await pub.audioTrack.restartTrack(VoiceDevices.micConstraints());
+        } catch (e) {
+            this.page.say('Voice could not change to the mic chosen: it keeps the one it had.');
+        }
+        if (this.mic) {
+            this.tellMic(true);
+        }
+    }
+
     //  The nearest speakers fetched, the rest let go
     choose() {
         if (!this.room) {
@@ -291,6 +323,10 @@ export class SpaceVoice {
 
     async stop() {
         this.stopped = true;
+        if (this.unwatch) {
+            this.unwatch();
+            this.unwatch = null;
+        }
         for (const t of this.timers) {
             clearInterval(t);
         }

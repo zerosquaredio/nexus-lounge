@@ -87,6 +87,9 @@ export const VoiceScripts = [
     'voice/words_capture.js',
     'voice/words_worker.js',
     'voice/mic_words.js',
+    //  the mic and speakers chosen, and /me's test of them (§2d)
+    'voice/voice_devices.js',
+    'voice/mic_test.js',
 ];
 //  the worker, served with a policy of its own
 export const VoiceWorker = '/voice/words_worker.js';

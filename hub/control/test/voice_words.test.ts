@@ -271,6 +271,11 @@ describe('spoken lines on the running hub', () => {
             const me = await h.call('GET', '/me', 'ana');
             assert.match(me.text, /<h2 id="voice">Voice<\/h2>/);
             assert.match(me.text, /Text only:<\/strong>/);
+            //  the mic and speakers, and the test, written down with her model
+            assert.match(me.text, /<div id="voice-devices" data-model="tiny" hidden>/);
+            assert.match(me.text, /<script type="module" src="\/voice\/mic_test\.js"><\/script>/);
+            assert.match(me.text, /id="voice-write"/);
+            assert.match(String(me.headers['content-security-policy']), /script-src 'self'; worker-src 'self'; connect-src 'self';/);
             assert.equal((await h.call('POST', '/me/voice', 'ana', 'write=on&hear=default')).status, 303);
             assert.deepEqual(h.profiles.voice(Ana), { hear: null, write: true, model: 'tiny' });
         } finally {
@@ -365,7 +370,7 @@ describe('spoken lines on the running hub', () => {
             assert.equal(worker.status, 200);
             assert.equal(worker.headers['content-security-policy'], "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'");
             assert.match(String((await h.call('GET', '/voice/engine/transformers.min.js')).headers['content-type']), /^text\/javascript/);
-            for (const p of ['/voice/space_words.js', '/voice/words_capture.js']) {
+            for (const p of ['/voice/space_words.js', '/voice/words_capture.js', '/voice/voice_devices.js', '/voice/mic_test.js']) {
                 assert.equal((await h.call('GET', p)).status, 200, p);
             }
             //  the map may start the worker

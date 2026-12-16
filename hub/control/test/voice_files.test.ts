@@ -31,8 +31,10 @@ describe("voice's scripts", () => {
             'voice/words_capture.js',
             'voice/words_worker.js',
             'voice/mic_words.js',
+            'voice/voice_devices.js',
+            'voice/mic_test.js',
         ]);
-        assert.deepEqual(readdirSync(join(control, 'voice')).sort(), ['mic_words.js', 'space_voice.js', 'space_words.js', 'words_capture.js', 'words_worker.js']);
+        assert.deepEqual(readdirSync(join(control, 'voice')).sort(), ['mic_test.js', 'mic_words.js', 'space_voice.js', 'space_words.js', 'voice_devices.js', 'words_capture.js', 'words_worker.js']);
     });
 
     it("has LiveKit's client exactly as its README records, with its licence", () => {
@@ -57,9 +59,9 @@ describe("voice's scripts", () => {
         assert.doesNotMatch(client, /\bnew\s+Function\b|\beval\s*\(/);
     });
 
-    it('imports only the client, names no address, and keeps nothing', () => {
+    it('imports only the client and the devices chosen, names no address, and keeps nothing', () => {
         const imports = [...code.matchAll(/from\s*'([^']+)'/g)].map(m => m[1]);
-        assert.deepEqual(imports, ['../vendor/livekit/livekit-client.esm.mjs']);
+        assert.deepEqual(imports, ['../vendor/livekit/livekit-client.esm.mjs', './voice_devices.js']);
         assert.doesNotMatch(code, /\bimport\s*\(/);
         assert.doesNotMatch(code, /\b(?:https?|wss?):\/\//, 'its server comes from the hub, in the pass');
         assert.doesNotMatch(code, /\bfetch\s*\(|\bWebSocket\b|\bXMLHttpRequest\b|\bsendBeacon\b/, 'the page asks for passes; the client alone reaches the server');
@@ -124,5 +126,30 @@ describe("voice's scripts", () => {
         //  the sound goes to the worker alone, and words to the page
         assert.match(words, /this\.worker\.postMessage\(\{ type: 'words', id, audio \}/);
         assert.match(words, /this\.page\.said\(text\)/);
+    });
+
+    //  The mic and speakers chosen, and /me's test (build_voice.md §2d)
+    it('keeps only the two devices chosen, in this browser, and sends nothing', () => {
+        const devices = uncommented('voice_devices.js');
+        const test = uncommented('mic_test.js');
+        for (const [name, code] of [['voice_devices.js', devices], ['mic_test.js', test]] as const) {
+            assert.doesNotMatch(code, /\b(?:https?|wss?):\/\//, `${name} names no address`);
+            assert.doesNotMatch(code, /\bWebSocket\b|\bXMLHttpRequest\b|\bsendBeacon\b|\bfetch\s*\(/, `${name} sends nothing`);
+            assert.doesNotMatch(code, /\bsessionStorage\b|\bindexedDB\b|\bdocument\.cookie\b/, name);
+            assert.doesNotMatch(code, /\binnerHTML\b|\bouterHTML\b|\binsertAdjacentHTML\b|\beval\s*\(|\bnew\s+Function\b|\bnew Audio\(/, name);
+        }
+        //  the devices: imports nothing, and keeps two ids under two keys
+        assert.doesNotMatch(devices, /^\s*import\b|\bimport\s*\(/m);
+        assert.deepEqual([...devices.matchAll(/const (\w+Key) = '([^']+)'/g)].map(m => m[2]), ['hub-voice-mic', 'hub-voice-speakers']);
+        assert.deepEqual([...devices.matchAll(/localStorage\.(\w+)\((\w+)/g)].map(m => m.slice(1).join(' ')).sort(), ['getItem key', 'removeItem key', 'setItem key']);
+        //  the test: keeps nothing itself, imports only the devices, and
+        //  hands its recording to the hub's worker alone
+        assert.doesNotMatch(test, /\blocalStorage\b/);
+        assert.deepEqual([...test.matchAll(/from\s*'([^']+)'/g)].map(m => m[1]), ['./voice_devices.js']);
+        assert.doesNotMatch(test, /\bimport\s*\(/);
+        assert.deepEqual([...test.matchAll(/new Worker\('([^']+)'/g)].map(m => m[1]), ['/voice/words_worker.js']);
+        assert.deepEqual([...test.matchAll(/\.postMessage\(/g)].length, 2);
+        assert.match(test, /worker\.postMessage\(\{ type: 'words', id: 1, audio \}, \[audio\.buffer\]\)/);
+        assert.doesNotMatch(test, /\.src\s*=[^=]|srcObject|createObjectURL/, 'the recording is played from memory, never given an address');
     });
 });

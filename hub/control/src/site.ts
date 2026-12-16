@@ -2651,7 +2651,28 @@ ${write}
 ${model}
 <p class="hint">In the chat or a BBS's door, /voice text, /voice audio or /voice both does the same as the buttons above.</p>
 <h3>Listening beside a door or the chat</h3>
-<p>In the world from a BBS's door, or from the chat alone? <a href="${ListenPath}">The listening page</a> plays the voices of the place you stand in, beside it, and lets you talk.</p>`;
+<p>In the world from a BBS's door, or from the chat alone? <a href="${ListenPath}">The listening page</a> plays the voices of the place you stand in, beside it, and lets you talk.</p>
+${devicesSection(s.write && models.includes(s.model) ? s.model : (models[0] ?? ''))}`;
+    }
+
+    //  /me: the mic and speakers, and a test (build_voice.md §2d), run by
+    //  voice/mic_test.js; kept in this browser, so nothing here is posted.
+    //  |model|, the one to write the test down with, if the hub has one
+    function devicesSection(model: string): string {
+        return `<h3>Your mic and speakers</h3>
+<noscript><p class="hint">Choosing them and the test need this page's script.</p></noscript>
+<div id="voice-devices"${model ? ` data-model="${esc(model)}"` : ''} hidden>
+<p class="hint">Kept in this browser only: choose again in another. Voice on in other tabs changes to them at once.</p>
+<p><label for="voice-mic">Mic</label> <select id="voice-mic"><option value="">The system's own</option></select></p>
+<p id="voice-speakers-row"><label for="voice-speakers">Speakers</label> <select id="voice-speakers"><option value="">The system's own</option></select></p>
+<p id="voice-speakers-note" class="hint" hidden>This browser can't send a page's sound to chosen speakers: your system's sound settings decide.</p>
+<p id="voice-names-note" class="hint" hidden>Their names show once you've let this page use your mic: test it below.</p>
+<p><button type="button" id="voice-test">Test my mic</button> <meter id="voice-level" min="0" max="1" value="0" aria-label="How loud the mic hears you"></meter>
+<button type="button" id="voice-again" hidden>Play it again</button>${model ? ' <button type="button" id="voice-write" hidden>Write it down</button>' : ''}</p>
+<p id="voice-test-said" role="status" class="dim"></p>
+<p class="hint">The test listens for five seconds and plays you back through the speakers chosen${model ? '; <strong>Write it down</strong> shows how your words would read in the chat' : ''}. Nothing leaves your browser.</p>
+</div>
+<script type="module" src="/voice/mic_test.js"></script>`;
     }
 
     function profilePage(who: WebSession, profile: Profile, view: View = viewOf(undefined)): string {
@@ -2834,6 +2855,14 @@ the name the system gives, never as your own account.</p>
 
     //  The listening page: its script, the voice server, and the worker
     //  that writes down what's said (voice/words_worker.js)
+    //  /me with voice: its mic test's script, and the worker that writes
+    //  the test down (served with its own policy)
+    function meHeaders(): Record<string, string> {
+        return {
+            'Content-Security-Policy': `default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self' ${config.site.publicUrl}; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
+        };
+    }
+
     function listenHeaders(): Record<string, string> {
         const voice = deps.voice ? ` ${deps.voice.url} ${deps.voice.url.replace(/^ws/, 'http')}` : '';
         return {
@@ -6359,7 +6388,7 @@ ${footer()}`,
             if (!who) {
                 return redirect(res, '/signin');
             }
-            return send(res, 200, profilePage(who, profiles.get(who.did) ?? profiles.signedIn(who), viewOf(req)));
+            return send(res, 200, profilePage(who, profiles.get(who.did) ?? profiles.signedIn(who), viewOf(req)), deps.voice ? meHeaders() : {});
         }
 
         return send(res, 404, notFound(req));

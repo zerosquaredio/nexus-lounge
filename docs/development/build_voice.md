@@ -4,7 +4,8 @@ Status: drafted 2026-12-09 from the owner's direction that day (from
 reviewing Resonite's Babbelite, [resonite_review.md](resonite_review.md)
 §9). Decisions 1 and 2 are the owner's; 3 to 10 accepted the same day:
 all settled. Steps 1 and 2 live (2026-12-15, §2a, §2b); step 3, the
-listening page, live (2026-12-16, §2c). Hub plan H37.
+listening page, live (2026-12-16, §2c); choosing the mic and speakers,
+and a mic test, built (2026-12-16, §2d). Hub plan H37.
 
 Speech is one more thing that must exist at every level (world.md §3:
 "nothing exists at only one level"). What someone **says aloud** reaches
@@ -255,25 +256,45 @@ The owner's go-ahead, 2026-12-16, with the mic switch included.
 user's facing (the door has no camera, but a facing); a small map of who's
 near on the page.
 
-## 2d. Devices and a mic test (the owner's idea, 2026-12-16)
+## 2d. Devices and a mic test (the owner's idea; built 2026-12-16)
 
-On `/me`'s Voice section, before or between steps 4 to 8:
+On `/me`'s Voice section, built before step 4 at the owner's word. The
+owner chose: **the choice kept in the browser**, and **the
+speech-to-text check** included.
 
-- **Choosing devices:** which mic, and which speakers or headset. The
-  browser lists them (with their names once the person has allowed the mic
-  once); the map, the 3D view and the listening page use the choice
-  (LiveKit's `switchActiveDevice`, and the mic opened with that
-  `deviceId`). **Output** goes through our AudioContext, which can choose
-  its device only in Chrome and Edge (`AudioContext.setSinkId`); elsewhere
-  the page says the system's own setting decides.
-- **A mic test:** a level meter while one speaks, then **record a few
-  seconds and play them back**, all in the browser, sent nowhere, so one
-  hears how one sounds and that the chosen speakers work. Optionally, the
-  words as the speech-to-text model wrote them, to check it understands.
-- **To decide:** where the choice is kept. Device ids belong to one
-  browser, so not on the account: in that browser (local storage on the
-  hub's own pages, which the voice scripts' rules don't yet allow), or
-  chosen again each visit.
+- **`voice/voice_devices.js`:** the chosen mic and speakers, two device
+  ids under two local-storage keys (`hub-voice-mic`,
+  `hub-voice-speakers`), nothing else; the mic asked for as a preference
+  (`deviceId: { ideal }`), so an unplugged one falls back to the system's;
+  speakers by `AudioContext.setSinkId` where the browser has it (Chrome,
+  Edge), else the page says the system decides; `watch()` for a change
+  made in another tab (the `storage` event).
+- **SpaceVoice** (the map, the 3D view, the listening page) opens the mic
+  with the choice and sends its sound to the speakers chosen; a change on
+  `/me` while voice is on restarts the mic's track with the new one (still
+  a preference), hands the new track to spoken lines, and moves the sound.
+- **`voice/mic_test.js`, on `/me`:** the two selects (names once the mic
+  is allowed), **Test my mic** (five seconds, a level meter, then played
+  back through the chosen speakers from memory, never given an address),
+  **Play it again**, and **Write it down**: the recording turned into
+  16 kHz in the browser and given to the hub's own Whisper worker, the
+  words shown to the person alone. `/me` gains a policy letting its own
+  scripts and that worker run, where the hub has voice.
+- **Rules** (`test/voice_files.test.ts`): the devices file keeps only the
+  two keys; the test keeps nothing itself, imports only the devices file,
+  starts only the words worker and gives it the recording alone.
+- **Tried** in Chromium on a scratch hub, with stand-in devices and
+  recorded speech for the mic: the lists filled; the chosen mic asked for
+  and the sound sent to the chosen speakers; the meter moved; it played
+  back; Write it down gave "Hello everyone, over here by the Workbench."
+  in 2.2 s with the tiny model. Then, with LiveKit, the listening page took
+  up the choice, and a mic and speakers changed on `/me` while talking
+  were taken up there at once, spoken lines continuing.
+
+**Left for later:** a choice of speakers in Firefox and Safari, when they
+let a page's sound be sent to one (`AudioContext.setSinkId`); a test of
+the whole path through the voice server (an echo from it), if people's
+trouble turns out to lie there rather than in their devices.
 
 ## 3. Later
 

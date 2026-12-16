@@ -264,6 +264,11 @@ describe('voice on the running hub', () => {
             assert.equal((await h.call('GET', '/listen', 'ana')).status, 404);
             assert.equal((await h.call('GET', '/listen.js')).status, 404);
             assert.equal((await h.call('GET', '/space/voice/near', 'ana')).status, 404);
+            //  nor /me's mic test, and /me keeps the plain page's policy
+            const me = await h.call('GET', '/me', 'ana');
+            assert.doesNotMatch(me.text, /voice-devices|mic_test/);
+            assert.doesNotMatch(String(me.headers['content-security-policy']), /script-src/);
+            assert.equal((await h.call('GET', '/voice/mic_test.js')).status, 404);
         } finally {
             await h.close();
         }

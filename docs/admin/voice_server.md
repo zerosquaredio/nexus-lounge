@@ -207,3 +207,22 @@ banned works the same, and it asks the hub where they stand
 offers `/voice` and `/listen` once it speaks board protocol 1.1 (the hub's
 `setVoice` call, and `hear` in `listChatPeople`); older boards still work,
 without those commands.
+
+## 10. Choosing devices, and the mic test
+
+Where voice is on, the Voice section of each member's profile (`/me`) lets
+them choose their mic and speakers and test them. Nothing for you to set
+up, and nothing reaches the hub or the voice server:
+
+- **The choice** is kept in the member's browser (two device ids), not on
+  the hub. The map and the listening page use it.
+- **The test** records five seconds, plays them back, and, where you
+  installed a model (§8), can write them down, all in the browser. The
+  recording isn't sent anywhere.
+- **`/me`'s page policy** lets the page run the hub's own scripts and the
+  words worker, where voice is on. Without voice, `/me` stays a page with
+  no scripts.
+
+When someone says nobody hears them, or they hear nobody, ask them to
+press **Test my mic** first: if they hear themselves, their devices work,
+and the trouble is more likely their network (§7, TURN).

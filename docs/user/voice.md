@@ -2,8 +2,9 @@
 
 For anyone using a hub's common space from its map page, a board's door or
 the chat: how to talk and listen, who hears you, what's kept, and how
-muting, blocking and reports work with voice, and how what's said is
-written down. Last updated 2026-12-16.
+muting, blocking and reports work with voice, how what's said is written
+down, and how to choose and test your mic and speakers. Last updated
+2026-12-16.
 
 ## Talking and listening
 
@@ -40,6 +41,31 @@ the door or the chat to get the address). Sign in there as yourself.
   plays nothing if you chose to hear voices as text only.
 - **Voice is on in one page at a time.** Turn it on in the map (or another
   tab) and the listening page stops, saying so; the newest one keeps it.
+
+## Your mic and speakers, and a test
+
+On your profile (`/me`), under Voice, **Your mic and speakers**:
+
+- **Choose a mic** and **choose speakers** (or a headset). "The system's
+  own" follows your computer's sound settings. Their names show once
+  you've let the page use your mic: press **Test my mic** once.
+- **Kept in this browser only.** A device belongs to one computer and one
+  browser, so the choice isn't kept with your account: choose again in
+  another browser. If the chosen one is unplugged, voice uses the
+  system's own.
+- **Changing it while voice is on** in another tab (the map, the listening
+  page) changes it there at once.
+- **Speakers can be chosen in Chrome and Edge.** In Firefox and Safari the
+  page can't send its sound to chosen speakers, and says so; your
+  computer's sound settings decide.
+- **Test my mic** listens for five seconds, with a meter showing how loud
+  it hears you, then plays you back through the speakers chosen: about
+  how others hear you. **Play it again** repeats it.
+- **Write it down** (where the hub writes down spoken lines) shows how
+  your recording reads as text, as it would in the chat. The first time,
+  your browser fetches the model, as when your mic is first on.
+- **Nothing leaves your browser** in the test: not the recording, not the
+  words. They're gone when you leave the page.
 
 ## Who hears you
 
@@ -101,4 +127,7 @@ so a report can include them), and gone after.
   voice uses. It tries again by itself; if it keeps failing, try another
   network.
 - **You hear nobody:** check that the others pressed Voice and Mic, that
-  you're in the same place, and that your device's sound is on.
+  you're in the same place, and that your device's sound is on. Test your
+  speakers on your profile (Test my mic plays you back).
+- **Others can't hear you, or you're too quiet:** test your mic on your
+  profile, and choose another there if the meter barely moves.
