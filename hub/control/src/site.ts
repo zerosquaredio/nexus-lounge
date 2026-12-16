@@ -152,7 +152,7 @@ import {
     modelPageBody,
 } from './art_page.ts';
 import type { BoardModels } from './board_models.ts';
-import { DrawingModels, DrawingWorkers, modelPagePolicy, viewerFile } from './model_files.ts';
+import { DrawingModels, DrawingWorkers, modelPagePolicy, viewerFile, ViewerStyle } from './model_files.ts';
 import { boardReport, LookPreviews, PreviewFilePath, PreviewPath, previewPageBody, PreviewStyle } from './look_preview.ts';
 import { gridText, parseAnsi } from './ansi.ts';
 import { artHtml, ArtStyle } from './art_html.ts';
@@ -5642,8 +5642,7 @@ ${footer()}`,
                 page(
                     name,
                     `<p class="dim">From your node ${esc(row.node)}: ${esc(row.path)}. Only you see it.</p>
-<style>#model-viewer canvas { display: block; width: 100%; aspect-ratio: 4 / 3; border: 1px solid var(--line); touch-action: none; }
-.model-viewer-buttons { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; }</style>
+<style>${ViewerStyle}</style>
 <p id="model-ask"><button type="button" id="model-load" hidden>Load 3D</button> <span class="dim">(${Math.ceil(row.size / 1024)} KB)</span></p>
 <div id="model-viewer" data-model="/node/files/${esc(nodeModel[1]!)}" data-label="${esc(name)}"></div>
 <p id="model-stats" class="dim"></p>

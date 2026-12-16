@@ -12,6 +12,16 @@ import { fileURLToPath } from 'node:url';
 
 const control = join(dirname(fileURLToPath(import.meta.url)), '..');
 
+//  How a page styles the viewer (web/model_viewer.js), the same on each
+//  page that shows one: its canvas, its row of buttons, and its stage dark
+//  (lights show best) or light, as its Light background button says
+export const ViewerStyle = `#model-viewer canvas { display: block; width: 100%; aspect-ratio: 4 / 3; border: 1px solid var(--line); touch-action: none; }
+#model-viewer[data-backdrop="dark"] canvas { background: radial-gradient(circle, #1d1830, #07060c); }
+#model-viewer[data-backdrop="light"] canvas { background: radial-gradient(circle, #ffffff, #dcdce4); }
+.model-viewer-buttons { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; }
+.model-viewer-buttons button { margin: 0; }
+.model-viewer-buttons [aria-pressed="true"] { font-weight: bold; }`;
+
 //  the hub's own, in web/
 export const ViewerScripts = ['model_page.js', 'model_viewer.js', 'model_file.js', 'model_load.js', 'space_3d.js', 'space_fx.js', 'space_wires.js', 'space_screens.js', 'floor_way.js', 'look_preview.js', 'chooser.js'];
 

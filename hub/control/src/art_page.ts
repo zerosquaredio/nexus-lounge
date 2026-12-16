@@ -5,6 +5,7 @@
 import type { AssetLibrary, PublicItem } from './assets.ts';
 import type { ModelItem } from './board_models.ts';
 import { esc } from './html.ts';
+import { ViewerStyle } from './model_files.ts';
 
 export const ArtPath = '/art';
 export const ArtJsonPath = '/art.json';
@@ -106,10 +107,7 @@ ${item.description.long ? `<p class="pre">${esc(item.description.long)}</p>` : '
 #model-preview { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); }
 #model-preview[hidden], #model-ask[hidden] { display: none; }
 #model-viewer { margin: .6rem 0; }
-#model-viewer canvas { display: block; width: 100%; aspect-ratio: 4 / 3; border: 1px solid var(--line); touch-action: none; }
-.model-viewer-buttons { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; }
-.model-viewer-buttons button { margin: 0; }
-.model-viewer-buttons [aria-pressed="true"] { font-weight: bold; }
+${ViewerStyle}
 </style>
 <img id="model-preview" src="${esc(item.image.url)}" width="${item.image.width}" height="${
         item.image.height

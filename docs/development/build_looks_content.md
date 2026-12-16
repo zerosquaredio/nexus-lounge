@@ -515,5 +515,8 @@ bed to sit on.
   is Revali (`hubctl look set person … --credit …`, its credit shown
   with it): a stand-in, a non-commercial model, credited, until the
   owner finds default looks of our own for the hub and for boards.
-- **A dark and light background on the `/art` pages' 3D viewer,** as the
-  Chooser's stage has (`/me/deck`, `/me/look`), for the visit only.
+- **Done (2026-12-15): a dark and light background wherever the viewer
+  shows a model.** The viewer's own button (`model_viewer.js` option
+  `backdrop`, Light background) on the `/art` pages, a node file's page
+  and the Chooser's stage alike, dark at first, for the visit only; one
+  style for them all (`model_files.ts` ViewerStyle).

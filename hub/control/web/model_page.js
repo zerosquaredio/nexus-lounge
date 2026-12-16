@@ -38,6 +38,7 @@ if (container && load && (model.startsWith('/assets/') || model.startsWith('/nod
             viewer = createModelViewer(container, container.dataset.model, {
                 stats,
                 label: container.dataset.label || '',
+                backdrop: true,
             });
         }
         load.disabled = true;

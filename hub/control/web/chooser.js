@@ -3,7 +3,7 @@
 //  strip is a button that chooses it. With them, one picked is first shown
 //  on the stage above, in 3D and turning slowly (model_viewer.js), with its
 //  words and credit, and the stage's button chooses it. The arrow keys step
-//  along the strip; the stage is dark, or light at the press of a button
+//  along the strip; the stage is dark, or light by the viewer's own button
 //  (for the visit: the viewer's scripts keep nothing in the browser).
 
 import { createModelViewer } from './model_viewer.js';
@@ -13,7 +13,6 @@ const container = document.getElementById('model-viewer');
 const about = document.getElementById('chooser-about');
 const choice = document.getElementById('chooser-choice');
 const choose = document.getElementById('chooser-choose');
-const backdrop = document.getElementById('chooser-backdrop');
 const sources = [...document.querySelectorAll('.chooser-source')];
 const buttons = [...document.querySelectorAll('.chooser-strip button')];
 
@@ -47,21 +46,13 @@ function pick(button) {
     const model = button.dataset.model || '';
     container.hidden = !model.startsWith('/assets/');
     if (!container.hidden) {
-        viewer = createModelViewer(container, model, { label: name, spin: true });
+        viewer = createModelViewer(container, model, { label: name, spin: true, backdrop: true });
         viewer.load();
     }
 }
 
-//  the stage dark (lights show best) or light
-function setBackdrop(light) {
-    container.dataset.backdrop = light ? 'light' : 'dark';
-    backdrop.setAttribute('aria-pressed', light ? 'true' : 'false');
-}
-
-if (stage && container && about && choice && choose && backdrop && buttons.length) {
+if (stage && container && about && choice && choose && buttons.length) {
     stage.hidden = false;
-    setBackdrop(false);
-    backdrop.addEventListener('click', () => setBackdrop('light' !== container.dataset.backdrop));
     buttons.forEach((b, i) => {
         b.closest('form').addEventListener('submit', e => {
             e.preventDefault();

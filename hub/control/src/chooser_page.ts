@@ -8,6 +8,7 @@
 //  in the world is to read the same choices later.
 
 import { esc } from './html.ts';
+import { ViewerStyle } from './model_files.ts';
 import type { LookRef } from './looks.ts';
 
 //  One thing to choose: the value its form sends, its name and words, its
@@ -59,7 +60,7 @@ ${intro}
 <div id="chooser-stage" data-choose="${esc(w.choose)}" data-chosen="${esc(w.chosen)}" hidden>
 <div id="model-viewer"></div>
 <p><span id="chooser-about"></span>${choices.map(c => (c.source ? `<span class="chooser-source" data-for="${esc(c.value)}" hidden> (<a href="${esc(c.source)}" rel="nofollow noopener">its source</a>)</span>` : '')).join('')}</p>
-<form method="post" action="${esc(w.path)}"><input type="hidden" name="${esc(w.field)}" id="chooser-choice"><button id="chooser-choose">${esc(w.choose)}</button> <button type="button" id="chooser-backdrop" aria-pressed="false">Light background</button></form>
+<form method="post" action="${esc(w.path)}"><input type="hidden" name="${esc(w.field)}" id="chooser-choice"><button id="chooser-choose">${esc(w.choose)}</button></form>
 </div>
 <ul class="chooser-strip">
 ${choices.map(c => this.tile(c)).join('\n')}
@@ -82,9 +83,7 @@ ${back}
     }
 }
 
-export const ChooserStyle = `#model-viewer canvas { display: block; width: 100%; aspect-ratio: 4 / 3; border: 1px solid var(--line); touch-action: none; background: radial-gradient(circle, #1d1830, #07060c); }
-#model-viewer[data-backdrop="light"] canvas { background: radial-gradient(circle, #ffffff, #dcdce4); }
-.model-viewer-buttons { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; }
+export const ChooserStyle = `${ViewerStyle}
 .chooser-strip { list-style: none; padding: 0; margin: 1rem 0; display: flex; gap: .6rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: .4rem; }
 .chooser-strip li { flex: 0 0 9rem; scroll-snap-align: start; }
 .chooser-strip form { margin: 0; }

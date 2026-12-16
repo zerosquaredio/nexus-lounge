@@ -33,7 +33,7 @@
 //
 //      import { createModelViewer } from './model_viewer.js';
 //      const viewer = createModelViewer(container, '/art/file/<hash>.glb',
-//          { stats: element, label: "the model's name", spin: false });
+//          { stats: element, label: "the model's name", spin: false, backdrop: true });
 //      button.addEventListener('click', () => viewer.load());
 //      ...
 //      viewer.dispose();
@@ -60,6 +60,11 @@
 //  iPhone's Safari gives it only to video), the viewer fills the window
 //  instead, over the page, until the button is pressed again or Escape.
 //  Either way the container's data-expanded is "true" while it lasts.
+//  With backdrop, a last button, Light background, sets the container's
+//  data-backdrop "dark" (as it starts, unless the page set it) or "light",
+//  for the page to colour the stage by (model_files.ts ViewerStyle); kept
+//  on the container, so a viewer made again in it keeps it, and never
+//  anywhere else (the viewer keeps nothing in the browser).
 
 import {
     AnimationMixer,
@@ -102,6 +107,7 @@ const Messages = {
     reset: 'Reset view',
     expand: 'Full screen',
     shrink: 'Exit full screen',
+    light: 'Light background',
 };
 
 //  each viewer's line of key help needs an id of its own in the page
@@ -400,6 +406,21 @@ export function createModelViewer(container, url, options = {}) {
             expandButton.setAttribute('aria-pressed', 'false');
             expandButton.addEventListener('click', () => expand(!expanded));
             buttonRow.append(reset, expandButton);
+            if (options.backdrop) {
+                const light = doc.createElement('button');
+                light.type = 'button';
+                light.textContent = Messages.light;
+                if ('light' !== container.dataset.backdrop) {
+                    container.dataset.backdrop = 'dark';
+                }
+                const shown = () => light.setAttribute('aria-pressed', 'light' === container.dataset.backdrop ? 'true' : 'false');
+                shown();
+                light.addEventListener('click', () => {
+                    container.dataset.backdrop = 'light' === container.dataset.backdrop ? 'dark' : 'light';
+                    shown();
+                });
+                buttonRow.append(light);
+            }
         };
         if (clips.length === 0) {
             viewButtons();
