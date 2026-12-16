@@ -332,7 +332,7 @@ describe('spoken lines on the running hub', () => {
             //  the panel offers it where the hub has voice, on the map and the listening page
             const listen = await h.call('GET', '/listen', 'ana');
             assert.match(listen.text, /id="who-hush"/);
-            assert.match(listen.text, /<p id="listen-here"/);
+            assert.match(listen.text, /<ul id="listen-here" class="people-list">/);
             assert.match((await h.call('GET', '/space', 'ana')).text, /id="who-hush"/);
             assert.match((await h.call('GET', '/space/who.js')).text, /mute: how/);
             const hushed = await h.call('POST', '/space/mute', 'ana', `person=${encodeURIComponent(`person:${Ben}`)}&mute=sound`);
@@ -359,6 +359,44 @@ describe('spoken lines on the running hub', () => {
             assert.deepEqual([...moderation.hushed(Ana)], []);
             assert.deepEqual(JSON.parse((await h.call('POST', '/space/voice/pass', 'ana')).text).hushed, []);
             assert.equal(moderation.mutes(Ana).length, 1);
+        } finally {
+            await h.close();
+        }
+    });
+
+    it("keeps how loud each person is for a listener, gives it to their voice, and shows the card and the people panel (§2f)", async () => {
+        const h = await hub();
+        try {
+            h.world.enter(Ana);
+            h.world.enter(Ben);
+            const ben = encodeURIComponent(`person:${Ben}`);
+            assert.deepEqual(JSON.parse((await h.call('GET', '/space/volumes', 'ana')).text), { volumes: {} });
+            assert.equal((await h.call('GET', '/space/volumes')).status, 401);
+            assert.equal((await h.call('POST', '/space/volume', 'ana', `person=${ben}&volume=0.4`)).status, 200);
+            assert.deepEqual(JSON.parse((await h.call('GET', '/space/volumes', 'ana')).text), { volumes: { [`person:${Ben}`]: 0.4 } });
+            assert.deepEqual(JSON.parse((await h.call('POST', '/space/voice/pass', 'ana')).text).volumes, { [Ben]: 0.4 });
+            //  twice as loud at most; never oneself; as they are again: kept as nothing
+            assert.equal((await h.call('POST', '/space/volume', 'ana', `person=${ben}&volume=3`)).status, 400);
+            assert.equal((await h.call('POST', '/space/volume', 'ana', `person=${ben}&volume=loud`)).status, 400);
+            assert.equal((await h.call('POST', '/space/volume', 'ana', `person=${encodeURIComponent(`person:${Ana}`)}&volume=0.5`)).status, 400);
+            assert.equal((await h.call('POST', '/space/volume', 'ana', `person=${ben}&volume=1`)).status, 200);
+            assert.deepEqual(JSON.parse((await h.call('POST', '/space/voice/pass', 'ana')).text).volumes, {});
+            assert.equal((await h.call('POST', '/space/volume', 'ana', `person=${ben}&volume=1.5`)).status, 200);
+            //  others' settings are their own
+            assert.deepEqual(JSON.parse((await h.call('GET', '/space/volumes', 'ben')).text), { volumes: {} });
+            //  gone with one's profile
+            new Moderation(h.registry.db).forget(Ana);
+            assert.equal(new Moderation(h.registry.db).volumes(Ana).size, 0);
+            //  the card, and the map's people panel
+            const map = await h.call('GET', '/space', 'ana');
+            assert.match(map.text, /<input id="who-volume" type="range" min="0" max="2"/);
+            assert.match(map.text, /<section id="people-here" class="people-here" aria-label="People here" hidden><ul id="people-list" class="people-list"><\/ul><\/section>/);
+            const who = (await h.call('GET', '/space/who.js')).text;
+            assert.match(who, /window\.hubPeople = \{ render: render \}/);
+            assert.match(who, /onVolume:/);
+            //  pictures only from the hub's own paths
+            assert.match(who, /var Pictured = \/\^\\\/\(\?:pictures\|assets\)\\\/\[0-9a-f\]\{64\}\$\/;/);
+            assert.doesNotMatch(who, /innerHTML/);
         } finally {
             await h.close();
         }

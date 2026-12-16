@@ -29,7 +29,9 @@
 //
 //  volume(v), 0 to 1, sets how loud all of it is. hush(did, on): someone's
 //  sound muted, or not, at once (the pass's hushed, those whose sound one
-//  muted on the hub, aren't fetched either).
+//  muted on the hub, aren't fetched either). level(did, v), 0 to 2: how
+//  loud one person is for this listener (the pass's volumes, as they set
+//  them on the hub).
 //
 //  Every voice goes through a limiter of its own, so nobody can be much
 //  louder than speech, whatever they send (build_voice.md §2f).
@@ -73,8 +75,23 @@ export class SpaceVoice {
         this.output = null;
         this.loudness = 1;
         this.unwatch = null;
-        //  by DID: those whose sound one muted (§2f)
+        //  by DID: those whose sound one muted (§2f), and how loud one set
+        //  each (1 if not)
         this.hushed = new Set();
+        this.levels = new Map();
+    }
+
+    //  How loud one person is, for this listener alone, 0 to 2
+    level(did, v) {
+        const to = Math.max(0, Math.min(2, Number(v)));
+        if (Number.isNaN(to)) {
+            return;
+        }
+        this.levels.set(did, to);
+        const h = this.heard.get(did);
+        if (h) {
+            h.gain.gain.setTargetAtTime(to, this.context.currentTime, 0.05);
+        }
     }
 
     //  Someone's sound muted (or not), now
@@ -184,6 +201,7 @@ export class SpaceVoice {
         this.place = pass.place;
         this.words = pass.words || null;
         this.hushed = new Set(Array.isArray(pass.hushed) ? pass.hushed : []);
+        this.levels = new Map(Object.entries(pass.volumes && 'object' === typeof pass.volumes ? pass.volumes : {}));
         if (this.mic) {
             await this.setMic(true);
         }
@@ -303,8 +321,9 @@ export class SpaceVoice {
         //  the others down with it
         const limiter = new DynamicsCompressorNode(this.context, { threshold: -20, knee: 6, ratio: 12, attack: 0.003, release: 0.25 });
         const panner = new PannerNode(this.context, { panningModel: 'HRTF', distanceModel: 'linear', refDistance: Near, maxDistance: Far, rolloffFactor: 1 });
-        source.connect(limiter).connect(panner).connect(this.output);
-        this.heard.set(did, { source, limiter, panner, element });
+        const gain = new GainNode(this.context, { gain: this.levels.get(did) ?? 1 });
+        source.connect(limiter).connect(gain).connect(panner).connect(this.output);
+        this.heard.set(did, { source, limiter, gain, panner, element });
         this.placeVoices();
     }
 
@@ -315,6 +334,7 @@ export class SpaceVoice {
         }
         h.source.disconnect();
         h.limiter.disconnect();
+        h.gain.disconnect();
         h.panner.disconnect();
         h.element.srcObject = null;
         this.heard.delete(did);

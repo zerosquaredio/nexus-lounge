@@ -109,10 +109,14 @@ so a report can include them), and gone after.
 
 ## Muting, blocking and reports
 
+- **People here:** under the voice buttons on the map, and on the
+  listening page, everyone in your place, with a ring round whoever is
+  speaking. Press someone for **their card**: where they are, **their
+  volume for you** (from silent to twice as loud, kept on your profile for
+  every device), mute their sound, mute them, or report them. Their name
+  in "… is speaking" and in the chat opens it too.
 - **Muting someone** silences their voice for you, and hides what they
-  write. Press their name: in the list of who's here on the map, in "… is
-  speaking" under the voice buttons, in the chat, or on the listening
-  page. As in chat, it works one way: they can still hear you.
+  write. As in chat, it works one way: they can still hear you.
 - **Mute their sound** (in the same panel) only stops you hearing them:
   what they type or say is still shown. For someone whose words are fine
   but whose sound isn't (music, noise, a loud room). Your profile lists

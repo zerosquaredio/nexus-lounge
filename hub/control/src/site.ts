@@ -19,8 +19,10 @@
 //  POST /space/chat/token a single-use chat login, for someone allowed in
 //  GET  /chat/irc         the chat connection (WebSocket), see chat.ts
 //  GET  /space/live       the live model (WebSocket), see live.ts
-//  GET  /space/who.js     muting and reporting someone, on the map and chat pages
+//  GET  /space/who.js     the people panel and a person's card: muting, volume, reporting
 //  POST /space/mute       mute someone, for yourself (H18)
+//  POST /space/volume     how loud someone is, for yourself (build_voice.md §2f)
+//  GET  /space/volumes    those you set
 //  POST /space/report     report someone to the hub's admin, with what was just said
 //  A board's calls, by their XRPC names only (BoardCalls in protocols.ts;
 //  build_versioned_interfaces.md), each saying "Cyberspace-Protocol: board=1.0":
@@ -3915,6 +3917,29 @@ ${list || '<p class="dim">None.</p>'}
         return json(res, 400, { error: 'Out, block or unblock.' });
     }
 
+    //  How loud someone is for |did| alone (build_voice.md §2f): 0 to 2,
+    //  1 as they are
+    function volumeFor(res: ServerResponse, did: string, person: unknown, volume: number): void {
+        if (!moderation || !isPersonId(person) || person === `person:${did}`) {
+            return json(res, 400, { error: 'Name someone else.' });
+        }
+        if (!Number.isFinite(volume) || volume < 0 || volume > 2) {
+            return json(res, 400, { error: 'A volume is from 0 to 2.' });
+        }
+        if (!muteLimit.allow(did)) {
+            return json(res, 429, { error: 'Too many changes; try again later.' });
+        }
+        try {
+            moderation.setVolume(did, person, volume);
+        } catch (e) {
+            if (e instanceof HubError) {
+                return json(res, 400, { error: e.message });
+            }
+            throw e;
+        }
+        return json(res, 200, { ok: true });
+    }
+
     //  |how|: all of them, their sound alone (build_voice.md §2f), or null
     //  to unmute
     function muteFor(res: ServerResponse, did: string, person: unknown, how: 'all' | 'sound' | null): void {
@@ -4118,7 +4143,14 @@ ${list || '<p class="dim">None.</p>'}
         const name = profiles?.get(who.did)?.handle ?? who.handle ?? who.did;
         //  those whose sound alone they muted: not fetched (§2f)
         const hushed = [...(moderation?.hushed(who.did) ?? [])].filter(p => p.startsWith('person:did:')).map(p => p.slice(7));
-        return json(res, 200, { ...voice.pass({ did: who.did, name: `@${name.replace(/^@/, '')}` }, here), place: here, words: wordsFor(who.did), hushed });
+        //  and how loud they set each (by DID)
+        const volumes: Record<string, number> = {};
+        for (const [p, v] of moderation?.volumes(who.did) ?? []) {
+            if (p.startsWith('person:did:')) {
+                volumes[p.slice(7)] = v;
+            }
+        }
+        return json(res, 200, { ...voice.pass({ did: who.did, name: `@${name.replace(/^@/, '')}` }, here), place: here, words: wordsFor(who.did), hushed, volumes });
     }
 
     //  Where someone stands, and those near them, for the listening page
@@ -5050,7 +5082,7 @@ ${footer()}`,
                 return send(res, 200, libraryPage(who, `"${name}" ${n} ${'review' === act ? 'is in the library for everyone' : 'is withdrawn: kept where it was chosen, offered no more'}.`));
             }
 
-            if (moderation && ('/space/mute' === path || '/space/report' === path)) {
+            if (moderation && ('/space/mute' === path || '/space/report' === path || '/space/volume' === path)) {
                 if (!who) {
                     return json(res, 401, { error: 'Sign in first.' });
                 }
@@ -5058,6 +5090,9 @@ ${footer()}`,
                     return json(res, 403, {
                         error: blockedFrom(who.did, 'space') ?? "You can't join this hub's common space.",
                     });
+                }
+                if ('/space/volume' === path) {
+                    return volumeFor(res, who.did, form.get('person'), Number(form.get('volume')));
                 }
                 if ('/space/mute' === path) {
                     const how = form.get('mute');
@@ -6209,6 +6244,14 @@ ${footer()}`,
         if (deps.voice && world && ListenScriptPath === path) {
             res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
             return void res.end('HEAD' === req.method ? undefined : ListenScript);
+        }
+        //  how loud one set each person (build_voice.md §2f), for the
+        //  person card's slider
+        if (moderation && deps.voice && '/space/volumes' === path) {
+            if (!who) {
+                return json(res, 401, { error: 'Sign in first.' });
+            }
+            return json(res, 200, { volumes: Object.fromEntries(moderation.volumes(who.did)) });
         }
         if (NearPath === path) {
             return voiceNear(res, who);

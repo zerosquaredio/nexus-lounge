@@ -23,7 +23,7 @@ to start: browsers play nothing until asked.</p>
 <button type="button" id="listen-mic" aria-pressed="false" hidden>Talk</button>
 <label for="listen-volume">Volume</label> <input id="listen-volume" type="range" min="0" max="1" step="0.05" value="1"></p>
 <p id="listen-said" role="status" class="dim"></p>
-<p id="listen-here" class="dim"></p>
+<section aria-label="People here"><p id="listen-nobody" class="dim" hidden>Nobody else is here.</p><ul id="listen-here" class="people-list"></ul></section>
 <p class="hint">Only the nearest few speakers in your place are played. Nothing is recorded. People you muted
 aren't played. Whether spoken lines also show in your chat (sound and text, sound only, or text only) is on
 <a href="/me#voice">your profile</a>, or <code>/voice</code> in the door or the chat. Press a name to mute them, or only
@@ -70,20 +70,13 @@ export const ListenScript = String.raw`(function () {
     //  (build_voice.md §2f), marked while speaking and if one muted their
     //  sound
     function here() {
-        var line = byId('listen-here'), people = near && near.place ? near.people || [] : [];
-        line.textContent = people.length ? 'Here: ' : (near && near.place ? 'Nobody else is here.' : '');
-        people.forEach(function (p, i) {
-            if (i) { line.appendChild(document.createTextNode(', ')); }
-            var label = p.label + (speakingNow[p.did] ? ' (speaking)' : '') + (p.hushed ? ' (sound muted)' : '');
-            if (!window.hubWho) { line.appendChild(document.createTextNode(label)); return; }
-            var b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'who';
-            b.textContent = label;
-            b.title = 'Mute or report';
-            b.addEventListener('click', function () { window.hubWho.show('person:' + p.did, p.label); });
-            line.appendChild(b);
-        });
+        var people = near && near.place ? near.people || [] : [];
+        byId('listen-nobody').hidden = !(near && near.place) || people.length > 0;
+        if (window.hubPeople) {
+            window.hubPeople.render(byId('listen-here'), people.map(function (p) {
+                return { id: 'person:' + p.did, label: p.label, sub: near.title ? 'In ' + near.title : '', speaking: !!speakingNow[p.did], hushed: !!p.hushed };
+            }));
+        }
         if (!hushing && window.hubWho) {
             hushing = true;
             window.hubWho.onMute(function (person, how) {
@@ -91,6 +84,9 @@ export const ListenScript = String.raw`(function () {
                 if (voice && 0 === person.indexOf('person:did:')) { voice.hush(did, true); }
                 (near && near.people || []).forEach(function (p) { if (p.did === did) { p.hushed = true; } });
                 if ('sound' !== how) { ask(); } else { here(); }
+            });
+            window.hubWho.onVolume(function (person, v) {
+                if (voice && 0 === person.indexOf('person:did:')) { voice.level(person.slice(7), v); }
             });
         }
     }

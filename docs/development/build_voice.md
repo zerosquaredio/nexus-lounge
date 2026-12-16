@@ -373,6 +373,19 @@ LiveKit: Cara muting Ben's sound from the listening page, then from the
 map's "is speaking", stopped his sound at once and after a reload, his
 words still shown.
 
+**Part 2 built 2026-12-16:** the people panel and a person's card,
+shared by the map, the chat and the listening page (moderation_page.ts:
+`hubPeople.render`, `hubWho.show` with their face, where they are, and
+what else they're on): "People here" under the voice buttons on the map
+and on the listening page, speaking ringed; the card's **volume for you**,
+0 to 2, heard at once and kept on the hub (schema 44, `space_volume`;
+`POST /space/volume`, `GET /space/volumes`, the pass's `volumes`; a gain
+of its own for each voice in SpaceVoice); Escape closes it. Tried with two
+browsers and LiveKit: the panel, the ring, the card, and Ben turned down
+to 30% at once and kept. Left for H44: the card opens below the page's
+lists, not by the person pressed; "how long here" waits for the world to
+keep when someone arrived (its `since` is the last walk's).
+
 **Who may do it** (the owner's, 2026-12-16):
 
 - **A board's rooms:** the board's owner (its sysop), **any of the board's

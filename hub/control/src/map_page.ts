@@ -222,6 +222,7 @@ body > .screen-view { position: fixed; z-index: 60; }
 <button type="button" id="view-3d" aria-pressed="false">3D</button></p>
 <p class="voice-bar" id="voice-bar" hidden${voice ? ' data-voice="on"' : ''}><button type="button" id="voice-on" aria-pressed="false">Voice</button>
 <button type="button" id="voice-mic" aria-pressed="false" hidden title="Your mic on or off; or hold the Talk key (Z, unless you changed it in Controls)">Mic</button> <span id="voice-said" class="dim" role="status"></span></p>
+<section id="people-here" class="people-here" aria-label="People here" hidden><ul id="people-list" class="people-list"></ul></section>
 <div id="map-stage" class="map-stage">
 <div id="build-bar" class="build-bar" hidden><p class="said" id="build-said" role="status"></p><span id="build-kinds"></span><span id="build-tools" class="tools"></span>
 <button type="button" id="build-undo">Undo</button><button type="button" id="build-conflicts" hidden>Conflicts</button>
@@ -880,6 +881,7 @@ export const MapScript = String.raw`(function () {
     function draw() {
         syncRadio();
         syncVoice();
+        drawPeople();
         var p = places(), all = p.rooms.concat(p.leaves), at = {};
         while (svg.firstChild) { svg.removeChild(svg.firstChild); }
         //  (an svg has no hidden property: the attribute itself)
@@ -4234,7 +4236,14 @@ export const MapScript = String.raw`(function () {
         voiceHushing = true;
         window.hubWho.onMute(function (person) {
             if (voice && 0 === person.indexOf('person:did:')) { voice.hush(person.slice(7), true); }
+            if (state) { draw(); }
         });
+        //  their volume, heard at once while the slider moves
+        if (window.hubWho.onVolume) {
+            window.hubWho.onVolume(function (person, v) {
+                if (voice && 0 === person.indexOf('person:did:')) { voice.level(person.slice(7), v); }
+            });
+        }
     }
     //  ── Spoken lines (build_voice.md §2b, voice/space_words.js): while the
     //  mic is on, what one says is written down in this browser and said in
@@ -4305,6 +4314,26 @@ export const MapScript = String.raw`(function () {
             voiceSay('Voice could not load.');
             voiceOff();
         });
+    }
+    //  ── The people panel (build_voice.md §2f, moderation_page.ts): everyone
+    //  in one's place, each opening their card, speaking marked
+    var peopleHere = byId('people-here'), peopleList = byId('people-list');
+    function drawPeople() {
+        var mine = state && standing(), zone = mine && state.entities.get(mine.place);
+        if (!peopleHere || !window.hubPeople || !mine || !zone) { if (peopleHere) { peopleHere.hidden = true; } return; }
+        var people = peopleAt(zone.id).filter(function (person) { var x = presenceOf(person.id, zone.id); return x && x.at; }).map(function (person) {
+            var x = presenceOf(person.id, zone.id), did = person.id.slice(7);
+            var boards = boardsOf(person.id, zone).map(function (b) { return b.name; });
+            var sub = [x.near ? 'by ' + nearName(zone, x.near) : '', boards.length ? 'also on ' + boards.join(', ') : ''].filter(Boolean).join(' · ');
+            var pic = person.picture && person.picture.url;
+            return {
+                id: person.id, label: person.label, picture: pic || iconOf(person), sub: 'In ' + nameOf(zone) + (sub ? ' · ' + sub : ''),
+                speaking: !!(voiceSpeaking && voiceSpeaking[person.id]), you: person.id === you,
+                hushed: !!(voice && voice.hushed && voice.hushed.has(did)),
+            };
+        });
+        peopleHere.hidden = !people.length;
+        window.hubPeople.render(peopleList, people);
     }
     //  after each change: shown while one stands in the world, and into the
     //  next place's room on moving on

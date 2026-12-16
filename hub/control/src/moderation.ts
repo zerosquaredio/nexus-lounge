@@ -115,6 +115,9 @@ export const MaxReason = 300;
 export const MaxNote = 1000;
 export const MaxMutes = 1000;
 const MaxLabel = 200;
+//  per-person volumes one may set, and the loudest (twice as loud)
+export const MaxVolumes = 1000;
+const MaxVolume = 2;
 const BbsRe = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
 const UserRe = /^[^\p{C}:@]{1,64}$/u;
 //  how the live model names people (live.ts personId)
@@ -404,9 +407,36 @@ export class Moderation {
         );
     }
 
+    // ── How loud each person is, for one listener (build_voice.md §2f) ──
+
+    //  |volume| 0 to 2 (1, as they are, is kept as no row)
+    setVolume(did: string, person: string, volume: number): void {
+        const v = Math.round(Math.max(0, Math.min(MaxVolume, volume)) * 100) / 100;
+        if (1 === v) {
+            this.db.prepare('DELETE FROM space_volume WHERE did = ? AND person = ?').run(did, person);
+            return;
+        }
+        const { count } = this.db.prepare('SELECT COUNT(*) AS count FROM space_volume WHERE did = ?').get(did) as { count: number };
+        const had = this.db.prepare('SELECT 1 FROM space_volume WHERE did = ? AND person = ?').get(did, person);
+        if (count >= MaxVolumes && !had) {
+            throw new HubError('limit', `You can set at most ${MaxVolumes} people's volume.`);
+        }
+        this.db.prepare('INSERT OR REPLACE INTO space_volume (did, person, volume) VALUES (?, ?, ?)').run(did, person, v);
+    }
+
+    //  person -> volume, those not as they are
+    volumes(did: string): Map<string, number> {
+        return new Map(
+            (this.db.prepare('SELECT person, volume FROM space_volume WHERE did = ?').all(did) as { person: string; volume: number }[]).map(
+                r => [r.person, r.volume]
+            )
+        );
+    }
+
     //  When someone removes their profile
     forget(did: string): void {
         this.db.prepare('DELETE FROM space_mute WHERE did = ?').run(did);
+        this.db.prepare('DELETE FROM space_volume WHERE did = ?').run(did);
     }
 
     // ── Reports ──
