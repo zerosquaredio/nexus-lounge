@@ -156,6 +156,24 @@ Z, heard and ringed in Ben's 3D view, silent on letting go. **Not yet:** the
 privacy notice's line (the owner's wording, later), and TURN if a network
 needs it.
 
+## 2b. Step 2's decisions: spoken lines (drafted 2026-12-15)
+
+Decisions 2 to 4 settle what step 2 does: speech transcribed by default,
+with notice, in the speaker's own browser (Whisper), sent as their lines,
+and text users choosing text, audio or both. These are what's left,
+each with a recommendation.
+
+| # | Question | Recommended |
+|---|---|---|
+| 2.1 | **The engine in the browser** | **transformers.js** (Apache 2.0) running Whisper through ONNX Runtime Web: on the graphics card by WebGPU where the browser has it, else WebAssembly. Copied into the hub and served from its own address, as three.js and LiveKit's client are. (whisper.cpp in WebAssembly is smaller, but has no WebGPU and needs cross-origin isolation for threads, which would change every page's headers) |
+| 2.2 | **The model, and where it comes from** | **Whisper tiny** (multilingual, quantized, about 40 MB) for everyone, **base** (about 80 MB, better) as an option on `/me`. The files are too big for git: the admin puts them on the hub (`hubctl voice models FILE…`, checked against recorded hashes), and the hub serves them; browsers fetch one once and keep it in the browser's cache. Nothing from any other address |
+| 2.3 | **Devices that can't keep up** | The first time someone's mic is on, their browser times a few seconds of transcription. **Where it can't keep up** (most phones, without WebGPU) **it doesn't transcribe**, and says so: "Your words aren't written down for text readers on this device." A mark by their name says the same to others. Their node does it for them later (step 2's second half) |
+| 2.4 | **What's sent** | **Finished lines only**, cut at a pause (the browser hears where speech stops), no longer than about 15 seconds each; not the words as they firm up, which can come later. Each goes to the hub as a chat line of theirs in the place, **marked spoken**, through chat's own limits and checks; low-confidence words marked doubtful |
+| 2.5 | **How they read** | In the chat and the door, as dialogue: **"Ana says aloud, 'Over here!'"**, a small speaking mark on the map page's chat. Kept exactly as chat is (the last few minutes in memory), reported, muted and moderated as chat lines are (decision 10) |
+| 2.6 | **Turning one's own off** | A speaker may turn transcription off for themselves on `/me` (decision 2 says by default, not always): then their voice is heard and **text readers see "Ana is speaking (not written down)"**, so nobody's left out silently |
+| 2.7 | **Text users' default** (decision 3) | **The door: text** (it can't play sound). **The hub's pages: both.** `/voice text|audio|both` and `/me` change it |
+| 2.8 | **Language** | Whisper's own detection, given the person's language as a hint where they've set one (H39) |
+
 ## 3. Later
 
 - Voices of one's own made from one's own recordings, on one's node.
