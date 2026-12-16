@@ -442,8 +442,9 @@ export const ChatScript = String.raw`(function () {
         }
     });
     if (window.hubWho) {
-        window.hubWho.onMute(function (person) {
-            if (0 === person.indexOf('person:did:')) { hide(person.slice(7)); }
+        window.hubWho.onMute(function (person, how) {
+            //  (their sound alone: still read)
+            if ('sound' !== how && 0 === person.indexOf('person:did:')) { hide(person.slice(7)); }
             refreshPeople();
         });
     }

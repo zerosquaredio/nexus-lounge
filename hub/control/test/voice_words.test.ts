@@ -324,6 +324,46 @@ describe('spoken lines on the running hub', () => {
         }
     });
 
+    it("mutes someone's sound alone: not fetched, still read, listed so on /me (build_voice.md §2f)", async () => {
+        const h = await hub();
+        try {
+            h.world.enter(Ana);
+            h.world.enter(Ben);
+            //  the panel offers it where the hub has voice, on the map and the listening page
+            const listen = await h.call('GET', '/listen', 'ana');
+            assert.match(listen.text, /id="who-hush"/);
+            assert.match(listen.text, /<p id="listen-here"/);
+            assert.match((await h.call('GET', '/space', 'ana')).text, /id="who-hush"/);
+            assert.match((await h.call('GET', '/space/who.js')).text, /mute: how/);
+            const hushed = await h.call('POST', '/space/mute', 'ana', `person=${encodeURIComponent(`person:${Ben}`)}&mute=sound`);
+            assert.equal(hushed.status, 200, hushed.text);
+            const moderation = new Moderation(h.registry.db);
+            assert.deepEqual([...moderation.hushed(Ana)], [`person:${Ben}`]);
+            assert.deepEqual([...moderation.muted(Ana)], [], 'not hidden');
+            //  the pass names them, so voice doesn't fetch them
+            assert.deepEqual(JSON.parse((await h.call('POST', '/space/voice/pass', 'ana')).text).hushed, [Ben]);
+            //  the listening page still lists them, marked
+            const near = JSON.parse((await h.call('GET', '/space/voice/near', 'ana')).text);
+            assert.deepEqual(near.people.map((p: { did: string; hushed?: boolean }) => [p.did, p.hushed]), [[Ben, true]]);
+            //  their words still read, in the chat and in a door
+            assert.deepEqual(JSON.parse((await h.call('GET', '/space/chat/people', 'ana')).text).muted, []);
+            h.member(Ana);
+            const door = await h.asBbs('GET', `/api/bbs/mutes?bbs=coolbbs&did=${encodeURIComponent(Ana)}`);
+            assert.equal(door.status, 200, JSON.stringify(door.body));
+            assert.deepEqual(door.body.mutes, []);
+            const me = await h.call('GET', '/me', 'ana');
+            assert.match(me.text, /\(their sound only\)/);
+            //  muted altogether instead: hidden, and no longer in the pass's list
+            assert.equal((await h.call('POST', '/space/mute', 'ana', `person=${encodeURIComponent(`person:${Ben}`)}&mute=on`)).status, 200);
+            assert.deepEqual([...moderation.muted(Ana)], [`person:${Ben}`]);
+            assert.deepEqual([...moderation.hushed(Ana)], []);
+            assert.deepEqual(JSON.parse((await h.call('POST', '/space/voice/pass', 'ana')).text).hushed, []);
+            assert.equal(moderation.mutes(Ana).length, 1);
+        } finally {
+            await h.close();
+        }
+    });
+
     it("lets a member choose from their BBS's door what they get of voices, and tells the door", async () => {
         const h = await hub();
         try {

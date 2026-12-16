@@ -80,7 +80,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 42;
+const SchemaVersion = 43;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -374,6 +374,7 @@ CREATE TABLE IF NOT EXISTS space_mute (
     person     TEXT NOT NULL,
     label      TEXT NOT NULL,
     created_at TEXT NOT NULL,
+    sound      INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (did, person)
 );
 CREATE TABLE IF NOT EXISTS space_report (
@@ -793,6 +794,11 @@ export class Registry {
         //  their choices about voice, as JSON (schema 42, voice_words.ts)
         if (!profileColumns.some(c => 'voice' === c.name)) {
             this.db.exec('ALTER TABLE profile ADD COLUMN voice TEXT');
+        }
+        //  a mute of someone's sound alone (schema 43, build_voice.md §2f)
+        const muteColumns = this.db.prepare('PRAGMA table_info(space_mute)').all() as { name: string }[];
+        if (!muteColumns.some(c => 'sound' === c.name)) {
+            this.db.exec('ALTER TABLE space_mute ADD COLUMN sound INTEGER NOT NULL DEFAULT 0');
         }
         //  the art a report is about, by hash (schema 13)
         const reportColumns = this.db.prepare('PRAGMA table_info(abuse_report)').all() as { name: string }[];

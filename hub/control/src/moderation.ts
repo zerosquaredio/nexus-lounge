@@ -9,7 +9,9 @@
 //      blocked them, and why if the admin said.
 //    - Mutes, by anyone in the space, for themselves only: the person they
 //      mute is left out of what the hub sends them, and their chat hides
-//      that person's messages. Nobody else is told.
+//      that person's messages. Nobody else is told. Or their sound alone
+//      (build_voice.md §2f): their voice, and later their typed lines
+//      spoken, not played, their words still shown.
 //    - Reports, by anyone in the space, about someone in it, with what was
 //      said in the room in the last few minutes (chat.ts keeps that, in
 //      memory only), for the admin to read.
@@ -70,6 +72,8 @@ export interface Mute {
     person: string;
     label: string;
     createdAt: string;
+    //  their sound alone, their words still shown
+    sound: boolean;
 }
 
 export interface LogEntry {
@@ -355,16 +359,19 @@ export class Moderation {
 
     // ── Mutes ──
 
-    mute(did: string, person: string, label: string): void {
+    //  |sound|: their sound alone (a mute of all of them, made before, is
+    //  made a mute of their sound alone, and the other way round)
+    mute(did: string, person: string, label: string, sound = false): void {
         const { count } = this.db.prepare('SELECT COUNT(*) AS count FROM space_mute WHERE did = ?').get(did) as {
             count: number;
         };
-        if (count >= MaxMutes && !this.muted(did).has(person)) {
+        const had = this.db.prepare('SELECT 1 FROM space_mute WHERE did = ? AND person = ?').get(did, person);
+        if (count >= MaxMutes && !had) {
             throw new HubError('limit', `You can mute at most ${MaxMutes} people.`);
         }
         this.db
-            .prepare('INSERT OR REPLACE INTO space_mute (did, person, label, created_at) VALUES (?, ?, ?, ?)')
-            .run(did, person, oneLine(label, MaxLabel) || person, this.stamp());
+            .prepare('INSERT OR REPLACE INTO space_mute (did, person, label, created_at, sound) VALUES (?, ?, ?, ?, ?)')
+            .run(did, person, oneLine(label, MaxLabel) || person, this.stamp(), sound ? 1 : 0);
     }
 
     unmute(did: string, person: string): void {
@@ -374,14 +381,24 @@ export class Moderation {
     mutes(did: string): Mute[] {
         return (
             this.db
-                .prepare('SELECT person, label, created_at FROM space_mute WHERE did = ? ORDER BY label')
-                .all(did) as unknown as { person: string; label: string; created_at: string }[]
-        ).map(r => ({ person: r.person, label: r.label, createdAt: r.created_at }));
+                .prepare('SELECT person, label, created_at, sound FROM space_mute WHERE did = ? ORDER BY label')
+                .all(did) as unknown as { person: string; label: string; created_at: string; sound: number }[]
+        ).map(r => ({ person: r.person, label: r.label, createdAt: r.created_at, sound: 1 === r.sound }));
     }
 
+    //  Those |did| muted altogether: hidden from them
     muted(did: string): Set<string> {
         return new Set(
-            (this.db.prepare('SELECT person FROM space_mute WHERE did = ?').all(did) as { person: string }[]).map(
+            (this.db.prepare('SELECT person FROM space_mute WHERE did = ? AND sound = 0').all(did) as { person: string }[]).map(
+                r => r.person
+            )
+        );
+    }
+
+    //  Those whose sound alone |did| muted: shown, not heard
+    hushed(did: string): Set<string> {
+        return new Set(
+            (this.db.prepare('SELECT person FROM space_mute WHERE did = ? AND sound = 1').all(did) as { person: string }[]).map(
                 r => r.person
             )
         );

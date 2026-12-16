@@ -4207,9 +4207,34 @@ export const MapScript = String.raw`(function () {
         var zone = found && state.entities.get(found.place);
         return found && zone ? posAt(found, zone) : null;
     }
+    //  who's speaking, in the bar's line: each name (but one's own) a
+    //  button opening the mute and report panel, so a noisy speaker is
+    //  muted in one press more (build_voice.md §2f). False: nobody
     function voiceNames(dids) {
-        var names = dids.map(function (d) { var e = state && state.entities.get('person:' + d); return e ? e.label : null; }).filter(Boolean);
-        return names.length ? names.join(', ') + (1 === names.length ? ' is' : ' are') + ' speaking' : '';
+        var found = dids.map(function (d) { var e = state && state.entities.get('person:' + d); return e ? { id: 'person:' + d, label: e.label } : null; }).filter(Boolean);
+        if (!found.length) { return false; }
+        voiceSaid.textContent = '';
+        found.forEach(function (x, i) {
+            if (i) { voiceSaid.appendChild(document.createTextNode(', ')); }
+            if (x.id === you || !window.hubWho) { voiceSaid.appendChild(document.createTextNode(x.label)); return; }
+            var b = html('button', x.label, 'who');
+            b.type = 'button';
+            b.title = 'Mute or report';
+            b.addEventListener('click', function () { window.hubWho.show(x.id, x.label); });
+            voiceSaid.appendChild(b);
+        });
+        voiceSaid.appendChild(document.createTextNode(1 === found.length ? ' is speaking' : ' are speaking'));
+        return true;
+    }
+    //  their sound (or all of them) muted from the panel: not heard from
+    //  now on (asked once voice is on: the panel's script loads after this)
+    var voiceHushing = false;
+    function voiceHearMutes() {
+        if (voiceHushing || !window.hubWho) { return; }
+        voiceHushing = true;
+        window.hubWho.onMute(function (person) {
+            if (voice && 0 === person.indexOf('person:did:')) { voice.hush(person.slice(7), true); }
+        });
     }
     //  ── Spoken lines (build_voice.md §2b, voice/space_words.js): while the
     //  mic is on, what one says is written down in this browser and said in
@@ -4248,6 +4273,7 @@ export const MapScript = String.raw`(function () {
         if (state) { draw(); }
     }
     function voiceOn() {
+        voiceHearMutes();
         voiceBtn.setAttribute('aria-pressed', 'true');
         micBtn.hidden = false;
         if (!voiceTold) {
@@ -4265,8 +4291,7 @@ export const MapScript = String.raw`(function () {
                     dids.forEach(function (d) { voiceSpeaking['person:' + d] = true; });
                     //  who's speaking, in the bar's line; the notice and any
                     //  trouble stay until someone speaks
-                    var line = voiceNames(dids);
-                    if (line) { voiceSay(line); voiceNaming = true; } else if (voiceNaming) { voiceSay(''); voiceNaming = false; }
+                    if (voiceNames(dids)) { voiceNaming = true; } else if (voiceNaming) { voiceSay(''); voiceNaming = false; }
                     if (state) { draw(); }
                 },
                 say: voiceSay,

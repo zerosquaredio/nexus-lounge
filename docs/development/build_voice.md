@@ -319,6 +319,14 @@ muting and stronger tools for owners and admins (§2f).
 
 ## 2f. Sound and moderation (the owner's direction, 2026-12-16)
 
+**Settled with the owner (2026-12-16):** built **before step 4**, in this
+order: (1) easier muting, "mute their sound" keeping their text, and the
+limiter; (2) a place's room volume and voices off, with notices; (3) place
+owners' and the hub's "no sound" (the hub's for ever or for a time, as
+other blocks); (4) hub-wide moderators; (5) a board's other sysops and
+those they give room rights, from the board. Step 4's phonemizer: as
+recommended (4.2), a separate file with its licence and source.
+
 The owner: all audio on by default; voice channels can be abused (music,
 loud or annoying sounds) and the main answer is muting, so **muting must be
 easy**, for real voices and typed lines spoken alike. **Place owners can turn
@@ -352,6 +360,18 @@ with step 4 (its own step if it grows):
   as above.
 - **Reports** already carry spoken lines; a report can say "loud or
   disruptive sound" as its reason, which admins see.
+
+**Part 1 built 2026-12-16:** a mute of someone's sound alone (schema 43,
+`space_mute.sound`; `mute=sound` on `/space/mute`; the pass's `hushed`,
+never fetched; their text still in the chat and the door; "their sound
+only" on `/me`); "Mute their sound" in the who panel where the hub has
+voice; the names in "… is speaking" on the map and a who's-here list on
+the listening page open the panel; a limiter (a compressor of its own) on
+every voice. Figures on the map and in 3D keep their walk and face
+presses: the panel is opened from names. Tried with two browsers and
+LiveKit: Cara muting Ben's sound from the listening page, then from the
+map's "is speaking", stopped his sound at once and after a reload, his
+words still shown.
 
 **Who may do it** (the owner's, 2026-12-16):
 

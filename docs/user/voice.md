@@ -109,9 +109,17 @@ so a report can include them), and gone after.
 
 ## Muting, blocking and reports
 
-- **Muting someone** (from their name on the map or in the chat) also
-  silences their voice for you. As in chat, it works one way: they can
-  still hear you.
+- **Muting someone** silences their voice for you, and hides what they
+  write. Press their name: in the list of who's here on the map, in "… is
+  speaking" under the voice buttons, in the chat, or on the listening
+  page. As in chat, it works one way: they can still hear you.
+- **Mute their sound** (in the same panel) only stops you hearing them:
+  what they type or say is still shown. For someone whose words are fine
+  but whose sound isn't (music, noise, a loud room). Your profile lists
+  them as "their sound only"; unmute them there.
+- **Nobody can be much louder than speech:** every voice goes through a
+  limiter in your browser, so music or shouting is held down to about a
+  speaking level.
 - **The hub keeps each room to the rules.** If you leave a place, are kept
   out of it by its board, or are blocked by the hub's admins, you're taken
   out of its voice within a few seconds, whatever your browser does.

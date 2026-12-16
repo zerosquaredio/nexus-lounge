@@ -10,7 +10,9 @@ export const WhoScriptPath = '/space/who.js';
 //  (build_board_places.md §1.6)
 //  |admin|: the viewer is one of the hub's admins, who may send anyone to
 //  the entryway and block them from the common space
-export function whoPanel(reportMinutes: number, owner: string | null = null, admin = false): string {
+//  |voice|: the hub has voice, so their sound alone may be muted
+//  (build_voice.md §2f): not heard, their words still shown
+export function whoPanel(reportMinutes: number, owner: string | null = null, admin = false, voice = false): string {
     const board = owner?.replace(/[^a-z0-9-]/g, '') ?? '';
     const lasting = (id: string) => `<label for="${id}" class="sr">For how long</label> <select id="${id}">
 <option value="1h">for an hour</option><option value="1d" selected>for a day</option>
@@ -39,14 +41,14 @@ button.who { background: none; border: 0; padding: 0; margin: 0; color: inherit;
 </style>
 <div id="who-panel" class="who-panel" role="dialog" aria-labelledby="who-name" hidden>
 <p><strong id="who-name"></strong> <button type="button" id="who-mute">Mute</button>
-<button type="button" id="who-close">Close</button></p>
+${voice ? '<button type="button" id="who-hush" title="Not heard; what they type or say is still shown">Mute their sound</button>\n' : ''}<button type="button" id="who-close">Close</button></p>
 ${own}
 ${hubAdmin}
 <form id="who-report"><label for="who-note">Report them to this hub's admin:</label>
 <textarea id="who-note" maxlength="1000" rows="3" required></textarea>
 <button>Send report</button></form>
 <p id="who-said" role="status"></p>
-<p class="hint">Muting hides them from you only, here and in BBS doors; they aren't told. Unmute them
+<p class="hint">Muting hides them from you only, here and in BBS doors; they aren't told.${voice ? ' Muting their sound only stops you hearing them.' : ''} Unmute them
 from your profile. A report goes to this hub's admin, with what was said in the chat room in the last
 ${reportMinutes} minutes.</p>
 </div>
@@ -56,7 +58,7 @@ ${reportMinutes} minutes.</p>
 export const WhoScript = String.raw`(function () {
     'use strict';
     var byId = function (id) { return document.getElementById(id); };
-    var panel = byId('who-panel'), name = byId('who-name'), muteButton = byId('who-mute');
+    var panel = byId('who-panel'), name = byId('who-name'), muteButton = byId('who-mute'), hushButton = byId('who-hush');
     var form = byId('who-report'), note = byId('who-note'), said = byId('who-said');
     var current = null, listeners = [];
     if (!panel) { return; }
@@ -73,19 +75,26 @@ export const WhoScript = String.raw`(function () {
         said.textContent = '';
         note.value = '';
         muteButton.disabled = false;
+        if (hushButton) { hushButton.disabled = false; }
         panel.hidden = false;
         muteButton.focus();
     }
-    muteButton.addEventListener('click', function () {
+    //  |how|: 'on', all of them; 'sound', their sound alone. Listeners told
+    //  (person, how)
+    function mute(button, how, done) {
         if (!current) { return; }
         var who = current;
-        muteButton.disabled = true;
-        post('/space/mute', { person: who.person, mute: 'on' }).then(function (r) {
-            said.textContent = r.ok ? 'Muted: they are hidden from you.' : (r.body.error || 'That did not work.');
-            if (r.ok) { listeners.forEach(function (fn) { fn(who.person); }); }
-            else { muteButton.disabled = false; }
-        }).catch(function () { said.textContent = 'That did not work.'; muteButton.disabled = false; });
-    });
+        button.disabled = true;
+        post('/space/mute', { person: who.person, mute: how }).then(function (r) {
+            said.textContent = r.ok ? done : (r.body.error || 'That did not work.');
+            if (r.ok) { listeners.forEach(function (fn) { fn(who.person, how); }); }
+            else { button.disabled = false; }
+        }).catch(function () { said.textContent = 'That did not work.'; button.disabled = false; });
+    }
+    muteButton.addEventListener('click', function () { mute(muteButton, 'on', 'Muted: they are hidden from you.'); });
+    if (hushButton) {
+        hushButton.addEventListener('click', function () { mute(hushButton, 'sound', "Their sound is muted: you won't hear them, and still see what they write."); });
+    }
     form.addEventListener('submit', function (e) {
         e.preventDefault();
         if (!current) { return; }

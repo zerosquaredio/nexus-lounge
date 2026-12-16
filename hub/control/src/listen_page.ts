@@ -11,7 +11,9 @@ export const ListenPath = '/listen';
 export const ListenScriptPath = '/listen.js';
 export const NearPath = '/space/voice/near';
 
-export function listenBody(): string {
+//  |panel|: the mute and report panel (moderation_page.ts), opened from
+//  the names of those here
+export function listenBody(panel = ''): string {
     return `<p>For when you're in the world from a BBS's door or from the chat: keep this page open beside it, and
 it plays the voices of the place you stand in, following you as you move. Press <strong>Listen</strong>
 to start: browsers play nothing until asked.</p>
@@ -21,9 +23,12 @@ to start: browsers play nothing until asked.</p>
 <button type="button" id="listen-mic" aria-pressed="false" hidden>Talk</button>
 <label for="listen-volume">Volume</label> <input id="listen-volume" type="range" min="0" max="1" step="0.05" value="1"></p>
 <p id="listen-said" role="status" class="dim"></p>
+<p id="listen-here" class="dim"></p>
 <p class="hint">Only the nearest few speakers in your place are played. Nothing is recorded. People you muted
 aren't played. Whether spoken lines also show in your chat (sound and text, sound only, or text only) is on
-<a href="/me#voice">your profile</a>, or <code>/voice</code> in the door or the chat.</p>
+<a href="/me#voice">your profile</a>, or <code>/voice</code> in the door or the chat. Press a name to mute them, or only
+their sound, or to report them.</p>
+${panel}
 <script src="${ListenScriptPath}" defer></script>`;
 }
 
@@ -32,7 +37,7 @@ export const ListenScript = String.raw`(function () {
     var byId = function (id) { return document.getElementById(id); };
     var onBtn = byId('listen-on'), micBtn = byId('listen-mic'), volume = byId('listen-volume');
     //  where one is and who is near, as the hub last said
-    var near = null, voice = null, words = null, told = false, naming = false, timer = null;
+    var near = null, voice = null, words = null, told = false, naming = false, timer = null, speakingNow = {}, hushing = false;
     //  how often to ask where one is: while listening, and while not
     var NearMs = 2000, IdleMs = 10000;
     function say(text) { byId('listen-said').textContent = text; }
@@ -49,6 +54,7 @@ export const ListenScript = String.raw`(function () {
                     where("You're in " + j.title + '.' + ('text' === j.hear ? " You chose to have voices as text only, so none are played: change it on your profile." : ''));
                 }
                 if (voice && j.place && j.place !== was) { voice.follow(); }
+                here();
             }, function (e) { where(e.message); });
     }
     function poll() {
@@ -59,6 +65,34 @@ export const ListenScript = String.raw`(function () {
         var found = null;
         (near && near.people || []).forEach(function (p) { if (p.did === did) { found = p; } });
         return found;
+    }
+    //  who's here, each name a button opening the mute and report panel
+    //  (build_voice.md §2f), marked while speaking and if one muted their
+    //  sound
+    function here() {
+        var line = byId('listen-here'), people = near && near.place ? near.people || [] : [];
+        line.textContent = people.length ? 'Here: ' : (near && near.place ? 'Nobody else is here.' : '');
+        people.forEach(function (p, i) {
+            if (i) { line.appendChild(document.createTextNode(', ')); }
+            var label = p.label + (speakingNow[p.did] ? ' (speaking)' : '') + (p.hushed ? ' (sound muted)' : '');
+            if (!window.hubWho) { line.appendChild(document.createTextNode(label)); return; }
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'who';
+            b.textContent = label;
+            b.title = 'Mute or report';
+            b.addEventListener('click', function () { window.hubWho.show('person:' + p.did, p.label); });
+            line.appendChild(b);
+        });
+        if (!hushing && window.hubWho) {
+            hushing = true;
+            window.hubWho.onMute(function (person, how) {
+                var did = person.slice(7);
+                if (voice && 0 === person.indexOf('person:did:')) { voice.hush(did, true); }
+                (near && near.people || []).forEach(function (p) { if (p.did === did) { p.hushed = true; } });
+                if ('sound' !== how) { ask(); } else { here(); }
+            });
+        }
     }
     function names(dids) {
         var shown = dids.map(function (d) { var p = person(d); return p ? p.label : (near && d === near.did ? 'You' : null); }).filter(Boolean);
@@ -108,6 +142,9 @@ export const ListenScript = String.raw`(function () {
                 ears: function () { return near && near.me ? { x: near.me.x, y: 1.6, z: near.me.z, ahead: { x: 0, y: 0, z: -1 } } : null; },
                 where: function (did) { var p = person(did); return p ? { x: p.x, y: 0, z: p.z } : null; },
                 speaking: function (dids) {
+                    speakingNow = {};
+                    dids.forEach(function (d) { speakingNow[d] = true; });
+                    here();
                     var line = names(dids);
                     if (line) { say(line); naming = true; } else if (naming) { say(''); naming = false; }
                 },

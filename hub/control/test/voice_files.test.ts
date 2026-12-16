@@ -73,6 +73,10 @@ describe("voice's scripts", () => {
         assert.doesNotMatch(code, /\.src\s*=[^=]/);
         //  never subscribed to everyone: chosen, the nearest few
         assert.match(code, /autoSubscribe: false/);
+        //  every voice through a limiter of its own (§2f), and those whose
+        //  sound one muted never fetched
+        assert.match(code, /source\.connect\(limiter\)\.connect\(panner\)\.connect\(this\.output\)/);
+        assert.match(code, /if \(this\.hushed\.has\(who\.identity\)\) \{[^]*?setSubscribed\(false\)[^]*?continue;/);
         //  joined again from another page (the map and the listening page):
         //  this one stops, rather than each taking it back in turn
         assert.match(code, /DisconnectReason\.DUPLICATE_IDENTITY === reason\) \{[^]*?this\.stopped = true;[^]*?return;/);

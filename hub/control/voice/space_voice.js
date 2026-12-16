@@ -27,7 +27,12 @@
 //              no view to place voices in)
 //      })
 //
-//  volume(v), 0 to 1, sets how loud all of it is.
+//  volume(v), 0 to 1, sets how loud all of it is. hush(did, on): someone's
+//  sound muted, or not, at once (the pass's hushed, those whose sound one
+//  muted on the hub, aren't fetched either).
+//
+//  Every voice goes through a limiter of its own, so nobody can be much
+//  louder than speech, whatever they send (build_voice.md §2f).
 //
 //  The mic and speakers are those chosen on /me (voice_devices.js), and
 //  change with it while voice is on.
@@ -68,6 +73,18 @@ export class SpaceVoice {
         this.output = null;
         this.loudness = 1;
         this.unwatch = null;
+        //  by DID: those whose sound one muted (§2f)
+        this.hushed = new Set();
+    }
+
+    //  Someone's sound muted (or not), now
+    hush(did, on) {
+        if (on) {
+            this.hushed.add(did);
+        } else {
+            this.hushed.delete(did);
+        }
+        this.choose();
     }
 
     //  How loud everything heard is, 0 to 1
@@ -166,6 +183,7 @@ export class SpaceVoice {
         this.room = room;
         this.place = pass.place;
         this.words = pass.words || null;
+        this.hushed = new Set(Array.isArray(pass.hushed) ? pass.hushed : []);
         if (this.mic) {
             await this.setMic(true);
         }
@@ -246,6 +264,12 @@ export class SpaceVoice {
             if (!pub) {
                 continue;
             }
+            if (this.hushed.has(who.identity)) {
+                if (pub.isSubscribed) {
+                    pub.setSubscribed(false);
+                }
+                continue;
+            }
             const at = this.page.where(who.identity);
             const ears = this.page.ears();
             const far = at && ears ? Math.hypot(at.x - ears.x, at.z - ears.z) : Infinity;
@@ -274,9 +298,13 @@ export class SpaceVoice {
         element.srcObject = stream;
         element.play().catch(() => {});
         const source = this.context.createMediaStreamSource(stream);
+        //  loud sound (music, noise, shouting into the mic) held down to
+        //  about speech's level, this voice's alone, so it doesn't push
+        //  the others down with it
+        const limiter = new DynamicsCompressorNode(this.context, { threshold: -20, knee: 6, ratio: 12, attack: 0.003, release: 0.25 });
         const panner = new PannerNode(this.context, { panningModel: 'HRTF', distanceModel: 'linear', refDistance: Near, maxDistance: Far, rolloffFactor: 1 });
-        source.connect(panner).connect(this.output);
-        this.heard.set(did, { source, panner, element });
+        source.connect(limiter).connect(panner).connect(this.output);
+        this.heard.set(did, { source, limiter, panner, element });
         this.placeVoices();
     }
 
@@ -286,6 +314,7 @@ export class SpaceVoice {
             return;
         }
         h.source.disconnect();
+        h.limiter.disconnect();
         h.panner.disconnect();
         h.element.srcObject = null;
         this.heard.delete(did);

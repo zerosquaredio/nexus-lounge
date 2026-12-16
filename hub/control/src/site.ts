@@ -2744,14 +2744,14 @@ again starts a new profile, with presence off.</p>`,
         }
         const rows = list
             .map(
-                m => `<tr><td>${esc(m.label)}</td><td class="dim">since ${esc(m.createdAt.slice(0, 10))}</td><td>
+                m => `<tr><td>${esc(m.label)}${m.sound ? ' <span class="dim">(their sound only)</span>' : ''}</td><td class="dim">since ${esc(m.createdAt.slice(0, 10))}</td><td>
 <form class="inline" method="post" action="/me/unmute"><input type="hidden" name="person" value="${esc(
                     m.person
                 )}"><button>Unmute</button></form></td></tr>`
             )
             .join('');
         return `<h2>People you muted</h2>
-<p class="hint">Hidden from you in the common space and its chat, here and in BBS doors. They aren't told.</p>
+<p class="hint">Hidden from you in the common space and its chat, here and in BBS doors; or, for "their sound only", not heard, their words still shown. They aren't told.</p>
 <table>${rows}</table>`;
     }
 
@@ -3680,7 +3680,8 @@ it is your node's password on this hub. If you lose it, come back for a new toke
         if ('account' !== door.kind || !door.did || !moderation) {
             return json(res, 403, { error: 'Only members who confirmed this BBS at the hub can mute people from it.' });
         }
-        return json(res, 200, { mutes: moderation.mutes(door.did).map(m => ({ person: m.person, label: m.label })) });
+        //  (those whose sound alone they muted still read in the door)
+        return json(res, 200, { mutes: moderation.mutes(door.did).filter(m => !m.sound).map(m => ({ person: m.person, label: m.label })) });
     }
 
     //  A member muting or reporting someone from inside their BBS
@@ -3704,7 +3705,8 @@ it is your node's password on this hub. If you lose it, come back for a new toke
             if ('account' !== door.kind || !door.did) {
                 return json(res, 403, { error: 'Only members who confirmed this BBS at the hub can mute people from it.' });
             }
-            return muteFor(res, door.did, body.person, false !== body.mute);
+            //  (a door mutes all of someone: it plays no sound to mute alone)
+            return muteFor(res, door.did, body.person, false !== body.mute ? 'all' : null);
         }
         return reportFrom(res, door.did ?? personId(door), body.person, body.note);
     }
@@ -3850,7 +3852,7 @@ ${list || '<p class="dim">None.</p>'}
               }</p>
 `
             : '';
-        return link + whoPanel(config.space.chat.reportMinutes, owned, !!who && isAdmin(who.did));
+        return link + whoPanel(config.space.chat.reportMinutes, owned, !!who && isAdmin(who.did), !!deps.voice);
     }
 
     //  The board whose rooms |did| is the sysop of, if it has any
@@ -3913,7 +3915,9 @@ ${list || '<p class="dim">None.</p>'}
         return json(res, 400, { error: 'Out, block or unblock.' });
     }
 
-    function muteFor(res: ServerResponse, did: string, person: unknown, on: boolean): void {
+    //  |how|: all of them, their sound alone (build_voice.md §2f), or null
+    //  to unmute
+    function muteFor(res: ServerResponse, did: string, person: unknown, how: 'all' | 'sound' | null): void {
         if (!moderation || !isPersonId(person)) {
             return json(res, 400, { error: 'Name someone to mute.' });
         }
@@ -3923,13 +3927,13 @@ ${list || '<p class="dim">None.</p>'}
         if (!muteLimit.allow(did)) {
             return json(res, 429, { error: 'Too many changes; try again later.' });
         }
-        if (on) {
+        if (how) {
             const found = personNow(person);
             if (!found) {
                 return json(res, 404, { error: "That person isn't here now." });
             }
             try {
-                moderation.mute(did, person, found.label);
+                moderation.mute(did, person, found.label, 'sound' === how);
             } catch (e) {
                 if (e instanceof HubError) {
                     return json(res, 400, { error: e.message });
@@ -4112,7 +4116,9 @@ ${list || '<p class="dim">None.</p>'}
             return json(res, 429, { error: 'Too many attempts; try again in a minute.' });
         }
         const name = profiles?.get(who.did)?.handle ?? who.handle ?? who.did;
-        return json(res, 200, { ...voice.pass({ did: who.did, name: `@${name.replace(/^@/, '')}` }, here), place: here, words: wordsFor(who.did) });
+        //  those whose sound alone they muted: not fetched (§2f)
+        const hushed = [...(moderation?.hushed(who.did) ?? [])].filter(p => p.startsWith('person:did:')).map(p => p.slice(7));
+        return json(res, 200, { ...voice.pass({ did: who.did, name: `@${name.replace(/^@/, '')}` }, here), place: here, words: wordsFor(who.did), hushed });
     }
 
     //  Where someone stands, and those near them, for the listening page
@@ -4137,10 +4143,11 @@ ${list || '<p class="dim">None.</p>'}
             return { x: p.x, z: p.z };
         };
         const muted = moderation?.muted(who.did) ?? new Set<string>();
-        const people: { did: string; label: string; x: number; z: number }[] = [];
+        const hushed = moderation?.hushed(who.did) ?? new Set<string>();
+        const people: { did: string; label: string; x: number; z: number; hushed?: true }[] = [];
         for (const [did, s] of world.where) {
             if (did !== who.did && s.place === place.id && isDid(did) && !muted.has(`person:${did}`) && people.length < MaxNear) {
-                people.push({ did, label: chatLabel(did) ?? did, ...at(s) });
+                people.push({ did, label: chatLabel(did) ?? did, ...at(s), ...(hushed.has(`person:${did}`) ? { hushed: true as const } : {}) });
             }
         }
         return json(res, 200, { did: who.did, place: place.id, title: place.title, me: at(mine), people, hear });
@@ -5053,7 +5060,8 @@ ${footer()}`,
                     });
                 }
                 if ('/space/mute' === path) {
-                    return muteFor(res, who.did, form.get('person'), 'off' !== form.get('mute'));
+                    const how = form.get('mute');
+                    return muteFor(res, who.did, form.get('person'), 'off' === how ? null : 'sound' === how ? 'sound' : 'all');
                 }
                 return reportFrom(res, who.did, form.get('person'), form.get('note'));
             }
@@ -6196,7 +6204,7 @@ ${footer()}`,
         }
         //  the listening page (listen_page.ts), where the hub has voice
         if (deps.voice && world && ListenPath === path) {
-            return who ? send(res, 200, page('Listen', listenBody(), who), listenHeaders()) : redirect(res, '/signin');
+            return who ? send(res, 200, page('Listen', listenBody(moderation ? panelFor(who) : ''), who), listenHeaders()) : redirect(res, '/signin');
         }
         if (deps.voice && world && ListenScriptPath === path) {
             res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
