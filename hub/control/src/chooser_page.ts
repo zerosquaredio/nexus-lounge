@@ -5,7 +5,9 @@
 //  on the strip is a button that chooses it. Only the one picked loads in
 //  3D, so a phone isn't asked for them all. The deck someone carries
 //  (/me/deck) and the look they wear (/me/look) are chosen on one; a stage
-//  in the world is to read the same choices later.
+//  in the world is to read the same choices later. Without a path it only
+//  shows them (a node's models, /me/models): no button to choose, and each
+//  picture, without scripts, a link to its own page.
 
 import { esc } from './html.ts';
 import { ViewerStyle } from './model_files.ts';
@@ -23,14 +25,17 @@ export interface Choice {
     model?: string;
     credit?: string;
     source?: string;
+    //  its own page, where only shown (no path)
+    open?: string;
     current: boolean;
 }
 
 //  What a page says: where its form goes and the field it sends; its
 //  button ("Carry this one"), what that says of the one chosen now ("You
-//  carry this one"), and the word beside it on the strip ("carrying")
+//  carry this one"), and the word beside it on the strip ("carrying");
+//  path null for a page that only shows them
 export interface ChooserWords {
-    path: string;
+    path: string | null;
     field: string;
     choose: string;
     chosen: string;
@@ -60,7 +65,7 @@ ${intro}
 <div id="chooser-stage" data-choose="${esc(w.choose)}" data-chosen="${esc(w.chosen)}" hidden>
 <div id="model-viewer"></div>
 <p><span id="chooser-about"></span>${choices.map(c => (c.source ? `<span class="chooser-source" data-for="${esc(c.value)}" hidden> (<a href="${esc(c.source)}" rel="nofollow noopener">its source</a>)</span>` : '')).join('')}</p>
-<form method="post" action="${esc(w.path)}"><input type="hidden" name="${esc(w.field)}" id="chooser-choice"><button id="chooser-choose">${esc(w.choose)}</button></form>
+${null === w.path ? '' : `<form method="post" action="${esc(w.path)}"><input type="hidden" name="${esc(w.field)}" id="chooser-choice"><button id="chooser-choose">${esc(w.choose)}</button></form>`}
 </div>
 <ul class="chooser-strip">
 ${choices.map(c => this.tile(c)).join('\n')}
@@ -69,7 +74,8 @@ ${back}
 <script type="module" src="/web/chooser.js"></script>`;
     }
 
-    //  One choice on the strip: a button that chooses it
+    //  One choice on the strip: a button that chooses it, or where only
+    //  shown, a link to its own page
     private tile(c: Choice): string {
         const w = this.words;
         const picture = c.picture ? `<img class="chooser-pic" src="${esc(c.picture)}" alt="">` : `<span class="chooser-pic chooser-blank">${esc(c.blank ?? '3D')}</span>`;
@@ -79,6 +85,9 @@ ${back}
             c.credit ? ` data-credit="${esc(c.credit)}"` : '',
             c.current ? ' data-current="true"' : '',
         ].join('');
+        if (null === w.path) {
+            return `<li><a class="chooser-tile" href="${esc(c.open ?? '#')}" data-value="${esc(c.value)}"${data}>${picture}<span class="chooser-name">${esc(c.title)}</span><span class="dim chooser-words">${esc(c.words)}</span></a></li>`;
+        }
         return `<li${c.current ? ' class="chosen"' : ''}><form method="post" action="${esc(w.path)}"><input type="hidden" name="${esc(w.field)}" value="${esc(c.value)}"><button${data}>${picture}<span class="chooser-name">${esc(c.title)}${c.current ? ` (${esc(w.current)})` : ''}</span><span class="dim chooser-words">${esc(c.words)}</span></button></form></li>`;
     }
 }
@@ -87,6 +96,8 @@ export const ChooserStyle = `${ViewerStyle}
 .chooser-strip { list-style: none; padding: 0; margin: 1rem 0; display: flex; gap: .6rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: .4rem; }
 .chooser-strip li { flex: 0 0 9rem; scroll-snap-align: start; }
 .chooser-strip form { margin: 0; }
+.chooser-strip a.chooser-tile { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: stretch; gap: .3rem; padding: .4rem; border: 1px solid var(--line); text-decoration: none; color: inherit; box-sizing: border-box; }
+.chooser-strip a.chooser-tile[aria-pressed="true"] { outline: 3px solid var(--link, currentColor); }
 .chooser-strip button { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: stretch; gap: .3rem; text-align: left; padding: .4rem; }
 .chooser-strip li.chosen button { outline: 2px solid currentColor; }
 .chooser-strip button[aria-pressed="true"] { outline: 3px solid var(--link, currentColor); }

@@ -68,6 +68,17 @@ export interface NodeFile {
     problem: string | null;
 }
 
+//  A model on a node, for a gallery: where it is, whose, and its picture's
+//  hash where it has one
+export interface NodeModel {
+    node: string;
+    owner: string;
+    path: string;
+    sha256: string;
+    size: number;
+    picture: string | null;
+}
+
 export interface NodeFilesDeps {
     config: Pick<HubConfig, 'nodes' | 'domain' | 'tunnel'>;
     registry: Registry;
@@ -354,6 +365,32 @@ export class NodeFiles {
             )
             .all(did, owner ?? null, owner ?? null, did) as { node: string; owner: string; path: string; sha256: string; size: number; type: string }[];
         return rows.flatMap(r => (Forms[r.type] ? [{ node: r.node, owner: r.owner, path: r.path, sha256: r.sha256, size: r.size, form: Forms[r.type]!.form }] : []));
+    }
+
+    //  The models |did| may open on nodes, their own nodes' first and then
+    //  those others share with them, each no larger than the hub opens and
+    //  with the picture beside it where there's one they may open too (the
+    //  same name, a PNG, JPEG or WebP): for a gallery (resource_node.md §5.5)
+    models(did: string): NodeModel[] {
+        const rows = this.db
+            .prepare(
+                `SELECT f.node, b.sysop_did AS owner, f.path, f.sha256, f.size, f.type FROM node_file f JOIN bbs b ON b.name = f.node
+                 WHERE b.kind = 'node' AND b.state = 'active'
+                   AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE value = ? OR value = 'anyone')
+                 ORDER BY b.sysop_did != ?, f.node, f.path LIMIT 5000`
+            )
+            .all(did, did) as { node: string; owner: string; path: string; sha256: string; size: number; type: string }[];
+        const stem = (node: string, path: string) => `${node}/${path.replace(/\.[^./]*$/, '').toLowerCase()}`;
+        const pictures = new Map<string, string>();
+        for (const r of rows) {
+            if ('image' === Forms[r.type]?.form && !r.path.startsWith('@') && r.size <= this.limits().image) {
+                pictures.set(stem(r.node, r.path), r.sha256);
+            }
+        }
+        const max = this.limits().model;
+        return rows
+            .filter(r => 'model' === Forms[r.type]?.form && !r.path.startsWith('@') && r.size <= max)
+            .map(r => ({ node: r.node, owner: r.owner, path: r.path, sha256: r.sha256, size: r.size, picture: pictures.get(stem(r.node, r.path)) ?? null }));
     }
 
     //  A node's owner's accounts as last read

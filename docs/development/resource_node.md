@@ -669,11 +669,19 @@ already, pictures, text, ANSI art and models; other kinds later, as their
 risks are dealt with), its blocks and bans, and reports, as for anything
 else in the space. Nothing goes from one deck to another directly.
 
-**To come: a node's models as a gallery** (2026-12-15). A node's models
-(the owner's `glb_models`, say) browsed as pictures to pick from, with
-the one picked turning in 3D (the Chooser's stage and strip, §1.2), not
-as a list of files; and the node's viewer allowing fuller budgets than
-the light one it holds every model to now.
+**A node's models as a gallery** (2026-12-15): `/me/models`, linked
+from `/me` and from each model's own page, shows the models someone may
+open on nodes, their own nodes' first, then those others' nodes share
+with them (`NodeFiles.models`), on the Chooser's stage and strip (§1.2)
+in its browsing mode (no button to choose; without scripts each picture
+a link to the model's own page, `/node/model/<hash>`). Each has the
+picture beside it on its node where there is one (the same name, a PNG,
+JPEG or WebP), and nothing is fetched from a node until a model is
+picked. The only limit on a node's models is the size the admin sets
+(`hubctl node limits`, 8 MB by default, raised on the public hub);
+there's no budget beyond it, so "fuller budgets" needed nothing. To
+come: credits read from a `CREDITS.md` beside the models, and the
+models a person picks as their look or deck (build_board_manifest.md).
 
 ## 6. Compute and the internet
 

@@ -5,6 +5,8 @@
 //  words and credit, and the stage's button chooses it. The arrow keys step
 //  along the strip; the stage is dark, or light by the viewer's own button
 //  (for the visit: the viewer's scripts keep nothing in the browser).
+//  On a page that only shows them (a node's models), each picture on the
+//  strip is a link to its own page; with scripts it puts it on the stage.
 
 import { createModelViewer } from './model_viewer.js';
 
@@ -14,7 +16,11 @@ const about = document.getElementById('chooser-about');
 const choice = document.getElementById('chooser-choice');
 const choose = document.getElementById('chooser-choose');
 const sources = [...document.querySelectorAll('.chooser-source')];
-const buttons = [...document.querySelectorAll('.chooser-strip button')];
+const buttons = [...document.querySelectorAll('.chooser-strip button, .chooser-strip a.chooser-tile')];
+//  the models the viewer may show: the hub's, and those on nodes
+const shown = model => model.startsWith('/assets/') || model.startsWith('/node/files/');
+//  what a choice sends, or (only shown) names it
+const valueOf = b => (b.dataset.value ?? b.closest('form').querySelector('input[type="hidden"]').value);
 
 let viewer = null;
 
@@ -23,10 +29,13 @@ function pick(button) {
     for (const b of buttons) {
         b.setAttribute('aria-pressed', b === button ? 'true' : 'false');
     }
-    choice.value = button.closest('form').querySelector('input[type="hidden"]').value;
-    const current = 'true' === button.dataset.current;
-    choose.disabled = current;
-    choose.textContent = current ? stage.dataset.chosen : stage.dataset.choose;
+    const value = valueOf(button);
+    if (choose) {
+        choice.value = value;
+        const current = 'true' === button.dataset.current;
+        choose.disabled = current;
+        choose.textContent = current ? stage.dataset.chosen : stage.dataset.choose;
+    }
     const name = button.dataset.title || '';
     about.textContent = '';
     const title = document.createElement('strong');
@@ -37,24 +46,26 @@ function pick(button) {
     }
     //  where it came from: the page's own link for it, shown
     for (const s of sources) {
-        s.hidden = s.dataset.for !== choice.value;
+        s.hidden = s.dataset.for !== value;
     }
     if (viewer) {
         viewer.dispose();
         viewer = null;
     }
     const model = button.dataset.model || '';
-    container.hidden = !model.startsWith('/assets/');
+    container.hidden = !shown(model);
     if (!container.hidden) {
         viewer = createModelViewer(container, model, { label: name, spin: true, backdrop: true });
         viewer.load();
     }
 }
 
-if (stage && container && about && choice && choose && buttons.length) {
+//  a page to choose on has its form; one that only shows has neither
+if (stage && container && about && !choice === !choose && buttons.length) {
     stage.hidden = false;
     buttons.forEach((b, i) => {
-        b.closest('form').addEventListener('submit', e => {
+        const form = b.closest('form');
+        (form || b).addEventListener(form ? 'submit' : 'click', e => {
             e.preventDefault();
             pick(b);
         });

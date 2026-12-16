@@ -269,6 +269,24 @@ describe("resource nodes' files on the hub", () => {
         assert.deepEqual(files.sharedWith(Ana), [], 'not their own');
     });
 
+    it("lists the models someone may open on nodes, with the picture beside each, for a gallery (/me/models)", async () => {
+        const model = readFileSync(join(import.meta.dirname, 'fixtures', 'models', 'still.glb'));
+        const still = add('models/still.glb', model, 'model/gltf-binary');
+        const picture = add('models/Still.png', png(1), 'image/png');
+        const theirs = add('shared/gift.glb', Buffer.concat([model, Buffer.alloc(4)]), 'model/gltf-binary', [Ana, Ben]);
+        add('private/mine.glb', Buffer.concat([model, Buffer.alloc(8)]), 'model/gltf-binary', [Ana]);
+        add('private/mine.png', png(2), 'image/png', [Ana]);
+        const files = hub(1024 * 1024, 100, { share: 'open' });
+        await files.refresh();
+        assert.deepEqual(
+            files.models(Ana).map(m => [m.path, m.picture]),
+            [['models/still.glb', picture], ['private/mine.glb', sha(png(2))], ['shared/gift.glb', null]],
+            'the same name, whatever its case, a picture'
+        );
+        assert.deepEqual(files.models(Ben).map(m => [m.path, m.sha256, m.owner, m.picture]), [['shared/gift.glb', theirs, Ana, null]], 'only what is shared with them');
+        assert.ok(files.models(Ana).some(m => m.sha256 === still));
+    });
+
     it("copies a file shared with someone into their own node, by a link made for that one copy (resource_node.md §5.5)", async () => {
         const note = add('notes/for-ben.txt', Buffer.from('hi Ben'), 'text/plain', [Ana, Ben]);
         add('private/diary.txt', Buffer.from('mine'), 'text/plain', [Ana]);
@@ -457,6 +475,18 @@ describe("resource nodes' files on the hub", () => {
             assert.match(model.body.toString(), /Only you see it/);
             assert.equal((await get(`/node/model/${glb}`, 'ben')).status, 404);
             assert.equal((await get(`/node/model/${cat}`, 'ana')).status, 404, 'a picture is no model');
+            assert.match(model.body.toString(), /href="\/me\/models"/);
+            //  all of them as a gallery: a stage over a strip that only shows
+            const gallery = await get('/me/models', 'ana');
+            assert.equal(gallery.status, 200);
+            const g = gallery.body.toString();
+            assert.match(g, new RegExp(`<a class="chooser-tile" href="/node/model/${glb}" data-value="${glb}" data-title="still" data-model="/node/files/${glb}">`));
+            assert.match(g, /models\/still\.glb, \d+ KB, on your node anasnode/);
+            assert.doesNotMatch(g, /chooser-choose/, 'nothing to choose');
+            assert.match(g, /\/web\/chooser\.js/);
+            assert.match(String(gallery.headers['content-security-policy']), /script-src 'self'/);
+            assert.doesNotMatch((await get('/me/models', 'ben')).body.toString(), /class="chooser-tile"|chooser\.js/, 'none for them');
+            assert.equal((await get('/me/models')).status, 303, 'to sign in');
             //  ANSI art as plain text, for the panel
             const art = await get(`/node/files/${ans}?as=text`, 'ana');
             assert.equal(art.status, 200);

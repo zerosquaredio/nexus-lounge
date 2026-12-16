@@ -165,6 +165,7 @@ import type { BoardManifests } from './board_manifests.ts';
 import { classOfSlot, LevelNames, modelBytes } from './levels.ts';
 import type { Deck, HubLooks, LibraryName, LibraryVariant, LookRef, WorldLooks } from './looks.ts';
 import { DeckChooser, DeckPath, deckChoices, deckTitle } from './deck_page.ts';
+import { ModelsChooser, ModelsPath, modelChoices } from './models_page.ts';
 import { LookChooser, LookPath, lookChoices, type LookOffers } from './look_page.ts';
 import { LibrarySuits, libraryOf, lookLimits } from './looks.ts';
 import type { UploadRoom } from './building.ts';
@@ -2500,6 +2501,14 @@ ${deckNow(profile, decks)}
 <p>The device you carry to work the electronics around you; with a node of your own, it's that node. <a href="${DeckPath}">Choose your deck</a>.</p>`;
     }
 
+    //  A link to the models on nodes they may open, where there are any
+    function modelsSection(did: string): string {
+        const n = deps.nodeFiles?.models(did).length ?? 0;
+        return n
+            ? `<h2>Models on nodes</h2>\n<p>${n} ${1 === n ? 'model' : 'models'} on your nodes or shared with you. <a href="${ModelsPath}">See them turn</a>.</p>`
+            : '';
+    }
+
     //  The deck they carry now, in words
     function deckNow(profile: Profile, decks: Deck[]): string {
         const from = profile.deckFrom;
@@ -2583,7 +2592,7 @@ system you are on.</p>
 <form method="post" action="/me/presence"><input type="hidden" name="presence" value="off"><button>Stop showing me</button></form>`
             : `<p><strong>Off:</strong> nobody in the common space sees you, whatever system you are on.</p>
 <form method="post" action="/me/presence"><input type="hidden" name="presence" value="on"><button>Show me</button></form>`;
-        const picture = (deps.pictures || deps.memberAssets ? pictureSection(profile) : '') + lookSection(profile) + deckSection(profile);
+        const picture = (deps.pictures || deps.memberAssets ? pictureSection(profile) : '') + lookSection(profile) + deckSection(profile) + modelsSection(profile.did);
         const signOnSection = config.signOn.enabled
             ? `<h2>Signing in to boards</h2>
 ${
@@ -5646,7 +5655,7 @@ ${footer()}`,
 <p id="model-ask"><button type="button" id="model-load" hidden>Load 3D</button> <span class="dim">(${Math.ceil(row.size / 1024)} KB)</span></p>
 <div id="model-viewer" data-model="/node/files/${esc(nodeModel[1]!)}" data-label="${esc(name)}"></div>
 <p id="model-stats" class="dim"></p>
-<p><a href="/space">Back to the space</a></p>
+<p><a href="${ModelsPath}">All the models on nodes</a> · <a href="/space">Back to the space</a></p>
 <script type="module" src="/web/model_page.js"></script>`,
                     who ?? undefined
                 ),
@@ -5954,6 +5963,22 @@ ${footer()}`,
                 return send(res, 404, notFound(req, who));
             }
             return send(res, 200, page('Your look', lookPage(profiles.get(who.did)!, o), who), {
+                'Content-Security-Policy': modelPagePolicy(config.site.publicUrl),
+                'Cache-Control': 'private, no-store',
+            });
+        }
+
+        //  the models on nodes they may open, as a gallery (models_page.ts)
+        if (ModelsPath === path && deps.nodeFiles) {
+            if (!who) {
+                return redirect(res, '/signin');
+            }
+            const models = deps.nodeFiles.models(who.did);
+            const intro = models.length
+                ? `<p>The models on your own nodes, then those others' nodes share with you: pick one to see it turn here. Each stays on its node; the hub opens it for you alone, when you pick it.</p>`
+                : `<p>No models on your nodes, or shared with you, yet. A node's models are the <code>.glb</code> files in the folders it shares; a picture beside one, of the same name, is shown for it here.</p>`;
+            const body = models.length ? ModelsChooser.page(intro, modelChoices(models, who.did)) : `${intro}\n<p><a href="/me">Back to your profile</a></p>`;
+            return send(res, 200, page('Models on nodes', body, who), {
                 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl),
                 'Cache-Control': 'private, no-store',
             });
