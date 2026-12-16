@@ -994,6 +994,18 @@ serves a library baked by the admin):
 | Done when | Every page and view audited (screenshots at phone, tablet and desktop sizes, each theme, keyboard and screen reader); a small design system written down and used everywhere (type scale, spacing, colours from the palette, buttons, panels, lists, forms, notices, the bars on the map and in 3D); the worst flows redone (joining voice, muting, building, choosing looks); checked again the same way |
 | Status | Noted 2026-12-16 at the owner's request; not started. Tools: the browser here for screenshots and accessibility checks at each size and theme; mock-ups as private artifacts on claude.ai only if the owner opts in (an outside service) |
 
+**The text panel beside the views** (the owner's, 2026-12-16): the text
+view (the MUD view: the place's description, what happens there, what's
+said) and the text box in a panel of their own, **at the bottom or the side
+of the screen in 2D and 3D alike, the full-screen 3D view included**, so
+people see both and can always type a line, a slash command or an emote
+(`/me waves`, custom emotes) while moving in 3D. Today `/space` has the map
+and the chat side by side (popping out into windows), but the 3D view
+covers it and the chat isn't the place's text view. **A filter** in the
+panel: spoken lines and chat off, leaving the place's events and notices
+alone (arrivals, things used, room notices). **In VR:** a pop-up panel
+showing the same and taking text (the headset's keyboard, or voice).
+
 ### Ideas from the reviews, not yet planned
 
 From the Resonite and Vircadia reviews (2026-12-09 and 10). Each lesson
