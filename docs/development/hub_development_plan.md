@@ -1015,6 +1015,15 @@ showing the same and taking text (the headset's keyboard, or voice).
 | What plays | The owner's choice (2026-12-16): public-domain "human civilisation" footage made to look worn, spliced with static and a rolling picture between clips. The first: six clips of "Third Avenue El" (ca. 1950s, public domain, Prelinger Archives, archive.org), 114 frames at 10 a second in a 12 × 10 grid of 256 × 192 frames (art-drafts/packs/prepared/matrix-room). "The City, Part II" (1939) and "Give Yourself the Green Light" (1954), also marked public domain, to add when archive.org's servers answer. The White Room model's own frames (the film's) aren't used |
 | Status | **Built 2026-12-16** in the 3D view (space_3d.js: `flipbooksOf`, `flipFrame`, stepped each frame); the radiola (Sirenko, CC BY 4.0) given a flipbook screen; tried on a scratch hub: the screen shows one frame at a time, changing. Not yet in the art pages' viewers (model_viewer.js, look_preview.js), nor tried at Detail Low (the hub's lighter copy keeps materials and their extras, its grid smaller) |
 
+### H46. Scale: everything in metres, and how tall a look is drawn
+
+| | |
+|---|---|
+| Implements | The owner's (2026-12-16): Revali looked as small as the chibi figures, and the robot pets small too. The yardstick: a door, 2.3 m. Revali a little under a door (2.0 m), the chibi figures two thirds of that (1.35 m), the pets larger |
+| Built 2026-12-16 | **A height for one's look** on `/me` (profiles.ts `lookHeight`, centimetres, schema 47; `POST /me/height`; the look's `heightCm`, space 1.24), drawn at that height whatever the file (VRM or not), the name tag above it; **plain person figures** drawn 1.35 m tall by height, no longer squeezed by their width into the person's box (they came out 0.7 to 1.05 m); **test2's robot dog and cat** made 1.6 times larger in their files (0.8 m and 0.58 m tall; the originals kept as `.pre-scale-20261216`) |
+| Later | A height for other looks too: a library variant's (`hubctl library add --height`), a board's record's model (mobs, objects), so nobody rescales files by hand; the art pages' previews (look_preview.js) drawing a look at its height |
+| Status | Built and tried on a scratch hub (a figure set to 2.0 m beside one at 1.35 m); the pets live on test2 |
+
 ### Ideas from the reviews, not yet planned
 
 From the Resonite and Vircadia reviews (2026-12-09 and 10). Each lesson

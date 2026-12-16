@@ -192,6 +192,27 @@ function fitAsMade(model, box) {
     model.position.y -= fitted.min.y;
 }
 
+//  |model|, already stood on the floor in the middle, made |metres| tall
+//  (its whole height, as one sees it), still on the floor in the middle
+function heightTo(model, metres) {
+    const tall = new Box3().setFromObject(model).getSize(new Vector3()).y;
+    if (!(tall > 0) || !(metres > 0)) {
+        return;
+    }
+    model.scale.multiplyScalar(metres / tall);
+    const fitted = new Box3().setFromObject(model);
+    const middle = fitted.getCenter(new Vector3());
+    model.position.x -= middle.x;
+    model.position.z -= middle.z;
+    model.position.y -= fitted.min.y;
+}
+//  a plain figure worn by someone, where they set no height of their own:
+//  as tall as this, whatever its width (two thirds of a tall avatar: a door
+//  is 2.3 m)
+const FigureMetres = 1.35;
+//  the heights a wearer may set (profiles.ts), in centimetres
+const LookHeights = [30, 250];
+
 //  A VRM avatar (H43) at its own size: made in metres, as tall as its
 //  maker meant (its arms and anything it carries left out of it), unless
 //  that's not a person's height, when it's made one; stood on the floor
@@ -1921,6 +1942,14 @@ class View3D {
             } else if (size) {
                 fit(model, size);
             }
+            //  someone's look: as tall as they set it, else a plain figure
+            //  at a figure's height (build_looks_content.md: scale)
+            const cm = look && Number(look.heightCm);
+            if ('person' === group.userData.kind && cm >= LookHeights[0] && cm <= LookHeights[1]) {
+                heightTo(model, cm / 100);
+            } else if ('person' === group.userData.kind && !vrm) {
+                heightTo(model, FigureMetres);
+            }
             if (clickAs) {
                 model.userData = { ...clickAs, shared: !vrm };
             }
@@ -2550,7 +2579,9 @@ class View3D {
         ahead.position.set(0, 0.03, 0.22);
         group.add(ahead);
         const tag = label(person.label, colour, 0.26);
-        tag.position.y = 1.95;
+        //  above their head, as tall as they set their look
+        const setCm = person.model && Number(person.model.heightCm);
+        tag.position.y = setCm >= LookHeights[0] && setCm <= LookHeights[1] ? Math.max(1.95, setCm / 100 + 0.3) : 1.95;
         group.add(tag);
         group.userData = { kind: 'person', id: person.id };
         //  their look, in place of the post, the picture and the arrow; the
@@ -2584,7 +2615,7 @@ class View3D {
             }
             want.set(p.person, {
                 item: p,
-                key: JSON.stringify(['person', person.label, person.picture && person.picture.url, lookUrl(person.model), mine]),
+                key: JSON.stringify(['person', person.label, person.picture && person.picture.url, lookUrl(person.model), person.model && person.model.heightCm, mine]),
                 make: () => this.personSprite(person),
             });
         });

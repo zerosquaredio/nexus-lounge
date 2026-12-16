@@ -190,7 +190,7 @@ import {
 import type { AtClient } from './atproto.ts';
 import { Directory, type DirectoryEntry } from './directory.ts';
 import type { Listing } from './listing.ts';
-import { Profiles, type Profile } from './profiles.ts';
+import { MaxLookHeight, MinLookHeight, Profiles, type Profile } from './profiles.ts';
 import { PlaceSound, soundSaid, type Sound } from './place_sound.ts';
 import { SoundBans, soundBanText, type SoundBan, type SoundBanScope } from './sound_bans.ts';
 import { parseReport, Presence, type DoorAccess, type ReportedMember } from './presence.ts';
@@ -2462,7 +2462,10 @@ ${nodeAskForm(nodeError)}`,
         if (!looks) {
             return null;
         }
-        return looks.person(profiles?.get(did)?.lookFrom ?? null, presence?.confirmedBoards(did) ?? []);
+        const profile = profiles?.get(did);
+        const look = looks.person(profile?.lookFrom ?? null, presence?.confirmedBoards(did) ?? []);
+        //  drawn as tall as they set it, where they did
+        return look && profile?.lookHeight ? { ...look, heightCm: profile.lookHeight } : look;
     }
 
     //  The looks offered someone, and what they wear now in words; null
@@ -2507,8 +2510,20 @@ ${nodeAskForm(nodeError)}`,
         return o
             ? `<h2>Your look in 3D</h2>
 ${o.now}
-<p>What others see you as in the 3D view. Your boards may offer a look for their members (you can wear one of a board you've confirmed), and the hub offers its own. <a href="${LookPath}">Choose your look</a>.</p>`
+<p>What others see you as in the 3D view. Your boards may offer a look for their members (you can wear one of a board you've confirmed), and the hub offers its own. <a href="${LookPath}">Choose your look</a>.</p>
+${heightForm(profile)}`
             : '';
+    }
+
+    //  /me: how tall their look is drawn, whatever its file says (null:
+    //  as made). A door is 2.3 m, a chair's seat 0.45 m
+    function heightForm(profile: Profile): string {
+        const now = profile.lookHeight;
+        return `<h3>Your height</h3>
+<p>${now ? `Drawn <strong>${(now / 100).toFixed(2)} m</strong> tall, whatever look you wear.` : 'As your look is made: some are made tiny or huge, so set a height if yours looks wrong beside the furniture.'} For scale, a door is 2.3 m tall.</p>
+<form class="inline" method="post" action="/me/height"><label for="look-height" class="sr">Height in metres</label>
+<input id="look-height" name="metres" type="number" min="${MinLookHeight / 100}" max="${MaxLookHeight / 100}" step="0.05" value="${now ? (now / 100).toFixed(2) : ''}" placeholder="1.75" style="width:6em"> m
+<button>Set my height</button></form>${now ? ` <form class="inline" method="post" action="/me/height"><input type="hidden" name="metres" value="as-made"><button>As my look is made</button></form>` : ''}`;
     }
 
     //  /me/look: the looks to choose from, on a stage over a strip
@@ -5563,6 +5578,20 @@ ${footer()}`,
                 return redirect(res, DeckPath);
             }
 
+            //  how tall their look is drawn (null: as made)
+            if (profiles && '/me/height' === path) {
+                const given = (form.get('metres') ?? '').trim();
+                const metres = Number(given);
+                if ('as-made' !== given && !(Number.isFinite(metres) && metres * 100 >= MinLookHeight && metres * 100 <= MaxLookHeight)) {
+                    return send(res, 400, page('Not a height', `<p>A height here is from ${MinLookHeight / 100} to ${MaxLookHeight / 100} metres.</p><p><a href="/me">Back</a></p>`, who));
+                }
+                if (!changeLimit.allow(who.did)) {
+                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
+                }
+                profiles.setLookHeight(who.did, 'as-made' === given ? null : metres * 100);
+                live?.poke();
+                return redirect(res, '/me');
+            }
             if (profiles && '/me/look' === path) {
                 const value = form.get('look') ?? '';
                 const ok =

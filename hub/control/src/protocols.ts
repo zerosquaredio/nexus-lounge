@@ -86,8 +86,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  values, and a link's compute and rate; 1.21: the tracer, a tool, and
         //  interface, the node interface in words; 1.22: files and copy, a
         //  shared file copied to one's own node; 1.23: a place's own sound
-        //  (its owners' voices lowered or off, build_voice.md §2f)
-        version: '1.23',
+        //  (its owners' voices lowered or off, build_voice.md §2f); 1.24: a
+        //  person's look's heightCm, how tall its wearer has it drawn
+        version: '1.24',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

@@ -27,7 +27,7 @@ import { AssetLibrary } from '../src/assets.ts';
 import { bake } from '../src/bake.ts';
 import { viewProblems, Views } from '../src/views.ts';
 import { OtherSysopDid, SysopDid, testConfig, testFont, testRegistry } from './helpers.ts';
-import { checkInput, checkOutput } from './lexicon_check.ts';
+import { checkDef, checkInput, checkOutput } from './lexicon_check.ts';
 
 //  the AT step stood in for: "start" goes to a fake account host, and
 //  "finish" reports whoever the test says signed in
@@ -1740,6 +1740,22 @@ describe('the look someone wears in 3D, chosen on /me (build_board_manifest.md d
             assert.equal(new Profiles(registry.db).get(Alice)?.lookFrom, null);
             assert.equal((await call('POST', '/me/look', { cookie, form: { look: 'offer:nope' } })).status, 400);
             assert.equal((await call('POST', '/me/look', { cookie, form: { look: 'board:otherbbs' } })).status, 400);
+
+            //  how tall their look is drawn, whatever its file says
+            me = (await call('GET', '/me', { cookie })).body;
+            assert.match(me, /<h3>Your height<\/h3>/);
+            assert.match(me, /As your look is made/);
+            assert.equal((await call('POST', '/me/height', { cookie, form: { metres: '2' } })).location, '/me');
+            assert.equal(new Profiles(registry.db).get(Alice)?.lookHeight, 200);
+            assert.match((await call('GET', '/me', { cookie })).body, /Drawn <strong>2\.00 m<\/strong> tall/);
+            assert.equal((await call('POST', '/me/height', { cookie, form: { metres: '9' } })).status, 400);
+            assert.equal((await call('POST', '/me/height', { cookie, form: { metres: 'tall' } })).status, 400);
+            assert.equal(new Profiles(registry.db).get(Alice)?.lookHeight, 200);
+            assert.equal((await call('POST', '/me/height', { cookie, form: { metres: 'as-made' } })).location, '/me');
+            assert.equal(new Profiles(registry.db).get(Alice)?.lookHeight, null);
+            //  a look with its wearer's height, as the space protocol says it
+            checkDef('nexus.cyberspace.space.defs#look', { url: `/assets/${sha}`, sha256: sha, heightCm: 200 });
+            assert.throws(() => checkDef('nexus.cyberspace.space.defs#look', { url: `/assets/${sha}`, sha256: sha, heightCm: 900 }));
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }

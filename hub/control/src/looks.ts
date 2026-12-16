@@ -889,6 +889,9 @@ export interface LookRef {
     credit?: FileCredit;
     //  a library picture's: the metres one copy covers as it repeats
     metres?: number;
+    //  a person's look: how tall its wearer has it drawn, in centimetres,
+    //  whatever its file says (space 1.24)
+    heightCm?: number;
     //  a model's lighter version (`3d-low`, build_asset_levels decision 3):
     //  made by hand, where its board gave one, or else the hub's own copy
     //  (decision 10, `hub` then true), once made: drawn at the viewer's

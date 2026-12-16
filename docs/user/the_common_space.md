@@ -77,6 +77,14 @@ time. Anyone else can build too, in a draft that only they see until a
 builder of the place publishes it. A board's own rooms are built by its
 sysop, from the board.
 
+### How tall you are
+
+The world is in metres: a door is 2.3 m tall, a chair's seat about
+0.45 m. Some looks are made tiny or huge, so on your profile, under **Your
+look in 3D**, **Your height** draws yours at the height you give (from
+0.3 to 2.5 m), whatever look you wear; **As my look is made** takes it
+back. A plain figure with no height of yours is drawn 1.35 m tall.
+
 ### On the map
 
 On the 2D map, people and things whose look has a picture for the map
