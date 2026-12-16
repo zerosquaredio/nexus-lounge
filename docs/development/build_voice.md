@@ -296,6 +296,63 @@ let a page's sound be sent to one (`AudioContext.setSinkId`); a test of
 the whole path through the voice server (an echo from it), if people's
 trouble turns out to lie there rather than in their devices.
 
+## 2e. Step 4's decisions: typed lines spoken (drafted 2026-12-16)
+
+Decisions 6 to 8 (§1) stand: a `voice` look slot; speech made on each
+listener's side, so everyone hears the same voice and the hub does no work;
+licensed voices, none imitating a real person. These are the choices left.
+**The owner's direction (2026-12-16): all sound on by default,** with easy
+muting and stronger tools for owners and admins (§2f).
+
+| # | Question | Recommended |
+|---|---|---|
+| 4.1 | **The engine** | **Kokoro-82M** (Apache 2.0 weights, 8 languages, 54 voices) through **kokoro-js** (Apache 2.0), which runs on **transformers.js, the engine step 2 already installs**: graphics card where there is one, else WebAssembly. Installed by hash, served by the hub alone, as Whisper is (`hubctl voice install kokoro`). Its model is one download (to measure: about 90 MB at 8 bits), then kept. **Not Piper:** a separate model of 20 to 60 MB for each voice, voices under mixed licences (some not for commercial use), and its upstream archived in 2025, the fork now GPL. **Not the browser's own voices** (`speechSynthesis`): they differ by device, so people wouldn't hear the same voice, and some (Chrome's Google voices) send the text to an outside service |
+| 4.2 | **The phonemizer's licence** (the owner's, perhaps the lawyer's) | kokoro-js turns text into sounds with eSpeak NG, compiled to WebAssembly, which is **GPL 3**. Sending it to browsers is distributing it. **Recommended: allowed, as a separate file with its licence and a link to its source** beside it (vendor/, as for transformers.js), kept apart from the hub's own code. To check before building: exactly what the package bundles, and whether an MIT phonemizer for English is good enough instead |
+| 4.3 | **Voices the hub offers** | **A few of Kokoro's own voices,** chosen by the admin from its list (`hubctl voice install kokoro af_heart am_michael …`), the better-graded ones by default; each credited, its licence shown on `/me`. A Kokoro voice is a small file (a style, about half a megabyte: to confirm), not a model |
+| 4.4 | **The `voice` slot** | Filled as looks are: **one of the hub's voices**, or a voice file from one's **board or node** (a Kokoro style file, small enough for a node; not an AT record). **A blend of two voices at a ratio** ("60% Heart, 40% Bella") gives a voice of one's own that imitates no one. **Until one chooses:** one of the hub's voices picked from one's account id, so people don't all sound alike |
+| 4.5 | **What is spoken** | **Said lines in a place,** from anyone typing: the door, the chat, the map. **Not** emotes (`/me waves` is seen, not heard), whispers, channels, or one's own lines back to oneself. Lines already said aloud (spoken lines) aren't spoken again. Long lines cut at about 300 characters ("…and more") |
+| 4.6 | **Who hears it** (the owner's direction) | **Everyone in the place with sound on, by default,** from the speaker's figure, fading as voices do. Each listener can turn it off: **"Hear typed lines spoken"** on `/me` and `/voice` (beside sound/text/both). Text-only listeners hear nothing, as now |
+| 4.7 | **Too much at once** | Per speaker, **at most two lines waiting**; more and the oldest is let go (they're still in the chat). Per listener, **at most two typed lines spoken at once**, the nearest. The chat's own rate limits apply before any of it |
+| 4.8 | **Devices that can't keep up** | As for spoken lines (2.3): judged on the first few lines; where too slow, **typed lines aren't spoken on this device,** and it says so; the lines are still read. A node doing it for them later |
+| 4.9 | **Mouths moving** | Ready for step 6: kokoro-js can give word timings (the "timestamped" model, as HeadTTS uses), from which mouth shapes follow. Step 4 keeps them; step 6 uses them |
+| 4.10 | **Language** | **English first** (Kokoro's English is its best). A line in another language is spoken with a voice of that language where the hub has one, else not spoken. Later with translation (decision 9) |
+
+## 2f. Sound and moderation (the owner's direction, 2026-12-16)
+
+The owner: all audio on by default; voice channels can be abused (music,
+loud or annoying sounds) and the main answer is muting, so **muting must be
+easy**, for real voices and typed lines spoken alike. **Place owners can turn
+a person's sound off for good** in one place or all their places; **the
+hub's admins can turn off all of a person's sound** on the hub. To build
+with step 4 (its own step if it grows):
+
+- **Muting, easier** (each listener, for themself): from a person's name or
+  figure on the map, in 3D, in the chat and on the listening page, and from
+  "who's speaking", one press. Today's mute hides their lines too; **add a
+  "mute their sound" that keeps their text**, for someone whose words are
+  fine but whose sound isn't. Per-person volume later if asked.
+- **Loudness kept in bounds** for everyone: every voice and typed line
+  through a limiter (a compressor) in each listener's browser, so nobody
+  can be much louder than speech, whatever they send. Detecting music or
+  noise automatically: later, if muting proves not enough.
+- **A place owner's "no sound"** (the world store's owners of a place;
+  for a board's rooms, the board's own operator): on a person, **in this
+  place, or in all places one owns**, until lifted. The hub keeps it
+  (a new table), and enforces it: their voice pass for that room can't
+  publish (and the hub's sweep stops a publishing track within seconds),
+  their typed lines there aren't spoken, and their spoken lines aren't
+  sent there. **Their text still shows:** it's a sound ban, not a chat ban
+  (owners keep any chat powers they have). They're told ("You can't be
+  heard in the Workshop: its owner turned your sound off"). Set from the
+  person's name in the place, with the owner's list of them on `/me` or
+  the place's page, as other owner tools are.
+- **The hub's "no sound"** (admins): a new block scope, **`sound`**,
+  beside `space` and `room`, on the admin page and in `hubctl`: forever or
+  for a time, with a reason, as other blocks are. Everywhere on the hub,
+  as above.
+- **Reports** already carry spoken lines; a report can say "loud or
+  disruptive sound" as its reason, which admins see.
+
 ## 3. Later
 
 - Voices of one's own made from one's own recordings, on one's node.
