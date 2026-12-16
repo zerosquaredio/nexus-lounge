@@ -7,7 +7,10 @@
 //  exits among the board's own rooms.
 //
 //  A board on "approve" has each new or changed room wait for an admin,
-//  who may go in and look round first; on "free", rooms open at once. An
+//  who may go in and look round first; on "free", rooms open at once. A
+//  changed room that was open before stays open while its change waits:
+//  the version an admin last let open is kept, and is what everyone sees
+//  (admins too) until the change is let open, the admin told what changed. An
 //  admin may suspend a room that breaks the hub's rules (open to admins
 //  alone) and restore it, and move a board's door to another place. What
 //  the hub read, and the admins' say, are kept in one file, so a board's
@@ -228,6 +231,9 @@ interface Saved {
     //  by board, then DID: whom its sysop keeps out of its rooms, until
     //  when (null: for good), and who said
     blocks: Record<string, Record<string, { until: string | null; by: string; at: string }>>;
+    //  by place id: the version of each room last let open, shown while a
+    //  change to it waits for an admin
+    approved: Record<string, BoardRoom>;
 }
 
 export interface BoardPlacesDeps {
@@ -485,7 +491,7 @@ export class BoardPlaces {
     deps: BoardPlacesDeps;
     log: (line: string) => void;
     now: () => number;
-    saved: Saved = { rooms: {}, status: {}, doors: {}, blocks: {} };
+    saved: Saved = { rooms: {}, status: {}, doors: {}, blocks: {}, approved: {} };
     //  what every reader of boards' records shares (follower.ts)
     follow: BoardFollower;
     get settleMs(): number {
@@ -504,7 +510,16 @@ export class BoardPlaces {
         if (deps.file && existsSync(deps.file)) {
             try {
                 const s = JSON.parse(readFileSync(deps.file, 'utf8')) as Partial<Saved>;
-                this.saved = { rooms: s.rooms ?? {}, status: s.status ?? {}, doors: s.doors ?? {}, blocks: s.blocks ?? {} };
+                this.saved = { rooms: s.rooms ?? {}, status: s.status ?? {}, doors: s.doors ?? {}, blocks: s.blocks ?? {}, approved: s.approved ?? {} };
+                //  rooms open before versions were kept: each as it is now
+                for (const rooms of Object.values(this.saved.rooms)) {
+                    for (const r of rooms) {
+                        const id = placeIdOf(r.bbs, r.id);
+                        if ('open' === this.saved.status[id]?.status && !this.saved.approved[id]) {
+                            this.saved.approved[id] = r;
+                        }
+                    }
+                }
             } catch (e) {
                 this.log(`board places: can't read ${deps.file}: ${(e as Error).message}`);
             }
@@ -560,6 +575,35 @@ export class BoardPlaces {
         return this.saved.status[placeId]?.status ?? 'waiting';
     }
 
+    //  Whether a room is open to people now: let open, or changed since and
+    //  waiting, while its last version let open is shown
+    isOpen(placeId: string): boolean {
+        const status = this.statusOf(placeId);
+        return 'open' === status || ('waiting' === status && !!this.saved.approved[placeId]);
+    }
+
+    //  |bbs|'s rooms as the world shows them: each as an admin last let it
+    //  open while a change to it waits, else as the board has it
+    shownOf(bbs: string): BoardRoom[] {
+        return this.roomsOf(bbs).map(r => {
+            const id = placeIdOf(bbs, r.id);
+            return 'waiting' === this.statusOf(id) ? (this.saved.approved[id] ?? r) : r;
+        });
+    }
+
+    //  What changed in a room waiting for an admin since its version let
+    //  open (its fields' names), or null for a room never let open
+    changesOf(placeId: string): string[] | null {
+        const was = this.saved.approved[placeId];
+        const now = this.find(placeId);
+        if (!was || !now) {
+            return null;
+        }
+        const a = was as unknown as Record<string, unknown>;
+        const b = now as unknown as Record<string, unknown>;
+        return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])).sort();
+    }
+
     //  The hub place |bbs|'s door stands in, if an admin moved it
     doorOf(bbs: string): string | null {
         return this.deps.doors ? this.deps.doors.get(bbs) : (this.saved.doors[bbs] ?? null);
@@ -572,6 +616,9 @@ export class BoardPlaces {
             return `There's no board room ${placeId}: hubctl world rooms lists them.`;
         }
         this.saved.status[placeId] = { status, was: fingerprint(room) };
+        if ('open' === status) {
+            this.saved.approved[placeId] = room;
+        }
         this.save();
         this.tell(room.bbs);
         return null;
@@ -628,6 +675,11 @@ export class BoardPlaces {
             }
         }
         return null;
+    }
+
+    //  A room as the world shows it (shownOf)
+    shown(placeId: string): BoardRoom | null {
+        return ('waiting' === this.statusOf(placeId) ? this.saved.approved[placeId] : null) ?? this.find(placeId);
     }
 
     refresh(only?: string[]): Promise<void> {
@@ -698,8 +750,11 @@ export class BoardPlaces {
             if (s?.status !== next || s.was !== now) {
                 this.saved.status[id] = { status: next, was: now };
                 said = true;
-                if ('waiting' === next) {
-                    this.log(`board places: ${bbs}'s room ${r.id} (${r.title}) waits for an admin: hubctl world rooms`);
+                if ('open' === next) {
+                    this.saved.approved[id] = r;
+                } else if ('waiting' === next) {
+                    const kept = this.saved.approved[id] ? ', its last version let open shown meanwhile' : '';
+                    this.log(`board places: ${bbs}'s room ${r.id} (${r.title}) waits for an admin${kept}: hubctl world rooms`);
                 }
             }
         }
@@ -707,6 +762,7 @@ export class BoardPlaces {
         for (const id of keepSaid ? [] : Object.keys(this.saved.status)) {
             if (id.startsWith(`${bbs}.`) && !ids.has(id)) {
                 delete this.saved.status[id];
+                delete this.saved.approved[id];
                 said = true;
             }
         }

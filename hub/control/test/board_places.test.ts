@@ -243,6 +243,23 @@ describe('the rooms the hub takes', () => {
             records.reading = { ...reading, title: 'The New Reading Room' };
             await places.refresh();
             assert.equal(places.statusOf('coolbbs.reading'), 'waiting');
+            //  ...while its last version let open stays open, shown as it was,
+            //  the admin told what changed; across a restart too
+            assert.equal(places.isOpen('coolbbs.reading'), true);
+            assert.equal(places.shown('coolbbs.reading')!.title, 'The Reading Room');
+            assert.equal(places.shownOf('coolbbs').find(r => 'reading' === r.id)!.title, 'The Reading Room');
+            assert.equal(places.find('coolbbs.reading')!.title, 'The New Reading Room');
+            assert.deepEqual(places.changesOf('coolbbs.reading'), ['title']);
+            assert.equal(make().shown('coolbbs.reading')!.title, 'The Reading Room');
+            assert.equal(places.isOpen('coolbbs.hall'), false, 'never let open: shut while it waits');
+            assert.equal(places.changesOf('coolbbs.hall'), null);
+            //  the change let open: shown as it is now
+            places.setStatus('coolbbs.reading', 'open');
+            assert.equal(places.shown('coolbbs.reading')!.title, 'The New Reading Room');
+            assert.deepEqual(places.changesOf('coolbbs.reading'), []);
+            records.reading = { ...reading, title: 'The Newer Reading Room' };
+            await places.refresh();
+            assert.equal(places.shown('coolbbs.reading')!.title, 'The New Reading Room');
             //  suspended stays so, changed or not, and across a restart
             places.setStatus('coolbbs.hall', 'suspended');
             records.hall = { ...hall, title: 'A Hall' };
@@ -410,6 +427,14 @@ describe("boards' rooms on the running hub", () => {
             //  restored; then the board goes offline: shut while it is
             moderation.log('room-say', 'coolbbs.reading', 'restore');
             await until(() => world.isOpen('coolbbs.reading'));
+            //  changed by its board: still open, as it was, while the change waits
+            records.reading = { ...reading, title: 'The New Reading Room' };
+            await boardPlaces.refresh();
+            assert.equal(boardPlaces.statusOf('coolbbs.reading'), 'waiting');
+            assert.equal(world.isOpen('coolbbs.reading'), true);
+            assert.equal(world.place('coolbbs.reading')!.title, 'The Reading Room');
+            moderation.log('room-say', 'coolbbs.reading', 'approve');
+            await until(() => 'The New Reading Room' === world.place('coolbbs.reading')?.title);
             registry.proxyClosed('coolbbs', 'web');
             assert.equal(world.isOpen('coolbbs.reading'), false);
             assert.equal(world.go(Ben, 'the reading room'), 'That door is shut while coolbbs is offline.');

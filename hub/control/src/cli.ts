@@ -2003,6 +2003,7 @@ ${Usage}`);
                     rooms?: Record<string, { id: string; title: string; door: string | null; exits: { name: string; to: string }[] }[]>;
                     status?: Record<string, { status: string }>;
                     doors?: Record<string, string>;
+                    approved?: Record<string, unknown>;
                 };
                 const rooms = Object.entries(saved.rooms ?? {}).flatMap(([bbs, list]) => list.map(r => ({ bbs, ...r, place: `${bbs}.${r.id}` })));
                 const access = new Access(registry.db);
@@ -2025,6 +2026,7 @@ ${Usage}`);
                         const setting = roomSettingOf(config, r.bbs, w => access.has(r.bbs, w));
                         console.log(
                             `${r.place}  ${status}  ${plain(r.title)}` +
+                                ('waiting' === status && saved.approved?.[r.place] ? '\n    a change to a room let open: its last version is shown meanwhile' : '') +
                                 (r.door
                                     ? `\n    the way in: "${plain(r.door)}" in ${storeDoors(store).get(r.bbs) ?? saved.doors?.[r.bbs] ?? 'the entryway'}`
                                     : '') +

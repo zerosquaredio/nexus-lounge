@@ -908,7 +908,7 @@ export function createSite(deps: SiteDeps): Site {
             return (
                 !!setting &&
                 !!bbs &&
-                'open' === boardPlaces.statusOf(placeId) &&
+                boardPlaces.isOpen(placeId) &&
                 (setting.whileOffline || bbs.connected) &&
                 //  rated as its listing is: shown only where it may be
                 (!presence || presence.ratingAllowed(bbs)) &&
@@ -926,7 +926,7 @@ export function createSite(deps: SiteDeps): Site {
                 return `You've been asked to keep out of ${p.owner}'s rooms.`;
             }
             //  a room open only to those its board names (but its sysop)
-            const enter = p?.owner ? boardPlaces.find(placeId)?.enter : undefined;
+            const enter = p?.owner ? boardPlaces.shown(placeId)?.enter : undefined;
             if (p?.owner && enter?.length && registry.get(p.owner)?.sysopDid !== did && !inSetsNamed(did, enter)) {
                 return `${p.title} is open only to those ${p.owner} names.`;
             }
@@ -936,7 +936,7 @@ export function createSite(deps: SiteDeps): Site {
             if (!held(p.room)) {
                 return 'That door is still opening: try again in a moment.';
             }
-            if ('open' === boardPlaces.statusOf(placeId) && !registry.get(p.owner)?.connected) {
+            if (boardPlaces.isOpen(placeId) && !registry.get(p.owner)?.connected) {
                 return `That door is shut while ${p.owner} is offline.`;
             }
             return 'That door is shut.';
@@ -955,7 +955,8 @@ export function createSite(deps: SiteDeps): Site {
             if ('mud' === registry.system(bbs)?.kind) {
                 return mudEntrances();
             }
-            const rooms = boardPlaces.roomsOf(bbs).filter(r => 'refused' !== boardPlaces.statusOf(placeIdOf(bbs, r.id)));
+            //  each as last let open while a change to it waits
+            const rooms = boardPlaces.shownOf(bbs).filter(r => 'refused' !== boardPlaces.statusOf(placeIdOf(bbs, r.id)));
             const host = boardPlaces.doorOf(bbs) ?? world.entry.id;
             //  its door, an instance in the world store, where it opens from
             if (rooms.length) {
@@ -1258,7 +1259,7 @@ export function createSite(deps: SiteDeps): Site {
                       .flatMap(b =>
                           places.roomsOf(b).map(room => {
                               const placeId = placeIdOf(b, room.id);
-                              return { placeId, room, status: places.statusOf(placeId) };
+                              return { placeId, room, status: places.statusOf(placeId), changes: places.changesOf(placeId) };
                           })
                       )
                       .filter(r => 'waiting' === r.status)
@@ -3146,7 +3147,7 @@ ${curates ? `<h2>Waiting for review (${waiting.length})</h2>${waiting.length ? w
         portal: string
     ): { title: string; text: string; join: boolean } | null {
         const place = world?.places.find(p => p.portals?.some(x => x.board === bbs && x.name === portal));
-        const room = place ? boardPlaces?.find(place.id) : null;
+        const room = place ? boardPlaces?.shown(place.id) : null;
         if (!place || !room) {
             return null;
         }

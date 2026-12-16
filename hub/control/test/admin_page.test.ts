@@ -26,6 +26,8 @@ function fakePlaces(rooms: BoardRoom[]) {
         boards: () => ['coolbbs'],
         roomsOf: (b: string) => ('coolbbs' === b ? rooms : []),
         statusOf: (id: string) => status[id] ?? 'waiting',
+        //  none let open before, so nothing changed since
+        changesOf: () => null,
         setStatus(id: string, s: RoomStatus) {
             if (!rooms.some(r => `coolbbs.${r.id}` === id)) {
                 return `There's no board room ${id}`;

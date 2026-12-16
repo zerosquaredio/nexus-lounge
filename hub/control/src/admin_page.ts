@@ -45,6 +45,9 @@ export interface WaitingRoom {
     placeId: string;
     room: BoardRoom;
     status: RoomStatus;
+    //  for a change to a room let open before: what changed (its fields),
+    //  while everyone sees its last version let open
+    changes?: string[] | null;
 }
 
 //  A board's request, with what the admins need to decide it
@@ -254,7 +257,7 @@ ${r.note ? `<blockquote>${esc(r.note)}</blockquote>` : ''}
         })}</p></div>`;
     });
 
-    const rooms = items.rooms.map(({ placeId, room }) => {
+    const rooms = items.rooms.map(({ placeId, room, changes }) => {
         const exits = room.exits.map(e => esc(e.name)).join(', ');
         const portals = (room.portals ?? []).map(p => esc(p.title)).join(', ');
         return `<div class="item"><p><strong>${esc(room.title)}</strong> <span class="dim">${esc(placeId)}, ${esc(
@@ -264,8 +267,12 @@ ${r.note ? `<blockquote>${esc(r.note)}</blockquote>` : ''}
 <p>${room.door ? `Its door: “${esc(room.door)}”. ` : ''}${exits ? `Exits: ${exits}. ` : ''}${
             portals ? `Portals: ${portals}. ` : ''
         }${room.enter?.length ? `Who may go in: ${room.enter.map(esc).join(', ')}.` : ''}</p>
-<p class="dim">Admins can go in from <a href="/space">the map</a> to look round while it waits.</p>
-<p>${button('room', placeId, 'approve', 'Open it')} ${button('room', placeId, 'refuse', 'Refuse…')}</p></div>`;
+${
+            changes
+                ? `<p class="dim">A change to a room already open (${changes.length ? `its ${changes.map(esc).join(', ')}` : 'nothing people see'}): everyone, admins too, sees its last version let open until this is.</p>`
+                : `<p class="dim">Admins can go in from <a href="/space">the map</a> to look round while it waits.</p>`
+        }
+<p>${button('room', placeId, 'approve', changes ? 'Open the change' : 'Open it')} ${button('room', placeId, 'refuse', 'Refuse…')}</p></div>`;
     });
 
     const waiting = items.waiting.map(
