@@ -523,4 +523,8 @@ bed to sit on.
   (`/looks/preview`, a Light background box, for the visit) and the
   world's 3D view (a Light background button, kept on the device as Wires
   is; the page's own colour until switched) draw on the same two colours
-  (`model_viewer.js` StageColours).
+  (`model_stage.js` StageColours). The viewer and the look preview share
+  one stage (`web/model_stage.js`: the see-through renderer over the
+  page's dark or light, keeping it the canvas's size, framing a model,
+  and the Light background button); each keeps its own lights, the
+  preview the world's.
