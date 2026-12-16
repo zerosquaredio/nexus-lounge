@@ -230,6 +230,7 @@ ${
 <label><input type="checkbox" id="preview-turn"> Turn</label>
 <label><input type="checkbox" id="preview-wire"> Wireframe</label>
 <label><input type="checkbox" id="preview-light" checked> Soft light (Medium and High)</label>
+<label><input type="checkbox" id="preview-backdrop"> Light background</label>
 <label>Moving <select id="preview-anim"><option value="">still</option></select></label>
 </div>
 <div class="preview-views" hidden>

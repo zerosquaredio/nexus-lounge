@@ -193,8 +193,8 @@ body:has(.map-stage.full) { overflow: hidden; }
 .space-3d .stage .build-bar { margin: 0; }
 .space-3d canvas { display: block; width: 100%; touch-action: none; border: 1px solid var(--line); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .space-3d canvas:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
-.space-3d .view > .tools { position: absolute; top: .3rem; left: .3rem; display: flex; gap: .25rem; }
-.space-3d .view > .tools button { padding: .1rem .5rem; font-size: .8rem; opacity: .85; }
+.space-3d .view > .tools { position: absolute; top: .3rem; left: .3rem; display: flex; flex-wrap: wrap; gap: .25rem; right: 4.5rem; pointer-events: none; }
+.space-3d .view > .tools button { padding: .1rem .5rem; font-size: .8rem; opacity: .85; white-space: nowrap; pointer-events: auto; }
 .space-3d .view > .tools button[aria-pressed="true"] { font-weight: bold; }
 .space-3d .fps { position: absolute; top: .3rem; right: .5rem; font-size: .75rem; color: var(--dim); }
 .space-3d .bench { position: absolute; left: .5rem; right: .5rem; bottom: .5rem; max-height: 80%; overflow: auto; padding: .5rem; background: var(--bg); opacity: .95; border-radius: 4px; }
@@ -314,6 +314,9 @@ export const MapScript = String.raw`(function () {
     //  and its Wires switch (resource_node.md §1.2)
     var wires3d = false;
     try { wires3d = '1' === localStorage.getItem('hub-wires-3d'); } catch (e) { /* none kept */ }
+    //  the 3D view's background: 'light' or 'dark', or '' for the page's own
+    var backdrop3d = '';
+    try { backdrop3d = localStorage.getItem('hub-backdrop-3d') || ''; } catch (e) { /* none kept */ }
     function temperature(v, rounded) {
         if ('number' !== typeof v.temperature) { return ''; }
         var t = 'f' === units ? v.temperature * 9 / 5 + 32 : v.temperature;
@@ -4092,6 +4095,8 @@ export const MapScript = String.raw`(function () {
         walkTo: function (at) { send('walk', { x: Math.round(at.x * 10) / 10, z: Math.round(at.z * 10) / 10 }); },
         detail: function () { return detail3d; },
         wires: function () { return wires3d; },
+        backdrop: function () { return backdrop3d; },
+        setBackdrop: function (b) { backdrop3d = b; try { localStorage.setItem('hub-backdrop-3d', b); } catch (e) { /* this page only */ } },
         setWires: function (on) { wires3d = !!on; try { localStorage.setItem('hub-wires-3d', on ? '1' : '0'); } catch (e) { /* this page only */ } },
         setDetail: function (d) { var was = detail3d; detail3d = d; try { localStorage.setItem('hub-detail-3d', d); } catch (e) { /* this page only */ } if (('debug' === was) !== ('debug' === d)) { draw(); } },
         throwAim: function () { return throwAim; },

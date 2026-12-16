@@ -519,4 +519,8 @@ bed to sit on.
   shows a model.** The viewer's own button (`model_viewer.js` option
   `backdrop`, Light background) on the `/art` pages, a node file's page
   and the Chooser's stage alike, dark at first, for the visit only; one
-  style for them all (`model_files.ts` ViewerStyle).
+  style for them all (`model_files.ts` ViewerStyle). The look preview
+  (`/looks/preview`, a Light background box, for the visit) and the
+  world's 3D view (a Light background button, kept on the device as Wires
+  is; the page's own colour until switched) draw on the same two colours
+  (`model_viewer.js` StageColours).

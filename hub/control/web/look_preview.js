@@ -26,6 +26,7 @@ import {
 import { OrbitControls } from '../vendor/three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
 import { armFit, fetchGlb, fitArms, freeModel, restingPose, sharedClips, useRenderer } from './model_load.js';
+import { StageColours } from './model_viewer.js';
 
 const PreviewPath = '/looks/preview';
 const $ = id => document.getElementById(id);
@@ -54,7 +55,7 @@ function setUp() {
             const renderer = new WebGLRenderer({ canvas: $(id), antialias: true });
             renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
             const scene = new Scene();
-            scene.background = new Color(0x2a2d31);
+            scene.background = new Color($('preview-backdrop')?.checked ? StageColours.light : StageColours.dark);
             scene.add(new HemisphereLight(0xffffff, 0x404060, 2.2));
             const sun = new DirectionalLight(0xffffff, 2);
             sun.position.set(3, 5, 4);
@@ -154,6 +155,13 @@ function animate() {
 function light() {
     for (const s of sides) {
         s.scene.environmentIntensity = $('preview-light').checked ? 1 : 0;
+    }
+}
+
+//  the stage dark or light (for the visit)
+function backdrop() {
+    for (const s of sides) {
+        s.scene.background = new Color($('preview-backdrop').checked ? StageColours.light : StageColours.dark);
     }
 }
 
@@ -349,6 +357,7 @@ if (root) {
     $('preview-wire').addEventListener('change', wire);
     $('preview-anim').addEventListener('change', animate);
     $('preview-light').addEventListener('change', light);
+    $('preview-backdrop').addEventListener('change', backdrop);
     if (root.dataset.report) {
         show(JSON.parse(root.dataset.report), root.dataset.title || '');
     }

@@ -97,6 +97,12 @@ const FrameWindow = 60;
 //  and is written to the page this often, in milliseconds
 const StatsEvery = 500;
 
+//  The stage's two colours, for 3D views drawn on a colour of their own
+//  rather than over the page (the look preview, the world's 3D view): the
+//  middle of the gradients the page's own stages use (model_files.ts
+//  ViewerStyle)
+export const StageColours = { dark: 0x15121f, light: 0xe8e8ee };
+
 const Messages = {
     loading: 'Loading the model…',
     failed: 'This model could not be loaded.',

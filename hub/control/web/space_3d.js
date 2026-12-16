@@ -73,6 +73,7 @@ import { armFit, fetchGlb, fitArms, freeModel, restingPose, sharedClips, useRend
 import { Effects } from './space_fx.js';
 import { meshBox, nodeColour, Wires } from './space_wires.js';
 import { DeckScreen, isScreenPart, RainScreen, screenParts, showOn } from './space_screens.js';
+import { StageColours } from './model_viewer.js';
 
 //  Looks (looks.ts, build_board_manifest.md decision 12): what the hub
 //  says to draw for a slot, in place of the shape built in here. A model is
@@ -542,6 +543,9 @@ class View3D {
         this.zoomButtons = [button('−', 'Camera farther (-)', () => this.zoom(1)), button('+', 'Camera nearer (+)', () => this.zoom(-1))];
         this.soundButton = button('Sound', "Play the room's sound, if it has one", () => this.toggleSound());
         this.soundButton.setAttribute('aria-pressed', this.soundOn ? 'true' : 'false');
+        //  behind the place: the page's own colour, or the stage's dark or
+        //  light, as switched (kept on this device by the map page)
+        this.backdropButton = button('Light background', 'A light background behind the place, or a dark one', () => this.toggleBackdrop());
         //  build mode: what the camera circles (C)
         this.backButton = button('Back to me', 'Circle round yourself (C)', () => this.toggleFocus());
         this.backButton.hidden = true;
@@ -624,6 +628,7 @@ class View3D {
         useRenderer(this.renderer);
         this.scene = new Scene();
         this.scene.background = new Color(this.colours.bg);
+        this.showBackdrop();
         this.hemi = new HemisphereLight(0xffffff, 0x404060, 2.2);
         this.scene.add(this.hemi);
         this.applyDetail(false);
@@ -1689,6 +1694,24 @@ class View3D {
                 this.screens.delete(id);
             }
         }
+    }
+
+    //  The background: as switched (the stage's light or dark), else the
+    //  page's own colour; the button pressed while it's light
+    showBackdrop() {
+        const chose = (this.map.backdrop && this.map.backdrop()) || '';
+        const page = new Color(this.colours.bg);
+        this.scene.background = 'light' === chose ? new Color(StageColours.light) : 'dark' === chose ? new Color(StageColours.dark) : page;
+        const light = 'light' === chose || ('' === chose && page.getHSL({ h: 0, s: 0, l: 0 }).l > 0.5);
+        this.backdropButton.setAttribute('aria-pressed', light ? 'true' : 'false');
+    }
+
+    toggleBackdrop() {
+        const light = 'true' === this.backdropButton.getAttribute('aria-pressed');
+        if (this.map.setBackdrop) {
+            this.map.setBackdrop(light ? 'dark' : 'light');
+        }
+        this.showBackdrop();
     }
 
     //  The Wires switch, kept on this device by the map page
