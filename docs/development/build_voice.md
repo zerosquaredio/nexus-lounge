@@ -135,10 +135,20 @@ where its camera is (`ears`). **Tried** on a scratch hub with LiveKit
 test tone (no real mic) heard by Ben in the Workshop, named and ringed;
 Ben not hearing her from the Entryway, then following into the Garden's
 room as he walked, silent. (Browsers send no media to 127.0.0.1: a local
-server needs the machine's own address.) **Not yet:** blocks and
-moderators through LiveKit's server API (decision 10; meanwhile a
-person's own mutes don't silence a voice), hold-to-talk, a speaker's
-glow in 3D, and the privacy notice's line.
+server needs the machine's own address.) **Rooms kept by the hub, not the browser** (2026-12-15): every three
+seconds the hub looks in each place's room through LiveKit's own API
+(`Voice.sweep`, with a short-lived admin token only it can sign: list
+rooms, list who's in one, remove someone) and sends out anyone who may
+not be there: no longer standing in that place, kept out of it, blocked
+from the space or its rooms, or no longer let into the space at all. The
+pass is given by the same rule. A browser sent out asks again five
+seconds later, so it's back if that was a moment's race and told why not
+if it wasn't. Tried against the real server: Cara walking off with her
+browser kept in the Workshop's room, sent out by the hub
+(`SERVICE_REQUEST_REMOVE_PARTICIPANT`). A person's own mutes already
+hold: someone muted isn't in the muter's live model, so their voice is
+never fetched. **Not yet:** hold-to-talk, a speaker's glow in 3D, and the
+privacy notice's line.
 
 ## 3. Later
 

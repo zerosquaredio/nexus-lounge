@@ -3,8 +3,11 @@
 //  in which room, by a pass (a LiveKit access token, signed here with the
 //  key the server and the hub share, so nothing new is needed to make it).
 //  A pass is for one person, for the room of the place they stand in, for
-//  a few minutes: moving on, their browser asks for the next room's.
-//  Nothing is recorded, by the server or here.
+//  a few minutes: moving on, their browser asks for the next room's. The
+//  hub doesn't leave it to the browser to go: every few seconds it looks in
+//  each room (the server's own API, by a token only the hub can sign) and
+//  sends out anyone no longer let be there (moved on, out of the world,
+//  kept out, blocked or banned). Nothing is recorded, by the server or here.
 
 import { createHmac } from 'node:crypto';
 import type { HubConfig } from './config.ts';
@@ -18,9 +21,18 @@ export const MinVoiceSecret = 32;
 //  how long a pass lets someone join with (once in, they stay till they
 //  leave or are sent out)
 export const PassSeconds = 10 * 60;
+//  how often each room is looked in (ms)
+export const SweepMs = 3000;
+//  the hub's own tokens for the server's API, short-lived
+const AdminSeconds = 60;
 
-//  The name a place's room has on the voice server
+//  The name a place's room has on the voice server, and the place a room
+//  is for (null: not one of the hub's)
 export const voiceRoomOf = (placeId: string): string => `place-${placeId}`;
+export const placeOfRoom = (room: string): string | null => (room.startsWith('place-') ? room.slice(6) : null);
+
+//  how the hub asks the server: a method of its RoomService, with a body
+export type VoiceApi = (method: string, body: object, token: string) => Promise<unknown>;
 
 //  The voice server's name, from its address (voice.hub.example), where
 //  voice is on; Caddy serves it and makes its certificate
@@ -60,12 +72,81 @@ export class Voice {
     private readonly key: string;
     private readonly secret: string;
     private readonly now: () => number;
+    private readonly api: VoiceApi;
+    private sweeping = false;
 
-    constructor(config: Pick<HubConfig, 'space'>, key: string, secret: string, now: () => number = Date.now) {
+    //  |api|: how the server is asked (its Twirp API, on 127.0.0.1, by default)
+    constructor(config: Pick<HubConfig, 'space'>, key: string, secret: string, now: () => number = Date.now, api?: VoiceApi) {
         this.url = config.space.voice.url.replace(/\/$/, '');
         this.key = key;
         this.secret = secret;
         this.now = now;
+        const local = `http://127.0.0.1:${config.space.voice.port}`;
+        this.api =
+            api ??
+            (async (method, body, token) => {
+                const res = await fetch(`${local}/twirp/livekit.RoomService/${method}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                    body: JSON.stringify(body),
+                    signal: AbortSignal.timeout(5000),
+                });
+                if (!res.ok) {
+                    throw new Error(`the voice server answered ${res.status} to ${method}`);
+                }
+                return res.json();
+            });
+    }
+
+    //  The hub's own token for the server's API: to list rooms and, in one
+    //  room (or none: listing), to see and send out who's in it
+    private adminToken(room?: string): string {
+        const now = Math.floor(this.now() / 1000);
+        return signJwt({ iss: this.key, sub: 'hub', nbf: now - 10, exp: now + AdminSeconds, video: { roomList: true, roomAdmin: true, ...(room ? { room } : {}) } }, this.secret);
+    }
+
+    //  The hub's rooms on the server, and who's in each (their DIDs)
+    async rooms(): Promise<{ room: string; place: string; people: string[] }[]> {
+        const listed = (await this.api('ListRooms', {}, this.adminToken())) as { rooms?: { name?: string }[] };
+        const out = [];
+        for (const r of listed.rooms ?? []) {
+            const place = r.name ? placeOfRoom(r.name) : null;
+            if (!r.name || !place) {
+                continue;
+            }
+            const who = (await this.api('ListParticipants', { room: r.name }, this.adminToken(r.name))) as { participants?: { identity?: string }[] };
+            out.push({ room: r.name, place, people: (who.participants ?? []).map(p => p.identity ?? '').filter(Boolean) });
+        }
+        return out;
+    }
+
+    //  |did| sent out of |room|
+    async remove(room: string, did: string): Promise<void> {
+        await this.api('RemoveParticipant', { room, identity: did }, this.adminToken(room));
+    }
+
+    //  Each room looked in, and anyone |mayStay| says may not be in its
+    //  place sent out; returns who went (a look still running is let be)
+    async sweep(mayStay: (did: string, placeId: string) => boolean, log: (line: string) => void = () => {}): Promise<{ room: string; did: string }[]> {
+        if (this.sweeping) {
+            return [];
+        }
+        this.sweeping = true;
+        const out: { room: string; did: string }[] = [];
+        try {
+            for (const r of await this.rooms()) {
+                for (const did of r.people) {
+                    if (!mayStay(did, r.place)) {
+                        await this.remove(r.room, did);
+                        out.push({ room: r.room, did });
+                        log(`voice: ${did} sent out of ${r.room}`);
+                    }
+                }
+            }
+        } finally {
+            this.sweeping = false;
+        }
+        return out;
     }
 
     //  A pass for |who| (their DID, and the name shown for them) to the room

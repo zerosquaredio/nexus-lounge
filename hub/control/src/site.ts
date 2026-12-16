@@ -54,7 +54,7 @@ import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { BbsChatPath, ChatPath, type Chat } from './chat.ts';
-import type { Voice } from './voice.ts';
+import { SweepMs, type Voice } from './voice.ts';
 import {
     chatPageBody,
     chatPane,
@@ -3935,6 +3935,20 @@ ${list || '<p class="dim">None.</p>'}
     }
 
     //  A single-use chat login for the person signed in
+    //  Whether |did| may be in the voice room of |placeId|: let into the
+    //  space and its rooms, standing in that place, and let be there (the
+    //  pass's rule, and the rule each room is kept to)
+    function voiceMayStay(did: string, placeId: string): boolean {
+        return (
+            !!world &&
+            !!presence?.mayJoin(did) &&
+            !blockedFrom(did, 'space') &&
+            !blockedFrom(did, 'room') &&
+            world.where.get(did)?.place === placeId &&
+            !world.mayEnter(did, placeId)
+        );
+    }
+
     //  A pass to hear and be heard in the place someone stands in: signed in,
     //  in the world, not kept out of rooms, and still let be in that place
     function voicePass(res: ServerResponse, who: WebSession | null): void {
@@ -3945,7 +3959,7 @@ ${list || '<p class="dim">None.</p>'}
         if (!who) {
             return json(res, 401, { error: 'Sign in first.' });
         }
-        const blocked = blockedFrom(who.did, 'room');
+        const blocked = blockedFrom(who.did, 'space') ?? blockedFrom(who.did, 'room');
         if (blocked) {
             return json(res, 403, { error: blocked });
         }
@@ -3956,6 +3970,9 @@ ${list || '<p class="dim">None.</p>'}
         const kept = world.mayEnter(who.did, here);
         if (kept) {
             return json(res, 403, { error: kept });
+        }
+        if (!voiceMayStay(who.did, here)) {
+            return json(res, 403, { error: "You can't join the space's voice right now." });
         }
         if (!voiceLimit.allow(who.did)) {
             return json(res, 429, { error: 'Too many attempts; try again in a minute.' });
@@ -6069,11 +6086,40 @@ ${footer()}`,
             }
         });
     });
+    //  voice rooms kept to who may be in them (voice.ts): every few seconds,
+    //  anyone no longer standing in a room's place, let be there, or let in
+    //  at all is sent out, whatever their browser does. A fault is logged
+    //  once, until it changes
+    let voiceFault = '';
+    const voiceTimer =
+        deps.voice && world
+            ? setInterval(() => {
+                  deps.voice!.sweep(voiceMayStay, log).then(
+                      () => {
+                          if (voiceFault) {
+                              log('voice: the server answers again');
+                              voiceFault = '';
+                          }
+                      },
+                      e => {
+                          const said = (e as Error).message;
+                          if (said !== voiceFault) {
+                              log(`voice: can't look in the rooms: ${said}`);
+                              voiceFault = said;
+                          }
+                      }
+                  );
+              }, SweepMs)
+            : null;
+    voiceTimer?.unref();
     server.on('close', () => {
         if (boardTimer) {
             clearInterval(boardTimer);
         }
         clearInterval(bridgeTimer);
+        if (voiceTimer) {
+            clearInterval(voiceTimer);
+        }
     });
     //  The chat connection and the live model: only from the hub's own pages,
     //  for someone signed in. chat.ts and live.ts check the join rule. And

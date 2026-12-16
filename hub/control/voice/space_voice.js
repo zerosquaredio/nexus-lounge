@@ -28,6 +28,8 @@ const MostHeard = 8;
 //  how often who's heard, and from where, is worked out again (ms)
 const PlaceEvery = 100;
 const ChooseEvery = 1000;
+//  how soon after being cut off it asks to join again (ms)
+const RejoinMs = 5000;
 
 export class SpaceVoice {
     constructor(page) {
@@ -84,10 +86,20 @@ export class SpaceVoice {
         room.on(RoomEvent.TrackUnsubscribed, (track, pub, who) => this.unhear(who.identity));
         room.on(RoomEvent.ParticipantDisconnected, who => this.unhear(who.identity));
         room.on(RoomEvent.ActiveSpeakersChanged, speakers => this.page.speaking(speakers.map(s => s.identity)));
+        //  sent out (the hub keeps each room to who may be in it) or cut
+        //  off: asked again in a moment, which lets them back in if they
+        //  may be, or says why not
         room.on(RoomEvent.Disconnected, () => {
             if (this.room === room) {
                 this.room = null;
+                this.place = null;
+                for (const did of [...this.heard.keys()]) {
+                    this.unhear(did);
+                }
                 this.page.speaking([]);
+                if (!this.stopped) {
+                    setTimeout(() => this.follow(), RejoinMs);
+                }
             }
         });
         try {

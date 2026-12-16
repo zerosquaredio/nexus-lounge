@@ -8,7 +8,8 @@ import { caddyfile } from '../src/generate.ts';
 import { Profiles } from '../src/profiles.ts';
 import { Registry } from '../src/registry.ts';
 import { createSite } from '../src/site.ts';
-import { PassSeconds, signJwt, Voice, voiceHost, voiceRoomOf } from '../src/voice.ts';
+import { PassSeconds, placeOfRoom, signJwt, Voice, voiceHost, voiceRoomOf, type VoiceApi } from '../src/voice.ts';
+import { Moderation } from '../src/moderation.ts';
 import { World } from '../src/world.ts';
 import { OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
 
@@ -93,8 +94,58 @@ describe('voice passes', () => {
     });
 });
 
+//  A stand-in voice server: its rooms and who's in each, and every call
+function fakeServer(rooms: Record<string, string[]>) {
+    const calls: { method: string; body: any; token: Record<string, any> }[] = [];
+    const api: VoiceApi = async (method, body: any, token) => {
+        calls.push({ method, body, token: opened(token) });
+        if ('ListRooms' === method) {
+            return { rooms: Object.keys(rooms).map(name => ({ name })) };
+        }
+        if ('ListParticipants' === method) {
+            return { participants: (rooms[body.room] ?? []).map(identity => ({ identity })) };
+        }
+        if ('RemoveParticipant' === method) {
+            rooms[body.room] = (rooms[body.room] ?? []).filter(d => d !== body.identity);
+            return {};
+        }
+        throw new Error(`no ${method}`);
+    };
+    return { rooms, calls, api };
+}
+
+describe("keeping voice rooms to who may be in them", () => {
+    it("sends out of each place's room whoever may not be in that place, by the hub's own admin token", async () => {
+        const server = fakeServer({ 'place-entry': [Ana, Ben], 'place-garden': [Ana], 'someone-elses': [Ben] });
+        const voice = new Voice(settings(), 'APIkey', Secret, Date.now, server.api);
+        //  Ana stands in the garden, Ben in the entry
+        const at: Record<string, string> = { [Ana]: 'garden', [Ben]: 'entry' };
+        const logs: string[] = [];
+        const out = await voice.sweep((did, place) => at[did] === place, l => logs.push(l));
+        assert.deepEqual(out, [{ room: 'place-entry', did: Ana }]);
+        assert.deepEqual(server.rooms, { 'place-entry': [Ben], 'place-garden': [Ana], 'someone-elses': [Ben] }, 'a room not the hub\'s left alone');
+        assert.deepEqual(logs, [`voice: ${Ana} sent out of place-entry`]);
+        const removal = server.calls.find(c => 'RemoveParticipant' === c.method)!;
+        assert.deepEqual(removal.body, { room: 'place-entry', identity: Ana });
+        assert.deepEqual(removal.token.video, { roomList: true, roomAdmin: true, room: 'place-entry' });
+        assert.equal(removal.token.iss, 'APIkey');
+        assert.equal(placeOfRoom('place-garden'), 'garden');
+        assert.equal(placeOfRoom('someone-elses'), null);
+    });
+
+    it('looks once at a time', async () => {
+        let release = () => {};
+        const slow: VoiceApi = method => (method === 'ListRooms' ? new Promise(r => (release = () => r({ rooms: [] }))) : Promise.resolve({}));
+        const voice = new Voice(settings(), 'APIkey', Secret, Date.now, slow);
+        const first = voice.sweep(() => false);
+        assert.deepEqual(await voice.sweep(() => false), [], 'the second, while the first runs, does nothing');
+        release();
+        assert.deepEqual(await first, []);
+    });
+});
+
 describe('voice on the running hub', () => {
-    async function hub(voiceOn = true) {
+    async function hub(voiceOn = true, api?: VoiceApi) {
         const config = settings(voiceOn);
         const registry = new Registry(':memory:', config.registration);
         const profiles = new Profiles(registry.db);
@@ -111,7 +162,7 @@ describe('voice on the running hub', () => {
             async start() { return ''; }, async finish() { throw new Error('unused'); }, createSession() { return ''; },
             session: (t?: string) => (t && sessions[t] ? { ...sessions[t]!, expiresAt: Date.now() + 3_600_000 } : null), endSession() {},
         };
-        const voice = voiceOn ? new Voice(config, 'APIkey', Secret) : null;
+        const voice = voiceOn ? new Voice(config, 'APIkey', Secret, Date.now, api) : null;
         const site = createSite({ config, registry, signin: signin as never, chat: chat as never, world, voice, log: () => {} });
         await new Promise<void>(r => site.listen(0, '127.0.0.1', () => r()));
         const port = (site.address() as AddressInfo).port;
@@ -132,7 +183,7 @@ describe('voice on the running hub', () => {
                 req.on('error', reject);
                 req.end();
             });
-        return { site, world, call, close: async () => { site.closeAllConnections(); await new Promise(r => site.close(r)); } };
+        return { site, world, call, registry, close: async () => { site.closeAllConnections(); await new Promise(r => site.close(r)); } };
     }
 
     it('gives a pass to the room of the place someone stands in, and none to anyone else', async () => {
@@ -169,6 +220,32 @@ describe('voice on the running hub', () => {
             assert.match(String(script.headers['content-type']), /^text\/javascript/);
             assert.match(script.text, /from '\.\.\/vendor\/livekit\/livekit-client\.esm\.mjs'/);
             assert.equal((await h.call('GET', '/vendor/livekit/livekit-client.esm.mjs')).status, 200);
+        } finally {
+            await h.close();
+        }
+    });
+
+    it('sends out of a room anyone who walked away or was blocked, whatever their browser does', async () => {
+        const server = fakeServer({ 'place-entry': [], 'place-garden': [] });
+        const h = await hub(true, server.api);
+        const until = async (done: () => boolean) => {
+            for (let i = 0; i < 80 && !done(); i++) {
+                await new Promise(r => setTimeout(r, 100));
+            }
+            assert.ok(done());
+        };
+        try {
+            h.world.enter(Ana);
+            h.world.enter(Ben);
+            //  both joined the entry's room
+            server.rooms['place-entry'] = [Ana, Ben];
+            //  Ana walks to the garden, her browser staying in the entry's room
+            assert.equal(h.world.go(Ana, 'north'), null);
+            await until(() => !server.rooms['place-entry']!.includes(Ana));
+            assert.deepEqual(server.rooms['place-entry'], [Ben], 'Ben may stay');
+            //  Ben blocked from the space's rooms by an admin: sent out too
+            new Moderation(h.registry.db).block(Ben, 'room', { reason: 'test' });
+            await until(() => !server.rooms['place-entry']!.includes(Ben));
         } finally {
             await h.close();
         }
