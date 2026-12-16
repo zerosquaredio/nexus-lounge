@@ -985,6 +985,15 @@ serves a library baked by the admin):
 | Done when | Phase 1: a VRM 1.0 look's humanoid bone map and licence are read and kept (and MToon, its toon material), things held sit in its hands and clips are shared between avatars; then expressions, a look's options and attachments, and face tracking by webcam (opt-in, ARKit's names) (phase 2); and bodies in VR (phase 3) |
 | Status | Noted 2026-12-12 at the owner's request; the direction (VRM) the owner's; not designed, nothing built |
 
+### H44. A design pass over every page and control
+
+| | |
+|---|---|
+| Implements | The owner's request (2026-12-16): the pages and the controls on the map and in 3D have grown piece by piece and feel janky; a comprehensive look at the interfaces to make them polished and intuitive |
+| Depends on | Best after the voice and moderation work (H37 §2f) settles, so it isn't redone; small shared pieces can start sooner |
+| Done when | Every page and view audited (screenshots at phone, tablet and desktop sizes, each theme, keyboard and screen reader); a small design system written down and used everywhere (type scale, spacing, colours from the palette, buttons, panels, lists, forms, notices, the bars on the map and in 3D); the worst flows redone (joining voice, muting, building, choosing looks); checked again the same way |
+| Status | Noted 2026-12-16 at the owner's request; not started. Tools: the browser here for screenshots and accessibility checks at each size and theme; mock-ups as private artifacts on claude.ai only if the owner opts in (an outside service) |
+
 ### Ideas from the reviews, not yet planned
 
 From the Resonite and Vircadia reviews (2026-12-09 and 10). Each lesson
