@@ -401,6 +401,15 @@ export class DeckScreen {
         if (this.still || Math.floor(now / 530) % 2 === 0) {
             ctx.fillRect(pad + ctx.measureText(`${ready}>`).width + 4, h - pad - 20, 9, 16);
         }
+        //  the glass over it: a faint sheen across its top corner, still, as
+        //  a light in the room would leave (whatever a model's own picture
+        //  painted there is drawn over by the live screen)
+        const sheen = ctx.createLinearGradient(0, 0, w * 0.75, h * 0.45);
+        sheen.addColorStop(0, 'rgba(255,255,255,0.13)');
+        sheen.addColorStop(0.45, 'rgba(255,255,255,0.04)');
+        sheen.addColorStop(0.46, 'rgba(255,255,255,0)');
+        ctx.fillStyle = sheen;
+        ctx.fillRect(0, 0, w, h);
     }
 
     dispose() {
