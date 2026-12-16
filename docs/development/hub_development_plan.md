@@ -1006,6 +1006,15 @@ panel: spoken lines and chat off, leaving the place's events and notices
 alone (arrivals, things used, room notices). **In VR:** a pop-up panel
 showing the same and taking text (the headset's keyboard, or voice).
 
+### H45. Flipbook screens: a model's screen that plays a short video
+
+| | |
+|---|---|
+| Implements | The owner's request (2026-12-16), from the radiola TV of "The Matrix White Room" model (commonfactory, CC BY 4.0), whose screen plays a 200-frame video as 200 stacked planes slid forward in turn (200 animated tracks, over the checker's 64) |
+| Design | One picture area instead: the frames laid out as a grid in one image, the screen's own material marked in its glTF `extras` (`hubFlipbook`: frames, columns, rows, fps, and the order of frames where some repeat), and the 3D view stepping the texture through the grid (offset and repeat) at that rate. One draw call and one texture; within the checker's limits; the lighter copy (`3d-low`) keeps it at its smaller size. Any model may use it (laptop and deck screens later) |
+| Open | What plays: the film's own frames, in the White Room model, aren't the model maker's to license, so not served from the hub; recommended our own (green code rain made by the hub's own code, or a free film) |
+| Status | Noted 2026-12-16; not started |
+
 ### Ideas from the reviews, not yet planned
 
 From the Resonite and Vircadia reviews (2026-12-09 and 10). Each lesson
