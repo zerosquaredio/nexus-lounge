@@ -1442,6 +1442,39 @@ class View3D {
         }
     }
 
+    //  Each frame: a soft ring at the feet of whoever is speaking (voice,
+    //  as the map rings them), breathing with their voice's turn; still for
+    //  those who'd rather nothing moved
+    showSpeakers(seconds) {
+        const speaking = (this.map.speaking && this.map.speaking()) || {};
+        for (const [id, m] of this.movers) {
+            if (!id.startsWith('person:')) {
+                continue;
+            }
+            let ring = m.group.getObjectByName('speaking');
+            if (!speaking[id]) {
+                if (ring) {
+                    ring.visible = false;
+                }
+                continue;
+            }
+            if (!ring) {
+                ring = new Mesh(
+                    new RingGeometry(0.42, 0.5, 40, 1),
+                    new MeshBasicMaterial({ color: this.colours.accent, side: DoubleSide, transparent: true, opacity: 0.7, depthWrite: false })
+                );
+                ring.name = 'speaking';
+                ring.rotation.x = -Math.PI / 2;
+                ring.position.y = 0.03;
+                ring.raycast = () => {};
+                m.group.add(ring);
+            }
+            ring.visible = true;
+            const k = this.still ? 1 : 1 + 0.08 * Math.sin(seconds * 6);
+            ring.scale.set(k, k, k);
+        }
+    }
+
     //  Each frame: decks bob gently as they hover; one worn at the hip goes
     //  with the hips, by the right one, as they walk
     bobDecks(seconds) {
@@ -4103,6 +4136,7 @@ class View3D {
         this.wires.tick(now / 1000);
         this.screensTick(now);
         this.bobDecks(now / 1000);
+        this.showSpeakers(now / 1000);
         this.placeCamera(zone, me, dt);
         this.drawFrame();
         if (this.bench && this.bench.sampling) {

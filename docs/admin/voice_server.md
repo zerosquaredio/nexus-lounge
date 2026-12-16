@@ -155,6 +155,6 @@ published (`.gitattributes`).
 
 ## 7. Not yet
 
-Hold a key to talk; a speaker's glow in the 3D view; the TURN relay;
+The TURN relay;
 transcription and spoken typed lines (later steps of the design, each
 opt-in and said so).

@@ -221,7 +221,7 @@ body > .screen-view { position: fixed; z-index: 60; }
 <button type="button" id="view-2d" aria-pressed="true">2D</button>
 <button type="button" id="view-3d" aria-pressed="false">3D</button></p>
 <p class="voice-bar" id="voice-bar" hidden${voice ? ' data-voice="on"' : ''}><button type="button" id="voice-on" aria-pressed="false">Voice</button>
-<button type="button" id="voice-mic" aria-pressed="false" hidden>Mic</button> <span id="voice-said" class="dim" role="status"></span></p>
+<button type="button" id="voice-mic" aria-pressed="false" hidden title="Your mic on or off; or hold the Talk key (Z, unless you changed it in Controls)">Mic</button> <span id="voice-said" class="dim" role="status"></span></p>
 <div id="map-stage" class="map-stage">
 <div id="build-bar" class="build-bar" hidden><p class="said" id="build-said" role="status"></p><span id="build-kinds"></span><span id="build-tools" class="tools"></span>
 <button type="button" id="build-undo">Undo</button><button type="button" id="build-conflicts" hidden>Conflicts</button>
@@ -2825,9 +2825,9 @@ export const MapScript = String.raw`(function () {
     //  of actions, bound from keys and any controller or joystick, several
     //  at once. Keys move one while the map has focus; a change of way or
     //  speed is one message, holding sends nothing more
-    var Actions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'turnLeft', 'turnRight', 'sit'];
+    var Actions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'turnLeft', 'turnRight', 'sit', 'talk'];
     var KeyDefaults = { forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-        up: ['Space'], down: ['KeyC'], run: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], use: ['KeyE'], turnLeft: ['KeyQ'], turnRight: ['KeyR'], sit: ['KeyX'] };
+        up: ['Space'], down: ['KeyC'], run: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], use: ['KeyE'], turnLeft: ['KeyQ'], turnRight: ['KeyR'], sit: ['KeyX'], talk: ['KeyZ'] };
     var Presets = {
         //  a standard controller (Xbox, PlayStation): the browser's own layout
         controller: { moveX: { axis: 0 }, moveY: { axis: 1 }, turn: { axis: 2 }, up: { button: 7 }, down: { button: 6 }, jump: { button: 0 }, use: { button: 2 }, run: { button: 10 } },
@@ -3032,6 +3032,7 @@ export const MapScript = String.raw`(function () {
             //  Space: up where one may fly, else a jump
             if (bound('jump', e.code) && !(mayFly() && bound('up', e.code))) { act('jump'); }
             if (bound('sit', e.code)) { act('sit'); }
+            if (bound('talk', e.code)) { talkHeld(true); }
             var movable = bound('use', e.code) && !mySeat() && seatNear();
             var mine0 = standing();
             if (movable && movable.carry && mine0 && mine0.near === movable.id) {
@@ -3049,9 +3050,10 @@ export const MapScript = String.raw`(function () {
         el.addEventListener('keydown', function (e) { if (e.target === el && !(skip && skip(e.code))) { keyDown(e); } });
         el.addEventListener('keyup', function (e) {
             if (useHeld && useHeld.code === e.code) { clearTimeout(useHeld.timer); var id = useHeld.id; useHeld = null; openObject(id); }
+            if (bound('talk', e.code)) { talkHeld(false); }
             if (pressed[e.code]) { delete pressed[e.code]; steer(); }
         });
-        el.addEventListener('blur', function () { pressed = {}; steer(); });
+        el.addEventListener('blur', function () { pressed = {}; steer(); talkHeld(false); });
     }
     keysOn(svg, null);
     //  Full screen: the browser's own where it has it for a part of the
@@ -4104,6 +4106,8 @@ export const MapScript = String.raw`(function () {
         detail: function () { return detail3d; },
         wires: function () { return wires3d; },
         backdrop: function () { return backdrop3d; },
+        //  who's speaking now (voice), by their person's id, for the 3D view
+        speaking: function () { return voiceSpeaking || {}; },
         setBackdrop: function (b) { backdrop3d = b; try { localStorage.setItem('hub-backdrop-3d', b); } catch (e) { /* this page only */ } },
         setWires: function (on) { wires3d = !!on; try { localStorage.setItem('hub-wires-3d', on ? '1' : '0'); } catch (e) { /* this page only */ } },
         setDetail: function (d) { var was = detail3d; detail3d = d; try { localStorage.setItem('hub-detail-3d', d); } catch (e) { /* this page only */ } if (('debug' === was) !== ('debug' === d)) { draw(); } },
@@ -4261,6 +4265,20 @@ export const MapScript = String.raw`(function () {
     voiceBtn.addEventListener('click', function () {
         if ('true' === voiceBtn.getAttribute('aria-pressed')) { voiceOff(); } else { voiceOn(); }
     });
+    //  the Talk key (Z by default, in Controls): the mic on while it's held,
+    //  where voice is on and the mic was off; off again when let go
+    var talking = false;
+    function talkHeld(down) {
+        if (down && voice && !talking && 'true' !== micBtn.getAttribute('aria-pressed')) {
+            talking = true;
+            micBtn.setAttribute('aria-pressed', 'true');
+            voice.setMic(true).then(function (now) { if (!now) { talking = false; micBtn.setAttribute('aria-pressed', 'false'); } });
+        } else if (!down && talking) {
+            talking = false;
+            micBtn.setAttribute('aria-pressed', 'false');
+            if (voice) { voice.setMic(false); }
+        }
+    }
     micBtn.addEventListener('click', function () {
         if (!voice) { return; }
         var on = 'true' !== micBtn.getAttribute('aria-pressed');

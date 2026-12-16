@@ -12,11 +12,13 @@ work with voice. Last updated 2026-12-15.
   and nothing is sent, until you do.
 - **Press Mic** to be heard. It's off until you press it, and your browser
   asks for permission the first time. Press it again to stop.
+- **Or hold Z to talk:** your mic is on while you hold it, and off when you
+  let go. You can change the key in Controls (it's called Talk).
 - **Voices come from where people stand.** Someone beside you is clear;
   further off they're quieter, and past about 25 metres you don't hear them.
   In the 3D view you hear from the camera; on the 2D map, from your own spot.
 - **Who's speaking** is named under the buttons ("Ana is speaking"), and
-  has a ring round them on the map.
+  has a ring round them on the map, and at their feet in the 3D view.
 - **Each place is its own room.** When you walk into another place, you
   hear that place instead. Channels are text only.
 - In a crowded place you hear the nearest eight speakers.

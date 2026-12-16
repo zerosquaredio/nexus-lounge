@@ -147,8 +147,14 @@ if it wasn't. Tried against the real server: Cara walking off with her
 browser kept in the Workshop's room, sent out by the hub
 (`SERVICE_REQUEST_REMOVE_PARTICIPANT`). A person's own mutes already
 hold: someone muted isn't in the muter's live model, so their voice is
-never fetched. **Not yet:** hold-to-talk, a speaker's glow in 3D, and the
-privacy notice's line.
+never fetched. **Hold to talk and the 3D ring** (2026-12-15): a **Talk**
+control (Z by default, set in Controls like any other) turns the mic on
+while held, where voice is on and the mic was off; whoever is speaking has
+a soft ring at their feet in the 3D view, as on the map, breathing a
+little (still for those who'd rather nothing moved). Tried: Cara holding
+Z, heard and ringed in Ben's 3D view, silent on letting go. **Not yet:** the
+privacy notice's line (the owner's wording, later), and TURN if a network
+needs it.
 
 ## 3. Later
 
