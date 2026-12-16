@@ -391,6 +391,37 @@ words still shown.
   powers (keys, config, approvals). Their actions logged with who did
   them, as admins' are, and listed for the admins.
 
+**Panels and pages for people** (the owner's, 2026-12-16):
+
+- **In 3D (and VR, when the viewer has it):** point at a person, near or
+  far, and act on them there: a small menu by them with their name, their
+  volume, mute, mute their sound, report, and an owner's or moderator's
+  powers. On a desktop, a press that doesn't clash with walking up and
+  facing (a modifier, or a "people" pointer mode); in VR, the controller's
+  ray and trigger.
+- **On the page: a people panel** for the place one is in, replacing the
+  bare names list on the map and the listening page: everyone here,
+  speaking marked; press one for **their card** (picture, name and handle,
+  their board, how long here) and **per-person controls**: their volume,
+  mute their sound, mute, report, and, for those with the power, no sound
+  here or in all one's places, send out, keep out.
+- **Owners of several places: a "Your places" page** of its own (a
+  separate browser page), a panel for each place they own or hold room
+  rights in: who's there now, the place's sound (room volume, voices off),
+  and its no-sound and keep-out lists.
+- **The hub's admins and moderators: an "All places" page** like it for
+  every place on the hub, and **an "Everyone" page**: everyone signed in to
+  the hub now (and lately), wherever they are, with the hub-wide controls
+  (no sound, send to the entryway, block, for a time or for good).
+- These pages update as people come and go (from the live stream, or by
+  asking every few seconds).
+
+**Order, revised with this:** (2) the people panel and person card with
+per-person volume; (3) a place's sound (room volume, voices off, notices);
+(4) owners' and the hub's no sound; (5) moderators, "Your places", "All
+places" and "Everyone"; (6) a board's other sysops and their grants;
+pointing at people in 3D with the viewer's next work, in VR when it comes.
+
 **A place's own sound** (the owner's, 2026-12-16), for its owners and
 those with room rights:
 
