@@ -4215,29 +4215,23 @@ export const MapScript = String.raw`(function () {
     //  mic is on, what one says is written down in this browser and said in
     //  the place's chat as one's own ("says aloud, …"); where it isn't
     //  written down, text readers are told one is speaking
-    var words = null, wordsTold = false;
+    var words = null;
     function voiceSend(body) {
         return fetch('/space/voice/said', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body })
             .then(function (r) { if (409 === r.status) { return r.json().then(function (j) { voiceSay(j.error || ''); }); } });
     }
+    //  (voice/mic_words.js, shared with the listening page)
     function voiceMic(track, context, w) {
-        if (!track || !w) { if (words) { words.quiet(); } return; }
-        (words ? Promise.resolve(words) : import('/voice/space_words.js').then(function (m) {
-            if (!voice || words) { return words; }
-            if (!wordsTold) {
-                wordsTold = true;
-                voiceSay(w.model
-                    ? "While your mic is on, what you say is also written in this place's chat, for those reading it, and kept as chat is. You can turn that off on your profile."
-                    : w.write ? "Your words can't be written down on this hub; those reading are told you're speaking." : "Your words aren't written down (your choice); those reading are told you're speaking.");
-            }
-            words = new m.SpaceWords({
-                model: w.model,
+        if (!words && (!track || !w)) { return; }
+        (words ? Promise.resolve(words) : import('/voice/mic_words.js').then(function (m) {
+            if (!voice) { return null; }
+            words = words || new m.MicWords({
                 said: function (text) { return voiceSend('text=' + encodeURIComponent(text)); },
                 unwritten: function () { return voiceSend('unwritten=yes'); },
                 say: voiceSay,
             });
             return words;
-        })).then(function (sw) { if (sw && voice) { return sw.listen(track, context); } }).catch(function () {
+        })).then(function (mw) { if (mw && voice) { mw.mic(track, context, w); } }).catch(function () {
             voiceSay("Your words can't be written down here.");
         });
     }
@@ -4277,6 +4271,8 @@ export const MapScript = String.raw`(function () {
                 },
                 say: voiceSay,
                 mic: voiceMic,
+                //  on in another page or tab (the listening page, say): off here
+                elsewhere: voiceOff,
             });
             voicePlace = (standing() || {}).place || null;
             return voice.start();

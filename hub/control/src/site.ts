@@ -76,6 +76,7 @@ import { pageOf as liveObjectPage, type LiveObjects } from './live_objects.ts';
 import { pgnOf } from './chess_game.ts';
 import { objectPageBody } from './object_page.ts';
 import { controlsBody, ControlsPath, ControlsScript, ControlsScriptPath } from './controls_page.ts';
+import { listenBody, ListenPath, ListenScript, ListenScriptPath, NearPath } from './listen_page.ts';
 import { mapPageBody, mapPane, MapScript, MapScriptPath } from './map_page.ts';
 import {
     blockText,
@@ -342,6 +343,9 @@ const MaxForm = 8 * 1024;
 //  chat's own 400 bytes for most languages
 const MaxSpokenLine = 300;
 const MaxSpokenBytes = 400;
+//  how many people near one the listening page is told of (it plays the
+//  nearest eight)
+const MaxNear = 50;
 //  a presence report of the most members allowed fits easily
 const MaxReport = 512 * 1024;
 const HandleRe = /^@?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*$/i;
@@ -2645,7 +2649,9 @@ ${models
 <h3>Writing down what you say</h3>
 ${write}
 ${model}
-<p class="hint">In the chat, /voice text, /voice audio or /voice both does the same as the buttons above.</p>`;
+<p class="hint">In the chat or a BBS's door, /voice text, /voice audio or /voice both does the same as the buttons above.</p>
+<h3>Listening beside a door or the chat</h3>
+<p>In the world from a BBS's door, or from the chat alone? <a href="${ListenPath}">The listening page</a> plays the voices of the place you stand in, beside it, and lets you talk.</p>`;
     }
 
     function profilePage(who: WebSession, profile: Profile, view: View = viewOf(undefined)): string {
@@ -2823,6 +2829,15 @@ the name the system gives, never as your own account.</p>
     function controlsHeaders(): Record<string, string> {
         return {
             'Content-Security-Policy': `default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self' ${config.site.publicUrl}; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
+        };
+    }
+
+    //  The listening page: its script, the voice server, and the worker
+    //  that writes down what's said (voice/words_worker.js)
+    function listenHeaders(): Record<string, string> {
+        const voice = deps.voice ? ` ${deps.voice.url} ${deps.voice.url.replace(/^ws/, 'http')}` : '';
+        return {
+            'Content-Security-Policy': `default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'${voice}; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
         };
     }
 
@@ -3665,6 +3680,37 @@ it is your node's password on this hub. If you lose it, come back for a new toke
         return reportFrom(res, door.did ?? personId(door), body.person, body.note);
     }
 
+    //  A member choosing, from inside their BBS, what they get of others'
+    //  voices: text, audio or both (build_voice.md decision 3; /voice in
+    //  the door). As /voice in the chat, for those the hub knows as themselves
+    async function doorVoice(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+        const found = doorFor(req, url);
+        if ('status' in found) {
+            return json(res, found.status, { error: found.error });
+        }
+        const { door } = found;
+        if (!deps.voice) {
+            return json(res, 404, { error: 'This hub has no voice.' });
+        }
+        if ('account' !== door.kind || !door.did) {
+            return json(res, 403, { error: 'Only members who confirmed this BBS at the hub can choose this from it.' });
+        }
+        let body: { hear?: unknown } | null;
+        try {
+            body = JSON.parse(await readBody(req, MaxForm)) as typeof body;
+        } catch {
+            body = null;
+        }
+        if (!body || 'object' !== typeof body || 'string' !== typeof body.hear || !(HearChoices as readonly string[]).includes(body.hear)) {
+            return json(res, 400, { error: 'Say text, audio or both.' });
+        }
+        if (!changeLimit.allow(door.did)) {
+            return json(res, 429, { error: 'Too many changes. Try again later.' });
+        }
+        const set = setVoice(door.did, new URLSearchParams({ hear: body.hear }));
+        return set ? json(res, 200, { hear: set.hear ?? 'both' }) : json(res, 400, { error: 'That was not understood.' });
+    }
+
     //  Someone in the space, by the live model's id: how they are shown, and
     //  what the admin would block. Null if the hub can't tell who now
     function personNow(person: string): { label: string; subject: string | null } | null {
@@ -3955,7 +4001,7 @@ ${list || '<p class="dim">None.</p>'}
     function peopleInRoom(
         dids: string[],
         muter: string | null
-    ): { here: { did: string; label: string }[]; labels: Record<string, string>; muted: string[] } {
+    ): { here: { did: string; label: string }[]; labels: Record<string, string>; muted: string[]; hear?: string } {
         const labels: Record<string, string> = {};
         for (const did of dids.slice(0, MaxLabelLookups)) {
             if (isDid(did)) {
@@ -3969,7 +4015,9 @@ ${list || '<p class="dim">None.</p>'}
         const here = (chat?.connected() ?? [])
             .filter(did => !hidden.has(did))
             .map(did => ({ did, label: chatLabel(did) ?? did }));
-        return { here, labels, muted };
+        //  what they get of others' voices, where the hub has voice: their
+        //  chat leaves out lines said aloud for those who chose sound alone
+        return { here, labels, muted, ...(deps.voice && muter ? { hear: wordsFor(muter).hear } : {}) };
     }
 
     function chatPage(res: ServerResponse, who: WebSession): void {
@@ -4036,6 +4084,37 @@ ${list || '<p class="dim">None.</p>'}
         }
         const name = profiles?.get(who.did)?.handle ?? who.handle ?? who.did;
         return json(res, 200, { ...voice.pass({ did: who.did, name: `@${name.replace(/^@/, '')}` }, here), place: here, words: wordsFor(who.did) });
+    }
+
+    //  Where someone stands, and those near them, for the listening page
+    //  (listen_page.ts): their place, their spot, and everyone else
+    //  standing in it whom they haven't muted, by DID, name and spot. What
+    //  they hear of others too, so it can say when that's text alone
+    function voiceNear(res: ServerResponse, who: WebSession | null): void {
+        if (!deps.voice || !world) {
+            return json(res, 404, { error: 'This hub has no voice.' });
+        }
+        if (!who) {
+            return json(res, 401, { error: 'Sign in first.' });
+        }
+        const hear = wordsFor(who.did).hear;
+        const mine = world.where.get(who.did);
+        const place = mine ? world.place(mine.place) : null;
+        if (!mine || !place) {
+            return json(res, 200, { did: who.did, place: null, title: null, me: null, people: [], hear });
+        }
+        const at = (s: Standing) => {
+            const p = world!.whereNow(s);
+            return { x: p.x, z: p.z };
+        };
+        const muted = moderation?.muted(who.did) ?? new Set<string>();
+        const people: { did: string; label: string; x: number; z: number }[] = [];
+        for (const [did, s] of world.where) {
+            if (did !== who.did && s.place === place.id && isDid(did) && !muted.has(`person:${did}`) && people.length < MaxNear) {
+                people.push({ did, label: chatLabel(did) ?? did, ...at(s) });
+            }
+        }
+        return json(res, 200, { did: who.did, place: place.id, title: place.title, me: at(mine), people, hear });
     }
 
     //  How someone's browser writes down what they say (build_voice.md
@@ -4633,6 +4712,9 @@ ${footer()}`,
         }
         if ('POST' === req.method && ('/api/bbs/mute' === path || '/api/bbs/report' === path)) {
             return doorAct(req, res, url, '/api/bbs/mute' === path ? 'mute' : 'report');
+        }
+        if ('POST' === req.method && '/api/bbs/voice' === path) {
+            return doorVoice(req, res, url);
         }
 
         //  a file tried on the preview page (look_preview.ts): the file is
@@ -6082,6 +6164,17 @@ ${footer()}`,
             }
             res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
             return void res.end(JSON.stringify(profiles.controls(who.did)));
+        }
+        //  the listening page (listen_page.ts), where the hub has voice
+        if (deps.voice && world && ListenPath === path) {
+            return who ? send(res, 200, page('Listen', listenBody(), who), listenHeaders()) : redirect(res, '/signin');
+        }
+        if (deps.voice && world && ListenScriptPath === path) {
+            res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+            return void res.end('HEAD' === req.method ? undefined : ListenScript);
+        }
+        if (NearPath === path) {
+            return voiceNear(res, who);
         }
         if (ControlsScriptPath === path) {
             res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });

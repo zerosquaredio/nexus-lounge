@@ -260,6 +260,10 @@ describe('voice on the running hub', () => {
             assert.doesNotMatch(String(page.headers['content-security-policy']), /voice/);
             assert.doesNotMatch(page.text, /data-voice/);
             assert.equal((await h.call('GET', '/voice/space_voice.js')).status, 404);
+            //  nor the listening page
+            assert.equal((await h.call('GET', '/listen', 'ana')).status, 404);
+            assert.equal((await h.call('GET', '/listen.js')).status, 404);
+            assert.equal((await h.call('GET', '/space/voice/near', 'ana')).status, 404);
         } finally {
             await h.close();
         }

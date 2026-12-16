@@ -3,8 +3,8 @@
 Status: drafted 2026-12-09 from the owner's direction that day (from
 reviewing Resonite's Babbelite, [resonite_review.md](resonite_review.md)
 §9). Decisions 1 and 2 are the owner's; 3 to 10 accepted the same day:
-all settled. Nothing built; step 1 planned in detail (§2a, 2026-12-15).
-Hub plan H37.
+all settled. Steps 1 and 2 live (2026-12-15, §2a, §2b); step 3, the
+listening page, built (2026-12-16, §2c). Hub plan H37.
 
 Speech is one more thing that must exist at every level (world.md §3:
 "nothing exists at only one level"). What someone **says aloud** reaches
@@ -213,10 +213,47 @@ both models (tiny and base) installed by `hubctl voice install tiny base`.
 - **Doubtful words** marked by confidence.
 - **A language hint,** once H39 keeps a person's language. Detection
   alone for now.
-- **The door:** "sound only" for door readers, with the listening page
-  (step 3).
+- ~~**The door:** "sound only" for door readers, with the listening page
+  (step 3).~~ Done in step 3 (§2c).
 - **Lines split at a speaker's longer pauses:** perhaps joined, if it reads
   badly.
+
+## 2c. Step 3: the listening page (built 2026-12-16)
+
+The owner's go-ahead, 2026-12-16, with the mic switch included.
+
+- **`/listen`** on the hub (`listen_page.ts`): for someone in the world
+  from a board's door or the chat alone. Listen plays the voices of the
+  place they stand in, **evenly** (SpaceVoice's `flat`: each voice in reach
+  placed at one's own ears, since there's no view to place them in), the
+  nearest eight, with a volume slider (SpaceVoice's `volume`); it follows
+  them as they move. **Talk** turns their mic on and off; what they say is
+  written down as on the map, through `voice/mic_words.js`, now shared by
+  the map and this page. Same pass, same rules, same CSP limits as the map.
+- **`GET /space/voice/near`**: their place, their spot, and the others
+  standing in it whom they haven't muted (at most 50), with what they
+  chose to hear; asked every two seconds while listening, ten while not.
+- **The door** (the fork's `core/hub_space.js`, board protocol **1.1**):
+  `/listen` gives the page's address; `/voice text|audio|both` sets what
+  they get of voices through the new **`setVoice`** call; `listChatPeople`
+  answers with `hear`, and the door leaves out lines said aloud for those
+  who chose sound only. Lexicons in the vision repo, copied to the hub.
+- **The chat page:** `/listen` opens the page in a new tab.
+- **`/me`'s Voice section** links to it.
+- **One page at a time:** the same person joining a room twice (the map
+  and this page) made LiveKit drop the older connection, which then joined
+  again and dropped the newer, in turn. Now a page dropped for that stops
+  and says why (SpaceVoice's `elsewhere`); the newest keeps voice.
+- **Tried** on a scratch hub with LiveKit: Ben talking from the listening
+  page (recorded speech for his mic), Cara listening on hers in the same
+  place: she received his voice and was told he was speaking, and his words
+  came through as `says aloud, "Hello everyone, over here by the
+  Workbench."`. Cara then turning voice on in the map stopped her listening
+  page, which said why, and the map kept it.
+
+**Left for later:** positional sound on the listening page from the door
+user's facing (the door has no camera, but a facing); a small map of who's
+near on the page.
 
 ## 3. Later
 

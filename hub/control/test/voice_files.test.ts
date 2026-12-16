@@ -30,8 +30,9 @@ describe("voice's scripts", () => {
             'voice/space_words.js',
             'voice/words_capture.js',
             'voice/words_worker.js',
+            'voice/mic_words.js',
         ]);
-        assert.deepEqual(readdirSync(join(control, 'voice')).sort(), ['space_voice.js', 'space_words.js', 'words_capture.js', 'words_worker.js']);
+        assert.deepEqual(readdirSync(join(control, 'voice')).sort(), ['mic_words.js', 'space_voice.js', 'space_words.js', 'words_capture.js', 'words_worker.js']);
     });
 
     it("has LiveKit's client exactly as its README records, with its licence", () => {
@@ -70,6 +71,9 @@ describe("voice's scripts", () => {
         assert.doesNotMatch(code, /\.src\s*=[^=]/);
         //  never subscribed to everyone: chosen, the nearest few
         assert.match(code, /autoSubscribe: false/);
+        //  joined again from another page (the map and the listening page):
+        //  this one stops, rather than each taking it back in turn
+        assert.match(code, /DisconnectReason\.DUPLICATE_IDENTITY === reason\) \{[^]*?this\.stopped = true;[^]*?return;/);
     });
 
     //  Spoken lines (build_voice.md §2b): what one says, written down in
@@ -96,7 +100,8 @@ describe("voice's scripts", () => {
         const words = uncommented('space_words.js');
         const worker = uncommented('words_worker.js');
         const capture = uncommented('words_capture.js');
-        for (const [name, code] of [['space_words.js', words], ['words_worker.js', worker], ['words_capture.js', capture]] as const) {
+        const mic = uncommented('mic_words.js');
+        for (const [name, code] of [['space_words.js', words], ['words_worker.js', worker], ['words_capture.js', capture], ['mic_words.js', mic]] as const) {
             assert.doesNotMatch(code, /\b(?:https?|wss?):\/\//, `${name} names no address`);
             assert.doesNotMatch(code, /\bWebSocket\b|\bXMLHttpRequest\b|\bsendBeacon\b|\bfetch\s*\(/, `${name} sends nothing itself`);
             assert.doesNotMatch(code, /\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bdocument\.cookie\b/, `${name} keeps nothing`);
@@ -104,6 +109,11 @@ describe("voice's scripts", () => {
         }
         //  the page's part imports nothing; the worker only transformers.js
         assert.doesNotMatch(words, /^\s*import\b|\bimport\s*\(/m);
+        //  the pages' share of it imports only the page's part, and hands
+        //  lines to the page, which sends them
+        assert.deepEqual([...mic.matchAll(/from\s*'([^']+)'/g)].map(m => m[1]), ['./space_words.js']);
+        assert.doesNotMatch(mic, /\bimport\s*\(/);
+        assert.match(mic, /said: text => this\.page\.said\(text\)/);
         assert.deepEqual([...worker.matchAll(/from\s*'([^']+)'/g)].map(m => m[1]), ['./engine/transformers.min.js']);
         //  transformers.js fetching from the hub alone: no remote models, its
         //  WebAssembly and loader from the hub's own paths

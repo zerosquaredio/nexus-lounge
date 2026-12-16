@@ -35,7 +35,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         lexicons: 'nexus.cyberspace.leaf',
     },
     board: {
-        version: '1.0',
+        //  1.1: what a member gets of others' voices (listChatPeople's
+        //  hear, setVoice: build_voice.md step 3)
+        version: '1.1',
         includes: { leaf: '1.0' },
         about: 'A BBS: members present, sign-on, chat and its moderation, through its door',
         lexicons: 'nexus.cyberspace.board',
@@ -168,6 +170,7 @@ export const BoardCalls: Readonly<Record<string, { method: 'GET' | 'POST'; path:
     'nexus.cyberspace.board.listMutes': { method: 'GET', path: '/api/bbs/mutes' },
     'nexus.cyberspace.board.mute': { method: 'POST', path: '/api/bbs/mute' },
     'nexus.cyberspace.board.report': { method: 'POST', path: '/api/bbs/report' },
+    'nexus.cyberspace.board.setVoice': { method: 'POST', path: '/api/bbs/voice' },
 };
 
 //  AT's names for an error, by HTTP status, for calls by their XRPC names

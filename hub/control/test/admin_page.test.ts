@@ -502,7 +502,7 @@ describe('the admin page, stage 3', () => {
         assert.ok(page.includes('<strong>Versions</strong>'));
         assert.ok(page.includes('<td>coolbbs</td><td>bbs</td><td><code>board</code></td><td>1.0</td>'));
         assert.match(page, /anasnode[^]*no version yet/);
-        assert.ok(page.includes('<code>board</code></td><td>1.0</td><td>1.0: 1</td>'), 'the counts per version');
+        assert.ok(page.includes('<code>board</code></td><td>1.1</td><td>1.0: 1</td>'), 'the counts per version');
     });
 
     it('shows the log newest first, a page at a time, saying who did what', async () => {

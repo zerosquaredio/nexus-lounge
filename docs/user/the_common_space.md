@@ -56,6 +56,8 @@ The same on the hub's chat page and in a board's door:
 | `/channels` | the hub's channels, and which you joined |
 | `/join #trade`, `/leave #trade` | join or leave a channel |
 | `#trade selling a lamp` | talk on a channel you joined |
+| `/voice text`, `/voice audio`, `/voice both` | others' voices as lines, as sound, or both ([voice](voice.md)) |
+| `/listen` | the hub's listening page, to hear voices in a browser beside a door or the chat |
 | `/help` | the list |
 
 To mute someone (hide them from yourself) or report them to the hub's

@@ -59,6 +59,7 @@ export function boardPath(path: string): string {
         '/api/bbs/mutes': 'listMutes',
         '/api/bbs/mute': 'mute',
         '/api/bbs/report': 'report',
+        '/api/bbs/voice': 'setVoice',
     };
     const name = names[p ?? ''];
     return name ? `/xrpc/nexus.cyberspace.board.${name}${undefined === query ? '' : `?${query}`}` : path;

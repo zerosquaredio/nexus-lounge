@@ -16,8 +16,10 @@ import { createSite } from '../src/site.ts';
 import { Voice } from '../src/voice.ts';
 import { EngineFiles, voiceSettingsOf, VoiceWords, WordModels, type WordsFile } from '../src/voice_words.ts';
 import { Moderation } from '../src/moderation.ts';
+import { Presence } from '../src/presence.ts';
 import { World } from '../src/world.ts';
-import { OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
+import { BoardHeader, boardPath, OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
+import { checkInput, checkOutput } from './lexicon_check.ts';
 
 const Ana = SysopDid;
 const Ben = OtherSysopDid;
@@ -170,8 +172,36 @@ describe('spoken lines on the running hub', () => {
                 req.on('error', reject);
                 req.end(body);
             });
+        //  a board, and its door's calls for a member
+        const bbsToken = registry.add('coolbbs', SysopDid, null, { web: 8080, ws: 8810 }).token;
+        const asBbs = (method: string, path: string, body?: unknown) =>
+            new Promise<{ status: number; body: Record<string, unknown> }>((resolve, reject) => {
+                const headers: Record<string, string> = { Host: 'hub.test', Authorization: `Bearer ${bbsToken}`, ...BoardHeader };
+                if (body) {
+                    headers['Content-Type'] = 'application/json';
+                }
+                const req = request({ host: '127.0.0.1', port, path: boardPath(path), method, headers, agent: false }, res => {
+                    let text = '';
+                    res.on('data', c => (text += c));
+                    res.on('end', () => {
+                        let parsed = {};
+                        try {
+                            parsed = JSON.parse(text);
+                        } catch {}
+                        resolve({ status: res.statusCode ?? 0, body: parsed });
+                    });
+                });
+                req.on('error', reject);
+                req.end(body ? JSON.stringify(body) : undefined);
+            });
+        const member = (did: string) => {
+            registry.proxyOpened('coolbbs', 'web', null);
+            const presence = new Presence(registry, config, profiles);
+            presence.report(registry.mustGet('coolbbs'), [{ did, name: 'someone', memberSince: '2026-01-01T00:00:00.000Z', online: true }]);
+            presence.answer(did, 'coolbbs', 'confirmed');
+        };
         return {
-            world, call, registry, said, profiles,
+            world, call, registry, said, profiles, asBbs, member,
             leaveChat: () => (inChat = false),
             close: async () => { site.closeAllConnections(); await new Promise(r => site.close(r)); },
         };
@@ -243,6 +273,70 @@ describe('spoken lines on the running hub', () => {
             assert.match(me.text, /Text only:<\/strong>/);
             assert.equal((await h.call('POST', '/me/voice', 'ana', 'write=on&hear=default')).status, 303);
             assert.deepEqual(h.profiles.voice(Ana), { hear: null, write: true, model: 'tiny' });
+        } finally {
+            await h.close();
+        }
+    });
+
+    it('plays the place one stands in on the listening page, told who is near and where', async () => {
+        const h = await hub();
+        try {
+            assert.equal((await h.call('GET', '/listen')).status, 303, 'signed in first');
+            const page = await h.call('GET', '/listen', 'ana');
+            assert.equal(page.status, 200);
+            assert.match(page.text, /id="listen-on"/);
+            assert.match(page.text, /<script src="\/listen\.js" defer><\/script>/);
+            const csp = String(page.headers['content-security-policy']);
+            assert.match(csp, /worker-src 'self'/);
+            assert.match(csp, /connect-src 'self' wss:\/\/voice\.hub\.test https:\/\/voice\.hub\.test;/);
+            const script = await h.call('GET', '/listen.js');
+            assert.equal(script.status, 200);
+            assert.match(script.text, /\/space\/voice\/near/);
+            assert.match(script.text, /flat: true/);
+
+            assert.equal((await h.call('GET', '/space/voice/near')).status, 401);
+            assert.deepEqual(JSON.parse((await h.call('GET', '/space/voice/near', 'ana')).text), { did: Ana, place: null, title: null, me: null, people: [], hear: 'both' });
+            h.world.enter(Ana);
+            h.world.enter(Ben);
+            const near = JSON.parse((await h.call('GET', '/space/voice/near', 'ana')).text);
+            assert.equal(near.place, 'entry');
+            assert.equal(near.title, 'The Entryway');
+            assert.equal(typeof near.me.x, 'number');
+            assert.deepEqual(near.people.map((p: { did: string }) => p.did), [Ben]);
+            assert.match(near.people[0].label, /ben\.test/);
+            assert.equal(typeof near.people[0].z, 'number');
+            //  muted: not told of, so not played
+            new Moderation(h.registry.db).mute(Ana, `person:${Ben}`, '@ben.test');
+            assert.deepEqual(JSON.parse((await h.call('GET', '/space/voice/near', 'ana')).text).people, []);
+            //  elsewhere: not near
+            assert.deepEqual(JSON.parse((await h.call('GET', '/space/voice/near', 'ben')).text).people.map((p: { did: string }) => p.did), [Ana]);
+            h.world.go(Ben, 'north');
+            const ben = JSON.parse((await h.call('GET', '/space/voice/near', 'ben')).text);
+            assert.equal(ben.title, 'The Garden');
+            assert.deepEqual(ben.people, []);
+        } finally {
+            await h.close();
+        }
+    });
+
+    it("lets a member choose from their BBS's door what they get of voices, and tells the door", async () => {
+        const h = await hub();
+        try {
+            const door = `bbs=coolbbs&did=${encodeURIComponent(Ana)}`;
+            assert.equal((await h.asBbs('POST', `/api/bbs/voice?${door}`, { hear: 'audio' })).status, 403, 'only for a member who confirmed the board');
+            h.member(Ana);
+            const set = await h.asBbs('POST', `/api/bbs/voice?${door}`, { hear: 'audio' });
+            assert.equal(set.status, 200, JSON.stringify(set.body));
+            assert.deepEqual(set.body, { hear: 'audio' });
+            checkInput('nexus.cyberspace.board.setVoice', { hear: 'audio' });
+            checkOutput('nexus.cyberspace.board.setVoice', set.body);
+            assert.equal(h.profiles.voice(Ana).hear, 'audio');
+            assert.equal((await h.asBbs('POST', `/api/bbs/voice?${door}`, { hear: 'loud' })).status, 400);
+            //  the door's chat is told, to leave out lines said aloud
+            const people = await h.asBbs('GET', `/api/bbs/chat/people?${door}`);
+            assert.equal(people.status, 200);
+            assert.equal(people.body.hear, 'audio');
+            checkOutput('nexus.cyberspace.board.listChatPeople', people.body);
         } finally {
             await h.close();
         }

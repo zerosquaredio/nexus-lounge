@@ -66,6 +66,15 @@
                 "format": "did"
               },
               "description": "Those the member muted."
+            },
+            "hear": {
+              "type": "string",
+              "knownValues": [
+                "text",
+                "audio",
+                "both"
+              ],
+              "description": "What the member gets of others' voices, where the hub has voice: their chat leaves out lines said aloud (actions beginning 'says aloud, \"') when this is audio. Since board 1.1."
             }
           }
         }

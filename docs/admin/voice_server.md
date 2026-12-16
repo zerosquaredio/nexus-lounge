@@ -5,7 +5,7 @@ keeps each voice room to the people allowed in it, and how to run, check,
 update and turn off the voice server. For how people use voice, see
 [voice.md](../user/voice.md); for the design, see
 [build_voice.md](../development/build_voice.md).
-Last updated 2026-12-15.
+Last updated 2026-12-16.
 
 ## 1. What's involved
 
@@ -155,8 +155,8 @@ published (`.gitattributes`).
 
 ## 7. Not yet
 
-The TURN relay; typed lines spoken by figures, and the door's listening
-page (later steps of the design).
+The TURN relay; typed lines spoken by figures (later steps of the
+design).
 
 ## 8. Spoken lines (what's said, written down)
 
@@ -195,3 +195,15 @@ words, as it gets typed chat.
   voices).
 - **Updating** the engine means new hashes in `src/voice_words.ts` and
   `vendor/transformers/README.md`, then installing again.
+
+## 9. The listening page
+
+For people in the world from a board's door or the chat, the **listening
+page** (`/listen`, there wherever voice is on) plays the voices of the place
+they stand in, evenly, and lets them talk. It needs nothing of its own: it
+uses the same pass and rules as the map, so being kept out, blocked or
+banned works the same, and it asks the hub where they stand
+(`/space/voice/near`) every two seconds while listening. A board's door
+offers `/voice` and `/listen` once it speaks board protocol 1.1 (the hub's
+`setVoice` call, and `hear` in `listChatPeople`); older boards still work,
+without those commands.

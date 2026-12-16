@@ -952,8 +952,15 @@ export const ChatScript = String.raw`(function () {
             })
             .catch(function () { system('That did not work; try again.'); });
     }
+    //  The listening page (build_voice.md step 3): the voices of one's
+    //  place, in a tab of their own beside this one
+    function listenCommand() {
+        if (!ticket || !('hear' in ticket)) { return system('This hub has no voice.'); }
+        var opened = window.open('/listen', '_blank');
+        system((opened ? 'The listening page opened in a new tab' : 'Open the listening page, ' + location.origin + '/listen,') + ': it plays the voices of the place you stand in, and lets you talk.');
+    }
     var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /face NAME (or /face north...), /jump (or /jump north, up...), /enter SYSTEM, /who, ' +
-        '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME, /voice text|audio|both.';
+        '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME, /voice text|audio|both, /listen.';
     //  the commands the hub reads as typed, as it last sent them (space.commands)
     var hubCommands = [];
     //  The world's commands; true if it was one
@@ -1028,6 +1035,7 @@ export const ChatScript = String.raw`(function () {
             }
             case 'art': return false;
             case 'voice': voiceCommand((arg || '').toLowerCase()); return true;
+            case 'listen': listenCommand(); return true;
         }
         //  an exit's name, as /north
         var z = myZone();

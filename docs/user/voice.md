@@ -1,9 +1,9 @@
 # Voice in the Common Space
 
-For anyone using a hub's common space from its map page: how to talk and
-listen, who hears you, what's kept, and how muting, blocking and reports
-work with voice, and how what's said is written down. Last updated
-2026-12-15.
+For anyone using a hub's common space from its map page, a board's door or
+the chat: how to talk and listen, who hears you, what's kept, and how
+muting, blocking and reports work with voice, and how what's said is
+written down. Last updated 2026-12-16.
 
 ## Talking and listening
 
@@ -23,6 +23,23 @@ work with voice, and how what's said is written down. Last updated
 - **Each place is its own room.** When you walk into another place, you
   hear that place instead. Channels are text only.
 - In a crowded place you hear the nearest eight speakers.
+
+## From a board's door, or the chat
+
+A terminal can't play live sound, so the hub has a **listening page** to
+keep open in a browser beside it: `/listen` on the hub (type `/listen` in
+the door or the chat to get the address). Sign in there as yourself.
+
+- **Press Listen** and it plays the voices of the place you stand in,
+  wherever you're in the world from, and follows you as you move. Voices are
+  played evenly, not from where people stand, since there's no view to
+  place them in. There's a volume slider.
+- **Press Talk** to be heard too, and press it again to stop. What you say
+  is written down as on the map (below), so others in the door see it.
+- It plays the nearest eight speakers, leaves out people you muted, and
+  plays nothing if you chose to hear voices as text only.
+- **Voice is on in one page at a time.** Turn it on in the map (or another
+  tab) and the listening page stops, saying so; the newest one keeps it.
 
 ## Who hears you
 
@@ -52,8 +69,9 @@ here!"`. The hub tells you the first time your mic comes on.
   stops writing your words down and tells you; readers see "(not written
   down)".
 - **What you hear of others** is your choice too, on `/me` or by typing
-  `/voice text`, `/voice audio` or `/voice both` in the chat: sound and text
-  (the default), sound only (spoken lines left out of your chat), or text
+  `/voice text`, `/voice audio` or `/voice both` in the chat or a board's
+  door: sound and text (the default), sound only (spoken lines left out of
+  your chat, and the door's: you hear them on the listening page), or text
   only.
 
 ## What's kept

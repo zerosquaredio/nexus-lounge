@@ -19,13 +19,20 @@
 //          mic: (track, context, words) => void,  the mic's track while
 //              it's on, null when off; words, the pass's word on writing
 //              down what one says (space_words.js)
+//          elsewhere: () => void,  optional: voice stopped here, being on
+//              in another page or tab for the same person
+//          flat: true,  optional: every voice in reach heard evenly, from
+//              nowhere in particular (the listening page, for someone with
+//              no view to place voices in)
 //      })
+//
+//  volume(v), 0 to 1, sets how loud all of it is.
 //
 //  Someone who chose to hear others as text alone (the pass's
 //  words.hear, build_voice.md §2b) fetches nobody's voice; they can still
 //  be heard.
 
-import { Room, RoomEvent, Track } from '../vendor/livekit/livekit-client.esm.mjs';
+import { DisconnectReason, Room, RoomEvent, Track } from '../vendor/livekit/livekit-client.esm.mjs';
 
 //  how far voices carry: full within Near, gone at Far, in metres
 const Near = 2;
@@ -52,6 +59,17 @@ export class SpaceVoice {
         this.stopped = false;
         //  the pass's word on spoken lines: { model, write, hear }
         this.words = null;
+        //  everything heard goes through this, for the volume
+        this.output = null;
+        this.loudness = 1;
+    }
+
+    //  How loud everything heard is, 0 to 1
+    volume(v) {
+        this.loudness = Math.max(0, Math.min(1, Number(v) || 0));
+        if (this.output) {
+            this.output.gain.setTargetAtTime(this.loudness, this.context.currentTime, 0.05);
+        }
     }
 
     //  Joined to hear (from a press of a button: browsers play nothing
@@ -59,6 +77,8 @@ export class SpaceVoice {
     async start() {
         this.context = new AudioContext();
         await this.context.resume();
+        this.output = new GainNode(this.context, { gain: this.loudness });
+        this.output.connect(this.context.destination);
         this.timers.push(setInterval(() => this.placeVoices(), PlaceEvery));
         this.timers.push(setInterval(() => this.choose(), ChooseEvery));
         await this.follow();
@@ -97,8 +117,26 @@ export class SpaceVoice {
         room.on(RoomEvent.ActiveSpeakersChanged, speakers => this.page.speaking(speakers.map(s => s.identity)));
         //  sent out (the hub keeps each room to who may be in it) or cut
         //  off: asked again in a moment, which lets them back in if they
-        //  may be, or says why not
-        room.on(RoomEvent.Disconnected, () => {
+        //  may be, or says why not. But not when they joined again from
+        //  another page (the map and the listening page, say): the newer
+        //  one keeps it, and this one stops, rather than each taking it
+        //  back from the other in turn
+        room.on(RoomEvent.Disconnected, reason => {
+            if (this.room === room && DisconnectReason.DUPLICATE_IDENTITY === reason) {
+                this.room = null;
+                this.place = null;
+                for (const did of [...this.heard.keys()]) {
+                    this.unhear(did);
+                }
+                this.page.speaking([]);
+                this.tellMic(false);
+                this.stopped = true;
+                if (this.page.elsewhere) {
+                    this.page.elsewhere();
+                }
+                this.page.say('Voice is on in another page or tab now, so it stopped here.');
+                return;
+            }
             if (this.room === room) {
                 this.room = null;
                 this.place = null;
@@ -205,7 +243,7 @@ export class SpaceVoice {
         element.play().catch(() => {});
         const source = this.context.createMediaStreamSource(stream);
         const panner = new PannerNode(this.context, { panningModel: 'HRTF', distanceModel: 'linear', refDistance: Near, maxDistance: Far, rolloffFactor: 1 });
-        source.connect(panner).connect(this.context.destination);
+        source.connect(panner).connect(this.output);
         this.heard.set(did, { source, panner, element });
         this.placeVoices();
     }
@@ -241,10 +279,12 @@ export class SpaceVoice {
         set(l.upZ, 0);
         for (const [did, h] of this.heard) {
             const at = this.page.where(did);
-            //  gone from the place, or muted: silent till chosen again
-            const p = at || { x: ears.x + Far * 4, y: ears.y, z: ears.z };
+            //  gone from the place, or muted: silent till chosen again;
+            //  heard evenly, where the page asks: at one's ears
+            const flat = at && this.page.flat;
+            const p = flat ? ears : at || { x: ears.x + Far * 4, y: ears.y, z: ears.z };
             set(h.panner.positionX, p.x);
-            set(h.panner.positionY, (p.y || 0) + 1.5);
+            set(h.panner.positionY, flat ? ears.y : (p.y || 0) + 1.5);
             set(h.panner.positionZ, p.z);
         }
     }
