@@ -888,8 +888,10 @@ export const MapScript = String.raw`(function () {
     function hostOf(url) { try { return new URL(url).host; } catch (e) { return url; } }
     function draw() {
         syncRadio();
-        syncVoice();
-        drawPeople();
+        //  (voice's and the people panel's trouble never stops the map
+        //  being drawn: said in the console, the rest drawn)
+        try { syncVoice(); } catch (err) { if (window.console) { console.error('voice bar:', err); } }
+        try { drawPeople(); } catch (err) { if (window.console) { console.error('people panel:', err); } }
         var p = places(), all = p.rooms.concat(p.leaves), at = {};
         while (svg.firstChild) { svg.removeChild(svg.firstChild); }
         //  (an svg has no hidden property: the attribute itself)
@@ -2084,7 +2086,7 @@ export const MapScript = String.raw`(function () {
         var out = [];
         state.presence.forEach(function (x) {
             if (x.person !== personId || 'world' === x.source || !/^leaf:/.test(x.place)) { return; }
-            var s = zone.layout && zone.layout.spots[x.place];
+            var s = zone.layout && zone.layout.spots && zone.layout.spots[x.place];
             if (s) { out.push({ name: x.place.slice(5), at: project(zone, s) }); }
         });
         return out;
@@ -4257,28 +4259,28 @@ export const MapScript = String.raw`(function () {
     //  mic is on, what one says is written down in this browser and said in
     //  the place's chat as one's own ("says aloud, …"); where it isn't
     //  written down, text readers are told one is speaking
-    var words = null;
+    var micWords = null;
     function voiceSend(body) {
         return fetch('/space/voice/said', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body })
             .then(function (r) { if (409 === r.status) { return r.json().then(function (j) { voiceSay(j.error || ''); }); } });
     }
     //  (voice/mic_words.js, shared with the listening page)
     function voiceMic(track, context, w) {
-        if (!words && (!track || !w)) { return; }
-        (words ? Promise.resolve(words) : import('/voice/mic_words.js').then(function (m) {
+        if (!micWords && (!track || !w)) { return; }
+        (micWords ? Promise.resolve(micWords) : import('/voice/mic_words.js').then(function (m) {
             if (!voice) { return null; }
-            words = words || new m.MicWords({
+            micWords = micWords || new m.MicWords({
                 said: function (text) { return voiceSend('text=' + encodeURIComponent(text)); },
                 unwritten: function () { return voiceSend('unwritten=yes'); },
                 say: voiceSay,
             });
-            return words;
+            return micWords;
         })).then(function (mw) { if (mw && voice) { mw.mic(track, context, w); } }).catch(function () {
             voiceSay("Your words can't be written down here.");
         });
     }
     function voiceOff() {
-        if (words) { words.stop(); words = null; }
+        if (micWords) { micWords.stop(); micWords = null; }
         //  let go first: stopping tells the page nobody's speaking, which
         //  draws, which mustn't find voice still on and stop it again
         var was = voice;

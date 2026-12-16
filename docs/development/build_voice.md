@@ -421,6 +421,15 @@ as its protocol does (`can_publish`) and leaves out what's false, so the
 sweep first silenced again and again and never gave it back; it reads
 `can_publish` now, true alone counting.
 
+**A bug from step 2, fixed 2026-12-16:** the map's spoken-lines holder
+was a variable named `words`, the same as the map's own `words()`, which
+says a live object's values; set to null when the script ran, it made
+every room with such an object stop drawing partway (no list, no 3D
+switch), from step 2's deploy on. Found from the owner's console; renamed
+`micWords`. The map now also draws on if the voice bar or the people panel
+fail (said in the console), and a test checks every page script for a
+variable named as one of its functions (`page_script_names.test.ts`).
+
 **Who may do it** (the owner's, 2026-12-16):
 
 - **A board's rooms:** the board's owner (its sysop), **any of the board's
