@@ -72,7 +72,7 @@ import { HDRLoader } from '../vendor/three/examples/jsm/loaders/HDRLoader.js';
 import { armFit, fetchGlb, fitArms, freeModel, restingPose, sharedClips, useRenderer } from './model_load.js';
 import { Effects } from './space_fx.js';
 import { meshBox, nodeColour, Wires } from './space_wires.js';
-import { RainScreen, screenParts, showOn } from './space_screens.js';
+import { DeckScreen, isScreenPart, RainScreen, screenParts, showOn } from './space_screens.js';
 
 //  Looks (looks.ts, build_board_manifest.md decision 12): what the hub
 //  says to draw for a slot, in place of the shape built in here. A model is
@@ -1435,6 +1435,7 @@ class View3D {
         for (const [id, m] of this.movers) {
             const deck = m.group.getObjectByName('deck');
             if (deck) {
+                this.screenDeck(deck, m, seconds, activity.get(id));
                 this.glowDeck(deck, seconds, activity.get(id), m.group.id);
             }
             if (deck && deck.userData.hip) {
@@ -1493,6 +1494,57 @@ class View3D {
         return out;
     }
 
+    //  A deck's live screen (space_screens.js DeckScreen), where its model
+    //  has a part named as one: found once the model has come, drawn while
+    //  near enough to see, never at Debug, where models aren't drawn
+    screenDeck(deck, m, seconds, activity) {
+        let screen = deck.userData.screen;
+        if (!screen) {
+            if (seconds - (deck.userData.screenAt || 0) < 1) {
+                return;
+            }
+            deck.userData.screenAt = seconds;
+            const parts = screenParts(deck);
+            if (!parts.length) {
+                return;
+            }
+            screen = deck.userData.screen = new DeckScreen(240, 440, this.still);
+            showOn(parts, screen);
+            for (const p of parts) {
+                p.userData.ownMaterial = true;
+                p.userData.liveScreen = screen;
+            }
+        }
+        if ('debug' === this.detail || m.group.position.distanceTo(this.camera.position) > ScreenSeen) {
+            return;
+        }
+        screen.step(seconds * 1000, this.deckFacts(deck.userData.id, activity));
+    }
+
+    //  What a deck's screen shows of its owner: who, where, how busy their
+    //  wires are and how many end at them, how hard a program works for
+    //  them, and the station they carry here
+    deckFacts(id, activity) {
+        const state = this.map.state();
+        const zone = this.map.zone();
+        let wires = 0;
+        for (const l of state?.links?.values() || []) {
+            if (l.to === id) {
+                wires++;
+            }
+        }
+        const station = (zone?.stations || []).find(s => s.with === id);
+        return {
+            name: state?.entities?.get(id)?.label || '',
+            place: zone?.title || zone?.name || '',
+            busy: activity?.busy || 0,
+            compute: activity?.compute || 0,
+            rate: activity?.rate || 0,
+            wires,
+            station: station ? station.name : null,
+        };
+    }
+
     //  A deck's lights, as busy as its wires (deckGlow): what glows on its
     //  model (its materials' own light), each its own copy, as the model's
     //  are shared; a block, its colour. Found once its model has come
@@ -1502,7 +1554,8 @@ class View3D {
             deck.userData.lightsAt = seconds;
             lights = deck.userData.lights = [];
             deck.traverse(o => {
-                if (!o.isMesh || !o.material || Array.isArray(o.material)) {
+                //  (its screen is drawn, not lit: screenDeck)
+                if (!o.isMesh || !o.material || Array.isArray(o.material) || isScreenPart(o)) {
                     return;
                 }
                 const mat = o.material;
@@ -4423,6 +4476,10 @@ class View3D {
             }
             if (o.userData.vrm) {
                 this.vrms.delete(o.userData.vrm);
+            }
+            //  a deck's live screen, drawn for it alone
+            if (o.userData.liveScreen) {
+                o.userData.liveScreen.dispose();
             }
             //  a look's model: the read model's own, kept for others (but
             //  for a copy of its material made for this alone: a deck's lights)

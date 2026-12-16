@@ -938,7 +938,7 @@ serves a library baked by the admin):
 | Implements | [build_voice.md](build_voice.md): hub.md §8.1's voice, with speech at every level (world.md §3) |
 | Depends on | Places (built); H34 and H35 for the voice slot |
 | Done when | People talk in places with positional voice; what's said aloud is printed in the text views (on the speaker's side, the hub as an opt-in fallback); text users choose text, audio or both; what's typed is spoken by the typist's figure in their chosen voice |
-| Status | Drafted 2026-12-09 from the owner's direction (Resonite review, Babbelite): speech in both directions, transcribed by default with notice (option a); decisions 3 to 10 accepted the same day |
+| Status | Drafted 2026-12-09 from the owner's direction (Resonite review, Babbelite): speech in both directions, transcribed by default with notice (option a); decisions 3 to 10 accepted the same day. **The next focus** (the owner's, 2026-12-15), after six open items: live deck screens, wires around furniture, the `/art` dark/light switch, a node's models as a gallery, a room's last approved version kept open, default looks (resource_node.md, build_board_manifest.md, build_looks_content.md §18) |
 
 ### H38. Easy setups, and schemas for config files
 

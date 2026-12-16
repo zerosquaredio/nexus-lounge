@@ -118,12 +118,20 @@ and asks "is it headed?" wherever it shows leaves to people.
   (`space_3d.js` deckGlow); for those who'd rather nothing moved, they
   only brighten a little as it works. Never what passes. Some decks
   are made for the forearm (a wrist-mounted computer): a forearm mount
-  point is to come, one other models may use too. **Live screens are
-  to come** (2026-12-15): a deck whose model has a screen of ours (a
-  tablet's, or one of the hip decks picked for it) shows what its owner
-  is doing, drawn live as the rooms' node screens are: its wires'
-  traffic, its compute, the board it's on, what's playing near. Never
-  what passes, and still for those who'd rather nothing moved.
+  point is to come, one other models may use too. **A deck's screen is
+  live** (2026-12-15): a deck whose model has a part named as a screen
+  (as the rooms' screens are found) shows what its owner is doing, drawn
+  in the view (`space_screens.js` DeckScreen): their name, the place
+  they're in, how busy their wires are and how many end at them, with a
+  trace of the last half minute, how hard a program works for them (and
+  its steps a minute), the station they carry, and a log of what kind of
+  thing moved (never what passes); "READY" with a cursor at rest. Drawn
+  only while near enough to see, never at Debug; for those who'd rather
+  nothing moved, still, drawn again only when it changes. A model's
+  screen is made a part of its own with `looks/tools/split_screen.py`
+  (the rectangle of its picture that's the display, stretched to fill
+  it; "mirror" where the picture runs right to left): done for the
+  Sci-fi Tablet, and to do for each hip deck picked for our own screen.
 
 **Owner's rights come from who is signed in, not from the terminal.**
 Owning a node means controlling the permissions it grants everyone else

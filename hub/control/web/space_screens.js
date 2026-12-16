@@ -243,11 +243,181 @@ export class RainScreen {
     }
 }
 
+//  A deck's screen (resource_node.md §1.2): what its owner is doing, live,
+//  in the hub's colours on black, never what passes: their name, the place
+//  they're in, how busy their wires are (with a trace of the last half
+//  minute), how hard a program works for them on their node, and the
+//  station they carry. Portrait, as a hand-held deck's is. For those who'd
+//  rather nothing moved (|still|), drawn again only when it changes
+const Mint = '#00ff9f';
+const Blue = '#00b8ff';
+const Dim = '#0b3d2c';
+//  the trace's length, in samples, and how often one is taken (ms)
+const TraceLength = 60;
+const TraceEvery = 500;
+export class DeckScreen {
+    constructor(width = 240, height = 440, still = false) {
+        this.canvas = document.createElement('canvas');
+        this.canvas.width = width;
+        this.canvas.height = height;
+        this.ctx = this.canvas.getContext('2d');
+        this.still = still;
+        this.texture = new CanvasTexture(this.canvas);
+        this.texture.colorSpace = SRGBColorSpace;
+        this.texture.flipY = false;
+        this.trace = new Array(TraceLength).fill(0);
+        this.sampled = 0;
+        this.last = 0;
+        this.drawn = '';
+        //  lines of the log scrolling under it, as the wires carry things
+        this.log = [];
+        this.scrolled = 0;
+    }
+
+    //  One frame, if one is due at |now| (ms), of |facts|: { name, place,
+    //  busy, compute, rate, wires, station }
+    step(now, facts) {
+        if (now - this.sampled >= TraceEvery) {
+            this.sampled = now;
+            this.trace.push(facts.busy || 0);
+            this.trace.shift();
+            if (!this.still && (facts.busy || facts.compute) && Math.random() < 0.25 + (facts.busy || 0) * 0.18) {
+                this.log.push(this.logLine(facts));
+                this.log = this.log.slice(-12);
+            }
+        }
+        const key = JSON.stringify(facts);
+        if (this.still ? key === this.drawn : now - this.last < 1000 / 8) {
+            return;
+        }
+        this.last = now;
+        this.drawn = key;
+        this.draw(now, facts);
+        this.texture.needsUpdate = true;
+    }
+
+    //  a line for the log: what kind of thing moved, never what it was
+    logLine(f) {
+        const hex = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0');
+        const kinds = f.compute ? ['STEP', 'SYNC', 'LINK', 'RECV'] : ['SYNC', 'LINK', 'RECV', 'SEND'];
+        return `${kinds[Math.floor(Math.random() * kinds.length)]} ${hex()}:${hex()}`;
+    }
+
+    draw(now, f) {
+        const { ctx } = this;
+        const w = this.canvas.width;
+        const h = this.canvas.height;
+        const pad = 14;
+        ctx.fillStyle = '#020806';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#0d7a52';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(4, 4, w - 8, h - 8);
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        const fit = (text, max) => {
+            let t = String(text || '').toUpperCase();
+            while (t.length > 1 && ctx.measureText(t).width > max) {
+                t = t.slice(0, -2) + '…';
+            }
+            return t;
+        };
+        //  their name on a mint band
+        ctx.fillStyle = '#007048';
+        ctx.fillRect(pad, pad, w - pad * 2, 34);
+        ctx.fillStyle = '#d8fff0';
+        ctx.font = 'bold 20px monospace';
+        ctx.fillText(fit(f.name || 'DECK', w - pad * 2 - 12), pad + 6, pad + 7);
+        let y = pad + 46;
+        ctx.font = '16px monospace';
+        ctx.fillStyle = Blue;
+        ctx.fillText(fit(`@ ${f.place || '—'}`, w - pad * 2), pad, y);
+        y += 30;
+        //  a meter: a label, four cells, lit to |n|
+        const meter = (label, n, colour, note) => {
+            ctx.fillStyle = Mint;
+            ctx.font = '15px monospace';
+            ctx.fillText(label, pad, y + 2);
+            for (let k = 0; k < 4; k++) {
+                ctx.fillStyle = k < n ? colour : Dim;
+                ctx.fillRect(pad + 52 + k * 24, y, 20, 16);
+            }
+            if (note) {
+                ctx.fillStyle = colour;
+                ctx.fillText(note, pad + 52 + 4 * 24 + 6, y + 2);
+            }
+            y += 28;
+        };
+        meter('NET', f.busy || 0, Mint, f.wires ? `${f.wires}` : '');
+        meter('CPU', f.compute || 0, Blue, f.compute && f.rate ? `${Math.round(f.rate)}/m` : '');
+        //  the trace: the last half minute of how busy the wires were
+        const top = y + 4;
+        const th = 70;
+        ctx.strokeStyle = Dim;
+        ctx.lineWidth = 1;
+        for (let k = 0; k <= 4; k++) {
+            const ly = top + th - (k / 4) * th + 0.5;
+            ctx.beginPath();
+            ctx.moveTo(pad, ly);
+            ctx.lineTo(w - pad, ly);
+            ctx.stroke();
+        }
+        ctx.strokeStyle = Mint;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        this.trace.forEach((b, k) => {
+            const x = pad + (k / (TraceLength - 1)) * (w - pad * 2);
+            const ty = top + th - (b / 4) * th;
+            if (k) {
+                ctx.lineTo(x, ty);
+            } else {
+                ctx.moveTo(x, ty);
+            }
+        });
+        ctx.stroke();
+        y = top + th + 16;
+        //  the station they carry
+        if (f.station) {
+            ctx.fillStyle = Blue;
+            ctx.font = '15px monospace';
+            ctx.fillText(fit(`♪ ${f.station}`, w - pad * 2), pad, y);
+            y += 26;
+        }
+        //  the log, newest last, dimmer as it ages
+        ctx.font = '14px monospace';
+        const room = Math.max(0, Math.floor((h - pad - 22 - y) / 18));
+        const lines = this.log.slice(-room);
+        lines.forEach((line, k) => {
+            ctx.globalAlpha = 0.35 + (0.65 * (k + 1)) / lines.length;
+            ctx.fillStyle = k === lines.length - 1 ? Mint : '#3fbf8f';
+            ctx.fillText(line, pad, y + k * 18);
+        });
+        ctx.globalAlpha = 1;
+        //  ready, with a cursor (steady when still)
+        ctx.fillStyle = Mint;
+        ctx.font = '15px monospace';
+        const ready = f.busy || f.compute ? 'BUSY' : 'READY';
+        ctx.fillText(`${ready}>`, pad, h - pad - 20);
+        if (this.still || Math.floor(now / 530) % 2 === 0) {
+            ctx.fillRect(pad + ctx.measureText(`${ready}>`).width + 4, h - pad - 20, 9, 16);
+        }
+    }
+
+    dispose() {
+        this.texture.dispose();
+    }
+}
+
+//  Whether a drawn model's part is a screen: its mesh or its material named so
+export function isScreenPart(o) {
+    return !!o.isMesh && (ScreenRe.test(o.name) || ScreenRe.test(o.material?.name || ''));
+}
+
 //  The parts of a drawn model that are its screen
 export function screenParts(root) {
     const out = [];
     root.traverse(o => {
-        if (o.isMesh && (ScreenRe.test(o.name) || ScreenRe.test(o.material?.name || ''))) {
+        if (isScreenPart(o)) {
             out.push(o);
         }
     });
