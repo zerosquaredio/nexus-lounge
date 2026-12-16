@@ -1012,8 +1012,8 @@ showing the same and taking text (the headset's keyboard, or voice).
 |---|---|
 | Implements | The owner's request (2026-12-16), from the radiola TV of "The Matrix White Room" model (commonfactory, CC BY 4.0), whose screen plays a 200-frame video as 200 stacked planes slid forward in turn (200 animated tracks, over the checker's 64) |
 | Design | One picture area instead: the frames laid out as a grid in one image, the screen's own material marked in its glTF `extras` (`hubFlipbook`: frames, columns, rows, fps, and the order of frames where some repeat), and the 3D view stepping the texture through the grid (offset and repeat) at that rate. One draw call and one texture; within the checker's limits; the lighter copy (`3d-low`) keeps it at its smaller size. Any model may use it (laptop and deck screens later) |
-| Open | What plays: the film's own frames, in the White Room model, aren't the model maker's to license, so not served from the hub; recommended our own (green code rain made by the hub's own code, or a free film) |
-| Status | Noted 2026-12-16; not started |
+| What plays | The owner's choice (2026-12-16): public-domain "human civilisation" footage made to look worn, spliced with static and a rolling picture between clips. The first: six clips of "Third Avenue El" (ca. 1950s, public domain, Prelinger Archives, archive.org), 114 frames at 10 a second in a 12 × 10 grid of 256 × 192 frames (art-drafts/packs/prepared/matrix-room). "The City, Part II" (1939) and "Give Yourself the Green Light" (1954), also marked public domain, to add when archive.org's servers answer. The White Room model's own frames (the film's) aren't used |
+| Status | **Built 2026-12-16** in the 3D view (space_3d.js: `flipbooksOf`, `flipFrame`, stepped each frame); the radiola (Sirenko, CC BY 4.0) given a flipbook screen; tried on a scratch hub: the screen shows one frame at a time, changing. Not yet in the art pages' viewers (model_viewer.js, look_preview.js), nor tried at Detail Low (the hub's lighter copy keeps materials and their extras, its grid smaller) |
 
 ### Ideas from the reviews, not yet planned
 

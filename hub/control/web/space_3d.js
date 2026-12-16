@@ -113,6 +113,56 @@ function triangles(model) {
     return n;
 }
 
+//  A model's flipbook screens (hub plan H45): a material whose glTF extras
+//  say hubFlipbook { columns, rows, frames, fps } has its picture (and its
+//  glow) as a grid of frames, shown one at a time, in order, round and
+//  round. Each such material taken once (copies of a model share it), its
+//  pictures set to show one cell; returned for flipFrame to step
+const MaxFlipbookCells = 1024;
+function flipbooksOf(model) {
+    const out = [];
+    model.traverse(o => {
+        if (!o.isMesh) {
+            return;
+        }
+        for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+            const f = m && m.userData && m.userData.hubFlipbook;
+            if (!f || m.userData.hubFlipping) {
+                continue;
+            }
+            const columns = Math.floor(Number(f.columns));
+            const rows = Math.floor(Number(f.rows));
+            const frames = Math.floor(Number(f.frames));
+            const fps = Number(f.fps);
+            const maps = [...new Set([m.map, m.emissiveMap].filter(Boolean))];
+            if (!maps.length || !(columns >= 1 && rows >= 1 && columns * rows <= MaxFlipbookCells && frames >= 1 && frames <= columns * rows && fps > 0 && fps <= 60)) {
+                continue;
+            }
+            m.userData.hubFlipping = true;
+            for (const map of maps) {
+                map.repeat.set(1 / columns, 1 / rows);
+            }
+            const book = { maps, columns, rows, frames, fps, shown: -1 };
+            flipFrame(book, 0);
+            out.push(book);
+        }
+    });
+    return out;
+}
+
+//  |book| showing its frame for |seconds| (a glTF picture's first row at
+//  the top: the frames read left to right, top to bottom)
+function flipFrame(book, seconds) {
+    const i = Math.floor(seconds * book.fps) % book.frames;
+    if (i === book.shown) {
+        return;
+    }
+    book.shown = i;
+    for (const map of book.maps) {
+        map.offset.set((i % book.columns) / book.columns, Math.floor(i / book.columns) / book.rows);
+    }
+}
+
 //  |model| scaled to fit in a box of |w| by |h| by |d|, on the floor, in
 //  the middle
 function fit(model, [w, h, d]) {
@@ -485,6 +535,8 @@ class View3D {
         //  model, null if it couldn't be), and those playing
         this.models = new Map();
         this.mixers = new Set();
+        //  flipbook screens (H45), stepped each frame
+        this.flipbooks = new Set();
         //  doors and gates whose looks open and close (their "open" and
         //  "close" clips), checked each frame (doorsAt)
         this.doors = new Set();
@@ -1889,6 +1941,9 @@ class View3D {
             }
             for (const h of hide) {
                 h.visible = false;
+            }
+            for (const book of flipbooksOf(model)) {
+                this.flipbooks.add(book);
             }
             if (lampsInto) {
                 this.lampsIn(model, lampsInto);
@@ -4126,6 +4181,12 @@ class View3D {
         for (const mixer of this.mixers) {
             mixer.update(dt);
         }
+        if (this.flipbooks.size) {
+            const seconds = performance.now() / 1000;
+            for (const book of this.flipbooks) {
+                flipFrame(book, seconds);
+            }
+        }
         for (const vrm of this.vrms) {
             //  on what the shared clips just set (wear)
             if (vrm.hubArms) {
@@ -4601,6 +4662,7 @@ class View3D {
         }
         //  the looks' models, read once and shared
         this.mixers.clear();
+        this.flipbooks.clear();
         this.vrms.clear();
         for (const p of this.models.values()) {
             p.then(gltf => gltf && gltf.scene && freeModel(gltf.scene));
