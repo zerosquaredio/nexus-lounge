@@ -118,7 +118,7 @@ another place and gone; the token and its refusals by unit tests.
 **Put live** with the owner's say-so: the binary, its service and
 config, the three ports, Caddy's new name and hub.json's `space.voice`.
 
-**Built (2026-12-15), not yet live.** `voice.ts` (the pass, signed as a
+**Built and live (2026-12-15).** `voice.ts` (the pass, signed as a
 JWT with Node's own HMAC), `space.voice` in hub.json (off by default; its
 `port` the server's on 127.0.0.1, 7880), `HUB_VOICE_KEY` and
 `HUB_VOICE_SECRET` from the secrets file, `POST /space/voice/pass` (signed
@@ -176,7 +176,8 @@ each with a recommendation.
 
 The owner accepted all eight on 2026-12-15.
 
-**Built (2026-12-15), not yet live.**
+**Built and live (2026-12-15)**: the hub runs `3712d20`, with the engine and
+both models (tiny and base) installed by `hubctl voice install tiny base`.
 - **The hub:** `voice_words.ts` records the engine's WebAssembly and both
   models by hash and fixed address. `hubctl voice install` puts them in
   `voice/` beside the registry, and the hub serves only those files, at
