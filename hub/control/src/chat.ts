@@ -446,6 +446,20 @@ export class Chat {
         return this.ready && !!this.botOpped?.has(room.toLowerCase());
     }
 
+    //  A line from the hub itself in |room|, to everyone there (a place's
+    //  sound changing, build_voice.md §2f): said by its own connection, so
+    //  the chat page and boards' doors show it as the hub's. False if the
+    //  hub isn't in the room now
+    announce(room: string, text: string): boolean {
+        const send = this.botSend;
+        const line = text.replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 400);
+        if (!send || !this.ready || !(this.botRooms?.has(room) || this.botRooms?.has(room.toLowerCase())) || !line) {
+            return false;
+        }
+        send(`PRIVMSG ${room} :${line}`);
+        return true;
+    }
+
     private roomsFor(did: string): string[] {
         return this.hooks.roomsFor ? this.hooks.roomsFor(did) : [this.chat.room];
     }

@@ -27,7 +27,9 @@
 //              no view to place voices in)
 //      })
 //
-//  volume(v), 0 to 1, sets how loud all of it is. hush(did, on): someone's
+//  volume(v), 0 to 1, sets how loud all of it is; placeVolume(v), 0 to 1,
+//  the place's own level, as its owners set it (the pass's placeVolume,
+//  and the live model's as it changes). hush(did, on): someone's
 //  sound muted, or not, at once (the pass's hushed, those whose sound one
 //  muted on the hub, aren't fetched either). level(did, v), 0 to 2: how
 //  loud one person is for this listener (the pass's volumes, as they set
@@ -74,6 +76,7 @@ export class SpaceVoice {
         //  everything heard goes through this, for the volume
         this.output = null;
         this.loudness = 1;
+        this.placeLevel = 1;
         this.unwatch = null;
         //  by DID: those whose sound one muted (§2f), and how loud one set
         //  each (1 if not)
@@ -107,8 +110,19 @@ export class SpaceVoice {
     //  How loud everything heard is, 0 to 1
     volume(v) {
         this.loudness = Math.max(0, Math.min(1, Number(v) || 0));
+        this.setOutput();
+    }
+
+    //  The place's own level (its owners lowering voices there, §2f)
+    placeVolume(v) {
+        const to = Math.max(0, Math.min(1, Number(v)));
+        this.placeLevel = Number.isNaN(to) ? 1 : to;
+        this.setOutput();
+    }
+
+    setOutput() {
         if (this.output) {
-            this.output.gain.setTargetAtTime(this.loudness, this.context.currentTime, 0.05);
+            this.output.gain.setTargetAtTime(this.loudness * this.placeLevel, this.context.currentTime, 0.05);
         }
     }
 
@@ -119,7 +133,7 @@ export class SpaceVoice {
         await VoiceDevices.useSpeakers(this.context);
         await this.context.resume();
         this.unwatch = VoiceDevices.watch(() => this.devicesChanged());
-        this.output = new GainNode(this.context, { gain: this.loudness });
+        this.output = new GainNode(this.context, { gain: this.loudness * this.placeLevel });
         this.output.connect(this.context.destination);
         this.timers.push(setInterval(() => this.placeVoices(), PlaceEvery));
         this.timers.push(setInterval(() => this.choose(), ChooseEvery));
@@ -202,6 +216,7 @@ export class SpaceVoice {
         this.words = pass.words || null;
         this.hushed = new Set(Array.isArray(pass.hushed) ? pass.hushed : []);
         this.levels = new Map(Object.entries(pass.volumes && 'object' === typeof pass.volumes ? pass.volumes : {}));
+        this.placeVolume('number' === typeof pass.placeVolume ? pass.placeVolume : 1);
         if (this.mic) {
             await this.setMic(true);
         }

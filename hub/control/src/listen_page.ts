@@ -53,13 +53,23 @@ export const ListenScript = String.raw`(function () {
                 } else {
                     where("You're in " + j.title + '.' + ('text' === j.hear ? " You chose to have voices as text only, so none are played: change it on your profile." : ''));
                 }
+                //  the place's own sound (§2f): off, voice stops here; lowered,
+                //  played at that level
+                var s = j.sound;
+                if (s) {
+                    where("You're in " + j.title + '. ' + (s.off ? 'Voices are off here: text only for now (set by ' + s.by + ').' : 'Voices are lowered here to ' + s.volume + '% (set by ' + s.by + ').'));
+                    if (s.off && voice) { off(); }
+                }
+                onBtn.disabled = !!(s && s.off);
+                if (voice) { voice.placeVolume(s && !s.off ? s.volume / 100 : 1); }
                 if (voice && j.place && j.place !== was) { voice.follow(); }
                 here();
             }, function (e) { where(e.message); });
     }
     function poll() {
         clearTimeout(timer);
-        ask().then(function () { timer = setTimeout(poll, voice ? NearMs : IdleMs); });
+        //  (often while a place's sound is changed, to follow it back on)
+        ask().then(function () { timer = setTimeout(poll, voice || (near && near.sound) ? NearMs : IdleMs); });
     }
     function person(did) {
         var found = null;
@@ -114,8 +124,10 @@ export const ListenScript = String.raw`(function () {
     }
     function off() {
         if (words) { words.stop(); words = null; }
-        if (voice) { voice.stop(); }
+        //  let go first, as on the map: stopping calls back into this page
+        var was = voice;
         voice = null;
+        if (was) { was.stop(); }
         onBtn.setAttribute('aria-pressed', 'false');
         onBtn.textContent = 'Listen';
         micBtn.setAttribute('aria-pressed', 'false');

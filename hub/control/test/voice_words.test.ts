@@ -108,8 +108,10 @@ describe("spoken lines' files", () => {
 });
 
 describe('spoken lines on the running hub', () => {
-    async function hub(present = true) {
+    //  |admin|: Ana is the hub's root admin
+    async function hub(present = true, admin = false) {
         const config = draftConfig({
+            ...(admin ? { admins: { root: Ana } } : {}),
             domain: 'hub.test',
             database: ':memory:',
             site: { publicUrl: 'https://hub.test' },
@@ -132,10 +134,13 @@ describe('spoken lines on the running hub', () => {
         const world = new World(config);
         world.later = (_ms, fn) => fn();
         const said: string[] = [];
+        //  what the hub itself said in rooms
+        const announced: string[] = [];
         let inChat = true;
         const chat = {
             rooms: [] as string[], bind() {}, present: () => [], connected: () => [], sweep() {}, recent: () => [],
             roomsOf: () => [], relocate() {}, activeAt: () => null, connections: () => 0, setRooms() {}, holds: () => true,
+            announce(room: string, text: string) { announced.push(`${room} ${text}`); return true; },
             async issue() { return { token: 't', did: Ana, nick: 'ana', label: '@ana.test', room: '#space', channels: [], path: '/chat/irc' }; },
             act(did: string, room: string, text: string) {
                 if (!inChat) {
@@ -201,7 +206,7 @@ describe('spoken lines on the running hub', () => {
             presence.answer(did, 'coolbbs', 'confirmed');
         };
         return {
-            world, call, registry, said, profiles, asBbs, member,
+            world, call, registry, said, announced, profiles, asBbs, member,
             leaveChat: () => (inChat = false),
             close: async () => { site.closeAllConnections(); await new Promise(r => site.close(r)); },
         };
@@ -397,6 +402,49 @@ describe('spoken lines on the running hub', () => {
             //  pictures only from the hub's own paths
             assert.match(who, /var Pictured = \/\^\\\/\(\?:pictures\|assets\)\\\/\[0-9a-f\]\{64\}\$\/;/);
             assert.doesNotMatch(who, /innerHTML/);
+        } finally {
+            await h.close();
+        }
+    });
+
+    it("lets a place's owners lower its voices or turn them off, enforced and told to all (§2f part 3)", async () => {
+        const h = await hub(true, true);
+        try {
+            h.world.enter(Ana);
+            h.world.enter(Ben);
+            //  Ben has no say over the entryway; Ana, the root admin, owns every place
+            assert.equal(JSON.parse((await h.call('GET', '/space/place/sound', 'ben')).text).may, false);
+            assert.equal((await h.call('POST', '/space/place/sound', 'ben', 'volume=30')).status, 403);
+            const may = JSON.parse((await h.call('GET', '/space/place/sound', 'ana')).text);
+            assert.deepEqual(may, { place: 'entry', title: 'The Entryway', sound: null, may: true });
+            //  lowered: the pass plays the place at that level, the near list says so
+            const low = await h.call('POST', '/space/place/sound', 'ana', 'volume=30&for=2h');
+            assert.equal(low.status, 200, low.text);
+            assert.match(JSON.parse(low.text).said, /^You lowered voices here to 30% until \d\d:\d\d UTC\.$/);
+            assert.match(h.announced.at(-1)!, /^#\S+ @ana\.test lowered voices here to 30% until \d\d:\d\d UTC\.$/);
+            assert.equal(JSON.parse((await h.call('POST', '/space/voice/pass', 'ben')).text).placeVolume, 0.3);
+            const near = JSON.parse((await h.call('GET', '/space/voice/near', 'ben')).text);
+            assert.equal(near.sound.volume, 30);
+            assert.equal(near.sound.by, '@ana.test');
+            //  off: no pass, no spoken lines, everyone told
+            assert.equal((await h.call('POST', '/space/place/sound', 'ana', 'off=yes')).status, 200);
+            const pass = await h.call('POST', '/space/voice/pass', 'ben');
+            assert.equal(pass.status, 403);
+            assert.match(JSON.parse(pass.text).error, /^Voices are off here: text only for now \(set by @ana\.test\)\.$/);
+            const spoken = await h.call('POST', '/space/voice/said', 'ben', 'text=hello');
+            assert.equal(spoken.status, 409);
+            assert.match(h.announced.at(-1)!, /@ana\.test turned voices off here: text only for now\./);
+            //  elsewhere, as it is
+            h.world.go(Ben, 'north');
+            assert.equal(JSON.parse((await h.call('POST', '/space/voice/pass', 'ben')).text).placeVolume, 1);
+            //  bad asks
+            assert.equal((await h.call('POST', '/space/place/sound', 'ana', 'volume=120')).status, 400);
+            assert.equal((await h.call('POST', '/space/place/sound', 'ana', 'volume=50&for=soon')).status, 400);
+            assert.equal((await h.call('POST', '/space/place/sound', 'ana', 'place=nowhere&off=yes')).status, 404);
+            //  back on: lifted, and told
+            assert.equal((await h.call('POST', '/space/place/sound', 'ana', 'volume=100')).status, 200);
+            assert.equal(JSON.parse((await h.call('GET', '/space/place/sound', 'ana')).text).sound, null);
+            assert.match(h.announced.at(-1)!, /@ana\.test turned voices back on here\.$/);
         } finally {
             await h.close();
         }

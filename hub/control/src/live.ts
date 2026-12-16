@@ -135,6 +135,9 @@ export interface ZoneEntity {
     //  null: the hub's own
     owner: string | null;
     open: boolean;
+    //  its own sound, where it isn't as it is (build_voice.md §2f): voices
+    //  lowered to a percentage, or off; who set it; until when
+    sound?: { volume: number; off: boolean; by: string; until: string | null };
     //  model: a board's own door, where it leads into its rooms
     exits: { name: string; to: string; model?: LookRef }[];
     //  a board's room's furnishings: each where it stands, how high and
@@ -432,6 +435,8 @@ export interface LiveSources {
     personLookOf?: (did: string) => LookRef | null;
     //  the deck they carry, as they chose it (looks.ts personDeck)
     personDeckOf?: (did: string) => PersonDeck | null | undefined;
+    //  a place's own sound (place_sound.ts), where it isn't as it is
+    soundOf?: (place: string) => { volume: number; off: boolean; by: string; until: string | null } | null;
     //  things builders made (building.ts, H36 step 3), and a building
     //  command as typed, by someone in the world: what it did, in their
     //  language (|accept|: their browser's Accept-Language)
@@ -519,6 +524,12 @@ export interface Visit {
 
 function short(value: string): string {
     return createHash('sha256').update(value).digest('hex').slice(0, 12);
+}
+
+//  A place's sound for the model, where it isn't as it is
+function soundOf(s: { soundOf?: (place: string) => { volume: number; off: boolean; by: string; until: string | null } | null }, place: string) {
+    const sound = s.soundOf?.(place);
+    return sound ? { sound: { volume: sound.volume, off: sound.off, by: sound.by, until: sound.until } } : {};
 }
 
 //  How the model names a person: by DID where the hub knows it is them,
@@ -638,6 +649,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 description: p.description,
                 owner: p.owner ? `leaf:${p.owner}` : null,
                 open: world.isOpen(p.id),
+                ...soundOf(s, p.id),
                 exits: p.exits.map(e => ({ name: e.name, to: zoneId(e.to), ...modelOf(e.board ? s.looks?.boardLook(e.board, 'door') : null) })),
                 ...furnished(s, p),
                 ...(offered.get(zoneId(p.id))?.length ? { stations: offered.get(zoneId(p.id))! } : {}),

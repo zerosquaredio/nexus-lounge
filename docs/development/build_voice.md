@@ -386,6 +386,25 @@ to 30% at once and kept. Left for H44: the card opens below the page's
 lists, not by the person pressed; "how long here" waits for the world to
 keep when someone arrived (its `since` is the last walk's).
 
+**Part 3 built 2026-12-16:** a place's own sound (place_sound.ts, schema
+45): room volume (0 to 100%) and voices off, for a time (1h, 2h, 1d) or
+until changed, by its owners (BuildRights.owns: the hub's places' owners,
+the admins, a board's sysop in its rooms); `POST /space/place/sound`, `GET`
+with `may`; the pass's `placeVolume`, refused when off (and the sweep
+sends everyone out), spoken lines refused; told by the hub's own chat
+connection (`chat.announce`) and in the live model (space 1.23, a zone's
+`sound`, its lexicon in the vision repo); timed ones lifted by the voice
+sweep, and told. The map: the line above the people, voice stopped and
+its button off while voices are off, **Room sound** (a details panel) for
+those with the say; the listening page likewise; the chat's `/roomsound`
+and its look; the door's look (fork). Tried with two browsers and
+LiveKit: lowered to 30% played at 0.30 and shown on both pages; off
+stopped both and refused a pass; on again restored both; the hub told the
+room each time. Found and fixed on the way: stopping voice redrew the page,
+which stopped it again (a loop); now it lets go first. Left: the door
+can't set it yet (a board protocol call, with part 6); those given room
+rights (part 6).
+
 **Who may do it** (the owner's, 2026-12-16):
 
 - **A board's rooms:** the board's owner (its sysop), **any of the board's

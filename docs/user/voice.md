@@ -67,6 +67,24 @@ On your profile (`/me`), under Voice, **Your mic and speakers**:
 - **Nothing leaves your browser** in the test: not the recording, not the
   words. They're gone when you leave the page.
 
+## A room's own sound
+
+Those with the say over a place (its owners, the hub's admins, a board's
+sysop in its rooms) can change its sound for everyone there:
+
+- **Lower everyone's voices,** say to 30%, while a stream or a film plays
+  there, so the show is heard over the talk.
+- **Turn voices off,** so everyone uses text until they're back on. Nobody
+  can join the place's voice, and lines said aloud stop with it.
+- **For a time or until changed:** an hour, two, a day.
+
+Everyone there is told when it changes, in the chat and a board's door
+("Ana turned voices off here: text only for now."), and anyone who
+arrives while it lasts sees it: above the people on the map, on the
+listening page, and when they look around in the chat or the door. Owners
+change it from **Room sound** on the map, or with `/roomsound` in the
+chat.
+
 ## Who hears you
 
 - **Only people in the same place,** who have pressed Voice, and are near

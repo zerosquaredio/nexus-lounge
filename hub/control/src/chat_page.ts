@@ -719,6 +719,7 @@ export const ChatScript = String.raw`(function () {
             return;
         }
         system(z.title + (z.description ? ': ' + z.description : ''));
+        if (z.sound) { system(soundText(z.sound)); }
         system(z.exits.length ? 'Ways out: ' + z.exits.map(function (x) {
             var to = zoneOf(x.to);
             return x.name + (to ? ' (' + to.title + ')' : '');
@@ -960,8 +961,31 @@ export const ChatScript = String.raw`(function () {
         var opened = window.open('/listen', '_blank');
         system((opened ? 'The listening page opened in a new tab' : 'Open the listening page, ' + location.origin + '/listen,') + ': it plays the voices of the place you stand in, and lets you talk.');
     }
+    //  A place's own sound (build_voice.md §2f), for those with the say over
+    //  it: /roomsound off, /roomsound on, /roomsound 30 (%), each with an
+    //  optional time (1h, 2h, 1d); alone, what it is now
+    function roomSoundCommand(arg) {
+        if (!ticket || !('hear' in ticket)) { return system('This hub has no voice.'); }
+        var words = String(arg || '').toLowerCase().split(/\s+/).filter(Boolean);
+        if (!words.length) {
+            var z = myZone();
+            return system(z && z.sound ? soundText(z.sound) : 'Voices here are as they are. /roomsound off, /roomsound 30 or /roomsound on changes it, where you have the say.');
+        }
+        var what = words[0].replace(/%$/, ''), lasting = words[1] || 'forever';
+        var fields = { 'for': lasting };
+        if ('off' === what) { fields.off = 'yes'; } else if ('on' === what) { fields.volume = '100'; } else if (/^\d{1,3}$/.test(what) && Number(what) <= 100) { fields.volume = what; }
+        else { return system('/roomsound off, /roomsound on, or /roomsound 30 (a percentage), then a time if you like: 1h, 2h, 1d.'); }
+        fetch('/space/place/sound', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(fields) })
+            .then(function (r) { return r.json().then(function (j) { system(r.ok ? j.said : (j.error || 'That did not work; try again.')); }); })
+            .catch(function () { system('That did not work; try again.'); });
+    }
+    function soundText(s) {
+        var until = s.until ? ' until ' + String(s.until).slice(11, 16) + ' UTC' : '';
+        return s.off ? 'Voices are off here: text only for now' + until + ' (set by ' + s.by + ').'
+            : 'Voices are lowered here to ' + s.volume + '%' + until + ' (set by ' + s.by + ').';
+    }
     var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /face NAME (or /face north...), /jump (or /jump north, up...), /enter SYSTEM, /who, ' +
-        '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME, /voice text|audio|both, /listen.';
+        '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME, /voice text|audio|both, /listen, /roomsound.';
     //  the commands the hub reads as typed, as it last sent them (space.commands)
     var hubCommands = [];
     //  The world's commands; true if it was one
@@ -1037,6 +1061,7 @@ export const ChatScript = String.raw`(function () {
             case 'art': return false;
             case 'voice': voiceCommand((arg || '').toLowerCase()); return true;
             case 'listen': listenCommand(); return true;
+            case 'roomsound': roomSoundCommand(arg); return true;
         }
         //  an exit's name, as /north
         var z = myZone();

@@ -222,7 +222,15 @@ body > .screen-view { position: fixed; z-index: 60; }
 <button type="button" id="view-3d" aria-pressed="false">3D</button></p>
 <p class="voice-bar" id="voice-bar" hidden${voice ? ' data-voice="on"' : ''}><button type="button" id="voice-on" aria-pressed="false">Voice</button>
 <button type="button" id="voice-mic" aria-pressed="false" hidden title="Your mic on or off; or hold the Talk key (Z, unless you changed it in Controls)">Mic</button> <span id="voice-said" class="dim" role="status"></span></p>
+<p id="place-sound" class="place-sound warn" role="status" hidden></p>
 <section id="people-here" class="people-here" aria-label="People here" hidden><ul id="people-list" class="people-list"></ul></section>
+<details id="room-sound" class="room-sound" hidden><summary>Room sound</summary>
+<form id="room-sound-form"><p><label for="room-sound-volume">Everyone's voices here at</label>
+<select id="room-sound-volume"><option value="100">full volume</option><option value="70">70%</option><option value="50">50%</option><option value="30">30%</option><option value="10">10%</option></select>
+<label><input type="checkbox" id="room-sound-off"> Voices off: text only</label></p>
+<p><label for="room-sound-for">For</label> <select id="room-sound-for"><option value="1h">an hour</option><option value="2h">two hours</option><option value="1d">a day</option><option value="forever" selected>until changed</option></select>
+<button type="submit">Set for everyone here</button> <span id="room-sound-said" class="dim" role="status"></span></p>
+<p class="hint">Lower voices while a stream or a film plays here, or turn them off so everyone uses text. Everyone here is told, and anyone who arrives.</p></form></details>
 <div id="map-stage" class="map-stage">
 <div id="build-bar" class="build-bar" hidden><p class="said" id="build-said" role="status"></p><span id="build-kinds"></span><span id="build-tools" class="tools"></span>
 <button type="button" id="build-undo">Undo</button><button type="button" id="build-conflicts" hidden>Conflicts</button>
@@ -4271,8 +4279,11 @@ export const MapScript = String.raw`(function () {
     }
     function voiceOff() {
         if (words) { words.stop(); words = null; }
-        if (voice) { voice.stop(); }
+        //  let go first: stopping tells the page nobody's speaking, which
+        //  draws, which mustn't find voice still on and stop it again
+        var was = voice;
         voice = null;
+        if (was) { was.stop(); }
         voicePlace = null;
         voiceSpeaking = {};
         voiceBtn.setAttribute('aria-pressed', 'false');
@@ -4341,8 +4352,56 @@ export const MapScript = String.raw`(function () {
         if (!voiceBar || !voiceBar.dataset.voice) { return; }
         var mine = state && standing();
         voiceBar.hidden = !mine;
-        if (!mine) { if (voice) { voiceOff(); } return; }
+        if (!mine) { if (voice) { voiceOff(); } syncPlaceSound(null); return; }
+        syncPlaceSound(state.entities.get(mine.place));
         if (voice && mine.place !== voicePlace) { voicePlace = mine.place; voice.follow(); }
+    }
+    //  ── A place's own sound (build_voice.md §2f): voices lowered or off
+    //  there, as its owners set it, shown above the people and taken up by
+    //  voice at once; and, for those with the say, the Room sound control
+    var placeSoundLine = byId('place-sound'), roomSound = byId('room-sound'), roomSoundFor = null, soundShown = '';
+    function placeSoundText(s) {
+        var until = s.until ? ' until ' + String(s.until).slice(11, 16) + ' UTC' : '';
+        return s.off ? 'Voices are off here: text only for now' + until + ' (set by ' + s.by + ').'
+            : 'Voices are lowered here to ' + s.volume + '%' + until + ' (set by ' + s.by + ').';
+    }
+    function syncPlaceSound(zone) {
+        var s = zone && zone.sound;
+        var text = s ? placeSoundText(s) : '';
+        placeSoundLine.hidden = !text;
+        placeSoundLine.textContent = text;
+        if (s && s.off && voice) { voiceOff(); voiceSay(text); }
+        if (voice) { voice.placeVolume(s && !s.off ? s.volume / 100 : 1); }
+        voiceBtn.disabled = !!(s && s.off);
+        //  whether one may change it: asked once a place
+        var place = zone ? zone.id : null;
+        if (place !== roomSoundFor) {
+            roomSoundFor = place;
+            roomSound.hidden = true;
+            if (place) {
+                fetch('/space/place/sound?place=' + encodeURIComponent(zone.name), { credentials: 'same-origin' })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (j) { if (j && roomSoundFor === place) { roomSound.hidden = !j.may; } }, function () {});
+            }
+        }
+        var key = s ? s.volume + '/' + s.off : '';
+        if (key !== soundShown) {
+            soundShown = key;
+            byId('room-sound-volume').value = String(s ? s.volume : 100);
+            byId('room-sound-off').checked = !!(s && s.off);
+        }
+    }
+    if (roomSound) {
+        byId('room-sound-form').addEventListener('submit', function (e) {
+            e.preventDefault();
+            var zone = roomSoundFor && state.entities.get(roomSoundFor);
+            if (!zone) { return; }
+            var body = new URLSearchParams({ place: zone.name, volume: byId('room-sound-volume').value, off: byId('room-sound-off').checked ? 'yes' : 'no', 'for': byId('room-sound-for').value });
+            fetch('/space/place/sound', { method: 'POST', credentials: 'same-origin', body: body })
+                .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+                .then(function (r) { byId('room-sound-said').textContent = r.ok ? r.j.said : (r.j.error || 'That did not work.'); },
+                    function () { byId('room-sound-said').textContent = 'That did not work.'; });
+        });
     }
     voiceBtn.addEventListener('click', function () {
         if ('true' === voiceBtn.getAttribute('aria-pressed')) { voiceOff(); } else { voiceOn(); }

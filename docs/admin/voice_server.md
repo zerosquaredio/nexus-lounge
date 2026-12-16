@@ -226,3 +226,22 @@ up, and nothing reaches the hub or the voice server:
 When someone says nobody hears them, or they hear nobody, ask them to
 press **Test my mic** first: if they hear themselves, their devices work,
 and the trouble is more likely their network (§7, TURN).
+
+## 11. A room's own sound
+
+A place's owners (you own every place; a board's sysop owns its rooms)
+can lower everyone's voices there or turn them off, for a time or until
+changed, from **Room sound** on the map or `/roomsound` in the chat.
+
+- **Kept in the registry** (`place_sound`, schema 45), so it holds across a
+  restart; a timed one lifts by itself within a few seconds of its time.
+- **Enforced by the hub:** voices off, nobody gets a pass to that place's
+  voice room, anyone in it is sent out by the usual sweep, and spoken
+  lines there are refused; lowered, each listener plays the place at that
+  level.
+- **Told** to everyone there by the hub's own chat connection (the chat
+  page and boards' doors show it as the hub's line), and in the live model
+  (space 1.23, a place's `sound`), so the map, the listening page and the
+  door show it on arrival.
+- **Logged** (`place-sound`, with who did it) with the other moderation
+  acts.

@@ -58,6 +58,7 @@ The same on the hub's chat page and in a board's door:
 | `#trade selling a lamp` | talk on a channel you joined |
 | `/voice text`, `/voice audio`, `/voice both` | others' voices as lines, as sound, or both ([voice](voice.md)) |
 | `/listen` | the hub's listening page, to hear voices in a browser beside a door or the chat |
+| `/roomsound off`, `/roomsound 30`, `/roomsound on` | for a place's owners: voices there off (text only), lowered to a percentage, or back as they are; add `1h`, `2h` or `1d` for a time (in the chat; [voice](voice.md)) |
 | `/help` | the list |
 
 To mute someone (hide them from yourself) or report them to the hub's

@@ -191,6 +191,7 @@ import type { AtClient } from './atproto.ts';
 import { Directory, type DirectoryEntry } from './directory.ts';
 import type { Listing } from './listing.ts';
 import { Profiles, type Profile } from './profiles.ts';
+import { PlaceSound, soundSaid, type Sound } from './place_sound.ts';
 import { parseReport, Presence, type DoorAccess, type ReportedMember } from './presence.ts';
 import { isDid, labelForHost } from './rules.ts';
 import { RememberMs, World, type Place, type Standing } from './world.ts';
@@ -469,6 +470,8 @@ export function createSite(deps: SiteDeps): Site {
     const signinLimit = new Limiter(10, 10 * 60 * 1000, now);
     const changeLimit = new Limiter(10, 60 * 60 * 1000, now);
     const profiles = config.space.enabled ? new Profiles(registry.db, () => new Date(now())) : null;
+    //  each place's own sound, where the hub has voice (build_voice.md §2f)
+    const placeSound = deps.voice && config.space.enabled ? new PlaceSound(registry.db, now) : null;
     const presence = profiles ? new Presence(registry, config, profiles, deps.directory ?? null, now) : null;
     //  boards' requests and grants (build_access_requests.md)
     const access = deps.access ?? new Access(registry.db, now);
@@ -1109,6 +1112,7 @@ export function createSite(deps: SiteDeps): Site {
                       looks: deps.worldLooks ?? null,
                       personLookOf: did => lookOf(did),
                       personDeckOf: did => deps.worldLooks?.personDeck(profiles?.get(did)?.deckFrom ?? null),
+                      soundOf: place => placeSound?.of(place) ?? null,
                       emblemOf: bbs => {
                           const emblem = emblemOf(bbs);
                           return emblem
@@ -4101,6 +4105,69 @@ ${list || '<p class="dim">None.</p>'}
     //  Whether |did| may be in the voice room of |placeId|: let into the
     //  space and its rooms, standing in that place, and let be there (the
     //  pass's rule, and the rule each room is kept to)
+    //  ── A place's own sound (build_voice.md §2f, place_sound.ts) ──
+
+    //  Who has the say over a place's sound: its owners (the hub's admins
+    //  own every place; a board's sysop its rooms)
+    function maySetSound(did: string, placeId: string): boolean {
+        return !!buildRights?.owns({ did }, placeId) || isAdmin(did);
+    }
+
+    function soundView(s: Sound | null): { volume: number; off: boolean; by: string; until: string | null } | null {
+        return s ? { volume: s.volume, off: s.off, by: s.by, until: s.until } : null;
+    }
+
+    //  Everyone in |placeId| told of its sound now, by the hub in its chat
+    //  room (the chat page and boards' doors show it), and the live model
+    //  told, so the map and 3D show it
+    function tellSound(placeId: string, s: Sound | null, by: string | null): void {
+        const room = world?.place(placeId)?.room;
+        if (room) {
+            chat?.announce(room, soundSaid(s, by));
+        }
+        live?.poke();
+    }
+
+    //  POST /space/place/sound: volume (0 to 100), off (yes or no), for
+    //  (1h, 2h, 1d, forever), place (else where they stand)
+    function setPlaceSound(res: ServerResponse, who: WebSession | null, form: URLSearchParams): void {
+        if (!placeSound || !world) {
+            return json(res, 404, { error: 'This hub has no voice.' });
+        }
+        if (!who) {
+            return json(res, 401, { error: 'Sign in first.' });
+        }
+        const placeId = form.get('place') || world.where.get(who.did)?.place || '';
+        const place = world.place(placeId);
+        if (!place) {
+            return json(res, 404, { error: "There's no such place." });
+        }
+        if (!maySetSound(who.did, place.id)) {
+            return json(res, 403, { error: `Only those with the say over ${place.title} can change its sound.` });
+        }
+        if (!changeLimit.allow(who.did)) {
+            return json(res, 429, { error: 'Too many changes. Try again later.' });
+        }
+        const volume = form.has('volume') ? Number(form.get('volume')) : 100;
+        const off = 'yes' === form.get('off');
+        if (!Number.isFinite(volume) || volume < 0 || volume > 100) {
+            return json(res, 400, { error: 'A room volume is from 0 to 100 (%).' });
+        }
+        let forMs: number | null;
+        try {
+            forMs = parseDuration(form.get('for') || 'forever');
+        } catch {
+            return json(res, 400, { error: 'For how long: 1h, 2h, 1d or forever.' });
+        }
+        const label = profiles?.get(who.did)?.handle ? `@${profiles.get(who.did)!.handle}` : (chatLabel(who.did) ?? who.did);
+        const s = placeSound.set(place.id, { volume, off }, { did: who.did, label }, forMs);
+        withActor(`web:${who.did}`, () =>
+            adminLog().log('place-sound', place.id, s ? `${s.off ? 'voices off' : `voices at ${s.volume}%`}${s.until ? ` until ${s.until}` : ''}` : 'as it is')
+        );
+        tellSound(place.id, s, label);
+        return json(res, 200, { place: place.id, sound: soundView(s), said: soundSaid(s, 'You') });
+    }
+
     function voiceMayStay(did: string, placeId: string): boolean {
         return (
             !!world &&
@@ -4108,7 +4175,9 @@ ${list || '<p class="dim">None.</p>'}
             !blockedFrom(did, 'space') &&
             !blockedFrom(did, 'room') &&
             world.where.get(did)?.place === placeId &&
-            !world.mayEnter(did, placeId)
+            !world.mayEnter(did, placeId) &&
+            //  voices off there (§2f): nobody in its voice room
+            !placeSound?.of(placeId)?.off
         );
     }
 
@@ -4134,6 +4203,10 @@ ${list || '<p class="dim">None.</p>'}
         if (kept) {
             return json(res, 403, { error: kept });
         }
+        const sound = placeSound?.of(here) ?? null;
+        if (sound?.off) {
+            return json(res, 403, { error: soundSaid(sound) });
+        }
         if (!voiceMayStay(who.did, here)) {
             return json(res, 403, { error: "You can't join the space's voice right now." });
         }
@@ -4150,7 +4223,9 @@ ${list || '<p class="dim">None.</p>'}
                 volumes[p.slice(7)] = v;
             }
         }
-        return json(res, 200, { ...voice.pass({ did: who.did, name: `@${name.replace(/^@/, '')}` }, here), place: here, words: wordsFor(who.did), hushed, volumes });
+        //  the place's own volume, 0 to 1 (§2f)
+        const placeVolume = (sound?.volume ?? 100) / 100;
+        return json(res, 200, { ...voice.pass({ did: who.did, name: `@${name.replace(/^@/, '')}` }, here), place: here, words: wordsFor(who.did), hushed, volumes, placeVolume });
     }
 
     //  Where someone stands, and those near them, for the listening page
@@ -4182,7 +4257,7 @@ ${list || '<p class="dim">None.</p>'}
                 people.push({ did, label: chatLabel(did) ?? did, ...at(s), ...(hushed.has(`person:${did}`) ? { hushed: true as const } : {}) });
             }
         }
-        return json(res, 200, { did: who.did, place: place.id, title: place.title, me: at(mine), people, hear });
+        return json(res, 200, { did: who.did, place: place.id, title: place.title, me: at(mine), people, hear, sound: soundView(placeSound?.of(place.id) ?? null) });
     }
 
     //  How someone's browser writes down what they say (build_voice.md
@@ -4209,6 +4284,10 @@ ${list || '<p class="dim">None.</p>'}
         }
         const here = world.where.get(who.did)?.place;
         const room = world.roomOf(who.did);
+        const off = here ? placeSound?.of(here) : null;
+        if (off?.off) {
+            return json(res, 409, { error: soundSaid(off) });
+        }
         if (!here || !room || !voiceMayStay(who.did, here)) {
             return json(res, 403, { error: "You're not heard here." });
         }
@@ -4921,6 +5000,10 @@ ${footer()}`,
             //  a pass into the voice room of the place they stand in (voice.ts)
             if ('/space/voice/pass' === path) {
                 return voicePass(res, who);
+            }
+            //  a place's own sound, by those with the say over it (§2f)
+            if ('/space/place/sound' === path) {
+                return setPlaceSound(res, who, form);
             }
             //  a line said aloud, written down in the speaker's browser
             if ('/space/voice/said' === path) {
@@ -6245,6 +6328,18 @@ ${footer()}`,
             res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
             return void res.end('HEAD' === req.method ? undefined : ListenScript);
         }
+        //  a place's own sound, and whether one may change it (§2f)
+        if (placeSound && world && '/space/place/sound' === path) {
+            if (!who) {
+                return json(res, 401, { error: 'Sign in first.' });
+            }
+            const place = url.searchParams.get('place') || world.where.get(who.did)?.place || '';
+            const p = world.place(place);
+            if (!p) {
+                return json(res, 404, { error: "There's no such place." });
+            }
+            return json(res, 200, { place: p.id, title: p.title, sound: soundView(placeSound.of(p.id)), may: maySetSound(who.did, p.id) });
+        }
         //  how loud one set each person (build_voice.md §2f), for the
         //  person card's slider
         if (moderation && deps.voice && '/space/volumes' === path) {
@@ -6465,6 +6560,10 @@ ${footer()}`,
     const voiceTimer =
         deps.voice && world
             ? setInterval(() => {
+                  //  a place's sound set for a time, lifted by itself (§2f)
+                  for (const place of placeSound?.expired() ?? []) {
+                      tellSound(place, null, null);
+                  }
                   deps.voice!.sweep(voiceMayStay, log).then(
                       () => {
                           if (voiceFault) {

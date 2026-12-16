@@ -11,7 +11,7 @@ import { MobActions } from '../src/object_actions.ts';
 import { Moderation } from '../src/moderation.ts';
 import { createSite } from '../src/site.ts';
 import { OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
-import { checkSpace } from './lexicon_check.ts';
+import { checkDef, checkSpace } from './lexicon_check.ts';
 
 const Ana = SysopDid;
 const Ben = OtherSysopDid;
@@ -73,6 +73,19 @@ function peer() {
 }
 
 describe('places in the live model', () => {
+    it("gives a place its own sound where its owners changed it (build_voice.md §2f), as the lexicon says", () => {
+        const { world, sources } = setup();
+        world.enter(Ana);
+        const sound = { volume: 30, off: false, by: '@ana.example', until: '2026-12-16T14:00:00.000Z' };
+        const state = buildState({ ...sources, soundOf: (place: string) => ('entry' === place ? sound : null) });
+        const [entry, garden] = state.entities.filter(e => 'zone' === e.type) as { sound?: unknown }[];
+        assert.deepEqual(entry!.sound, sound);
+        assert.equal(garden!.sound, undefined, 'as it is: nothing said');
+        checkDef('nexus.cyberspace.space.defs#zone', entry);
+        checkDef('nexus.cyberspace.space.defs#zone', { ...entry, sound: { volume: 0, off: true, by: '@ana.example', until: null } });
+        assert.throws(() => checkDef('nexus.cyberspace.space.defs#zone', { ...entry, sound: { volume: 140, off: false, by: 'x' } }));
+    });
+
     it('sends the places, the channels, and who stands where, together by place', () => {
         const { world, sources } = setup();
         world.enter(Ana);

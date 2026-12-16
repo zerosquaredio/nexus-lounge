@@ -227,6 +227,18 @@
         "open": {
           "type": "boolean"
         },
+        "sound": {
+          "type": "object",
+          "description": "The place's own sound, where it isn't as it is (space 1.23): its owners lowered everyone's voices there, or turned them off so everyone uses text, for a time or until changed.",
+          "required": ["volume", "off", "by"],
+          "nullable": ["until"],
+          "properties": {
+            "volume": { "type": "integer", "minimum": 0, "maximum": 100, "description": "Everyone's voices there, as a percentage of as loud as they are." },
+            "off": { "type": "boolean", "description": "Voices off: text only until they're turned back on." },
+            "by": { "type": "string", "maxLength": 200, "description": "Who set it, as they are named." },
+            "until": { "type": "string", "format": "datetime", "description": "When it lifts by itself; null: until changed." }
+          }
+        },
         "exits": {
           "type": "array",
           "items": {
