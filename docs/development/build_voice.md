@@ -255,6 +255,26 @@ The owner's go-ahead, 2026-12-16, with the mic switch included.
 user's facing (the door has no camera, but a facing); a small map of who's
 near on the page.
 
+## 2d. Devices and a mic test (the owner's idea, 2026-12-16)
+
+On `/me`'s Voice section, before or between steps 4 to 8:
+
+- **Choosing devices:** which mic, and which speakers or headset. The
+  browser lists them (with their names once the person has allowed the mic
+  once); the map, the 3D view and the listening page use the choice
+  (LiveKit's `switchActiveDevice`, and the mic opened with that
+  `deviceId`). **Output** goes through our AudioContext, which can choose
+  its device only in Chrome and Edge (`AudioContext.setSinkId`); elsewhere
+  the page says the system's own setting decides.
+- **A mic test:** a level meter while one speaks, then **record a few
+  seconds and play them back**, all in the browser, sent nowhere, so one
+  hears how one sounds and that the chosen speakers work. Optionally, the
+  words as the speech-to-text model wrote them, to check it understands.
+- **To decide:** where the choice is kept. Device ids belong to one
+  browser, so not on the account: in that browser (local storage on the
+  hub's own pages, which the voice scripts' rules don't yet allow), or
+  chosen again each visit.
+
 ## 3. Later
 
 - Voices of one's own made from one's own recordings, on one's node.
