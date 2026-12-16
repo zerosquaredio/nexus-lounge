@@ -4,7 +4,7 @@ Status: drafted 2026-12-09 from the owner's direction that day (from
 reviewing Resonite's Babbelite, [resonite_review.md](resonite_review.md)
 §9). Decisions 1 and 2 are the owner's; 3 to 10 accepted the same day:
 all settled. Steps 1 and 2 live (2026-12-15, §2a, §2b); step 3, the
-listening page, built (2026-12-16, §2c). Hub plan H37.
+listening page, live (2026-12-16, §2c). Hub plan H37.
 
 Speech is one more thing that must exist at every level (world.md §3:
 "nothing exists at only one level"). What someone **says aloud** reaches
@@ -218,7 +218,7 @@ both models (tiny and base) installed by `hubctl voice install tiny base`.
 - **Lines split at a speaker's longer pauses:** perhaps joined, if it reads
   badly.
 
-## 2c. Step 3: the listening page (built 2026-12-16)
+## 2c. Step 3: the listening page (built and live 2026-12-16)
 
 The owner's go-ahead, 2026-12-16, with the mic switch included.
 
