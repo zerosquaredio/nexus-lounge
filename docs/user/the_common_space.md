@@ -16,6 +16,8 @@ Last updated 2026-11-29.
 
 ## Places
 
+(Talking aloud in a place, on the hub's map page: [voice.md](voice.md).)
+
 The space can be several places joined by exits, each with its own talk. A
 hub with no places set up has just one, the lounge. The first place is the
 **entryway**: everyone arrives there, and the hub's boards are around it.

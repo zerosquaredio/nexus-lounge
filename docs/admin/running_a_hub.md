@@ -447,7 +447,9 @@ each refusal.
 
 ## 4. Moderation
 
-The hub has two kinds of moderation, for two different things.
+The hub has two kinds of moderation, for two different things. Blocks
+reach voice in places too: the hub takes a blocked person out of any voice
+room within seconds ([voice_server.md](voice_server.md) §3).
 
 ### BBSes: bans
 
