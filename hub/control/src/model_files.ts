@@ -77,7 +77,18 @@ export const VendoredScripts = [
 //  script, held to rules of its own (test/voice_files.test.ts) as it
 //  talks to the voice server and plays sound, and LiveKit's client, which
 //  it imports, as copied (vendor/livekit/README.md)
-export const VoiceScripts = ['voice/space_voice.js', 'vendor/livekit/livekit-client.esm.mjs'];
+export const VoiceScripts = [
+    'voice/space_voice.js',
+    'vendor/livekit/livekit-client.esm.mjs',
+    //  writing down what one says (build_voice.md §2b): the page's part, the
+    //  mic's sound taken at 16 kHz, and the worker running Whisper; the
+    //  engine and the models are installed by the admin (voice_words.ts)
+    'voice/space_words.js',
+    'voice/words_capture.js',
+    'voice/words_worker.js',
+];
+//  the worker, served with a policy of its own
+export const VoiceWorker = '/voice/words_worker.js';
 
 //  The sky picture that lights outdoor places at Standard and Full detail
 //  (build_looks_content.md §16): Poly Haven's "Kloofendal 48d Partly Cloudy

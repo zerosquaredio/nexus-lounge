@@ -5,6 +5,7 @@
 
 import { controlsOf, DefaultControls, type Controls } from './controls.ts';
 import type { DatabaseSync } from 'node:sqlite';
+import { voiceSettingsOf, type VoiceSettings } from './voice_words.ts';
 
 export interface Profile {
     did: string;
@@ -111,6 +112,22 @@ export class Profiles {
         const checked = null === raw ? null : controlsOf(raw);
         this.db.prepare('UPDATE profile SET controls = ? WHERE did = ?').run(checked ? JSON.stringify(checked) : null, did);
         return checked ?? (structuredClone(DefaultControls) as Controls);
+    }
+
+    //  Their choices about voice (voice_words.ts), or the defaults
+    voice(did: string): VoiceSettings {
+        const row = this.db.prepare('SELECT voice FROM profile WHERE did = ?').get(did) as { voice: string | null } | undefined;
+        try {
+            return voiceSettingsOf(row?.voice ? JSON.parse(row.voice) : null);
+        } catch {
+            return voiceSettingsOf(null);
+        }
+    }
+
+    setVoice(did: string, given: Partial<VoiceSettings>): VoiceSettings {
+        const next = voiceSettingsOf({ ...this.voice(did), ...given });
+        this.db.prepare('UPDATE profile SET voice = ? WHERE did = ?').run(JSON.stringify(next), did);
+        return next;
     }
 
     //  Their Bluesky picture on the map, or a dot; either way, no board's

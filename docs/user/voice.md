@@ -2,7 +2,8 @@
 
 For anyone using a hub's common space from its map page: how to talk and
 listen, who hears you, what's kept, and how muting, blocking and reports
-work with voice. Last updated 2026-12-15.
+work with voice, and how what's said is written down. Last updated
+2026-12-15.
 
 ## Talking and listening
 
@@ -33,13 +34,34 @@ work with voice. Last updated 2026-12-15.
 - **Your mic is never on unless you turned it on,** and it goes off when you
   leave the page.
 
+## What's written down
+
+So that people reading a place in text (in the chat, or from a board's
+door) aren't left out, **what you say is written down** while your mic is
+on, and shows in the place's chat as your line: `* Ana says aloud, "Over
+here!"`. The hub tells you the first time your mic comes on.
+
+- **It happens in your own browser.** Your browser fetches a speech model
+  from the hub once (about 40 MB) and keeps it. Your voice itself never
+  goes to the hub, only the words.
+- **Only finished lines**, cut where you pause.
+- **You can turn it off** on your profile (`/me`, under Voice). Then people
+  reading see that you're speaking, "(not written down)", but not what you
+  say.
+- **On a phone** or a slower computer, your browser may not keep up. It then
+  stops writing your words down and tells you; readers see "(not written
+  down)".
+- **What you hear of others** is your choice too, on `/me` or by typing
+  `/voice text`, `/voice audio` or `/voice both` in the chat: sound and text
+  (the default), sound only (spoken lines left out of your chat), or text
+  only.
+
 ## What's kept
 
-**Nothing.** Your voice is passed live from you to the people listening
-and isn't recorded, transcribed or stored by the hub or its voice server.
-If the hub later offers transcription (so people reading in text can follow
-what's said), it will tell you before you speak, and you'll be able to
-choose.
+**Your voice: nothing.** It's passed live from you to the people listening
+and isn't recorded or stored by the hub or its voice server. **Spoken
+lines** are chat lines: kept only as chat is (in memory, for a few minutes,
+so a report can include them), and gone after.
 
 ## Muting, blocking and reports
 
@@ -50,7 +72,8 @@ choose.
   out of it by its board, or are blocked by the hub's admins, you're taken
   out of its voice within a few seconds, whatever your browser does.
 - **Reporting** someone works as for chat: report them from their name.
-  There's no recording to attach, so say what happened.
+  Their spoken lines from the last few minutes go with the report, as
+  chat does; there's no recording of their voice, so say what happened.
 
 ## Trouble
 

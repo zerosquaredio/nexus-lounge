@@ -146,6 +146,10 @@ export const ChatScript = String.raw`(function () {
         }
         var action = /^\x01ACTION (.*?)\x01?$/.exec(text);
         if (!action && 1 === text.charCodeAt(0)) { return; }
+        //  said aloud, written down in the speaker's browser (build_voice.md
+        //  §2b): marked, and left out for those who hear voices as sound alone
+        var spoken = !!action && /^says aloud, "/.test(action[1]);
+        if (spoken && ticket && 'audio' === ticket.hear) { return; }
         var did = tags.account || '';
         //  someone you muted: not shown
         if (did && muted[did]) { return; }
@@ -180,6 +184,14 @@ export const ChatScript = String.raw`(function () {
             addLine(p);
             addLine(artFigure(piece));
             return;
+        }
+        if (spoken) {
+            p.className = 'spoken';
+            var mark = document.createElement('span');
+            mark.className = 'dim';
+            mark.title = 'said aloud';
+            mark.textContent = ' \u{1F5E3}';
+            p.appendChild(mark);
         }
         p.appendChild(document.createTextNode(clean(action ? '* ' + action[1] : text)));
         addLine(p);
@@ -922,8 +934,26 @@ export const ChatScript = String.raw`(function () {
         if ('near' === action.who && mine && mine.near !== found.id && found.zone === mine.place) { liveSend('approach', { near: found.id }); }
         liveSend('use', { object: found.id, action: action.name, args: args });
     }
+    //  What one hears of others' voices (build_voice.md §2b): text (their
+    //  spoken lines here, no sound), audio (sound, without those lines), or
+    //  both; kept on one's profile
+    var Hearing = { text: 'as text only', audio: 'as sound only', both: 'as sound and text' };
+    function voiceCommand(choice) {
+        if (!ticket || !('hear' in ticket)) { return system('This hub has no voice.'); }
+        if (!choice) { return system('You hear voices ' + Hearing[ticket.hear || 'both'] + '. /voice text, /voice audio or /voice both changes it.'); }
+        if (!Hearing[choice]) { return system('/voice text, /voice audio or /voice both.'); }
+        fetch('/space/voice/settings', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'hear=' + choice })
+            .then(function (r) {
+                return r.json().then(function (j) {
+                    if (!r.ok) { return system(j.error || 'That did not work; try again.'); }
+                    ticket.hear = j.hear;
+                    system('You hear voices ' + Hearing[j.hear || 'both'] + '.' + ('text' === choice ? ' The map fetches no voices from when you next turn Voice on.' : ''));
+                });
+            })
+            .catch(function () { system('That did not work; try again.'); });
+    }
     var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /face NAME (or /face north...), /jump (or /jump north, up...), /enter SYSTEM, /who, ' +
-        '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME.';
+        '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME, /voice text|audio|both.';
     //  the commands the hub reads as typed, as it last sent them (space.commands)
     var hubCommands = [];
     //  The world's commands; true if it was one
@@ -997,6 +1027,7 @@ export const ChatScript = String.raw`(function () {
                 return true;
             }
             case 'art': return false;
+            case 'voice': voiceCommand((arg || '').toLowerCase()); return true;
         }
         //  an exit's name, as /north
         var z = myZone();

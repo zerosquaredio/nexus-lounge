@@ -11,6 +11,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { VoiceScripts } from '../src/model_files.ts';
+import { EngineFiles } from '../src/voice_words.ts';
 
 const control = join(import.meta.dirname, '..');
 const vendorDir = join(control, 'vendor', 'livekit');
@@ -23,8 +24,14 @@ const code = script
 
 describe("voice's scripts", () => {
     it('are the files the hub serves for it, no more', () => {
-        assert.deepEqual(VoiceScripts, ['voice/space_voice.js', 'vendor/livekit/livekit-client.esm.mjs']);
-        assert.deepEqual(readdirSync(join(control, 'voice')), ['space_voice.js']);
+        assert.deepEqual(VoiceScripts, [
+            'voice/space_voice.js',
+            'vendor/livekit/livekit-client.esm.mjs',
+            'voice/space_words.js',
+            'voice/words_capture.js',
+            'voice/words_worker.js',
+        ]);
+        assert.deepEqual(readdirSync(join(control, 'voice')).sort(), ['space_voice.js', 'space_words.js', 'words_capture.js', 'words_worker.js']);
     });
 
     it("has LiveKit's client exactly as its README records, with its licence", () => {
@@ -63,5 +70,49 @@ describe("voice's scripts", () => {
         assert.doesNotMatch(code, /\.src\s*=[^=]/);
         //  never subscribed to everyone: chosen, the nearest few
         assert.match(code, /autoSubscribe: false/);
+    });
+
+    //  Spoken lines (build_voice.md §2b): what one says, written down in
+    //  one's own browser. The sound goes to the worker alone; only words
+    //  leave, by the page, to the hub
+    const uncommented = (file: string) =>
+        readFileSync(join(control, 'voice', file), 'utf8')
+            .split('\n')
+            .filter(l => !l.trim().startsWith('//'))
+            .join('\n');
+
+    it("has the engine's licences, and its README records the hashes the hub installs by", () => {
+        const dir = join(control, 'vendor', 'transformers');
+        assert.deepEqual(readdirSync(dir).sort(), ['LICENSE', 'LICENSE-onnxruntime', 'README.md']);
+        const readme = readFileSync(join(dir, 'README.md'), 'utf8');
+        for (const f of EngineFiles) {
+            assert.ok(readme.includes(f.sha256), `${f.path}'s hash in the README`);
+        }
+        assert.match(readFileSync(join(dir, 'LICENSE'), 'utf8'), /Apache License\s+Version 2\.0/);
+        assert.match(readFileSync(join(dir, 'LICENSE-onnxruntime'), 'utf8'), /MIT License\s+Copyright \(c\) Microsoft Corporation/);
+    });
+
+    it('writes down speech with nothing but the hub: no address, nothing kept, no sound sent', () => {
+        const words = uncommented('space_words.js');
+        const worker = uncommented('words_worker.js');
+        const capture = uncommented('words_capture.js');
+        for (const [name, code] of [['space_words.js', words], ['words_worker.js', worker], ['words_capture.js', capture]] as const) {
+            assert.doesNotMatch(code, /\b(?:https?|wss?):\/\//, `${name} names no address`);
+            assert.doesNotMatch(code, /\bWebSocket\b|\bXMLHttpRequest\b|\bsendBeacon\b|\bfetch\s*\(/, `${name} sends nothing itself`);
+            assert.doesNotMatch(code, /\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bdocument\.cookie\b/, `${name} keeps nothing`);
+            assert.doesNotMatch(code, /\binnerHTML\b|\beval\s*\(|\bnew\s+Function\b|\bnew Audio\(|\bMediaRecorder\b/, name);
+        }
+        //  the page's part imports nothing; the worker only transformers.js
+        assert.doesNotMatch(words, /^\s*import\b|\bimport\s*\(/m);
+        assert.deepEqual([...worker.matchAll(/from\s*'([^']+)'/g)].map(m => m[1]), ['./engine/transformers.min.js']);
+        //  transformers.js fetching from the hub alone: no remote models, its
+        //  WebAssembly and loader from the hub's own paths
+        assert.match(worker, /env\.allowRemoteModels = false;/);
+        assert.match(worker, /env\.localModelPath = '\/voice\/models\/';/);
+        assert.match(worker, /mjs: '\/voice\/engine\/ort-wasm-simd-threaded\.asyncify\.mjs'/);
+        assert.match(worker, /wasm: '\/voice\/engine\/ort-wasm-simd-threaded\.asyncify\.wasm'/);
+        //  the sound goes to the worker alone, and words to the page
+        assert.match(words, /this\.worker\.postMessage\(\{ type: 'words', id, audio \}/);
+        assert.match(words, /this\.page\.said\(text\)/);
     });
 });

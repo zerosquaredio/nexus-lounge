@@ -626,6 +626,23 @@ export class Chat {
         }
     }
 
+    //  An action said for someone in |room| on a connection of their own
+    //  that's in it (a spoken line, build_voice.md §2b): as if they had
+    //  sent it, so freeq names them and every view, the door's too, shows
+    //  it as theirs, kept and reported as their chat is. A browser's
+    //  connection first, a board's door's else. False if none is in the room
+    act(did: string, room: string, action: string): boolean {
+        const want = room.toLowerCase();
+        const text = action.replace(/[\x00-\x1f\x7f]/g, ' ').trim();
+        const links = [...this.links].filter(l => l.person.did === did && l.frames.joined.has(want));
+        const link = links.find(l => !l.person.valid) ?? links[0];
+        if (!text || !link) {
+            return false;
+        }
+        link.upstream.write(clientFrame(`PRIVMSG ${want} :\x01ACTION ${text}\x01\r\n`));
+        return true;
+    }
+
     heard(m: RecentMessage): void {
         if (m.did) {
             this.spoke.set(m.did, Date.parse(m.time) || Date.now());

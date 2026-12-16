@@ -55,6 +55,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Duplex } from 'node:stream';
 import { BbsChatPath, ChatPath, type Chat } from './chat.ts';
 import { SweepMs, type Voice } from './voice.ts';
+import { HearChoices, voiceSettingsOf, WordModelNames, type VoiceSettings, type VoiceWords } from './voice_words.ts';
 import {
     chatPageBody,
     chatPane,
@@ -153,7 +154,7 @@ import {
     modelPageBody,
 } from './art_page.ts';
 import type { BoardModels } from './board_models.ts';
-import { DrawingModels, DrawingWorkers, modelPagePolicy, viewerFile, ViewerStyle } from './model_files.ts';
+import { DrawingModels, DrawingWorkers, modelPagePolicy, viewerFile, ViewerStyle, VoiceWorker } from './model_files.ts';
 import { boardReport, LookPreviews, PreviewFilePath, PreviewPath, previewPageBody, PreviewStyle } from './look_preview.ts';
 import { gridText, parseAnsi } from './ansi.ts';
 import { artHtml, ArtStyle } from './art_html.ts';
@@ -259,6 +260,9 @@ export interface SiteDeps {
     chat?: Chat | null;
     //  voice in places (voice.ts), where it's on and has its key
     voice?: Voice | null;
+    //  the files browsers write spoken lines with (voice_words.ts), where
+    //  the admin installed them
+    voiceWords?: VoiceWords | null;
     //  places (H23); made from the settings if not given
     world?: World | null;
     //  art the hub offers (assets.library), if any
@@ -334,6 +338,10 @@ const VgaFont = (() => {
     }
 })();
 const MaxForm = 8 * 1024;
+//  a line said aloud, in characters: about 15 seconds of speech, and under
+//  chat's own 400 bytes for most languages
+const MaxSpokenLine = 300;
+const MaxSpokenBytes = 400;
 //  a presence report of the most members allowed fits easily
 const MaxReport = 512 * 1024;
 const HandleRe = /^@?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*$/i;
@@ -467,6 +475,10 @@ export function createSite(deps: SiteDeps): Site {
     //  passes into places' voice rooms: one each time someone moves on, so
     //  more than chat's, never a flood
     const voiceLimit = new Limiter(60, 60 * 1000, now);
+    //  spoken lines (build_voice.md §2b): as many as chat's typed ones; and
+    //  "is speaking (not written down)" once a minute at most
+    const saidLimit = new Limiter(30, 60 * 1000, now);
+    const unwrittenLimit = new Limiter(1, 60 * 1000, now);
     const chat = presence ? (deps.chat ?? null) : null;
     //  places, and who stands where (H23): someone is in the world while
     //  they are in its chat
@@ -2592,6 +2604,50 @@ ${now}
 ${list}`;
     }
 
+    //  /me: voice (build_voice.md §2b), where the hub has it: what they hear
+    //  of others, whether what they say is written down, and with which model
+    function voiceSection(did: string): string {
+        if (!deps.voice || !profiles) {
+            return '';
+        }
+        const s = profiles.voice(did);
+        const models = deps.voiceWords?.models() ?? [];
+        const button = (name: string, value: string, label: string) =>
+            `<form class="inline" method="post" action="/me/voice"><input type="hidden" name="${name}" value="${value}"><button>${esc(label)}</button></form>`;
+        const Hear: Record<string, string> = {
+            both: '<strong>Sound and text:</strong> you hear people in the place you stand in, and the chat shows what they say aloud.',
+            audio: "<strong>Sound only:</strong> you hear people; what they say aloud isn't shown in your chat.",
+            text: '<strong>Text only:</strong> the map fetches nobody\'s voice; what people say aloud is shown in your chat.',
+        };
+        const hear = s.hear ?? 'both';
+        const others = (['both', 'audio', 'text'] as const).filter(h => h !== hear);
+        const write = !s.write
+            ? `<p><strong>Off:</strong> what you say isn't written down. Those reading the place are told you're speaking, "(not written down)".</p>
+<p>${button('write', 'on', 'Write down what I say')}</p>`
+            : models.length
+              ? `<p><strong>On:</strong> while your mic is on, your browser writes down what you say, and it's said in the place's chat as yours ("says aloud"), for those reading. Nothing leaves your browser but the words; they're kept and reported as chat is.</p>
+<p>${button('write', 'off', "Don't write down what I say")}</p>`
+              : `<p><strong>On,</strong> but this hub doesn't offer it yet: those reading are told you're speaking.</p>
+<p>${button('write', 'off', "Don't write down what I say")}</p>`;
+        const Sizes: Record<string, string> = { tiny: 'quick, about 40 MB', base: 'better, about 80 MB' };
+        const model =
+            s.write && models.length > 1
+                ? `<p>Your browser fetches the model once and keeps it: <strong>${esc(s.model)}</strong> (${esc(Sizes[s.model] ?? '')}).
+${models
+    .filter(m => m !== s.model)
+    .map(m => button('model', m, `Use ${m} (${Sizes[m] ?? ''})`))
+    .join(' ')}</p>`
+                : '';
+        return `<h2 id="voice">Voice</h2>
+<h3>Hearing others</h3>
+<p>${Hear[hear]}</p>
+<p>${others.map(h => button('hear', h, { both: 'Sound and text', audio: 'Sound only', text: 'Text only' }[h])).join(' ')}</p>
+<h3>Writing down what you say</h3>
+${write}
+${model}
+<p class="hint">In the chat, /voice text, /voice audio or /voice both does the same as the buttons above.</p>`;
+    }
+
     function profilePage(who: WebSession, profile: Profile, view: View = viewOf(undefined)): string {
         const shown = profile.presence
             ? `<p><strong>On:</strong> others in the common space can see that you are around, and which
@@ -2624,6 +2680,7 @@ ${shown}
 <p class="hint">Off unless you turn it on. A system that reports who is on it has its own setting for you
 too, and the stricter one wins.</p>
 ${picture}
+${voiceSection(profile.did)}
 ${signOnSection}
 ${membershipsSection(who)}
 ${mutesSection(who)}
@@ -2782,7 +2839,7 @@ the name the system gives, never as your own account.</p>
         //  its https address, which its client asks first
         const voice = deps.voice ? ` ${deps.voice.url} ${deps.voice.url.replace(/^ws/, 'http')}` : '';
         return {
-            'Content-Security-Policy': `default-src 'none'; script-src 'self' ${DrawingModels}; ${DrawingWorkers}; connect-src 'self' ${socket}${voice}; style-src 'unsafe-inline'; img-src 'self' blob:; media-src 'self'${streams}; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
+            'Content-Security-Policy': `default-src 'none'; script-src 'self' ${DrawingModels}; ${DrawingWorkers}${deps.voice ? " 'self'" : ''}; connect-src 'self' ${socket}${voice}; style-src 'unsafe-inline'; img-src 'self' blob:; media-src 'self'${streams}; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
         };
     }
 
@@ -3978,7 +4035,89 @@ ${list || '<p class="dim">None.</p>'}
             return json(res, 429, { error: 'Too many attempts; try again in a minute.' });
         }
         const name = profiles?.get(who.did)?.handle ?? who.handle ?? who.did;
-        return json(res, 200, { ...voice.pass({ did: who.did, name: `@${name.replace(/^@/, '')}` }, here), place: here });
+        return json(res, 200, { ...voice.pass({ did: who.did, name: `@${name.replace(/^@/, '')}` }, here), place: here, words: wordsFor(who.did) });
+    }
+
+    //  How someone's browser writes down what they say (build_voice.md
+    //  §2b): the model it uses, if they want their words written and the
+    //  hub has it, and what they hear of others
+    function wordsFor(did: string): { model: string | null; write: boolean; hear: string } {
+        const s = profiles?.voice(did) ?? voiceSettingsOf(null);
+        const models = deps.voiceWords?.models() ?? [];
+        //  the one they chose, else the first the hub has
+        const model = models.includes(s.model) ? s.model : (models[0] ?? null);
+        return { model: s.write ? model : null, write: s.write, hear: s.hear ?? 'both' };
+    }
+
+    //  A line someone said aloud, written down in their browser: said in
+    //  their place's chat as theirs, says aloud, "…", as typed chat is,
+    //  kept and reported as chat is. Or, where their words aren't written
+    //  down, "is speaking (not written down)", so text readers know
+    function voiceSaid(res: ServerResponse, who: WebSession | null, form: URLSearchParams): void {
+        if (!deps.voice || !world || !chat) {
+            return json(res, 404, { error: 'This hub has no voice.' });
+        }
+        if (!who) {
+            return json(res, 401, { error: 'Sign in first.' });
+        }
+        const here = world.where.get(who.did)?.place;
+        const room = world.roomOf(who.did);
+        if (!here || !room || !voiceMayStay(who.did, here)) {
+            return json(res, 403, { error: "You're not heard here." });
+        }
+        let action: string;
+        if ('yes' === form.get('unwritten')) {
+            if (!unwrittenLimit.allow(who.did)) {
+                return json(res, 200, { said: false });
+            }
+            action = 'is speaking (not written down)';
+        } else {
+            const text = (form.get('text') ?? '')
+                .replace(/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            if (!text || text.length > MaxSpokenLine || Buffer.byteLength(text) > MaxSpokenBytes) {
+                return json(res, 400, { error: 'That line was empty or too long.' });
+            }
+            if (!saidLimit.allow(who.did)) {
+                return json(res, 429, { error: 'Too many lines; wait a moment.' });
+            }
+            action = `says aloud, "${text}"`;
+        }
+        if (!chat.act(who.did, room, action)) {
+            return json(res, 409, { error: 'Your words are written in the chat: open it to have them written down.' });
+        }
+        return json(res, 200, { said: true });
+    }
+
+    //  Someone's choices about voice, set by the chat's /voice or /me
+    function setVoice(did: string, form: URLSearchParams): VoiceSettings | null {
+        const given: Partial<VoiceSettings> = {};
+        const hear = form.get('hear');
+        if (null !== hear) {
+            if (!(HearChoices as readonly string[]).includes(hear) && 'default' !== hear) {
+                return null;
+            }
+            given.hear = 'default' === hear ? null : (hear as VoiceSettings['hear']);
+        }
+        const write = form.get('write');
+        if (null !== write) {
+            if ('on' !== write && 'off' !== write) {
+                return null;
+            }
+            given.write = 'on' === write;
+        }
+        const model = form.get('model');
+        if (null !== model) {
+            if (!(WordModelNames as string[]).includes(model)) {
+                return null;
+            }
+            given.model = model as VoiceSettings['model'];
+        }
+        if (!Object.keys(given).length || !profiles) {
+            return null;
+        }
+        return profiles.setVoice(did, given);
     }
 
     async function chatToken(res: ServerResponse, who: WebSession | null): Promise<void> {
@@ -3996,7 +4135,8 @@ ${list || '<p class="dim">None.</p>'}
             return json(res, 429, { error: 'Too many attempts; try again in a minute.' });
         }
         try {
-            return json(res, 200, await chat.issue(who));
+            //  with what they hear of others' voices (build_voice.md §2b)
+            return json(res, 200, { ...(await chat.issue(who)), ...(deps.voice ? { hear: profiles?.voice(who.did).hear ?? null } : {}) });
         } catch (e) {
             if (e instanceof HubError && 'chat-not-allowed' === e.code) {
                 return json(res, 403, { error: e.message });
@@ -4632,6 +4772,21 @@ ${footer()}`,
             if ('/space/voice/pass' === path) {
                 return voicePass(res, who);
             }
+            //  a line said aloud, written down in the speaker's browser
+            if ('/space/voice/said' === path) {
+                return voiceSaid(res, who, form);
+            }
+            //  their choices about voice, from the chat's /voice
+            if ('/space/voice/settings' === path) {
+                if (!who) {
+                    return json(res, 401, { error: 'Sign in first.' });
+                }
+                if (!changeLimit.allow(who.did)) {
+                    return json(res, 429, { error: 'Too many changes. Try again later.' });
+                }
+                const set = deps.voice ? setVoice(who.did, form) : null;
+                return set ? json(res, 200, set) : json(res, 400, { error: 'That was not understood.' });
+            }
 
             //  a board's sysop decides the mobs asking into its rooms
             //  (build_access_requests.md §3)
@@ -4969,6 +5124,17 @@ ${footer()}`,
                     throw e;
                 }
                 return send(res, 200, page('Controls', controlsBody('<p class="ok">Saved. The map takes them when it next loads.</p>'), who), controlsHeaders());
+            }
+
+            if (profiles && deps.voice && '/me/voice' === path) {
+                if (!changeLimit.allow(who.did)) {
+                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
+                }
+                profiles.get(who.did) ?? profiles.signedIn(who);
+                if (!setVoice(who.did, form)) {
+                    return send(res, 400, page('Not understood', '<p>That form was not understood.</p>', who));
+                }
+                return redirect(res, '/me#voice');
             }
 
             if (profiles && '/me/signon' === path) {
@@ -5464,6 +5630,34 @@ ${footer()}`,
             );
         }
 
+        //  the files spoken lines are written down with (voice_words.ts),
+        //  where the admin installed them: big, so from disk; each fixed by
+        //  its recorded hash, so kept a week
+        const wordsFile = deps.voice && deps.voiceWords ? /^\/voice\/((?:engine|models)\/[\w./-]+)$/.exec(path) : null;
+        if (wordsFile) {
+            const f = deps.voiceWords!.file(wordsFile[1]!);
+            if (!f) {
+                return send(res, 404, notFound(req));
+            }
+            const headers = {
+                'Cache-Control': 'public, max-age=604800',
+                ETag: f.etag,
+                'X-Content-Type-Options': 'nosniff',
+                'Cross-Origin-Resource-Policy': 'same-origin',
+            };
+            if (req.headers['if-none-match'] === f.etag) {
+                res.writeHead(304, headers);
+                return void res.end();
+            }
+            res.writeHead(200, { ...headers, 'Content-Type': f.type, 'Content-Length': String(f.size) });
+            if ('HEAD' === req.method) {
+                return void res.end();
+            }
+            const stream = createReadStream(f.path);
+            stream.on('error', () => res.destroy());
+            return void stream.pipe(res);
+        }
+
         //  the model page's scripts, and the 3D view's (build_3d_view.md):
         //  the hub's own and its copy of three.js
         if (
@@ -5489,6 +5683,10 @@ ${footer()}`,
                 ...headers,
                 'Content-Type': script.type,
                 'Content-Length': String(script.body.length),
+                //  the worker that writes down speech: its own policy, as a
+                //  page's (a worker takes the policy its script comes with):
+                //  the hub's scripts, WebAssembly, and the hub's address alone
+                ...(VoiceWorker === path ? { 'Content-Security-Policy': `default-src 'none'; script-src 'self' ${DrawingModels}; connect-src 'self'` } : {}),
             });
             return void res.end('HEAD' === req.method ? undefined : script.body);
         }

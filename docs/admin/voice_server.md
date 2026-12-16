@@ -155,6 +155,43 @@ published (`.gitattributes`).
 
 ## 7. Not yet
 
-The TURN relay;
-transcription and spoken typed lines (later steps of the design, each
-opt-in and said so).
+The TURN relay; typed lines spoken by figures, and the door's listening
+page (later steps of the design).
+
+## 8. Spoken lines (what's said, written down)
+
+While someone's mic is on, **their own browser** writes down what they say
+with Whisper (OpenAI's speech model, run by transformers.js) and the hub
+says each finished line in their place's chat as theirs: `* Ana says
+aloud, "Over here!"`. So people reading the place in text, the door
+included, can follow. The hub never hears the sound; it gets only the
+words, as it gets typed chat.
+
+- **Nothing to run.** The work is in browsers. The hub only serves the
+  files and says the lines.
+- **The files.** The engine (transformers.js and ONNX Runtime's loader and
+  WebAssembly, about 27 MB) and the models (`tiny`, about 40 MB, and
+  `base`, about 80 MB) aren't in git: you install them once with `hubctl voice install` (or `hubctl voice install tiny
+  base`). Each is checked against the hash recorded in the hub's code and
+  refused if it differs. They go in `voice/` beside the registry and are
+  served from the hub's own address; browsers fetch nothing from anywhere
+  else, and cache what they fetch. `hubctl voice` says what's installed.
+  No restart is needed.
+- **Without them** nobody's words are written down, and text readers see
+  `* Ana is speaking (not written down)` instead (once a minute at most).
+- **Who's written down.** Everyone with voice on, by default (the design's
+  decision 2), with a notice the first time their mic comes on. Anyone can
+  turn it off for themselves on `/me` (then readers see "not written
+  down"). Phones and other devices too slow to keep up don't do it, and
+  say so.
+- **The rules.** Spoken lines are said on the speaker's own chat
+  connection, so they're chat lines like any other: the same limits (30 a
+  minute), the same mutes and blocks, kept in memory only as chat is, and
+  reported as chat is. The hub says a line only while the speaker may be
+  heard in that place (the voice pass's own rule).
+- **What people hear.** Each person chooses on `/me`, or with `/voice
+  text|audio|both` in the chat: sound and text (the default), sound only
+  (spoken lines left out of their chat), or text only (the map fetches no
+  voices).
+- **Updating** the engine means new hashes in `src/voice_words.ts` and
+  `vendor/transformers/README.md`, then installing again.

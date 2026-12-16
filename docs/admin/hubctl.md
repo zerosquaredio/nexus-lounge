@@ -158,6 +158,15 @@ in `hub/looks/` (made by `hub/control/test/starter_looks.ts`).
 | `hubctl library icon NAME N [FILE]` | A variant's picture for the 2D map; without `FILE`, taken away. |
 | `hubctl library review\|default\|withdraw\|restore NAME N` | A variant offered, made the name's default, withdrawn (kept, and still found by number, for what uses it; not offered), or offered again. |
 
+## Spoken lines (voice)
+
+What people's browsers write down speech with ([voice_server.md](voice_server.md) §8). Offered as soon as installed; no restart.
+
+| Command | What it does |
+|---|---|
+| `hubctl voice` | Which Whisper models are installed in the hub's voice folder (beside the registry), and how many files each is missing. |
+| `hubctl voice install [MODEL...] [--from DIR]` | ONNX Runtime's WebAssembly and the models named (`tiny`, about 40 MB, and `base`, about 80 MB; `tiny` if none is named), each checked against the hash recorded in `src/voice_words.ts` and refused if it differs. Copied from `DIR` (laid out as the voice folder: `engine/…`, `models/whisper-tiny/…`) or fetched from where each is recorded (jsDelivr, Hugging Face, at fixed versions). Files already there and right are kept. |
+
 ## What boards may run (live objects)
 
 Takes effect within half a minute; these settings sit over `hub.json`'s

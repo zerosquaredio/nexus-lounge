@@ -16,7 +16,14 @@
 //                                             null if not there (or muted)
 //          speaking: dids => void,  who's speaking now (one's own DID too)
 //          say: text => void,  what to tell the person
+//          mic: (track, context, words) => void,  the mic's track while
+//              it's on, null when off; words, the pass's word on writing
+//              down what one says (space_words.js)
 //      })
+//
+//  Someone who chose to hear others as text alone (the pass's
+//  words.hear, build_voice.md §2b) fetches nobody's voice; they can still
+//  be heard.
 
 import { Room, RoomEvent, Track } from '../vendor/livekit/livekit-client.esm.mjs';
 
@@ -43,6 +50,8 @@ export class SpaceVoice {
         this.timers = [];
         this.joining = null;
         this.stopped = false;
+        //  the pass's word on spoken lines: { model, write, hear }
+        this.words = null;
     }
 
     //  Joined to hear (from a press of a button: browsers play nothing
@@ -110,6 +119,7 @@ export class SpaceVoice {
         }
         this.room = room;
         this.place = pass.place;
+        this.words = pass.words || null;
         if (this.mic) {
             await this.setMic(true);
         }
@@ -126,6 +136,17 @@ export class SpaceVoice {
             await room.disconnect();
         }
         this.page.speaking([]);
+        this.tellMic(false);
+    }
+
+    //  The page told of the mic's track, for writing down what's said
+    tellMic(on) {
+        if (!this.page.mic) {
+            return;
+        }
+        const pub = on && this.room ? this.room.localParticipant.getTrackPublication(Track.Source.Microphone) : null;
+        const track = pub && pub.track ? pub.track.mediaStreamTrack : null;
+        this.page.mic(track, this.context, this.words);
     }
 
     //  The mic on or off (the browser asks first, the first time)
@@ -140,6 +161,7 @@ export class SpaceVoice {
             this.mic = false;
             this.page.say('The browser did not let voice use the mic.');
         }
+        this.tellMic(this.mic);
         return this.mic;
     }
 
@@ -161,7 +183,7 @@ export class SpaceVoice {
         }
         near.sort((a, b) => a.far - b.far);
         near.forEach((n, i) => {
-            const want = i < MostHeard && n.far < Far;
+            const want = i < MostHeard && n.far < Far && !(this.words && 'text' === this.words.hear);
             if (n.pub.isSubscribed !== want) {
                 n.pub.setSubscribed(want);
             }

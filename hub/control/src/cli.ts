@@ -46,6 +46,7 @@ import { memberAssetsSummary } from './member_assets.ts';
 import { SourceChecks, type CheckedFiles, type SourceCheck } from './source_check.ts';
 import { fetchProgramSource, findProgram } from './board_objects.ts';
 import { Access, askName, askText, fileHas, roomSettingOf } from './access.ts';
+import { EngineFiles, VoiceWords, WordModelNames, WordModels, type WordModel } from './voice_words.ts';
 
 export const Usage = `Usage: node src/cli.ts [--config FILE] COMMAND
 
@@ -171,6 +172,16 @@ seconds, for people as they next arrive somewhere)
                          a look's picture for the 2D map (a PNG or JPEG),
                          drawn there in place of a shape; without FILE,
                          taken away
+
+Spoken lines (build_voice.md §2b): the files browsers write down speech
+with, served from the hub, offered as soon as installed
+  voice                  which models are installed, and the files of each
+  voice install [MODEL...] [--from DIR]
+                         ONNX Runtime's WebAssembly and the models named
+                         (tiny, base; tiny if none), each checked against
+                         its recorded hash: copied from DIR (laid out as
+                         the hub's voice folder) or fetched from where it's
+                         recorded (jsDelivr, Hugging Face)
 
 The hub's library of named looks (build_looks_content.md decisions 4 and
 11): each name ("plaster", "armchair") with numbered variants, reviewed
@@ -1139,6 +1150,37 @@ export async function run(argv: string[]): Promise<void> {
                     return;
                 }
                 throw new HubError('usage', `Unknown look command "${what}"\n\n${Usage}`);
+            }
+            case 'voice': {
+                const words = new VoiceWords(join(dirname(config.database), 'voice'));
+                const what = positional[1];
+                if (!what) {
+                    const have = words.models();
+                    console.log(`In ${words.dir}:`);
+                    for (const m of WordModelNames) {
+                        const files = [...EngineFiles, ...WordModels[m]];
+                        const missing = files.filter(f => !words.file(f.path)).length;
+                        console.log(`  ${m}: ${have.includes(m) ? 'installed' : `${missing} of ${files.length} files missing`}`);
+                    }
+                    return;
+                }
+                if ('install' === what) {
+                    const names = positional.slice(2);
+                    for (const n of names) {
+                        if (!(WordModelNames as string[]).includes(n)) {
+                            throw new HubError('usage', `No model "${n}": ${WordModelNames.join(', ')}`);
+                        }
+                    }
+                    const { kept, added } = await words.install(
+                        (names.length ? names : ['tiny']) as WordModel[],
+                        options.from ?? null,
+                        undefined,
+                        line => console.log(line)
+                    );
+                    console.log(`${added} files installed, ${kept} there already; the hub offers them now.`);
+                    return;
+                }
+                throw new HubError('usage', `Unknown voice command "${what}"\n\n${Usage}`);
             }
             case 'library': {
                 const looks = hubLooksOf(config);

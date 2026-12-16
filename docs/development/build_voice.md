@@ -174,6 +174,49 @@ each with a recommendation.
 | 2.7 | **Text users' default** (decision 3) | **The door: text** (it can't play sound). **The hub's pages: both.** `/voice text|audio|both` and `/me` change it |
 | 2.8 | **Language** | Whisper's own detection, given the person's language as a hint where they've set one (H39) |
 
+The owner accepted all eight on 2026-12-15.
+
+**Built (2026-12-15), not yet live.**
+- **The hub:** `voice_words.ts` records the engine's WebAssembly and both
+  models by hash and fixed address. `hubctl voice install` puts them in
+  `voice/` beside the registry, and the hub serves only those files, at
+  `/voice/engine/…` and `/voice/models/…`.
+- **Settings:** each person's `hear`, `write` and `model` are kept on their
+  profile (schema 42) and set on `/me` or with the chat's `/voice`. The
+  pass tells the browser its model.
+- **Lines:** `POST /space/voice/said` says a line on the speaker's own chat
+  connection (`Chat.act`): `says aloud, "…"`, or `is speaking (not written
+  down)` once a minute. It does so only while the speaker may be heard
+  there, under chat's limits.
+- **The browser:** `voice/words_capture.js` takes the mic at 16 kHz.
+  `voice/space_words.js` cuts lines at pauses (0.7 s, at most 15 s),
+  drops coughs and Whisper's noise phrases, and judges the device on its
+  first lines. `voice/words_worker.js` runs Whisper on WebGPU or
+  WebAssembly, under a policy of its own.
+- **The engine:** transformers.js 4.3.2 and ONNX Runtime's loader and
+  WebAssembly are installed with the models, not in git (the minified
+  library sets off GitHub's secret scanning on a model's name). Their
+  licences and hashes are in `vendor/transformers/`.
+- **The chat:** spoken lines carry a small mark, and those who chose
+  "sound only" don't see them.
+- **Tried:** a scratch hub with the real tiny model. Windows' speech
+  synthesis served as Cara's mic, and two recorded sentences came back word
+  for word as her lines in the Workshop: "Hello everyone, over here by the
+  Workbench." With her writing off, readers were told once that she was
+  speaking. Whisper loaded on the graphics card in about 2 s.
+
+**Left for later** (from §2b):
+- **The node's half:** transcription on a person's node, for devices that
+  can't keep up.
+- **Words as they firm up,** shown in place.
+- **Doubtful words** marked by confidence.
+- **A language hint,** once H39 keeps a person's language. Detection
+  alone for now.
+- **The door:** "sound only" for door readers, with the listening page
+  (step 3).
+- **Lines split at a speaker's longer pauses:** perhaps joined, if it reads
+  badly.
+
 ## 3. Later
 
 - Voices of one's own made from one's own recordings, on one's node.

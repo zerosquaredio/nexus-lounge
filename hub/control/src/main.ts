@@ -40,6 +40,7 @@ import { MudGate } from './mud_gate.ts';
 import { NodeFiles } from './node_files.ts';
 import { MudKeys } from './mud_keys.ts';
 import { MinVoiceSecret, Voice, VoiceKeyEnv, VoiceSecretEnv } from './voice.ts';
+import { VoiceWords } from './voice_words.ts';
 
 const config = loadConfig(process.argv[2] ?? process.env.HUB_CONFIG);
 const registry = new Registry(config.database, { ...config.registration, maxNodesPerPerson: config.nodes.maxPerPerson });
@@ -204,12 +205,17 @@ if (config.space.chat.enabled) {
 //  voice in places (build_voice.md §2a), if it's on and has the voice
 //  server's key
 let voice: Voice | null = null;
+let voiceWords: VoiceWords | null = null;
 if (config.space.voice.enabled) {
     const key = process.env[VoiceKeyEnv] ?? '';
     const secret = process.env[VoiceSecretEnv] ?? '';
     if (key && secret.length >= MinVoiceSecret) {
         voice = new Voice(config, key, secret);
         log(`voice: on, at ${config.space.voice.url}`);
+        //  what browsers write spoken lines with (build_voice.md §2b)
+        voiceWords = new VoiceWords(join(dirname(config.database), 'voice'));
+        const models = voiceWords.models();
+        log(models.length ? `voice: spoken lines written with ${models.join(', ')}` : 'voice: no models installed for spoken lines (hubctl voice install)');
     } else {
         log(`voice: off, because ${VoiceKeyEnv} and ${VoiceSecretEnv} (${MinVoiceSecret} characters or more) aren't both set`);
     }
@@ -535,6 +541,7 @@ const site = createSite({
     at,
     chat,
     voice,
+    voiceWords,
     art,
     boardArt,
     boardModels,
