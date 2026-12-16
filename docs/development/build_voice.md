@@ -353,6 +353,41 @@ with step 4 (its own step if it grows):
 - **Reports** already carry spoken lines; a report can say "loud or
   disruptive sound" as its reason, which admins see.
 
+**Who may do it** (the owner's, 2026-12-16):
+
+- **A board's rooms:** the board's owner (its sysop), **any of the board's
+  other sysops**, and **anyone they give room rights to**. Today the hub
+  knows only the board's one sysop (board_places.ts); the board's other
+  sysops and those it grants need to reach the hub, as a field in the
+  board's records (with build_rights.ts step 7's builders), read by the
+  hub as the board's say.
+- **The hub's own places:** their owners, and anyone the owners give room
+  rights to (as owners name builders now).
+- **Hub-wide moderators,** named by the hub's root admin: a new role below
+  admin (a `moderators` group beside `admins`, `hubctl group add
+  moderators @handle`, and on the admin page), who may **mute or turn off
+  someone's sound across the hub, send them out of a place, or keep them
+  out of the common space for a time**, without the rest of an admin's
+  powers (keys, config, approvals). Their actions logged with who did
+  them, as admins' are, and listed for the admins.
+
+**A place's own sound** (the owner's, 2026-12-16), for its owners and
+those with room rights:
+
+- **Room volume:** lower everyone's voices in the place (say to 30%),
+  as when showing a stream or a film there, so the show is heard over
+  the talk; back to full when done.
+- **Voices off:** no voice and no typed lines spoken in the place until
+  turned back on, so everyone uses text; spoken lines stop with it.
+  (The place's stream or radio, if any, goes on; it has its own switch.)
+- **Told to everyone:** those in the place when it changes ("Ana turned
+  voices off in the Workshop: text only for now"), and anyone arriving
+  while it lasts, on the map, in 3D, in the chat and the door, and on the
+  listening page; the voice button shows it ("voices off here").
+- Kept by the hub with the place (not a version of its build), so it's
+  on for everyone at once, and lasts until lifted (or, optionally, for a
+  time: "for 2 hours").
+
 ## 3. Later
 
 - Voices of one's own made from one's own recordings, on one's node.
