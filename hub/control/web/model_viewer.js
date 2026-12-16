@@ -68,26 +68,20 @@
 
 import {
     AnimationMixer,
-    Box3,
     DirectionalLight,
     HemisphereLight,
     LoopRepeat,
     PerspectiveCamera,
     Scene,
-    Sphere,
     Spherical,
-    Vector3,
-    WebGLRenderer,
 } from '../vendor/three/build/three.module.js';
 import { OrbitControls } from '../vendor/three/examples/jsm/controls/OrbitControls.js';
 import { animationLabel } from './model_file.js';
-import { freeModel, parseGlb, restingPose, useRenderer } from './model_load.js';
+import { freeModel, parseGlb, restingPose } from './model_load.js';
+import { backdropButton, fitStage, frameOn, stageRenderer } from './model_stage.js';
 
 //  the camera's angle of view, top to bottom, in degrees
 const FieldOfView = 40;
-//  sharper screens are drawn at no more than this many pixels to a CSS pixel,
-//  which keeps phones with very dense screens from drawing nine times over
-const MaxPixelRatio = 2;
 //  one press of an arrow key turns the model this far, in radians
 const KeyTurn = Math.PI / 24;
 //  one press of + or - moves the camera to this share of its distance
@@ -96,12 +90,6 @@ const KeyZoom = 0.85;
 const FrameWindow = 60;
 //  and is written to the page this often, in milliseconds
 const StatsEvery = 500;
-
-//  The stage's two colours, for 3D views drawn on a colour of their own
-//  rather than over the page (the look preview, the world's 3D view): the
-//  middle of the gradients the page's own stages use (model_files.ts
-//  ViewerStyle)
-export const StageColours = { dark: 0x15121f, light: 0xe8e8ee };
 
 const Messages = {
     loading: 'Loading the model…',
@@ -213,40 +201,16 @@ export function createModelViewer(container, url, options = {}) {
         if (!renderer || !canvas) {
             return;
         }
-        const width = canvas.clientWidth;
-        const height = canvas.clientHeight;
-        if (width === 0 || height === 0) {
-            return;
+        if (fitStage(renderer, camera)) {
+            needsDraw = true;
         }
-        renderer.setPixelRatio(Math.min(view.devicePixelRatio || 1, MaxPixelRatio));
-        renderer.setSize(width, height, false);
-        camera.aspect = width / height;
-        camera.updateProjectionMatrix();
-        needsDraw = true;
     }
 
     //  puts the camera where the whole model fits the view, whatever its size
     //  and wherever its maker put it, and remembers that place for Home
     function frameModel() {
-        const box = new Box3().setFromObject(root);
-        const sphere = new Sphere(new Vector3(), 1);
-        if (!box.isEmpty()) {
-            box.getBoundingSphere(sphere);
-        }
-        const radius = sphere.radius > 0 && Number.isFinite(sphere.radius) ? sphere.radius : 1;
-        const halfHeight = (FieldOfView / 2) * (Math.PI / 180);
-        const halfWidth = Math.atan(Math.tan(halfHeight) * (camera.aspect || 1));
-        const distance = (radius / Math.sin(Math.min(halfHeight, halfWidth))) * 1.05;
-        const direction = new Vector3(1, 0.6, 1.6).normalize();
-        camera.near = distance / 100;
-        camera.far = distance * 100;
-        camera.position.copy(sphere.center).addScaledVector(direction, distance);
-        camera.updateProjectionMatrix();
-        controls.target.copy(sphere.center);
-        controls.minDistance = radius * 0.2;
-        controls.maxDistance = distance * 5;
-        controls.update();
-        home = { position: camera.position.clone(), target: sphere.center.clone(), radius };
+        const at = frameOn(camera, controls, root);
+        home = { position: camera.position.clone(), target: at.centre, radius: at.radius };
         needsDraw = true;
     }
 
@@ -413,19 +377,7 @@ export function createModelViewer(container, url, options = {}) {
             expandButton.addEventListener('click', () => expand(!expanded));
             buttonRow.append(reset, expandButton);
             if (options.backdrop) {
-                const light = doc.createElement('button');
-                light.type = 'button';
-                light.textContent = Messages.light;
-                if ('light' !== container.dataset.backdrop) {
-                    container.dataset.backdrop = 'dark';
-                }
-                const shown = () => light.setAttribute('aria-pressed', 'light' === container.dataset.backdrop ? 'true' : 'false');
-                shown();
-                light.addEventListener('click', () => {
-                    container.dataset.backdrop = 'light' === container.dataset.backdrop ? 'dark' : 'light';
-                    shown();
-                });
-                buttonRow.append(light);
+                buttonRow.append(backdropButton(container, Messages.light));
             }
         };
         if (clips.length === 0) {
@@ -670,14 +622,12 @@ export function createModelViewer(container, url, options = {}) {
 
         makeCanvas();
         try {
-            //  alpha: the page's background shows through, in the page's colours
-            renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
+            //  see-through: the page's stage shows behind the model
+            renderer = stageRenderer(canvas);
         } catch (error) {
             fail(Messages.noWebGL, error);
             return;
         }
-        renderer.setClearColor(0x000000, 0);
-        useRenderer(renderer);
         canvas.addEventListener('webglcontextlost', onContextLost);
 
         let gltf;

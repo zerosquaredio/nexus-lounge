@@ -73,7 +73,7 @@ import { armFit, fetchGlb, fitArms, freeModel, restingPose, sharedClips, useRend
 import { Effects } from './space_fx.js';
 import { meshBox, nodeColour, Wires } from './space_wires.js';
 import { DeckScreen, isScreenPart, RainScreen, screenParts, showOn } from './space_screens.js';
-import { StageColours } from './model_viewer.js';
+import { StageColours } from './model_stage.js';
 
 //  Looks (looks.ts, build_board_manifest.md decision 12): what the hub
 //  says to draw for a slot, in place of the shape built in here. A model is

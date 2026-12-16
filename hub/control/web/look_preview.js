@@ -12,21 +12,17 @@
 
 import {
     AnimationMixer,
-    Box3,
-    Color,
     DirectionalLight,
     HemisphereLight,
     PerspectiveCamera,
     PMREMGenerator,
     Scene,
     Timer,
-    Vector3,
-    WebGLRenderer,
 } from '../vendor/three/build/three.module.js';
 import { OrbitControls } from '../vendor/three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
-import { armFit, fetchGlb, fitArms, freeModel, restingPose, sharedClips, useRenderer } from './model_load.js';
-import { StageColours } from './model_viewer.js';
+import { armFit, fetchGlb, fitArms, freeModel, restingPose, sharedClips } from './model_load.js';
+import { backdropButton, fitStage, frameOn, stageRenderer } from './model_stage.js';
 
 const PreviewPath = '/looks/preview';
 const $ = id => document.getElementById(id);
@@ -52,10 +48,10 @@ function setUp() {
     }
     try {
         sides = ['preview-a', 'preview-b'].map(id => {
-            const renderer = new WebGLRenderer({ canvas: $(id), antialias: true });
-            renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+            //  the stage's (model_stage.js), the page's dark or light behind it;
+            //  lit as the world's 3D view is, not as the plain viewer
+            const renderer = stageRenderer($(id));
             const scene = new Scene();
-            scene.background = new Color($('preview-backdrop')?.checked ? StageColours.light : StageColours.dark);
             scene.add(new HemisphereLight(0xffffff, 0x404060, 2.2));
             const sun = new DirectionalLight(0xffffff, 2);
             sun.position.set(3, 5, 4);
@@ -67,8 +63,6 @@ function setUp() {
         say('This browser could not draw 3D.');
         return false;
     }
-    //  KTX2 textures, which the hub's copies have
-    useRenderer(sides[1].renderer);
     camera = new PerspectiveCamera(40, 1, 0.01, 1000);
     controls = new OrbitControls(camera, views);
     controls.enableDamping = true;
@@ -80,12 +74,7 @@ function setUp() {
         controls.autoRotate = $('preview-turn').checked;
         controls.update();
         for (const s of sides) {
-            const c = s.renderer.domElement;
-            if (c.width !== Math.floor(c.clientWidth * s.renderer.getPixelRatio())) {
-                s.renderer.setSize(c.clientWidth, c.clientHeight, false);
-            }
-            camera.aspect = c.clientWidth / Math.max(1, c.clientHeight);
-            camera.updateProjectionMatrix();
+            fitStage(s.renderer, camera);
             s.mixer?.update(dt);
             //  the arms fitted to the avatar (model_load.js armFit): turned
             //  out, or its hands on its thighs as it sits, on what a
@@ -158,22 +147,9 @@ function light() {
     }
 }
 
-//  the stage dark or light (for the visit)
-function backdrop() {
-    for (const s of sides) {
-        s.scene.background = new Color($('preview-backdrop').checked ? StageColours.light : StageColours.dark);
-    }
-}
-
+//  where the model fits the view (model_stage.js), for the looks from each side
 function frame(model) {
-    const box = new Box3().setFromObject(model);
-    const size = box.getSize(new Vector3()).length() || 1;
-    const centre = box.getCenter(new Vector3());
-    controls.target.copy(centre);
-    camera.near = size / 100;
-    camera.far = size * 100;
-    camera.updateProjectionMatrix();
-    framing = { centre, size };
+    framing = frameOn(camera, controls, model);
 }
 
 const Looks = { front: [0, 0, 1], back: [0, 0, -1], right: [1, 0, 0], left: [-1, 0, 0], top: [0, 1, 0.001], under: [0, -1, 0.001] };
@@ -181,7 +157,7 @@ function look(where) {
     if (!framing) {
         return;
     }
-    const d = framing.size * 1.1;
+    const d = framing.distance;
     const at = Looks[where];
     camera.position.set(framing.centre.x + at[0] * d, framing.centre.y + at[1] * d, framing.centre.z + at[2] * d);
     controls.update();
@@ -357,7 +333,8 @@ if (root) {
     $('preview-wire').addEventListener('change', wire);
     $('preview-anim').addEventListener('change', animate);
     $('preview-light').addEventListener('change', light);
-    $('preview-backdrop').addEventListener('change', backdrop);
+    //  the stage dark or light, as everywhere a model is shown (for the visit)
+    bar.append(backdropButton(views));
     if (root.dataset.report) {
         show(JSON.parse(root.dataset.report), root.dataset.title || '');
     }
