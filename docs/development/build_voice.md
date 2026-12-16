@@ -3,7 +3,8 @@
 Status: drafted 2026-12-09 from the owner's direction that day (from
 reviewing Resonite's Babbelite, [resonite_review.md](resonite_review.md)
 §9). Decisions 1 and 2 are the owner's; 3 to 10 accepted the same day:
-all settled. Nothing built. Hub plan H37.
+all settled. Nothing built; step 1 planned in detail (§2a, 2026-12-15).
+Hub plan H37.
 
 Speech is one more thing that must exist at every level (world.md §3:
 "nothing exists at only one level"). What someone **says aloud** reaches
@@ -62,6 +63,60 @@ directions from the start.
 8. **Walked through:** someone speaking in 3D read in the door; someone
    typing in the door heard from their figure in 3D; a phone listening
    in both.
+
+## 2a. Step 1 in detail: voice itself (planned 2026-12-15)
+
+The owner chose **LiveKit**, self-hosted on the hub's VPS (hub.md §8.1),
+over peer-to-peer or a media server inside the hub. Nothing outside: the
+server, its TURN and the browser's client are all ours to run.
+
+**The server.** `livekit-server` (Apache 2.0, one Go binary, checked as
+the other tools are) as its own service, `hub-voice`, beside the hub.
+Its signalling at **`voice.hub.cyberspace.nexus`** through Caddy (the
+`*.hub` name already points at the VPS; Caddy makes its certificate as
+it does a board's), so "voice" joins the reserved names. Media on **one
+UDP port (7882)**, falling back to **TCP 7881**, and its own **TURN on
+UDP 3478** for networks that block the rest (TURN over TLS on 443 later,
+if needed: Caddy holds 443). ufw opens those three. Its API key and
+secret in `/etc/hub/secrets.env`, never printed. `hubctl caddyfile`
+adds the voice name where `space.voice` is on.
+
+**The hub's part.** `space.voice: { enabled, url }` in hub.json, off by
+default; the key from the secrets file. **One voice room per place**,
+named by the place. The hub gives a browser a **pass** (a short-lived
+LiveKit token, signed by the hub with no new dependency) for the room of
+the place its person stands in, only while they may be there (as for
+chat), only for those signed in and in the world; moving to another
+place, the browser asks for that room's pass and changes rooms. Blocks
+and moderators (decision 10): the hub uses LiveKit's server API to keep
+someone a person has blocked from hearing or being heard by them, and
+to mute or remove someone, as moderators do in chat. **Nothing is
+recorded.**
+
+**In the browser.** LiveKit's client library, vendored as three.js is
+(`vendor/livekit/`, with its licence), loaded only when someone turns
+voice on. A **Voice** button on the map and in the 3D view: off at
+first; pressed, it joins the place's room to listen (a browser plays
+nothing until asked) and shows **Mic**, off until pressed (with the
+browser's own permission prompt), with **hold a key to talk** as an
+option in Controls. **Positional**: each voice comes from where its
+speaker stands (Web Audio, in the listener's browser), fading over
+about 15 m and gone past 25; in 3D by the camera, on the 2D map by the
+listener's own spot, left and right. Only the **nearest eight**
+speakers are fetched at once (hub.md §8.1), so a crowded place costs a
+phone no more. Who's speaking glows on the map and in 3D, and is named
+in the text view's line ("Ana is speaking").
+
+**Consent (decision 2).** On first turning voice on: "Others in this
+place hear you while your mic is on. Nothing is recorded." (The
+transcription notice comes with step 2.) A mark by the Voice button
+while on. The hub's privacy notice gains a line on voice.
+
+**Tested** locally against `livekit-server --dev`, two browsers in one
+place hearing each other, the second moving away and fading, then to
+another place and gone; the token and its refusals by unit tests.
+**Put live** with the owner's say-so: the binary, its service and
+config, the three ports, Caddy's new name and hub.json's `space.voice`.
 
 ## 3. Later
 
