@@ -7,6 +7,7 @@ import { FrpsAdminPasswordEnv, type HubConfig } from './config.ts';
 import { BbsExactPaths, BbsPrefixPaths, LeafFilePath, NodeLocations, NodePath, OddPathRe2 } from './rules.ts';
 import { answer, Protocols, versionOf } from './protocols.ts';
 import { HandOffPath } from './signon.ts';
+import { voiceHost } from './voice.ts';
 
 //  A cookie's Domain attribute, wherever it is among the others (RE2, for
 //  Caddy, in a Caddyfile quoted string)
@@ -308,7 +309,17 @@ ${tls}
 			}
 		}
 
-		#  answered by the hub, never by the BBS, so a BBS can't claim
+${
+        voiceHost(config)
+            ? `		#  the hub's voice server (LiveKit: build_voice.md §2a)
+		@voice host ${voiceHost(config)}
+		handle @voice {
+			reverse_proxy 127.0.0.1:${config.space.voice.port}
+		}
+
+`
+            : ''
+    }		#  answered by the hub, never by the BBS, so a BBS can't claim
 		#  another DID, and it works while the BBS is offline
 		@did path /.well-known/atproto-did
 		handle @did {

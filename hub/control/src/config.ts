@@ -337,6 +337,16 @@ export interface HubConfig {
             //  streams one person may have open at once
             maxConnections: number;
         };
+        //  voice in places (build_voice.md §2a): the hub's LiveKit server,
+        //  where browsers reach it (wss://), one room a place; needs
+        //  HUB_VOICE_KEY and HUB_VOICE_SECRET, the server's own
+        voice: {
+            enabled: boolean;
+            url: string;
+            //  where the server listens on 127.0.0.1 (its port: setting),
+            //  for Caddy to pass its name's requests to
+            port: number;
+        };
     };
     edge: {
         //  "internal": Caddy's own test CA (development); "onDemand": public
@@ -481,6 +491,7 @@ export const Defaults: HubConfig = {
             reportMinutes: 5,
         },
         live: { enabled: false, maxConnections: 5 },
+        voice: { enabled: false, url: '', port: 7880 },
     },
     edge: { tls: 'internal', bindAddr: '127.0.0.1', httpPort: 7081, httpsPort: 7443 },
     contact: { abuse: '' },
@@ -585,6 +596,10 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
             live: {
                 ...Defaults.space.live,
                 ...((overrides.space as { live?: object } | undefined)?.live ?? {}),
+            },
+            voice: {
+                ...Defaults.space.voice,
+                ...((overrides.space as { voice?: object } | undefined)?.voice ?? {}),
             },
             boardPlaceLimits: {
                 ...Defaults.space.boardPlaceLimits,
@@ -811,6 +826,13 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
     }
     if (live.enabled && !config.space.enabled) {
         throw new HubError('config', 'space.live needs space.enabled');
+    }
+    const voice = config.space.voice;
+    if ('boolean' !== typeof voice.enabled || 'string' !== typeof voice.url || !Number.isInteger(voice.port) || voice.port < 1 || voice.port > 65535) {
+        throw new HubError('config', 'space.voice is { enabled: true or false, url: "wss://…", port: 7880 }');
+    }
+    if (voice.enabled && (!live.enabled || !/^wss?:\/\/[a-z0-9.-]+(:\d+)?\/?$/i.test(voice.url))) {
+        throw new HubError('config', 'space.voice needs space.live, and its url the voice server\'s address (wss://voice.<domain>)');
     }
     if (!Number.isInteger(live.maxConnections) || live.maxConnections < 1) {
         throw new HubError('config', 'space.live.maxConnections is 1 or more');

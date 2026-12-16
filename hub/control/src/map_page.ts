@@ -21,7 +21,8 @@ export const MapScriptPath = '/space/map.js';
 
 //  The map itself, for its own page or beside the chat (space_page.ts).
 //  listHtml: who is around, from the server, for when the script can't run
-export function mapPane(listHtml: string): string {
+//  |voice|: whether the hub has voice in places (voice.ts), for its bar
+export function mapPane(listHtml: string, voice = false): string {
     return `<style>
 .map { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 4px; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .map text { fill: var(--fg); font: 13px ui-monospace, Consolas, monospace; }
@@ -111,6 +112,8 @@ body:has(.map-stage.full) { overflow: hidden; }
 .map image.face { clip-path: circle(50%); }
 .map circle.ring { fill: none; stroke: var(--accent); stroke-width: 1.5; }
 .map circle.ring.you { stroke: var(--fg); stroke-width: 2.5; }
+.map circle.speaking { fill: none; stroke: var(--accent); stroke-width: 2; opacity: .8; }
+.voice-bar button[aria-pressed="true"] { font-weight: bold; }
 .map line.link { stroke: var(--accent); stroke-opacity: .35; stroke-dasharray: 3 4; }
 .map image.emblem { image-rendering: pixelated; }
 .map .place.off image.emblem { opacity: .5; }
@@ -217,6 +220,8 @@ body > .screen-view { position: fixed; z-index: 60; }
 <p class="space-switch" id="space-switch" hidden><span class="dim">View:</span>
 <button type="button" id="view-2d" aria-pressed="true">2D</button>
 <button type="button" id="view-3d" aria-pressed="false">3D</button></p>
+<p class="voice-bar" id="voice-bar" hidden${voice ? ' data-voice="on"' : ''}><button type="button" id="voice-on" aria-pressed="false">Voice</button>
+<button type="button" id="voice-mic" aria-pressed="false" hidden>Mic</button> <span id="voice-said" class="dim" role="status"></span></p>
 <div id="map-stage" class="map-stage">
 <div id="build-bar" class="build-bar" hidden><p class="said" id="build-said" role="status"></p><span id="build-kinds"></span><span id="build-tools" class="tools"></span>
 <button type="button" id="build-undo">Undo</button><button type="button" id="build-conflicts" hidden>Conflicts</button>
@@ -244,8 +249,8 @@ them in <a href="/me/controls">Controls</a>.</p>`;
 
 //  The map on its own page. panel: muting and reporting someone
 //  (moderation_page.ts); chat: whether there is a chat to link to
-export function mapPageBody(listHtml: string, chat: boolean, panel = ''): string {
-    return `${mapPane(listHtml)}
+export function mapPageBody(listHtml: string, chat: boolean, panel = '', voice = false): string {
+    return `${mapPane(listHtml, voice)}
 ${panel}
 ${MapHint}
 ${chat ? '<p><a href="/space">The whole space</a> · <a href="/space/chat">Chat</a></p>' : ''}
@@ -874,6 +879,7 @@ export const MapScript = String.raw`(function () {
     function hostOf(url) { try { return new URL(url).host; } catch (e) { return url; } }
     function draw() {
         syncRadio();
+        syncVoice();
         var p = places(), all = p.rooms.concat(p.leaves), at = {};
         while (svg.firstChild) { svg.removeChild(svg.firstChild); }
         //  (an svg has no hidden property: the attribute itself)
@@ -2361,6 +2367,8 @@ export const MapScript = String.raw`(function () {
                 dot.appendChild(el('title', {}, says));
                 g.appendChild(dot);
             }
+            //  speaking (voice): a ring round them while they do
+            if (voiceSpeaking && voiceSpeaking[person.id]) { g.appendChild(el('circle', { class: 'speaking', cx: q.x, cy: q.y, r: 15 * big })); }
             if ('number' === typeof item.facing) {
                 var hasFace = person.picture && /^\/pictures\/[0-9a-f]{64}$/.test(person.picture.url);
                 g.appendChild(pointer(q, (hasFace ? 9 : 5) * big, item.facing, you_));
@@ -4165,6 +4173,99 @@ export const MapScript = String.raw`(function () {
     }
     byId('view-3d').addEventListener('click', to3d);
     byId('view-2d').addEventListener('click', to2d);
+
+    //  ── Voice in places (build_voice.md §2a, voice/space_voice.js): the
+    //  room of the place one stands in, heard from where each speaker
+    //  stands; the mic off till pressed. Shown where the hub has voice and
+    //  one is in the world
+    var voiceBar = byId('voice-bar'), voiceBtn = byId('voice-on'), micBtn = byId('voice-mic'), voiceSaid = byId('voice-said');
+    var voice = null, voicePlace = null, voiceSpeaking = {}, voiceTold = false, voiceNaming = false;
+    function voiceSay(text) { voiceSaid.textContent = text; }
+    //  a pass into the room of the place one stands in, from the hub
+    function voicePass() {
+        return fetch('/space/voice/pass', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: '' })
+            .then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'Voice is not available right now.'); } return j; }); });
+    }
+    //  where one hears from: the 3D view's camera, else one's own spot,
+    //  facing the way one faces (degrees clockwise from north, -z)
+    function voiceEars() {
+        if (view3d && view3d.ears) { var e = view3d.ears(); if (e) { return e; } }
+        var mine = standing(), zone = mine && state.entities.get(mine.place);
+        if (!mine || !mine.at || !zone) { return null; }
+        var p = posAt(mine, zone), f = (mine.facing || 0) * Math.PI / 180;
+        return { x: p.x, y: (p.y || 0) + 1.6, z: p.z, ahead: { x: Math.sin(f), y: 0, z: -Math.cos(f) } };
+    }
+    //  a speaker's spot, where they stand in one's own place
+    function voiceWhere(did) {
+        var mine = standing(), found = null;
+        if (!mine) { return null; }
+        state.presence.forEach(function (p) { if (p.person === 'person:' + did && 'world' === p.source && p.place === mine.place && p.at) { found = p; } });
+        var zone = found && state.entities.get(found.place);
+        return found && zone ? posAt(found, zone) : null;
+    }
+    function voiceNames(dids) {
+        var names = dids.map(function (d) { var e = state && state.entities.get('person:' + d); return e ? e.label : null; }).filter(Boolean);
+        return names.length ? names.join(', ') + (1 === names.length ? ' is' : ' are') + ' speaking' : '';
+    }
+    function voiceOff() {
+        if (voice) { voice.stop(); }
+        voice = null;
+        voicePlace = null;
+        voiceSpeaking = {};
+        voiceBtn.setAttribute('aria-pressed', 'false');
+        micBtn.setAttribute('aria-pressed', 'false');
+        micBtn.hidden = true;
+        voiceSay('');
+        if (state) { draw(); }
+    }
+    function voiceOn() {
+        voiceBtn.setAttribute('aria-pressed', 'true');
+        micBtn.hidden = false;
+        if (!voiceTold) {
+            voiceTold = true;
+            voiceSay('Others in this place hear you while your mic is on. Nothing is recorded.');
+        }
+        import('/voice/space_voice.js').then(function (m) {
+            if ('true' !== voiceBtn.getAttribute('aria-pressed')) { return; }
+            voice = new m.SpaceVoice({
+                pass: voicePass,
+                ears: voiceEars,
+                where: voiceWhere,
+                speaking: function (dids) {
+                    voiceSpeaking = {};
+                    dids.forEach(function (d) { voiceSpeaking['person:' + d] = true; });
+                    //  who's speaking, in the bar's line; the notice and any
+                    //  trouble stay until someone speaks
+                    var line = voiceNames(dids);
+                    if (line) { voiceSay(line); voiceNaming = true; } else if (voiceNaming) { voiceSay(''); voiceNaming = false; }
+                    if (state) { draw(); }
+                },
+                say: voiceSay,
+            });
+            voicePlace = (standing() || {}).place || null;
+            return voice.start();
+        }).catch(function () {
+            voiceSay('Voice could not load.');
+            voiceOff();
+        });
+    }
+    //  after each change: shown while one stands in the world, and into the
+    //  next place's room on moving on
+    function syncVoice() {
+        if (!voiceBar || !voiceBar.dataset.voice) { return; }
+        var mine = state && standing();
+        voiceBar.hidden = !mine;
+        if (!mine) { if (voice) { voiceOff(); } return; }
+        if (voice && mine.place !== voicePlace) { voicePlace = mine.place; voice.follow(); }
+    }
+    voiceBtn.addEventListener('click', function () {
+        if ('true' === voiceBtn.getAttribute('aria-pressed')) { voiceOff(); } else { voiceOn(); }
+    });
+    micBtn.addEventListener('click', function () {
+        if (!voice) { return; }
+        var on = 'true' !== micBtn.getAttribute('aria-pressed');
+        voice.setMic(on).then(function (now) { micBtn.setAttribute('aria-pressed', now ? 'true' : 'false'); });
+    });
     try { if (webgl && '3d' === localStorage.getItem('hub-world-view')) { to3d(); } } catch (err) { /* the map */ }
 
     connect();

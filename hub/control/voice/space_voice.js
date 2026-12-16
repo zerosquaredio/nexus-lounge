@@ -1,0 +1,226 @@
+//  Voice in places (build_voice.md §2a), for the map's page: the room of
+//  the place someone stands in, on the hub's own LiveKit server, joined by
+//  a pass the hub gives (POST /space/voice/pass, voice.ts). Each voice is
+//  heard from where its speaker stands, in the listener's own browser (Web
+//  Audio): fading over about 15 m and gone past 25, by the camera in 3D and
+//  by one's own spot on the map. Only the nearest eight speakers are
+//  fetched at once. The mic is off until its button is pressed. Nothing is
+//  kept: not in the browser, not by the hub.
+//
+//  The page gives it what only it knows:
+//
+//      new SpaceVoice({
+//          pass: () => Promise<{ url, room, token, place }>,  the hub's answer
+//          ears: () => { x, y, z, ahead: { x, y, z } } | null,  where one hears from
+//          where: did => { x, y, z } | null,  a speaker's spot in one's place,
+//                                             null if not there (or muted)
+//          speaking: dids => void,  who's speaking now (one's own DID too)
+//          say: text => void,  what to tell the person
+//      })
+
+import { Room, RoomEvent, Track } from '../vendor/livekit/livekit-client.esm.mjs';
+
+//  how far voices carry: full within Near, gone at Far, in metres
+const Near = 2;
+const Far = 25;
+//  how many speakers are fetched at once, the nearest
+const MostHeard = 8;
+//  how often who's heard, and from where, is worked out again (ms)
+const PlaceEvery = 100;
+const ChooseEvery = 1000;
+
+export class SpaceVoice {
+    constructor(page) {
+        this.page = page;
+        this.room = null;
+        this.place = null;
+        this.mic = false;
+        //  by DID: { source, panner, element }
+        this.heard = new Map();
+        this.context = null;
+        this.timers = [];
+        this.joining = null;
+        this.stopped = false;
+    }
+
+    //  Joined to hear (from a press of a button: browsers play nothing
+    //  until asked)
+    async start() {
+        this.context = new AudioContext();
+        await this.context.resume();
+        this.timers.push(setInterval(() => this.placeVoices(), PlaceEvery));
+        this.timers.push(setInterval(() => this.choose(), ChooseEvery));
+        await this.follow();
+    }
+
+    //  Into the room of the place one stands in now, out of the last
+    async follow() {
+        if (this.stopped) {
+            return;
+        }
+        if (this.joining) {
+            return this.joining;
+        }
+        this.joining = this.join().finally(() => {
+            this.joining = null;
+        });
+        return this.joining;
+    }
+
+    async join() {
+        let pass;
+        try {
+            pass = await this.page.pass();
+        } catch (e) {
+            this.page.say(e && e.message ? e.message : 'Voice is not available right now.');
+            return;
+        }
+        if (this.stopped || (this.room && pass.place === this.place)) {
+            return;
+        }
+        await this.leave();
+        const room = new Room({ adaptiveStream: false, dynacast: false, audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        room.on(RoomEvent.TrackSubscribed, (track, pub, who) => this.hear(track, who.identity));
+        room.on(RoomEvent.TrackUnsubscribed, (track, pub, who) => this.unhear(who.identity));
+        room.on(RoomEvent.ParticipantDisconnected, who => this.unhear(who.identity));
+        room.on(RoomEvent.ActiveSpeakersChanged, speakers => this.page.speaking(speakers.map(s => s.identity)));
+        room.on(RoomEvent.Disconnected, () => {
+            if (this.room === room) {
+                this.room = null;
+                this.page.speaking([]);
+            }
+        });
+        try {
+            await room.connect(pass.url, pass.token, { autoSubscribe: false });
+        } catch (e) {
+            this.page.say('Voice could not reach its server: try again in a moment.');
+            return;
+        }
+        this.room = room;
+        this.place = pass.place;
+        if (this.mic) {
+            await this.setMic(true);
+        }
+        this.choose();
+    }
+
+    async leave() {
+        const room = this.room;
+        this.room = null;
+        for (const did of [...this.heard.keys()]) {
+            this.unhear(did);
+        }
+        if (room) {
+            await room.disconnect();
+        }
+        this.page.speaking([]);
+    }
+
+    //  The mic on or off (the browser asks first, the first time)
+    async setMic(on) {
+        this.mic = on;
+        if (!this.room) {
+            return on;
+        }
+        try {
+            await this.room.localParticipant.setMicrophoneEnabled(on);
+        } catch (e) {
+            this.mic = false;
+            this.page.say('The browser did not let voice use the mic.');
+        }
+        return this.mic;
+    }
+
+    //  The nearest speakers fetched, the rest let go
+    choose() {
+        if (!this.room) {
+            return;
+        }
+        const near = [];
+        for (const who of this.room.remoteParticipants.values()) {
+            const pub = who.getTrackPublication(Track.Source.Microphone);
+            if (!pub) {
+                continue;
+            }
+            const at = this.page.where(who.identity);
+            const ears = this.page.ears();
+            const far = at && ears ? Math.hypot(at.x - ears.x, at.z - ears.z) : Infinity;
+            near.push({ pub, far });
+        }
+        near.sort((a, b) => a.far - b.far);
+        near.forEach((n, i) => {
+            const want = i < MostHeard && n.far < Far;
+            if (n.pub.isSubscribed !== want) {
+                n.pub.setSubscribed(want);
+            }
+        });
+    }
+
+    //  A voice into the room's sound, from where its speaker stands
+    hear(track, did) {
+        if (track.kind !== Track.Kind.Audio || !this.context) {
+            return;
+        }
+        this.unhear(did);
+        const stream = new MediaStream([track.mediaStreamTrack]);
+        //  (Chrome plays a far voice into Web Audio only while an element
+        //  plays it too: one, silent)
+        const element = new Audio();
+        element.muted = true;
+        element.srcObject = stream;
+        element.play().catch(() => {});
+        const source = this.context.createMediaStreamSource(stream);
+        const panner = new PannerNode(this.context, { panningModel: 'HRTF', distanceModel: 'linear', refDistance: Near, maxDistance: Far, rolloffFactor: 1 });
+        source.connect(panner).connect(this.context.destination);
+        this.heard.set(did, { source, panner, element });
+        this.placeVoices();
+    }
+
+    unhear(did) {
+        const h = this.heard.get(did);
+        if (!h) {
+            return;
+        }
+        h.source.disconnect();
+        h.panner.disconnect();
+        h.element.srcObject = null;
+        this.heard.delete(did);
+    }
+
+    //  Each voice from its speaker's spot, heard from one's ears
+    placeVoices() {
+        const ears = this.page.ears();
+        if (!this.context || !ears) {
+            return;
+        }
+        const l = this.context.listener;
+        const t = this.context.currentTime;
+        const set = (param, v) => param.setTargetAtTime(v, t, 0.05);
+        set(l.positionX, ears.x);
+        set(l.positionY, ears.y);
+        set(l.positionZ, ears.z);
+        set(l.forwardX, ears.ahead.x);
+        set(l.forwardY, ears.ahead.y);
+        set(l.forwardZ, ears.ahead.z);
+        set(l.upX, 0);
+        set(l.upY, 1);
+        set(l.upZ, 0);
+        for (const [did, h] of this.heard) {
+            const at = this.page.where(did);
+            //  gone from the place, or muted: silent till chosen again
+            const p = at || { x: ears.x + Far * 4, y: ears.y, z: ears.z };
+            set(h.panner.positionX, p.x);
+            set(h.panner.positionY, (p.y || 0) + 1.5);
+            set(h.panner.positionZ, p.z);
+        }
+    }
+
+    async stop() {
+        this.stopped = true;
+        for (const t of this.timers) {
+            clearInterval(t);
+        }
+        await this.leave();
+        await this.context?.close();
+    }
+}

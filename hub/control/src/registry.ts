@@ -7,7 +7,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { HubError } from './errors.ts';
 import { hashToken, newToken, tokenMatches } from './tokens.ts';
-import { isDid, nameProblem } from './rules.ts';
+import { HubNames, isDid, nameProblem } from './rules.ts';
 
 export type BbsState = 'active' | 'suspended';
 
@@ -1078,7 +1078,7 @@ export class Registry {
                 throw new HubError('bad-port', 'Ports are whole numbers from 1 to 65535');
             }
         }
-        const problem = nameProblem(name, this.options.reservedNames);
+        const problem = nameProblem(name, [...this.options.reservedNames, ...HubNames]);
         if (problem) {
             throw new HubError('bad-name', problem);
         }

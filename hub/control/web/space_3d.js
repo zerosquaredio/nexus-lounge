@@ -303,6 +303,16 @@ export function start(box, map) {
         adopt: (bar, button, panel) => view.adopt(bar, button, panel),
         showBuild: () => view.showBuild(),
         focus: () => view.canvas?.focus(),
+        //  where the camera is and which way it looks, for voices heard
+        //  from where their speakers stand (voice/space_voice.js)
+        ears: () => {
+            if (!view.camera) {
+                return null;
+            }
+            const at = view.camera.getWorldPosition(new Vector3());
+            const ahead = view.camera.getWorldDirection(new Vector3());
+            return { x: at.x, y: at.y, z: at.z, ahead: { x: ahead.x, y: ahead.y, z: ahead.z } };
+        },
         //  the tracer: a thing's, a person's or the node interface's links
         //  shown or hidden (|on| left out: the other way), and all hidden
         trace: (id, on) => view.trace(id, on),

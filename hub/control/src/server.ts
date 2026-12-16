@@ -11,6 +11,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { HubConfig } from './config.ts';
 import type { Registry } from './registry.ts';
 import { decide, type HookEvent } from './frp_plugin.ts';
+import { voiceHost } from './voice.ts';
 import { labelForHost } from './rules.ts';
 
 const MaxBody = 64 * 1024;
@@ -104,7 +105,7 @@ export function createControlServer(deps: ServerDeps): Server {
 
         if ('/tls/allowed' === url.pathname) {
             const domain = url.searchParams.get('domain') ?? '';
-            const ok = domain === deps.config.domain || null !== bbsForHost(domain, deps);
+            const ok = domain === deps.config.domain || domain === voiceHost(deps.config) || null !== bbsForHost(domain, deps);
             log(`tls ${domain} ${ok ? 'ok' : 'refused'}`);
             return send(res, ok ? 200 : 404, ok ? 'ok' : 'not registered');
         }

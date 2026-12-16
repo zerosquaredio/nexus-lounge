@@ -118,6 +118,28 @@ another place and gone; the token and its refusals by unit tests.
 **Put live** with the owner's say-so: the binary, its service and
 config, the three ports, Caddy's new name and hub.json's `space.voice`.
 
+**Built (2026-12-15), not yet live.** `voice.ts` (the pass, signed as a
+JWT with Node's own HMAC), `space.voice` in hub.json (off by default; its
+`port` the server's on 127.0.0.1, 7880), `HUB_VOICE_KEY` and
+`HUB_VOICE_SECRET` from the secrets file, `POST /space/voice/pass` (signed
+in, in the world, let be in the place, not kept out of rooms; 60 a
+minute), "voice" always reserved (`rules.ts` HubNames), Caddy's
+`@voice` and its certificate allowed. The map page's policy lets it
+reach the voice server; its **Voice** and **Mic** buttons, the notice,
+"Ana is speaking" and a ring round a speaker on the map.
+`voice/space_voice.js` (held to rules of its own,
+`test/voice_files.test.ts`) and LiveKit's client 2.26.3 copied to
+`vendor/livekit/` (README with its hashes). The 3D view tells voice
+where its camera is (`ears`). **Tried** on a scratch hub with LiveKit
+1.14.0 (checked against its release's checksums) on this machine: Cara's
+test tone (no real mic) heard by Ben in the Workshop, named and ringed;
+Ben not hearing her from the Entryway, then following into the Garden's
+room as he walked, silent. (Browsers send no media to 127.0.0.1: a local
+server needs the machine's own address.) **Not yet:** blocks and
+moderators through LiveKit's server API (decision 10; meanwhile a
+person's own mutes don't silence a voice), hold-to-talk, a speaker's
+glow in 3D, and the privacy notice's line.
+
 ## 3. Later
 
 - Voices of one's own made from one's own recordings, on one's node.

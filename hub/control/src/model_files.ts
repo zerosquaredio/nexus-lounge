@@ -73,6 +73,12 @@ export const VendoredScripts = [
     'examples/jsm/loaders/HDRLoader.js',
 ];
 
+//  Voice in places (build_voice.md §2a), for the map's page alone: its
+//  script, held to rules of its own (test/voice_files.test.ts) as it
+//  talks to the voice server and plays sound, and LiveKit's client, which
+//  it imports, as copied (vendor/livekit/README.md)
+export const VoiceScripts = ['voice/space_voice.js', 'vendor/livekit/livekit-client.esm.mjs'];
+
 //  The sky picture that lights outdoor places at Standard and Full detail
 //  (build_looks_content.md §16): Poly Haven's "Kloofendal 48d Partly Cloudy
 //  (Pure Sky)" by Greg Zaal, CC0, at 1k; in looks/sky/, served at
@@ -92,6 +98,7 @@ const Files = new Map<string, string>([
     ),
     ...SharedClips.map(name => [`/web/clips/${name}.vrma`, join(control, 'looks', 'clips', `${name}.vrma`)] as [string, string]),
     [SkyPath, join(control, 'looks', 'sky', 'sky.hdr')],
+    ...VoiceScripts.map(path => [`/${path}`, join(control, ...path.split('/'))] as [string, string]),
 ]);
 
 export interface ViewerFile {

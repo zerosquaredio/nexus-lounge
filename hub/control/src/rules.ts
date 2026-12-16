@@ -57,6 +57,10 @@ export const DefaultReservedNames = [
     'test',
 ];
 
+//  Names the hub serves itself (voice.<domain>, its voice server: build_voice.md
+//  §2a), kept from boards whatever hub.json's reservedNames says
+export const HubNames = ['voice'];
+
 //  A BBS name becomes a DNS label (name.hub.example): lower-case letters,
 //  digits and single hyphens, not at either end. "--" is refused anywhere,
 //  which also rules out IDN look-alikes ("xn--").

@@ -25,3 +25,5 @@
 *.wasm binary
 # The hub-built KTX2 transcoder has CR LF inside its code: kept as built.
 hub/control/vendor/three/examples/jsm/libs/basis/basis_transcoder.js -text
+# LiveKit's client has CR LF inside its code: kept as published (its hash in vendor/livekit/README.md).
+hub/control/vendor/livekit/livekit-client.esm.mjs -text

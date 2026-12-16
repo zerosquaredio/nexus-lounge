@@ -54,6 +54,7 @@ import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { BbsChatPath, ChatPath, type Chat } from './chat.ts';
+import type { Voice } from './voice.ts';
 import {
     chatPageBody,
     chatPane,
@@ -256,6 +257,8 @@ export interface SiteDeps {
     at?: AtClient | null;
     //  the common space's chat, if it's on
     chat?: Chat | null;
+    //  voice in places (voice.ts), where it's on and has its key
+    voice?: Voice | null;
     //  places (H23); made from the settings if not given
     world?: World | null;
     //  art the hub offers (assets.library), if any
@@ -461,6 +464,9 @@ export function createSite(deps: SiteDeps): Site {
     const signOn = new SignOn(config, now, access, registry.db);
     const reportLimit = new Limiter(30, 60 * 1000, now);
     const chatLimit = new Limiter(30, 60 * 1000, now);
+    //  passes into places' voice rooms: one each time someone moves on, so
+    //  more than chat's, never a flood
+    const voiceLimit = new Limiter(60, 60 * 1000, now);
     const chat = presence ? (deps.chat ?? null) : null;
     //  places, and who stands where (H23): someone is in the world while
     //  they are in its chat
@@ -2740,9 +2746,9 @@ the name the system gives, never as your own account.</p>
             if (chat && 'map' !== only) {
                 //  someone in the world lately rejoins at once, where they were
                 const back = !!who && !!world?.recentlyIn(who.did);
-                return page('Cyberspace', spacePageBody(mapPane(groups), chatPane(config.space.chat.room, !back), panel), who);
+                return page('Cyberspace', spacePageBody(mapPane(groups, !!deps.voice), chatPane(config.space.chat.room, !back), panel), who);
             }
-            return page('Cyberspace', mapPageBody(groups, !!chat, panel), who);
+            return page('Cyberspace', mapPageBody(groups, !!chat, panel, !!deps.voice), who);
         }
         return page(
             'Cyberspace',
@@ -2772,8 +2778,11 @@ the name the system gives, never as your own account.</p>
         //  the stream sites the admin allows (resource_node.md §1.2): a
         //  station plays from its source straight into the listener's browser
         const streams = config.space.streamHosts.map(h => ` https://${h}`).join('');
+        //  the voice server, where voice is on (voice.ts): its socket, and
+        //  its https address, which its client asks first
+        const voice = deps.voice ? ` ${deps.voice.url} ${deps.voice.url.replace(/^ws/, 'http')}` : '';
         return {
-            'Content-Security-Policy': `default-src 'none'; script-src 'self' ${DrawingModels}; ${DrawingWorkers}; connect-src 'self' ${socket}; style-src 'unsafe-inline'; img-src 'self' blob:; media-src 'self'${streams}; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
+            'Content-Security-Policy': `default-src 'none'; script-src 'self' ${DrawingModels}; ${DrawingWorkers}; connect-src 'self' ${socket}${voice}; style-src 'unsafe-inline'; img-src 'self' blob:; media-src 'self'${streams}; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
         };
     }
 
@@ -3926,6 +3935,35 @@ ${list || '<p class="dim">None.</p>'}
     }
 
     //  A single-use chat login for the person signed in
+    //  A pass to hear and be heard in the place someone stands in: signed in,
+    //  in the world, not kept out of rooms, and still let be in that place
+    function voicePass(res: ServerResponse, who: WebSession | null): void {
+        const voice = deps.voice;
+        if (!voice || !world || !presence) {
+            return json(res, 404, { error: 'This hub has no voice.' });
+        }
+        if (!who) {
+            return json(res, 401, { error: 'Sign in first.' });
+        }
+        const blocked = blockedFrom(who.did, 'room');
+        if (blocked) {
+            return json(res, 403, { error: blocked });
+        }
+        const here = world.where.get(who.did)?.place;
+        if (!here) {
+            return json(res, 409, { error: 'Step into the world first: voice is heard in the place you stand in.' });
+        }
+        const kept = world.mayEnter(who.did, here);
+        if (kept) {
+            return json(res, 403, { error: kept });
+        }
+        if (!voiceLimit.allow(who.did)) {
+            return json(res, 429, { error: 'Too many attempts; try again in a minute.' });
+        }
+        const name = profiles?.get(who.did)?.handle ?? who.handle ?? who.did;
+        return json(res, 200, { ...voice.pass({ did: who.did, name: `@${name.replace(/^@/, '')}` }, here), place: here });
+    }
+
     async function chatToken(res: ServerResponse, who: WebSession | null): Promise<void> {
         if (!chat) {
             return json(res, 404, { error: 'This hub has no chat.' });
@@ -4571,6 +4609,11 @@ ${footer()}`,
 
             if ('/space/chat/token' === path) {
                 return chatToken(res, who);
+            }
+
+            //  a pass into the voice room of the place they stand in (voice.ts)
+            if ('/space/voice/pass' === path) {
+                return voicePass(res, who);
             }
 
             //  a board's sysop decides the mobs asking into its rooms
@@ -5406,7 +5449,11 @@ ${footer()}`,
 
         //  the model page's scripts, and the 3D view's (build_3d_view.md):
         //  the hub's own and its copy of three.js
-        if ((boardModels || deps.nodeFiles || live || deps.lookPreviews) && (path.startsWith('/web/') || path.startsWith('/vendor/three/'))) {
+        if (
+            ((boardModels || deps.nodeFiles || live || deps.lookPreviews) && (path.startsWith('/web/') || path.startsWith('/vendor/three/'))) ||
+            //  voice's, where it's on (voice.ts)
+            (deps.voice && (path.startsWith('/voice/') || path.startsWith('/vendor/livekit/')))
+        ) {
             const script = viewerFile(path);
             if (!script) {
                 return send(res, 404, notFound(req));

@@ -39,6 +39,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { MudGate } from './mud_gate.ts';
 import { NodeFiles } from './node_files.ts';
 import { MudKeys } from './mud_keys.ts';
+import { MinVoiceSecret, Voice, VoiceKeyEnv, VoiceSecretEnv } from './voice.ts';
 
 const config = loadConfig(process.argv[2] ?? process.env.HUB_CONFIG);
 const registry = new Registry(config.database, { ...config.registration, maxNodesPerPerson: config.nodes.maxPerPerson });
@@ -197,6 +198,20 @@ if (config.space.chat.enabled) {
         chat = new Chat(config, secret, log);
     } else {
         log(`chat: off, because ${ChatSecretEnv} isn't set to ${MinChatSecret} characters or more`);
+    }
+}
+
+//  voice in places (build_voice.md §2a), if it's on and has the voice
+//  server's key
+let voice: Voice | null = null;
+if (config.space.voice.enabled) {
+    const key = process.env[VoiceKeyEnv] ?? '';
+    const secret = process.env[VoiceSecretEnv] ?? '';
+    if (key && secret.length >= MinVoiceSecret) {
+        voice = new Voice(config, key, secret);
+        log(`voice: on, at ${config.space.voice.url}`);
+    } else {
+        log(`voice: off, because ${VoiceKeyEnv} and ${VoiceSecretEnv} (${MinVoiceSecret} characters or more) aren't both set`);
     }
 }
 
@@ -519,6 +534,7 @@ const site = createSite({
     directory,
     at,
     chat,
+    voice,
     art,
     boardArt,
     boardModels,
