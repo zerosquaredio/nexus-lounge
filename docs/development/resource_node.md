@@ -202,9 +202,12 @@ direction, 2026-12-06):
 - **A person's node** has its wires at the wall while they're away. While
   they're in the room, the wires run to their deck. They can choose to
   keep them at the wall.
-- **Wires around furniture** (to come, 2026-12-15): a wire still passes
-  through furniture standing in its way (a bookcase, say); it should go
-  around it, as a real cable would.
+- **Wires around furniture** (2026-12-15): a wire's run along the floor
+  goes round what stands on the floor in its way (built things, and a
+  board's room's furniture; not a rug), past their corners the shortest
+  way (`web/floor_way.js`, tested on its own), laid again as models come
+  or things move; straight where nothing's in the way, and straight as
+  before where the only way round is far out of its way.
 - **Showing connections:** a per-view switch, always on in Debug, and per
   thing by the tracer (build_building.md), which also works on a person
   or their deck. Traffic shows as a wire's thickness at Low detail, and

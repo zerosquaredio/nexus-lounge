@@ -1620,9 +1620,18 @@ class View3D {
         //  what stands or hangs in the room, for a clear place on the wall
         const built = [...this.movers.entries()].filter(([id]) => id.startsWith('built:'));
         const others = built.map(([, m]) => m.group.position);
-        //  their outlines, meshes only (not their name tags), for what a
-        //  wired thing stands on
-        const outlines = built.map(([, m]) => meshBox(m.group)).filter(b => !b.isEmpty());
+        //  their outlines, meshes only (not their name tags), and a board's
+        //  room's furniture's, for what a wired thing stands on and what its
+        //  wire goes round; measured as their models come
+        const outlines = () => {
+            const groups = built.map(([, m]) => m.group);
+            this.room?.traverse(o => {
+                if ('furniture' === o.userData.kind) {
+                    groups.push(o);
+                }
+            });
+            return groups.map(meshBox).filter(b => !b.isEmpty());
+        };
         const on = this.wires.sync({ zone, links, show, traced: this.traced, detail: this.detail, find, ways, wallHeight: WallHeight, others, outlines });
         if (on && !this.wires.group.parent) {
             this.scene.add(this.wires.group);

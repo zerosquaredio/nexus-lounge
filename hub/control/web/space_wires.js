@@ -7,6 +7,7 @@
 //  passes. Drawn when the view's Wires switch is on (always at Debug), or
 //  for the things traced alone.
 
+import { floorWay } from './floor_way.js';
 import {
     AdditiveBlending,
     Box3,
@@ -175,8 +176,10 @@ export class Wires {
     //  (a node interface's id: all of them), |find| a thing's drawn object
     //  by its id; returns whether anything is drawn
     sync({ zone, links, show, traced, detail, find, ways, wallHeight, others = [], outlines = [] }) {
-        //  what stands in the room, for what a wired thing stands on
+        //  what stands in the room, for what a wired thing stands on and
+        //  what its wire goes round (a function: measured as models come)
         this.outlines = outlines;
+        this.measured = null;
         const iface = 'iface:' + zone.id;
         const here = links.filter(l => l.zone === zone.id);
         //  each wire as the room shows them (Wires on, or Debug), routed as a
@@ -264,6 +267,18 @@ export class Wires {
             return;
         }
         const packets = 'medium' === this.detail || 'high' === this.detail;
+        //  what stands on the floor changed (a model came, a thing moved):
+        //  every wire laid again, checked every two seconds
+        if (!this.blocksAt || seconds - this.blocksAt > 2) {
+            this.blocksAt = seconds;
+            const blocks = JSON.stringify(this.floorBlocks().map(b => [b.x0, b.z0, b.x1, b.z1].map(v => Math.round(v * 50))));
+            if (blocks !== this.blocks) {
+                this.blocks = blocks;
+                for (const w of this.list.values()) {
+                    w.ends = null;
+                }
+            }
+        }
         for (const w of this.list.values()) {
             this.pulse(w, seconds, packets);
             //  a deck's wire ends at its owner's hip, where a deck would hang
@@ -351,6 +366,27 @@ export class Wires {
         return new Vector3(x, at.y + min.y + Math.min(0.25, Math.max(0.05, h * 0.15)), z);
     }
 
+    //  What stands in the room (|outlines|, or what a function of them gives
+    //  now: models come after the room), measured again at most each second
+    outlinesNow() {
+        if ('function' !== typeof this.outlines) {
+            return this.outlines || [];
+        }
+        const now = performance.now();
+        if (!this.measured || now - this.measuredAt > 1000) {
+            this.measured = this.outlines();
+            this.measuredAt = now;
+        }
+        return this.measured;
+    }
+
+    //  What stands on the floor, as boxes on its plane, for floor runs to go
+    //  round: things at least as high as a wire's run is worth going round
+    //  (not a rug), from the floor up
+    floorBlocks() {
+        return this.outlinesNow().filter(b => b.min.y < 0.15 && b.max.y > 0.08).map(b => ({ x0: b.min.x, z0: b.min.z, x1: b.max.x, z1: b.max.z }));
+    }
+
     //  A wire's way, as a cable runs: from where it plugs in, along the top
     //  of what its thing stands on to that one's edge, down to the floor,
     //  along the floor, and up to the node interface on the wall (|toWall|)
@@ -367,7 +403,7 @@ export class Wires {
         const points = [start.clone()];
         if (start.y > Floor + 0.05) {
             //  what it stands on: an outline under it whose top it's at
-            const on = (this.outlines || []).find(
+            const on = this.outlinesNow().find(
                 b =>
                     start.x >= b.min.x - 0.02 && start.x <= b.max.x + 0.02 && start.z >= b.min.z - 0.02 && start.z <= b.max.z + 0.02 &&
                     b.max.y <= start.y + 0.03 && b.max.y >= start.y - 0.3
@@ -383,8 +419,13 @@ export class Wires {
             }
             points.push(new Vector3(edge.x, Floor, edge.z));
         }
-        //  along the floor to below its end, then up
+        //  along the floor to below its end, around what stands on the
+        //  floor in the way (floor_way.js), then up
         const foot = new Vector3(end.x - dir.x * (toWall ? 0.03 : 0), Floor, end.z - dir.z * (toWall ? 0.03 : 0));
+        const last = points[points.length - 1];
+        for (const p of floorWay({ x: last.x, z: last.z }, { x: foot.x, z: foot.z }, this.floorBlocks(), 0.05 + radius)) {
+            points.push(new Vector3(p.x, Floor, p.z));
+        }
         if (points[points.length - 1].distanceTo(foot) > 0.05) {
             points.push(foot);
         }
