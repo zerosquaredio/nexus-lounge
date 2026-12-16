@@ -5,7 +5,7 @@ reviewing Resonite's Babbelite, [resonite_review.md](resonite_review.md)
 §9). Decisions 1 and 2 are the owner's; 3 to 10 accepted the same day:
 all settled. Steps 1 and 2 live (2026-12-15, §2a, §2b); step 3, the
 listening page, live (2026-12-16, §2c); choosing the mic and speakers,
-and a mic test, built (2026-12-16, §2d). Hub plan H37.
+and a mic test, live (2026-12-16, §2d). Hub plan H37.
 
 Speech is one more thing that must exist at every level (world.md §3:
 "nothing exists at only one level"). What someone **says aloud** reaches
@@ -256,7 +256,7 @@ The owner's go-ahead, 2026-12-16, with the mic switch included.
 user's facing (the door has no camera, but a facing); a small map of who's
 near on the page.
 
-## 2d. Devices and a mic test (the owner's idea; built 2026-12-16)
+## 2d. Devices and a mic test (the owner's idea; built and live 2026-12-16)
 
 On `/me`'s Voice section, built before step 4 at the owner's word. The
 owner chose: **the choice kept in the browser**, and **the
