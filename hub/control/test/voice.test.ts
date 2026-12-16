@@ -97,21 +97,32 @@ describe('voice passes', () => {
 //  A stand-in voice server: its rooms and who's in each, and every call
 function fakeServer(rooms: Record<string, string[]>) {
     const calls: { method: string; body: any; token: Record<string, any> }[] = [];
+    const silenced = new Set<string>();
     const api: VoiceApi = async (method, body: any, token) => {
         calls.push({ method, body, token: opened(token) });
         if ('ListRooms' === method) {
             return { rooms: Object.keys(rooms).map(name => ({ name })) };
         }
         if ('ListParticipants' === method) {
-            return { participants: (rooms[body.room] ?? []).map(identity => ({ identity })) };
+            //  (as the server sends them: its protocol's names, what's false left out)
+            return { participants: (rooms[body.room] ?? []).map(identity => ({ identity, permission: silenced.has(`${body.room} ${identity}`) ? { can_subscribe: true } : { can_publish: true, can_subscribe: true } })) };
         }
         if ('RemoveParticipant' === method) {
             rooms[body.room] = (rooms[body.room] ?? []).filter(d => d !== body.identity);
             return {};
         }
+        //  someone's sound off, or on again (build_voice.md §2f): marked, as LiveKit would
+        if ('UpdateParticipant' === method) {
+            if (body.permission.canPublish) {
+                silenced.delete(`${body.room} ${body.identity}`);
+            } else {
+                silenced.add(`${body.room} ${body.identity}`);
+            }
+            return {};
+        }
         throw new Error(`no ${method}`);
     };
-    return { rooms, calls, api };
+    return { rooms, calls, api, silenced };
 }
 
 describe("keeping voice rooms to who may be in them", () => {
@@ -133,7 +144,32 @@ describe("keeping voice rooms to who may be in them", () => {
         assert.equal(placeOfRoom('someone-elses'), null);
     });
 
-    it('looks once at a time', async () => {
+    it("silences, once, whoever may stay but not be heard there (a sound ban), without sending them out", async () => {
+        const server = fakeServer({ 'place-entry': [Ana, Ben] });
+        const voice = new Voice(settings(), 'APIkey', Secret, Date.now, server.api);
+        const logs: string[] = [];
+        const out = await voice.sweep(() => true, l => logs.push(l), did => did !== Ben);
+        assert.deepEqual(out, []);
+        assert.deepEqual(server.rooms['place-entry'], [Ana, Ben], 'still there, still hearing');
+        const update = server.calls.find(c => 'UpdateParticipant' === c.method)!;
+        assert.deepEqual(update.body, { room: 'place-entry', identity: Ben, permission: { canSubscribe: true, canPublish: false, canPublishData: false } });
+        assert.deepEqual(logs, [`voice: ${Ben} silenced in place-entry`]);
+        //  already silenced: left be
+        await voice.sweep(() => true, () => {}, did => did !== Ben);
+        assert.equal(server.calls.filter(c => 'UpdateParticipant' === c.method).length, 1);
+        //  lifted: heard again, the mic alone
+        await voice.sweep(() => true, l => logs.push(l));
+        const back = server.calls.filter(c => 'UpdateParticipant' === c.method)[1]!;
+        assert.deepEqual(back.body.permission, { canSubscribe: true, canPublish: true, canPublishData: false, canPublishSources: ['MICROPHONE'] });
+        assert.equal(logs.at(-1), `voice: ${Ben} heard again in place-entry`);
+        await voice.sweep(() => true, () => {});
+        assert.equal(server.calls.filter(c => 'UpdateParticipant' === c.method).length, 2, 'once');
+        //  a listen-only pass
+        const pass = voice.pass({ did: Ben, name: '@ben.test' }, 'entry', false);
+        assert.equal(JSON.parse(Buffer.from(pass.token.split('.')[1]!, 'base64url').toString()).video.canPublish, false);
+    });
+
+        it('looks once at a time', async () => {
         let release = () => {};
         const slow: VoiceApi = method => (method === 'ListRooms' ? new Promise(r => (release = () => r({ rooms: [] }))) : Promise.resolve({}));
         const voice = new Voice(settings(), 'APIkey', Secret, Date.now, slow);

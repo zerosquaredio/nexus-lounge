@@ -160,6 +160,12 @@ export const ListenScript = String.raw`(function () {
                 mic: mic,
                 //  on in another page or tab: off here (it says why)
                 elsewhere: off,
+                //  one's sound off here (§2f): Talk off, and why; null, over
+                silenced: function (text) {
+                    micBtn.setAttribute('aria-pressed', 'false');
+                    micBtn.disabled = !!text;
+                    if (text) { say(text); }
+                },
             });
             voice.volume(Number(volume.value));
             poll();

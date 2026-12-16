@@ -22,6 +22,8 @@
 //              down what one says (space_words.js)
 //          elsewhere: () => void,  optional: voice stopped here, being on
 //              in another page or tab for the same person
+//          silenced: text => void,  optional: one's sound was turned off
+//              here (a sound ban, §2f): the mic is off, and stays off
 //          flat: true,  optional: every voice in reach heard evenly, from
 //              nowhere in particular (the listening page, for someone with
 //              no view to place voices in)
@@ -82,6 +84,8 @@ export class SpaceVoice {
         //  each (1 if not)
         this.hushed = new Set();
         this.levels = new Map();
+        //  why one can't be heard here, if one can't (the pass's silenced)
+        this.silenced = null;
     }
 
     //  How loud one person is, for this listener alone, 0 to 2
@@ -171,6 +175,23 @@ export class SpaceVoice {
         room.on(RoomEvent.TrackUnsubscribed, (track, pub, who) => this.unhear(who.identity));
         room.on(RoomEvent.ParticipantDisconnected, who => this.unhear(who.identity));
         room.on(RoomEvent.ActiveSpeakersChanged, speakers => this.page.speaking(speakers.map(s => s.identity)));
+        //  one's sound turned off while here (the hub's sweep): the mic off
+        room.on(RoomEvent.ParticipantPermissionsChanged, (prev, who) => {
+            if (who !== room.localParticipant || !who.permissions) {
+                return;
+            }
+            if (!who.permissions.canPublish) {
+                this.mic = false;
+                this.silenced = this.silenced || "You can't be heard here now: your sound was turned off. You can still listen, and type.";
+                this.tellMic(false);
+                this.tellSilenced();
+            } else if (this.silenced) {
+                //  the ban lifted: the mic may go on again
+                this.silenced = null;
+                this.tellSilenced();
+                this.page.say('You can be heard here again.');
+            }
+        });
         //  sent out (the hub keeps each room to who may be in it) or cut
         //  off: asked again in a moment, which lets them back in if they
         //  may be, or says why not. But not when they joined again from
@@ -217,6 +238,15 @@ export class SpaceVoice {
         this.hushed = new Set(Array.isArray(pass.hushed) ? pass.hushed : []);
         this.levels = new Map(Object.entries(pass.volumes && 'object' === typeof pass.volumes ? pass.volumes : {}));
         this.placeVolume('number' === typeof pass.placeVolume ? pass.placeVolume : 1);
+        const was = this.silenced;
+        this.silenced = 'string' === typeof pass.silenced ? pass.silenced : null;
+        if (this.silenced) {
+            this.mic = false;
+        }
+        //  told when it starts, and when it's over (null)
+        if (this.silenced !== was) {
+            this.tellSilenced();
+        }
         if (this.mic) {
             await this.setMic(true);
         }
@@ -248,6 +278,10 @@ export class SpaceVoice {
 
     //  The mic on or off (the browser asks first, the first time)
     async setMic(on) {
+        if (on && this.silenced) {
+            this.tellSilenced();
+            return false;
+        }
         this.mic = on;
         if (!this.room) {
             return on;
@@ -283,6 +317,14 @@ export class SpaceVoice {
         }
         if (this.mic) {
             this.tellMic(true);
+        }
+    }
+
+    tellSilenced() {
+        if (this.page.silenced) {
+            this.page.silenced(this.silenced);
+        } else if (this.silenced) {
+            this.page.say(this.silenced);
         }
     }
 

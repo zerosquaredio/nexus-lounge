@@ -68,7 +68,16 @@ button.person:hover, button.person:focus-visible { border-color: var(--accent); 
 <div class="who-names"><strong id="who-name"></strong><span id="who-sub" class="dim"></span></div>
 <button type="button" id="who-close" class="who-x">Close</button></div>
 ${voice ? '<p class="who-vol"><label for="who-volume">Their volume, for you</label> <input id="who-volume" type="range" min="0" max="2" step="0.05" value="1"> <span id="who-volume-said" class="dim">100%</span></p>\n' : ''}<p class="who-acts">${voice ? '<button type="button" id="who-hush" title="Not heard; what they type or say is still shown">Mute their sound</button> ' : ''}<button type="button" id="who-mute">Mute</button></p>
-${own}
+${voice ? `<div id="who-sound" class="who-sound" hidden>
+<p id="who-sound-bans"></p>
+<p id="who-sound-set"><span>Turn their sound off</span> (they still hear, and type):
+<button type="button" class="who-s" data-scope="here" hidden>Here</button>
+<button type="button" class="who-s" data-scope="mine" hidden>In all your places</button>
+<button type="button" class="who-s" data-scope="hub" hidden>On the whole hub</button>
+<label for="who-s-for" class="sr">For how long</label> <select id="who-s-for"><option value="1h">for an hour</option><option value="1d">for a day</option><option value="7d">for a week</option><option value="forever" selected>until lifted</option></select>
+<label for="who-s-why" class="sr">Why (they're told)</label> <input id="who-s-why" maxlength="300" placeholder="Why (they're told)"></p>
+</div>
+` : ''}${own}
 ${hubAdmin}
 <form id="who-report"><label for="who-note">Report them to this hub's admin:</label>
 <textarea id="who-note" maxlength="1000" rows="3" required></textarea>
@@ -127,6 +136,7 @@ export const WhoScript = String.raw`(function () {
     //  they are, what else they're on)
     function show(person, label, info) {
         info = info || {};
+        soundFor(person);
         current = { person: person, label: label };
         name.textContent = label;
         avatar = face(avatar, label, info.picture);
@@ -213,6 +223,54 @@ export const WhoScript = String.raw`(function () {
             post('/space/volume', { person: who, volume: String(v) }).then(function (r) {
                 if (!r.ok) { said.textContent = r.body.error || 'That did not work.'; }
             }).catch(function () { said.textContent = 'That did not work.'; });
+        });
+    }
+    //  ── Their sound off, by those with the say (build_voice.md §2f): what
+    //  the hub says one may do, and the bans one may lift
+    var soundBox = byId('who-sound');
+    function soundFor(person) {
+        if (!soundBox) { return; }
+        soundBox.hidden = true;
+        if (0 !== person.indexOf('person:did:')) { return; }
+        fetch('/space/soundban?person=' + encodeURIComponent(person), { credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (j) {
+                if (!j || !current || current.person !== person) { return; }
+                var any = j.may.here || j.may.mine || j.may.hub || j.bans.length;
+                soundBox.hidden = !any;
+                [].forEach.call(soundBox.querySelectorAll('.who-s'), function (b) { b.hidden = !j.may[b.dataset.scope]; });
+                byId('who-sound-set').hidden = !(j.may.here || j.may.mine || j.may.hub);
+                var list = byId('who-sound-bans');
+                list.textContent = '';
+                j.bans.forEach(function (b) {
+                    var line = document.createElement('span');
+                    line.textContent = 'Their sound is off ' + b.where + (b.until ? ' until ' + String(b.until).slice(0, 16).replace('T', ' ') + ' UTC' : '') + ' (by ' + b.by + (b.reason ? ': ' + b.reason : '') + ') ';
+                    var lift = document.createElement('button');
+                    lift.type = 'button';
+                    lift.textContent = 'Let them be heard';
+                    lift.addEventListener('click', function () {
+                        post('/space/soundban', { lift: String(b.id) }).then(function (r) {
+                            said.textContent = r.ok ? r.body.said : (r.body.error || 'That did not work.');
+                            soundFor(person);
+                        });
+                    });
+                    line.appendChild(lift);
+                    list.appendChild(line);
+                    list.appendChild(document.createElement('br'));
+                });
+            }, function () {});
+    }
+    if (soundBox) {
+        [].forEach.call(soundBox.querySelectorAll('.who-s'), function (b) {
+            b.addEventListener('click', function () {
+                if (!current) { return; }
+                var who = current.person;
+                post('/space/soundban', { person: who, scope: b.dataset.scope, 'for': byId('who-s-for').value, reason: byId('who-s-why').value })
+                    .then(function (r) {
+                        said.textContent = r.ok ? r.body.said : (r.body.error || 'That did not work.');
+                        soundFor(who);
+                    }).catch(function () { said.textContent = 'That did not work.'; });
+            });
         });
     }
     byId('who-close').addEventListener('click', function () { panel.hidden = true; current = null; });

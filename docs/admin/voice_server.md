@@ -245,3 +245,20 @@ changed, from **Room sound** on the map or `/roomsound` in the chat.
   door show it on arrival.
 - **Logged** (`place-sound`, with who did it) with the other moderation
   acts.
+
+## 12. Turning someone's sound off
+
+From a person's card, a place's owners can turn their sound off in that
+place or in all the places they own; you (the admins) can also turn it off
+on the whole hub. For a time or until lifted, with a reason the person is
+told.
+
+- **Kept in the registry** (`sound_ban`, schema 46): who, where (a place,
+  an owner's places, the hub), who set it, why, until when, and when it
+  was lifted.
+- **Enforced:** their voice pass lets them listen only; if they're already
+  talking, the sweep takes away their right to send sound through the
+  voice server's API (`UpdateParticipant`), without sending them out, and
+  gives it back once it's lifted; spoken lines there are refused.
+- **Logged** (`sound-ban`, `sound-unban`) with who did it.
+- A hub admin's sound can only be turned off by an admin.

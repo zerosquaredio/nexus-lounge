@@ -192,6 +192,7 @@ import { Directory, type DirectoryEntry } from './directory.ts';
 import type { Listing } from './listing.ts';
 import { Profiles, type Profile } from './profiles.ts';
 import { PlaceSound, soundSaid, type Sound } from './place_sound.ts';
+import { SoundBans, soundBanText, type SoundBan, type SoundBanScope } from './sound_bans.ts';
 import { parseReport, Presence, type DoorAccess, type ReportedMember } from './presence.ts';
 import { isDid, labelForHost } from './rules.ts';
 import { RememberMs, World, type Place, type Standing } from './world.ts';
@@ -472,6 +473,8 @@ export function createSite(deps: SiteDeps): Site {
     const profiles = config.space.enabled ? new Profiles(registry.db, () => new Date(now())) : null;
     //  each place's own sound, where the hub has voice (build_voice.md §2f)
     const placeSound = deps.voice && config.space.enabled ? new PlaceSound(registry.db, now) : null;
+    //  people whose sound is off: in a place, an owner's places, the hub (§2f)
+    const soundBans = deps.voice && config.space.enabled ? new SoundBans(registry.db, now) : null;
     const presence = profiles ? new Presence(registry, config, profiles, deps.directory ?? null, now) : null;
     //  boards' requests and grants (build_access_requests.md)
     const access = deps.access ?? new Access(registry.db, now);
@@ -4168,6 +4171,112 @@ ${list || '<p class="dim">None.</p>'}
         return json(res, 200, { place: place.id, sound: soundView(s), said: soundSaid(s, 'You') });
     }
 
+    //  ── Someone's sound off (build_voice.md §2f part 4, sound_bans.ts) ──
+
+    //  The ban keeping |did| from being heard in |placeId|, if any
+    function soundBanOf(did: string, placeId: string): SoundBan | null {
+        return soundBans?.of(did, placeId, (owner, place) => maySetSound(owner, place)) ?? null;
+    }
+
+    //  Whether |viewer| may lift |b|: the hub's, its admins; an owner's, that
+    //  owner (or an admin); a place's, those with the say over it
+    function mayLiftBan(viewer: string, b: SoundBan): boolean {
+        if (isAdmin(viewer)) {
+            return true;
+        }
+        return 'owner' === b.scope ? b.owner === viewer : 'place' === b.scope ? !!b.place && maySetSound(viewer, b.place) : false;
+    }
+
+    function banView(viewer: string, b: SoundBan) {
+        const where = 'hub' === b.scope ? 'on the hub' : 'owner' === b.scope ? `in ${b.by}'s places` : `in ${world?.place(b.place ?? '')?.title ?? b.place}`;
+        return { id: b.id, scope: b.scope, where, by: b.by, until: b.until, reason: b.reason, mayLift: mayLiftBan(viewer, b) };
+    }
+
+    //  GET /space/soundban?person=…: what |who| may do about their sound
+    //  where |who| stands, and the bans on them now
+    function soundBanState(res: ServerResponse, who: WebSession | null, person: string | null): void {
+        if (!soundBans || !world) {
+            return json(res, 404, { error: 'This hub has no voice.' });
+        }
+        if (!who) {
+            return json(res, 401, { error: 'Sign in first.' });
+        }
+        if (!isPersonId(person) || !person.startsWith('person:did:')) {
+            return json(res, 400, { error: 'Name someone with an account.' });
+        }
+        const subject = person.slice(7);
+        const here = world.where.get(who.did)?.place ?? null;
+        const ownsSomewhere = !!buildRights?.ownedBy({ did: who.did }).length;
+        const silenced = here ? soundBanOf(subject, here) : null;
+        return json(res, 200, {
+            person,
+            place: here,
+            title: here ? (world.place(here)?.title ?? here) : null,
+            may: { here: !!here && maySetSound(who.did, here), mine: ownsSomewhere || isAdmin(who.did), hub: isAdmin(who.did) },
+            silencedHere: !!silenced,
+            bans: soundBans.active(subject).map(b => banView(who.did, b)).filter(b => b.mayLift),
+        });
+    }
+
+    //  POST /space/soundban: person, scope (here, mine, hub), for, reason;
+    //  or lift (a ban's id)
+    function setSoundBan(res: ServerResponse, who: WebSession | null, form: URLSearchParams): void {
+        if (!soundBans || !world) {
+            return json(res, 404, { error: 'This hub has no voice.' });
+        }
+        if (!who) {
+            return json(res, 401, { error: 'Sign in first.' });
+        }
+        if (!changeLimit.allow(who.did)) {
+            return json(res, 429, { error: 'Too many changes. Try again later.' });
+        }
+        const by = { did: who.did, label: profiles?.get(who.did)?.handle ? `@${profiles.get(who.did)!.handle}` : (chatLabel(who.did) ?? who.did) };
+        const lift = form.get('lift');
+        if (lift) {
+            const b = soundBans.get(Number(lift));
+            if (!b || !mayLiftBan(who.did, b)) {
+                return json(res, 404, { error: "There's no such ban you can lift." });
+            }
+            soundBans.lift(b.id);
+            withActor(`web:${who.did}`, () => adminLog().log('sound-unban', b.subject, `${b.scope}${b.place ? ` ${b.place}` : ''}`));
+            return json(res, 200, { said: `They can be heard ${banView(who.did, b).where} again.` });
+        }
+        const person = form.get('person');
+        if (!isPersonId(person) || !person.startsWith('person:did:') || person === `person:${who.did}`) {
+            return json(res, 400, { error: 'Name someone else with an account.' });
+        }
+        const subject = person.slice(7);
+        const scopeOf: Record<string, SoundBanScope> = { here: 'place', mine: 'owner', hub: 'hub' };
+        const scope = scopeOf[form.get('scope') ?? ''];
+        const here = world.where.get(who.did)?.place ?? null;
+        if (!scope) {
+            return json(res, 400, { error: 'Here, in your places, or on the hub.' });
+        }
+        if ('place' === scope && (!here || !maySetSound(who.did, here))) {
+            return json(res, 403, { error: "Only those with the say over a place can turn someone's sound off there." });
+        }
+        if ('owner' === scope && !(buildRights?.ownedBy({ did: who.did }).length || isAdmin(who.did))) {
+            return json(res, 403, { error: "You don't own any places." });
+        }
+        if ('hub' === scope && !isAdmin(who.did)) {
+            return json(res, 403, { error: "Only this hub's admins can turn someone's sound off everywhere." });
+        }
+        if (isAdmin(subject) && !isAdmin(who.did)) {
+            return json(res, 403, { error: "You can't turn a hub admin's sound off." });
+        }
+        let forMs: number | null;
+        try {
+            forMs = parseDuration(form.get('for') || 'forever');
+        } catch {
+            return json(res, 400, { error: 'For how long: 1h, 1d, 7d or forever.' });
+        }
+        const b = soundBans.ban(subject, scope, { place: here, owner: who.did }, by, forMs, form.get('reason') ?? '');
+        withActor(`web:${who.did}`, () =>
+            adminLog().log('sound-ban', subject, `${scope}${b.place ? ` ${b.place}` : ''}${b.until ? ` until ${b.until}` : ''}${b.reason ? `: ${b.reason}` : ''}`)
+        );
+        return json(res, 200, { said: `Their sound is off ${banView(who.did, b).where}${b.until ? ` until ${b.until.slice(0, 16).replace('T', ' ')} UTC` : ''}.`, ban: banView(who.did, b) });
+    }
+
     function voiceMayStay(did: string, placeId: string): boolean {
         return (
             !!world &&
@@ -4207,6 +4316,8 @@ ${list || '<p class="dim">None.</p>'}
         if (sound?.off) {
             return json(res, 403, { error: soundSaid(sound) });
         }
+        //  their sound off there (§2f): a pass to listen only, and why
+        const ban = soundBanOf(who.did, here);
         if (!voiceMayStay(who.did, here)) {
             return json(res, 403, { error: "You can't join the space's voice right now." });
         }
@@ -4225,7 +4336,15 @@ ${list || '<p class="dim">None.</p>'}
         }
         //  the place's own volume, 0 to 1 (§2f)
         const placeVolume = (sound?.volume ?? 100) / 100;
-        return json(res, 200, { ...voice.pass({ did: who.did, name: `@${name.replace(/^@/, '')}` }, here), place: here, words: wordsFor(who.did), hushed, volumes, placeVolume });
+        return json(res, 200, {
+            ...voice.pass({ did: who.did, name: `@${name.replace(/^@/, '')}` }, here, !ban),
+            place: here,
+            words: wordsFor(who.did),
+            hushed,
+            volumes,
+            placeVolume,
+            ...(ban ? { silenced: soundBanText(ban, world.place(here)?.title ?? here) } : {}),
+        });
     }
 
     //  Where someone stands, and those near them, for the listening page
@@ -4287,6 +4406,10 @@ ${list || '<p class="dim">None.</p>'}
         const off = here ? placeSound?.of(here) : null;
         if (off?.off) {
             return json(res, 409, { error: soundSaid(off) });
+        }
+        const banned = here ? soundBanOf(who.did, here) : null;
+        if (banned) {
+            return json(res, 409, { error: soundBanText(banned, world.place(here!)?.title ?? here!) });
         }
         if (!here || !room || !voiceMayStay(who.did, here)) {
             return json(res, 403, { error: "You're not heard here." });
@@ -5000,6 +5123,10 @@ ${footer()}`,
             //  a pass into the voice room of the place they stand in (voice.ts)
             if ('/space/voice/pass' === path) {
                 return voicePass(res, who);
+            }
+            //  someone's sound off, or back on (§2f)
+            if ('/space/soundban' === path) {
+                return setSoundBan(res, who, form);
             }
             //  a place's own sound, by those with the say over it (§2f)
             if ('/space/place/sound' === path) {
@@ -6328,6 +6455,10 @@ ${footer()}`,
             res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
             return void res.end('HEAD' === req.method ? undefined : ListenScript);
         }
+        //  what one may do about someone's sound, and the bans on them (§2f)
+        if (soundBans && '/space/soundban' === path) {
+            return soundBanState(res, who, url.searchParams.get('person'));
+        }
         //  a place's own sound, and whether one may change it (§2f)
         if (placeSound && world && '/space/place/sound' === path) {
             if (!who) {
@@ -6564,7 +6695,7 @@ ${footer()}`,
                   for (const place of placeSound?.expired() ?? []) {
                       tellSound(place, null, null);
                   }
-                  deps.voice!.sweep(voiceMayStay, log).then(
+                  deps.voice!.sweep(voiceMayStay, log, (did, place) => !soundBanOf(did, place)).then(
                       () => {
                           if (voiceFault) {
                               log('voice: the server answers again');

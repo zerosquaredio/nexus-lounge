@@ -405,6 +405,22 @@ which stopped it again (a loop); now it lets go first. Left: the door
 can't set it yet (a board protocol call, with part 6); those given room
 rights (part 6).
 
+**Part 4 built 2026-12-16:** someone's sound off (sound_bans.ts, schema 46,
+`sound_ban`; scopes place, owner (every place that owner owns, as asked)
+and hub; for a time or until lifted, with a reason). Not a block scope as
+first drafted: a table of its own, since it needs its place or owner. The
+card's **Turn their sound off** (Here, In all your places, On the whole
+hub, by what `GET /space/soundban` says one may) and its list with **Let
+them be heard**; `POST /space/soundban` (and `lift`). Enforced: a
+listen-only pass (`canPublish` false) and `silenced` text; the sweep's
+`UpdateParticipant` silences a talker in place and gives it back when
+lifted (SpaceVoice follows `ParticipantPermissionsChanged`: Talk off and
+why, then "You can be heard here again"); spoken lines refused. Tried with
+two browsers and LiveKit. Found on the way: the server's API names fields
+as its protocol does (`can_publish`) and leaves out what's false, so the
+sweep first silenced again and again and never gave it back; it reads
+`can_publish` now, true alone counting.
+
 **Who may do it** (the owner's, 2026-12-16):
 
 - **A board's rooms:** the board's owner (its sysop), **any of the board's

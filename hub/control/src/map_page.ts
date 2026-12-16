@@ -4318,6 +4318,12 @@ export const MapScript = String.raw`(function () {
                 mic: voiceMic,
                 //  on in another page or tab (the listening page, say): off here
                 elsewhere: voiceOff,
+                //  one's sound off here (§2f): the mic off, and why; null, over
+                silenced: function (text) {
+                    micBtn.setAttribute('aria-pressed', 'false');
+                    micBtn.disabled = !!text;
+                    if (text) { voiceSay(text); }
+                },
             });
             voicePlace = (standing() || {}).place || null;
             return voice.start();

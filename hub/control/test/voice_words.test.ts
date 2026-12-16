@@ -450,6 +450,56 @@ describe('spoken lines on the running hub', () => {
         }
     });
 
+    it("lets owners and admins turn someone's sound off, here, in their places or on the hub; they still hear (§2f part 4)", async () => {
+        const h = await hub(true, true);
+        try {
+            h.world.enter(Ana);
+            h.world.enter(Ben);
+            const ben = encodeURIComponent(`person:${Ben}`);
+            const canPublish = (text: string) => JSON.parse(Buffer.from(JSON.parse(text).token.split('.')[1], 'base64url').toString()).video.canPublish;
+            //  Ben, owning nothing, may do nothing about Ana's sound
+            const benMay = JSON.parse((await h.call('GET', `/space/soundban?person=${encodeURIComponent(`person:${Ana}`)}`, 'ben')).text);
+            assert.deepEqual(benMay.may, { here: false, mine: false, hub: false });
+            assert.equal((await h.call('POST', '/space/soundban', 'ben', `person=${encodeURIComponent(`person:${Ana}`)}&scope=here`)).status, 403);
+            //  Ana, the root admin, may do all three
+            assert.deepEqual(JSON.parse((await h.call('GET', `/space/soundban?person=${ben}`, 'ana')).text).may, { here: true, mine: true, hub: true });
+            assert.equal(canPublish((await h.call('POST', '/space/voice/pass', 'ben')).text), true);
+            //  here: a pass to listen only, told why; spoken lines refused
+            const set = await h.call('POST', '/space/soundban', 'ana', `person=${ben}&scope=here&for=1d&reason=music`);
+            assert.equal(set.status, 200, set.text);
+            assert.match(JSON.parse(set.text).said, /^Their sound is off in The Entryway until \d{4}-\d\d-\d\d \d\d:\d\d UTC\.$/);
+            const pass = await h.call('POST', '/space/voice/pass', 'ben');
+            assert.equal(pass.status, 200);
+            assert.equal(canPublish(pass.text), false);
+            assert.match(JSON.parse(pass.text).silenced, /^You can't be heard in The Entryway until .* UTC: @ana\.test turned your sound off there \(music\)\. You can still listen, and type\.$/);
+            assert.equal((await h.call('POST', '/space/voice/said', 'ben', 'text=hello')).status, 409);
+            //  elsewhere, heard
+            h.world.go(Ben, 'north');
+            assert.equal(canPublish((await h.call('POST', '/space/voice/pass', 'ben')).text), true);
+            h.world.go(Ben, 'south');
+            //  lifted, from the card's list
+            const state = JSON.parse((await h.call('GET', `/space/soundban?person=${ben}`, 'ana')).text);
+            assert.equal(state.silencedHere, true);
+            assert.deepEqual(state.bans.map((b: { scope: string; where: string; mayLift: boolean }) => [b.scope, b.where, b.mayLift]), [['place', 'in The Entryway', true]]);
+            assert.equal((await h.call('POST', '/space/soundban', 'ben', `lift=${state.bans[0].id}`)).status, 404, "not Ben's to lift");
+            assert.equal((await h.call('POST', '/space/soundban', 'ana', `lift=${state.bans[0].id}`)).status, 200);
+            assert.equal(canPublish((await h.call('POST', '/space/voice/pass', 'ben')).text), true);
+            //  in all her places (an admin owns them all): the garden too
+            assert.equal((await h.call('POST', '/space/soundban', 'ana', `person=${ben}&scope=mine`)).status, 200);
+            h.world.go(Ben, 'north');
+            assert.match(JSON.parse((await h.call('POST', '/space/voice/pass', 'ben')).text).silenced, /@ana\.test turned your sound off in their places/);
+            //  the hub's: everywhere, said as the admins'
+            assert.equal((await h.call('POST', '/space/soundban', 'ana', `person=${ben}&scope=hub&for=forever`)).status, 200);
+            assert.match(JSON.parse((await h.call('POST', '/space/voice/pass', 'ben')).text).silenced, /^You can't be heard on this hub: its admins turned your sound off\./);
+            //  bad asks
+            assert.equal((await h.call('POST', '/space/soundban', 'ana', `person=${ben}&scope=everywhere`)).status, 400);
+            assert.equal((await h.call('POST', '/space/soundban', 'ana', `person=${encodeURIComponent(`person:${Ana}`)}&scope=here`)).status, 400, 'not oneself');
+            assert.equal((await h.call('POST', '/space/soundban', 'ana', `person=${ben}&scope=here&for=soon`)).status, 400);
+        } finally {
+            await h.close();
+        }
+    });
+
     it("lets a member choose from their BBS's door what they get of voices, and tells the door", async () => {
         const h = await hub();
         try {

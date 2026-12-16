@@ -85,6 +85,18 @@ listening page, and when they look around in the chat or the door. Owners
 change it from **Room sound** on the map, or with `/roomsound` in the
 chat.
 
+## Turning someone's sound off
+
+Those with the say over a place can turn a person's sound off, from that
+person's card: **here**, **in all your places**, or (the hub's admins) **on
+the whole hub**, for an hour, a day, a week or until lifted, with a reason
+they're told. The person still hears everyone, and still types and reads;
+they just aren't heard. If they're talking when it happens, they're cut off
+within a few seconds and told why ("You can't be heard in the Workshop:
+@ana turned your sound off there (music)."). Their card lists it for those
+who set it, with **Let them be heard** to lift it; once lifted, they can
+talk again without rejoining.
+
 ## Who hears you
 
 - **Only people in the same place,** who have pressed Voice, and are near

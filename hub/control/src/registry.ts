@@ -80,7 +80,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 45;
+const SchemaVersion = 46;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -377,6 +377,20 @@ CREATE TABLE IF NOT EXISTS space_mute (
     sound      INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (did, person)
 );
+CREATE TABLE IF NOT EXISTS sound_ban (
+    id         INTEGER PRIMARY KEY,
+    subject    TEXT NOT NULL,
+    scope      TEXT NOT NULL CHECK (scope IN ('place', 'owner', 'hub')),
+    place      TEXT,
+    owner      TEXT,
+    by_did     TEXT NOT NULL,
+    by_label   TEXT NOT NULL,
+    reason     TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    until      TEXT,
+    lifted_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS sound_ban_subject ON sound_ban (subject);
 CREATE TABLE IF NOT EXISTS place_sound (
     place      TEXT PRIMARY KEY,
     volume     INTEGER NOT NULL,

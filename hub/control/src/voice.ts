@@ -28,6 +28,9 @@ const AdminSeconds = 60;
 
 //  The name a place's room has on the voice server, and the place a room
 //  is for (null: not one of the hub's)
+//  the mic, as the server's API names a track's source (its pass says
+//  'microphone')
+const SourceMicrophone = 'MICROPHONE';
 export const voiceRoomOf = (placeId: string): string => `place-${placeId}`;
 export const placeOfRoom = (room: string): string | null => (room.startsWith('place-') ? room.slice(6) : null);
 
@@ -105,8 +108,9 @@ export class Voice {
         return signJwt({ iss: this.key, sub: 'hub', nbf: now - 10, exp: now + AdminSeconds, video: { roomList: true, roomAdmin: true, ...(room ? { room } : {}) } }, this.secret);
     }
 
-    //  The hub's rooms on the server, and who's in each (their DIDs)
-    async rooms(): Promise<{ room: string; place: string; people: string[] }[]> {
+    //  The hub's rooms on the server, and who's in each (their DIDs), and
+    //  those of them who may be heard there now
+    async rooms(): Promise<{ room: string; place: string; people: string[]; heard: string[] }[]> {
         const listed = (await this.api('ListRooms', {}, this.adminToken())) as { rooms?: { name?: string }[] };
         const out = [];
         for (const r of listed.rooms ?? []) {
@@ -114,8 +118,18 @@ export class Voice {
             if (!r.name || !place) {
                 continue;
             }
-            const who = (await this.api('ListParticipants', { room: r.name }, this.adminToken(r.name))) as { participants?: { identity?: string }[] };
-            out.push({ room: r.name, place, people: (who.participants ?? []).map(p => p.identity ?? '').filter(Boolean) });
+            const who = (await this.api('ListParticipants', { room: r.name }, this.adminToken(r.name))) as {
+                participants?: { identity?: string; permission?: { canPublish?: boolean; can_publish?: boolean } }[];
+            };
+            const all = who.participants ?? [];
+            out.push({
+                room: r.name,
+                place,
+                people: all.map(p => p.identity ?? '').filter(Boolean),
+                //  (the server names fields as its protocol does, can_publish,
+                //  and leaves out what's false: only true counts)
+                heard: all.filter(p => p.identity && true === (p.permission?.can_publish ?? p.permission?.canPublish)).map(p => p.identity!),
+            });
         }
         return out;
     }
@@ -125,9 +139,29 @@ export class Voice {
         await this.api('RemoveParticipant', { room, identity: did }, this.adminToken(room));
     }
 
+    //  |did| in |room| no longer heard, still hearing (a sound ban,
+    //  build_voice.md §2f): what they send stops at once
+    //  (|heard|: true, heard again, the ban lifted)
+    async silence(room: string, did: string, heard = false): Promise<void> {
+        await this.api(
+            'UpdateParticipant',
+            {
+                room,
+                identity: did,
+                permission: { canSubscribe: true, canPublish: heard, canPublishData: false, ...(heard ? { canPublishSources: [SourceMicrophone] } : {}) },
+            },
+            this.adminToken(room)
+        );
+    }
+
     //  Each room looked in, and anyone |mayStay| says may not be in its
-    //  place sent out; returns who went (a look still running is let be)
-    async sweep(mayStay: (did: string, placeId: string) => boolean, log: (line: string) => void = () => {}): Promise<{ room: string; did: string }[]> {
+    //  place sent out; anyone |mayTalk| says may not be heard there,
+    //  silenced; returns who went (a look still running is let be)
+    async sweep(
+        mayStay: (did: string, placeId: string) => boolean,
+        log: (line: string) => void = () => {},
+        mayTalk: (did: string, placeId: string) => boolean = () => true
+    ): Promise<{ room: string; did: string }[]> {
         if (this.sweeping) {
             return [];
         }
@@ -140,6 +174,13 @@ export class Voice {
                         await this.remove(r.room, did);
                         out.push({ room: r.room, did });
                         log(`voice: ${did} sent out of ${r.room}`);
+                    } else if (r.heard.includes(did) && !mayTalk(did, r.place)) {
+                        await this.silence(r.room, did);
+                        log(`voice: ${did} silenced in ${r.room}`);
+                    } else if (!r.heard.includes(did) && mayTalk(did, r.place)) {
+                        //  the ban lifted while they stayed: heard again
+                        await this.silence(r.room, did, true);
+                        log(`voice: ${did} heard again in ${r.room}`);
                     }
                 }
             }
@@ -152,7 +193,8 @@ export class Voice {
     //  A pass for |who| (their DID, and the name shown for them) to the room
     //  of the place |placeId|: to hear and be heard there, nothing more (no
     //  data, no video, no say over the room)
-    pass(who: { did: string; name: string }, placeId: string): VoicePass {
+    //  |heard|: false, to hear only (a sound ban there, §2f)
+    pass(who: { did: string; name: string }, placeId: string, heard = true): VoicePass {
         const now = Math.floor(this.now() / 1000);
         const room = voiceRoomOf(placeId);
         const exp = now + PassSeconds;
@@ -166,7 +208,7 @@ export class Voice {
                 video: {
                     room,
                     roomJoin: true,
-                    canPublish: true,
+                    canPublish: heard,
                     canSubscribe: true,
                     canPublishData: false,
                     canPublishSources: ['microphone'],
