@@ -161,7 +161,7 @@ in `hub/looks/` (made by `hub/control/test/starter_looks.ts`).
 
 ## Galleries
 
-A gallery is a `gallery.hjson` file listing models in the order they're shown, under headings, with whose each is and how each is shown; galleries include one another, so a library can have one top file and one in each category's folder ([build_galleries.md](../development/build_galleries.md)). Start from the template, [docs/templates/gallery.hjson](../templates/gallery.hjson), or the worked example beside it. The hub keeps each gallery it imports, for its pages (to come) to show in that order.
+A gallery is a `gallery.hjson` file listing models in the order they're shown, under headings, with whose each is and how each is shown; galleries include one another, so a library can have one top file and one in each category's folder ([build_galleries.md](../development/build_galleries.md)). Start from the template, [docs/templates/gallery.hjson](../templates/gallery.hjson), or the worked example beside it. The hub keeps each gallery it imports, and its choosing pages follow them: `/me/deck` and `/me/look` show what a gallery lists for decks and looks in its order, under its headings, each entry set up and shown on the stage as it says.
 
 | Command | What it does |
 |---|---|

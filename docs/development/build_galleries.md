@@ -1,6 +1,6 @@
 # Galleries: One Index Format for Every Gallery
 
-A draft for review (2026-12-17). Step 1, the hub reading a gallery tree and importing its own library from it, is built (§11).
+A draft for review (2026-12-17). Step 1, the hub reading a gallery tree and importing its own library from it, is built (§11); step 2, `/me/deck` and `/me/look` drawn from its galleries, too (§12).
 
 **What this is for.** Every page that shows models to look through or
 choose from, in one format that people can edit by hand:
@@ -371,3 +371,34 @@ shape, with anything else left out.
   `/me/look` in gallery order under its headings, the stage following
   `show` and starting from `options`; then `/space/library`, then boards'
   and nodes' galleries (§6, §7).
+
+## 12. As built: step 2, the choosing pages from the galleries (2026-12-17)
+
+- **Arranged** (`src/gallery_pages.ts` arrangeByGalleries): `/me/deck`
+  and `/me/look` lay out their choices as the kept galleries list them for
+  `deck` or `look`: in gallery order, under its headings (the gallery's
+  title before its first entry where it gives no heading), one tile an
+  entry, with the entry's title and words (the page's own words where the
+  entry gives none), its `show` and its `options`. One file set up two
+  ways is two tiles of one choice; the one chosen now is marked on its
+  first. The page's own choices (chosen for you, none, the hub's look, a
+  board's) stay first; choices no gallery lists follow under "More".
+  Entries rated mature or adult aren't laid out (until people can ask to
+  see them). A deck entry may name a library name (`library:NAME`), so a
+  gallery can place a deck kept in another folder.
+- **The strip** (chooser_page.ts): a heading is an item of its own before
+  its first tile, the gallery's words escaped as any text; a tile carries
+  its `show` and preset as `data-show` and `data-preset`.
+- **The stage** (model_viewer.js `show`, held to its ranges there too): the
+  backdrop colour on the dark stage (a CSS variable, so Light background
+  still works; cleared for the next model), light, glow (each glowing
+  material's strength), spin, the clip it starts with, the camera's way
+  in (front, three-quarter, side, back, top) and zoom. A preset's labels
+  become the file's choices once it's read (chooser.js); the one worn
+  starts as its wearer chose instead.
+- **Import:** one file listed more than once is one offered look, or one
+  variant, as its first entry says, so a second entry's title doesn't
+  become the look's credit.
+- **Not yet:** `/space/library` and the build bar's kinds; a board's and a
+  node's galleries (§6, §7); ratings that people can ask to see; backdrop
+  pictures (colours only so far).

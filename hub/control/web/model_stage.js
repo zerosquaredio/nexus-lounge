@@ -62,7 +62,8 @@ export function fitStage(renderer, camera) {
 //  |camera| (and |controls|, orbiting) put where all of |object| fits the
 //  view, whatever its size and wherever its maker put it: its middle, how
 //  far it reaches from it, and how far off the camera stands
-export function frameOn(camera, controls, object) {
+//  (|from|: the way to the camera from the model, as FrameFrom is)
+export function frameOn(camera, controls, object, from = FrameFrom) {
     const box = new Box3().setFromObject(object);
     const sphere = new Sphere(new Vector3(), 1);
     if (!box.isEmpty()) {
@@ -74,7 +75,7 @@ export function frameOn(camera, controls, object) {
     const distance = (radius / Math.sin(Math.min(halfHeight, halfWidth))) * 1.05;
     camera.near = distance / 100;
     camera.far = distance * 100;
-    camera.position.copy(sphere.center).addScaledVector(FrameFrom, distance);
+    camera.position.copy(sphere.center).addScaledVector(from, distance);
     camera.updateProjectionMatrix();
     controls.target.copy(sphere.center);
     controls.minDistance = radius * 0.2;

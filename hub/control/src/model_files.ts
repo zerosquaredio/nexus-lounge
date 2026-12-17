@@ -15,7 +15,7 @@ const control = join(dirname(fileURLToPath(import.meta.url)), '..');
 //  A stage's colours (web/model_stage.js), wherever a model is shown on
 //  one: dark (lights show best) or light, as its Light background button
 //  sets the data-backdrop of what holds its canvas
-export const StageStyle = `[data-backdrop="dark"] canvas { background: radial-gradient(circle, #1d1830, #07060c); }
+export const StageStyle = `[data-backdrop="dark"] canvas { background: var(--stage-backdrop, radial-gradient(circle, #1d1830, #07060c)); }
 [data-backdrop="light"] canvas { background: radial-gradient(circle, #ffffff, #dcdce4); }`;
 
 //  How a page styles the viewer (web/model_viewer.js), the same on each

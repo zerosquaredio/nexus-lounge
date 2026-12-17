@@ -12,6 +12,7 @@
 import { esc } from './html.ts';
 import { ViewerStyle } from './model_files.ts';
 import type { LookRef } from './looks.ts';
+import type { GalleryShow } from './gallery.ts';
 
 //  One thing to choose: the value its form sends, its name and words, its
 //  picture (else a word in its place), its model for the stage, whose it
@@ -28,6 +29,12 @@ export interface Choice {
     //  its own page, where only shown (no path)
     open?: string;
     current: boolean;
+    //  from a gallery (build_galleries.md): the heading it starts on the
+    //  strip, how the stage shows it, and the choices of its options it
+    //  starts with (by option name and choice label)
+    heading?: { title: string; about?: string };
+    show?: GalleryShow;
+    preset?: Record<string, string>;
 }
 
 //  What a page says: where its form goes and the field it sends; its
@@ -71,7 +78,7 @@ ${intro}
 ${null === w.path ? '' : `<form method="post" action="${esc(w.path)}"><input type="hidden" name="${esc(w.field)}" id="chooser-choice"><input type="hidden" name="options" id="chooser-picks"><button id="chooser-choose">${esc(w.choose)}</button></form>`}
 </div>
 <ul class="chooser-strip">
-${choices.map(c => this.tile(c)).join('\n')}
+${choices.map(c => (c.heading ? `<li class="chooser-heading"><h3>${esc(c.heading.title)}</h3>${c.heading.about ? `<p class="dim">${esc(c.heading.about)}</p>` : ''}</li>\n` : '') + this.tile(c)).join('\n')}
 </ul>
 ${back}
 <script type="module" src="/web/chooser.js"></script>`;
@@ -87,6 +94,8 @@ ${back}
             c.model ? ` data-model="${esc(c.model)}"` : '',
             c.credit ? ` data-credit="${esc(c.credit)}"` : '',
             c.current ? ' data-current="true"' : '',
+            c.show && Object.keys(c.show).length ? ` data-show="${esc(JSON.stringify(c.show))}"` : '',
+            c.preset && Object.keys(c.preset).length ? ` data-preset="${esc(JSON.stringify(c.preset))}"` : '',
         ].join('');
         if (null === w.path) {
             return `<li><a class="chooser-tile" href="${esc(c.open ?? '#')}" data-value="${esc(c.value)}"${data}>${picture}<span class="chooser-name">${esc(c.title)}</span><span class="dim chooser-words">${esc(c.words)}</span></a></li>`;
@@ -109,6 +118,10 @@ export const ChooserStyle = `${ViewerStyle}
 .chooser-pic { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; background: #111; }
 .chooser-blank { display: flex; align-items: center; justify-content: center; color: #ccc; font-family: monospace; }
 .chooser-name { font-weight: bold; }
+/* a gallery's heading on the strip, before its models */
+.chooser-strip li.chooser-heading { flex: 0 0 7rem; display: flex; flex-direction: column; justify-content: center; padding: 0 var(--s2); border-left: 3px solid var(--accent); }
+.chooser-heading h3 { margin: 0; font-size: var(--t-sm); }
+.chooser-heading p { margin: var(--s1) 0 0; font-size: var(--t-xs); }
 .chooser-options { margin: var(--s2) 0; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius); }
 .chooser-options[hidden] { display: none; }
 .chooser-options legend { padding: 0 var(--s1); color: var(--dim); font-size: var(--t-sm); }

@@ -1,5 +1,6 @@
 //  Runs the control plane: node src/main.ts [config.json]
 
+import { HubGalleries } from './library_import.ts';
 import { AccountStatuses, checkAccounts } from './account_status.ts';
 import { Groups } from './groups.ts';
 import { dirname, join } from 'node:path';
@@ -556,6 +557,8 @@ const site = createSite({
     boardFiles,
     boardManifests,
     hubLooks,
+    //  the galleries kept by hubctl gallery import (H47), read as pages ask
+    galleries: new HubGalleries(join(dirname(config.database), 'galleries')),
     lookBlocked: blocked,
     worldLooks,
     //  the preview page's tried files (build_asset_levels step 3)

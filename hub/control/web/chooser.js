@@ -10,7 +10,9 @@
 //  A look whose file gives its wearer options (look_options.js) has them
 //  under the stage once it's drawn, a list of choices for each: picked,
 //  they're drawn at once, and sent with the button ("0,2,1"); the one worn
-//  now starts as its wearer chose (the stage's data-options).
+//  now starts as its wearer chose (the stage's data-options), another as
+//  its gallery entry sets them (data-preset, by option name and choice
+//  label). A tile from a gallery says how the stage shows it (data-show).
 
 import { createModelViewer } from './model_viewer.js';
 
@@ -30,6 +32,22 @@ const shown = model => model.startsWith('/assets/') || model.startsWith('/node/f
 const valueOf = b => (b.dataset.value ?? b.closest('form').querySelector('input[type="hidden"]').value);
 
 let viewer = null;
+
+//  a tile's data, read as JSON; null where it isn't
+const jsonOf = text => {
+    try {
+        return text ? JSON.parse(text) : null;
+    } catch {
+        return null;
+    }
+};
+
+//  a preset (option name: choice label) as choices of |options|
+const presetChoices = (options, preset) =>
+    options.map(o => {
+        const n = preset && 'string' === typeof preset[o.name] ? o.choices.findIndex(c => c.label === preset[o.name]) : -1;
+        return n >= 0 ? n : 0;
+    });
 //  the choices now, and those of the one worn as it's worn
 let chosen = [];
 let worn = null;
@@ -113,14 +131,20 @@ function pick(button) {
     const model = button.dataset.model || '';
     container.hidden = !shown(model);
     if (!container.hidden) {
-        //  the one worn, as its wearer chose
-        const start = current && stage.dataset.options ? stage.dataset.options.split(',').map(Number) : [];
+        //  the one worn, as its wearer chose; else as its gallery entry sets
+        const worn = current && stage.dataset.options ? stage.dataset.options.split(',').map(Number) : null;
+        const preset = jsonOf(button.dataset.preset);
         viewer = createModelViewer(container, model, {
             label: name,
             spin: true,
             backdrop: true,
-            choices: start,
+            show: jsonOf(button.dataset.show),
+            choices: worn || [],
             onReady: options => {
+                const start = worn || presetChoices(options, preset);
+                if (!worn && preset && viewer) {
+                    viewer.choose(start);
+                }
                 if (optionBox && optionList) {
                     showOptions(options, start, current);
                 }

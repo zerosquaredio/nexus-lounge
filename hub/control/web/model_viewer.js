@@ -38,6 +38,13 @@
 //      ...
 //      viewer.dispose();
 //
+//  How a gallery shows it (show, build_galleries.md §4): { backdrop
+//  ("#rrggbb", on the dark stage), light (0.25 to 2), glow (0 to 3, how
+//  strongly its glowing parts glow), spin, animation (a clip's name to
+//  start with), view ("front", "three-quarter", "side", "back", "top"),
+//  zoom (0.5 to 2: nearer or farther than the whole model in view) },
+//  each held to its range here too.
+//
 //  A look with options for its wearer (look_options.js): choices: the
 //  choices drawn at first; onReady(lookOptions): called once it's drawn,
 //  with the options its file gives ([] for none); viewer.choose(choices)
@@ -79,6 +86,7 @@ import {
     PerspectiveCamera,
     Scene,
     Spherical,
+    Vector3,
 } from '../vendor/three/build/three.module.js';
 import { OrbitControls } from '../vendor/three/examples/jsm/controls/OrbitControls.js';
 import { animationLabel } from './model_file.js';
@@ -113,6 +121,30 @@ const Messages = {
 //  each viewer's line of key help needs an id of its own in the page
 let viewersMade = 0;
 
+//  where the camera starts, by a gallery's view: the way to it from the
+//  model (three-quarter is the stage's own, FrameFrom)
+const Views = {
+    front: new Vector3(0, 0.15, 1).normalize(),
+    side: new Vector3(1, 0.15, 0).normalize(),
+    back: new Vector3(0, 0.15, -1).normalize(),
+    top: new Vector3(0, 1, 0.02).normalize(),
+};
+
+//  a gallery's show settings held to their ranges, the rest as the viewer has them
+function showOf(given) {
+    const g = given && 'object' === typeof given ? given : {};
+    const within = (v, lo, hi, d) => ('number' === typeof v && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+    return {
+        light: within(g.light, 0.25, 2, 1),
+        glow: within(g.glow, 0, 3, 1),
+        zoom: within(g.zoom, 0.5, 2, 1),
+        spin: 'boolean' === typeof g.spin ? g.spin : undefined,
+        animation: 'string' === typeof g.animation && g.animation.length <= 60 ? g.animation : null,
+        view: 'string' === typeof g.view && Object.hasOwn(Views, g.view) ? g.view : null,
+        backdrop: 'string' === typeof g.backdrop && /^#[0-9a-f]{6}$/i.test(g.backdrop) ? g.backdrop : null,
+    };
+}
+
 export function createModelViewer(container, url, options = {}) {
     const statsElement = options.stats || null;
     //  the model's name, from the page, for the canvas's spoken name
@@ -138,6 +170,8 @@ export function createModelViewer(container, url, options = {}) {
     let controls = null;
     let resizeWatch = null;
     let root = null;
+    //  how a gallery shows it, held to the ranges it may have
+    const show = showOf(options.show);
     //  the options its file gives its wearer (look_options.js), once read
     let lookOptions = [];
     let mixer = null;
@@ -217,7 +251,12 @@ export function createModelViewer(container, url, options = {}) {
     //  puts the camera where the whole model fits the view, whatever its size
     //  and wherever its maker put it, and remembers that place for Home
     function frameModel() {
-        const at = frameOn(camera, controls, root);
+        const at = frameOn(camera, controls, root, Views[show.view] || undefined);
+        //  nearer or farther than the whole model in view
+        if (1 !== show.zoom) {
+            camera.position.sub(at.centre).multiplyScalar(show.zoom).add(at.centre);
+            controls.update();
+        }
         home = { position: camera.position.clone(), target: at.centre, radius: at.radius };
         needsDraw = true;
     }
@@ -225,8 +264,8 @@ export function createModelViewer(container, url, options = {}) {
     //  the lights are the viewer's own and the same for every model: a soft
     //  light from all round, brighter from above, and one plain white lamp
     function addLights() {
-        const sky = new HemisphereLight(0xffffff, 0x8c8c8c, 2.2);
-        const lamp = new DirectionalLight(0xffffff, 2.4);
+        const sky = new HemisphereLight(0xffffff, 0x8c8c8c, 2.2 * show.light);
+        const lamp = new DirectionalLight(0xffffff, 2.4 * show.light);
         lamp.position.set(1.5, 3, 2.5);
         scene.add(sky, lamp);
     }
@@ -680,6 +719,23 @@ export function createModelViewer(container, url, options = {}) {
             //  as its wearer chose, where the page says (options.choices)
             lookOptions = readOptions(gltf.userData);
             applyOptions(root, lookOptions, options.choices);
+            //  its glowing parts as strong as the gallery says
+            if (1 !== show.glow) {
+                root.traverse(o => {
+                    for (const m of o.isMesh ? [].concat(o.material) : []) {
+                        if (m && 'emissiveIntensity' in m) {
+                            m.emissiveIntensity *= show.glow;
+                        }
+                    }
+                });
+            }
+            //  behind it, on the dark stage, the gallery's colour
+            //  (and the last model's taken away: the container is reused)
+            if (show.backdrop) {
+                container.style.setProperty('--stage-backdrop', show.backdrop);
+            } else {
+                container.style.removeProperty('--stage-backdrop');
+            }
             addLights();
 
             const stillness = view.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -690,7 +746,7 @@ export function createModelViewer(container, url, options = {}) {
             //  turning slowly by itself, where the page asks (a stage to
             //  choose from), until it's dragged; never for those who've
             //  asked for less motion
-            if (options.spin && !stillness) {
+            if ((undefined === show.spin ? options.spin : show.spin) && !stillness) {
                 controls.autoRotate = true;
                 controls.autoRotateSpeed = 1.5;
                 controls.addEventListener('start', () => {
@@ -719,8 +775,10 @@ export function createModelViewer(container, url, options = {}) {
             makeButtons();
             doc.addEventListener('fullscreenchange', onFullscreenChange);
             if (clips.length > 0) {
+                //  the one the gallery names, else idle, else the first
+                const named = show.animation ? clips.findIndex(clip => clip.name === show.animation) : -1;
                 const idle = clips.findIndex(clip => clip.name === 'idle');
-                chooseAnimation(idle === -1 ? 0 : idle, !stillness);
+                chooseAnimation(named >= 0 ? named : idle === -1 ? 0 : idle, !stillness);
             }
 
             //  the first picture, so the load time counts the model being on screen

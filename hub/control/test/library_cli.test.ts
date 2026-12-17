@@ -71,6 +71,13 @@ describe('hubctl library', () => {
       credit: { by: "Kenney", licence: "CC0-1.0" }
     }
     {
+      model: figure.glb
+      title: The figure, tall
+      for: look
+      options: { Build: "Tall" }
+      credit: { by: "Kenney", licence: "CC0-1.0" }
+    }
+    {
       model: lamp.glb
       title: Lamp
       name: desk lamp
@@ -90,7 +97,7 @@ describe('hubctl library', () => {
         out = [];
         await cli('gallery', 'import', join(dir, 'g', 'gallery.hjson'));
         said = out.join('\n');
-        assert.match(said, /Gallery "test-library" kept: 5 models\./);
+        assert.match(said, /Gallery "test-library" kept: 6 models\./);
         assert.match(said, /Library: 4 variants added, 1 icons set\./);
         assert.match(said, /Looks: 1 offered\./);
         const looks = new HubLooks(join(dir, 'hub-looks'), () => lookLimits(makeConfig({ domain: 'hub.test' }).assets.boardFiles.maxBytes));
@@ -100,14 +107,18 @@ describe('hubctl library', () => {
         assert.equal(looks.variant('cyberdeck - hovering 2')?.variant.words, 'Orb [v2]');
         assert.equal(looks.variant('cyberdeck - hip worn 1')?.variant.words, 'Pad');
         assert.ok(looks.variant('desk lamp'));
+        //  one file twice: one look, as its first entry says
         assert.deepEqual(looks.offered().map(o => o.title), ['A figure']);
+        assert.equal(looks.offered()[0]!.credit?.text, 'A figure by Kenney');
         //  kept, in order, each pointing at what it became
         const kept = JSON.parse(readFileSync(join(dir, 'galleries', 'test-library.json'), 'utf8'));
-        assert.deepEqual(kept.items.map((i: { heading?: string; title?: string }) => i.heading ?? i.title), ['Decks', 'Core', 'Orb [v2]', 'At the hip', 'Pad', 'A figure', 'Lamp']);
+        assert.deepEqual(kept.items.map((i: { heading?: string; title?: string }) => i.heading ?? i.title), ['Decks', 'Core', 'Orb [v2]', 'At the hip', 'Pad', 'A figure', 'The figure, tall', 'Lamp']);
+        assert.equal(kept.items[6].look.offered, kept.items[5].look.offered, 'both tiles the one look');
+        assert.deepEqual(kept.items[6].options, { Build: 'Tall' });
         assert.deepEqual(kept.items[1].look, { library: 'cyberdeck - hovering 1', n: 1 });
         assert.deepEqual(kept.items[5].options, { Build: 'Slim' });
         assert.match(kept.items[5].look.offered, /^[0-9a-f]{64}$/);
-        assert.deepEqual(kept.items[6].show, { backdrop: '#101010', glow: 2 });
+        assert.deepEqual(kept.items[7].show, { backdrop: '#101010', glow: 2 });
         //  again: nothing new
         out = [];
         await cli('gallery', 'import', join(dir, 'g', 'gallery.hjson'));
@@ -115,7 +126,7 @@ describe('hubctl library', () => {
         assert.match(out.join('\n'), /Looks: 0 offered\./);
         out = [];
         await cli('galleries');
-        assert.match(out.join('\n'), /^test-library {2}Test Library {2}5 models, imported /);
+        assert.match(out.join('\n'), /^test-library {2}Test Library {2}6 models, imported /);
         await cli('gallery', 'remove', 'test-library');
         assert.match(out.at(-1)!, /forgotten; its models stay/);
         assert.ok(looks.variant('desk lamp'), 'its models stay');

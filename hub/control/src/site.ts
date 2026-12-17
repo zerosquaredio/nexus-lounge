@@ -171,6 +171,8 @@ import type { BoardManifests } from './board_manifests.ts';
 import { classOfSlot, LevelNames, modelBytes } from './levels.ts';
 import type { Deck, HubLooks, LibraryName, LibraryVariant, LookRef, WorldLooks } from './looks.ts';
 import { DeckChooser, DeckPath, deckChoices, deckTitle } from './deck_page.ts';
+import { arrangeByGalleries, libraryNameOf } from './gallery_pages.ts';
+import type { HubGalleries } from './library_import.ts';
 import { ModelsChooser, ModelsPath, modelChoices } from './models_page.ts';
 import { LookChooser, LookPath, lookChoices, type LookOffers } from './look_page.ts';
 import { LibrarySuits, libraryOf, lookLimits } from './looks.ts';
@@ -303,6 +305,9 @@ export interface SiteDeps {
     boardManifests?: BoardManifests | null;
     //  the hub's own looks (looks.ts)
     hubLooks?: HubLooks | null;
+    //  the galleries the hub keeps (H47, library_import.ts): its pages'
+    //  order, headings and how each model is shown
+    galleries?: HubGalleries | null;
     //  whether the admin blocked a file, by its hash (asset_blocks.ts)
     lookBlocked?: ((sha256: string) => boolean) | null;
     //  which look each slot gets in the world (looks.ts)
@@ -2632,7 +2637,7 @@ ${heightForm(profile)}`
         return LookChooser.page(
             `${o.now}
 <p>What others see you as in the 3D view. Pick one below to see it; your choice is what everyone sees you as. Your boards may offer a look for their members (you can wear one of a board you've confirmed), and the hub offers its own.</p>`,
-            lookChoices(o.offers, profile.lookFrom),
+            arrangeByGalleries(deps.galleries?.list() ?? [], 'look', lookChoices(o.offers, profile.lookFrom), look => ('offered' in look ? `offer:${look.offered}` : null), 2 + o.offers.boards.length),
             undefined,
             profile.lookOptions ?? []
         );
@@ -2675,7 +2680,7 @@ ${deckNow(profile, decks)}
         return DeckChooser.page(
             `${deckNow(profile, decks)}
 <p>The device you carry to work the electronics around you. Pick one below to see it; your choice is what everyone sees you carry. Hip decks hang at your right hip where your look has hips, and hover by you where it doesn't.</p>`,
-            deckChoices(decks, profile.deckFrom)
+            arrangeByGalleries(deps.galleries?.list() ?? [], 'deck', deckChoices(decks, profile.deckFrom), libraryNameOf, 2)
         );
     }
 

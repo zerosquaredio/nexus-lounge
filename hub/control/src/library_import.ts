@@ -162,11 +162,19 @@ export function libraryCreditOf(m: GalleryModel): LibraryCredit | undefined {
 //  ("cyberdeck - hovering 1" is the first hovering deck, so the gallery's
 //  order is the decks' order and default), else its id or title. A
 //  reference (hash:, library:) is the hub's already and isn't added
-export function planGalleryImport(g: Gallery): { names: ImportName[]; figures: ImportFigure[]; where: ({ library: string } | { figure: number } | { ref: string } | null)[] } {
+//  (where: for each item, its library name and its variant's place among
+//  that name's, an offered look's place, or a reference)
+type Where = { library: string; v: number } | { figure: number } | { ref: string } | null;
+export function planGalleryImport(g: Gallery): { names: ImportName[]; figures: ImportFigure[]; where: Where[] } {
     const names = new Map<string, ImportName>();
     const figures: ImportFigure[] = [];
-    const where: ({ library: string } | { figure: number } | { ref: string } | null)[] = [];
+    const where: Where[] = [];
     const decks: Record<string, number> = {};
+    //  one file listed more than once (set up differently each time) is
+    //  one look, or one variant, as its first entry says: each entry keeps
+    //  its own tile, but not its own credit or words in the library
+    const figureOf = new Map<string, number>();
+    const variantOf = new Map<string, { library: string; v: number }>();
     for (const item of g.items) {
         if ('model' !== item.kind) {
             where.push(null);
@@ -177,7 +185,16 @@ export function planGalleryImport(g: Gallery): { names: ImportName[]; figures: I
             continue;
         }
         const credit = libraryCreditOf(item);
+        if (item.for.includes('look') && figureOf.has(item.model)) {
+            where.push({ figure: figureOf.get(item.model)! });
+            continue;
+        }
+        if (!item.for.includes('look') && variantOf.has(item.model)) {
+            where.push(variantOf.get(item.model)!);
+            continue;
+        }
         if (item.for.includes('look')) {
+            figureOf.set(item.model, figures.length);
             figures.push({ file: item.model, title: item.title, ...(item.picture ? { icon: item.picture } : {}), ...(credit ? { credit } : {}) });
             where.push({ figure: figures.length - 1 });
             continue;
@@ -192,7 +209,9 @@ export function planGalleryImport(g: Gallery): { names: ImportName[]; figures: I
         const n = names.get(name) ?? { name, about: item.words ?? item.title, suits: ['decoration'], tags: item.tags, variants: [] };
         n.variants.push({ file: item.model, words: item.words ?? item.title, ...(item.height ? { height: item.height } : {}), ...(item.picture ? { icon: item.picture } : {}), credit: credit ?? { text: item.title, licence: 'unknown' } });
         names.set(name, n);
-        where.push({ library: name });
+        const at = { library: name, v: n.variants.length - 1 };
+        variantOf.set(item.model, at);
+        where.push(at);
     }
     return { names: [...names.values()], figures, where };
 }
@@ -294,7 +313,6 @@ export function importGallery(looks: HubLooks, galleries: HubGalleries, g: Galle
     for (const p of library.placed) {
         placedByName.set(p.name, [...(placedByName.get(p.name) ?? []), p]);
     }
-    const taken = new Map<string, number>();
     const items: KeptGallery['items'] = [];
     g.items.forEach((item, i) => {
         if ('heading' === item.kind) {
@@ -304,9 +322,7 @@ export function importGallery(looks: HubLooks, galleries: HubGalleries, g: Galle
         const w = plan.where[i];
         let look: KeptGalleryModel['look'];
         if (w && 'library' in w) {
-            const k = taken.get(w.library) ?? 0;
-            taken.set(w.library, k + 1);
-            const p = placedByName.get(w.library)?.[k];
+            const p = placedByName.get(w.library)?.[w.v];
             if (!p) {
                 return;
             }
