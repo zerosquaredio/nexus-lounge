@@ -58,7 +58,7 @@ import { objectFromFinal, typeFromFinal } from './final_shapes.ts';
 import { BoardFollower } from './follower.ts';
 import { clean, obj } from './input.ts';
 import { creditOf as fileCreditOf, fileRefOf } from './board_places.ts';
-import type { FileCredit } from './looks.ts';
+import { MaxModelHeight, MinModelHeight, type FileCredit } from './looks.ts';
 import { creditOf, licenceOf, namedFile, type NamedFile } from './asset_record.ts';
 
 export const MaxModuleBytes = 1024 * 1024;
@@ -137,7 +137,8 @@ export interface ObjectRecord {
 //  (a board's: its file by hash, with the record's credit; the hub's own
 //  mobs: a model in the hub's library, by name and variant, its credit
 //  the library's)
-export type OwnModel = { model: string; credit?: FileCredit; low?: { model: string; credit?: FileCredit } } | { library: string; variant?: number };
+//  (heightCm: how tall it's drawn, whatever its file says, H46)
+export type OwnModel = { model: string; credit?: FileCredit; low?: { model: string; credit?: FileCredit }; heightCm?: number } | { library: string; variant?: number };
 
 export type RunPlace = 'own' | 'hub';
 const RunPlaces: readonly string[] = ['own', 'hub'];
@@ -219,7 +220,9 @@ export function objectRecordOf(
     const lowModel = model ? fileRefOf(v.modelLow, 'model/gltf-binary') : undefined;
     const lowCredit = lowModel ? fileCreditOf(v.modelLowCredit) : undefined;
     const low = lowModel ? { model: lowModel, ...(lowCredit ? { credit: lowCredit } : {}) } : undefined;
-    const own: OwnModel | undefined = model ? { model, ...(credit ? { credit } : {}), ...(low ? { low } : {}) } : undefined;
+    //  how tall it's drawn (H46), where the record says: else as its file is
+    const heightCm = Number.isInteger(v.heightCm) && (v.heightCm as number) >= MinModelHeight && (v.heightCm as number) <= MaxModelHeight ? (v.heightCm as number) : undefined;
+    const own: OwnModel | undefined = model ? { model, ...(credit ? { credit } : {}), ...(low ? { low } : {}), ...(heightCm ? { heightCm } : {}) } : undefined;
     const asked = Number.isInteger(v.interval) ? (v.interval as number) : minInterval;
     return {
         title: str(v.title, 60) ?? 'A live object',

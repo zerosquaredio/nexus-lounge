@@ -553,6 +553,21 @@ describe("the admin's moves", () => {
         assert.deepEqual(greeter.model, { url: '/assets/' + 'c'.repeat(64), sha256: 'c'.repeat(64), credit, asMade: true });
         assert.equal(greeter.ownModel, undefined, 'not sent on');
         assert.deepEqual(asked, [['robot dog', 2, 'model', 'mob']]);
+        //  a board's record's own model, at the height its record gives (H46)
+        const board = buildState({
+            ...live.sources,
+            objects: () => [{ ...entity('zone:garden', true), ownModel: { model: 'd'.repeat(64), heightCm: 80 } }],
+            looks: {
+                libraryLook: () => null,
+                pick: () => null,
+                place: () => null,
+                boardLook: () => null,
+                ownLook: () => ({ url: '/assets/' + 'd'.repeat(64), sha256: 'd'.repeat(64) }),
+            } as never,
+        });
+        const pet = board.entities.find(e => 'object' === e.type) as { model?: unknown };
+        assert.deepEqual(pet.model, { url: '/assets/' + 'd'.repeat(64), sha256: 'd'.repeat(64), asMade: true, heightCm: 80 });
+        checkDef('nexus.cyberspace.space.defs#look', pet.model);
 
         const ana = peer();
         const ben = peer();

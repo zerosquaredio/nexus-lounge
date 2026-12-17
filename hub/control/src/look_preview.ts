@@ -232,6 +232,9 @@ ${
 <label><input type="checkbox" id="preview-wire"> Wireframe</label>
 <label><input type="checkbox" id="preview-light" checked> Soft light (Medium and High)</label>
 <label>Moving <select id="preview-anim"><option value="">still</option></select></label>
+<label>Height <input type="number" id="preview-height" min="0.1" max="10" step="0.05" placeholder="as made" size="6"> m</label>
+<label><input type="checkbox" id="preview-door" checked> Beside a door (2.3 m)</label>
+<span id="preview-tall" class="dim" role="status"></span>
 </div>
 <div class="preview-views" hidden>
 <div class="preview-view"><h3>As made</h3><canvas id="preview-a"></canvas><div id="preview-fa" class="preview-figures"></div></div>

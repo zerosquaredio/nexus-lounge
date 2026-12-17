@@ -197,6 +197,14 @@ and boards' sysops may use it; a sysop also finds each of their boards'
 model looks there (and **see it** beside each under **Files the hub
 keeps** on **Your systems**).
 
+**How tall it is:** the preview stands the model on the floor beside a
+door outline, the hub's 2.3 m, and says how tall it's drawn. Type a
+**Height** in metres to see it at the height you'd give it: a library
+model's height (the hub's admin sets it), a board's mob's or object's
+(`"height"` beside its `"model"` in the board's objects), or your own
+look's on your profile. The world draws it that tall whatever its file
+says, so nobody needs to rescale a file by hand.
+
 ### What typing may do
 
 A place's owners can say what typed commands may do there:

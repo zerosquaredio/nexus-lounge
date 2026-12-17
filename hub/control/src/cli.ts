@@ -196,14 +196,18 @@ before they're offered; places and things keep the name and number
   library                its names, what each suits, and their variants
   library add NAME FILE --words TEXT --credit TEXT --licence ID
       [--url URL] [--licence-url URL] [--suits KIND,...] [--about TEXT]
-      [--colour #RRGGBB] [--tags TAG,...] [--metres M]
+      [--colour #RRGGBB] [--tags TAG,...] [--metres M] [--height M]
       [--level 3d|3d-low|map] [--made hand|checked]
                          a variant added (the name made, the first time,
                          with what it suits: decoration, seat, sign, light,
                          tool, floor, wall, room), reviewed, as the admin
                          adds it; a .glb, or for floors and walls a picture
                          (--metres: how much of the floor or wall one copy
-                         covers as it repeats, 1 where it doesn't say)
+                         covers as it repeats, 1 where it doesn't say;
+                         --height: how tall a model is drawn, in metres,
+                         whatever its file says, 0.1 to 10)
+  library height NAME N M|none
+                         how tall a model is drawn; none, as its file is
   library import FILE    many at once, from a list (FILE's "names", each
                          with its variants' files beside FILE); those there
                          already kept, their file put right where it
@@ -414,6 +418,15 @@ function awaitCallback(port: number, path: string, timeoutMs: number): Promise<U
         });
         server.listen(port, '127.0.0.1');
     });
+}
+
+//  A height in metres, as typed or listed, in centimetres (H46)
+function metresToCm(m: string | number): number {
+    const v = Number(m);
+    if (!Number.isFinite(v)) {
+        throw new HubError('usage', `"${m}" isn't a height in metres: 1.8`);
+    }
+    return Math.round(v * 100);
 }
 
 function parse(argv: string[]): { positional: string[]; options: Record<string, string> } {
@@ -1210,7 +1223,7 @@ export async function run(argv: string[]): Promise<void> {
                 const what = positional[1];
                 const list = (l: LibraryName) =>
                     `${l.name}  (${l.suits.join(', ')})  ${l.about}\n` +
-                    l.variants.map(v => `    ${v.n}. ${plain(v.words)}${v.n === l.default ? ' (the default)' : ''}  ${v.status}  ${sizeText(v.size)}  ${plain(v.credit.text)}, ${plain(v.credit.licence)}`).join('\n');
+                    l.variants.map(v => `    ${v.n}. ${plain(v.words)}${v.n === l.default ? ' (the default)' : ''}  ${v.status}  ${sizeText(v.size)}${v.heightCm ? `  ${v.heightCm / 100} m tall` : ''}  ${plain(v.credit.text)}, ${plain(v.credit.licence)}`).join('\n');
                 if (!what) {
                     const all = looks.library();
                     console.log(all.length ? all.map(list).join('\n') : 'The library is empty: hubctl library add or import.');
@@ -1226,6 +1239,7 @@ export async function run(argv: string[]): Promise<void> {
                         ...(options.tags ? { tags: options.tags.split(',').map(t => t.trim()).filter(Boolean) } : {}),
                         ...(options.colour ? { colour: options.colour.toLowerCase() } : {}),
                         ...(options.metres ? { metres: Number(options.metres) } : {}),
+                        ...(options.height ? { heightCm: metresToCm(options.height) } : {}),
                         ...(options.level ? { level: options.level } : {}),
                         ...(options.made ? { made: options.made } : {}),
                         credit: { text: options.credit ?? '', licence: options.licence ?? '', ...(options.url ? { url: options.url } : {}), ...(options['licence-url'] ? { licenceUrl: options['licence-url'] } : {}) },
@@ -1237,7 +1251,7 @@ export async function run(argv: string[]): Promise<void> {
                 }
                 if ('import' === what) {
                     const path = need(positional, 2, 'FILE');
-                    let given: { names?: { name: string; about?: string; suits?: string[]; tags?: string[]; default?: number; variants?: { file: string; words: string; colour?: string; metres?: number; level?: string; made?: string; icon?: string; credit: LibraryCredit }[] }[] };
+                    let given: { names?: { name: string; about?: string; suits?: string[]; tags?: string[]; default?: number; variants?: { file: string; words: string; colour?: string; metres?: number; height?: number; level?: string; made?: string; icon?: string; credit: LibraryCredit }[] }[] };
                     try {
                         given = JSON.parse(readFileSync(path, 'utf8'));
                     } catch (e) {
@@ -1247,6 +1261,7 @@ export async function run(argv: string[]): Promise<void> {
                     let kept = 0;
                     let updated = 0;
                     let icons = 0;
+                    let heights = 0;
                     for (const n of given.names ?? []) {
                         for (const v of n.variants ?? []) {
                             const body = readFileSync(join(dirname(path), v.file));
@@ -1260,6 +1275,10 @@ export async function run(argv: string[]): Promise<void> {
                                 if ('hubctl' === same.by && same.sha256 !== looks.replaceVariant(n.name, same.n, body).sha256) {
                                     updated++;
                                 }
+                                //  and its height (H46), as the list says now
+                                if ('hubctl' === same.by && 'model' === same.kind && looks.setHeight(n.name, same.n, v.height ? metresToCm(v.height) : null)) {
+                                    heights++;
+                                }
                                 if (v.icon) {
                                     const icon = readFileSync(join(dirname(path), v.icon));
                                     if (same.icon?.sha256 !== createHash('sha256').update(icon).digest('hex')) {
@@ -1269,7 +1288,7 @@ export async function run(argv: string[]): Promise<void> {
                                 }
                                 continue;
                             }
-                            const made = looks.addVariant(n.name, body, { words: v.words, about: n.about ?? n.name, suits: n.suits ?? [], tags: n.tags ?? [], ...(v.colour ? { colour: v.colour } : {}), ...(v.metres ? { metres: v.metres } : {}), ...(v.level ? { level: v.level } : {}), ...(v.made ? { made: v.made } : {}), credit: v.credit, by: 'hubctl', reviewed: true });
+                            const made = looks.addVariant(n.name, body, { words: v.words, about: n.about ?? n.name, suits: n.suits ?? [], tags: n.tags ?? [], ...(v.colour ? { colour: v.colour } : {}), ...(v.metres ? { metres: v.metres } : {}), ...(v.height ? { heightCm: metresToCm(v.height) } : {}), ...(v.level ? { level: v.level } : {}), ...(v.made ? { made: v.made } : {}), credit: v.credit, by: 'hubctl', reviewed: true });
                             if (v.icon) {
                                 looks.setIcon({ name: n.name, n: made.n }, readFileSync(join(dirname(path), v.icon)));
                                 icons++;
@@ -1280,7 +1299,17 @@ export async function run(argv: string[]): Promise<void> {
                             looks.reviewVariant(n.name, n.default, 'default');
                         }
                     }
-                    console.log(`${added} variants added${kept ? `, ${kept} there already` : ''}${updated ? `, ${updated} of them with their file put right` : ''}${icons ? `, ${icons} icons set` : ''}.`);
+                    console.log(`${added} variants added${kept ? `, ${kept} there already` : ''}${updated ? `, ${updated} of them with their file put right` : ''}${icons ? `, ${icons} icons set` : ''}${heights ? `, ${heights} heights changed` : ''}.`);
+                    return;
+                }
+                //  how tall a model is drawn (H46): library height NAME N M|none
+                if ('height' === what) {
+                    const name = need(positional, 2, 'NAME');
+                    const n = Number(need(positional, 3, 'N'));
+                    const given = need(positional, 4, 'M|none');
+                    const cm = 'none' === given ? null : metresToCm(given);
+                    const changed = looks.setHeight(name, n, cm);
+                    console.log(`"${name}" ${n} is drawn ${null === cm ? 'as its file is' : `${cm / 100} m tall`}${changed ? '' : ' already'}.`);
                     return;
                 }
                 //  a variant's picture for the 2D map: library icon NAME N FILE

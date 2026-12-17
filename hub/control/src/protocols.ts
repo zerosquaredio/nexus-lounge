@@ -92,8 +92,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  (its owners' voices lowered or off, build_voice.md §2f); 1.24: a
         //  person's look's heightCm, how tall its wearer has it drawn; 1.25: a
         //  place's sky, the colour behind it in 3D (surface sky, with colour);
-        //  1.26: said, a line typed in one's place, to speak (build_voice.md §2e)
-        version: '1.26',
+        //  1.26: said, a line typed in one's place, to speak (build_voice.md §2e);
+        //  1.27: a mob's or object's look's heightCm (H46)
+        version: '1.27',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

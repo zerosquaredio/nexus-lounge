@@ -1021,8 +1021,8 @@ showing the same and taking text (the headset's keyboard, or voice).
 |---|---|
 | Implements | The owner's (2026-12-16): Revali looked as small as the chibi figures, and the robot pets small too. The yardstick: a door, 2.3 m. Revali a little under a door (2.0 m), the chibi figures two thirds of that (1.35 m), the pets larger |
 | Built 2026-12-16 | **A height for one's look** on `/me` (profiles.ts `lookHeight`, centimetres, schema 47; `POST /me/height`; the look's `heightCm`, space 1.24), drawn at that height whatever the file (VRM or not), the name tag above it; **plain person figures** drawn 1.35 m tall by height, no longer squeezed by their width into the person's box (they came out 0.7 to 1.05 m); **test2's robot dog and cat** made 1.6 times larger in their files (0.8 m and 0.58 m tall; the originals kept as `.pre-scale-20261216`) |
-| Later | A height for other looks too: a library variant's (`hubctl library add --height`), a board's record's model (mobs, objects), so nobody rescales files by hand; the art pages' previews (look_preview.js) drawing a look at its height |
-| Status | Built and tried on a scratch hub (a figure set to 2.0 m beside one at 1.35 m); the pets live on test2 |
+| Built 2026-12-17 | **The rest:** a library model's height (`heightCm` on the variant: `hubctl library add --height M`, `library height NAME N M\|none`, a list's `height` on import, changed on each import; its look carries it, a person's own height over it); a board's object record's `heightCm` (the vision repo's world/object lexicon; the fork's `"height"` in metres beside `"model"`), carried on the mob's or object's look; the 3D view drawing mobs and objects at their look's height, the name tag above (things keep their builders' size); the look's `heightCm` 10 to 1000 (space 1.27); the preview standing a model beside a 2.3 m door outline, with a **Height** to try and how tall it's drawn |
+| Status | Built and tried on a scratch hub (a figure set to 2.0 m beside one at 1.35 m); the pets live on test2. The rest tried in the preview (the radiola at 1.8 m beside the door) |
 
 ### Ideas from the reviews, not yet planned
 

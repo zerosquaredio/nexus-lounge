@@ -118,6 +118,10 @@ describe('object and program records, as the hub reads them', () => {
         assert.deepEqual(objectRecordOf(objectRecord({ model, modelLow }), Prefix, 600)!.own, { model: model.sha256, low: { model: modelLow.sha256 } });
         assert.equal(objectRecordOf(objectRecord({ modelLow }), Prefix, 600)!.own, undefined, 'without the model');
         assert.deepEqual(objectRecordOf(objectRecord({ model, modelLow: { ...modelLow, size: 0 } }), Prefix, 600)!.own, { model: model.sha256 }, 'not a model: left out');
+        //  how tall it's drawn (H46), where the record says and it's sensible
+        assert.deepEqual(objectRecordOf(objectRecord({ model, heightCm: 80 }), Prefix, 600)!.own, { model: model.sha256, heightCm: 80 });
+        assert.deepEqual(objectRecordOf(objectRecord({ model, heightCm: 5000 }), Prefix, 600)!.own, { model: model.sha256 }, 'too tall: as its file is');
+        assert.deepEqual(objectRecordOf(objectRecord({ model, heightCm: 80.5 }), Prefix, 600)!.own, { model: model.sha256 }, 'whole centimetres');
     });
 
     it('reads an object: its program, input, interval and title', () => {

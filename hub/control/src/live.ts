@@ -802,8 +802,10 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                     ? (s.looks?.ownLook(board, ownModel, slot) ?? null)
                     : null;
             const m = own ?? s.looks?.pick(board, o.mob ? ['mob'] : [`object:${o.kind}`, 'object']);
-            //  (its own drawn as made, in metres, as its record says)
-            return m ? { ...o, model: own ? { ...m, asMade: true as const } : m } : o;
+            //  (its own drawn as made, in metres, as its record says; at the
+            //  height it gives, where it gives one, H46)
+            const tall = ownModel && 'model' in ownModel ? ownModel.heightCm : undefined;
+            return m ? { ...o, model: own ? { ...m, asMade: true as const, ...(tall ? { heightCm: tall } : {}) } : m } : o;
         });
 
     const byId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

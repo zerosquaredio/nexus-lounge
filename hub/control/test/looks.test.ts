@@ -795,6 +795,18 @@ test('the library (build_looks_content.md decisions 4 and 11): names with number
         assert.deepEqual([chosen.floor!.sha256, chosen.floor!.metres], [oak.sha256, 1.5]);
         assert.equal(chosen.wall, undefined, 'a variant it lacks: the hub\'s (none here)');
         assert.equal(world.libraryLook('oak', 1), null, 'a picture is no model');
+        //  a model's height (H46): drawn so tall whatever its file, on its look
+        const tall = looks.addVariant('armchair', buildGlb({ meshes: [{ primitives: [box(0.7, 1.1, 0.7)] }], nodes: [{ mesh: 0 }] }), { words: 'a tall armchair', heightCm: 140, credit, by: 'hubctl', reviewed: true });
+        assert.equal(tall.heightCm, 140);
+        assert.equal(world.libraryLook('armchair', tall.n)!.heightCm, 140);
+        assert.equal(looks.setHeight('armchair', tall.n, 120), true);
+        assert.equal(looks.setHeight('armchair', tall.n, 120), false, 'as it was');
+        assert.equal(world.libraryLook('armchair', tall.n)!.heightCm, 120);
+        assert.equal(looks.setHeight('armchair', tall.n, null), true);
+        assert.equal(world.libraryLook('armchair', tall.n)!.heightCm, undefined, 'as its file is');
+        assert.throws(() => looks.setHeight('armchair', tall.n, 5000), /0\.1 to 10 metres/);
+        assert.throws(() => looks.setHeight('oak', 1, 100), /only models have a height/);
+        assert.throws(() => looks.addVariant('armchair', buildGlb({ meshes: [{ primitives: [box(0.6, 1.2, 0.6)] }], nodes: [{ mesh: 0 }] }), { words: 'tiny', heightCm: 2, credit, by: 'hubctl', reviewed: true }), /0\.1 to 10 metres/);
         //  building's view of it: a name is models or pictures
         const { library, libraryList } = libraryOf(looks);
         assert.equal(library('oak', 1, 'picture')!.words, 'pale oak boards');

@@ -212,6 +212,9 @@ function heightTo(model, metres) {
 const FigureMetres = 1.35;
 //  the heights a wearer may set (profiles.ts), in centimetres
 const LookHeights = [30, 250];
+//  and a mob's or object's model, as its library variant or record says
+//  (H46): a small pet to a giant, in centimetres
+const ModelHeights = [10, 1000];
 
 //  A VRM avatar (H43) at its own size: made in metres, as tall as its
 //  maker meant (its arms and anything it carries left out of it), unless
@@ -1961,6 +1964,13 @@ class View3D {
                 heightTo(model, cm / 100);
             } else if ('person' === group.userData.kind && !vrm) {
                 heightTo(model, FigureMetres);
+            } else if ('object' === group.userData.kind && cm >= ModelHeights[0] && cm <= ModelHeights[1]) {
+                //  a mob or an object as tall as it's said to be, whatever
+                //  its file (things keep the size their builders gave them)
+                heightTo(model, cm / 100);
+                if (group.userData.tag) {
+                    group.userData.tag.position.y = Math.max(group.userData.tag.position.y, cm / 100 + 0.25);
+                }
             }
             if (clickAs) {
                 model.userData = { ...clickAs, shared: !vrm };
@@ -2637,7 +2647,7 @@ class View3D {
             }
             want.set(o.id, {
                 item: o,
-                key: JSON.stringify(['mob', o.title, lookUrl(o.model), o.note || '']),
+                key: JSON.stringify(['mob', o.title, lookUrl(o.model), o.model && o.model.heightCm, o.note || '']),
                 make: () => {
                     const group = new Group();
                     const cube = new Mesh(new BoxGeometry(0.6, 0.6, 0.6), this.stuff({ color: c.warn }));
@@ -2647,7 +2657,7 @@ class View3D {
                     const tag = label(o.title + (o.note ? ' (' + ('waiting' === o.runs ? 'waiting' : 'static') + ')' : ''), o.note ? c.dim : c.fg, 0.24);
                     tag.position.y = 0.95;
                     group.add(tag);
-                    group.userData = { kind: 'object', id: o.id };
+                    group.userData = { kind: 'object', id: o.id, tag };
                     this.wear(group, o.model, SlotBoxes.mob, [cube], group.userData, !!o.note);
                     return group;
                 },

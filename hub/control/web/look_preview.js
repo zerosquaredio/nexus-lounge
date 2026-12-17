@@ -12,7 +12,12 @@
 
 import {
     AnimationMixer,
+    Box3,
+    BoxGeometry,
     DirectionalLight,
+    EdgesGeometry,
+    LineBasicMaterial,
+    LineSegments,
     HemisphereLight,
     PerspectiveCamera,
     PMREMGenerator,
@@ -150,6 +155,50 @@ function light() {
 //  where the model fits the view (model_stage.js), for the looks from each side
 function frame(model) {
     framing = frameOn(camera, controls, model);
+}
+
+//  ---- its height (H46) ----
+
+//  A door, for scale: the hub's, 1.4 m wide and 2.3 m tall, as an outline
+const Door = { width: 1.4, height: 2.3 };
+function doorOutline() {
+    const box = new BoxGeometry(Door.width, Door.height, 0.1);
+    const door = new LineSegments(new EdgesGeometry(box), new LineBasicMaterial({ color: 0x00ff9f }));
+    box.dispose();
+    door.position.y = Door.height / 2;
+    return door;
+}
+
+//  Each side's model as tall as the height given (as made where none), its
+//  feet on the floor, and the door beside it; the view framed on both
+function sizeAll() {
+    const want = Number($('preview-height').value);
+    let tall = 0;
+    for (const s of sides) {
+        if (!s.model) {
+            continue;
+        }
+        s.model.scale.setScalar(1);
+        s.model.position.y = 0;
+        const natural = new Box3().setFromObject(s.model);
+        const height = natural.max.y - natural.min.y;
+        const k = want >= 0.1 && want <= 10 && height > 0 ? want / height : 1;
+        s.model.scale.setScalar(k);
+        s.model.position.y = -natural.min.y * k;
+        tall = tall || height * k;
+        const right = natural.max.x * k;
+        if (!s.door) {
+            s.door = doorOutline();
+            s.scene.add(s.door);
+        }
+        s.door.visible = $('preview-door').checked;
+        s.door.position.x = right + 0.3 + Door.width / 2;
+    }
+    $('preview-tall').textContent = tall ? 'Drawn ' + tall.toFixed(2) + ' m tall' + (Number($('preview-height').value) ? ', as given' : ', as made') + '.' : '';
+    const s = sides[0];
+    if (s && s.model) {
+        frame(s.door && s.door.visible ? s.scene : s.model);
+    }
 }
 
 const Looks = { front: [0, 0, 1], back: [0, 0, -1], right: [1, 0, 0], left: [-1, 0, 0], top: [0, 1, 0.001], under: [0, -1, 0.001] };
@@ -290,6 +339,8 @@ async function show(report, title) {
             await load(1, o.url);
         }
         animate();
+        sizeAll();
+        look('front');
     } catch (e) {
         say('The model could not be shown: ' + (e && e.message ? e.message : 'it could not be read') + '.');
     }
@@ -333,6 +384,14 @@ if (root) {
     $('preview-wire').addEventListener('change', wire);
     $('preview-anim').addEventListener('change', animate);
     $('preview-light').addEventListener('change', light);
+    $('preview-height').addEventListener('change', () => {
+        sizeAll();
+        look('front');
+    });
+    $('preview-door').addEventListener('change', () => {
+        sizeAll();
+        look('front');
+    });
     //  the stage dark or light, as everywhere a model is shown (for the visit)
     bar.append(backdropButton(views));
     if (root.dataset.report) {

@@ -1755,7 +1755,7 @@ describe('the look someone wears in 3D, chosen on /me (build_board_manifest.md d
             assert.equal(new Profiles(registry.db).get(Alice)?.lookHeight, null);
             //  a look with its wearer's height, as the space protocol says it
             checkDef('nexus.cyberspace.space.defs#look', { url: `/assets/${sha}`, sha256: sha, heightCm: 200 });
-            assert.throws(() => checkDef('nexus.cyberspace.space.defs#look', { url: `/assets/${sha}`, sha256: sha, heightCm: 900 }));
+            assert.throws(() => checkDef('nexus.cyberspace.space.defs#look', { url: `/assets/${sha}`, sha256: sha, heightCm: 1200 }));
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }

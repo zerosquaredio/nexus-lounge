@@ -358,6 +358,9 @@ that a mob names its own model in its record, as a room does:
   in its manifest for the object's record; and `modelCredit`
   (`world.place#fileCredit`), who made it and its licence. Made in metres,
   standing on the floor, facing +z.
+- **Its height (H46, 2026-12-17):** the record's `heightCm` (10 to 1000),
+  the fork's `"height"` in metres beside `"model"`: the mob or object drawn
+  that tall whatever its file, its name tag above it; left out, as its file.
 - **The fork:** an object's `model` (a path to a .glb) and `modelCredit` in
   `atProto.publishing.objects`, read as the object publishes; one that
   can't be read is left out, the object published without it; the file

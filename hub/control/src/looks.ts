@@ -279,6 +279,9 @@ export interface LibraryVariant {
     //  a picture's: how many metres of floor or wall one copy of it
     //  covers, as it repeats (1 where it doesn't say)
     metres?: number;
+    //  a model's: how tall it's drawn, in centimetres, whatever its file
+    //  says (H46: a figure, a mob, an object), where it says
+    heightCm?: number;
     //  the level it was made for, and how (build_asset_levels.md decision
     //  6): its kind's level and by hand where it doesn't say
     level?: Level;
@@ -595,6 +598,31 @@ export class HubLooks {
         return v;
     }
 
+    //  How tall a library model is drawn (H46), in centimetres; null for as
+    //  made. Returns whether it changed
+    setHeight(name: string, n: number, heightCm: number | null): boolean {
+        checkHeight(heightCm ?? undefined);
+        this.load(true);
+        const v = this.state.library[name.trim().toLowerCase()]?.variants.find(x => x.n === n);
+        if (!v) {
+            throw new HubError('usage', `The library has no "${name}" ${n}.`);
+        }
+        if ('model' !== v.kind) {
+            throw new HubError('usage', `"${name}" ${n} is a picture: only models have a height.`);
+        }
+        const next = null === heightCm ? undefined : Math.round(heightCm);
+        if (next === v.heightCm) {
+            return false;
+        }
+        if (undefined === next) {
+            delete v.heightCm;
+        } else {
+            v.heightCm = next;
+        }
+        this.save();
+        return true;
+    }
+
     //  ---- the library
 
     library(): LibraryName[] {
@@ -620,7 +648,7 @@ export class HubLooks {
     addVariant(
         name: string,
         body: Buffer,
-        given: { words: string; kind?: SlotKind; about?: string; suits?: string[]; tags?: string[]; colour?: string; metres?: number; level?: string; made?: string; credit: LibraryCredit; by: string; reviewed: boolean }
+        given: { words: string; kind?: SlotKind; about?: string; suits?: string[]; tags?: string[]; colour?: string; metres?: number; heightCm?: number; level?: string; made?: string; credit: LibraryCredit; by: string; reviewed: boolean }
     ): LibraryVariant {
         const key = name.trim().toLowerCase().replace(/\s+/g, ' ');
         if (!LibraryNameRe.test(key)) {
@@ -639,6 +667,7 @@ export class HubLooks {
         if (undefined !== given.metres && !(Number.isFinite(given.metres) && given.metres >= 0.1 && given.metres <= 20)) {
             throw new HubError('usage', 'A picture covers 0.1 to 20 metres (--metres) as it repeats.');
         }
+        checkHeight(given.heightCm);
         this.load(true);
         let l = this.state.library[key];
         const suits = (given.suits ?? []).map(s => s.trim().toLowerCase()).filter(Boolean);
@@ -681,6 +710,7 @@ export class HubLooks {
             words,
             ...(given.colour ? { colour: given.colour } : {}),
             ...('picture' === kind && given.metres ? { metres: Math.round(given.metres * 100) / 100 } : {}),
+            ...('model' === kind && given.heightCm ? { heightCm: Math.round(given.heightCm) } : {}),
             level,
             made: 'checked' === given.made ? 'checked' : 'hand',
             credit: {
@@ -880,6 +910,16 @@ export function limitFor(limits: LookLimits, kind: SlotKind, level?: string | nu
 
 //  ---- the layers, as the world draws them ----
 
+//  How tall a model may be set to be drawn (H46), in centimetres: a small
+//  pet to a giant
+export const MinModelHeight = 10;
+export const MaxModelHeight = 1000;
+function checkHeight(cm: number | undefined): void {
+    if (undefined !== cm && !(Number.isFinite(cm) && cm >= MinModelHeight && cm <= MaxModelHeight)) {
+        throw new HubError('usage', `A model's height is ${MinModelHeight / 100} to ${MaxModelHeight / 100} metres (--height).`);
+    }
+}
+
 //  A look as the world is told it: where the hub serves its file
 export interface LookRef {
     url: string;
@@ -889,8 +929,9 @@ export interface LookRef {
     credit?: FileCredit;
     //  a library picture's: the metres one copy covers as it repeats
     metres?: number;
-    //  a person's look: how tall its wearer has it drawn, in centimetres,
-    //  whatever its file says (space 1.24)
+    //  how tall it's drawn, in centimetres, whatever its file says: a
+    //  person's look as its wearer set it (space 1.24); a library model's,
+    //  or a board's record's model's, as they say (H46, space 1.27)
     heightCm?: number;
     //  a model's lighter version (`3d-low`, build_asset_levels decision 3):
     //  made by hand, where its board gave one, or else the hub's own copy
@@ -1028,6 +1069,7 @@ export class WorldLooks {
                 ...(v.icon ? { icon: { url: assetUrl(v.icon.sha256), sha256: v.icon.sha256 } } : {}),
                 credit: { text: v.credit.text, ...(v.credit.url ? { url: v.credit.url } : {}), licence: v.credit.licence, ...(v.credit.licenceUrl ? { licenceUrl: v.credit.licenceUrl } : {}) },
                 ...(v.metres ? { metres: v.metres } : {}),
+                ...(v.heightCm ? { heightCm: v.heightCm } : {}),
             },
             kind,
             slot
