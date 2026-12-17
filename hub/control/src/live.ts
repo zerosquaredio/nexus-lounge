@@ -158,6 +158,8 @@ export interface ZoneEntity {
     //  builders chose them (their looks are in |looks|)
     floor?: { name: string; n: number };
     walls?: { name: string; n: number };
+    //  the colour behind it in 3D, where its builders chose one
+    sky?: string;
     //  its looks by slot (looks.ts PlaceSlots): its board's over the
     //  hub's; a slot left out is the view's built-in shape
     looks?: Record<string, LookRef>;
@@ -658,6 +660,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 //  its builders' floor and walls, by name (looks step c)
                 ...(p.floor ? { floor: p.floor } : {}),
                 ...(p.walls ? { walls: p.walls } : {}),
+                ...(p.sky ? { sky: p.sky } : {}),
                 room: p.room,
                 entry: p.entry,
                 layout: world.layout(p.id)!,

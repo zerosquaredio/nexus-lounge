@@ -3312,6 +3312,22 @@ export const MapScript = String.raw`(function () {
                     wrap.appendChild(nSel);
                     tools.appendChild(wrap);
                 });
+                //  the colour behind the place in 3D, above its walls
+                var skyWrap = html('label', 'Sky ', 'surface');
+                var skyPick = document.createElement('input');
+                skyPick.type = 'color';
+                skyPick.title = 'The colour behind this place in 3D, seen above its walls';
+                skyPick.value = (zone && zone.sky) || '#000000';
+                skyPick.addEventListener('change', function () { edit({ op: 'surface', surface: 'sky', colour: skyPick.value }); });
+                skyWrap.appendChild(skyPick);
+                if (zone && zone.sky) {
+                    var skyNone = html('button', 'none');
+                    skyNone.type = 'button';
+                    skyNone.title = 'No sky of its own: each viewer’s background';
+                    skyNone.addEventListener('click', function () { edit({ op: 'surface', surface: 'sky', colour: 'none' }); });
+                    skyWrap.appendChild(skyNone);
+                }
+                tools.appendChild(skyWrap);
             }
             //  the brush's colour (10d)
             if ('paint' === armed) {

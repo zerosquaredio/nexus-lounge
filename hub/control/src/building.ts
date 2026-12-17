@@ -73,6 +73,7 @@ export const Commands = [
     'shape',
     'floor',
     'walls',
+    'sky',
     'take',
     'drop',
     'sit',
@@ -101,7 +102,7 @@ export const Commands = [
 
 //  the commands and edits that change a place (or a draft), told to the
 //  room as a run
-const Changes = new Set(['make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'size', 'dig', 'exit', 'undo', 'set', 'keep', 'floor', 'walls', 'surface']);
+const Changes = new Set(['make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'size', 'dig', 'exit', 'undo', 'set', 'keep', 'floor', 'walls', 'sky', 'surface']);
 //  how long a run waits for another edit before the room is told of it
 export const QuietMs = 10_000;
 //  the commands about drafts themselves
@@ -298,7 +299,8 @@ export interface EditOp {
     //  for facts: what its screen shows (rain, or none), where its model
     //  has one
     screen?: string;
-    //  for surface: the floor or the walls (with look and variant); for
+    //  for surface: the floor or the walls (with look and variant), or
+    //  the sky (with colour: a name or #rrggbb, empty or none for none); for
     //  library: the names suiting a floor, a wall or a kind (with name:
     //  one name's variants)
     surface?: string;
@@ -620,6 +622,8 @@ const Done = new Set([
     'build.walls.set',
     'build.floor.none',
     'build.walls.none',
+    'build.sky.set',
+    'build.sky.none',
     'build.library.names',
     'build.library.variants',
     'build.facts.shape',
@@ -2302,6 +2306,24 @@ export class Building {
                 //  the floor or the walls from the library (decision 6): kept
                 //  by name and number, as a thing's look is
                 const which = op.surface;
+                if ('sky' === which) {
+                    //  the colour behind the place in 3D, above its walls
+                    const said = (op.colour ?? '').trim().toLowerCase();
+                    if (!said || 'none' === said) {
+                        await this.changePlaces(did, place, raw => {
+                            const next = { ...raw };
+                            delete next.sky;
+                            return next;
+                        }, 'sky as the viewer\'s');
+                        return r('build.sky.none', { place: placeName });
+                    }
+                    const hex = colourOf(said);
+                    if (!hex) {
+                        return r('build.usage.sky', { colours: Object.keys(Colours).join(', ') });
+                    }
+                    await this.changePlaces(did, place, raw => ({ ...raw, sky: hex }), `sky: ${hex}`);
+                    return r('build.sky.set', { place: placeName, colour: Colours[said] ? said : hex });
+                }
                 if ('floor' !== which && 'walls' !== which) {
                     return r('build.usage.floor');
                 }
@@ -2639,6 +2661,11 @@ export class Building {
                     return r(`build.usage.${name}`);
                 }
                 return { op: 'surface', surface: name, look: m[1]!, ...(m[2] ? { variant: Number(m[2]) } : {}) };
+            }
+            case 'sky': {
+                //  /sky COLOUR, /sky none: the colour behind the place in 3D
+                const said = unquote(rest).trim();
+                return said ? { op: 'surface', surface: 'sky', colour: said } : r('build.usage.sky', { colours: Object.keys(Colours).join(', ') });
             }
             case 'shape': {
                 //  /shape THING ball|box|cylinder|rod|cone|dart|none

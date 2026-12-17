@@ -550,6 +550,8 @@ class View3D {
         this.turning = { left: false, right: false, up: false, down: false };
         this.room = null;
         this.roomKey = '';
+        //  the place's own sky (#rrggbb), where its builders chose one
+        this.sky = '';
         this.movers = new Map();
         this.boards = new Map();
         //  looks' models by address, each read once (a promise of the
@@ -1386,6 +1388,12 @@ class View3D {
         }
         this.showBy();
         const zone = this.map.zone();
+        //  the place's own sky, where its builders chose one
+        const sky = (zone && zone.sky) || '';
+        if (sky !== this.sky) {
+            this.sky = sky;
+            this.showBackdrop();
+        }
         const key =zone && zone.layout ? JSON.stringify([zone.id, zone.layout, zone.gates, zone.exits, zone.portals, zone.physics, zone.looks]) : '';
         if (key !== this.roomKey) {
             this.roomKey = key;
@@ -1812,14 +1820,18 @@ class View3D {
         }
     }
 
-    //  The background: as switched (the stage's light or dark), else the
-    //  page's own colour; the button pressed while it's light
+    //  The background: the place's own sky where its builders chose one
+    //  (the switch set aside there), else as switched (the stage's light or
+    //  dark), else the page's own colour; the button pressed while it's light
     showBackdrop() {
         const chose = (this.map.backdrop && this.map.backdrop()) || '';
         const page = new Color(this.colours.bg);
-        this.scene.background = 'light' === chose ? new Color(StageColours.light) : 'dark' === chose ? new Color(StageColours.dark) : page;
-        const light = 'light' === chose || ('' === chose && page.getHSL({ h: 0, s: 0, l: 0 }).l > 0.5);
+        const own = this.sky ? new Color(this.sky) : null;
+        this.scene.background = own ?? ('light' === chose ? new Color(StageColours.light) : 'dark' === chose ? new Color(StageColours.dark) : page);
+        const light = own ? own.getHSL({ h: 0, s: 0, l: 0 }).l > 0.5 : 'light' === chose || ('' === chose && page.getHSL({ h: 0, s: 0, l: 0 }).l > 0.5);
         this.backdropButton.setAttribute('aria-pressed', light ? 'true' : 'false');
+        this.backdropButton.disabled = !!own;
+        this.backdropButton.title = own ? 'This place has its own background, chosen by its builders' : 'A light background behind the place, or a dark one';
     }
 
     toggleBackdrop() {

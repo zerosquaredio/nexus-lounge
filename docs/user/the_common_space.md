@@ -328,6 +328,7 @@ commands work in a board's door.
 | `/rename here "The Library"` | this place's name |
 | `/exit rename north upstairs` | a way out's name, its door where it was |
 | `/undig north` | the place that way, and the way to it, taken away: only when it's empty of people and things, with no other way in or out (it stays in the history, so an admin can bring it back) |
+| `/floor wood 2`, `/walls plaster`, `/sky white` | the floor and walls from the hub's library (`/floor ?` lists them; `none` for the hub's own again), and the colour seen behind the place in 3D, above its walls (a colour's name or `#rrggbb`; `/sky none` for each viewer's own background). Also **Floor & walls** in build mode's bar |
 | `/size here 12 by 8` | the place's size; `30 ft by 20 ft` works too, and a bare number is in your own units |
 | `/exit add east to The Lane`, `/exit remove east` | exits between places you may build in |
 | `/builders @ana.example group:keepers` | (owners) who may build here |

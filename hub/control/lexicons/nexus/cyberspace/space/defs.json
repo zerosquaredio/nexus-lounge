@@ -293,6 +293,11 @@
           "ref": "#libraryPick",
           "description": "Its walls from the hub's library, where chosen (1.11); their look is looks.wall."
         },
+        "sky": {
+          "type": "string",
+          "maxLength": 7,
+          "description": "The colour behind it in 3D, seen above its walls, #rrggbb, where its builders chose one; the viewer's own background where left out (1.25)."
+        },
         "stations": {
           "type": "array",
           "maxLength": 100,

@@ -191,6 +191,10 @@ export interface Place {
     //  (build_looks_content.md decision 6): over the hub's own looks
     floor?: SurfacePick;
     walls?: SurfacePick;
+    //  the colour behind it in the 3D view, #rrggbb, where its builders
+    //  chose one (a white room's white, above its walls): the viewer's own
+    //  background where it doesn't say
+    sky?: string;
     //  ways into text worlds (build_places.md §5, stage 3): going through
     //  one opens its board's terminal; stood by as "portal:<name>"
     portals?: Portal[];
@@ -618,6 +622,9 @@ export function placesOf(config: HubConfig): Place[] {
         };
         const floor = surface(p.floor, 'floor');
         const walls = surface(p.walls, 'walls');
+        if (undefined !== p.sky && ('string' !== typeof p.sky || !/^#[0-9a-f]{6}$/.test(p.sky))) {
+            throw bad(`${id}'s sky is a colour, "#rrggbb" in lower case`);
+        }
         const physics = physicsOf(p.physics, id);
         let height = DefaultHeight;
         if (undefined !== p.height) {
@@ -739,6 +746,7 @@ export function placesOf(config: HubConfig): Place[] {
             ...(Object.keys(features).length ? { features } : {}),
             ...(floor ? { floor } : {}),
             ...(walls ? { walls } : {}),
+            ...(undefined !== p.sky ? { sky: p.sky as string } : {}),
         });
     }
     const byId = new Map(places.map(p => [p.id, p]));

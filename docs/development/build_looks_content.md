@@ -249,6 +249,11 @@ cones: a built thing had only its kind's slot, and a kind with none
   lists the floors' names, `/floor wood ?` its variants ("1: warm oak
   strips (the default); 2: pale pine boards…"); `/walls ?` the same. Anyone
   may ask, builders or not (the `library` edit).
+- **A place's sky** (2026-12-16, space 1.25): `/sky white`, `/sky #ffffff`,
+  `/sky none`, or the **Sky** colour in Floor & walls: the colour behind
+  the place in 3D, seen above its walls (a white room looks closed in).
+  Kept with the place as `sky`; it sets aside each viewer's own Light
+  background switch while one is there.
 - **Pictures in the library:** a name suiting only floors and walls
   holds pictures; each says how many metres one copy covers as it
   repeats (`metres`, `hubctl library add --metres`), so a brick is
