@@ -839,9 +839,12 @@ export class HubLooks {
 //  The library as building uses it (looks step c): a reviewed model
 //  variant by name and number (its default without one), and the whole of
 //  it for the build panel. One withdrawn is still worn where it was chosen
+//  (|order|: library names in the order lists show them, those first, the
+//  rest after as the library has them: the galleries', gallery_pages.ts)
 export function libraryOf(
     hub: HubLooks,
-    blocked?: (sha256: string) => boolean
+    blocked?: (sha256: string) => boolean,
+    order?: () => string[]
 ): {
     library: (name: string, n?: number, kind?: 'model' | 'picture', did?: string) => { name: string; n: number; words: string; suits: string[]; size?: { x: number; y: number; z: number } } | null;
     libraryList: (did?: string) => { name: string; about: string; suits: string[]; kind: 'model' | 'picture'; default: number; variants: { n: number; words: string; mine?: boolean }[] }[];
@@ -879,9 +882,14 @@ export function libraryOf(
             }
             return { name: l.name, n: v.n, words: v.words, suits: l.suits, ...(size ? { size } : {}) };
         },
-        libraryList: did =>
-            hub
-                .library()
+        libraryList: did => {
+            const first = order ? order() : [];
+            const at = (name: string) => {
+                const i = first.indexOf(name);
+                return i < 0 ? first.length : i;
+            };
+            return [...hub.library()]
+                .sort((a, b) => at(a.name) - at(b.name))
                 .map(l => ({
                     name: l.name,
                     about: l.about,
@@ -890,7 +898,8 @@ export function libraryOf(
                     default: l.default,
                     variants: l.variants.filter(v => offered(v, did) && kindOf(l) === v.kind).map(v => ({ n: v.n, words: v.words, ...('reviewed' !== v.status ? { mine: true } : {}) })),
                 }))
-                .filter(l => l.variants.length),
+                .filter(l => l.variants.length);
+        },
     };
 }
 

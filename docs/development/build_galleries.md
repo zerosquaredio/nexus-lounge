@@ -399,6 +399,16 @@ shape, with anything else left out.
 - **Import:** one file listed more than once is one offered look, or one
   variant, as its first entry says, so a second entry's title doesn't
   become the look's credit.
-- **Not yet:** `/space/library` and the build bar's kinds; a board's and a
-  node's galleries (§6, §7); ratings that people can ask to see; backdrop
-  pictures (colours only so far).
+- **`/space/library`** has **Browse the library** (2026-12-17): every
+  reviewed library model and offered look (nothing blocked) on the same
+  stage and strip, in show-only mode (without scripts, each picture a link
+  to its file), laid out by the galleries whatever each entry is for; a
+  `library:NAME` entry is the name's default variant. The page is sent
+  with the model pages' policy, as `/me/look` is.
+- **The build panel's Look list** follows the galleries' order: the names
+  they list first (each once), then the rest as the library has them
+  (`libraryOf`'s `order`, from `galleryNameOrder`). The build bar's kinds
+  (decoration, sign, seat, light) are the hub's own and aren't models, so
+  they stay as they are.
+- **Not yet:** a board's and a node's galleries (§6, §7); ratings that
+  people can ask to see; backdrop pictures (colours only so far).

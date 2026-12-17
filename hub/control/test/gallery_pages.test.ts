@@ -4,7 +4,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Choice } from '../src/chooser_page.ts';
-import { arrangeByGalleries, libraryNameOf } from '../src/gallery_pages.ts';
+import { arrangeByGalleries, galleryNameOrder, libraryChoices, libraryKeyOf, libraryNameOf } from '../src/gallery_pages.ts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { HubLooks, libraryOf, lookLimits } from '../src/looks.ts';
+import { makeConfig } from '../src/config.ts';
+import { box, buildGlb } from './glb.ts';
 import { DeckChooser } from '../src/deck_page.ts';
 import type { KeptGallery } from '../src/library_import.ts';
 
@@ -86,5 +92,43 @@ describe('pages from galleries', () => {
         assert.equal(libraryNameOf({ offered: 'abc' }), null);
         const byRef: KeptGallery = { ...gallery, items: [{ kind: 'model', title: 'First pad', for: ['deck'], rating: 'general', tags: [], show: {}, look: { ref: 'library:cyberdeck - hip worn 1' } }] };
         assert.equal(arrangeByGalleries([byRef], 'deck', [choice('cyberdeck - hip worn 1')], libraryNameOf)[0]!.title, 'First pad');
+    });
+
+    it("lists the library to browse, and orders the build panel's looks as the galleries do", () => {
+        const dir = mkdtempSync(join(tmpdir(), 'gallery-pages-'));
+        try {
+            const looks = new HubLooks(join(dir, 'looks'), () => lookLimits(makeConfig({ domain: 'hub.test' }).assets.boardFiles.maxBytes));
+            const glb = (w: number) => buildGlb({ meshes: [{ primitives: [box(w, 0.5, 0.5)] }], nodes: [{ mesh: 0 }] });
+            const credit = (text: string) => ({ text, licence: 'CC0-1.0' });
+            for (const [name, w] of [['armchair', 0.8], ['bench', 1.2], ['crate', 0.6]] as [string, number][]) {
+                looks.addVariant(name, glb(w), { words: `a ${name}`, about: `a ${name}`, suits: ['decoration'], tags: [], credit: credit(`${name} model by Maker`), by: 'hubctl', reviewed: true });
+            }
+            const offered = looks.offer(glb(0.4), 'A figure', 'figure.glb', credit('A figure by Kenney'));
+            const all = libraryChoices(looks);
+            assert.deepEqual(all.map(c => c.value), ['armchair#1', 'bench#1', 'crate#1', `offer:${offered.sha256}`]);
+            assert.equal(all[0]!.title, 'armchair model', "its title from its credit's");
+            assert.match(all[0]!.model!, /^\/assets\/[0-9a-f]{64}$/);
+            //  a blocked file isn't shown
+            assert.equal(libraryChoices(looks, sha => sha === offered.sha256).length, 3);
+            //  laid out by a gallery naming them several ways
+            const g: KeptGallery = {
+                ...gallery,
+                items: [
+                    { kind: 'heading', heading: 'Seats' },
+                    { kind: 'model', title: 'The bench', for: ['thing'], rating: 'general', tags: [], show: {}, look: { library: 'bench', n: 1 } },
+                    { kind: 'model', title: 'The chair', for: ['thing'], rating: 'general', tags: [], show: {}, look: { ref: 'library:armchair' } },
+                    { kind: 'model', title: 'Wear me', for: ['look'], rating: 'general', tags: [], show: {}, look: { offered: offered.sha256 } },
+                ],
+            };
+            const laid = arrangeByGalleries([g], null, all, libraryKeyOf(looks));
+            assert.deepEqual(laid.map(c => `${c.heading ? `[${c.heading.title}] ` : ''}${c.title}`), ['[Seats] The bench', 'The chair', 'Wear me', '[More] crate model']);
+            //  the build panel's list: the galleries' names first, the rest after
+            assert.deepEqual(galleryNameOrder([g]), ['bench', 'armchair']);
+            const lib = libraryOf(looks, undefined, () => galleryNameOrder([g]));
+            assert.deepEqual(lib.libraryList().map(l => l.name), ['bench', 'armchair', 'crate']);
+            assert.deepEqual(libraryOf(looks).libraryList().map(l => l.name), ['armchair', 'bench', 'crate'], 'without galleries, as before');
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 });

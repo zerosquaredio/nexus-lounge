@@ -7,15 +7,17 @@
 //  stay hidden (the owner's, 2026-12-17: until people can ask to see
 //  them). Choices no gallery lists follow, as they were, under "More".
 
-import type { Choice } from './chooser_page.ts';
+import { Chooser, type Choice } from './chooser_page.ts';
+import { assetUrl, type HubLooks, type LibraryCredit } from './looks.ts';
 import type { GalleryUse } from './gallery.ts';
 import type { KeptGallery, KeptGalleryModel } from './library_import.ts';
 
-//  |choices| for a page offering what galleries list |for: use|, each
+//  |choices| for a page offering what galleries list |for: use| (null: a
+//  page that shows all, whatever each is for), each
 //  matched to an entry by |keyOf| (the choice's value) and |entryKey| (the
 //  same for an entry; null for one this page can't offer). The first
 //  |fixed| choices (the page's own: chosen for you, none) stay first
-export function arrangeByGalleries(galleries: KeptGallery[], use: GalleryUse, all: Choice[], entryKey: (look: KeptGalleryModel['look']) => string | null, fixed = 0): Choice[] {
+export function arrangeByGalleries(galleries: KeptGallery[], use: GalleryUse | null, all: Choice[], entryKey: (look: KeptGalleryModel['look']) => string | null, fixed = 0): Choice[] {
     const first = all.slice(0, fixed);
     const choices = all.slice(fixed);
     const byKey = new Map(choices.map(c => [c.value, c] as [string, Choice]));
@@ -29,7 +31,7 @@ export function arrangeByGalleries(galleries: KeptGallery[], use: GalleryUse, al
                 heading = { title: item.heading, ...(item.about ? { about: item.about } : {}) };
                 continue;
             }
-            if (!item.for.includes(use) || 'general' !== item.rating) {
+            if ((use && !item.for.includes(use)) || 'general' !== item.rating) {
                 continue;
             }
             const key = entryKey(item.look);
@@ -71,4 +73,93 @@ export function libraryNameOf(look: KeptGalleryModel['look']): string | null {
         return look.ref.slice(8).replace(/#\d+$/, '');
     }
     return null;
+}
+
+//  The library names the galleries list, in their order (each once): for
+//  lists that follow them (the build panel's looks)
+export function galleryNameOrder(galleries: KeptGallery[]): string[] {
+    const out: string[] = [];
+    for (const g of galleries) {
+        for (const item of g.items) {
+            const name = 'model' === item.kind && 'general' === item.rating ? libraryNameOf(item.look) : null;
+            if (name && !out.includes(name)) {
+                out.push(name);
+            }
+        }
+    }
+    return out;
+}
+
+//  ── Browsing the hub's library (/space/library) ──────────────────────
+
+//  a page that only shows: no form, each picture without scripts a link
+//  to its file
+export const LibraryBrowser = new Chooser({ path: null, field: 'show', choose: '', chosen: '', current: '' });
+
+//  a credit's line and source, as a tile shows them
+const tileCredit = (c: LibraryCredit | undefined) =>
+    c ? { credit: `${c.text}${c.licence ? `, ${c.licence}` : ''}`, ...(c.url ? { source: c.url } : {}) } : {};
+//  a model's title: its credit's, before "by", else the given
+const titleOf = (c: LibraryCredit | undefined, otherwise: string) => {
+    const at = c?.text.lastIndexOf(' by ') ?? -1;
+    return (at > 0 ? c!.text.slice(0, at).trim() : '') || otherwise;
+};
+
+//  Everything the hub's library shows: each reviewed model of each name
+//  ("NAME#N"), then each look offered to people ("offer:SHA"); none
+//  blocked
+export function libraryChoices(looks: HubLooks, blocked?: (sha256: string) => boolean): Choice[] {
+    const out: Choice[] = [];
+    for (const l of looks.library()) {
+        for (const v of l.variants) {
+            if ('model' !== v.kind || 'reviewed' !== v.status || blocked?.(v.sha256)) {
+                continue;
+            }
+            out.push({
+                value: `${l.name}#${v.n}`,
+                title: titleOf(v.credit, l.variants.length > 1 ? `${l.name} ${v.n}` : l.name),
+                words: v.words,
+                ...(v.icon ? { picture: assetUrl(v.icon.sha256) } : {}),
+                model: assetUrl(v.sha256),
+                open: assetUrl(v.sha256),
+                ...tileCredit(v.credit),
+                current: false,
+            });
+        }
+    }
+    for (const o of looks.offered()) {
+        if (blocked?.(o.sha256)) {
+            continue;
+        }
+        out.push({
+            value: `offer:${o.sha256}`,
+            title: o.title,
+            words: 'a look people may wear',
+            ...(o.icon ? { picture: assetUrl(o.icon.sha256) } : {}),
+            model: assetUrl(o.sha256),
+            open: assetUrl(o.sha256),
+            ...tileCredit(o.credit),
+            current: false,
+        });
+    }
+    return out;
+}
+
+//  A gallery entry's key among libraryChoices: its variant, a library
+//  name it names (its default, without a number), or an offered look
+export function libraryKeyOf(looks: HubLooks): (look: KeptGalleryModel['look']) => string | null {
+    return look => {
+        if ('library' in look) {
+            return `${look.library}#${look.n}`;
+        }
+        if ('offered' in look) {
+            return `offer:${look.offered}`;
+        }
+        const m = /^library:(.+?)(?:#(\d+))?$/.exec(look.ref);
+        if (!m) {
+            return null;
+        }
+        const n = m[2] ? Number(m[2]) : looks.variant(m[1]!)?.name.default;
+        return undefined === n ? null : `${m[1]}#${n}`;
+    };
 }

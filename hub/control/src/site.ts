@@ -171,7 +171,7 @@ import type { BoardManifests } from './board_manifests.ts';
 import { classOfSlot, LevelNames, modelBytes } from './levels.ts';
 import type { Deck, HubLooks, LibraryName, LibraryVariant, LookRef, WorldLooks } from './looks.ts';
 import { DeckChooser, DeckPath, deckChoices, deckTitle } from './deck_page.ts';
-import { arrangeByGalleries, libraryNameOf } from './gallery_pages.ts';
+import { arrangeByGalleries, galleryNameOrder, LibraryBrowser, libraryChoices, libraryKeyOf, libraryNameOf } from './gallery_pages.ts';
 import type { HubGalleries } from './library_import.ts';
 import { ModelsChooser, ModelsPath, modelChoices } from './models_page.ts';
 import { LookChooser, LookPath, lookChoices, type LookOffers } from './look_page.ts';
@@ -868,7 +868,8 @@ export function createSite(deps: SiteDeps): Site {
             //  the hub's library (looks step c): reviewed variants to choose
             //  from, and a builder's own uploads; one withdrawn is still worn
             //  where it was chosen, nothing blocked offered
-            ...(deps.hubLooks ? libraryOf(deps.hubLooks, deps.lookBlocked ?? undefined) : {}),
+            //  (in the galleries' order where they list them, H47)
+            ...(deps.hubLooks ? libraryOf(deps.hubLooks, deps.lookBlocked ?? undefined, () => galleryNameOrder(deps.galleries?.list() ?? [])) : {}),
             uploads: did => uploadRoom(did),
             stations: place => (stationsNow().get(`zone:${place}`) ?? []).map(s => ({ id: s.id, name: s.name })),
             nodeInterface: place => nodeInterfaceText(place),
@@ -3237,6 +3238,13 @@ ${'picture' === v.kind ? `<p><img src="/assets/${v.sha256}" alt="${esc(v.words)}
         const waiting = curates ? looks.uploads({ status: 'proposed' }) : [];
         const mine = looks.uploads({ by: who.did }).filter(x => 'withdrawn' !== x.variant.status);
         const mode = config.space.building.uploads;
+        //  everything in it, to look through: as the hub's galleries lay
+        //  it out (H47), the rest after
+        const all = libraryChoices(looks, deps.lookBlocked ?? undefined);
+        const browse = all.length
+            ? `<h2>Browse the library</h2>
+${LibraryBrowser.page('<p>Every model in this hub\'s library, and the looks people may wear. Pick one to see it turn on the stage.</p>', arrangeByGalleries(deps.galleries?.list() ?? [], null, all, libraryKeyOf(looks)), '')}`
+            : '';
         return page(
             'The library',
             `${notice ? `<p class="notice">${esc(notice)}</p>` : ''}
@@ -3245,6 +3253,7 @@ ${'picture' === v.kind ? `<p><img src="/assets/${v.sha256}" alt="${esc(v.words)}
                 'off' === mode ? 'this hub takes none.' : 'approve' === mode ? "each is its uploader's to use at once, and everyone's once a curator reviews it." : "everyone's as soon as it's up."
             } Upload from the map, in build mode.${room ? ` You have ${(room.used / 1024 / 1024).toFixed(1)} of ${(room.quota / 1024 / 1024).toFixed(0)} MB up.` : ''}</p>
 ${deps.lookPreviews && mayPreview(who.did) ? `<p>To see a model as this hub would draw it, and the lighter copy it would make for phones, before you upload it: <a href="${PreviewPath}">the preview</a>.</p>` : ''}
+${browse}
 ${curates ? `<h2>Waiting for review (${waiting.length})</h2>${waiting.length ? waiting.map(x => show(x, [['review', 'Add it to the library'], ['withdraw', 'Withdraw it']])).join('') : '<p class="dim">Nothing waits.</p>'}` : ''}
 <h2>Yours (${mine.length})</h2>${mine.length ? mine.map(x => show(x, [['withdraw', 'Withdraw it']])).join('') : '<p class="dim">You have no uploads here.</p>'}
 <p class="dim">To report one: <a href="/report">the report form</a>, with its file's address.</p>`,
@@ -5690,12 +5699,12 @@ ${footer()}`,
                 const found = deps.hubLooks.variant(name, n);
                 const curates = buildRights.curates({ did: who.did });
                 if (!found || !['review', 'withdraw'].includes(act ?? '') || ('review' === act ? !curates : !curates && found.variant.by !== who.did)) {
-                    return send(res, 403, libraryPage(who, "That isn't yours to do."));
+                    return send(res, 403, libraryPage(who, "That isn't yours to do."), { 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl) });
                 }
                 deps.hubLooks.reviewVariant(name, n, act as 'review' | 'withdraw');
                 log(`library: ${who.did} ${'review' === act ? 'reviewed' : 'withdrew'} "${name}" ${n}`);
                 building?.refreshAll();
-                return send(res, 200, libraryPage(who, `"${name}" ${n} ${'review' === act ? 'is in the library for everyone' : 'is withdrawn: kept where it was chosen, offered no more'}.`));
+                return send(res, 200, libraryPage(who, `"${name}" ${n} ${'review' === act ? 'is in the library for everyone' : 'is withdrawn: kept where it was chosen, offered no more'}.`), { 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl) });
             }
 
             if (moderation && ('/space/mute' === path || '/space/report' === path || '/space/volume' === path)) {
@@ -6994,7 +7003,8 @@ ${footer()}`,
         }
 
         if (LibraryPath === path) {
-            return who ? send(res, 200, libraryPage(who)) : redirect(res, '/signin');
+            //  (its browse stage a model viewer's: the model pages' policy)
+            return who ? send(res, 200, libraryPage(who), { 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl), 'Cache-Control': 'private, no-store' }) : redirect(res, '/signin');
         }
 
         //  the preview page (look_preview.ts), and a tried file's models
