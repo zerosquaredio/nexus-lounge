@@ -46,7 +46,7 @@ import { memberAssetsSummary } from './member_assets.ts';
 import { SourceChecks, type CheckedFiles, type SourceCheck } from './source_check.ts';
 import { fetchProgramSource, findProgram } from './board_objects.ts';
 import { Access, askName, askText, fileHas, roomSettingOf } from './access.ts';
-import { EngineFiles, VoiceWords, WordModelNames, WordModels, type WordModel } from './voice_words.ts';
+import { DefaultSpeechVoices, EngineFiles, SpeechVoiceNames, VoiceWords, WordModelNames, WordModels, voiceTitle, type WordModel } from './voice_words.ts';
 
 export const Usage = `Usage: node src/cli.ts [--config FILE] COMMAND
 
@@ -182,6 +182,13 @@ with, served from the hub, offered as soon as installed
                          its recorded hash: copied from DIR (laid out as
                          the hub's voice folder) or fetched from where it's
                          recorded (jsDelivr, Hugging Face)
+  voice install kokoro [VOICE...] [--from DIR]
+                         typed lines spoken (build_voice.md §2e): the
+                         engine, eSpeak NG's phonemizer, Kokoro (92 MB) and
+                         the voices named (af_heart af_bella am_michael
+                         am_fenrir bf_emma bm_george if none), checked as
+                         above
+  voice voices           Kokoro's English voices, and which are installed
 
 The hub's library of named looks (build_looks_content.md decisions 4 and
 11): each name ("plaster", "armchair") with numbered variants, reviewed
@@ -1162,6 +1169,21 @@ export async function run(argv: string[]): Promise<void> {
                         const files = [...EngineFiles, ...WordModels[m]];
                         const missing = files.filter(f => !words.file(f.path)).length;
                         console.log(`  ${m}: ${have.includes(m) ? 'installed' : `${missing} of ${files.length} files missing`}`);
+                    }
+                    const speech = words.speech();
+                    console.log(`  kokoro (typed lines spoken): ${speech.ready ? `installed, voices ${speech.voices.join(', ') || 'none'}` : 'not installed'}`);
+                    return;
+                }
+                if ('install' === what && 'kokoro' === positional[2]) {
+                    const voices = positional.slice(3);
+                    const { kept, added } = await words.installSpeech(voices.length ? voices : DefaultSpeechVoices, options.from ?? null, undefined, line => console.log(line));
+                    console.log(`${added} files installed, ${kept} there already; the hub speaks typed lines with ${words.speech().voices.map(voiceTitle).join(', ')}.`);
+                    return;
+                }
+                if ('voices' === what) {
+                    const have = new Set(words.speech().voices);
+                    for (const v of SpeechVoiceNames) {
+                        console.log(`  ${v.padEnd(12)} ${voiceTitle(v)}${have.has(v) ? '  installed' : ''}`);
                     }
                     return;
                 }

@@ -217,6 +217,48 @@ describe('places in the live model', () => {
         assert.equal(ben.sent.length, 0);
     });
 
+    it('sends a line typed in a place to the browsers of those there, to speak in its voice (space.said, build_voice.md §2e)', () => {
+        const { world, sources, profiles, registry } = setup();
+        const Cara = 'did:plc:caracaracaracaracaracara';
+        profiles.signedIn({ did: Cara, handle: 'cara.example' });
+        const live = new Live(sources, { sessionValid: () => true });
+        const viewer = (did: string, p: ReturnType<typeof peer>, door = false) => ({
+            you: `person:${did}`, did: door ? null : did, bbs: door ? 'coolbbs' : null, actor: did, allowed: () => true, why: () => '', muter: did,
+            view: { entities: [], presence: [], groups: [], links: [] } as LiveState, peer: p, at: null, atSince: '', acted: 0, said: [],
+        });
+        const [ana, ben, cara, door] = [peer(), peer(), peer(), peer()];
+        live.viewers.add(viewer(Ana, ana) as never);
+        live.viewers.add(viewer(Ben, ben) as never);
+        live.viewers.add(viewer(Cara, cara) as never);
+        live.viewers.add(viewer(Ben, door, true) as never);
+        world.enter(Ana);
+        world.enter(Ben);
+        world.enter(Cara);
+        const voice = { a: 'af_heart', b: 'af_bella', k: 0.6 };
+        //  to those standing there by a browser, not the speaker nor a door
+        assert.equal(live.said(Ana, 'entry', 'Hello there!', voice), 2);
+        const got = ben.sent.at(-1)!;
+        assert.deepEqual([got.$type, got.person, got.text, got.voice], ['nexus.cyberspace.dev.space.said', `person:${Ana}`, 'Hello there!', { a: 'af_heart', b: 'af_bella', share: 60 }]);
+        const saids = (p: ReturnType<typeof peer>) => p.sent.filter(m => /\.said$/.test(String(m.$type))).length;
+        assert.equal(saids(ana), 0);
+        assert.equal(saids(door), 0, 'a door plays no sound');
+        //  not to those elsewhere, nor to those who'd rather not hear it
+        world.go(Cara, 'north');
+        assert.equal(live.said(Ana, 'entry', 'Again.', voice), 1);
+        profiles.setVoice(Ben, { speak: false });
+        assert.equal(live.said(Ana, 'entry', 'And again.', voice), 0);
+        profiles.setVoice(Ben, { speak: true, hear: 'text' });
+        assert.equal(live.said(Ana, 'entry', 'Once more.', voice), 0, 'voices as text: nothing spoken');
+        profiles.setVoice(Ben, { hear: null });
+        //  nor to those who muted the speaker's sound
+        new Moderation(registry.db).mute(Ben, `person:${Ana}`, '@ana.example', true);
+        assert.equal(live.said(Ana, 'entry', 'Hm.', voice), 0);
+        //  cut at 300 characters
+        new Moderation(registry.db).unmute(Ben, `person:${Ana}`);
+        live.said(Ana, 'entry', 'x'.repeat(400), voice);
+        assert.equal((ben.sent.at(-1)!.text as string).length, 300);
+    });
+
     it('moves a viewer by their word, answers what it cannot do, and tells everyone who moved', () => {
         const { world, sources } = setup();
         const live = new Live(sources, { sessionValid: () => true });

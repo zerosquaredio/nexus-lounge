@@ -606,6 +606,8 @@ export const MapScript = String.raw`(function () {
         var told = 'string' === typeof message.now ? Date.parse(message.now) : NaN;
         if (told) { clockOffset = told - Date.now(); }
         if (heard(message)) { return; }
+        //  a line typed here, to be spoken (build_voice.md §2e)
+        if (/\.said$/.test(message.$type)) { voiceLine(message); return; }
         if (/\.snapshot$/.test(message.$type)) {
             base = message.$type.replace(/\.snapshot$/, '');
             you = message.you;
@@ -4295,7 +4297,19 @@ export const MapScript = String.raw`(function () {
             voiceSay("Your words can't be written down here.");
         });
     }
+    //  ── Typed lines spoken (build_voice.md §2e, voice/speak_lines.js): a
+    //  line someone types here, as the hub sends it, spoken from where they
+    //  stand while voice is on
+    var speakLines = null;
+    function voiceLine(message) {
+        if (!voice) { return; }
+        (speakLines ? Promise.resolve(speakLines) : import('/voice/speak_lines.js').then(function (m) {
+            speakLines = speakLines || new m.SpeakLines({ voice: function () { return voice; }, say: voiceSay });
+            return speakLines;
+        })).then(function (s) { if (voice) { s.line(message); } }).catch(function () {});
+    }
     function voiceOff() {
+        if (speakLines) { speakLines.stop(); speakLines = null; }
         if (micWords) { micWords.stop(); micWords = null; }
         //  let go first: stopping tells the page nobody's speaking, which
         //  draws, which mustn't find voice still on and stop it again

@@ -11,7 +11,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { VoiceScripts } from '../src/model_files.ts';
-import { EngineFiles } from '../src/voice_words.ts';
+import { EngineFiles, SpeechFiles } from '../src/voice_words.ts';
 
 const control = join(import.meta.dirname, '..');
 const vendorDir = join(control, 'vendor', 'livekit');
@@ -33,8 +33,22 @@ describe("voice's scripts", () => {
             'voice/mic_words.js',
             'voice/voice_devices.js',
             'voice/mic_test.js',
+            'voice/speak_lines.js',
+            'voice/speak_worker.js',
+            'voice/kokoro_text.js',
         ]);
-        assert.deepEqual(readdirSync(join(control, 'voice')).sort(), ['mic_test.js', 'mic_words.js', 'space_voice.js', 'space_words.js', 'voice_devices.js', 'words_capture.js', 'words_worker.js']);
+        assert.deepEqual(readdirSync(join(control, 'voice')).sort(), [
+            'kokoro_text.js',
+            'mic_test.js',
+            'mic_words.js',
+            'space_voice.js',
+            'space_words.js',
+            'speak_lines.js',
+            'speak_worker.js',
+            'voice_devices.js',
+            'words_capture.js',
+            'words_worker.js',
+        ]);
     });
 
     it("has LiveKit's client exactly as its README records, with its licence", () => {
@@ -130,6 +144,43 @@ describe("voice's scripts", () => {
         //  the sound goes to the worker alone, and words to the page
         assert.match(words, /this\.worker\.postMessage\(\{ type: 'words', id, audio \}/);
         assert.match(words, /this\.page\.said\(text\)/);
+    });
+
+    //  Typed lines spoken (build_voice.md §2e): made in the listener's own
+    //  browser from the hub's files alone, played through the voice's sound
+    it('speaks typed lines with nothing but the hub: no address, nothing kept, through the voice', () => {
+        const lines = uncommented('speak_lines.js');
+        const worker = uncommented('speak_worker.js');
+        const text = uncommented('kokoro_text.js');
+        for (const [name, code] of [['speak_lines.js', lines], ['speak_worker.js', worker], ['kokoro_text.js', text]] as const) {
+            assert.doesNotMatch(code, /\b(?:https?|wss?):\/\//, `${name} names no address`);
+            assert.doesNotMatch(code, /\bWebSocket\b|\bXMLHttpRequest\b|\bsendBeacon\b/, `${name} sends nothing`);
+            assert.doesNotMatch(code, /\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bdocument\.cookie\b/, `${name} keeps nothing`);
+            assert.doesNotMatch(code, /\binnerHTML\b|\beval\s*\(|\bnew\s+Function\b|\bnew Audio\(|\bMediaRecorder\b|\bgetUserMedia\b/, name);
+        }
+        //  the page's part: imports nothing, fetches nothing, and plays
+        //  through the voice (its limiter, one's level for them, their mute)
+        assert.doesNotMatch(lines, /^\s*import\b|\bimport\s*\(|\bfetch\s*\(/m);
+        assert.deepEqual([...lines.matchAll(/new Worker\('([^']+)'/g)].map(m => m[1]), ['/voice/speak_worker.js']);
+        assert.match(lines, /voice\.play\(line\.did, samples, line\.rate\)/);
+        //  the worker: transformers.js and the normaliser; the voices alone
+        //  fetched itself, from the hub's path, by a checked name
+        assert.deepEqual([...worker.matchAll(/from\s*'([^']+)'/g)].map(m => m[1]), ['./engine/transformers.min.js', './kokoro_text.js']);
+        assert.deepEqual([...worker.matchAll(/fetch\(([^)]+)\)/g)].map(m => m[1]), ['`/voice/models/kokoro/voices/${name}.bin`']);
+        assert.match(worker, /if \(!VoiceName\.test\(name\)\) \{\s*throw/);
+        assert.match(worker, /env\.allowRemoteModels = false;/);
+        assert.match(worker, /env\.localModelPath = '\/voice\/models\/';/);
+        //  the normaliser: kokoro-js's, importing only the hub's phonemizer
+        assert.deepEqual([...text.matchAll(/from\s*'([^']+)'/g)].map(m => m[1]), ['./engine/phonemizer.js']);
+        assert.doesNotMatch(text, /\bfetch\s*\(/);
+        //  their licences: kokoro-js's (Apache) and the phonemizer's, with
+        //  eSpeak NG's GPL beside it and the file's hash
+        assert.match(readFileSync(join(control, 'vendor', 'kokoro-js', 'LICENSE'), 'utf8'), /Apache License\s+Version 2\.0/);
+        assert.match(readFileSync(join(control, 'vendor', 'phonemizer', 'COPYING-espeak-ng'), 'utf8'), /GNU GENERAL PUBLIC LICENSE\s+Version 3/);
+        const readme = readFileSync(join(control, 'vendor', 'phonemizer', 'README.md'), 'utf8');
+        assert.ok(readme.includes(SpeechFiles.find(f => f.path === 'engine/phonemizer.js')!.sha256));
+        //  the voice plays a line through what every voice goes through
+        assert.match(code, /play\(did, samples, rate\) \{[^]*?source\.connect\(limiter\)\.connect\(gain\)\.connect\(panner\)\.connect\(this\.output\)/);
     });
 
     //  The mic and speakers chosen, and /me's test (build_voice.md §2d)

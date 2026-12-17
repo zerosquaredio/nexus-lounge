@@ -14,7 +14,7 @@ import { Profiles } from '../src/profiles.ts';
 import { Registry } from '../src/registry.ts';
 import { createSite } from '../src/site.ts';
 import { Voice } from '../src/voice.ts';
-import { EngineFiles, voiceSettingsOf, VoiceWords, WordModels, type WordsFile } from '../src/voice_words.ts';
+import { EngineFiles, speakingVoice, voiceSettingsOf, voiceTitle, VoiceWords, WordModels, type WordsFile } from '../src/voice_words.ts';
 import { Moderation } from '../src/moderation.ts';
 import { Presence } from '../src/presence.ts';
 import { World } from '../src/world.ts';
@@ -103,9 +103,28 @@ describe("spoken lines' files", () => {
     });
 
     it("reads a person's choices, anything not understood as the default", () => {
-        assert.deepEqual(voiceSettingsOf(null), { hear: null, write: true, model: 'tiny' });
-        assert.deepEqual(voiceSettingsOf({ hear: 'text', write: false, model: 'base' }), { hear: 'text', write: false, model: 'base' });
-        assert.deepEqual(voiceSettingsOf({ hear: 'loud', write: 'no', model: 'huge' }), { hear: null, write: true, model: 'tiny' });
+        assert.deepEqual(voiceSettingsOf(null), { hear: null, write: true, model: 'tiny', speak: true, as: null });
+        assert.deepEqual(voiceSettingsOf({ hear: 'text', write: false, model: 'base', speak: false, as: { a: 'af_heart', b: 'af_bella', k: 0.63 } }), {
+            hear: 'text',
+            write: false,
+            model: 'base',
+            speak: false,
+            as: { a: 'af_heart', b: 'af_bella', k: 0.6 },
+        });
+        assert.deepEqual(voiceSettingsOf({ hear: 'loud', write: 'no', model: 'huge', as: { a: 'someone_famous' } }), { hear: null, write: true, model: 'tiny', speak: true, as: null });
+        //  a blend of a voice with itself is the voice alone
+        assert.deepEqual(voiceSettingsOf({ as: { a: 'am_michael', b: 'am_michael', k: 0.5 } }).as, { a: 'am_michael', b: null, k: 1 });
+    });
+
+    it('speaks each person in their own voice where the hub has it, else one picked from their account', () => {
+        const mine = { a: 'af_heart', b: 'af_bella', k: 0.6 };
+        assert.deepEqual(speakingVoice(Ana, mine, ['af_heart', 'af_bella', 'am_michael']), mine);
+        //  not installed: picked, the same each time, among those there are
+        const picked = speakingVoice(Ana, mine, ['am_michael', 'bf_emma']);
+        assert.ok(['am_michael', 'bf_emma'].includes(picked!.a));
+        assert.deepEqual(speakingVoice(Ana, null, ['am_michael', 'bf_emma']), picked);
+        assert.equal(speakingVoice(Ana, null, []), null);
+        assert.equal(voiceTitle('bf_emma'), "Emma (British, a woman's voice)");
     });
 });
 
@@ -270,7 +289,7 @@ describe('spoken lines on the running hub', () => {
             h.world.enter(Ana);
             assert.deepEqual(JSON.parse((await h.call('POST', '/space/voice/pass', 'ana')).text).words, { model: 'tiny', write: true, hear: 'both' });
             const set = await h.call('POST', '/space/voice/settings', 'ana', 'hear=text&write=off');
-            assert.deepEqual(JSON.parse(set.text), { hear: 'text', write: false, model: 'tiny' });
+            assert.deepEqual(JSON.parse(set.text), { hear: 'text', write: false, model: 'tiny', speak: true, as: null });
             assert.deepEqual(JSON.parse((await h.call('POST', '/space/voice/pass', 'ana')).text).words, { model: null, write: false, hear: 'text' });
             assert.equal((await h.call('POST', '/space/voice/settings', 'ana', 'hear=loud')).status, 400);
             //  the chat's ticket carries it, for /voice and the spoken lines' mark
@@ -285,7 +304,7 @@ describe('spoken lines on the running hub', () => {
             assert.match(me.text, /id="voice-write"/);
             assert.match(String(me.headers['content-security-policy']), /script-src 'self'; worker-src 'self'; connect-src 'self';/);
             assert.equal((await h.call('POST', '/me/voice', 'ana', 'write=on&hear=default')).status, 303);
-            assert.deepEqual(h.profiles.voice(Ana), { hear: null, write: true, model: 'tiny' });
+            assert.deepEqual(h.profiles.voice(Ana), { hear: null, write: true, model: 'tiny', speak: true, as: null });
         } finally {
             await h.close();
         }

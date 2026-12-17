@@ -387,6 +387,9 @@ export class Chat {
     sweepTimer: NodeJS.Timeout | null = null;
     //  what was said in the room lately, oldest first
     recentLines: RecentMessage[] = [];
+    //  told each line the hub's own connection hears in a place's room
+    //  (typed lines spoken, build_voice.md §2e)
+    private heardListeners: ((m: RecentMessage) => void)[] = [];
     //  when each person last spoke in the room, by DID (H19)
     spoke = new Map<string, number>();
     //  the rooms the hub holds: every place's and every channel (H23);
@@ -657,9 +660,20 @@ export class Chat {
         return true;
     }
 
+    onHeard(listener: (m: RecentMessage) => void): void {
+        this.heardListeners.push(listener);
+    }
+
     heard(m: RecentMessage): void {
         if (m.did) {
             this.spoke.set(m.did, Date.parse(m.time) || Date.now());
+        }
+        for (const l of this.heardListeners) {
+            try {
+                l(m);
+            } catch (e) {
+                this.log(`chat: a line heard went wrong: ${e instanceof Error ? e.message : String(e)}`);
+            }
         }
         this.recentLines.push(m);
         if (this.recentLines.length > MaxRecent) {

@@ -57,7 +57,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Duplex } from 'node:stream';
 import { BbsChatPath, ChatPath, type Chat } from './chat.ts';
 import { SweepMs, type Voice } from './voice.ts';
-import { HearChoices, voiceSettingsOf, WordModelNames, type VoiceSettings, type VoiceWords } from './voice_words.ts';
+import { HearChoices, speakingVoice, speechVoiceOf, voiceSettingsOf, voiceTitle, WordModelNames, type VoiceSettings, type VoiceWords } from './voice_words.ts';
 import {
     chatPageBody,
     chatPane,
@@ -158,7 +158,7 @@ import {
     modelPageBody,
 } from './art_page.ts';
 import type { BoardModels } from './board_models.ts';
-import { DrawingModels, DrawingWorkers, modelPagePolicy, viewerFile, ViewerStyle, VoiceWorker } from './model_files.ts';
+import { DrawingModels, DrawingWorkers, modelPagePolicy, viewerFile, ViewerStyle, VoiceWorkers } from './model_files.ts';
 import { boardReport, LookPreviews, PreviewFilePath, PreviewPath, previewPageBody, PreviewStyle } from './look_preview.ts';
 import { gridText, parseAnsi } from './ansi.ts';
 import { artHtml, ArtStyle } from './art_html.ts';
@@ -1215,6 +1215,27 @@ export function createSite(deps: SiteDeps): Site {
             : null;
     if (chat && live) {
         chat.onChange = () => live.poke();
+    }
+    //  Typed lines spoken (build_voice.md §2e): a line said in a place's room
+    //  (not an emote, nor a line already said aloud), by someone who may be
+    //  heard there, goes to the browsers of those standing there, in the
+    //  speaker's voice, where the hub has Kokoro installed
+    if (chat && live && world && deps.voice && deps.voiceWords && profiles) {
+        const words = deps.voiceWords;
+        chat.onHeard?.(m => {
+            if (!m.did || !m.room || m.text.startsWith('\x01') || !m.text.trim()) {
+                return;
+            }
+            const place = world.places.find(p => p.room.toLowerCase() === m.room);
+            if (!place || placeSound?.of(place.id)?.off || soundBanOf(m.did, place.id)) {
+                return;
+            }
+            const installed = words.speech().voices;
+            const voice = speakingVoice(m.did, profiles.voice(m.did).as, installed);
+            if (voice) {
+                live.said(m.did, place.id, m.text.replace(/[\x00-\x1f\x7f]+/g, ' ').trim(), voice);
+            }
+        });
     }
     if (deps.pictures && live) {
         deps.pictures.onChange = () => live.poke();
@@ -2734,9 +2755,45 @@ ${models
 ${write}
 ${model}
 <p class="hint">In the chat or a BBS's door, /voice text, /voice audio or /voice both does the same as the buttons above.</p>
+${speechSection(did, s)}
 <h3>Listening beside a door or the chat</h3>
 <p>In the world from a BBS's door, or from the chat alone? <a href="${ListenPath}">The listening page</a> plays the voices of the place you stand in, beside it, and lets you talk.</p>
 ${devicesSection(s.write && models.includes(s.model) ? s.model : (models[0] ?? ''))}`;
+    }
+
+    //  /me: typed lines spoken (build_voice.md §2e), where the hub has
+    //  Kokoro: hearing others' typed lines, and the voice one's own are in
+    function speechSection(did: string, s: VoiceSettings): string {
+        const installed = deps.voiceWords?.speech().voices ?? [];
+        if (!installed.length) {
+            return '';
+        }
+        const button = (name: string, value: string, label: string) =>
+            `<form class="inline" method="post" action="/me/voice"><input type="hidden" name="${name}" value="${value}"><button>${esc(label)}</button></form>`;
+        const now = speakingVoice(did, s.as, installed)!;
+        const said = (v: { a: string; b: string | null; k: number }) =>
+            v.b ? `a blend: ${Math.round(v.k * 100)}% ${voiceTitle(v.a)}, ${Math.round((1 - v.k) * 100)}% ${voiceTitle(v.b)}` : voiceTitle(v.a);
+        const options = (chosen: string | null, none: string) =>
+            (none ? `<option value="">${esc(none)}</option>` : '') +
+            installed.map(v => `<option value="${esc(v)}"${v === chosen ? ' selected' : ''}>${esc(voiceTitle(v))}</option>`).join('');
+        const shares = [9, 8, 7, 6, 5, 4, 3, 2, 1]
+            .map(t => `<option value="${t * 10}"${Math.round(now.k * 10) === t ? ' selected' : ''}>${t * 10}% the first, ${100 - t * 10}% the second</option>`)
+            .join('');
+        return `<h3>Typed lines spoken</h3>
+<p>${
+            s.speak
+                ? "<strong>On:</strong> what others type in the place you stand in is spoken to you, from where they stand, once you've turned voice on on the map."
+                : "<strong>Off:</strong> others' typed lines are only shown, not spoken."
+        } ${button('speak', s.speak ? 'off' : 'on', s.speak ? "Don't speak typed lines to me" : 'Speak typed lines to me')}</p>
+<p>Your typed lines are spoken to others in <strong>${esc(said(now))}</strong>${s.as ? '' : ', picked for you until you choose'}.</p>
+<form method="post" action="/me/voice" class="speech-voice">
+<p><label for="speech-as">Your voice</label> <select id="speech-as" name="as">${options(now.a, '')}</select>
+<label for="speech-blend">blended with</label> <select id="speech-blend" name="blend">${options(now.b, 'no other')}</select>
+<label for="speech-share" class="sr">How much of each</label> <select id="speech-share" name="share">${shares}</select>
+<button>Use this voice</button></p></form>
+${s.as ? `<p>${button('as', 'default', 'Let the hub pick my voice')}</p>` : ''}
+<p class="hint">The voices are Kokoro's (hexgrad, Apache 2.0); none imitates a real person, and a blend of two is a voice of your own.
+Speech is made in each listener's browser (a download of about 95 MB the first time), and nothing you type leaves the hub's chat.</p>`;
     }
 
     //  /me: the mic and speakers, and a test (build_voice.md §2d), run by
@@ -4721,6 +4778,27 @@ ${list || '<p class="dim">None.</p>'}
             }
             given.model = model as VoiceSettings['model'];
         }
+        //  typed lines spoken (§2e): hearing others', and one's own voice
+        const speak = form.get('speak');
+        if (null !== speak) {
+            if ('on' !== speak && 'off' !== speak) {
+                return null;
+            }
+            given.speak = 'on' === speak;
+        }
+        const as = form.get('as');
+        if (null !== as) {
+            if ('default' === as) {
+                given.as = null;
+            } else {
+                const share = Number(form.get('share') ?? '50') / 100;
+                const v = speechVoiceOf({ a: as, b: form.get('blend') || null, k: share });
+                if (!v) {
+                    return null;
+                }
+                given.as = v;
+            }
+        }
         if (!Object.keys(given).length || !profiles) {
             return null;
         }
@@ -6325,7 +6403,7 @@ ${footer()}`,
                 //  the worker that writes down speech: its own policy, as a
                 //  page's (a worker takes the policy its script comes with):
                 //  the hub's scripts, WebAssembly, and the hub's address alone
-                ...(VoiceWorker === path ? { 'Content-Security-Policy': `default-src 'none'; script-src 'self' ${DrawingModels}; connect-src 'self'` } : {}),
+                ...(VoiceWorkers.includes(path) ? { 'Content-Security-Policy': `default-src 'none'; script-src 'self' ${DrawingModels}; connect-src 'self'` } : {}),
             });
             return void res.end('HEAD' === req.method ? undefined : script.body);
         }

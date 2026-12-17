@@ -90,9 +90,14 @@ export const VoiceScripts = [
     //  the mic and speakers chosen, and /me's test of them (§2d)
     'voice/voice_devices.js',
     'voice/mic_test.js',
+    //  typed lines spoken (§2e): the page's part, the worker running
+    //  Kokoro, and kokoro-js's text normaliser (vendor/kokoro-js/)
+    'voice/speak_lines.js',
+    'voice/speak_worker.js',
+    'voice/kokoro_text.js',
 ];
-//  the worker, served with a policy of its own
-export const VoiceWorker = '/voice/words_worker.js';
+//  the workers, served with a policy of their own
+export const VoiceWorkers = ['/voice/words_worker.js', '/voice/speak_worker.js'];
 
 //  The sky picture that lights outdoor places at Standard and Full detail
 //  (build_looks_content.md §16): Poly Haven's "Kloofendal 48d Partly Cloudy

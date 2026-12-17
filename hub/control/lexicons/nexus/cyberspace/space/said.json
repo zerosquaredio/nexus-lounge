@@ -1,0 +1,50 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.said",
+  "defs": {
+    "main": {
+      "type": "object",
+      "required": [
+        "version",
+        "seq",
+        "person",
+        "text",
+        "voice"
+      ],
+      "description": "A line someone typed in the place this viewer stands in, for the viewer's browser to speak, from where they stand, in their voice (build_voice.md §2e). Sent to a browser's stream alone, and not to the speaker, to anyone who muted them or their sound, or to those who turned typed lines spoken off or hear voices as text. Since space 1.26.",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "const": 1,
+          "description": "The live model's version."
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "person": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Who typed it, as the model names people."
+        },
+        "text": {
+          "type": "string",
+          "maxGraphemes": 300,
+          "maxLength": 3000,
+          "description": "The line, cut at 300 characters."
+        },
+        "voice": {
+          "type": "object",
+          "required": ["a", "share"],
+          "nullable": ["b"],
+          "description": "The voice it's spoken in: one of the hub's Kokoro voices (a), or a blend of two (a and b), a's share of it as a percentage.",
+          "properties": {
+            "a": { "type": "string", "maxLength": 32 },
+            "b": { "type": "string", "maxLength": 32 },
+            "share": { "type": "integer", "minimum": 10, "maximum": 100, "description": "a's share, in percent: 100 for a alone." }
+          }
+        }
+      }
+    }
+  }
+}

@@ -317,6 +317,59 @@ muting and stronger tools for owners and admins (§2f).
 | 4.9 | **Mouths moving** | Ready for step 6: kokoro-js can give word timings (the "timestamped" model, as HeadTTS uses), from which mouth shapes follow. Step 4 keeps them; step 6 uses them |
 | 4.10 | **Language** | **English first** (Kokoro's English is its best). A line in another language is spoken with a voice of that language where the hub has one, else not spoken. Later with translation (decision 9) |
 
+**Tried 2026-12-16, before building:** Kokoro in a browser from local
+files alone works, with the hub's own engine (transformers.js 4.3.2 and
+its ONNX Runtime files, the same hashes as Whisper's), so speech adds no
+engine of its own. What it takes:
+
+- **Not the kokoro-js package as it is:** it always fetches voices from
+  huggingface.co (a page may fetch nothing from elsewhere) and accepts only
+  its own voice names, so no blends. Instead a small runner of the hub's
+  own: kokoro-js's text normaliser (Apache 2.0, 2.7 KB, kept as its file
+  with its licence) and the model called directly: phonemise (eSpeak), tokenise,
+  take the voice's style row for the line's length (a voice is 510 rows of
+  256 numbers, 522,240 bytes), run once, 24 kHz out. **A blend is the two
+  voices' rows mixed at the ratio** (tried: 60% Heart, 40% Bella).
+- **The phonemizer:** `phonemizer@1.2.1` (xenova), one self-contained 1.3 MB
+  file (eSpeak NG's WebAssembly and data inside, nothing fetched); labelled
+  Apache 2.0 but carrying eSpeak NG, GPL 3: served as its own file with the
+  GPL and links to both sources (decision 4.2).
+- **The model:** onnx-community/Kokoro-82M-v1.0-ONNX at `1939ad2a`,
+  `onnx/model_quantized.onnx` (8-bit, 92,361,116 bytes) with its config and
+  tokenizer (3.5 KB); voices from the same commit.
+- **transformers.js 4 needs a relative local path** (`/voice/…`): one
+  starting with http is taken for a remote one and refused.
+- **Speed:** on this PC's headless browser, one thread of WebAssembly, about
+  1.6 times slower than speaking (2.8 s of speech in 4.5 s; loading 1.4 s
+  once the files are there). So lines are split at sentences, the first
+  played while the next is made, and the first-lines judgement (4.8) applies.
+
+**Step 4, part 1 built 2026-12-16:** typed lines spoken on the map (and
+3D). `hubctl voice install kokoro [VOICE…]` (voice_words.ts `SpeechFiles`,
+`SpeechVoices`: the phonemizer, Kokoro at 8 bits, the 28 English voices
+recorded by hash, six by default; `hubctl voice voices`). The hub's chat
+connection tells the site each line it hears (`chat.onHeard`); a plain line
+in a place's room, from someone who may be heard there, goes on the live
+stream (space 1.26, `said`: person, text cut at 300, voice `{a, b, share}`)
+to the browser streams of those standing there, not to the speaker, nor to
+those who muted them or their sound, turned it off or hear voices as text.
+The page (voice/speak_lines.js) makes it with Kokoro in a worker
+(voice/speak_worker.js: kokoro-js's normaliser kept as voice/kokoro_text.js,
+phonemised, the voice's style row, a blend's rows mixed) a sentence at a
+time, and plays it through SpaceVoice (`play`: the same limiter, one's
+level for them, from their figure); two lines waiting a speaker at most, two
+heard at once, and a device judged too slow on its first three pieces stops
+speaking them, saying so. `/me`'s Voice: "Typed lines spoken" on or off,
+and one's voice, one of the hub's or a blend of two at a share (profile
+voice settings `speak` and `as`); until chosen, one picked from one's
+account. Tried with LiveKit and a browser: Ana's line, in her 60/40 Heart
+and Bella blend, made and played in Ben's map page from the hub's files
+alone. **Left for part 2:** the listening page (it polls, so the hub would
+keep the last lines for it), the door's and the chat's `/voice spoken
+on|off`, a voice file from one's board or node (decision 4.4), lines from
+guests without an AT account, other languages (4.10), and mouths moving
+(4.9, step 6).
+
 ## 2f. Sound and moderation (the owner's direction, 2026-12-16)
 
 **Settled with the owner (2026-12-16):** built **before step 4**, in this

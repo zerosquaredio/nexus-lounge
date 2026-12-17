@@ -119,6 +119,28 @@ with whose sound is off on the hub and who is kept out. A moderator can't
 act on an admin or another moderator. When it's the hub that turned your
 sound off, you're told "its moderators turned your sound off".
 
+## Typed lines spoken
+
+Where the hub offers it, what people **type** in the place you stand in is
+**spoken** to you too, from where they stand, as long as your voice is on
+on the map (press **Voice**). Emotes (`/me waves`), channels and private
+messages aren't spoken, nor lines already said aloud, nor anything from
+people you muted or whose sound you muted. Long lines are cut at about 300
+characters, and if several people type at once, only the newest two lines
+from each wait their turn (they're all in the chat).
+
+- **Your voice:** your own typed lines are spoken in a voice the hub picks
+  for you, until you choose one on [your profile](/me#voice): one of the
+  hub's voices, or **a blend of two** at the share you like ("60% Heart,
+  40% Bella"), which is a voice of your own. None of them imitates a real
+  person.
+- **Not for you?** **Don't speak typed lines to me** on your profile turns
+  it off; choosing **Text only** for voices turns it off too.
+- **Made in your browser:** the speech is made on your own device, the
+  first time after a download of about 95 MB, then kept by your browser.
+  If your device can't make it quickly enough, typed lines aren't spoken
+  there, and you're told; you still read them.
+
 ## Who hears you
 
 - **Only people in the same place,** who have pressed Voice, and are near

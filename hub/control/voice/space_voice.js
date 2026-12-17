@@ -86,6 +86,9 @@ export class SpaceVoice {
         this.levels = new Map();
         //  why one can't be heard here, if one can't (the pass's silenced)
         this.silenced = null;
+        //  typed lines being spoken (build_voice.md §2e): { did, source,
+        //  limiter, gain, panner }, each placed as voices are
+        this.lines = new Set();
     }
 
     //  How loud one person is, for this listener alone, 0 to 2
@@ -373,15 +376,48 @@ export class SpaceVoice {
         element.srcObject = stream;
         element.play().catch(() => {});
         const source = this.context.createMediaStreamSource(stream);
-        //  loud sound (music, noise, shouting into the mic) held down to
-        //  about speech's level, this voice's alone, so it doesn't push
-        //  the others down with it
-        const limiter = new DynamicsCompressorNode(this.context, { threshold: -20, knee: 6, ratio: 12, attack: 0.003, release: 0.25 });
-        const panner = new PannerNode(this.context, { panningModel: 'HRTF', distanceModel: 'linear', refDistance: Near, maxDistance: Far, rolloffFactor: 1 });
-        const gain = new GainNode(this.context, { gain: this.levels.get(did) ?? 1 });
+        const { limiter, gain, panner } = this.chain(did);
         source.connect(limiter).connect(gain).connect(panner).connect(this.output);
         this.heard.set(did, { source, limiter, gain, panner, element });
         this.placeVoices();
+    }
+
+    //  What every voice goes through: loud sound (music, noise, shouting
+    //  into the mic) held down to about speech's level, this voice's alone,
+    //  so it doesn't push the others down with it; how loud one set them;
+    //  and where they stand
+    chain(did) {
+        const limiter = new DynamicsCompressorNode(this.context, { threshold: -20, knee: 6, ratio: 12, attack: 0.003, release: 0.25 });
+        const panner = new PannerNode(this.context, { panningModel: 'HRTF', distanceModel: 'linear', refDistance: Near, maxDistance: Far, rolloffFactor: 1 });
+        const gain = new GainNode(this.context, { gain: this.levels.get(did) ?? 1 });
+        return { limiter, gain, panner };
+    }
+
+    //  A typed line spoken (build_voice.md §2e): |samples| at |rate|, from
+    //  where |did| stands, as their voice would be. Resolves when it has
+    //  played (at once if it can't: voice off, or their sound muted)
+    play(did, samples, rate) {
+        if (!this.context || !this.output || this.hushed.has(did) || 0 === (this.levels.get(did) ?? 1)) {
+            return Promise.resolve();
+        }
+        const buffer = new AudioBuffer({ length: samples.length, sampleRate: rate, numberOfChannels: 1 });
+        buffer.copyToChannel(samples, 0);
+        const source = new AudioBufferSourceNode(this.context, { buffer });
+        const { limiter, gain, panner } = this.chain(did);
+        source.connect(limiter).connect(gain).connect(panner).connect(this.output);
+        const line = { did, source, limiter, gain, panner };
+        this.lines.add(line);
+        this.placeVoices();
+        return new Promise(resolve => {
+            source.onended = () => {
+                for (const n of [source, limiter, gain, panner]) {
+                    n.disconnect();
+                }
+                this.lines.delete(line);
+                resolve();
+            };
+            source.start();
+        });
     }
 
     unhear(did) {
@@ -415,7 +451,7 @@ export class SpaceVoice {
         set(l.upX, 0);
         set(l.upY, 1);
         set(l.upZ, 0);
-        for (const [did, h] of this.heard) {
+        for (const [did, h] of [...this.heard, ...[...this.lines].map(l => [l.did, l])]) {
             const at = this.page.where(did);
             //  gone from the place, or muted: silent till chosen again;
             //  heard evenly, where the page asks: at one's ears

@@ -65,6 +65,8 @@ const MaxViewers = 1000;
 const MaxPerBbs = 100;
 //  what one viewer may tell the hub in a minute; more is ignored
 const MaxSaid = 20;
+//  the most of a typed line spoken (build_voice.md decision 4.5)
+export const MaxSpoken = 300;
 //  Moves are counted apart: steering by keys or a controller sends one at
 //  each change of way, several a second, and the world keeps only the
 //  latest every HeadMinMs anyway. Under MaxSaid, steering for a few
@@ -1600,6 +1602,39 @@ export class Live {
             }
         }
         return here;
+    }
+
+    //  A line someone typed in |placeId| (build_voice.md §2e), for the
+    //  browsers of those standing there to speak in |voice|: not to the
+    //  speaker, nor to anyone who muted them or their sound, nor to those
+    //  who'd rather not hear typed lines spoken or hear voices as text
+    said(did: string, placeId: string, text: string, voice: { a: string; b: string | null; k: number }): number {
+        const person = `person:${did}`;
+        const line = JSON.stringify({
+            $type: `${this.nsid}.said`,
+            version: LiveVersion,
+            seq: this.seq,
+            person,
+            text: Array.from(text).slice(0, MaxSpoken).join(''),
+            voice: { a: voice.a, b: voice.b, share: Math.round(voice.k * 100) },
+        });
+        let sent = 0;
+        for (const v of this.viewers) {
+            if (!v.did || !v.actor || v.actor === did || this.sources.world?.where.get(v.actor)?.place !== placeId) {
+                continue;
+            }
+            const mine = this.sources.profiles.voice(v.actor);
+            if (!mine.speak || 'text' === mine.hear) {
+                continue;
+            }
+            const moderation = this.sources.presence.moderation;
+            if (moderation.muted(v.actor).has(person) || moderation.hushed(v.actor).has(person)) {
+                continue;
+            }
+            v.peer.send(line);
+            sent++;
+        }
+        return sent;
     }
 
     //  A line for one viewer alone

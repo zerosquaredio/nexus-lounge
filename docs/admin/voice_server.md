@@ -291,3 +291,24 @@ say over without standing there; **All places** and **Everyone**
   kept out of the space, with **Let back in**.
 - Both pages ask the hub every 5 seconds, and are linked under the people
   list on the map and the listening page for those they're for.
+
+## 14. Typed lines spoken
+
+Install Kokoro with `sudo hubctl voice install kokoro` (the engine, if
+Whisper's isn't there yet, eSpeak NG's phonemizer, the 92 MB model and six
+voices; name others to have them, `hubctl voice voices` lists the 28
+English ones). From then on the hub's own chat connection passes each line
+typed in a place's room to the browsers of those standing there (the live
+stream's `said`), with the speaker's voice; their browsers make the speech
+and play it from the speaker's figure, through the same limiter and
+per-person volume as voices. Nothing is made or kept on the hub.
+
+- **Not sent:** emotes and spoken lines, channels, a line from someone
+  whose sound is off there, or in a place whose voices are off; nor to the
+  speaker, to someone who muted them or their sound, or to someone who
+  turned it off or hears voices as text only. A door plays no sound.
+- **Licences:** Kokoro and its voices are Apache 2.0 (hexgrad); the
+  phonemizer carries **eSpeak NG, GPL 3**, served as a file of its own,
+  with its licence and sources in `vendor/phonemizer/`.
+- **Not yet:** the listening page and boards' doors don't speak typed
+  lines; a person's own voice file from their board or node.
