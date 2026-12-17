@@ -1,6 +1,9 @@
 //  Resource nodes' files on the hub (build_resource_nodes.md, decisions 5 to
 //  8), against a stand-in node
 
+import { filesSource, readGallery } from '../src/gallery.ts';
+import { arrangeByGalleries, keptFromGallery } from '../src/gallery_pages.ts';
+import { modelChoices } from '../src/models_page.ts';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -285,6 +288,30 @@ describe("resource nodes' files on the hub", () => {
         );
         assert.deepEqual(files.models(Ben).map(m => [m.path, m.sha256, m.owner, m.picture]), [['shared/gift.glb', theirs, Ana, null]], 'only what is shared with them');
         assert.ok(files.models(Ana).some(m => m.sha256 === still));
+    });
+
+    it("reads a node's gallery for its models page: its top one, its includes, only what's shared (H47)", async () => {
+        const model = readFileSync(join(import.meta.dirname, 'fixtures', 'models', 'still.glb'));
+        const a = add('share/models/a.glb', model, 'model/gltf-binary');
+        const b = add('share/models/b.glb', Buffer.concat([model, Buffer.alloc(4)]), 'model/gltf-binary', [Ana, Ben]);
+        add('share/gallery.hjson', Buffer.from('{\n title: Ana\'s models\n items: [\n  { heading: "First" }\n  {\n   model: models/b.glb\n   title: Bee\n  }\n  { include: "more/gallery.hjson" }\n ]\n}'), 'text/plain', [Ana, Ben]);
+        //  the include is Ana's alone
+        add('share/more/gallery.hjson', Buffer.from('{\n items: [\n  {\n   model: ../models/a.glb\n   title: Ay\n  }\n ]\n}'), 'text/plain');
+        const files = hub(1024 * 1024, 100, { share: 'open' });
+        await files.refresh();
+        const mine = await files.galleries(Ana);
+        assert.deepEqual(mine.map(g => [g.node, g.top, [...g.files.keys()].sort()]), [['anasnode', 'share/gallery.hjson', ['share/gallery.hjson', 'share/more/gallery.hjson']]]);
+        assert.deepEqual([...(await files.galleries(Ben))[0]!.files.keys()], ['share/gallery.hjson'], "the include isn't shared with Ben");
+        const laidOut = async (did: string) => {
+            const g = (await files.galleries(did))[0]!;
+            const read = readGallery(g.top, filesSource(g.top, g.files));
+            const own = new Map(files.models(did).map(m => [m.path, m.sha256] as [string, string]));
+            const kept = keptFromGallery(read, g.node, path => own.get(`share/${path}`) ?? null);
+            return arrangeByGalleries([kept], null, modelChoices(files.models(did), did), look => ('ref' in look ? look.ref.slice(5) : null)).map(c => `${c.heading ? `[${c.heading.title}] ` : ''}${c.title}=${c.value.slice(0, 6)}`);
+        };
+        assert.deepEqual(await laidOut(Ana), [`[First] Bee=${b.slice(0, 6)}`, `Ay=${a.slice(0, 6)}`]);
+        //  for Ben: what he can't open isn't there, without a word
+        assert.deepEqual(await laidOut(Ben), [`[First] Bee=${b.slice(0, 6)}`]);
     });
 
     it("copies a file shared with someone into their own node, by a link made for that one copy (resource_node.md §5.5)", async () => {

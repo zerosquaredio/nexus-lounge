@@ -171,8 +171,9 @@ import type { BoardManifests } from './board_manifests.ts';
 import { classOfSlot, LevelNames, modelBytes } from './levels.ts';
 import type { Deck, HubLooks, LibraryName, LibraryVariant, LookRef, WorldLooks } from './looks.ts';
 import { DeckChooser, DeckPath, deckChoices, deckTitle } from './deck_page.ts';
-import { arrangeByGalleries, galleryNameOrder, LibraryBrowser, libraryChoices, libraryKeyOf, libraryNameOf } from './gallery_pages.ts';
-import type { HubGalleries } from './library_import.ts';
+import { arrangeByGalleries, galleryNameOrder, keptFromGallery, LibraryBrowser, libraryChoices, libraryKeyOf, libraryNameOf } from './gallery_pages.ts';
+import { filesSource, readGallery } from './gallery.ts';
+import type { HubGalleries, KeptGallery } from './library_import.ts';
 import { ModelsChooser, ModelsPath, modelChoices } from './models_page.ts';
 import { LookChooser, LookPath, lookChoices, type LookOffers } from './look_page.ts';
 import { LibrarySuits, libraryOf, lookLimits } from './looks.ts';
@@ -7104,7 +7105,25 @@ ${footer()}`,
             const intro = models.length
                 ? `<p>The models on your own nodes, then those others' nodes share with you: pick one to see it turn here. Each stays on its node; the hub opens it for you alone, when you pick it.</p>`
                 : `<p>No models on your nodes, or shared with you, yet. A node's models are the <code>.glb</code> files in the folders it shares; a picture beside one, of the same name, is shown for it here.</p>`;
-            const body = models.length ? ModelsChooser.page(intro, modelChoices(models, who.did)) : `${intro}\n<p><a href="/me">Back to your profile</a></p>`;
+            //  as the nodes' own galleries lay them out (H47), where they
+            //  have them: what's in them that this person can't open isn't
+            //  shown
+            let choices = modelChoices(models, who.did);
+            if (models.length) {
+                const kept: KeptGallery[] = [];
+                for (const g of await deps.nodeFiles.galleries(who.did)) {
+                    try {
+                        const read = readGallery(g.top, filesSource(g.top, g.files));
+                        const base = g.top.replace(/[^/]*$/, '');
+                        const own = new Map(models.filter(m => m.node === g.node).map(m => [m.path, m.sha256] as [string, string]));
+                        kept.push(keptFromGallery(read, g.node, path => own.get(`${base}${path}`) ?? null));
+                    } catch {
+                        //  a top gallery that can't be read at all: as if none
+                    }
+                }
+                choices = arrangeByGalleries(kept, null, choices, look => ('ref' in look && look.ref.startsWith('hash:') ? look.ref.slice(5) : null));
+            }
+            const body = models.length ? ModelsChooser.page(intro, choices) : `${intro}\n<p><a href="/me">Back to your profile</a></p>`;
             return send(res, 200, page('Models on nodes', body, who), {
                 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl),
                 'Cache-Control': 'private, no-store',

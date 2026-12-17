@@ -410,5 +410,18 @@ shape, with anything else left out.
   (`libraryOf`'s `order`, from `galleryNameOrder`). The build bar's kinds
   (decoration, sign, seat, light) are the hub's own and aren't models, so
   they stay as they are.
-- **Not yet:** a board's and a node's galleries (§6, §7); ratings that
+- **A node's gallery** (2026-12-17): `/me/models` lays out the models on
+  nodes by each node's own gallery, where it has one: its top
+  `gallery.hjson` (the one nearest the top of its folders) and the
+  `.hjson` files there the person may open, fetched through the hub's
+  node cache (`NodeFiles.galleries`) and read from them (`filesSource`:
+  the reader asks a source for files, the disk's or these). Each model is
+  matched by its path to that node's files the person may open (a
+  `hash:` reference by its hash); one they can't open (not shared with
+  them, the node away and not cached) is left out without a word, and an
+  include they can't open is as if it weren't there. Nodes list `.hjson`
+  files as text and `.vrm` files as models (the node's `files.ts`): a
+  node runs that from its next update.
+- **Not yet:** a board's galleries (§6, §7: the board publishing a
+  `gallery.hjson` among its files, a board protocol change); ratings that
   people can ask to see; backdrop pictures (colours only so far).

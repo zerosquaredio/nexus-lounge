@@ -9,7 +9,7 @@
 
 import { Chooser, type Choice } from './chooser_page.ts';
 import { assetUrl, type HubLooks, type LibraryCredit } from './looks.ts';
-import type { GalleryUse } from './gallery.ts';
+import { galleryPath, isReference, type Gallery, type GalleryUse } from './gallery.ts';
 import type { KeptGallery, KeptGalleryModel } from './library_import.ts';
 
 //  |choices| for a page offering what galleries list |for: use| (null: a
@@ -162,4 +162,37 @@ export function libraryKeyOf(looks: HubLooks): (look: KeptGalleryModel['look']) 
         const n = m[2] ? Number(m[2]) : looks.variant(m[1]!)?.name.default;
         return undefined === n ? null : `${m[1]}#${n}`;
     };
+}
+
+//  ── A node's gallery, read where it is (/me/models) ──────────────────
+
+//  A gallery read from a node, as a kept one for arranging: each model
+//  named by its file's hash (|hashOf| its path; a hash: reference as it
+//  is), and one whose file the person can't open (not there, not shared
+//  with them, the node away) left out without a word (the owner's,
+//  2026-12-17)
+export function keptFromGallery(g: Gallery, name: string, hashOf: (path: string) => string | null): KeptGallery {
+    const items: KeptGallery['items'] = [];
+    for (const item of g.items) {
+        if ('heading' === item.kind) {
+            items.push({ kind: 'heading', heading: item.heading, ...(item.about ? { about: item.about } : {}) });
+            continue;
+        }
+        const sha = isReference(item.model) ? (item.model.startsWith('hash:') ? item.model.slice(5) : null) : hashOf(galleryPath(g, item.model));
+        if (!sha) {
+            continue;
+        }
+        items.push({
+            kind: 'model',
+            title: item.title,
+            ...(item.words ? { words: item.words } : {}),
+            for: item.for,
+            rating: item.rating,
+            tags: item.tags,
+            ...(item.options ? { options: item.options } : {}),
+            show: Object.fromEntries(Object.entries(item.show).filter(([k, v]) => 'backdrop' !== k || String(v).startsWith('#'))),
+            look: { ref: `hash:${sha}` },
+        });
+    }
+    return { name, title: g.title, ...(g.about ? { about: g.about } : {}), show: {}, items, importedAt: '', from: name };
 }

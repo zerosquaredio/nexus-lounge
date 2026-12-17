@@ -22,8 +22,12 @@ const Types: Record<string, string> = {
     '.webp': 'image/webp',
     '.txt': 'text/plain',
     '.md': 'text/plain',
+    //  galleries (H47, build_galleries.md): text the hub reads as a gallery
+    '.hjson': 'text/plain',
     '.ans': 'text/x-ansi',
     '.glb': 'model/gltf-binary',
+    //  an avatar: a binary glTF with VRM's extensions (H43)
+    '.vrm': 'model/gltf-binary',
     //  audio, for a station of the node's own tracks (playlists.ts)
     '.opus': 'audio/ogg',
     '.ogg': 'audio/ogg',

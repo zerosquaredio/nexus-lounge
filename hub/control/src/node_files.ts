@@ -393,6 +393,46 @@ export class NodeFiles {
             .map(r => ({ node: r.node, owner: r.owner, path: r.path, sha256: r.sha256, size: r.size, picture: pictures.get(stem(r.node, r.path)) ?? null }));
     }
 
+    //  The galleries on nodes |did| may see (H47, build_galleries.md §6):
+    //  for each node, its top gallery.hjson (the one nearest the top of
+    //  its folders) and the .hjson files they may open there, fetched now
+    //  (from the cache, else through the node), for the reader. A file
+    //  that can't be fetched (the node away, not shared with them) is
+    //  simply not there: what includes it shows without it
+    async galleries(did: string): Promise<{ node: string; owner: string; top: string; files: Map<string, Buffer> }[]> {
+        const rows = this.db
+            .prepare(
+                `SELECT f.node, b.sysop_did AS owner, f.path, f.sha256, f.size, f.type FROM node_file f JOIN bbs b ON b.name = f.node
+                 WHERE b.kind = 'node' AND b.state = 'active' AND f.type = 'text/plain' AND lower(f.path) LIKE '%.hjson'
+                   AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE value = ? OR value = 'anyone')
+                 ORDER BY b.sysop_did != ?, f.node, f.path LIMIT 2000`
+            )
+            .all(did, did) as { node: string; owner: string; path: string; sha256: string; size: number; type: string }[];
+        const byNode = new Map<string, typeof rows>();
+        for (const r of rows) {
+            byNode.set(r.node, [...(byNode.get(r.node) ?? []), r]);
+        }
+        const out: { node: string; owner: string; top: string; files: Map<string, Buffer> }[] = [];
+        for (const [node, list] of byNode) {
+            const tops = list.filter(r => /(^|\/)gallery\.hjson$/i.test(r.path)).sort((a, b) => a.path.split('/').length - b.path.split('/').length || a.path.localeCompare(b.path));
+            if (!tops.length) {
+                continue;
+            }
+            const files = new Map<string, Buffer>();
+            //  (at most a gallery tree's files, none over a gallery's size)
+            for (const r of list.filter(r => r.size <= 256 * 1024).slice(0, 64)) {
+                const body = await this.take(node, r.sha256, r.type, r.size).catch(() => null);
+                if (body) {
+                    files.set(r.path, body);
+                }
+            }
+            if (files.has(tops[0]!.path)) {
+                out.push({ node, owner: list[0]!.owner, top: tops[0]!.path, files });
+            }
+        }
+        return out;
+    }
+
     //  A node's owner's accounts as last read
     accounts(node: string): NodeAccount[] {
         const row = this.db.prepare('SELECT accounts FROM node_list WHERE node = ?').get(node) as

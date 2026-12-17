@@ -58,6 +58,9 @@ describe("a node's files and what it serves", () => {
         writeFileSync(join(art, 'notes.txt'), 'hello');
         writeFileSync(join(art, 'sketches', 'dog.ans'), 'ANSI');
         writeFileSync(join(art, 'thing.bin'), 'x');
+        //  a gallery, and an avatar (build_galleries.md, H43)
+        writeFileSync(join(art, 'gallery.hjson'), '{ title: Art }');
+        writeFileSync(join(art, 'me.vrm'), 'glTF');
         writeFileSync(join(art, '.hidden'), 'secret');
         writeFileSync(join(art, 'desktop.ini'), 'system');
         writeFileSync(join(outside, 'private.txt'), 'private');
@@ -100,6 +103,8 @@ describe("a node's files and what it serves", () => {
             list.files.map(f => [f.path, f.type]),
             [
                 ['art/cat.png', 'image/png'],
+                ['art/gallery.hjson', 'text/plain'],
+                ['art/me.vrm', 'model/gltf-binary'],
                 ['art/notes.txt', 'text/plain'],
                 ['art/sketches/dog.ans', 'text/x-ansi'],
                 ['art/thing.bin', 'application/octet-stream'],

@@ -13,7 +13,7 @@
 //  can't be read at all is refused.
 
 import { readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, posix, relative, resolve, sep } from 'node:path';
 import Hjson from 'hjson';
 import { HubError } from './errors.ts';
 
@@ -87,6 +87,8 @@ export interface GalleryModel {
 export type GalleryItem = GalleryHeading | GalleryModel;
 
 export interface Gallery {
+    //  a file's path as the gallery's own, from its root, with "/"
+    pathOf(file: string): string;
     title: string;
     about?: string;
     by?: string;
@@ -120,15 +122,66 @@ const swallowed = (v: string): boolean => {
     return !opened || FieldAfterComma.test(v);
 };
 
-export function readGallery(top: string): Gallery {
+//  Where a gallery's files come from: the disk (fileSource), or files
+//  fetched beforehand (filesSource: a node's, through the hub's cache)
+export interface GallerySource {
+    //  a file's own place, null where it isn't there
+    real(path: string): string | null;
+    size(place: string): number;
+    text(place: string): string;
+    //  a path written in |from|, made whole
+    resolve(from: string, written: string): string;
+    //  whether a whole path is in the gallery's folder (the top file's)
+    inside(place: string): boolean;
+    //  a whole path from the gallery's folder, with "/"
+    pathOf(place: string): string;
+}
+
+//  A gallery tree on the disk, from |top|
+export function fileSource(top: string): GallerySource {
     const root = realDir(top);
+    return {
+        real: path => {
+            try {
+                return realpathSync(path);
+            } catch {
+                return null;
+            }
+        },
+        size: place => statSync(place).size,
+        text: place => readFileSync(place, 'utf8'),
+        resolve: (from, written) => resolve(dirname(from), written),
+        inside: place => inside(root, place),
+        pathOf: place => relative(root, place).split(sep).join('/'),
+    };
+}
+
+//  A gallery tree from |files| fetched beforehand, by path with "/" (a
+//  node's: "share/gallery.hjson"), from |top|
+export function filesSource(top: string, files: Map<string, Buffer>): GallerySource {
+    const root = posix.dirname(top);
+    const within = (place: string) => {
+        const r = posix.relative(root, place);
+        return '' === r || (!r.startsWith('..') && !posix.isAbsolute(r));
+    };
+    return {
+        real: path => (files.has(posix.normalize(path)) ? posix.normalize(path) : null),
+        size: place => files.get(place)?.length ?? 0,
+        text: place => files.get(place)?.toString('utf8') ?? '',
+        resolve: (from, written) => posix.normalize(posix.join(posix.dirname(from), written)),
+        inside: within,
+        pathOf: place => posix.relative(root, place),
+    };
+}
+
+export function readGallery(top: string, source: GallerySource = fileSource(top)): Gallery {
     const notes: string[] = [];
     const files: string[] = [];
     const seen = new Set<string>();
     let count = 0;
     let over = false;
 
-    const where = (file: string, at?: number): string => `${relative(root, file).split(sep).join('/') || 'gallery.hjson'}${undefined === at ? '' : `, item ${at + 1}`}`;
+    const where = (file: string, at?: number): string => `${source.pathOf(file) || 'gallery.hjson'}${undefined === at ? '' : `, item ${at + 1}`}`;
     const note = (file: string, at: number | undefined, what: string): void => {
         if (notes.length < 200) {
             notes.push(`${where(file, at)}: ${what}`);
@@ -180,8 +233,8 @@ export function readGallery(top: string): Gallery {
             note(file, at, `${field} "${p}" isn't a path inside the gallery (relative, with forward slashes): left out`);
             return undefined;
         }
-        const whole = resolve(dirname(file), p);
-        if (!inside(root, whole)) {
+        const whole = source.resolve(file, p);
+        if (!source.inside(whole)) {
             note(file, at, `${field} "${p}" is outside the gallery's folder: left out`);
             return undefined;
         }
@@ -290,7 +343,7 @@ export function readGallery(top: string): Gallery {
             return null;
         }
         if (!isReference(model) && !/\.(glb|vrm)$/i.test(model)) {
-            note(file, at, `model "${relative(root, model)}" isn't a .glb or .vrm file: left out`);
+            note(file, at, `model "${source.pathOf(model)}" isn't a .glb or .vrm file: left out`);
             return null;
         }
         const uses = (Array.isArray(o.for) ? o.for : undefined === o.for ? ['show'] : [o.for]).filter(u => {
@@ -380,17 +433,15 @@ export function readGallery(top: string): Gallery {
     //  one file's items, at |depth|, under |show|, into |items|
     const items: GalleryItem[] = [];
     const read = (file: string, depth: number, show: GalleryShow, top: boolean): Json | null => {
-        let real: string;
-        try {
-            real = realpathSync(file);
-        } catch {
+        const real = source.real(file);
+        if (!real) {
             if (top) {
                 throw new HubError('usage', `Can't read ${file}`);
             }
             note(file, undefined, 'not there: left out');
             return null;
         }
-        if (!inside(root, real)) {
+        if (!source.inside(real)) {
             note(file, undefined, 'outside the gallery\'s folder: left out');
             return null;
         }
@@ -402,7 +453,7 @@ export function readGallery(top: string): Gallery {
             note(file, undefined, `past ${MaxGalleryFiles} files: left out`);
             return null;
         }
-        if (statSync(real).size > MaxGalleryFileBytes) {
+        if (source.size(real) > MaxGalleryFileBytes) {
             if (top) {
                 throw new HubError('usage', `${file} is over ${MaxGalleryFileBytes / 1024} KB`);
             }
@@ -413,7 +464,7 @@ export function readGallery(top: string): Gallery {
         files.push(real);
         let g: unknown;
         try {
-            g = Hjson.parse(readFileSync(real, 'utf8'));
+            g = Hjson.parse(source.text(real));
         } catch (e) {
             //  (HJSON's trap named where it's the likely cause)
             const said = String((e as Error).message).split('\n')[0] ?? '';
@@ -509,7 +560,7 @@ export function readGallery(top: string): Gallery {
     const title = text(g.title, 80, files[0]!, undefined, 'title') ?? 'A gallery';
     const about = text(g.about, 280, files[0]!, undefined, 'about');
     const by = text(g.by, 120, files[0]!, undefined, 'by');
-    return { title, ...(about ? { about } : {}), ...(by ? { by } : {}), show: showOf(g.show, files[0]!, undefined), items, notes, files };
+    return { pathOf: source.pathOf, title, ...(about ? { about } : {}), ...(by ? { by } : {}), show: showOf(g.show, files[0]!, undefined), items, notes, files };
 }
 
 //  the real folder of a gallery's top file: its root
@@ -530,8 +581,5 @@ function inside(root: string, path: string): boolean {
 //  A model's path as the gallery's own (relative to its root, forward
 //  slashes), for what's kept and said
 export function galleryPath(gallery: Gallery, file: string): string {
-    if (isReference(file)) {
-        return file;
-    }
-    return relative(dirname(gallery.files[0]!), file).split(sep).join('/');
+    return isReference(file) ? file : gallery.pathOf(file);
 }
