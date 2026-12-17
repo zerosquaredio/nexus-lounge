@@ -18,6 +18,14 @@
 //                         "to": "<a node below it>" (a capsule to there;
 //                         left out, a sphere), "offset": [x, y, z] } }
 //      "colliderGroups": { "<group>": [ "<collider>", ... ] }
+//      "options":     [ { "name", "choices": [ { "label", "shapes": [ "<shape
+//                         key>" ], "show": [ "<node>" ], "hide": [ "<node>" ] } ] } ]
+//                     the wearer's choices (H43, look options): each option
+//                     a list of choices, the first its default; a choice's
+//                     shape keys set full, the parts it shows shown and those
+//                     it hides hidden. A part some choice shows is hidden but
+//                     where chosen. Written as the file's own extras
+//                     (hubLookOptions), every name checked against the model
 //  and a spring's "colliderGroups": [ "<group>", ... ]: what its bones are
 //  pushed out of (a leg, say, that a feather would sway through).
 //  A spring (VRMC_springBone) sways the bones from its root down: a chain
@@ -121,6 +129,27 @@ const vrm: Json = {
     ...(d.lookAt ? { lookAt: d.lookAt } : {}),
 };
 json.extensions = { ...(json.extensions ?? {}), VRMC_vrm: vrm };
+
+//  the wearer's choices (look options), each name held to the model's own
+if (Array.isArray(d.options)) {
+    const keys = new Set<string>(nodes.flatMap(n => (undefined === n.mesh ? [] : (json.meshes[n.mesh].extras?.targetNames ?? []))));
+    for (const o of d.options as { name: string; choices: { label: string; shapes?: string[]; show?: string[]; hide?: string[] }[] }[]) {
+        for (const c of o.choices) {
+            for (const k of c.shapes ?? []) {
+                if (!keys.has(k)) {
+                    throw new Error(`option "${o.name}", "${c.label}": no shape key "${k}"`);
+                }
+            }
+            for (const n of [...(c.show ?? []), ...(c.hide ?? [])]) {
+                if (!nodeByName.has(n)) {
+                    throw new Error(`option "${o.name}", "${c.label}": no node "${n}"`);
+                }
+            }
+        }
+    }
+    json.extras = { ...(json.extras ?? {}), hubLookOptions: d.options };
+    console.log(`${(d.options as unknown[]).length} options`);
+}
 json.extensionsUsed = [...new Set([...(json.extensionsUsed ?? []), 'VRMC_vrm'])];
 
 if (Array.isArray(d.springs) && d.springs.length) {

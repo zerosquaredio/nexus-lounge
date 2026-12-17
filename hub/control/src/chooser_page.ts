@@ -57,15 +57,18 @@ export class Chooser {
         this.words = words;
     }
 
-    //  The page's body: |intro| (HTML) over the stage and the strip
-    page(intro: string, choices: Choice[], back = '<p><a href="/me">Back to your profile</a></p>'): string {
+    //  The page's body: |intro| (HTML) over the stage and the strip;
+    //  |options|, what was chosen of the current one's options (a look's:
+    //  web/look_options.js), its choices offered under the stage
+    page(intro: string, choices: Choice[], back = '<p><a href="/me">Back to your profile</a></p>', options: number[] | null = null): string {
         const w = this.words;
         return `<style>${ChooserStyle}</style>
 ${intro}
-<div id="chooser-stage" data-choose="${esc(w.choose)}" data-chosen="${esc(w.chosen)}" hidden>
+<div id="chooser-stage" data-choose="${esc(w.choose)}" data-chosen="${esc(w.chosen)}"${options ? ` data-options="${options.join(',')}"` : ''} hidden>
 <div id="model-viewer"></div>
 <p><span id="chooser-about"></span>${choices.map(c => (c.source ? `<span class="chooser-source" data-for="${esc(c.value)}" hidden> (<a href="${esc(c.source)}" rel="nofollow noopener">its source</a>)</span>` : '')).join('')}</p>
-${null === w.path ? '' : `<form method="post" action="${esc(w.path)}"><input type="hidden" name="${esc(w.field)}" id="chooser-choice"><button id="chooser-choose">${esc(w.choose)}</button></form>`}
+<fieldset id="chooser-options" class="chooser-options" hidden><legend>Options</legend><div id="chooser-option-list"></div></fieldset>
+${null === w.path ? '' : `<form method="post" action="${esc(w.path)}"><input type="hidden" name="${esc(w.field)}" id="chooser-choice"><input type="hidden" name="options" id="chooser-picks"><button id="chooser-choose">${esc(w.choose)}</button></form>`}
 </div>
 <ul class="chooser-strip">
 ${choices.map(c => this.tile(c)).join('\n')}
@@ -106,4 +109,10 @@ export const ChooserStyle = `${ViewerStyle}
 .chooser-pic { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; background: #111; }
 .chooser-blank { display: flex; align-items: center; justify-content: center; color: #ccc; font-family: monospace; }
 .chooser-name { font-weight: bold; }
+.chooser-options { margin: var(--s2) 0; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius); }
+.chooser-options[hidden] { display: none; }
+.chooser-options legend { padding: 0 var(--s1); color: var(--dim); font-size: var(--t-sm); }
+#chooser-option-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--s2) var(--s3); }
+#chooser-option-list label { margin: 0; font-size: var(--t-sm); }
+#chooser-option-list select { width: 100%; }
 .chooser-words { font-size: .85em; }`;

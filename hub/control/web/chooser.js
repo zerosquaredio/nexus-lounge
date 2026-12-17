@@ -7,6 +7,10 @@
 //  (for the visit: the viewer's scripts keep nothing in the browser).
 //  On a page that only shows them (a node's models), each picture on the
 //  strip is a link to its own page; with scripts it puts it on the stage.
+//  A look whose file gives its wearer options (look_options.js) has them
+//  under the stage once it's drawn, a list of choices for each: picked,
+//  they're drawn at once, and sent with the button ("0,2,1"); the one worn
+//  now starts as its wearer chose (the stage's data-options).
 
 import { createModelViewer } from './model_viewer.js';
 
@@ -16,6 +20,9 @@ const about = document.getElementById('chooser-about');
 const choice = document.getElementById('chooser-choice');
 const choose = document.getElementById('chooser-choose');
 const sources = [...document.querySelectorAll('.chooser-source')];
+const optionBox = document.getElementById('chooser-options');
+const optionList = document.getElementById('chooser-option-list');
+const picks = document.getElementById('chooser-picks');
 const buttons = [...document.querySelectorAll('.chooser-strip button, .chooser-strip a.chooser-tile')];
 //  the models the viewer may show: the hub's, and those on nodes
 const shown = model => model.startsWith('/assets/') || model.startsWith('/node/files/');
@@ -23,6 +30,52 @@ const shown = model => model.startsWith('/assets/') || model.startsWith('/node/f
 const valueOf = b => (b.dataset.value ?? b.closest('form').querySelector('input[type="hidden"]').value);
 
 let viewer = null;
+//  the choices now, and those of the one worn as it's worn
+let chosen = [];
+let worn = null;
+
+//  the button: choosing another, or keeping new choices of the one worn
+function showButton(current) {
+    if (!choose) {
+        return;
+    }
+    const changed = current && null !== worn && chosen.join(',') !== worn.join(',');
+    choose.disabled = current && !changed;
+    choose.textContent = changed ? 'Keep these choices' : current ? stage.dataset.chosen : stage.dataset.choose;
+    if (picks) {
+        picks.value = chosen.length ? chosen.join(',') : '';
+    }
+}
+
+//  its options' choices under the stage, as |start| has them
+function showOptions(options, start, current) {
+    optionList.textContent = '';
+    optionBox.hidden = !options.length;
+    chosen = options.map((o, i) => (Number.isInteger(start[i]) && start[i] >= 0 && start[i] < o.choices.length ? start[i] : 0));
+    worn = current ? chosen.slice() : null;
+    options.forEach((o, i) => {
+        const label = document.createElement('label');
+        label.textContent = o.name;
+        const select = document.createElement('select');
+        o.choices.forEach((c, n) => {
+            const option = document.createElement('option');
+            option.value = String(n);
+            option.textContent = c.label;
+            select.append(option);
+        });
+        select.value = String(chosen[i]);
+        select.addEventListener('change', () => {
+            chosen[i] = Number(select.value);
+            if (viewer) {
+                viewer.choose(chosen);
+            }
+            showButton(current);
+        });
+        label.append(select);
+        optionList.append(label);
+    });
+    showButton(current);
+}
 
 //  one choice on the stage, and ready to be chosen
 function pick(button) {
@@ -30,12 +83,17 @@ function pick(button) {
         b.setAttribute('aria-pressed', b === button ? 'true' : 'false');
     }
     const value = valueOf(button);
+    const current = 'true' === button.dataset.current;
     if (choose) {
         choice.value = value;
-        const current = 'true' === button.dataset.current;
-        choose.disabled = current;
-        choose.textContent = current ? stage.dataset.chosen : stage.dataset.choose;
     }
+    //  no options until its file is read
+    chosen = [];
+    worn = null;
+    if (optionBox) {
+        optionBox.hidden = true;
+    }
+    showButton(current);
     const name = button.dataset.title || '';
     about.textContent = '';
     const title = document.createElement('strong');
@@ -55,7 +113,19 @@ function pick(button) {
     const model = button.dataset.model || '';
     container.hidden = !shown(model);
     if (!container.hidden) {
-        viewer = createModelViewer(container, model, { label: name, spin: true, backdrop: true });
+        //  the one worn, as its wearer chose
+        const start = current && stage.dataset.options ? stage.dataset.options.split(',').map(Number) : [];
+        viewer = createModelViewer(container, model, {
+            label: name,
+            spin: true,
+            backdrop: true,
+            choices: start,
+            onReady: options => {
+                if (optionBox && optionList) {
+                    showOptions(options, start, current);
+                }
+            },
+        });
         viewer.load();
     }
 }

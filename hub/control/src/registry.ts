@@ -80,7 +80,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 48;
+const SchemaVersion = 49;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -826,6 +826,11 @@ export class Registry {
         const memberColumns = this.db.prepare('PRAGMA table_info(bbs_member)').all() as unknown as { name: string }[];
         if (!memberColumns.some(c => 'sysop' === c.name)) {
             this.db.exec('ALTER TABLE bbs_member ADD COLUMN sysop INTEGER NOT NULL DEFAULT 0');
+        }
+        //  what they chose of their look's options (schema 49, H43 look
+        //  options): a JSON list of choices, one for each option
+        if (!profileColumns.some(c => 'look_options' === c.name)) {
+            this.db.exec('ALTER TABLE profile ADD COLUMN look_options TEXT');
         }
         //  how tall their look is drawn (schema 47, build_looks_content.md)
         if (!profileColumns.some(c => 'look_height' === c.name)) {

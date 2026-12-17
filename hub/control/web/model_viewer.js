@@ -38,6 +38,11 @@
 //      ...
 //      viewer.dispose();
 //
+//  A look with options for its wearer (look_options.js): choices: the
+//  choices drawn at first; onReady(lookOptions): called once it's drawn,
+//  with the options its file gives ([] for none); viewer.choose(choices)
+//  draws others.
+//
 //  Nothing is fetched or drawn until load() is called. The viewer puts its
 //  own elements inside the container (a status line, the canvas, a row of
 //  buttons) and takes them out again on dispose(). The container's
@@ -77,6 +82,7 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { OrbitControls } from '../vendor/three/examples/jsm/controls/OrbitControls.js';
 import { animationLabel } from './model_file.js';
+import { applyOptions, readOptions } from './look_options.js';
 import { freeModel, parseGlb, restingPose } from './model_load.js';
 import { backdropButton, fitStage, frameOn, stageRenderer } from './model_stage.js';
 
@@ -132,6 +138,8 @@ export function createModelViewer(container, url, options = {}) {
     let controls = null;
     let resizeWatch = null;
     let root = null;
+    //  the options its file gives its wearer (look_options.js), once read
+    let lookOptions = [];
     let mixer = null;
     //  a VRM avatar's own (H43): its spring bones and expressions, moved
     //  each frame
@@ -669,6 +677,9 @@ export function createModelViewer(container, url, options = {}) {
             camera = new PerspectiveCamera(FieldOfView, 4 / 3, 0.1, 100);
             root = gltf.scene || new Scene();
             scene.add(root);
+            //  as its wearer chose, where the page says (options.choices)
+            lookOptions = readOptions(gltf.userData);
+            applyOptions(root, lookOptions, options.choices);
             addLights();
 
             const stillness = view.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -723,6 +734,9 @@ export function createModelViewer(container, url, options = {}) {
             say('');
             setState('ready');
             frameRequest = view.requestAnimationFrame(tick);
+            if (options.onReady) {
+                options.onReady(lookOptions);
+            }
         } catch (error) {
             if (!root && gltf.scene) {
                 freeModel(gltf.scene);
@@ -749,5 +763,9 @@ export function createModelViewer(container, url, options = {}) {
         //  file's size, frames a second, and what the last frame drew
         figures: () => ({ ...figures }),
         state: () => state,
+        //  the options its file gives (none before it's read), and choices
+        //  of them drawn
+        lookOptions: () => lookOptions,
+        choose: chosen => applyOptions(root, lookOptions, chosen),
     };
 }

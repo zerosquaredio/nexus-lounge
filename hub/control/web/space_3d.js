@@ -74,6 +74,7 @@ import { Effects } from './space_fx.js';
 import { meshBox, nodeColour, Wires } from './space_wires.js';
 import { DeckScreen, isScreenPart, RainScreen, screenParts, showOn } from './space_screens.js';
 import { StageColours } from './model_stage.js';
+import { applyOptions, readOptions } from './look_options.js';
 
 //  Looks (looks.ts, build_board_manifest.md decision 12): what the hub
 //  says to draw for a slot, in place of the shape built in here. A model is
@@ -2000,6 +2001,11 @@ class View3D {
                     group.userData.tag.position.y = Math.max(group.userData.tag.position.y, cm / 100 + 0.25);
                 }
             }
+            //  a look's options (H43, space 1.28) as its maker set them, or
+            //  for someone's look, as they chose: on this copy alone (a
+            //  copied mesh has its own shape weights and shows or hides by
+            //  itself; only its geometry is shared)
+            applyOptions(model, readOptions(gltf.userData), 'person' === group.userData.kind && look ? look.options : null);
             if (clickAs) {
                 model.userData = { ...clickAs, shared: !vrm };
             }
@@ -2665,7 +2671,7 @@ class View3D {
             }
             want.set(p.person, {
                 item: p,
-                key: JSON.stringify(['person', person.label, person.picture && person.picture.url, lookUrl(person.model), person.model && person.model.heightCm, mine]),
+                key: JSON.stringify(['person', person.label, person.picture && person.picture.url, lookUrl(person.model), person.model && person.model.heightCm, person.model && person.model.options, mine]),
                 make: () => this.personSprite(person),
             });
         });

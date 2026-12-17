@@ -191,7 +191,7 @@ import {
 import type { AtClient } from './atproto.ts';
 import { Directory, type DirectoryEntry } from './directory.ts';
 import type { Listing } from './listing.ts';
-import { MaxLookHeight, MinLookHeight, Profiles, type Profile } from './profiles.ts';
+import { lookOptionsOf, MaxLookHeight, MinLookHeight, Profiles, type Profile } from './profiles.ts';
 import { PlaceSound, soundSaid, type Sound } from './place_sound.ts';
 import { SoundBans, soundBanText, type SoundBan, type SoundBanScope } from './sound_bans.ts';
 import { parseReport, Presence, type DoorAccess, type ReportedMember } from './presence.ts';
@@ -2561,8 +2561,11 @@ ${nodeAskForm(nodeError)}`,
         }
         const profile = profiles?.get(did);
         const look = looks.person(profile?.lookFrom ?? null, presence?.confirmedBoards(did) ?? []);
-        //  drawn as tall as they set it, where they did
-        return look && profile?.lookHeight ? { ...look, heightCm: profile.lookHeight } : look;
+        //  drawn as tall as they set it, where they did, with what they
+        //  chose of its options
+        return look && (profile?.lookHeight || profile?.lookOptions)
+            ? { ...look, ...(profile.lookHeight ? { heightCm: profile.lookHeight } : {}), ...(profile.lookOptions ? { options: profile.lookOptions } : {}) }
+            : look;
     }
 
     //  The looks offered someone, and what they wear now in words; null
@@ -2629,7 +2632,9 @@ ${heightForm(profile)}`
         return LookChooser.page(
             `${o.now}
 <p>What others see you as in the 3D view. Pick one below to see it; your choice is what everyone sees you as. Your boards may offer a look for their members (you can wear one of a board you've confirmed), and the hub offers its own.</p>`,
-            lookChoices(o.offers, profile.lookFrom)
+            lookChoices(o.offers, profile.lookFrom),
+            undefined,
+            profile.lookOptions ?? []
         );
     }
 
@@ -5987,8 +5992,15 @@ ${footer()}`,
                 if (!changeLimit.allow(who.did)) {
                     return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
                 }
+                //  what they chose of its options, where its page sent any:
+                //  "0,2,1", a choice for each option in order
+                const given = form.get('options');
+                const options = null === given || '' === given.trim() ? undefined : lookOptionsOf(given.split(',').map(n => Number(n.trim())));
+                if (null === options) {
+                    return send(res, 400, page('Not choices', "<p>Those aren't choices of a look's options.</p>", who));
+                }
                 profiles.get(who.did) ?? profiles.signedIn(who);
-                profiles.setLookFrom(who.did, 'auto' === value ? null : value);
+                profiles.setLookFrom(who.did, 'auto' === value ? null : value, options);
                 live?.tick();
                 return redirect(res, LookPath);
             }

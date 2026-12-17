@@ -983,7 +983,7 @@ serves a library baked by the admin):
 | Implements | [build_avatars.md](build_avatars.md): from reading Resonite's avatar construct (2026-12-12) |
 | Depends on | H34 and H35 (people's looks, the checker, levels); H37 for mouth shapes from voice; a VR view for phase 3 |
 | Done when | Phase 1: a VRM 1.0 look's humanoid bone map and licence are read and kept (and MToon, its toon material), things held sit in its hands and clips are shared between avatars; then expressions, a look's options and attachments, and face tracking by webcam (opt-in, ARKit's names) (phase 2); and bodies in VR (phase 3) |
-| Status | Noted 2026-12-12 at the owner's request; the direction (VRM) the owner's; not designed, nothing built |
+| Status | Noted 2026-12-12 at the owner's request; the direction (VRM) the owner's. **Phase 1 built 2026-12-12 and 13** ([build_avatars.md](build_avatars.md), its "As built" sections: VRM checked and drawn, shared clips, held things, sitting, terms, the lighter copy). **A look's options, 2026-12-17** (the owner's): options a look's file offers its wearer (shape keys and parts), each person's choices kept (schema 49) and sent with their look (space 1.28), chosen on `/me/look`'s stage; Revali made again from its 1.5 model in two colourings, dusk and pearl, each with nine options (builds, bust, fluff, lashes, claws, teeth, tails, wings). Later: options through the lighter copy, the hair feathers, the dress, harness and warmers |
 
 ### H44. A design pass over every page and control
 

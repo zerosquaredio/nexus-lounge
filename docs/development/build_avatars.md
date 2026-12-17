@@ -511,3 +511,49 @@ change follows how far into sitting the clips are (`fitArms`, each frame):
 none standing, all of it sat, in step through sitting down and standing
 up, so nothing jumps. Revali's hands now rest together on its lap; a slim
 human's (Seed-san's) on its thighs as before.
+
+## As built: a look's options for its wearer (2026-12-17)
+
+The owner's (2026-12-17): Revali offered in both its colourings, each with
+the same body options (builds, bust, fluff, lashes, claws, teeth, tails,
+wings), in words that don't say male or female; one file per colouring, as
+pictures are most of a file's bytes, so a crowd in one colouring loads it
+once, and people make variants of their own on their nodes.
+
+- **In the file:** its own extras, `hubLookOptions`: a list of options,
+  each `{ name, choices: [{ label, shapes, show, hide }] }`, the first
+  choice its default. A choice sets its shape keys full and shows or hides
+  parts; a part some choice shows is hidden but where chosen (an
+  alternative tail). Written by `make_vrm.ts` from a description's
+  `options`, every shape key and node checked against the model. The
+  checker passes extras through untouched, so the viewers hold them to
+  their shape (`web/look_options.js` readOptions: at most 16 options of 2
+  to 8 choices, names of 1 to 80 characters without control characters,
+  16 names a choice).
+- **The wearer's choices:** the profile's `look_options` (schema 49), a JSON
+  list of choices, one an option in order; sent on `/me/look`'s wear form
+  (`options=1,0,2`), checked (whole numbers 0 to 7, at most 16), all
+  defaults kept as null; kept when the same look is chosen again without
+  options, cleared when another is worn. Sent with the look as `options`
+  (space 1.28, `space/defs#look`).
+- **Drawn:** `applyOptions` on the model as read, in the 3D view (each
+  model's defaults, a person's choices on theirs: a copied mesh has its own
+  shape weights and visibility) and on the chooser's stage, which lists
+  the options under it once the file is read and redraws as they change;
+  the stage's button then sends them ("Keep these choices" for the look
+  worn). Shape keys an option doesn't name (expressions) are left alone.
+- **Revali 1.5** (`Revali 1.5 VRC Unity Package`'s `Revali1.5.fbx`, newer
+  than the `.blend` the first was made from, with the bust, chest fluff,
+  second wings and alternative tail): its pictures from the package's two
+  sets (the dark one, "dusk"; the white one, "pearl"; the package names
+  them Male and Female) at 2048, put on its materials in Blender (the FBX
+  brings them in glowing white: glow taken off), exported with the face's
+  expressions and the options' shape keys (`blend_to_glb.py` keepKeys),
+  and made VRMs with the first Revali's description and 9 options: 10.0 MB
+  (dusk) and 11.8 MB (pearl), 65.5k triangles, against the first's 13.1 MB.
+- **Not yet:** the hub's lighter copy (`3d-low`) may lose shape keys (parts
+  still show and hide); the map's icon is the look as made; options on a
+  board's or node's looks are read the same way but untried; the hair
+  feathers the VRChat menu shrinks bone by bone, and the dress, harness and
+  warmers (other packages), aren't options yet.
+

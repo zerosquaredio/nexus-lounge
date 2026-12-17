@@ -769,6 +769,7 @@
           "maxLength": 64
         },
         "heightCm": { "type": "integer", "minimum": 10, "maximum": 1000, "description": "How tall it's drawn, in centimetres, whatever its file says: a person's look as its wearer set it, 30 to 250 (1.24); a library model's or a board's record's own model's, as they say, 10 to 1000 (1.27)." },
+        "options": { "type": "array", "maxLength": 16, "items": { "type": "integer", "minimum": 0, "maximum": 7 }, "description": "A person's look: what its wearer chose of the options its file gives (its extras' hubLookOptions), a choice for each option in the file's order, 0 its default (1.28)." },
         "metres": {
           "type": "unknown",
           "description": "A library picture's: how many metres of floor or wall one copy covers as it repeats; 1 where left out (1.11)."

@@ -1686,6 +1686,8 @@ describe('the look someone wears in 3D, chosen on /me (build_board_manifest.md d
     const Alice = 'did:plc:alicealicealicealicealic';
     it("offers their confirmed boards' looks and the hub's, and keeps the choice", async () => {
         const dir = mkdtempSync(join(tmpdir(), 'site-looks-'));
+        //  the site's clock, moved on past an hour's changes below
+        let clock = Date.now();
         try {
             const figure = buildGlb({ meshes: [{ primitives: [box(0.5, 1.8, 0.3)] }], nodes: [{ mesh: 0 }] });
             const other = buildGlb({ meshes: [{ primitives: [box(0.4, 1.7, 0.3)] }], nodes: [{ mesh: 0 }] });
@@ -1706,7 +1708,7 @@ describe('the look someone wears in 3D, chosen on /me (build_board_manifest.md d
                     },
                     join(dir, 'board-looks')
                 );
-                return { hubLooks: hub, worldLooks };
+                return { hubLooks: hub, worldLooks, now: () => clock };
             });
             registry.add('coolbbs', SysopDid, null, {});
             const offer = hub!.offer(other, 'Plain figure', 'other.glb', { text: 'Kenney, Mini Characters', licence: 'CC0-1.0', licenceUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' });
@@ -1756,6 +1758,33 @@ describe('the look someone wears in 3D, chosen on /me (build_board_manifest.md d
             //  a look with its wearer's height, as the space protocol says it
             checkDef('nexus.cyberspace.space.defs#look', { url: `/assets/${sha}`, sha256: sha, heightCm: 200 });
             assert.throws(() => checkDef('nexus.cyberspace.space.defs#look', { url: `/assets/${sha}`, sha256: sha, heightCm: 1200 }));
+
+            //  (an hour on: ten changes an hour)
+            clock += 61 * 60 * 1000;
+            //  what they chose of their look's options (H43, space 1.28): sent
+            //  with the look they wear, kept while they wear it, cleared when
+            //  they wear another
+            assert.match((await call('GET', '/me/look', { cookie })).body, /<fieldset id="chooser-options" class="chooser-options" hidden>/);
+            assert.equal((await call('POST', '/me/look', { cookie, form: { look: `offer:${offer.sha256}`, options: '1,0,2' } })).location, '/me/look');
+            assert.deepEqual(new Profiles(registry.db).get(Alice)?.lookOptions, [1, 0, 2]);
+            assert.match((await call('GET', '/me/look', { cookie })).body, /data-options="1,0,2"/);
+            //  choosing the same look again, without options: kept
+            await call('POST', '/me/look', { cookie, form: { look: `offer:${offer.sha256}` } });
+            assert.deepEqual(new Profiles(registry.db).get(Alice)?.lookOptions, [1, 0, 2]);
+            //  not choices: refused, and nothing changed
+            for (const bad of ['1,9', 'a,b', '-1', Array.from({ length: 17 }, () => '0').join(',')]) {
+                assert.equal((await call('POST', '/me/look', { cookie, form: { look: `offer:${offer.sha256}`, options: bad } })).status, 400, bad);
+            }
+            assert.deepEqual(new Profiles(registry.db).get(Alice)?.lookOptions, [1, 0, 2]);
+            //  all at their defaults: as made
+            assert.equal((await call('POST', '/me/look', { cookie, form: { look: `offer:${offer.sha256}`, options: '0,0,0' } })).location, '/me/look');
+            assert.equal(new Profiles(registry.db).get(Alice)?.lookOptions, null);
+            await call('POST', '/me/look', { cookie, form: { look: `offer:${offer.sha256}`, options: '0,3' } });
+            //  another look: cleared
+            await call('POST', '/me/look', { cookie, form: { look: 'auto' } });
+            assert.equal(new Profiles(registry.db).get(Alice)?.lookOptions, null);
+            checkDef('nexus.cyberspace.space.defs#look', { url: `/assets/${sha}`, sha256: sha, options: [0, 3, 7] });
+            assert.throws(() => checkDef('nexus.cyberspace.space.defs#look', { url: `/assets/${sha}`, sha256: sha, options: [8] }));
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }

@@ -25,6 +25,10 @@ export interface Profile {
     //  how tall their look is drawn, in centimetres, whatever its file
     //  says (null: as made; a plain figure, fitted to the person's box)
     lookHeight: number | null;
+    //  what they chose of their look's options (web/look_options.js): a
+    //  choice for each option in the order its file gives them, 0 its
+    //  default; null: all as made. Cleared when they wear another look
+    lookOptions: number[] | null;
     //  the deck they carry (looks.ts personDeck): a deck's name in the
     //  hub's library, "none", or null: the one carried by default
     deckFrom: string | null;
@@ -42,6 +46,7 @@ interface ProfileRow {
     portrait_from: string | null;
     look_from?: string | null;
     look_height?: number | null;
+    look_options?: string | null;
     deck_from?: string | null;
     sign_on: number;
 }
@@ -57,9 +62,31 @@ function toProfile(row: ProfileRow): Profile {
         portraitFrom: row.portrait_from ?? null,
         lookFrom: row.look_from ?? null,
         lookHeight: row.look_height ?? null,
+        lookOptions: lookOptionsOf(row.look_options),
         deckFrom: row.deck_from ?? null,
         signOn: 0 !== row.sign_on,
     };
+}
+
+//  How many options a look may give its wearer, and choices each
+export const MaxLookOptions = 16;
+export const MaxLookChoices = 8;
+
+//  A list of choices as kept or sent: whole numbers, each a choice of its
+//  option; null where it isn't one
+export function lookOptionsOf(given: unknown): number[] | null {
+    let list = given;
+    if ('string' === typeof given) {
+        try {
+            list = JSON.parse(given);
+        } catch {
+            return null;
+        }
+    }
+    if (!Array.isArray(list) || list.length > MaxLookOptions || !list.every(n => Number.isInteger(n) && n >= 0 && n < MaxLookChoices)) {
+        return null;
+    }
+    return list as number[];
 }
 
 //  the heights a look may be drawn at, in centimetres
@@ -154,9 +181,17 @@ export class Profiles {
         return this.get(did);
     }
 
-    //  The look they wear in 3D (null: chosen for them)
-    setLookFrom(did: string, from: string | null): Profile | null {
-        this.db.prepare('UPDATE profile SET look_from = ? WHERE did = ?').run(from, did);
+    //  The look they wear in 3D (null: chosen for them), and what they chose
+    //  of its options (null: as made); without options, those of the look
+    //  they wore kept if it's the same one, else cleared
+    setLookFrom(did: string, from: string | null, options?: number[] | null): Profile | null {
+        const kept = undefined === options ? null : (lookOptionsOf(options) ?? null);
+        const all = kept && kept.every(n => 0 === n) ? null : kept;
+        if (undefined === options) {
+            this.db.prepare('UPDATE profile SET look_options = CASE WHEN look_from IS ? THEN look_options ELSE NULL END, look_from = ? WHERE did = ?').run(from, from, did);
+        } else {
+            this.db.prepare('UPDATE profile SET look_from = ?, look_options = ? WHERE did = ?').run(from, all ? JSON.stringify(all) : null, did);
+        }
         return this.get(did);
     }
 

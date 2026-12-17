@@ -105,6 +105,21 @@ look in 3D**, **Your height** draws yours at the height you give (from
 0.3 to 2.5 m), whatever look you wear; **As my look is made** takes it
 back. A plain figure with no height of yours is drawn 1.35 m tall.
 
+### Your look's options
+
+Some looks come with options their maker offers: Revali, say, has a
+build (standard or slim), a bust, its chest and cheek fluff, lashes, claws,
+teeth, four tails and four sizes of wings (or none). On **Choose your
+look**, pick a look and its options appear under it, a list of choices for
+each; the model changes as you choose. **Wear this one** wears it as you
+chose (or, for the look you wear already, **Keep these choices**), and
+everyone sees you that way. Wearing another look puts its options back as
+its maker set them.
+
+Each look with options is one file whatever you choose, so a crowd
+wearing it loads it once. Looks of your own, with options of your own, can
+be made the same way and kept on your node.
+
 ### On the map
 
 On the 2D map, people and things whose look has a picture for the map

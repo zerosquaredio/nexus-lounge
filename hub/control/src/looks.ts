@@ -933,6 +933,9 @@ export interface LookRef {
     //  person's look as its wearer set it (space 1.24); a library model's,
     //  or a board's record's model's, as they say (H46, space 1.27)
     heightCm?: number;
+    //  a person's look: what they chose of the options its file gives
+    //  (H43 look options, space 1.28), a choice for each in order
+    options?: number[];
     //  a model's lighter version (`3d-low`, build_asset_levels decision 3):
     //  made by hand, where its board gave one, or else the hub's own copy
     //  (decision 10, `hub` then true), once made: drawn at the viewer's
