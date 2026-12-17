@@ -150,7 +150,7 @@ export function soundBanText(b: SoundBan, where: string): string {
     const until = b.until ? ` until ${b.until.slice(0, 16).replace('T', ' ')} UTC` : '';
     const why = b.reason ? ` (${b.reason})` : '';
     if ('hub' === b.scope) {
-        return `You can't be heard on this hub${until}: its admins turned your sound off${why}. You can still listen, and type.`;
+        return `You can't be heard on this hub${until}: its moderators turned your sound off${why}. You can still listen, and type.`;
     }
     const whom = 'owner' === b.scope ? `${b.by} turned your sound off in their places` : `${b.by} turned your sound off there`;
     return `You can't be heard in ${where}${until}: ${whom}${why}. You can still listen, and type.`;

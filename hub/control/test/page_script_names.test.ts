@@ -10,6 +10,7 @@ import { ChatScript } from '../src/chat_page.ts';
 import { ListenScript } from '../src/listen_page.ts';
 import { MapScript } from '../src/map_page.ts';
 import { WhoScript } from '../src/moderation_page.ts';
+import { PlacesScript } from '../src/places_page.ts';
 
 //  The script's own functions and variables, at its top level (four spaces in)
 function names(script: string): { functions: Set<string>; variables: Set<string> } {
@@ -38,6 +39,7 @@ describe("the pages' scripts", () => {
         ['chat', ChatScript],
         ['listening page', ListenScript],
         ['people panel', WhoScript],
+        ['your places and everyone', PlacesScript],
     ] as const) {
         it(`names no variable in the ${name}'s script as one of its functions`, () => {
             const { functions, variables } = names(script);

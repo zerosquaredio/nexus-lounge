@@ -100,6 +100,10 @@ export interface AdminPeople {
     //  DIDs banned from the hub, each with the systems it still has (none,
     //  unless one was added after)
     bans: Ban[];
+    //  the hub's moderators (build_voice.md §2f part 5), and whether the
+    //  viewer names them (the root admin alone)
+    moderators: { did: string; handle: string | null; addedAt: string }[];
+    mayName: boolean;
 }
 
 //  What a button asks for: its kind of item, which one, and what to do
@@ -120,7 +124,8 @@ export type AdminWhat =
     | 'declined'
     | 'nodes'
     | 'place'
-    | 'ban';
+    | 'ban'
+    | 'moderator';
 export type AdminAct =
     | 'approve'
     | 'reject'
@@ -140,7 +145,9 @@ export type AdminAct =
     | 'set'
     | 'ban'
     | 'unban'
-    | 'reset';
+    | 'reset'
+    | 'add'
+    | 'remove';
 
 //  Which page an act is on, to go back to
 export function viewOf(what: AdminWhat): AdminView {
@@ -148,7 +155,7 @@ export function viewOf(what: AdminWhat): AdminView {
         ? 'places'
         : ['board', 'grant', 'declined', 'nodes'].includes(what)
         ? 'boards'
-        : ['block', 'listing', 'art', 'publisher', 'ban'].includes(what) ? 'people' : 'waiting';
+        : ['block', 'listing', 'art', 'publisher', 'ban', 'moderator'].includes(what) ? 'people' : 'waiting';
 }
 export function pathOf(view: AdminView): string {
     return 'boards' === view
@@ -530,10 +537,21 @@ ${r.reason ? `<blockquote>${esc(r.reason)}</blockquote>` : ''}
 ${b.reason ? `<blockquote>${esc(b.reason)}</blockquote>` : ''}
 <p>${button('ban', b.did, 'unban', 'Lift the ban')}</p></div>`
     );
+    const mods = people.moderators.map(
+        m => `<div class="item"><p><strong>${esc(m.handle ? `@${m.handle}` : nameOf(m.did))}</strong>, a moderator since ${when(m.addedAt)} UTC</p>
+${people.mayName ? `<p>${button('moderator', m.did, 'remove', 'No longer a moderator')}</p>` : ''}</div>`
+    );
     return frame(
         'people',
         notice,
-        `${section('People blocked', blocks, 'Nobody is blocked.')}
+        `${section('Moderators', mods, 'No moderators yet.')}
+<p class="dim">Below the admins: they may turn someone's sound off across the hub, send them to the entryway, and keep
+them out of the common space for up to a week, from a person's card and the All places and Everyone pages; not the
+rest of an admin's powers. Each act is in the log with who did it. ${
+            people.mayName ? 'You name them, as the root admin.' : 'The root admin names them.'
+        }</p>
+${people.mayName ? addForm('moderator', 'add', 'Make them a moderator', 'Who', 'a DID, or the @handle of someone who has signed in here') : ''}
+${section('People blocked', blocks, 'Nobody is blocked.')}
 <p class="dim">A blocked person is told it was the hub's admin, and why if you say. Someone in the space now is
 quicker to block from the map's who panel. A block for good asks you first.</p>
 ${addBlock}

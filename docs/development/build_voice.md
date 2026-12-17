@@ -421,6 +421,28 @@ as its protocol does (`can_publish`) and leaves out what's false, so the
 sweep first silenced again and again and never gave it back; it reads
 `can_publish` now, true alone counting.
 
+**Part 5 built 2026-12-16:** the hub's moderators: a group of their own
+(`admins.moderators`, `mods` by default, since the built-in
+`group:moderators` already meant the admins and settings name it), named
+by the root admin alone (the admin page's People: a Moderators section,
+by DID or a signed-in @handle; or `hubctl group add mods`). They may turn
+someone's sound off on the hub (and lift it), set any place's sound, send
+someone to the entryway and keep them out of the space for a week at most
+(`/space/admin`), never on an admin or another moderator; the hub's ban
+text now says "its moderators". The card's hub row says "As this hub's
+moderator" and offers no "for good". **Your places** (`/space/places`,
+places_page.ts): a panel per place one has the say over (All places, for
+admins and moderators), with who is there (the shared people list and
+card), its sound controls, and its sound bans with Let them be heard;
+the card's "In <place>" turns someone's sound off in the page's place
+(`place` on `/space/soundban`). **Everyone** (`/space/everyone`): everyone
+in the space now and those who left in the last hour (kept in memory),
+the hub's sound bans and who is kept out, with Let back in. Both ask
+every 5 seconds. Linked under the people panel for those they're for.
+Tried in a browser: Ben silencing Dan in his garden from Your places;
+Cara, a moderator, keeping Dan out for an hour from Everyone, and seeing
+All places. Left: keep-out lists per place (a board's own, part 6).
+
 **A bug from step 2, fixed 2026-12-16:** the map's spoken-lines holder
 was a variable named `words`, the same as the map's own `words()`, which
 says a live object's values; set to null when the script ran, it made

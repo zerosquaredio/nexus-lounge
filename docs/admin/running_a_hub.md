@@ -76,7 +76,7 @@ a grant and blocking someone for good each ask first. The page won't block or re
 one of the hub's admins.
 
 ```json
-"admins": { "root": "did:plc:…", "group": "admins", "page": true, "freshHours": 12 }
+"admins": { "root": "did:plc:…", "group": "admins", "moderators": "mods", "page": true, "freshHours": 12 }
 ```
 
 - **Who:** the root admin and the `admins` group alone. Anyone else gets
@@ -989,6 +989,19 @@ someone, an admin may also send them to the entryway, block them from
 the common space for an hour, a day, a week or for good, and unblock
 them: the same as `hubctl space move` and `space block`, in the
 moderation log with which admin did it. Never another admin.
+
+**The hub's moderators** (below the admins; build_voice.md §2f part 5).
+The root admin names them, in the admin page's **People** (by DID, or the
+@handle of someone who has signed in here) or with `hubctl group add mods
+@handle`; the group is `admins.moderators` (`mods` by default; the
+built-in `group:moderators` still means the admins). A moderator may turn
+someone's sound off on the whole hub, set any place's sound, send someone
+to the entryway, and keep them out of the common space for an hour, a day
+or a week (not for good), from a person's card or the **All places** and
+**Everyone** pages (`/space/places`, `/space/everyone`); never on an admin
+or another moderator, and nothing else an admin does. Each act is in the
+moderation log with who did it. Owners of places get **Your places**
+(`/space/places`) for their own.
 
 ```json
 "admins": { "root": "you.bsky.social" }

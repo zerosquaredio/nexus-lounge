@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { bandwidthBytes, DefaultReservedNames } from './rules.ts';
 import { buildSets, checkWorld } from './world.ts';
 import { HubError } from './errors.ts';
+import { BuiltIn } from './groups.ts';
 import { DefaultBudgets, DefaultRules, isLevel, Levels, type HubLevelRules, type LevelBudgets, type LevelRules } from './levels.ts';
 
 //  The kinds of file a board serves for the hub to keep, each with its own
@@ -120,7 +121,11 @@ export interface HubConfig {
     //  root, those notices.dmTo names are the admins, as before. page: the
     //  admin page (/admin, build_admin_page.md), for admins signed in within
     //  the last freshHours
-    admins: { root: string | null; group: string; page: boolean; freshHours: number };
+    //  moderators: the hub group the root names moderators in (hubctl
+    //  group add mods @handle, or the admin page's People): below admins,
+    //  for sound, sending out and keeping out for a time. (The built-in
+    //  group:moderators is the admins, as before.)
+    admins: { root: string | null; group: string; moderators: string; page: boolean; freshHours: number };
     //  a direct message to the admin when something waits for their say
     //  (build_admin_notices.md), from the hub's account over Bluesky chat
     notices: {
@@ -423,7 +428,7 @@ export const Defaults: HubConfig = {
         tlsKeyFile: '',
     },
     hubAccount: { callbackPort: 7220 },
-    admins: { root: null, group: 'admins', page: false, freshHours: 12 },
+    admins: { root: null, group: 'admins', moderators: 'mods', page: false, freshHours: 12 },
     notices: { dmTo: [], chatScope: 'granular' },
     observedStatus: { enabled: true, settleSeconds: 20, intervalSeconds: 15 },
     site: {
@@ -1064,6 +1069,9 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
     }
     if ('string' !== typeof config.admins.group || !/^[a-z][a-z0-9-]{0,23}$/.test(config.admins.group)) {
         throw new HubError('config', 'admins.group is the name of the hub group of admins: "admins"');
+    }
+    if ('string' !== typeof config.admins.moderators || !/^[a-z][a-z0-9-]{0,23}$/.test(config.admins.moderators) || config.admins.moderators === config.admins.group || (BuiltIn as readonly string[]).includes(config.admins.moderators)) {
+        throw new HubError('config', 'admins.moderators is the name of the hub group of moderators, not the admins\' group nor a built-in one: "mods"');
     }
     if (
         'boolean' !== typeof config.admins.page ||

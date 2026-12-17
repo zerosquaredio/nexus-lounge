@@ -389,6 +389,18 @@ export class Groups {
     //  handle they signed in here with, and the members of the admins'
     //  group (admins.group), whom the root adds
     isModerator(did: string): boolean {
+        if (this.isRoot(did)) {
+            return true;
+        }
+        return !!this.db
+            .prepare('SELECT 1 FROM hub_group_member WHERE name = ? AND did = ?')
+            .get(this.config.admins.group, did);
+    }
+
+    //  The hub's root admin (admins.root; else those notices.dmTo names),
+    //  by DID or by the handle they signed in here with: who names the
+    //  moderators
+    isRoot(did: string): boolean {
         const root = this.config.admins.root;
         const admins = (root ? [root] : this.config.notices.dmTo).map(a => a.replace(/^@/, '').toLowerCase());
         if (admins.includes(did.toLowerCase())) {
@@ -397,12 +409,18 @@ export class Groups {
         const row = this.db.prepare('SELECT handle FROM profile WHERE did = ?').get(did) as
             | { handle: string | null }
             | undefined;
-        if (row?.handle && admins.includes(row.handle.toLowerCase())) {
-            return true;
-        }
+        return !!row?.handle && admins.includes(row.handle.toLowerCase());
+    }
+
+    //  One of the hub's moderators below its admins (build_voice.md §2f,
+    //  part 5): a member of the moderators' group (admins.moderators), whom
+    //  the root names. They may turn someone's sound off across the hub,
+    //  send them out of a place, and keep them out of the common space for
+    //  a time; not the rest of an admin's powers
+    isHubModerator(did: string): boolean {
         return !!this.db
             .prepare('SELECT 1 FROM hub_group_member WHERE name = ? AND did = ?')
-            .get(this.config.admins.group, did);
+            .get(this.config.admins.moderators, did);
     }
 
     //  Since when the board says someone is its member; null if it doesn't,

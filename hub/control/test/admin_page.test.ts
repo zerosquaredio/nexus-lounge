@@ -7,6 +7,7 @@ import { request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { makeConfig, type HubConfig } from '../src/config.ts';
 import { Registry } from '../src/registry.ts';
+import { Profiles } from '../src/profiles.ts';
 import { SignIn, type Identity } from '../src/signin.ts';
 import { createSite, type SignInLike } from '../src/site.ts';
 import { AbuseReports } from '../src/abuse.ts';
@@ -448,6 +449,33 @@ describe('the admin page, stage 2', () => {
         const log = new Moderation(registry.db).history(10).filter(e => ['block', 'unblock'].includes(e.action));
         assert.equal(log.length, 3);
         assert.ok(log.every(e => `web:${Root}` === e.actor));
+    });
+
+    it('names moderators, by the root admin alone (build_voice.md §2f part 5)', async () => {
+        const alice = await as({ did: Root, handle: 'alice.example' });
+        const bob = await as({ did: SysopDid, handle: 'bob.example' });
+        new Profiles(registry.db).signedIn({ did: SysopDid, handle: 'bob.example' });
+        assert.match((await call('GET', '/admin/people', alice)).body, /Moderators \(0\)[\s\S]*Make them a moderator/);
+        //  by the handle of someone who signed in here
+        const made = await act(alice, { what: 'moderator', id: '@bob.example', act: 'add' });
+        assert.equal(made.status, 303, made.body.match(/class="notice[^>]*>([^<]*)/)?.[1]);
+        assert.equal(made.location, `/admin/people?done=added&x=${encodeURIComponent(SysopDid)}`);
+        const page = (await call('GET', '/admin/people', alice)).body;
+        assert.match(page, /Moderators \(1\)/);
+        assert.match(page, /@bob\.example<\/strong>, a moderator since/);
+        //  not a moderator's to see; nobody unknown, nor an admin
+        assert.equal((await call('GET', '/admin/people', bob)).status, 404);
+        assert.equal((await act(alice, { what: 'moderator', id: '@nobody.example', act: 'add' })).status, 400);
+        assert.equal((await act(alice, { what: 'moderator', id: Root, act: 'add' })).status, 400);
+        //  an admin who isn't the root sees them, and can't name them
+        await start({ root: Root, page: true, group: 'admins' });
+        const carl = await as({ did: OtherSysopDid, handle: 'carl.example' });
+        registry.db.prepare("INSERT INTO hub_group (name, note, created_at) VALUES ('admins', '', ?)").run(new Date().toISOString());
+        registry.db.prepare("INSERT INTO hub_group_member (name, did, added_at) VALUES ('admins', ?, ?)").run(OtherSysopDid, new Date().toISOString());
+        assert.doesNotMatch((await call('GET', '/admin/people', carl)).body, /Make them a moderator/);
+        assert.equal((await act(carl, { what: 'moderator', id: SysopDid, act: 'add' })).status, 400);
+        const log = new Moderation(registry.db).history(10).filter(e => 'moderator-add' === e.action);
+        assert.equal(log.length, 0, 'a new hub');
     });
 
     it('hides listings, blocks art and refuses accounts, and undoes each', async () => {

@@ -357,6 +357,7 @@ Groups: sets of people the admin keeps, for permissions that name people
   group check SET WHO    whether someone is in a set, as the hub sees it now
 The hub's admins are its root (hub.json's admins.root) and the members of
 the group admins: group add admins @handle makes someone an admin
+(the root admin's to do), and group add mods @handle a moderator
 
 The full reference: docs/admin/hubctl.md
 `;

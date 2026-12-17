@@ -139,6 +139,7 @@ import {
 } from './access.ts';
 import { MudKeys, MudPagePath, type MudKey } from './mud_keys.ts';
 import { whoPanel, WhoScript, WhoScriptPath } from './moderation_page.ts';
+import { EveryonePath, everyoneBody, PlacesPath, placesBody as yourPlacesBody, PlacesScript, PlacesScriptPath } from './places_page.ts';
 import { MapPagePath, spacePageBody, SpaceScript, SpaceScriptPath } from './space_page.ts';
 import { screensByZone, stationsByZone, type RoomScreen, type RoomStation } from './stations.ts';
 import { NodeScreens } from './node_screens.ts';
@@ -346,6 +347,13 @@ const MaxForm = 8 * 1024;
 //  a line said aloud, in characters: about 15 seconds of speech, and under
 //  chat's own 400 bytes for most languages
 const MaxSpokenLine = 300;
+//  who left lately, for the Everyone page: for how long, and how many
+const LeftLatelyMs = 60 * 60 * 1000;
+const MaxLeftLately = 300;
+//  the most places Your places shows
+const MaxPlacesShown = 300;
+//  the longest a moderator (not an admin) keeps someone out of the space
+const ModeratorBlockMs = 7 * 24 * 60 * 60 * 1000;
 const MaxSpokenBytes = 400;
 //  how many people near one the listening page is told of (it plays the
 //  nearest eight)
@@ -545,6 +553,25 @@ export function createSite(deps: SiteDeps): Site {
             }
         });
     }
+    //  who left the common space lately, and from where, for the Everyone
+    //  page (places_page.ts): the last hour's, the newest kept
+    const leftLately = new Map<string, { at: number; place: string }>();
+    world?.onMove(m => {
+        if (m.to) {
+            leftLately.delete(m.did);
+            return;
+        }
+        if (m.from) {
+            leftLately.delete(m.did);
+            leftLately.set(m.did, { at: now(), place: m.from.place });
+            for (const [did, l] of leftLately) {
+                if (leftLately.size <= MaxLeftLately && now() - l.at < LeftLatelyMs) {
+                    break;
+                }
+                leftLately.delete(did);
+            }
+        }
+    });
     if (chat && world) {
         chat.rooms = [...world.places.map(p => p.room), ...world.channels.map(c => c.room)];
         world.onMove(m => {
@@ -912,6 +939,11 @@ export function createSite(deps: SiteDeps): Site {
     //  chat room allow; to the hub's admins first, to look round
     const boardPlaces = deps.boardPlaces ?? null;
     const isAdmin = (did: string) => groups.inAny({ did }, moderators);
+    //  the hub's admins and its moderators below them (build_voice.md §2f,
+    //  part 5): sound across the hub, sending out, keeping out for a time
+    const mayModerate = (did: string) => isAdmin(did) || groups.isHubModerator(did);
+    //  how one moderates the hub, as the who panel shows it
+    const hubRole = (did: string): 'admin' | 'moderator' | null => (isAdmin(did) ? 'admin' : groups.isHubModerator(did) ? 'moderator' : null);
     //  the hub's admins may always join the common space
     if (presence) {
         presence.isAdmin = isAdmin;
@@ -1330,9 +1362,11 @@ export function createSite(deps: SiteDeps): Site {
         }));
     }
     //  ...and the blocks in force
-    function adminPeople(): AdminPeople {
+    function adminPeople(who: WebSession): AdminPeople {
         const art = adminArt();
         return {
+            moderators: groups.list().some(g => g.name === config.admins.moderators) ? groups.members(config.admins.moderators) : [],
+            mayName: groups.isRoot(who.did),
             blocks: adminLog().blocks(false),
             hidden: adminDirectory().hidden(),
             art: art.list(),
@@ -1362,6 +1396,8 @@ export function createSite(deps: SiteDeps): Site {
         set: 'Saved',
         banned: 'Banned',
         unbanned: 'Ban lifted',
+        added: 'Made a moderator',
+        removed: 'No longer a moderator',
     };
     function adminPage(
         res: ServerResponse,
@@ -1375,7 +1411,7 @@ export function createSite(deps: SiteDeps): Site {
             'boards' === view
                 ? boardsBody(adminBoards(), adminNameOf, notice, registry.leaves('node'), nodeLimits(registry))
                 : 'people' === view
-                  ? peopleBody(adminPeople(), adminNameOf, notice)
+                  ? peopleBody(adminPeople(who), adminNameOf, notice)
                   : 'log' === view
                     ? adminLogBody(before, notice)
                     : 'versions' === view
@@ -1404,6 +1440,30 @@ export function createSite(deps: SiteDeps): Site {
     function adminDo(who: WebSession, what: AdminWhat, id: string, act: AdminAct, form: URLSearchParams): [string, string] {
         return withActor(`web:${who.did}`, (): [string, string] => {
             const text = (name: string) => (form.get(name) ?? '').slice(0, 300);
+            //  the hub's moderators, named by its root admin alone
+            if ('moderator' === what && ('add' === act || 'remove' === act)) {
+                if (!groups.isRoot(who.did)) {
+                    throw new HubError('usage', "Only the hub's root admin names its moderators.");
+                }
+                const handle = id.replace(/^@/, '').toLowerCase();
+                const did = isDid(id)
+                    ? id
+                    : ((registry.db.prepare('SELECT did FROM profile WHERE lower(handle) = ?').get(handle) as { did: string } | undefined)?.did ?? null);
+                if (!did) {
+                    throw new HubError('usage', `Nobody has signed in here as @${handle}: give their DID, or ask them to sign in first.`);
+                }
+                if ('add' === act) {
+                    if (isAdmin(did)) {
+                        throw new HubError('usage', "They're one of this hub's admins already.");
+                    }
+                    groups.add(config.admins.moderators, [did], "The hub's moderators (admins.moderators)");
+                    adminLog().log('moderator-add', did, text('reason'));
+                    return ['added', did];
+                }
+                groups.remove(config.admins.moderators, [did]);
+                adminLog().log('moderator-remove', did);
+                return ['removed', did];
+            }
             if ('application' === what && 'approve' === act) {
                 const bbs = registry.approve(id);
                 adminLog().log('approve', bbs.name, `for ${bbs.sysopDid}`);
@@ -3780,10 +3840,11 @@ it is your node's password on this hub. If you lose it, come back for a new toke
         return shown ? { label: shown.label, subject: shown.subject } : null;
     }
 
-    //  The hub's admin, from the who panel: sends someone to the entryway
-    //  (out), blocks them from the common space for a time (block), or
-    //  lifts that (unblock). Not on another admin; logged with who did it,
-    //  as hubctl's are
+    //  The hub's admin or a moderator, from the who panel: sends someone to
+    //  the entryway (out), blocks them from the common space for a time
+    //  (block), or lifts that (unblock). Not on another admin, and a
+    //  moderator not on another moderator, nor for good (a week at most);
+    //  logged with who did it, as hubctl's are
     function adminAct(res: ServerResponse, did: string, person: unknown, act: unknown, forText: unknown): void {
         if (!world || !moderation) {
             return json(res, 404, { error: 'There is no common space here.' });
@@ -3796,7 +3857,10 @@ it is your node's password on this hub. If you lose it, come back for a new toke
             return json(res, 400, { error: "That's you." });
         }
         if (isAdmin(them)) {
-            return json(res, 403, { error: "They're one of this hub's admins too." });
+            return json(res, 403, { error: "They're one of this hub's admins." });
+        }
+        if (!isAdmin(did) && groups.isHubModerator(them)) {
+            return json(res, 403, { error: "They're one of this hub's moderators too: ask an admin." });
         }
         if (!muteLimit.allow(did)) {
             return json(res, 429, { error: 'Too many changes; try again later.' });
@@ -3817,10 +3881,13 @@ it is your node's password on this hub. If you lose it, come back for a new toke
             } catch {
                 return json(res, 400, { error: 'For how long: 1h, 1d, 7d or forever.' });
             }
+            if (!isAdmin(did) && (null === forMs || forMs > ModeratorBlockMs)) {
+                return json(res, 403, { error: "A moderator keeps someone out for a week at most: for longer, ask an admin." });
+            }
             if (moderation.blockOf([them], 'space')) {
                 return json(res, 400, { error: 'They are blocked already.' });
             }
-            moderation.block(them, 'space', { forMs, reason: `by ${by}, from the map` });
+            moderation.block(them, 'space', { forMs, reason: `by ${by}` });
             chat?.sweep();
             live?.tick();
             return json(res, 200, { said: 'Blocked from the common space.' });
@@ -3876,7 +3943,20 @@ ${list || '<p class="dim">None.</p>'}
               }</p>
 `
             : '';
-        return link + whoPanel(config.space.chat.reportMinutes, owned, !!who && isAdmin(who.did), !!deps.voice);
+        return link + careLinks(who) + whoPanel(config.space.chat.reportMinutes, owned, who ? hubRole(who.did) : null, !!deps.voice);
+    }
+
+    //  Links to Your places (or All places) and Everyone, for those they're for
+    function careLinks(who: WebSession | null): string {
+        if (!who || !world || !placeSound) {
+            return '';
+        }
+        const all = mayModerate(who.did);
+        if (!all && !world.places.some(p => !p.draftOf && maySetSound(who.did, p.id))) {
+            return '';
+        }
+        return `<p class="hint"><a href="${PlacesPath}" target="_blank">${all ? 'All places' : 'Your places'}</a>${all ? ` · <a href="${EveryonePath}" target="_blank">Everyone</a>` : ''}</p>
+`;
     }
 
     //  The board whose rooms |did| is the sysop of, if it has any
@@ -4128,7 +4208,7 @@ ${list || '<p class="dim">None.</p>'}
     //  Who has the say over a place's sound: its owners (the hub's admins
     //  own every place; a board's sysop its rooms)
     function maySetSound(did: string, placeId: string): boolean {
-        return !!buildRights?.owns({ did }, placeId) || isAdmin(did);
+        return !!buildRights?.owns({ did }, placeId) || mayModerate(did);
     }
 
     function soundView(s: Sound | null): { volume: number; off: boolean; by: string; until: string | null } | null {
@@ -4193,13 +4273,16 @@ ${list || '<p class="dim">None.</p>'}
         return soundBans?.of(did, placeId, (owner, place) => maySetSound(owner, place)) ?? null;
     }
 
-    //  Whether |viewer| may lift |b|: the hub's, its admins; an owner's, that
-    //  owner (or an admin); a place's, those with the say over it
+    //  Whether |viewer| may lift |b|: the hub's, its admins and moderators;
+    //  an owner's, that owner (or an admin); a place's, those with the say
+    //  over it
     function mayLiftBan(viewer: string, b: SoundBan): boolean {
         if (isAdmin(viewer)) {
             return true;
         }
-        return 'owner' === b.scope ? b.owner === viewer : 'place' === b.scope ? !!b.place && maySetSound(viewer, b.place) : false;
+        return 'hub' === b.scope
+            ? mayModerate(viewer)
+            : 'owner' === b.scope ? b.owner === viewer : 'place' === b.scope ? !!b.place && maySetSound(viewer, b.place) : false;
     }
 
     function banView(viewer: string, b: SoundBan) {
@@ -4209,7 +4292,17 @@ ${list || '<p class="dim">None.</p>'}
 
     //  GET /space/soundban?person=…: what |who| may do about their sound
     //  where |who| stands, and the bans on them now
-    function soundBanState(res: ServerResponse, who: WebSession | null, person: string | null): void {
+    //  The place a sound ban "here" is about: |asked| (from a page about a
+    //  place, as Your places) where |did| has the say over it, else where
+    //  they stand
+    function banPlace(did: string, asked: string | null): string | null {
+        if (asked && world?.place(asked) && maySetSound(did, asked)) {
+            return asked;
+        }
+        return world?.where.get(did)?.place ?? null;
+    }
+
+    function soundBanState(res: ServerResponse, who: WebSession | null, person: string | null, asked: string | null = null): void {
         if (!soundBans || !world) {
             return json(res, 404, { error: 'This hub has no voice.' });
         }
@@ -4220,16 +4313,95 @@ ${list || '<p class="dim">None.</p>'}
             return json(res, 400, { error: 'Name someone with an account.' });
         }
         const subject = person.slice(7);
-        const here = world.where.get(who.did)?.place ?? null;
+        const here = banPlace(who.did, asked);
         const ownsSomewhere = !!buildRights?.ownedBy({ did: who.did }).length;
         const silenced = here ? soundBanOf(subject, here) : null;
         return json(res, 200, {
             person,
             place: here,
             title: here ? (world.place(here)?.title ?? here) : null,
-            may: { here: !!here && maySetSound(who.did, here), mine: ownsSomewhere || isAdmin(who.did), hub: isAdmin(who.did) },
+            may: { here: !!here && maySetSound(who.did, here), mine: ownsSomewhere || isAdmin(who.did), hub: mayModerate(who.did) },
             silencedHere: !!silenced,
             bans: soundBans.active(subject).map(b => banView(who.did, b)).filter(b => b.mayLift),
+        });
+    }
+
+    //  ── Your places and Everyone (build_voice.md §2f part 5, places_page.ts) ──
+
+    //  Someone as the pages list them, for the person card
+    function personEntry(did: string, sub: string, viewer: string) {
+        return { id: `person:${did}`, label: chatLabel(did) ?? did, picture: pictureOf(did)?.url ?? null, sub, ...(did === viewer ? { you: true } : {}) };
+    }
+
+    function namedBan(viewer: string, b: SoundBan) {
+        return { ...banView(viewer, b), label: chatLabel(b.subject) ?? b.subject };
+    }
+
+    //  GET /space/places.json: the places |who| has the say over (every
+    //  place, for the admins and moderators), each with who is there, its
+    //  sound, and the bans there they may lift; and their own bans in all
+    //  their places
+    function placesData(res: ServerResponse, who: WebSession | null): void {
+        if (!world || !placeSound) {
+            return json(res, 404, { error: 'This hub has no voice.' });
+        }
+        if (!who) {
+            return json(res, 401, { error: 'Sign in first.' });
+        }
+        const here = new Map<string, string[]>();
+        for (const [did, s] of world.where) {
+            here.set(s.place, [...(here.get(s.place) ?? []), did]);
+        }
+        const bans = soundBans?.active() ?? [];
+        const places = world.places
+            .filter(p => !p.draftOf && maySetSound(who.did, p.id))
+            .sort((a, b) => (here.get(b.id)?.length ?? 0) - (here.get(a.id)?.length ?? 0) || a.title.localeCompare(b.title))
+            .slice(0, MaxPlacesShown)
+            .map(p => ({
+                id: p.id,
+                title: p.title,
+                sound: soundView(placeSound.of(p.id)),
+                people: (here.get(p.id) ?? []).map(did => personEntry(did, `in ${p.title}`, who.did)),
+                bans: bans.filter(b => 'place' === b.scope && b.place === p.id && mayLiftBan(who.did, b)).map(b => namedBan(who.did, b)),
+            }));
+        return json(res, 200, {
+            all: mayModerate(who.did),
+            places,
+            mine: bans.filter(b => 'owner' === b.scope && b.owner === who.did).map(b => namedBan(who.did, b)),
+        });
+    }
+
+    //  GET /space/everyone.json: for the admins and moderators, everyone in
+    //  the space now and lately, the hub's sound bans, and who is kept out
+    function everyoneData(res: ServerResponse, who: WebSession | null): void {
+        if (!world || !moderation) {
+            return json(res, 404, { error: 'There is no common space here.' });
+        }
+        if (!who) {
+            return json(res, 401, { error: 'Sign in first.' });
+        }
+        if (!mayModerate(who.did)) {
+            return json(res, 403, { error: "Only this hub's admins and moderators see everyone." });
+        }
+        const title = (id: string) => world!.place(id)?.title ?? id;
+        const nowList = [...world.where].map(([did, s]) => personEntry(did, `in ${title(s.place)}`, who.did)).sort((a, b) => a.label.localeCompare(b.label));
+        const lately = [...leftLately]
+            .filter(([did, l]) => !world!.where.has(did) && now() - l.at < LeftLatelyMs)
+            .reverse()
+            .map(([did, l]) => personEntry(did, `left ${title(l.place)} ${Math.max(1, Math.round((now() - l.at) / 60_000))} min ago`, who.did));
+        return json(res, 200, {
+            now: nowList,
+            lately,
+            bans: (soundBans?.active() ?? []).filter(b => 'hub' === b.scope).map(b => namedBan(who.did, b)),
+            blocks: moderation
+                .blocks()
+                .filter(b => 'space' === b.scope)
+                .map(b => ({
+                    label: b.subject.startsWith('did:') ? (chatLabel(b.subject) ?? b.subject) : describeSubject(b.subject),
+                    person: b.subject.startsWith('did:') ? `person:${b.subject}` : null,
+                    until: b.until,
+                    reason: b.reason,
+                })),
         });
     }
 
@@ -4263,7 +4435,7 @@ ${list || '<p class="dim">None.</p>'}
         const subject = person.slice(7);
         const scopeOf: Record<string, SoundBanScope> = { here: 'place', mine: 'owner', hub: 'hub' };
         const scope = scopeOf[form.get('scope') ?? ''];
-        const here = world.where.get(who.did)?.place ?? null;
+        const here = banPlace(who.did, form.get('place'));
         if (!scope) {
             return json(res, 400, { error: 'Here, in your places, or on the hub.' });
         }
@@ -4273,11 +4445,11 @@ ${list || '<p class="dim">None.</p>'}
         if ('owner' === scope && !(buildRights?.ownedBy({ did: who.did }).length || isAdmin(who.did))) {
             return json(res, 403, { error: "You don't own any places." });
         }
-        if ('hub' === scope && !isAdmin(who.did)) {
-            return json(res, 403, { error: "Only this hub's admins can turn someone's sound off everywhere." });
+        if ('hub' === scope && !mayModerate(who.did)) {
+            return json(res, 403, { error: "Only this hub's admins and moderators can turn someone's sound off everywhere." });
         }
-        if (isAdmin(subject) && !isAdmin(who.did)) {
-            return json(res, 403, { error: "You can't turn a hub admin's sound off." });
+        if ((isAdmin(subject) || groups.isHubModerator(subject)) && !isAdmin(who.did)) {
+            return json(res, 403, { error: "You can't turn a hub admin's or moderator's sound off." });
         }
         let forMs: number | null;
         try {
@@ -5272,8 +5444,8 @@ ${footer()}`,
                 if (!who) {
                     return json(res, 401, { error: 'Sign in first.' });
                 }
-                if (!isAdmin(who.did)) {
-                    return json(res, 403, { error: "Only this hub's admins can do that." });
+                if (!mayModerate(who.did)) {
+                    return json(res, 403, { error: "Only this hub's admins and moderators can do that." });
                 }
                 return adminAct(res, who.did, form.get('person'), form.get('do'), form.get('for'));
             }
@@ -6484,9 +6656,36 @@ ${footer()}`,
             res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
             return void res.end('HEAD' === req.method ? undefined : ListenScript);
         }
+        //  Your places and Everyone (places_page.ts)
+        if (placeSound && world && moderation && PlacesPath === path) {
+            if (!who) {
+                return redirect(res, '/signin');
+            }
+            const all = mayModerate(who.did);
+            return send(res, 200, page(all ? 'All places' : 'Your places', yourPlacesBody(all, panelFor(who)), who), listenHeaders());
+        }
+        if (placeSound && world && moderation && EveryonePath === path) {
+            if (!who) {
+                return redirect(res, '/signin');
+            }
+            if (!mayModerate(who.did)) {
+                return send(res, 403, page('Everyone', "<p>This page is for the hub's admins and moderators.</p>", who));
+            }
+            return send(res, 200, page('Everyone', everyoneBody(panelFor(who)), who), listenHeaders());
+        }
+        if (placeSound && world && moderation && PlacesScriptPath === path) {
+            res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+            return void res.end('HEAD' === req.method ? undefined : PlacesScript);
+        }
+        if (placeSound && world && '/space/places.json' === path) {
+            return placesData(res, who);
+        }
+        if (placeSound && world && '/space/everyone.json' === path) {
+            return everyoneData(res, who);
+        }
         //  what one may do about someone's sound, and the bans on them (§2f)
         if (soundBans && '/space/soundban' === path) {
-            return soundBanState(res, who, url.searchParams.get('person'));
+            return soundBanState(res, who, url.searchParams.get('person'), url.searchParams.get('place'));
         }
         //  a place's own sound, and whether one may change it (§2f)
         if (placeSound && world && '/space/place/sound' === path) {

@@ -50,6 +50,6 @@ describe("turning someone's sound off", () => {
         const b = bans.ban(ben, 'place', { place: 'workshop' }, ana, 3_600_000, 'loud\nmusic');
         assert.equal(soundBanText(b, 'The Workshop'), "You can't be heard in The Workshop until 2026-12-16 13:00 UTC: @ana.test turned your sound off there (loud music). You can still listen, and type.");
         assert.equal(soundBanText(bans.ban(ben, 'owner', { owner: ana.did }, ana, null), 'The Garden'), "You can't be heard in The Garden: @ana.test turned your sound off in their places. You can still listen, and type.");
-        assert.equal(soundBanText(bans.ban(ben, 'hub', {}, ana, null), 'x'), "You can't be heard on this hub: its admins turned your sound off. You can still listen, and type.");
+        assert.equal(soundBanText(bans.ban(ben, 'hub', {}, ana, null), 'x'), "You can't be heard on this hub: its moderators turned your sound off. You can still listen, and type.");
     });
 });

@@ -15,15 +15,16 @@ export const WhoScriptPath = '/space/who.js';
 //  |owner|: the board whose rooms the viewer is the sysop of, if any: its
 //  sysop may send someone out of them, and keep them out
 //  (build_board_places.md §1.6)
-//  |admin|: the viewer is one of the hub's admins, who may send anyone to
-//  the entryway and block them from the common space
+//  |hub|: the viewer is one of the hub's admins, who may send anyone to
+//  the entryway and block them from the common space, or one of its
+//  moderators, who may do the same, keeping out for a week at most
 //  |voice|: the hub has voice, so their sound alone may be muted
 //  (build_voice.md §2f): not heard, their words still shown
-export function whoPanel(reportMinutes: number, owner: string | null = null, admin = false, voice = false): string {
+export function whoPanel(reportMinutes: number, owner: string | null = null, hub: 'admin' | 'moderator' | null = null, voice = false): string {
     const board = owner?.replace(/[^a-z0-9-]/g, '') ?? '';
-    const lasting = (id: string) => `<label for="${id}" class="sr">For how long</label> <select id="${id}">
+    const lasting = (id: string, forGood = true) => `<label for="${id}" class="sr">For how long</label> <select id="${id}">
 <option value="1h">for an hour</option><option value="1d" selected>for a day</option>
-<option value="7d">for a week</option><option value="forever">for good</option></select>`;
+<option value="7d">for a week</option>${forGood ? '<option value="forever">for good</option>' : ''}</select>`;
     const own = owner
         ? `<p id="who-owner">In ${board}'s rooms:
 <button type="button" id="who-out">Send out</button>
@@ -32,10 +33,10 @@ ${lasting('who-for')}
 <button type="button" id="who-unblock">Let back in</button>
 <a href="/space/reports">Reports in your rooms</a></p>`
         : '';
-    const hubAdmin = admin
-        ? `<p id="who-admin">As this hub's admin:
+    const hubAdmin = hub
+        ? `<p id="who-admin">As this hub's ${hub}:
 <button type="button" id="who-a-out">Send to the entryway</button>
-${lasting('who-a-for')}
+${lasting('who-a-for', 'admin' === hub)}
 <button type="button" id="who-a-block">Block from the space</button>
 <button type="button" id="who-a-unblock">Unblock</button></p>`
         : '';
@@ -136,8 +137,8 @@ export const WhoScript = String.raw`(function () {
     //  they are, what else they're on)
     function show(person, label, info) {
         info = info || {};
+        current = { person: person, label: label, place: info.place || '' };
         soundFor(person);
-        current = { person: person, label: label };
         name.textContent = label;
         avatar = face(avatar, label, info.picture);
         sub.textContent = info.sub || '';
@@ -232,13 +233,18 @@ export const WhoScript = String.raw`(function () {
         if (!soundBox) { return; }
         soundBox.hidden = true;
         if (0 !== person.indexOf('person:did:')) { return; }
-        fetch('/space/soundban?person=' + encodeURIComponent(person), { credentials: 'same-origin' })
+        //  |place|: the place a page is about (Your places), else where one stands
+        var place = current && current.place ? '&place=' + encodeURIComponent(current.place) : '';
+        fetch('/space/soundban?person=' + encodeURIComponent(person) + place, { credentials: 'same-origin' })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (j) {
                 if (!j || !current || current.person !== person) { return; }
                 var any = j.may.here || j.may.mine || j.may.hub || j.bans.length;
                 soundBox.hidden = !any;
-                [].forEach.call(soundBox.querySelectorAll('.who-s'), function (b) { b.hidden = !j.may[b.dataset.scope]; });
+                [].forEach.call(soundBox.querySelectorAll('.who-s'), function (b) {
+                    b.hidden = !j.may[b.dataset.scope];
+                    if ('here' === b.dataset.scope) { b.textContent = current.place && j.title ? 'In ' + j.title : 'Here'; }
+                });
                 byId('who-sound-set').hidden = !(j.may.here || j.may.mine || j.may.hub);
                 var list = byId('who-sound-bans');
                 list.textContent = '';
@@ -265,7 +271,7 @@ export const WhoScript = String.raw`(function () {
             b.addEventListener('click', function () {
                 if (!current) { return; }
                 var who = current.person;
-                post('/space/soundban', { person: who, scope: b.dataset.scope, 'for': byId('who-s-for').value, reason: byId('who-s-why').value })
+                post('/space/soundban', { person: who, scope: b.dataset.scope, place: current.place || '', 'for': byId('who-s-for').value, reason: byId('who-s-why').value })
                     .then(function (r) {
                         said.textContent = r.ok ? r.body.said : (r.body.error || 'That did not work.');
                         soundFor(who);

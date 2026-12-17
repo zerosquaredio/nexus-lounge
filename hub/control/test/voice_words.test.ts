@@ -18,11 +18,13 @@ import { EngineFiles, voiceSettingsOf, VoiceWords, WordModels, type WordsFile } 
 import { Moderation } from '../src/moderation.ts';
 import { Presence } from '../src/presence.ts';
 import { World } from '../src/world.ts';
+import { Groups } from '../src/groups.ts';
 import { BoardHeader, boardPath, OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
 import { checkInput, checkOutput } from './lexicon_check.ts';
 
 const Ana = SysopDid;
 const Ben = OtherSysopDid;
+const Cara = 'did:plc:caracaracaracaracaracara';
 const Secret = 'a-voice-secret-of-thirty-two-chars-or-more';
 
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
@@ -131,6 +133,7 @@ describe('spoken lines on the running hub', () => {
         const profiles = new Profiles(registry.db);
         profiles.signedIn({ did: Ana, handle: 'ana.test' });
         profiles.signedIn({ did: Ben, handle: 'ben.test' });
+        profiles.signedIn({ did: Cara, handle: 'cara.test' });
         const world = new World(config);
         world.later = (_ms, fn) => fn();
         const said: string[] = [];
@@ -150,7 +153,7 @@ describe('spoken lines on the running hub', () => {
                 return true;
             },
         };
-        const sessions: Record<string, { did: string; handle: string }> = { ana: { did: Ana, handle: 'ana.test' }, ben: { did: Ben, handle: 'ben.test' } };
+        const sessions: Record<string, { did: string; handle: string }> = { ana: { did: Ana, handle: 'ana.test' }, ben: { did: Ben, handle: 'ben.test' }, cara: { did: Cara, handle: 'cara.test' } };
         const signin = {
             async start() { return ''; }, async finish() { throw new Error('unused'); }, createSession() { return ''; },
             session: (t?: string) => (t && sessions[t] ? { ...sessions[t]!, expiresAt: Date.now() + 3_600_000 } : null), endSession() {},
@@ -206,7 +209,7 @@ describe('spoken lines on the running hub', () => {
             presence.answer(did, 'coolbbs', 'confirmed');
         };
         return {
-            world, call, registry, said, announced, profiles, asBbs, member,
+            world, call, registry, said, announced, profiles, asBbs, member, config,
             leaveChat: () => (inChat = false),
             close: async () => { site.closeAllConnections(); await new Promise(r => site.close(r)); },
         };
@@ -490,11 +493,68 @@ describe('spoken lines on the running hub', () => {
             assert.match(JSON.parse((await h.call('POST', '/space/voice/pass', 'ben')).text).silenced, /@ana\.test turned your sound off in their places/);
             //  the hub's: everywhere, said as the admins'
             assert.equal((await h.call('POST', '/space/soundban', 'ana', `person=${ben}&scope=hub&for=forever`)).status, 200);
-            assert.match(JSON.parse((await h.call('POST', '/space/voice/pass', 'ben')).text).silenced, /^You can't be heard on this hub: its admins turned your sound off\./);
+            assert.match(JSON.parse((await h.call('POST', '/space/voice/pass', 'ben')).text).silenced, /^You can't be heard on this hub: its moderators turned your sound off\./);
             //  bad asks
             assert.equal((await h.call('POST', '/space/soundban', 'ana', `person=${ben}&scope=everywhere`)).status, 400);
             assert.equal((await h.call('POST', '/space/soundban', 'ana', `person=${encodeURIComponent(`person:${Ana}`)}&scope=here`)).status, 400, 'not oneself');
             assert.equal((await h.call('POST', '/space/soundban', 'ana', `person=${ben}&scope=here&for=soon`)).status, 400);
+        } finally {
+            await h.close();
+        }
+    });
+
+    it('lets moderators named by the root do sound, sending out and keeping out for a time; Your places and Everyone (§2f part 5)', async () => {
+        const h = await hub(true, true);
+        try {
+            new Groups({ db: h.registry.db, config: h.config, log: () => {} }).add('mods', [Cara]);
+            h.world.enter(Ana);
+            h.world.enter(Ben);
+            h.world.enter(Cara);
+            const ben = encodeURIComponent(`person:${Ben}`);
+            const ana = encodeURIComponent(`person:${Ana}`);
+            const get = async (path: string, who: string) => {
+                const r = await h.call('GET', path, who);
+                return { status: r.status, body: r.status < 300 && r.text.startsWith('{') ? JSON.parse(r.text) : r.text };
+            };
+            //  Cara may turn Ben's sound off on the whole hub, not in "her places" (she owns none)
+            assert.deepEqual((await get(`/space/soundban?person=${ben}`, 'cara')).body.may, { here: true, mine: false, hub: true });
+            assert.equal((await h.call('POST', '/space/soundban', 'cara', `person=${ben}&scope=hub&for=1d&reason=noise`)).status, 200);
+            assert.match(JSON.parse((await h.call('POST', '/space/voice/pass', 'ben')).text).silenced, /its moderators turned your sound off \(noise\)/);
+            //  not an admin's
+            assert.equal((await h.call('POST', '/space/soundban', 'cara', `person=${ana}&scope=hub`)).status, 403);
+            //  send out, and keep out for a week at most
+            h.world.go(Ben, 'north');
+            assert.equal((await h.call('POST', '/space/admin', 'cara', `person=${ben}&do=out`)).status, 200);
+            assert.equal(h.world.where.get(Ben)?.place, h.world.entry.id);
+            assert.equal((await h.call('POST', '/space/admin', 'cara', `person=${ben}&do=block&for=forever`)).status, 403);
+            assert.equal((await h.call('POST', '/space/admin', 'cara', `person=${ana}&do=block&for=1d`)).status, 403);
+            assert.equal((await h.call('POST', '/space/admin', 'ben', `person=${ana}&do=out`)).status, 403);
+            assert.equal((await h.call('POST', '/space/admin', 'cara', `person=${ben}&do=block&for=1d`)).status, 200);
+            //  Everyone: hers and the admins', not Ben's
+            assert.equal((await get('/space/everyone.json', 'ben')).status, 403);
+            assert.equal((await get('/space/everyone', 'ben')).status, 403);
+            h.world.leave(Ben);
+            const all = (await get('/space/everyone.json', 'cara')).body;
+            assert.deepEqual(all.now.map((p: { label: string }) => p.label), ['@ana.test', '@cara.test']);
+            assert.equal(all.lately[0].id, `person:${Ben}`);
+            assert.match(all.lately[0].sub, /^left The Entryway 1 min ago$/);
+            assert.deepEqual(all.bans.map((b: { label: string; scope: string }) => [b.label, b.scope]), [['@ben.test', 'hub']]);
+            assert.deepEqual(all.blocks.map((b: { person: string }) => b.person), [`person:${Ben}`]);
+            assert.match((await get('/space/everyone', 'cara')).body, /In the space now/);
+            //  All places: every place, with who is there; she may set a place's sound
+            const places = (await get('/space/places.json', 'cara')).body;
+            assert.equal(places.all, true);
+            const entry = places.places.find((p: { id: string }) => p.id === h.world.entry.id);
+            assert.equal(entry.people.length, 2);
+            const garden = places.places.find((p: { id: string }) => p.id !== h.world.entry.id);
+            assert.equal((await h.call('POST', '/space/place/sound', 'cara', `place=${garden.id}&volume=40`)).status, 200);
+            assert.match((await get('/space/places', 'cara')).body, /<title>All places/);
+            //  a person's card about that place, from the page: "In" it
+            const there = (await get(`/space/soundban?person=${ana}&place=${garden.id}`, 'cara')).body;
+            assert.equal(there.place, garden.id);
+            //  Ben has the say over nothing: Your places is empty
+            assert.deepEqual((await get('/space/places.json', 'ben')).body.places, []);
+            assert.match((await get('/space/places', 'ben')).body, /<title>Your places/);
         } finally {
             await h.close();
         }

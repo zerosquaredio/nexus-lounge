@@ -97,6 +97,26 @@ within a few seconds and told why ("You can't be heard in the Workshop:
 who set it, with **Let them be heard** to lift it; once lifted, they can
 talk again without rejoining.
 
+## Your places, and the hub's moderators
+
+If you have the say over one or more places, **Your places** (linked under
+the people on the map and the listening page) opens a page of its own: a
+panel for each place, with who is there now, its sound (room volume and
+voices off, as Room sound does), and whose sound is off there, each with
+**Let them be heard**. Press a name for their card; its **In** button turns
+their sound off in that place, wherever you are yourself. The page follows
+as people come and go.
+
+The hub's **moderators**, whom its root admin names, help the admins look
+after everyone. Like the admins, they may turn someone's sound off on the
+whole hub, send them to the entryway, and keep them out of the common
+space for up to a week, from a person's card; they have the say over every
+place's sound. Their page is **All places**, and **Everyone** lists everyone
+in the space now and those who left in the last hour, wherever they are,
+with whose sound is off on the hub and who is kept out. A moderator can't
+act on an admin or another moderator. When it's the hub that turned your
+sound off, you're told "its moderators turned your sound off".
+
 ## Who hears you
 
 - **Only people in the same place,** who have pressed Voice, and are near
