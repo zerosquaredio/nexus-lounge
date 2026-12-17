@@ -29,11 +29,11 @@ export function whoPanel(reportMinutes: number, owner: string | null = null, hub
 <option value="7d">for a week</option>${forGood ? '<option value="forever">for good</option>' : ''}</select>`;
     const own = owner
         ? `<p id="who-owner">In ${board}'s rooms:
-<button type="button" id="who-out">Send out</button>
+<button type="button" id="who-out" class="danger">Send out</button>
 ${
               keepOut
                   ? `${lasting('who-for')}
-<button type="button" id="who-block">Keep out</button>
+<button type="button" id="who-block" class="danger">Keep out</button>
 <button type="button" id="who-unblock">Let back in</button>
 <a href="/space/reports">Reports in your rooms</a>`
                   : ''
@@ -41,9 +41,9 @@ ${
         : '';
     const hubAdmin = hub
         ? `<p id="who-admin">As this hub's ${hub}:
-<button type="button" id="who-a-out">Send to the entryway</button>
+<button type="button" id="who-a-out" class="danger">Send to the entryway</button>
 ${lasting('who-a-for', 'admin' === hub)}
-<button type="button" id="who-a-block">Block from the space</button>
+<button type="button" id="who-a-block" class="danger">Block from the space</button>
 <button type="button" id="who-a-unblock">Unblock</button></p>`
         : '';
     return `<style>
@@ -78,9 +78,9 @@ ${voice ? '<p class="who-vol"><label for="who-volume">Their volume, for you</lab
 ${voice ? `<div id="who-sound" class="who-sound" hidden>
 <p id="who-sound-bans"></p>
 <p id="who-sound-set"><span>Turn their sound off</span> (they still hear, and type):
-<button type="button" class="who-s" data-scope="here" hidden>Here</button>
-<button type="button" class="who-s" data-scope="mine" hidden>In all your places</button>
-<button type="button" class="who-s" data-scope="hub" hidden>On the whole hub</button>
+<button type="button" class="who-s danger" data-scope="here" hidden>Here</button>
+<button type="button" class="who-s danger" data-scope="mine" hidden>In all your places</button>
+<button type="button" class="who-s danger" data-scope="hub" hidden>On the whole hub</button>
 <label for="who-s-for" class="sr">For how long</label> <select id="who-s-for"><option value="1h">for an hour</option><option value="1d">for a day</option><option value="7d">for a week</option><option value="forever" selected>until lifted</option></select>
 <label for="who-s-why" class="sr">Why (they're told)</label> <input id="who-s-why" maxlength="300" placeholder="Why (they're told)"></p>
 </div>

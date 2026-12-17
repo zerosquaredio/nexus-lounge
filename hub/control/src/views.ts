@@ -22,6 +22,16 @@ export interface ViewColours {
     line: string;
     accent: string;
     warn: string;
+    //  the design system's roles (hub plan H44), each the hub's own where
+    //  a theme doesn't say: how things went (ok, caution, danger), and the
+    //  house colours for boards and people (person2: the build mode,
+    //  speaking)
+    ok?: string;
+    caution?: string;
+    danger?: string;
+    board?: string;
+    person?: string;
+    person2?: string;
 }
 
 export interface View {
@@ -63,6 +73,12 @@ export const Views: View[] = [
             line: '#555555',
             accent: '#55ffff',
             warn: '#ffff55',
+            ok: '#55ff55',
+            caution: '#ffff55',
+            danger: '#ff5555',
+            board: '#7b7bff',
+            person: '#ff55ff',
+            person2: '#ffff55',
         },
         fonts: { body: 'vga', heading: 'vga' },
         art: 'ansi',
@@ -78,6 +94,12 @@ export const Views: View[] = [
             line: '#f0c2d8',
             accent: '#c2185b',
             warn: '#8a3b00',
+            ok: '#1d6b3a',
+            caution: '#8a3b00',
+            danger: '#b00020',
+            board: '#1f4fa8',
+            person: '#7b1fa2',
+            person2: '#8a4500',
         },
         fonts: { heading: 'vga' },
         art: 'ansi',
@@ -133,8 +155,11 @@ export function viewProblems(view: View): string[] {
                 problems.push(`${slot} isn't a colour like #1a2b3c`);
             }
         }
-        for (const slot of ['fg', 'dim', 'accent', 'warn'] as const) {
-            const ratio = contrast(view.colours[slot], view.colours.bg);
+        for (const slot of ['fg', 'dim', 'accent', 'warn', 'ok', 'caution', 'danger', 'board', 'person', 'person2'] as const) {
+            if (undefined === view.colours[slot]) {
+                continue;
+            }
+            const ratio = contrast(view.colours[slot]!, view.colours.bg);
             if (ratio < MinContrast) {
                 problems.push(
                     `${slot} on the background has a contrast of ${ratio.toFixed(1)}, under ${MinContrast}`
@@ -159,8 +184,15 @@ export function viewCss(view: View): string {
     }
     if (view.colours) {
         const c = view.colours;
+        //  the design system's roles the theme gives, and text on its accent:
+        //  black or white, whichever reads better
+        const roles = (['ok', 'caution', 'danger', 'board', 'person'] as const)
+            .filter(r => c[r])
+            .map(r => ` --${r}: ${c[r]};`)
+            .join('');
+        const onAccent = contrast(c.accent, '#000000') >= contrast(c.accent, '#ffffff') ? '#000000' : '#ffffff';
         parts.push(
-            `:root { color-scheme: ${luminance(c.bg) < 0.2 ? 'dark' : 'light'}; --bg: ${c.bg}; --fg: ${c.fg}; --dim: ${c.dim}; --line: ${c.line}; --accent: ${c.accent}; --warn: ${c.warn}; }`
+            `:root { color-scheme: ${luminance(c.bg) < 0.2 ? 'dark' : 'light'}; --bg: ${c.bg}; --fg: ${c.fg}; --dim: ${c.dim}; --line: ${c.line}; --accent: ${c.accent}; --warn: ${c.warn}; --on-accent: ${onAccent};${roles}${c.person2 ? ` --person-2: ${c.person2};` : ''} }`
         );
     }
     if ('vga' === view.fonts.body) {

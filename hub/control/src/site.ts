@@ -1455,7 +1455,8 @@ export function createSite(deps: SiteDeps): Site {
                       : 'places' === view
                         ? placesBody(buildRights?.places() ?? [], config.space.building.builders, notice)
                         : adminBody(adminItems(), adminNameOf, notice);
-        send(res, status, page('Admin', body, who));
+        const Titles: Record<AdminView, string> = { waiting: 'What waits', boards: 'Systems', people: 'People', places: 'Places', log: 'The log', versions: 'Versions' };
+        send(res, status, page(`Admin: ${Titles[view] ?? view}`, body, who));
     }
     //  What each system last spoke (protocols.ts), for the Versions page
     function adminVersionsBody(notice?: { ok: boolean; text: string }): string {
@@ -2035,7 +2036,7 @@ you in this browser, and you only approve. On another AT server? Give your handl
 }
 <label for="handle">Sign in with your Bluesky (AT Protocol) handle</label>
 <input type="text" id="handle" name="handle" placeholder="you.bsky.social" autocomplete="username">
-<button name="via" value="handle">Sign in</button>
+<button name="via" value="handle" class="primary">Sign in</button>
 </form>
 <p class="hint">Signing in only tells the hub who you are. It can't post or read anything in your account,
 and it keeps no access to it afterwards.</p>
@@ -2119,7 +2120,7 @@ and it keeps no access to it afterwards.</p>
                       a.createdAt.slice(0, 10)
                   )}</td><td><form class="inline" method="post" action="/bbs/withdraw"><input type="hidden" name="name" value="${esc(
                       a.name
-                  )}"><button>Withdraw</button></form></td></tr>`
+                  )}"><button class="danger">Withdraw</button></form></td></tr>`
                 : `<tr><td><strong>${esc(a.name)}</strong>.${esc(config.domain)}</td><td>not approved${
                       a.reason ? `: ${esc(a.reason)}` : ''
                   }</td><td></td></tr>`;
@@ -2159,7 +2160,7 @@ list above, with a <strong>New token</strong> button for its agent config.</p>`
                 const r = latest.get(what);
                 if (r && 'open' === r.status) {
                     return `<li><strong>Asked:</strong> ${name} <span class="dim">(${day(r.askedAt)}, waiting for the hub's admins)</span>
-<form class="inline" method="post" action="/bbs/ask/withdraw"><input type="hidden" name="id" value="${r.id}"><button>Withdraw</button></form></li>`;
+<form class="inline" method="post" action="/bbs/ask/withdraw"><input type="hidden" name="id" value="${r.id}"><button class="danger">Withdraw</button></form></li>`;
                 }
                 const wait = r ? access.askAgainAt(r) : null;
                 if (r && 'declined' === r.status) {
@@ -2204,7 +2205,7 @@ ${
 ${form}`;
         });
         return `<h2 id="access">What your systems may do here</h2>
-${notice ? `<p class="${notice.ok ? 'hint' : 'error'}">${esc(notice.text)}</p>` : ''}
+${notice ? `<p class="notice ${notice.ok ? 'ok' : 'bad'}" role="${notice.ok ? 'status' : 'alert'}">${esc(notice.text)}</p>` : ''}
 <p class="hint">The hub's admins decide each request, and their answer shows on this page. After a decline,
 you may ask for that again after ${DeclineWaitDays} days. A request nobody answers lapses after ${LapseDays} days.</p>
 ${boards.join('')}`;
@@ -2238,7 +2239,7 @@ ${boards.join('')}`;
                 })</span>`;
                 if (r && 'open' === r.status) {
                     return `<li><strong>Asked:</strong> ${name} <span class="dim">(${day(r.askedAt)}, waiting)</span>
-<form class="inline" method="post" action="/bbs/ask/withdraw"><input type="hidden" name="id" value="${r.id}"><button>Withdraw</button></form></li>`;
+<form class="inline" method="post" action="/bbs/ask/withdraw"><input type="hidden" name="id" value="${r.id}"><button class="danger">Withdraw</button></form></li>`;
                 }
                 const wait = r ? access.askAgainAt(r) : null;
                 const declined =
@@ -2269,7 +2270,7 @@ ${boards.join('')}`;
 <ul>${yes.join('')}${rows.join('')}${none}</ul>`;
         });
         return `<h2 id="mobs">Where your mobs may go</h2>
-${notice ? `<p class="${notice.ok ? 'hint' : 'error'}">${esc(notice.text)}</p>` : ''}
+${notice ? `<p class="notice ${notice.ok ? 'ok' : 'bad'}" role="${notice.ok ? 'status' : 'alert'}">${esc(notice.text)}</p>` : ''}
 <p class="hint">A place may keep other systems' mobs out. You can ask one to let your mob visit: the hub's
 admins decide for the hub's places, a system's sysop for its rooms. After a decline, you may ask that place
 again after ${DeclineWaitDays} days; a request nobody answers lapses after ${LapseDays} days.</p>
@@ -2305,7 +2306,7 @@ ${r.note ? `<blockquote>${esc(r.note)}</blockquote>` : ''}
             );
         return page(
             `Mobs asking into ${bbs}'s rooms`,
-            `${notice ? `<p class="${notice.ok ? 'hint' : 'error'}">${esc(notice.text)}</p>` : ''}
+            `${notice ? `<p class="notice ${notice.ok ? 'ok' : 'bad'}" role="${notice.ok ? 'status' : 'alert'}">${esc(notice.text)}</p>` : ''}
 <p>Other systems' mobs your rooms keep out may ask to visit. You decide for ${esc(bbs)}'s rooms; a mob you let
 in may visit until you take it back. A decline's reason is shown to its keeper, who may ask again after ${DeclineWaitDays} days.</p>
 <h2>Asking</h2>
@@ -2353,7 +2354,7 @@ ${declined.length ? `<h2>Declined lately</h2><ul>${declined.join('')}</ul>` : ''
 <form method="post" action="/bbs/remove">
 <label for="rname">Type the name of the system to remove</label>
 <input type="text" id="rname" name="name" autocomplete="off">
-<button>Remove it</button>
+<button class="danger">Remove it</button>
 </form>
 <p class="hint">Its tunnel stops working, and the hub stops showing it and answering for its handle. What the
 hub holds about it is deleted, its art among it, except: its name, held for 90 days so nobody else takes it
@@ -2875,7 +2876,7 @@ ${mudKeysSection(who)}
 follows you to systems' own pages here too.</p>
 <p>${viewPicker(view, '/me')}</p>
 <h2>Remove your profile</h2>
-<form method="post" action="/me/forget"><button>Remove it and sign out</button></form>
+<form method="post" action="/me/forget"><button class="danger">Remove it and sign out</button></form>
 <p class="hint">The hub keeps only what is shown above. Removing it signs you out everywhere; signing in
 again starts a new profile, with presence off.</p>`,
             who
@@ -3589,7 +3590,7 @@ A new token stops the old one at once. Removing the node deletes what the hub ke
 ${
     'pending' === app.status
         ? `<p>You asked for <strong>${esc(app.name)}</strong> on ${esc(app.createdAt.slice(0, 10))}; it waits for the hub's admin.</p>
-<form method="post" action="/me/node/withdraw"><input type="hidden" name="name" value="${esc(app.name)}"><button>Withdraw it</button></form>`
+<form method="post" action="/me/node/withdraw"><input type="hidden" name="name" value="${esc(app.name)}"><button class="danger">Withdraw it</button></form>`
         : `<p>Your request for <strong>${esc(app.name)}</strong> was turned down${app.reason ? `: ${esc(app.reason)}` : ''}.</p>
 <form method="post" action="/me/node/withdraw"><input type="hidden" name="name" value="${esc(app.name)}"><button>Clear it</button></form>`
 }`;
@@ -3711,7 +3712,7 @@ it is your node's password on this hub. If you lose it, come back for a new toke
                     `${bbs.name}.${config.domain}`,
                     `<p>Open ${esc(bbs.name)} signed in as <strong>${esc(name)}</strong>?</p>
 <form method="post" action="${HandOffPath}"><input type="hidden" name="t" value="${esc(ticket ?? '')}">
-<button>Continue as ${esc(name)}</button></form>
+<button class="primary">Continue as ${esc(name)}</button></form>
 <p class="hint">Not you? <a href="${esc(terminal)}">Open it without signing in</a>.</p>`
                 ),
                 { 'Referrer-Policy': 'no-referrer' }

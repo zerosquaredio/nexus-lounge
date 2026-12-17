@@ -192,6 +192,9 @@ export const BlockLengths = ['1h', '1d', '7d', '30d', 'forever'] as const;
 
 const when = (iso: string) => esc(iso.slice(0, 16).replace('T', ' '));
 
+//  Acts that take something away from someone, shown as such (H44)
+const DangerActs: readonly AdminAct[] = ['reject', 'refuse', 'suspend', 'block', 'ban', 'hide', 'revoke', 'remove'];
+
 //  A form with one button, posting to the admin page
 function button(
     what: AdminWhat,
@@ -207,7 +210,7 @@ function button(
         : '';
     return `<form class="inline" method="post" action="${AdminActPath}">
 <input type="hidden" name="what" value="${what}"><input type="hidden" name="id" value="${esc(id)}">
-<input type="hidden" name="act" value="${act}">${extra}<button>${esc(label)}</button></form>`;
+<input type="hidden" name="act" value="${act}">${extra}<button${DangerActs.includes(act) ? ' class="danger"' : ''}>${esc(label)}</button></form>`;
 }
 
 //  A form whose item is typed in: what to add, with its reason
@@ -216,7 +219,7 @@ function addForm(what: AdminWhat, act: AdminAct, label: string, idLabel: string,
 <input type="hidden" name="what" value="${what}"><input type="hidden" name="act" value="${act}">
 <label>${esc(idLabel)} <input type="text" name="id" maxlength="200" required placeholder="${esc(placeholder)}"></label>
 ${more}<label>Reason <input type="text" name="reason" maxlength="300"></label>
-<button>${esc(label)}</button></form>`;
+<button${DangerActs.includes(act) ? ' class="danger"' : ''}>${esc(label)}</button></form>`;
 }
 
 function section(title: string, items: string[], none: string): string {
@@ -355,23 +358,21 @@ function frame(view: AdminView, notice: { ok: boolean; text: string } | undefine
     const link = (v: AdminView, label: string) =>
         v === view ? `<strong>${label}</strong>` : `<a href="${pathOf(v)}">${label}</a>`;
     return `<style>
-.item { border-top: 1px solid var(--line, #8884); padding: 0.5rem 0; }
+.item { border-top: 1px solid var(--line); padding: var(--s2) 0; }
 .item blockquote { margin: 0.5rem 1rem; white-space: pre-wrap; }
 form.inline { display: inline-block; margin-right: 0.5rem; }
 form.add { margin: 0.5rem 0; }
 form.add label { margin-right: 0.5rem; }
-.said { font-size: 0.9em; }
+.said { font-size: var(--t-sm); }
 .item code { word-break: break-all; }
 .item p { overflow-wrap: anywhere; }
-.notice.ok { border-left: 4px solid green; padding-left: 0.5rem; }
-.notice.error { border-left: 4px solid red; padding-left: 0.5rem; }
 .wide { overflow-x: auto; }
-.wide table { border-collapse: collapse; font-size: 0.9em; }
+.wide table { border-collapse: collapse; font-size: var(--t-sm); }
 .wide th, .wide td { padding: 0.2rem 0.5rem; text-align: right; white-space: nowrap; }
 .wide th:first-child, .wide td:first-child { text-align: left; }
 </style>
-<p>${link('waiting', 'What waits')} · ${link('boards', 'Systems')} · ${link('people', 'Blocks')} · ${link('places', 'Places')} · ${link('log', 'Log')} · ${link('versions', 'Versions')}</p>
-${notice ? `<p class="notice ${notice.ok ? 'ok' : 'error'}">${esc(notice.text)}</p>` : ''}
+<nav class="admin-nav" aria-label="The admin pages">${link('waiting', 'What waits')} · ${link('boards', 'Systems')} · ${link('people', 'People')} · ${link('places', 'Places')} · ${link('log', 'Log')} · ${link('versions', 'Versions')}</nav>
+${notice ? `<p class="notice ${notice.ok ? 'ok' : 'bad'}" role="${notice.ok ? 'status' : 'alert'}">${esc(notice.text)}</p>` : ''}
 ${body}
 <p class="dim">Everything here can also be done with <code>hubctl</code>; the moderation log records changes made
 here as <code>web:</code> and your DID. Adding or removing systems, tokens, bans and the hub's settings stay on the
@@ -584,7 +585,7 @@ export function confirmBody(what: AdminWhat, id: string, act: AdminAct, fields: 
 export function staleBody(hours: number): string {
     return `<p>The admin page needs a sign-in from the last ${hours} hours. Sign in again to use it:
 signing out here sends you to sign in.</p>
-<form method="post" action="${AdminAgainPath}"><button>Sign in again</button></form>`;
+<form method="post" action="${AdminAgainPath}"><button class="primary">Sign in again</button></form>`;
 }
 
 //  Stage 3: the moderation log, newest first, a page at a time (as hubctl

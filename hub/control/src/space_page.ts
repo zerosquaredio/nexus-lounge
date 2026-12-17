@@ -27,7 +27,7 @@ ${body}
 //  mapHtml and chatHtml: the two panes; panel: muting and reporting
 export function spacePageBody(mapHtml: string, chatHtml: string, panel = ''): string {
     return `<style>
-main { max-width: 80rem; }
+main, header.page-head { max-width: 80rem; }
 .space { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.5rem; align-items: start; }
 .pane-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
 .pane-head h2 { margin: 0 0 .3rem; }

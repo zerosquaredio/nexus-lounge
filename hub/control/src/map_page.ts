@@ -53,8 +53,7 @@ export function mapPane(listHtml: string, voice = false): string {
 body:has(.map-stage.full) { overflow: hidden; }
 .map-stage:fullscreen, .map-stage.full { flex-direction: column; align-items: stretch; }
 .map-stage:fullscreen .map, .map-stage.full .map { flex: 1; min-height: 0; }
-.map-stage, .space-3d { --build: #d96a00; }
-@media (prefers-color-scheme: dark) { .map-stage, .space-3d { --build: #ff9a3c; } }
+.map-stage, .space-3d { --build: var(--person-2); }
 .map[hidden] { display: none; }
 .map-stage .build-btn { position: absolute; top: .3rem; left: .3rem; margin: 0; padding: .1rem .6rem; font-size: .8rem; opacity: .9; }
 .map-stage .build-btn[aria-pressed="true"] { font-weight: bold; border-color: var(--build); }
@@ -121,8 +120,7 @@ body:has(.map-stage.full) { overflow: hidden; }
 .map .badge text { font-size: 16px; dominant-baseline: central; }
 .map .badge .symbol { font-size: 32px; }
 .map .badge.stale rect { stroke: var(--line); stroke-dasharray: 2 2; }
-.map { --caution: #8a6d00; --bad: #b3261e; }
-@media (prefers-color-scheme: dark) { .map { --caution: #f0c040; --bad: #ff7b6b; } }
+.map { --bad: var(--danger); }
 .map .badge .good { fill: var(--accent); }
 .map .badge .warning { fill: var(--caution); }
 .map .badge .bad { fill: var(--bad); }
@@ -235,7 +233,7 @@ body > .screen-view { position: fixed; z-index: 60; }
 <div id="build-bar" class="build-bar" hidden><p class="said" id="build-said" role="status"></p><span id="build-kinds"></span><span id="build-tools" class="tools"></span>
 <button type="button" id="build-undo">Undo</button><button type="button" id="build-conflicts" hidden>Conflicts</button>
 <button type="button" id="build-share" hidden>Share</button><button type="button" id="build-team" hidden>Team</button><button type="button" id="build-publish" hidden>Publish</button>
-<button type="button" id="build-discard" hidden>Discard</button><button type="button" id="build-done" title="Leave build mode: clicks walk again">Stop building</button>
+<button type="button" id="build-discard" class="danger" hidden>Discard</button><button type="button" id="build-done" title="Leave build mode: clicks walk again">Stop building</button>
 <form id="build-ask" class="ask" hidden><span id="build-ask-label"></span><span id="build-ask-fields" class="ask"></span>
 <button type="submit">OK</button><button type="button" id="build-ask-cancel">Cancel</button></form></div>
 <svg id="map" class="map" viewBox="0 0 800 520" role="img" aria-label="Map of the common space" hidden></svg>

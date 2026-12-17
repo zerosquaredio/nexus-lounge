@@ -992,7 +992,26 @@ serves a library baked by the admin):
 | Implements | The owner's request (2026-12-16): the pages and the controls on the map and in 3D have grown piece by piece and feel janky; a comprehensive look at the interfaces to make them polished and intuitive |
 | Depends on | Best after the voice and moderation work (H37 §2f) settles, so it isn't redone; small shared pieces can start sooner |
 | Done when | Every page and view audited (screenshots at phone, tablet and desktop sizes, each theme, keyboard and screen reader); a small design system written down and used everywhere (type scale, spacing, colours from the palette, buttons, panels, lists, forms, notices, the bars on the map and in 3D); the worst flows redone (joining voice, muting, building, choosing looks); checked again the same way |
-| Status | Noted 2026-12-16 at the owner's request; not started. Tools: the browser here for screenshots and accessibility checks at each size and theme; mock-ups as private artifacts on claude.ai only if the owner opts in (an outside service) |
+| Status | Noted 2026-12-16 at the owner's request. **Audited 2026-12-17** ([ui_audit.md](ui_audit.md): 114 screenshots, three sizes, both schemes). **Step 1, the design system, built 2026-12-17** (html.ts): colour roles a page theme may set (`--surface`, `--on-accent`, `--ok`, `--caution`, `--danger`, `--board`, `--person`, `--person-2`; views.ts checks each for contrast), the Hub theme's dark accent the house mint #00ff9f (light: #00704a), a type scale (`--t-xs` to `--t-2xl`) and spacing (`--s1` to `--s6`), h3 styled, one look for every field (selects, numbers, sliders by `accent-color`), buttons with no outer margin and `primary`, `subtle`, `danger` and `small` kinds (a pressed switch filled), `.notice` (`ok`, `bad`, `caution`) for how things went everywhere, `.panel`, a skip link, the header out of `main`, long words wrapping; the map's build, caution and problem colours from the theme; admin pages named (`Admin: People`) with a `<nav>`; destructive buttons marked. Tools: the browser here for screenshots and accessibility checks at each size and theme; mock-ups as private artifacts on claude.ai only if the owner opts in (an outside service) |
+
+**The order, and `/space`'s layout** (the owner's, 2026-12-17, after the
+audit, [ui_audit.md](ui_audit.md)): first the design system on the existing
+page themes (views.ts); then `/space` redone with **toggles**: a **HUD** with
+the text panel and the map over or beside the view, and a **full full-screen**
+mode; and **the buttons off the view**, into a pull-down (or another menu)
+rather than bars over the scene; then the worst flows (the person card by
+the name, the build panel, voice's failures, the 3D tools on phones); then
+keyboard and screen reader; then people's own themes.
+
+**Themes** (the owner's, 2026-12-17): the design system built on named
+values (colour roles, fonts, spacing) that every page uses, so a theme is
+only a set of values. The current black-and-green "hacker" look as the
+default theme, then a calm one and a light one, chosen in the header's view
+picker and on `/me`, kept with the profile. Later **people's own themes**
+(chosen colours and a font from a short list, each checked: a real colour,
+text readable on its background) and **shared themes**, as looks are shared.
+Values only, never custom stylesheets (they could hide or fake parts of a
+page, or break accessibility).
 
 **The text panel beside the views** (the owner's, 2026-12-16): the text
 view (the MUD view: the place's description, what happens there, what's
