@@ -135,8 +135,10 @@ from each wait their turn (they're all in the chat).
   hub's voices, or **a blend of two** at the share you like ("60% Heart,
   40% Bella"), which is a voice of your own. None of them imitates a real
   person.
-- **Not for you?** **Don't speak typed lines to me** on your profile turns
-  it off; choosing **Text only** for voices turns it off too.
+- **Not for you?** **Don't speak typed lines to me** on your profile, or
+  `/voice spoken off` in the chat or a board's door, turns it off
+  (`/voice spoken on` again); choosing **Text only** for voices turns it
+  off too.
 - **Made in your browser:** the speech is made on your own device, the
   first time after a download of about 95 MB, then kept by your browser.
   If your device can't make it quickly enough, typed lines aren't spoken

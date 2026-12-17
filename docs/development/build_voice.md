@@ -375,8 +375,10 @@ typed lines in memory (200, a minute at most, numbered); the page's ask
 its place, by the same rule as the live stream (`hearsSaid` in live.ts,
 shared), and speaks them through SpeakLines as the map does; a line from
 someone the page can't place is played evenly, not out of earshot. Tried
-in a browser. **Left for part 2:** the door's and the chat's `/voice spoken
-on|off`, a voice file from one's board or node (decision 4.4), lines from
+in a browser. **`/voice spoken on|off`, 2026-12-17:** in the chat (its
+ticket carries `speak`) and a board's door (board 1.3: setVoice takes
+`speak`, alone or with `hear`, and listChatPeople says it; the fork's door
+keeps it from the people list). **Left for part 2:** a voice file from one's board or node (decision 4.4), lines from
 guests without an AT account, other languages (4.10), and mouths moving
 (4.9, step 6).
 

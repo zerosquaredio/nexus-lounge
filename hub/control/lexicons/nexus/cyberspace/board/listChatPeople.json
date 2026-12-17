@@ -75,6 +75,10 @@
                 "both"
               ],
               "description": "What the member gets of others' voices, where the hub has voice: their chat leaves out lines said aloud (actions beginning 'says aloud, \"') when this is audio. Since board 1.1."
+            },
+            "speak": {
+              "type": "boolean",
+              "description": "Whether lines others type where they stand are spoken to them, where the hub speaks typed lines (build_voice.md §2e). Since board 1.3."
             }
           }
         }

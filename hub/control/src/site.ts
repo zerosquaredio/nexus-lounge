@@ -3882,20 +3882,31 @@ it is your node's password on this hub. If you lose it, come back for a new toke
         if ('account' !== door.kind || !door.did) {
             return json(res, 403, { error: 'Only members who confirmed this BBS at the hub can choose this from it.' });
         }
-        let body: { hear?: unknown } | null;
+        let body: { hear?: unknown; speak?: unknown } | null;
         try {
             body = JSON.parse(await readBody(req, MaxForm)) as typeof body;
         } catch {
             body = null;
         }
-        if (!body || 'object' !== typeof body || 'string' !== typeof body.hear || !(HearChoices as readonly string[]).includes(body.hear)) {
-            return json(res, 400, { error: 'Say text, audio or both.' });
+        //  what they hear of voices, and (board 1.3) whether typed lines are
+        //  spoken to them: either or both
+        const hear = body && 'object' === typeof body ? body.hear : undefined;
+        const speak = body && 'object' === typeof body ? body.speak : undefined;
+        if (
+            (undefined === hear && undefined === speak) ||
+            (undefined !== hear && ('string' !== typeof hear || !(HearChoices as readonly string[]).includes(hear))) ||
+            (undefined !== speak && 'boolean' !== typeof speak)
+        ) {
+            return json(res, 400, { error: 'Say text, audio or both, or spoken on or off.' });
         }
         if (!changeLimit.allow(door.did)) {
             return json(res, 429, { error: 'Too many changes. Try again later.' });
         }
-        const set = setVoice(door.did, new URLSearchParams({ hear: body.hear }));
-        return set ? json(res, 200, { hear: set.hear ?? 'both' }) : json(res, 400, { error: 'That was not understood.' });
+        const set = setVoice(
+            door.did,
+            new URLSearchParams({ ...(undefined !== hear ? { hear: hear as string } : {}), ...(undefined !== speak ? { speak: speak ? 'on' : 'off' } : {}) })
+        );
+        return set ? json(res, 200, { hear: set.hear ?? 'both', speak: set.speak }) : json(res, 400, { error: 'That was not understood.' });
     }
 
     //  A room's sound from a board's door (board.setRoomSound, build_voice.md
@@ -4320,7 +4331,14 @@ ${list || '<p class="dim">None.</p>'}
             .map(did => ({ did, label: chatLabel(did) ?? did }));
         //  what they get of others' voices, where the hub has voice: their
         //  chat leaves out lines said aloud for those who chose sound alone
-        return { here, labels, muted, ...(deps.voice && muter ? { hear: wordsFor(muter).hear } : {}) };
+        //  and whether typed lines are spoken to them, where the hub speaks them
+        return {
+            here,
+            labels,
+            muted,
+            ...(deps.voice && muter ? { hear: wordsFor(muter).hear } : {}),
+            ...(deps.voice && muter && profiles && deps.voiceWords?.speech().ready ? { speak: profiles.voice(muter).speak } : {}),
+        };
     }
 
     function chatPage(res: ServerResponse, who: WebSession): void {
@@ -4855,7 +4873,11 @@ ${list || '<p class="dim">None.</p>'}
         }
         try {
             //  with what they hear of others' voices (build_voice.md §2b)
-            return json(res, 200, { ...(await chat.issue(who)), ...(deps.voice ? { hear: profiles?.voice(who.did).hear ?? null } : {}) });
+            return json(res, 200, {
+                ...(await chat.issue(who)),
+                ...(deps.voice ? { hear: profiles?.voice(who.did).hear ?? null } : {}),
+                ...(deps.voice && profiles && deps.voiceWords?.speech().ready ? { speak: profiles.voice(who.did).speak } : {}),
+            });
         } catch (e) {
             if (e instanceof HubError && 'chat-not-allowed' === e.code) {
                 return json(res, 403, { error: e.message });

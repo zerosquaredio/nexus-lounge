@@ -940,10 +940,29 @@ export const ChatScript = String.raw`(function () {
     //  spoken lines here, no sound), audio (sound, without those lines), or
     //  both; kept on one's profile
     var Hearing = { text: 'as text only', audio: 'as sound only', both: 'as sound and text' };
+    //  (and, where the hub speaks typed lines, /voice spoken on|off: whether
+    //  others' typed lines are spoken to one, build_voice.md §2e)
+    function spokenText(on) {
+        return on ? "Others' typed lines are spoken to you while your voice is on. /voice spoken off stops it." : "Others' typed lines aren't spoken to you. /voice spoken on starts it.";
+    }
     function voiceCommand(choice) {
         if (!ticket || !('hear' in ticket)) { return system('This hub has no voice.'); }
-        if (!choice) { return system('You hear voices ' + Hearing[ticket.hear || 'both'] + '. /voice text, /voice audio or /voice both changes it.'); }
-        if (!Hearing[choice]) { return system('/voice text, /voice audio or /voice both.'); }
+        var spoken = 'speak' in ticket;
+        if (!choice) { return system('You hear voices ' + Hearing[ticket.hear || 'both'] + '. /voice text, /voice audio or /voice both changes it.' + (spoken ? ' ' + spokenText(ticket.speak) : '')); }
+        var m = /^spoken(?:\s+(on|off))?$/.exec(choice);
+        if (m && spoken) {
+            if (!m[1]) { return system(spokenText(ticket.speak)); }
+            return fetch('/space/voice/settings', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'speak=' + m[1] })
+                .then(function (r) {
+                    return r.json().then(function (j) {
+                        if (!r.ok) { return system(j.error || 'That did not work; try again.'); }
+                        ticket.speak = !!j.speak;
+                        system(spokenText(ticket.speak));
+                    });
+                })
+                .catch(function () { system('That did not work; try again.'); });
+        }
+        if (!Hearing[choice]) { return system('/voice text, /voice audio or /voice both' + (spoken ? '; /voice spoken on or off' : '') + '.'); }
         fetch('/space/voice/settings', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'hear=' + choice })
             .then(function (r) {
                 return r.json().then(function (j) {
@@ -985,7 +1004,7 @@ export const ChatScript = String.raw`(function () {
             : 'Voices are lowered here to ' + s.volume + '%' + until + ' (set by ' + s.by + ').';
     }
     var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /face NAME (or /face north...), /jump (or /jump north, up...), /enter SYSTEM, /who, ' +
-        '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME, /voice text|audio|both, /listen, /roomsound.';
+        '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME, /voice text|audio|both, /voice spoken on|off, /listen, /roomsound.';
     //  the commands the hub reads as typed, as it last sent them (space.commands)
     var hubCommands = [];
     //  The world's commands; true if it was one

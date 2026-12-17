@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "procedure",
-      "description": "The member chooses what they get of others' voices in the space: their words as text, the sound alone, or both. Since board 1.1.",
+      "description": "The member chooses what they get of others' voices in the space: their words as text, the sound alone, or both; and (since board 1.3) whether lines others type are spoken to them. Either or both. Since board 1.1.",
       "parameters": {
         "type": "params",
         "required": [
@@ -33,9 +33,6 @@
         "encoding": "application/json",
         "schema": {
           "type": "object",
-          "required": [
-            "hear"
-          ],
           "properties": {
             "hear": {
               "type": "string",
@@ -45,6 +42,10 @@
                 "both"
               ],
               "description": "text: lines said aloud, no sound; audio: the sound, no lines; both."
+            },
+            "speak": {
+              "type": "boolean",
+              "description": "Whether lines others type where they stand are spoken to them, where the hub speaks typed lines (build_voice.md §2e). Since board 1.3."
             }
           }
         }
@@ -64,6 +65,10 @@
                 "audio",
                 "both"
               ]
+            },
+            "speak": {
+              "type": "boolean",
+              "description": "Whether typed lines are spoken to them now. Since board 1.3."
             }
           }
         }

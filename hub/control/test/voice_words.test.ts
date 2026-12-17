@@ -648,7 +648,7 @@ describe('spoken lines on the running hub', () => {
             h.member(Ana);
             const set = await h.asBbs('POST', `/api/bbs/voice?${door}`, { hear: 'audio' });
             assert.equal(set.status, 200, JSON.stringify(set.body));
-            assert.deepEqual(set.body, { hear: 'audio' });
+            assert.deepEqual(set.body, { hear: 'audio', speak: true });
             checkInput('nexus.cyberspace.board.setVoice', { hear: 'audio' });
             checkOutput('nexus.cyberspace.board.setVoice', set.body);
             assert.equal(h.profiles.voice(Ana).hear, 'audio');
@@ -657,7 +657,19 @@ describe('spoken lines on the running hub', () => {
             const people = await h.asBbs('GET', `/api/bbs/chat/people?${door}`);
             assert.equal(people.status, 200);
             assert.equal(people.body.hear, 'audio');
+            assert.equal(people.body.speak, true, 'where the hub speaks typed lines');
             checkOutput('nexus.cyberspace.board.listChatPeople', people.body);
+            //  typed lines spoken to them, or not (board 1.3): alone, or with hear
+            const quiet = await h.asBbs('POST', `/api/bbs/voice?${door}`, { speak: false });
+            assert.deepEqual(quiet.body, { hear: 'audio', speak: false });
+            checkInput('nexus.cyberspace.board.setVoice', { speak: false });
+            checkOutput('nexus.cyberspace.board.setVoice', quiet.body);
+            assert.equal(h.profiles.voice(Ana).speak, false);
+            assert.equal((await h.asBbs('GET', `/api/bbs/chat/people?${door}`)).body.speak, false);
+            assert.equal((await h.asBbs('POST', `/api/bbs/voice?${door}`, { speak: 'yes' })).status, 400);
+            assert.equal((await h.asBbs('POST', `/api/bbs/voice?${door}`, {})).status, 400, 'something to set');
+            //  the chat's ticket carries it, for /voice
+            assert.equal(JSON.parse((await h.call('POST', '/space/chat/token', 'ana')).text).speak, false);
         } finally {
             await h.close();
         }
