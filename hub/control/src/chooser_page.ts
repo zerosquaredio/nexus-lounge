@@ -97,10 +97,12 @@ export const ChooserStyle = `${ViewerStyle}
 .chooser-strip li { flex: 0 0 9rem; scroll-snap-align: start; }
 .chooser-strip form { margin: 0; }
 .chooser-strip a.chooser-tile { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: stretch; gap: .3rem; padding: .4rem; border: 1px solid var(--line); text-decoration: none; color: inherit; box-sizing: border-box; }
-.chooser-strip a.chooser-tile[aria-pressed="true"] { outline: 3px solid var(--link, currentColor); }
+.chooser-strip a.chooser-tile[aria-pressed="true"] { outline: 3px solid var(--accent); }
 .chooser-strip button { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: stretch; gap: .3rem; text-align: left; padding: .4rem; }
 .chooser-strip li.chosen button { outline: 2px solid currentColor; }
-.chooser-strip button[aria-pressed="true"] { outline: 3px solid var(--link, currentColor); }
+/* the one picked outlined, not filled (the design system fills a pressed
+   button, which hid its words) */
+.chooser-strip button[aria-pressed="true"], .chooser-strip button[aria-pressed="true"]:hover:not(:disabled) { outline: 3px solid var(--accent); background: var(--surface-2); color: var(--accent); }
 .chooser-pic { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; background: #111; }
 .chooser-blank { display: flex; align-items: center; justify-content: center; color: #ccc; font-family: monospace; }
 .chooser-name { font-weight: bold; }
