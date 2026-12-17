@@ -550,7 +550,7 @@ once, and people make variants of their own on their nodes.
   brings them in glowing white: glow taken off), exported with the face's
   expressions and the options' shape keys (`blend_to_glb.py` keepKeys),
   and made VRMs with the first Revali's description and 9 options: 10.0 MB
-  (dusk) and 11.8 MB (pearl), 65.5k triangles, against the first's 13.1 MB.
+  (dusk) and 11.8 MB (pearl), 65.5k triangles, against the first's 13.1 MB. **Dusk the hub's default look** (the owner's, 2026-12-17: slim, wings, no bust): the default look shows each option's first choice, so Build's choices are Slim, then Standard, in both; the slot and the offer the same file, one download.
 - **Not yet:** the hub's lighter copy (`3d-low`) may lose shape keys (parts
   still show and hide); the map's icon is the look as made; options on a
   board's or node's looks are read the same way but untried; the hair
