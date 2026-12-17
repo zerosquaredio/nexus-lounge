@@ -1,0 +1,45 @@
+# ============================================================================
+#  HIP-WORN DECKS: tablets worn at the right hip
+#  This folder's gallery works on its own, or brought in by decks/gallery.hjson.
+#  Its paths are relative to this file, so the folder can move as a whole.
+# ============================================================================
+
+{
+  format: 1
+
+  title: Hip-worn decks
+  about: Tablets worn at your right hip, where your look has hips.
+
+  # Flat things: start from the front so their screens face you
+  show: {
+    view: front
+    spin: false
+  }
+
+  items: [
+    {
+      model: sci-fi-tablet.glb
+      title: Sci-fi Tablet
+      words: A rugged tablet, its screen showing what its owner is doing.
+      for: deck
+      kind: hip
+      height: 0.22
+      credit: {
+        by: hirairmak
+        url: https://skfb.ly/osryn
+        licence: CC-BY-4.0
+        changes: "a show's logo painted out, its screen our own"
+      }
+    }
+
+    {
+      model: key-tablet.glb
+      title: Key Tablet
+      words: A key tablet with an antenna and a trackball.
+      for: deck
+      kind: hip
+      height: 0.22
+      credit: { by: "Angelo Almonte", url: "https://skfb.ly/p9z6q", licence: "CC-BY-4.0", changes: "its pictures made smaller" }
+    }
+  ]
+}

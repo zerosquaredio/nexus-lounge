@@ -1,0 +1,60 @@
+# ============================================================================
+#  DECKS: devices people carry (Your deck)
+#  The hovering ones are listed here directly; the hip-worn ones are in
+#  their own folder with their own gallery, brought in below.
+# ============================================================================
+
+{
+  format: 1
+
+  title: Decks
+  about: The device you carry to work the electronics around you.
+
+  # Small things: start nearer, and let their lights show
+  show: {
+    zoom: 0.8
+    glow: 1.3
+  }
+
+  items: [
+    { heading: "Hovering", about: "They float by your shoulder." }
+
+    {
+      model: hover/cyber-core.glb
+      title: Cyber Core
+      words: A glowing cyber core, its rings turning.
+      for: deck
+      kind: hovering
+      height: 0.18
+      credit: { by: "Tycho Magnetic Anomaly", url: "https://skfb.ly/opzrr", licence: "CC-BY-4.0", changes: "" }
+      tags: [ "glowing" ]
+    }
+
+    {
+      model: hover/fusion-core.glb
+      title: Fusion Core
+      words: A caged sphere of glowing plasma.
+      for: deck
+      kind: hovering
+      height: 0.18
+      credit: { by: "Fred Drabble", url: "https://skfb.ly/6TzPr", licence: "CC-BY-4.0", changes: "fewer triangles, its pictures made smaller" }
+      # this one's plasma is bright already: turn its glow down a little
+      show: { glow: 0.8 }
+    }
+
+    {
+      model: hover/tesseract.glb
+      title: Tesseract
+      words: A glowing blue cube within a cube.
+      for: deck
+      kind: hovering
+      height: 0.18
+      credit: { by: "deecube1", url: "https://skfb.ly/6yXTw", licence: "CC-BY-4.0", changes: "its pictures made smaller" }
+      # play its own animation on the stage
+      show: { animation: "idle", backdrop: "#000814" }
+    }
+
+    # The hip-worn decks, from their own folder
+    { include: "hip/gallery.hjson", heading: "Worn at the hip" }
+  ]
+}

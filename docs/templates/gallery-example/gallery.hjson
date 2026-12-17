@@ -1,0 +1,33 @@
+# ============================================================================
+#  EXAMPLE: a top gallery that brings in one gallery per category folder
+#
+#    gallery.hjson            this file: the top index
+#    avatars/gallery.hjson    looks to wear
+#    decks/gallery.hjson      decks to carry, which itself brings in
+#    decks/hip/gallery.hjson  the hip-worn ones, from their own folder
+#
+#  Each folder's gallery.hjson works on its own too, so a category can be
+#  moved, or shared, as one folder. (The model files aren't in this
+#  example; the paths show where they'd go.)
+# ============================================================================
+
+{
+  format: 1
+
+  title: The Cyberspace Nexus library
+  about: Looks to wear and decks to carry, for everyone on the hub.
+  by: The Cyberspace Nexus hub
+
+  # How everything is shown, unless a folder's gallery says otherwise
+  show: {
+    backdrop: "#0b0f10"
+    spin: true
+  }
+
+  items: [
+    # Each category from its own folder, under its own heading. The
+    # included file's title is used as the heading if none is given here.
+    { include: "avatars/gallery.hjson", heading: "Looks" }
+    { include: "decks/gallery.hjson", heading: "Decks" }
+  ]
+}

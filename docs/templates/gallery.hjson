@@ -1,0 +1,162 @@
+# ============================================================================
+#  GALLERY TEMPLATE
+#  A gallery lists models to show or choose from: which, in what order,
+#  under which headings, whose each is, and how each is shown.
+#
+#  HOW TO USE THIS FILE
+#  1. Copy it into the folder your models are in, and name it gallery.hjson.
+#  2. Fill in the GALLERY section.
+#  3. Add one entry under ITEMS for each model, in the order you want them
+#     shown. Copy the MODEL ENTRY block below for each one.
+#  4. Delete any line you don't need. Every field marked "optional" can go.
+#
+#  WRITING IT
+#  - Lines starting with # are comments, ignored by the hub. Keep or delete
+#    them as you like.
+#  - Put each field on its own line. A word or line then needs no quotes:
+#        title: My model
+#  - Inside { } or [ ] written on ONE line, put every word in quotes:
+#        tags: [ "cyberpunk", "glowing" ]
+#        options: { Build: "Slim", Wings: "Large" }
+#    (unquoted, a word runs to the end of the line, swallowing the rest)
+#  - Colours always need quotes: "#0b0f10".
+#  - Paths are relative to THIS file, with forward slashes:
+#        tablet.glb                the same folder
+#        decks/tablet.glb          a folder inside this one
+#        ../pictures/tablet.png    up one folder (never above the top gallery)
+#
+#  The full reference: docs/development/build_galleries.md
+# ============================================================================
+
+{
+  # Which version of the format this file is written in. Leave it at 1.
+  format: 1
+
+  # ==========================================================================
+  #  GALLERY: what it is, shown at its top
+  # ==========================================================================
+
+  title: My gallery
+  # optional: a line or two about it
+  about: What's in it, and what it's for.
+  # optional: whose gallery it is
+  by: Your name
+
+  # ==========================================================================
+  #  SHOW: how every model in this file is shown on the stage, unless a
+  #  heading or a model says otherwise. All optional; delete any you don't
+  #  need and the hub's defaults are used.
+  # ==========================================================================
+
+  show: {
+    # behind the model: a colour ("#rrggbb") or a picture's path
+    backdrop: "#0b0f10"
+    # the stage's light: 0.25 (dim) to 2 (bright); 1 is normal
+    light: 1
+    # how strongly glowing parts glow: 0 (off) to 3; 1 is as made
+    glow: 1
+    # turning slowly on the stage: true or false
+    spin: true
+    # the animation played: a clip's name (idle, walk, ...)
+    animation: idle
+    # where the camera starts: front, three-quarter, side, back or top
+    view: three-quarter
+    # how close the camera starts: 0.5 (near) to 2 (far); 1 shows it all
+    zoom: 1
+  }
+
+  # ==========================================================================
+  #  ITEMS: what's shown, in order. Each item is one of three kinds:
+  #    a HEADING    { heading: ... }   starts a group of models
+  #    a MODEL      { model: ... }     one model (or one way of setting one up)
+  #    an INCLUDE   { include: ... }   another gallery file, brought in here
+  # ==========================================================================
+
+  items: [
+
+    # ------------------------------------------------------------------------
+    #  HEADING: a title over the models that follow, until the next heading
+    # ------------------------------------------------------------------------
+    {
+      heading: First group
+      # optional: a line under the heading
+      about: What these have in common.
+      # optional: how this group's models are shown (as SHOW above)
+      show: { backdrop: "#101820" }
+    }
+
+    # ------------------------------------------------------------------------
+    #  MODEL ENTRY: copy this block for each model
+    # ------------------------------------------------------------------------
+    {
+      # the model file (.glb or .vrm). Required
+      model: my-model.glb
+      # its name on the page, up to 60 characters. Required
+      title: My model
+
+      # optional: a line about it, up to 280 characters
+      words: What it looks like, in a few words.
+
+      # optional: what it's offered for. One of these, or a list like
+      # [look, show]. Leave it out to only show it.
+      #   look   a look people may wear       (Choose your look)
+      #   deck   a deck people may carry      (Your deck)
+      #   thing  a thing builders may place   (the build bar)
+      #   room   a place's shell              (building a place)
+      #   show   only shown here
+      for: show
+
+      # optional, for decks only: hovering, hip or forearm
+      # kind: hovering
+
+      # optional: its picture on the strip and the map (PNG, JPEG or WebP).
+      # Without one, a picture with the model's name beside it is used.
+      picture: my-model.png
+
+      # optional: how tall it's drawn, in metres (0.1 to 10)
+      height: 1.75
+      # optional: degrees it's turned so its front faces you (-180 to 180)
+      facing: 0
+
+      # optional: which of its options are set, by the option's name and
+      # the choice's label, as its file gives them. Options left out stay
+      # at their default.
+      # options: { Build: "Slim", Wings: "Large" }
+
+      # optional: a name for this entry (letters, numbers, -). Needed when
+      # the same model is listed more than once, each set up differently.
+      # id: my-model-slim
+
+      # whose it is. Credit is required by most free licences: keep it.
+      credit: {
+        by: The maker's name
+        url: https://where-it-came-from.example
+        # a licence name (CC-BY-4.0, CC0-1.0, ...) or the maker's own words
+        licence: CC-BY-4.0
+        # optional: where the licence is
+        licenceUrl: https://creativecommons.org/licenses/by/4.0/
+        # what you changed from the original, as CC BY asks ("" for nothing)
+        changes: its pictures made smaller
+      }
+
+      # optional: words to find it by, up to 12
+      tags: [ "cyberpunk" ]
+      # optional: general (the default), mature or adult
+      # rating: general
+
+      # optional: how this model is shown, over the settings above
+      # show: { glow: 1.5 }
+    }
+
+    # ------------------------------------------------------------------------
+    #  INCLUDE: another gallery file's items, brought in at this point.
+    #  Its paths are relative to that file, so a folder with its own
+    #  gallery.hjson can be moved as a whole.
+    # ------------------------------------------------------------------------
+    # {
+    #   include: another-folder/gallery.hjson
+    #   # optional: a heading over its items (its own title, if left out)
+    #   heading: Another group
+    # }
+  ]
+}

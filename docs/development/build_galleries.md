@@ -1,0 +1,328 @@
+# Galleries: One Index Format for Every Gallery
+
+A draft for review (2026-12-17). Nothing here is built yet.
+
+**What this is for.** Every page that shows models to look through or
+choose from, in one format that people can edit by hand:
+- the hub's library;
+- the looks and decks people choose (`/me/look`, `/me/deck`);
+- a board's gallery;
+- a node's models (`/me/models`).
+
+A gallery says which models are shown and in what order, under which
+headings, whose each is, and how each is shown: its height, the
+backdrop, how strongly it glows, which animation plays, which of its
+options are set. The hub uses gallery files for its own library, and
+boards and people write their own for theirs.
+
+**The owner's direction (2026-12-17):**
+- one format for every library page and gallery;
+- people can edit it by hand, with section headings and comments saying
+  how to add, change and set up models;
+- a blank template to start from;
+- galleries can include one another, so a library or node can have one
+  top index pointing to an index in each category's folder, or one big
+  index pointing to models in folders directly, as its owner likes;
+- one model can appear several times, with different options set.
+
+## 1. Why a format of its own
+
+Today there are five partial lists, each made for one page, and none of
+them gives order or display settings:
+
+1. **The hub library's import list** (`library.json`, `hubctl library
+   import`): names with variants (file, words, credit, icon, height).
+2. **The offered looks' list** (`looks/figures/figures.json`): file, title,
+   icon and credit per look.
+3. **A board's gallery:** each model an AT record (`asset.item`, a model
+   and a preview picture).
+4. **A node's models:** the model files in its folders, with a picture of
+   the same name beside each.
+5. **The catalogue record** in [assets.md](assets.md) §3.3
+   (`nexus.cyberspace.asset.catalogue`): sketched, never built.
+
+The display settings are scattered too:
+- inside the model file: flipbook screens, a door's "opens", look options;
+- in library entries and board records: heights;
+- on a place: its sky colour;
+- on the viewer: the light or dark backdrop, which is a button.
+
+The gallery format gathers what a page needs about each model into one
+file, and leaves in the model only what belongs to the model itself.
+
+## 2. The file
+
+- **HJSON** ([hjson.github.io](https://hjson.github.io)): JSON for people
+  to edit by hand.
+  - comments: `#` or `//` to the end of the line, and `/* ... */`;
+  - no quotes needed around names or most words;
+  - no commas needed at the ends of lines.
+
+  **One rule to know:** an unquoted value runs to the end of its line. So
+  each field goes on its own line, and inside `{ }` or `[ ]` written on
+  one line, every word is quoted: `tags: [ "cyberpunk", "glowing" ]`.
+  Unquoted there, the first word would swallow the rest of the line,
+  closing brace and all. The template says so at its top. A reader warns
+  where a value looks swallowed: a word ending in `}` or `]`, or one that
+  holds `, name:`.
+
+  Plain JSON is valid HJSON, so tools may write JSON. BBS sysops already
+  edit HJSON (the board software's own settings), and the board, the hub
+  and the nodes all run on Node, which has a small, dependable HJSON
+  reader. The alternative is TOML, with true `[section]` headings; see
+  question 1 in §9.
+- **Named `gallery.hjson`.** A folder's own gallery uses that name, so
+  anyone looking through the folders can find it. An include may name any
+  file ending in `.hjson`.
+- **UTF-8,** at most 256 KB a file.
+
+### 2.1 Its shape
+
+```hjson
+{
+  # Which version of this format the file is written in
+  format: 1
+
+  # What the gallery is, shown at its top
+  title: Cyberdecks
+  about: Decks to carry: hovering ones, and ones worn at the hip.
+  by: The Cyberspace Nexus hub
+
+  # How everything in it is shown, unless a section or a model says
+  # otherwise (§4)
+  show: {
+    backdrop: "#0b0f10"
+    glow: 1
+    spin: true
+  }
+
+  # The models, in the order they're shown. Each item is a heading, a
+  # model, or another gallery file brought in at that point (§3)
+  items: [
+    { heading: "Hovering decks", about: "They float beside their owner." }
+    {
+      model: hover/cyber-core.glb
+      title: Cyber Core
+    }
+    { include: "hip/gallery.hjson" }
+  ]
+}
+```
+
+An item is exactly one of these three kinds. Which kind it is comes from
+its first field: `heading`, `model` or `include`. The order of `items` is
+the order on the page, includes being expanded where they stand.
+
+### 2.2 Paths
+
+- **A path is relative to the file it's written in,** with forward
+  slashes: `hip/sci-fi-tablet.glb`, `../pictures/tablet.png`.
+- **It may not leave the gallery's root:** the folder of the top file the
+  page reads.
+  - `..` may go up only as far as that root;
+  - no absolute paths, no drive letters, no addresses.
+- **What a path names depends on where the gallery lives:**
+  - on a node, a file in its shared folders;
+  - on a board, one of the files the board publishes;
+  - in the hub's library, a file in the library folder it's imported from.
+
+  Everything is fetched as that place's files are already fetched, with
+  the same checks.
+- **Exceptions in a node's or board's gallery,** which may point outside
+  it:
+  - `hash:<sha256>`: a file the hub already has (one of its library's,
+    or a board's);
+  - `library:<name>`: a hub library name, its default variant;
+  - `library:<name>#<n>`: a hub library name's variant `n`.
+
+  So a person's gallery can list the hub's decks without copying them.
+
+## 3. Including other galleries
+
+`{ include: "furniture/gallery.hjson" }` brings in another file's items at
+that point.
+
+- **An include may add a heading:** `{ include:
+  "furniture/gallery.hjson", heading: "Furniture" }`. Its file's own `title` becomes the heading where
+  it gives none.
+- **An included file's `show` applies to its own items,** over the
+  including file's (§4).
+- **Paths in an included file are relative to that file.** A category
+  folder's index therefore moves, and works on its own, as its folder
+  does.
+- **Limits:**
+  - includes nest at most **6 deep**;
+  - at most **64 files** in one gallery tree;
+  - at most **2,000 items** once expanded.
+
+  Over a limit, the rest is left out and the page says so.
+- **A file included twice** (a loop, or the same category listed under
+  two headings) is shown where it first appears, and only there. The page
+  notes the repeat.
+- **An include that can't be read** (missing, too large, not HJSON, or a
+  later `format` than the reader knows) is skipped with a note where it
+  would have been. The rest of the gallery still shows.
+
+So both ways of arranging work:
+- **One top index with an index in each category folder:**
+  `gallery.hjson` includes `avatars/gallery.hjson`, `decks/gallery.hjson`,
+  `furniture/gallery.hjson`, and so on.
+- **One big file:** a single `gallery.hjson` naming every model across
+  the folders, with `heading` items between the groups.
+
+## 4. How a model is shown (`show`)
+
+`show` can be set at four levels. Each level overrides the one before it:
+1. the hub's defaults;
+2. the gallery file's `show`;
+3. the latest heading's `show`, until the next heading;
+4. the model's own `show`.
+
+| Field | What it is | Values | Default |
+|---|---|---|---|
+| `backdrop` | Behind the model on the stage | `"#rrggbb"`, or a picture's path | the page's dark stage |
+| `light` | How bright the stage's light is | 0.25 to 2 | 1 |
+| `glow` | How strongly its glowing parts glow | 0 (off) to 3 | 1 |
+| `spin` | Turning slowly on the stage | `true` or `false` | `true` |
+| `animation` | The clip played on the stage | a clip's name | `idle`, else the first |
+| `view` | Where the camera starts | `front`, `three-quarter`, `side`, `back`, `top` | `three-quarter` |
+| `zoom` | How close the camera starts | 0.5 to 2 (1: the whole model) | 1 |
+
+These only affect how the gallery's stage and pictures show a model. In
+the world, a thing is drawn by its place's light. A gallery's `glow` and
+`backdrop` don't change how it looks in a room.
+
+## 5. A model's entry
+
+| Field | What it is | Notes |
+|---|---|---|
+| `model` | The model file | §2.2. `.glb` or `.vrm`. Required |
+| `title` | Its name on the page | Up to 60 characters. Required |
+| `words` | A line about it | Up to 280 characters |
+| `for` | What pages offer it for | `look` (`/me/look`), `deck` (`/me/deck`), `thing` (the build bar, `/space/library`), `room` (a place's shell), `show` (only shown, the default). One value, or a list |
+| `kind` | For decks: hovering or worn | `hovering`, `hip`, `forearm` |
+| `picture` | Its picture on the strip and the map | A PNG, JPEG or WebP path. Where none is given, a file of the model's name with a picture ending is used if there is one |
+| `height` | How tall it's drawn, in metres | 0.1 to 10. A look's is the wearer's own if they set one |
+| `facing` | Degrees it's turned so its front faces the viewer | -180 to 180 |
+| `options` | Which of its options are set | `{ Build: "Slim", Wings: "Large" }`: the option's name and the choice's label, as its file gives them (build_avatars.md, look options). Options not named stay at their default. For a look, these are where the wearer starts |
+| `credit` | Whose it is | `{ by, url, licence, licenceUrl, changes }`. `licence` is an SPDX name (`CC-BY-4.0`, `CC0-1.0`) or the maker's own words. `changes` says what was changed from the original, as CC BY asks |
+| `tags` | Words to find it by | Up to 12, each up to 30 characters |
+| `rating` | For people to filter by | `general` (the default), `mature`, `adult` |
+| `show` | How it's shown | §4 |
+| `id` | A name for this entry | Letters, numbers and `-`. Optional. Lets a person's choice ("the deck I carry") name this entry, not the file. Needed where one file appears more than once |
+
+**The same model more than once.** Give each entry its own `id` and its
+own `options` or `show`:
+
+```hjson
+{
+  model: revali/revali-dusk.vrm
+  id: revali-dusk-slim
+  title: Revali, dusk
+  options: { Build: "Slim" }
+}
+{
+  model: revali/revali-dusk.vrm
+  id: revali-dusk-winged
+  title: Revali, dusk, large wings
+  options: { Wings: "Large", Tail: "Fan" }
+}
+```
+
+The page loads the file once and shows it set up each way.
+
+## 6. Who reads what
+
+- **The hub's library.**
+  - Today: `hubctl library import` and `hubctl look import` read
+    `library.json` and `figures.json`.
+  - Instead: `hubctl gallery import <gallery.hjson>` reads one gallery
+    tree. Every entry is added to the library, and its order, headings
+    and `show` settings are kept.
+  - The two old lists stay readable until their files are moved over,
+    and a converter writes a gallery from each.
+- **The hub's pages** draw from the library's galleries: `/space/library`,
+  the build bar's kinds, `/me/look`'s offered looks, `/me/deck`.
+  - Each page offers the entries whose `for` it takes, in gallery order,
+    under its headings, on the chooser's stage and strip.
+  - The stage follows `show`; `options` set the model's starting choices.
+- **A board's gallery** is a `gallery.hjson` among the files it
+  publishes.
+  - Its entries' paths name those files.
+  - The hub reads it in place of today's one AT record per model, which
+    stays as the fallback.
+  - The board's own pages (its menus, its door) can read the same file.
+- **A node's gallery** is a `gallery.hjson` at the top of a shared folder.
+  - `/me/models` shows it where there is one, and otherwise falls back to
+    today's listing of model files.
+  - `CREDITS.md` remains a fallback for credits. A gallery's `credit` is
+    preferred.
+- **A person's own** galleries live on their node, as above. A person
+  can also point their account at one (§7).
+
+## 7. As a record on an AT account
+
+AT accounts hold small records only (the hub's rule: files come from
+boards and nodes). So the catalogue record names a gallery file rather
+than holding the gallery:
+
+```
+nexus.cyberspace.asset.catalogue
+  title, about
+  index: { sha256, size, url }   # the top gallery.hjson, where it's served (a node or board address)
+  updatedAt
+```
+
+- **The hub fetches the index** through the node's or board's tunnel, as
+  it fetches their files, and checks it against `sha256`.
+- **Includes are fetched relative to the index,** each checked as it
+  comes.
+- **Changing the gallery** means publishing the record again with the new
+  file's hash.
+
+This replaces the draft's "list of asset records". A board's existing
+`asset.item` records can still be named from a gallery as
+`at://<did>/nexus.cyberspace.asset.item/<rkey>`, once there's a reason to.
+
+## 8. Reading safely
+
+Every gallery comes from outside, so it's read as models are: held to its
+shape, with anything else left out.
+
+- **Every text** is held to its length, without control characters, and
+  shown only as text.
+- **Every number** is held to its range, and every colour must be
+  `#rrggbb`.
+- **Every path** is held to its root (§2.2).
+- **Unknown fields are ignored,** and named in a short list the page
+  shows its owner. That way a later version's fields don't break an
+  earlier reader, and a mistyped field is noticed.
+- **Includes are held to their limits** (§3), and files to their size.
+- **Mistakes are said where they are:**
+  - a model that can't be read, or that the checker refuses, is shown as
+    its title with the reason;
+  - a mistake in a file is reported with its line number.
+- **Nothing in a gallery runs.** It names files and settings only.
+
+## 9. Questions for the owner
+
+1. **HJSON or TOML?**
+   - HJSON: sysops know it, and plain JSON works as-is.
+   - TOML: true `[section]` headings, and each model as a `[[model]]`
+     block; every word is always quoted, so there's no line-swallowing
+     trap. Includes and nested settings read a little less plainly.
+   - The draft uses HJSON. The template and the worked example parse with
+     the board software's own HJSON reader, once one-line values are
+     quoted (the trap above was found writing them).
+2. **Ratings:** should galleries carry `rating`, as listings do, and
+   should pages hide `mature` and `adult` by default?
+3. **Who may include whom:** may a board's gallery include a person's
+   node gallery, or only its own files and the hub's library?
+
+## 10. Files
+
+- **The blank template:** [templates/gallery.hjson](../templates/gallery.hjson).
+  Every field is there, with comments saying what each does.
+- **A worked example:** [templates/gallery-example/](../templates/gallery-example/).
+  A top index that includes a folder for each category, with the same
+  model set up two ways.

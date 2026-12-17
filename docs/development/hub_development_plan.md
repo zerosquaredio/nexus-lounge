@@ -1029,6 +1029,15 @@ showing the same and taking text (the headset's keyboard, or voice).
 
 **The hub's own library, a budget** (the owner's, 2026-12-17: a selection of high-quality models, decks and looks for everyone's defaults, without filling the server's disk): a size budget for the hub's own library (say 500 MB of models, the admin's to set), `hubctl library import` and `library list` saying how much is used, and an import refused past it; builders' uploads keep their own quota. Today the library is about 30 MB (the decks 23 MB). **And board images built off the server** (2026-12-17): each test board update builds its image on the server, leaving the image and its build cache (61 images and 11 GB of cache by then, pruned by hand); build elsewhere and copy the image up, or prune old images after each update, keeping the one running and the one before.
 
+### H47. Galleries: one index format for every gallery
+
+| | |
+|---|---|
+| Implements | The owner's request (2026-12-17): a standard index for library and gallery pages (the models listed and their order, each one's size and how it's shown: backdrop, glow and so on, one model several times with different options), used by the hub for every library page and written by boards and people for their own; editable by hand with headings and comments; a blank template; galleries including one another (a top index and one per category folder, or one big file), as each owner likes |
+| Design | [build_galleries.md](build_galleries.md) (a draft for review): `gallery.hjson` files; items in order, each a heading, a model or an include; `show` settings at four levels; a model's entry (file, title, words, what it's for, picture, height, facing, options set by label, credit, tags, rating, id); includes nested 6 deep, 64 files, 2,000 items; paths held to the gallery's root; the AT catalogue record naming a top index by hash. The template: [docs/templates/gallery.hjson](../templates/gallery.hjson); a worked example: [docs/templates/gallery-example/](../templates/gallery-example/) |
+| Replaces | The hub library's `library.json`, the offered looks' `figures.json`, a board's one record per model, a node's bare listing (each kept as a fallback, with a converter) |
+| Status | Drafted 2026-12-17 for the owner's review; nothing built. Open: HJSON or TOML, ratings, who may include whom (build_galleries.md §9) |
+
 ### H45. Flipbook screens: a model's screen that plays a short video
 
 | | |

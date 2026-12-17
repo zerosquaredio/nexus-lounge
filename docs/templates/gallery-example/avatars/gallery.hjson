@@ -1,0 +1,78 @@
+# ============================================================================
+#  LOOKS: avatars people may wear (Choose your look)
+#  The same file appears more than once, set up differently by its
+#  options: the page reads it once and shows each.
+# ============================================================================
+
+{
+  format: 1
+
+  title: Looks
+  about: Avatars to wear in the world, each with options you can change.
+
+  # A warmer, brighter stage for people
+  show: {
+    backdrop: "#14121a"
+    light: 1.2
+    animation: idle
+    view: front
+  }
+
+  items: [
+    { heading: "Revali", about: "An avali by Sentinel and the Council of Birbs, in two colourings." }
+
+    # The dark colouring, as the hub's default look starts: slim, wings,
+    # no bust
+    {
+      model: revali/revali-dusk.vrm
+      id: revali-dusk
+      title: Revali, dusk
+      words: A dark brown avali with green-tipped feathers.
+      for: look
+      picture: revali/revali-dusk.png
+      height: 1.4
+      options: { Build: "Slim", Wings: "Normal", Bust: "None" }
+      credit: {
+        by: Sentinel and the Council of Birbs
+        url: https://thesenti.gumroad.com/l/Revali
+        licence: "maker's terms: non-commercial, credit required"
+        changes: made a VRM from its 1.5 model, its pictures made smaller, options added
+      }
+      tags: [ "avali", "bird" ]
+    }
+
+    # The same file again, set up another way: its own id and options
+    {
+      model: revali/revali-dusk.vrm
+      id: revali-dusk-fan
+      title: Revali, dusk, fan tail
+      words: The dark colouring with large wings and the fan tail.
+      for: look
+      height: 1.4
+      options: { Wings: "Large", Tail: "Fan" }
+      credit: {
+        by: Sentinel and the Council of Birbs
+        url: https://thesenti.gumroad.com/l/Revali
+        licence: "maker's terms: non-commercial, credit required"
+        changes: made a VRM from its 1.5 model, its pictures made smaller, options added
+      }
+    }
+
+    # The white colouring: a separate file, as its pictures differ
+    {
+      model: revali/revali-pearl.vrm
+      id: revali-pearl
+      title: Revali, pearl
+      words: A cream-white avali with pink accents.
+      for: look
+      picture: revali/revali-pearl.png
+      height: 1.4
+      credit: {
+        by: Sentinel and the Council of Birbs
+        url: https://thesenti.gumroad.com/l/Revali
+        licence: "maker's terms: non-commercial, credit required"
+        changes: made a VRM from its 1.5 model, its pictures made smaller, options added
+      }
+    }
+  ]
+}
