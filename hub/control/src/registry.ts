@@ -80,7 +80,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 47;
+const SchemaVersion = 48;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -318,6 +318,7 @@ CREATE TABLE IF NOT EXISTS bbs_member (
     member_since TEXT NOT NULL,
     online       INTEGER NOT NULL,
     online_since TEXT,
+    sysop        INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (bbs, member)
 );
 CREATE INDEX IF NOT EXISTS bbs_member_did ON bbs_member (did);
@@ -819,6 +820,12 @@ export class Registry {
         //  the deck they chose to carry (schema 41, looks.ts personDeck)
         if (!profileColumns.some(c => 'deck_from' === c.name)) {
             this.db.exec('ALTER TABLE profile ADD COLUMN deck_from TEXT');
+        }
+        //  one of a board's sysops, as it reports them (schema 48,
+        //  build_voice.md §2f part 6): the say over its rooms
+        const memberColumns = this.db.prepare('PRAGMA table_info(bbs_member)').all() as unknown as { name: string }[];
+        if (!memberColumns.some(c => 'sysop' === c.name)) {
+            this.db.exec('ALTER TABLE bbs_member ADD COLUMN sysop INTEGER NOT NULL DEFAULT 0');
         }
         //  how tall their look is drawn (schema 47, build_looks_content.md)
         if (!profileColumns.some(c => 'look_height' === c.name)) {

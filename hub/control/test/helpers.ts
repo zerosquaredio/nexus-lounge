@@ -60,6 +60,7 @@ export function boardPath(path: string): string {
         '/api/bbs/mute': 'mute',
         '/api/bbs/report': 'report',
         '/api/bbs/voice': 'setVoice',
+        '/api/bbs/roomsound': 'setRoomSound',
     };
     const name = names[p ?? ''];
     return name ? `/xrpc/nexus.cyberspace.board.${name}${undefined === query ? '' : `?${query}`}` : path;

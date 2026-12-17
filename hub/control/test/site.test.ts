@@ -186,10 +186,10 @@ describe('the hub site', () => {
         assert.equal(m.status, 200);
         assert.equal(m.headers['access-control-allow-origin'], '*');
         const manifest = JSON.parse(m.body) as { protocols: Record<string, { version: string }> };
-        assert.equal(manifest.protocols.board!.version, '1.1');
+        assert.equal(manifest.protocols.board!.version, '1.2');
         const page = await call('GET', '/protocol');
         assert.equal(page.status, 200);
-        assert.ok(page.body.includes('<code>board</code></td><td>1.1</td>'));
+        assert.ok(page.body.includes('<code>board</code></td><td>1.2</td>'));
         assert.ok(page.body.includes('href="/.well-known/cyberspace"'));
     });
 
@@ -825,15 +825,15 @@ describe('presence on the site', () => {
         const plain = await postReport(aliceOn(), token, { 'Cyberspace-Protocol': '' });
         assert.equal(plain.status, 400);
         assert.equal(JSON.parse(plain.body).error, 'UnsupportedProtocol');
-        assert.ok(JSON.parse(plain.body).message.includes('such as board=1.1'));
+        assert.ok(JSON.parse(plain.body).message.includes('such as board=1.2'));
         //  and the old paths answer no more
         const old = await postReport(aliceOn(), token, {}, '/api/bbs/presence');
         assert.equal(old.status, 404);
         assert.ok(JSON.parse(old.body).error.includes('XRPC name'));
-        const named = await postReport(aliceOn(), token, { 'Cyberspace-Protocol': 'board=1.2' });
+        const named = await postReport(aliceOn(), token, { 'Cyberspace-Protocol': 'board=1.3' });
         assert.equal(named.status, 200);
-        assert.equal(named.headers['cyberspace-protocol'], 'board=1.1');
-        assert.equal(registry.protocolsSpoken()[0]!.version, '1.2');
+        assert.equal(named.headers['cyberspace-protocol'], 'board=1.2');
+        assert.equal(registry.protocolsSpoken()[0]!.version, '1.3');
         //  a version the hub doesn't speak is refused before anything else
         const nine = await postReport(aliceOn(), token, { 'Cyberspace-Protocol': 'board=9.0' });
         assert.equal(nine.status, 400);
@@ -851,7 +851,7 @@ describe('presence on the site', () => {
         const ok = await postReport(aliceOn(), token, { 'Cyberspace-Protocol': 'board=1.0' }, Xrpc);
         assert.equal(ok.status, 200);
         checkOutput('nexus.cyberspace.board.reportPresence', JSON.parse(ok.body));
-        assert.equal(ok.headers['cyberspace-protocol'], 'board=1.1');
+        assert.equal(ok.headers['cyberspace-protocol'], 'board=1.2');
         const wrong = await postReport(aliceOn(), 'wrong', {}, Xrpc);
         assert.equal(wrong.status, 401);
         assert.deepEqual(JSON.parse(wrong.body), { error: 'AuthenticationRequired', message: 'Not a BBS on this hub, or the wrong token.' });

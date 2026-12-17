@@ -1,0 +1,78 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.board.setRoomSound",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "A member with the say over the place they stand in (its owners; a board's sysops, its owner and those it reports, in its rooms; those its rooms give room rights; the hub's admins and moderators) sets its sound for everyone there: everyone's voices lowered, or off, for a time or until changed. Everyone there is told. Since board 1.2 (build_voice.md §2f part 6).",
+      "parameters": {
+        "type": "params",
+        "required": [
+          "bbs",
+          "did"
+        ],
+        "properties": {
+          "bbs": {
+            "type": "string",
+            "maxLength": 63,
+            "description": "The board's name on the hub."
+          },
+          "did": {
+            "type": "string",
+            "format": "did",
+            "description": "The member, by their AT account, as they confirmed it at the hub."
+          }
+        }
+      },
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "volume": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100,
+              "description": "Everyone's voices there, as a percentage; 100 when left out."
+            },
+            "off": {
+              "type": "boolean",
+              "description": "Voices off: text only until turned back on."
+            },
+            "for": {
+              "type": "string",
+              "maxLength": 16,
+              "knownValues": ["1h", "2h", "1d", "forever"],
+              "description": "How long it lasts; forever (until changed) when left out."
+            }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "place",
+            "said"
+          ],
+          "properties": {
+            "place": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "sound": {
+              "type": "unknown",
+              "description": "The place's sound now, as a zone's sound (space 1.23); null: as it is."
+            },
+            "said": {
+              "type": "string",
+              "maxLength": 300,
+              "description": "What changed, said to the member."
+            }
+          }
+        }
+      }
+    }
+  }
+}

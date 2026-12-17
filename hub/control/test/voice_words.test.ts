@@ -560,6 +560,29 @@ describe('spoken lines on the running hub', () => {
         }
     });
 
+    it("sets a room's sound from a board's door, for a member with the say there (board.setRoomSound)", async () => {
+        const h = await hub(true, true);
+        try {
+            const door = `bbs=coolbbs&did=${encodeURIComponent(Ana)}`;
+            assert.equal((await h.asBbs('POST', `/api/bbs/roomsound?${door}`, { off: true })).status, 403, 'only for a member who confirmed the board');
+            h.member(Ana);
+            h.world.enter(Ana);
+            const set = await h.asBbs('POST', `/api/bbs/roomsound?${door}`, { volume: 30, for: '1h' });
+            assert.equal(set.status, 200, JSON.stringify(set.body));
+            checkInput('nexus.cyberspace.board.setRoomSound', { volume: 30, for: '1h' });
+            checkOutput('nexus.cyberspace.board.setRoomSound', set.body);
+            assert.equal((set.body.sound as { volume: number }).volume, 30);
+            assert.match(h.announced.at(-1)!, /lowered voices here to 30%/);
+            assert.equal((await h.asBbs('POST', `/api/bbs/roomsound?${door}`, { volume: 'loud' })).status, 400);
+            //  Ben has no say over the entryway
+            h.member(Ben);
+            h.world.enter(Ben);
+            assert.equal((await h.asBbs('POST', `/api/bbs/roomsound?bbs=coolbbs&did=${encodeURIComponent(Ben)}`, { off: true })).status, 403);
+        } finally {
+            await h.close();
+        }
+    });
+
     it("lets a member choose from their BBS's door what they get of voices, and tells the door", async () => {
         const h = await hub();
         try {

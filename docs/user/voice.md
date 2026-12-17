@@ -69,8 +69,9 @@ On your profile (`/me`), under Voice, **Your mic and speakers**:
 
 ## A room's own sound
 
-Those with the say over a place (its owners, the hub's admins, a board's
-sysop in its rooms) can change its sound for everyone there:
+Those with the say over a place (its owners, the hub's admins and
+moderators, a board's sysops in its rooms, and those a board gives room
+rights there) can change its sound for everyone there:
 
 - **Lower everyone's voices,** say to 30%, while a stream or a film plays
   there, so the show is heard over the talk.
@@ -82,8 +83,9 @@ Everyone there is told when it changes, in the chat and a board's door
 ("Ana turned voices off here: text only for now."), and anyone who
 arrives while it lasts sees it: above the people on the map, on the
 listening page, and when they look around in the chat or the door. Owners
-change it from **Room sound** on the map, or with `/roomsound` in the
-chat.
+change it from **Room sound** on the map, with `/roomsound` in the chat or
+a board's door (`/roomsound off`, `/roomsound 30`, `/roomsound on`, then
+`1h`, `2h` or `1d` if you like), or from **Your places**.
 
 ## Turning someone's sound off
 

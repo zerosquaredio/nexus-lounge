@@ -266,6 +266,11 @@ say over without standing there; **All places** and **Everyone**
   gives it back once it's lifted; spoken lines there are refused.
 - **Logged** (`sound-ban`, `sound-unban`) with who did it.
 - A hub admin's or moderator's sound can only be turned off by an admin.
+- **In a board's rooms**, its sysops (its owner, and the sysops it reports
+  to the hub) have the owner's say, and those its rooms give room rights
+  (a room record's `rights`) have the say over sound there, and may send
+  someone out; the door's `/roomsound` sets a room's sound
+  (board.setRoomSound).
 
 ## 13. Moderators, Your places and Everyone
 

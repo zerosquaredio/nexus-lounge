@@ -39,6 +39,9 @@ export interface ReportedMember {
     name: string;
     memberSince: string;
     online: boolean;
+    //  one of the board's sysops besides its owner (build_voice.md §2f part
+    //  6): the say over its rooms, as its owner has
+    sysop?: true;
 }
 
 export interface Membership {
@@ -151,6 +154,9 @@ function memberOf(m: unknown, i: number, seen: Set<string>): ReportedMember {
     if ('boolean' !== typeof v.online) {
         return fail(`members[${i}].online is true or false.`);
     }
+    if (undefined !== v.sysop && ('boolean' !== typeof v.sysop || (v.sysop && undefined === did))) {
+        return fail(`members[${i}].sysop is true or false, and true only for a member with an AT account.`);
+    }
     const key = memberKey(did as string | undefined, user as string | undefined);
     if (seen.has(key)) {
         return fail(`members[${i}] appears twice.`);
@@ -161,6 +167,7 @@ function memberOf(m: unknown, i: number, seen: Set<string>): ReportedMember {
         name: (name as string).trim(),
         memberSince: new Date(since).toISOString(),
         online: v.online,
+        ...(true === v.sysop ? { sysop: true as const } : {}),
     };
 }
 
@@ -237,8 +244,8 @@ export class Presence {
             ).map(r => [r.member, r])
         );
         const insert = this.db.prepare(
-            `INSERT INTO bbs_member (bbs, member, did, name, member_since, online, online_since)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`
+            `INSERT INTO bbs_member (bbs, member, did, name, member_since, online, online_since, sysop)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
         );
         this.db.exec('BEGIN');
         try {
@@ -248,7 +255,7 @@ export class Presence {
                 const was = before.get(key);
                 //  on since: kept from report to report while they stay on
                 const since = m.online ? (was?.online && was.online_since ? was.online_since : at) : null;
-                insert.run(bbs.name, key, m.did ?? null, m.name, m.memberSince, m.online ? 1 : 0, since);
+                insert.run(bbs.name, key, m.did ?? null, m.name, m.memberSince, m.online ? 1 : 0, since, m.sysop ? 1 : 0);
             }
             this.db
                 .prepare('INSERT OR REPLACE INTO bbs_report (bbs, reported_at, sign_on) VALUES (?, ?, ?)')
@@ -258,6 +265,12 @@ export class Presence {
             this.db.exec('ROLLBACK');
             throw e;
         }
+    }
+
+    //  Whether |bbs| last reported |did| as one of its sysops (besides its
+    //  owner, the registry's sysop)
+    reportedSysop(bbs: string, did: string): boolean {
+        return !!this.db.prepare('SELECT 1 FROM bbs_member WHERE bbs = ? AND did = ? AND sysop = 1').get(bbs, did);
     }
 
     //  Whether a BBS's word about who is on still holds: its tunnel is up

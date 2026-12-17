@@ -443,6 +443,22 @@ Tried in a browser: Ben silencing Dan in his garden from Your places;
 Cara, a moderator, keeping Dan out for an hour from Everyone, and seeing
 All places. Left: keep-out lists per place (a board's own, part 6).
 
+**Part 6 built 2026-12-16:** a board's other sysops and room rights. The
+board marks its sysops (its `sysops` group and its root, with an AT
+account and shown) `sysop: true` in the presence report (board 1.2; kept
+in `bbs_member.sysop`, schema 48), so nothing about them is published;
+the hub gives them its owner's say over its rooms: their sound, someone's
+sound off there, sending out and keeping out, its reports and mob
+requests, and going into rooms its `enter` limits. A room record's
+`rights` (sets, as `enter`; the vision repo's world/place lexicon) gives
+others room rights there: its sound, someone's sound off there, and
+sending out (not keeping out, nor the reports; not on its sysops). Rights
+are left out of what an admin approves, so changing them reopens nothing.
+The door's `/roomsound` (board.setRoomSound, `/api/bbs/roomsound`) sets
+the sound of the place the member stands in, for those with the say;
+Your places lists a board's rooms for its sysops and rights holders. The
+fork reports the sysop flag, publishes `rights` and has `/roomsound`.
+
 **A bug from step 2, fixed 2026-12-16:** the map's spoken-lines holder
 was a variable named `words`, the same as the map's own `words()`, which
 says a live object's values; set to null when the script ran, it made

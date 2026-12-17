@@ -48,6 +48,10 @@ export interface BoardRoom {
     door: string | null;
     //  who may go in (build_groups.md sets), if the board says; else anyone
     enter?: string[];
+    //  who else has the say over it (build_voice.md §2f part 6): those its
+    //  sysops give room rights to, as sets: its sound, someone's sound off
+    //  there, sending someone out of the board's rooms
+    rights?: string[];
     //  ways into its text worlds (build_places.md §5, stage 3), up to five.
     //  outsiders: someone the room keeps out is shown the board's front
     //  door ('join'), or only told no (unset, the record's 'refuse')
@@ -296,6 +300,10 @@ export function roomRecordOf(
     if (null === enter) {
         return null;
     }
+    const rights = undefined === v.rights ? undefined : recordSets(v.rights, did);
+    if (null === rights) {
+        return null;
+    }
     const portals: NonNullable<BoardRoom['portals']> = [];
     if (undefined !== v.portals) {
         if (!Array.isArray(v.portals) || v.portals.length > MaxPortals) {
@@ -410,6 +418,7 @@ export function roomRecordOf(
         exits,
         door,
         ...(enter?.length ? { enter } : {}),
+        ...(rights?.length ? { rights } : {}),
         ...(portals.length ? { portals } : {}),
         ...(items ? { items } : {}),
         ...(mobs ? { mobs } : {}),
@@ -794,6 +803,9 @@ export class BoardPlaces {
 }
 
 //  What a room says, to tell whether it changed since an admin's say-so
+//  (who has room rights is the board's to change without the admin's say
+//  again: it isn't part of what's approved)
 function fingerprint(r: BoardRoom): string {
-    return createHash('sha256').update(JSON.stringify(r)).digest('hex').slice(0, 32);
+    const { rights: _rights, ...rest } = r;
+    return createHash('sha256').update(JSON.stringify(rest)).digest('hex').slice(0, 32);
 }

@@ -37,6 +37,10 @@
           "type": "boolean",
           "description": "Whether they are on the board now."
         },
+        "sysop": {
+          "type": "boolean",
+          "description": "One of the board's sysops besides its owner, with an AT account: the say over its rooms as its owner has (their sound, sending out and keeping out, its reports). Since board 1.2."
+        },
         "assets": {
           "type": "array",
           "items": {

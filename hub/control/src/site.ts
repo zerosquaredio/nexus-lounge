@@ -989,7 +989,7 @@ export function createSite(deps: SiteDeps): Site {
             }
             //  a room open only to those its board names (but its sysop)
             const enter = p?.owner ? boardPlaces.shown(placeId)?.enter : undefined;
-            if (p?.owner && enter?.length && registry.get(p.owner)?.sysopDid !== did && !inSetsNamed(did, enter)) {
+            if (p?.owner && enter?.length && !boardSysop(did, p.owner) && !inSetsNamed(did, enter)) {
                 return `${p.title} is open only to those ${p.owner} names.`;
             }
             if (!p?.owner || roomOpen(placeId)) {
@@ -3826,6 +3826,40 @@ it is your node's password on this hub. If you lose it, come back for a new toke
         return set ? json(res, 200, { hear: set.hear ?? 'both' }) : json(res, 400, { error: 'That was not understood.' });
     }
 
+    //  A room's sound from a board's door (board.setRoomSound, build_voice.md
+    //  §2f part 6): the place the member stands in, as the map sets it
+    async function doorRoomSound(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+        const found = doorFor(req, url);
+        if ('status' in found) {
+            return json(res, found.status, { error: found.error });
+        }
+        const { door } = found;
+        if ('account' !== door.kind || !door.did) {
+            return json(res, 403, { error: 'Only members who confirmed this BBS at the hub can change a room’s sound from it.' });
+        }
+        let body: { volume?: unknown; off?: unknown; for?: unknown } | null;
+        try {
+            body = JSON.parse(await readBody(req, MaxForm)) as typeof body;
+        } catch {
+            body = null;
+        }
+        if (
+            !body ||
+            'object' !== typeof body ||
+            (undefined !== body.volume && !Number.isInteger(body.volume)) ||
+            (undefined !== body.off && 'boolean' !== typeof body.off) ||
+            (undefined !== body.for && 'string' !== typeof body.for)
+        ) {
+            return json(res, 400, { error: 'A volume (0 to 100), off (true or false), and for how long (1h, 2h, 1d or forever).' });
+        }
+        const form = new URLSearchParams({
+            ...(undefined !== body.volume ? { volume: String(body.volume) } : {}),
+            off: true === body.off ? 'yes' : 'no',
+            ...(undefined !== body.for ? { for: body.for as string } : {}),
+        });
+        return setPlaceSound(res, { did: door.did }, form);
+    }
+
     //  Someone in the space, by the live model's id: how they are shown, and
     //  what the admin would block. Null if the hub can't tell who now
     function personNow(person: string): { label: string; subject: string | null } | null {
@@ -3934,6 +3968,9 @@ ${list || '<p class="dim">None.</p>'}
     //  the hub's admin, and, for a sysop, a link to the reports in its rooms
     function panelFor(who: WebSession | null): string {
         const owned = who ? roomsOwned(who.did) : null;
+        //  someone given room rights in a board's rooms: its row, without
+        //  keeping out
+        const granted = who && !owned ? rightsBoard(who.did) : null;
         const asking = owned
             ? access.open().filter(r => 'mob' === r.kind && roomBoardOf(r) === owned).length
             : 0;
@@ -3943,7 +3980,7 @@ ${list || '<p class="dim">None.</p>'}
               }</p>
 `
             : '';
-        return link + careLinks(who) + whoPanel(config.space.chat.reportMinutes, owned, who ? hubRole(who.did) : null, !!deps.voice);
+        return link + careLinks(who) + whoPanel(config.space.chat.reportMinutes, owned ?? granted, who ? hubRole(who.did) : null, !!deps.voice, !granted);
     }
 
     //  Links to Your places (or All places) and Everyone, for those they're for
@@ -3959,18 +3996,49 @@ ${list || '<p class="dim">None.</p>'}
 `;
     }
 
-    //  The board whose rooms |did| is the sysop of, if it has any
+    //  The board whose rooms |did| is a sysop of, if it has any: its owner,
+    //  or one of the sysops it reports (build_voice.md §2f part 6)
     function roomsOwned(did: string): string | null {
-        return boardPlaces?.boards().find(b => registry.get(b)?.sysopDid === did) ?? null;
+        return boardPlaces?.boards().find(b => boardSysop(did, b)) ?? null;
+    }
+
+    function boardSysop(did: string, bbs: string): boolean {
+        return registry.get(bbs)?.sysopDid === did || !!presence?.reportedSysop(bbs, did);
+    }
+
+    //  |did|'s say over a board's room |placeId|: as one of its sysops, or
+    //  as given room rights there by them; null if none (or not a board's)
+    function boardSay(did: string, placeId: string): 'sysop' | 'rights' | null {
+        const bbs = world?.place(placeId)?.owner;
+        if (!bbs) {
+            return null;
+        }
+        if (boardSysop(did, bbs)) {
+            return 'sysop';
+        }
+        const rights = boardPlaces?.shown(placeId)?.rights;
+        return rights?.length && inSetsNamed(did, rights) ? 'rights' : null;
+    }
+
+    //  A board in one of whose rooms |did| was given room rights
+    function rightsBoard(did: string): string | null {
+        return world?.places.find(p => p.owner && 'rights' === boardSay(did, p.id))?.owner ?? null;
     }
 
     //  A sysop, in their board's rooms (build_board_places.md §1.6): sends
     //  someone out of them (out), keeps them out for a time (block), or lets
     //  them back in (unblock). Never the hub's admins; logged
     function roomOwnerAct(res: ServerResponse, did: string, person: unknown, act: unknown, forText: unknown): void {
-        const bbs = roomsOwned(did);
+        //  the board of the room they stand in, where they have the say
+        //  there; else the board they're a sysop of
+        const here = world?.where.get(did)?.place ?? '';
+        const say = here ? boardSay(did, here) : null;
+        const bbs = say ? world!.place(here)!.owner! : roomsOwned(did);
         if (!bbs || !boardPlaces || !world || !moderation) {
             return json(res, 403, { error: "You don't have rooms here." });
+        }
+        if ('rights' === say && 'out' !== act) {
+            return json(res, 403, { error: `Only ${bbs}'s sysops keep people out of its rooms.` });
         }
         if (!isPersonId(person) || !person.startsWith('person:did:')) {
             return json(res, 400, { error: 'Name someone with an AT account.' });
@@ -3981,6 +4049,9 @@ ${list || '<p class="dim">None.</p>'}
         }
         if (isAdmin(them)) {
             return json(res, 403, { error: "They're one of this hub's admins." });
+        }
+        if ('rights' === say && boardSysop(them, bbs)) {
+            return json(res, 403, { error: `They're one of ${bbs}'s sysops.` });
         }
         if (!muteLimit.allow(did)) {
             return json(res, 429, { error: 'Too many changes; try again later.' });
@@ -4208,7 +4279,7 @@ ${list || '<p class="dim">None.</p>'}
     //  Who has the say over a place's sound: its owners (the hub's admins
     //  own every place; a board's sysop its rooms)
     function maySetSound(did: string, placeId: string): boolean {
-        return !!buildRights?.owns({ did }, placeId) || mayModerate(did);
+        return !!buildRights?.owns({ did }, placeId) || !!boardSay(did, placeId) || mayModerate(did);
     }
 
     function soundView(s: Sound | null): { volume: number; off: boolean; by: string; until: string | null } | null {
@@ -4228,7 +4299,7 @@ ${list || '<p class="dim">None.</p>'}
 
     //  POST /space/place/sound: volume (0 to 100), off (yes or no), for
     //  (1h, 2h, 1d, forever), place (else where they stand)
-    function setPlaceSound(res: ServerResponse, who: WebSession | null, form: URLSearchParams): void {
+    function setPlaceSound(res: ServerResponse, who: { did: string } | null, form: URLSearchParams): void {
         if (!placeSound || !world) {
             return json(res, 404, { error: 'This hub has no voice.' });
         }
@@ -5172,6 +5243,9 @@ ${footer()}`,
         }
         if ('POST' === req.method && '/api/bbs/voice' === path) {
             return doorVoice(req, res, url);
+        }
+        if ('POST' === req.method && '/api/bbs/roomsound' === path) {
+            return doorRoomSound(req, res, url);
         }
 
         //  a file tried on the preview page (look_preview.ts): the file is

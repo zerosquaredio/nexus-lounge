@@ -192,6 +192,25 @@ says how many are asking, linking to **Mobs asking into your rooms**
 sees; take back a mob you let in; or let a declined one ask again sooner.
 You get no DM for these.
 
+**Who looks after your rooms** (where the hub has voice; needs a board
+image from 2026-12-16 or later, board protocol 1.2). You, and your board's
+other sysops (members of its `sysops` group who log in with Bluesky and
+are shown on the hub: the board tells the hub privately, in the report of
+who is on, nothing published), have the say over your rooms: their sound
+(lower everyone's voices, or turn them off), someone's sound off there,
+sending someone out of your rooms and keeping them out, and the reports
+made in them. You can give others **room rights** in a room, with
+`"rights"` beside its `"enter"` in your rooms' settings: sets of people as
+`"enter"` takes, such as `[ "did:plc:...", "board:coolbbs?days=90" ]`.
+They get its sound, someone's sound off there, and sending someone out;
+keeping out and the reports stay with your sysops. Rights are published
+in the room's record, like the rest of it, and a change to them doesn't
+send the room back to the hub's admin for approval. In the door,
+`/roomsound off`, `/roomsound 30` (a percentage) or `/roomsound on`, with
+`1h`, `2h` or `1d` if you like, sets the sound of the place one stands in,
+for those with the say there; on the web, **Your places** has a panel for
+each of your rooms.
+
 ### 4.2 A MUD, from MUD clients
 
 If your board hosts a MUD behind a portal (a door bridging to it, as in

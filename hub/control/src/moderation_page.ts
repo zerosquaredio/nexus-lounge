@@ -20,7 +20,9 @@ export const WhoScriptPath = '/space/who.js';
 //  moderators, who may do the same, keeping out for a week at most
 //  |voice|: the hub has voice, so their sound alone may be muted
 //  (build_voice.md §2f): not heard, their words still shown
-export function whoPanel(reportMinutes: number, owner: string | null = null, hub: 'admin' | 'moderator' | null = null, voice = false): string {
+//  |keepOut|: the viewer may keep people out of |owner|'s rooms (its
+//  sysops), not only send them out (those given room rights)
+export function whoPanel(reportMinutes: number, owner: string | null = null, hub: 'admin' | 'moderator' | null = null, voice = false, keepOut = true): string {
     const board = owner?.replace(/[^a-z0-9-]/g, '') ?? '';
     const lasting = (id: string, forGood = true) => `<label for="${id}" class="sr">For how long</label> <select id="${id}">
 <option value="1h">for an hour</option><option value="1d" selected>for a day</option>
@@ -28,10 +30,14 @@ export function whoPanel(reportMinutes: number, owner: string | null = null, hub
     const own = owner
         ? `<p id="who-owner">In ${board}'s rooms:
 <button type="button" id="who-out">Send out</button>
-${lasting('who-for')}
+${
+              keepOut
+                  ? `${lasting('who-for')}
 <button type="button" id="who-block">Keep out</button>
 <button type="button" id="who-unblock">Let back in</button>
-<a href="/space/reports">Reports in your rooms</a></p>`
+<a href="/space/reports">Reports in your rooms</a>`
+                  : ''
+          }</p>`
         : '';
     const hubAdmin = hub
         ? `<p id="who-admin">As this hub's ${hub}:
@@ -191,7 +197,7 @@ export const WhoScript = String.raw`(function () {
         if (!button) { return; }
         button.addEventListener('click', function () {
             if (!current) { return; }
-            post(b[2], { person: current.person, 'do': b[1], 'for': byId(b[3]).value }).then(function (r) {
+            post(b[2], { person: current.person, 'do': b[1], 'for': (byId(b[3]) || { value: '' }).value }).then(function (r) {
                 said.textContent = r.ok ? r.body.said : (r.body.error || 'That did not work.');
             }).catch(function () { said.textContent = 'That did not work.'; });
         });

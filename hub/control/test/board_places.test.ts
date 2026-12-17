@@ -10,6 +10,8 @@ import { Registry } from '../src/registry.ts';
 import { createSite } from '../src/site.ts';
 import { World } from '../src/world.ts';
 import { Profiles } from '../src/profiles.ts';
+import { Presence } from '../src/presence.ts';
+import { Voice } from '../src/voice.ts';
 import { OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
 
 const Ana = SysopDid;
@@ -446,6 +448,115 @@ describe("boards' rooms on the running hub", () => {
             assert.equal(world.place('coolbbs.reading'), null);
             assert.equal(world.where.get(Ana)!.place, 'entry');
             assert.ok(logs.some(l => l.includes("the admin's approve of coolbbs.reading")));
+        } finally {
+            site.closeAllConnections();
+            await new Promise(r => site.close(r));
+        }
+    });
+});
+
+describe("a board's other sysops, and those its rooms give rights (build_voice.md §2f part 6)", () => {
+    it('reads room rights from a record, and a change of them waits for no admin', async () => {
+        const r = roomRecordOf('coolbbs', 'reading', { ...reading, rights: ['did:plc:eveeveeveeveeveeveeveeve', 'board:coolbbs'] }, Limits)!;
+        assert.deepEqual(r.rights, ['did:plc:eveeveeveeveeveeveeveeve', 'board:coolbbs']);
+        assert.equal(roomRecordOf('coolbbs', 'reading', { ...reading, rights: ['@someone.example'] }, Limits), null, 'no handles');
+        //  approved, then its rights change: still open
+        const config = setting('approve');
+        const registry = new Registry(':memory:', config.registration);
+        registry.add('coolbbs', Ben, Board, { web: 8080, ws: 8810 });
+        registry.proxyOpened('coolbbs', 'web', null);
+        const records: Record<string, unknown> = { reading, hall };
+        const boardPlaces = new BoardPlaces({ config, list: () => registry.list(), at: fakeAt(records), linked: () => true });
+        await boardPlaces.refresh();
+        boardPlaces.setStatus('coolbbs.reading', 'open');
+        records.reading = { ...reading, rights: ['did:plc:eveeveeveeveeveeveeveeve'] };
+        await boardPlaces.refresh();
+        assert.equal(boardPlaces.statusOf('coolbbs.reading'), 'open');
+        assert.deepEqual(boardPlaces.shown('coolbbs.reading')?.rights, ['did:plc:eveeveeveeveeveeveeveeve']);
+    });
+
+    it("gives the board's reported sysops its owner's say, and room rights the sound and sending out", async () => {
+        const Carl = 'did:plc:carlcarlcarlcarlcarlcarl';
+        const Dee = 'did:plc:deedeedeedeedeedeedeedee';
+        const Eve = 'did:plc:eveeveeveeveeveeveeveeve';
+        const base = setting('free');
+        const config = { ...base, space: { ...base.space, voice: { ...base.space.voice, enabled: true, url: 'wss://voice.hub.test' } } };
+        const registry = new Registry(':memory:', config.registration);
+        registry.add('coolbbs', Ben, Board, { web: 8080, ws: 8810 });
+        registry.proxyOpened('coolbbs', 'web', null);
+        const profiles = new Profiles(registry.db);
+        for (const did of [Ana, Ben, Carl, Dee, Eve]) {
+            profiles.signedIn({ did, handle: `${did.slice(8, 12)}.example` });
+        }
+        //  Dee: one of coolbbs's sysops, as it reports
+        new Presence(registry, config, profiles).report(registry.mustGet('coolbbs'), [
+            { did: Dee, name: 'dee', memberSince: '2026-01-01T00:00:00.000Z', online: true, sysop: true },
+            { did: Carl, name: 'carl', memberSince: '2026-01-01T00:00:00.000Z', online: true },
+        ]);
+        const world = new World(config);
+        world.later = (_ms, fn) => fn();
+        let held = new Set<string>();
+        const chat = {
+            rooms: [] as string[], bind() {}, present: () => [], connected: () => [], sweep() {}, recent: () => [],
+            roomsOf: () => [], relocate() {}, activeAt: () => null, connections: () => 0, announce: () => true,
+            setRooms(rooms: string[]) { held = new Set(rooms); },
+            holds: (room: string) => held.has(room),
+        };
+        let as = Dee;
+        const signin = {
+            async start() { return ''; }, async finish() { throw new Error('unused'); }, createSession() { return ''; },
+            session: () => ({ did: as, handle: 'someone.example', expiresAt: Date.now() + 60_000 }), endSession() {},
+        };
+        //  Eve has room rights in the reading room alone
+        const records: Record<string, unknown> = { reading: { ...reading, rights: [Eve] }, hall };
+        const boardPlaces = new BoardPlaces({ config, list: () => registry.list(), at: fakeAt(records), linked: () => true });
+        const voice = new Voice(config, 'APIkey', 'a-voice-secret-of-thirty-two-chars-or-more', Date.now, { rooms: async () => [], participants: async () => [], remove: async () => {} } as never);
+        const site = createSite({ config, registry, signin: signin as never, chat: chat as never, world, boardPlaces, voice });
+        await new Promise<void>(r => site.listen(0, '127.0.0.1', () => r()));
+        const { port } = site.address() as { port: number };
+        const post = async (path: string, fields: Record<string, string>) => {
+            const r = await fetch(`http://127.0.0.1:${port}${path}`, {
+                method: 'POST',
+                headers: { Origin: 'https://hub.test', Cookie: 'hub_session=x', Host: 'hub.test' },
+                body: new URLSearchParams(fields),
+            });
+            return { status: r.status, body: (await r.json()) as { said?: string; error?: string } };
+        };
+        const get = async (path: string) =>
+            (await fetch(`http://127.0.0.1:${port}${path}`, { headers: { Cookie: 'hub_session=x', Host: 'hub.test' } }));
+        try {
+            await boardPlaces.refresh();
+            for (const did of [Carl, Dee, Eve]) {
+                world.enter(did);
+                world.go(did, 'the reading room');
+            }
+            //  Dee, a reported sysop: the room's sound, sending out, keeping out, its reports
+            assert.equal((await post('/space/place/sound', { volume: '40' })).status, 200);
+            assert.equal((await post('/space/room', { person: `person:${Carl}`, do: 'block', for: '1h' })).status, 200);
+            assert.equal((await post('/space/room', { person: `person:${Carl}`, do: 'unblock' })).status, 200);
+            //  keeping out sent him out; back in
+            world.go(Carl, 'the reading room');
+            assert.equal((await get('/space/reports')).status, 200);
+            //  Eve, with room rights: the sound and someone's sound off there, and sending out
+            as = Eve;
+            assert.equal((await post('/space/place/sound', { off: 'yes' })).status, 200);
+            assert.equal((await post('/space/soundban', { person: `person:${Carl}`, scope: 'here' })).status, 200);
+            assert.match((await post('/space/room', { person: `person:${Carl}`, do: 'block' })).body.error!, /Only coolbbs's sysops keep people out/);
+            assert.match((await post('/space/room', { person: `person:${Dee}`, do: 'out' })).body.error!, /one of coolbbs's sysops/);
+            assert.equal((await post('/space/room', { person: `person:${Carl}`, do: 'out' })).status, 200);
+            assert.equal(world.where.get(Carl)!.place, 'entry');
+            assert.equal((await get('/space/reports')).status, 404, "the reports are its sysops'");
+            //  not in the hall, where she has no rights
+            world.go(Eve, 'east');
+            assert.equal((await post('/space/place/sound', { volume: '50' })).status, 403);
+            //  Your places: the reading room alone
+            const places = (await (await get('/space/places.json')).json()) as { places: { id: string }[] };
+            assert.deepEqual(places.places.map(p => p.id), ['coolbbs.reading']);
+            //  Carl has no say anywhere
+            as = Carl;
+            world.go(Carl, 'the reading room');
+            assert.equal((await post('/space/place/sound', { volume: '50' })).status, 403);
+            assert.equal((await post('/space/room', { person: `person:${Eve}`, do: 'out' })).status, 403);
         } finally {
             site.closeAllConnections();
             await new Promise(r => site.close(r));
