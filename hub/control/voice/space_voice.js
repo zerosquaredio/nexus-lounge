@@ -407,7 +407,12 @@ export class SpaceVoice {
         source.connect(limiter).connect(gain).connect(panner).connect(this.output);
         const line = { did, source, limiter, gain, panner };
         this.lines.add(line);
-        this.placeVoices();
+        //  (placed where it can be: heard regardless)
+        try {
+            this.placeVoices();
+        } catch (e) {
+            //  heard from the middle
+        }
         return new Promise(resolve => {
             source.onended = () => {
                 for (const n of [source, limiter, gain, panner]) {
@@ -442,15 +447,22 @@ export class SpaceVoice {
         const l = this.context.listener;
         const t = this.context.currentTime;
         const set = (param, v) => param.setTargetAtTime(v, t, 0.05);
-        set(l.positionX, ears.x);
-        set(l.positionY, ears.y);
-        set(l.positionZ, ears.z);
-        set(l.forwardX, ears.ahead.x);
-        set(l.forwardY, ears.ahead.y);
-        set(l.forwardZ, ears.ahead.z);
-        set(l.upX, 0);
-        set(l.upY, 1);
-        set(l.upZ, 0);
+        //  where one hears from: Firefox's listener has no positionX and the
+        //  rest, only the older setPosition and setOrientation
+        if (l.positionX) {
+            set(l.positionX, ears.x);
+            set(l.positionY, ears.y);
+            set(l.positionZ, ears.z);
+            set(l.forwardX, ears.ahead.x);
+            set(l.forwardY, ears.ahead.y);
+            set(l.forwardZ, ears.ahead.z);
+            set(l.upX, 0);
+            set(l.upY, 1);
+            set(l.upZ, 0);
+        } else {
+            l.setPosition(ears.x, ears.y, ears.z);
+            l.setOrientation(ears.ahead.x, ears.ahead.y, ears.ahead.z, 0, 1, 0);
+        }
         for (const [did, h] of [...this.heard, ...[...this.lines].map(l => [l.did, l])]) {
             const at = this.page.where(did);
             //  gone from the place, or muted: silent till chosen again;

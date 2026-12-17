@@ -364,7 +364,12 @@ and one's voice, one of the hub's or a blend of two at a share (profile
 voice settings `speak` and `as`); until chosen, one picked from one's
 account. Tried with LiveKit and a browser: Ana's line, in her 60/40 Heart
 and Bella blend, made and played in Ben's map page from the hub's files
-alone. **Left for part 2:** the listening page (it polls, so the hub would
+alone. **Found on the owner's first try (2026-12-16):** Firefox's audio listener has no
+`positionX` and the rest, so placing voices threw ten times a second
+there: live voices played unplaced, and a typed line, placed as it starts,
+never started. Now placed with `setPosition` and `setOrientation` where
+those are missing, and a line starts even if placing it fails; tried in
+headless Firefox. **Left for part 2:** the listening page (it polls, so the hub would
 keep the last lines for it), the door's and the chat's `/voice spoken
 on|off`, a voice file from one's board or node (decision 4.4), lines from
 guests without an AT account, other languages (4.10), and mouths moving

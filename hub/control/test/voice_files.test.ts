@@ -179,6 +179,10 @@ describe("voice's scripts", () => {
         assert.match(readFileSync(join(control, 'vendor', 'phonemizer', 'COPYING-espeak-ng'), 'utf8'), /GNU GENERAL PUBLIC LICENSE\s+Version 3/);
         const readme = readFileSync(join(control, 'vendor', 'phonemizer', 'README.md'), 'utf8');
         assert.ok(readme.includes(SpeechFiles.find(f => f.path === 'engine/phonemizer.js')!.sha256));
+        //  Firefox's listener has no positionX: placed the older way, else
+        //  every voice placement throws, and a typed line never starts
+        assert.match(code, /if \(l\.positionX\) \{[^]*?\} else \{\s*l\.setPosition\(ears\.x, ears\.y, ears\.z\);\s*l\.setOrientation\(/);
+        assert.match(code, /try \{\s*this\.placeVoices\(\);\s*\} catch \(e\) \{[^]*?\}\s*return new Promise/);
         //  the voice plays a line through what every voice goes through
         assert.match(code, /play\(did, samples, rate\) \{[^]*?source\.connect\(limiter\)\.connect\(gain\)\.connect\(panner\)\.connect\(this\.output\)/);
     });
