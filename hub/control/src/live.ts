@@ -39,6 +39,7 @@ import type { Actor, ObjectEntity } from './live_objects.ts';
 import { checkArgs, MobActionNames, sayLine, type ActionArgs, type ActionSpec } from './object_actions.ts';
 import type { DoorAccess, Presence } from './presence.ts';
 import type { Profiles } from './profiles.ts';
+import type { Moderation } from './moderation.ts';
 import type { Bbs, Registry } from './registry.ts';
 import { MudPagePath } from './mud_keys.ts';
 import { SignOnPath } from './signon.ts';
@@ -67,6 +68,22 @@ const MaxPerBbs = 100;
 const MaxSaid = 20;
 //  the most of a typed line spoken (build_voice.md decision 4.5)
 export const MaxSpoken = 300;
+
+//  Whether |listener| hears |speaker|'s typed lines spoken (build_voice.md
+//  §2e): not their own, nor from someone they muted or whose sound they
+//  muted, nor if they turned it off or hear voices as text. The live
+//  stream and the listening page both ask
+export function hearsSaid(profiles: Pick<Profiles, 'voice'>, moderation: Pick<Moderation, 'muted' | 'hushed'>, listener: string, speaker: string): boolean {
+    if (listener === speaker) {
+        return false;
+    }
+    const mine = profiles.voice(listener);
+    if (!mine.speak || 'text' === mine.hear) {
+        return false;
+    }
+    const person = `person:${speaker}`;
+    return !moderation.muted(listener).has(person) && !moderation.hushed(listener).has(person);
+}
 //  Moves are counted apart: steering by keys or a controller sends one at
 //  each change of way, several a second, and the world keeps only the
 //  latest every HeadMinMs anyway. Under MaxSaid, steering for a few
@@ -1620,15 +1637,10 @@ export class Live {
         });
         let sent = 0;
         for (const v of this.viewers) {
-            if (!v.did || !v.actor || v.actor === did || this.sources.world?.where.get(v.actor)?.place !== placeId) {
+            if (!v.did || !v.actor || this.sources.world?.where.get(v.actor)?.place !== placeId) {
                 continue;
             }
-            const mine = this.sources.profiles.voice(v.actor);
-            if (!mine.speak || 'text' === mine.hear) {
-                continue;
-            }
-            const moderation = this.sources.presence.moderation;
-            if (moderation.muted(v.actor).has(person) || moderation.hushed(v.actor).has(person)) {
+            if (!hearsSaid(this.sources.profiles, this.sources.presence.moderation, v.actor, did)) {
                 continue;
             }
             v.peer.send(line);

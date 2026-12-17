@@ -123,7 +123,8 @@ sound off, you're told "its moderators turned your sound off".
 
 Where the hub offers it, what people **type** in the place you stand in is
 **spoken** to you too, from where they stand, as long as your voice is on
-on the map (press **Voice**). Emotes (`/me waves`), channels and private
+on the map (press **Voice**), or the [listening page](/listen) is
+listening beside a board's door or the chat. Emotes (`/me waves`), channels and private
 messages aren't spoken, nor lines already said aloud, nor anything from
 people you muted or whose sound you muted. Long lines are cut at about 300
 characters, and if several people type at once, only the newest two lines

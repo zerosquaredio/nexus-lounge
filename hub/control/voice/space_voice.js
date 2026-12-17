@@ -405,7 +405,7 @@ export class SpaceVoice {
         const source = new AudioBufferSourceNode(this.context, { buffer });
         const { limiter, gain, panner } = this.chain(did);
         source.connect(limiter).connect(gain).connect(panner).connect(this.output);
-        const line = { did, source, limiter, gain, panner };
+        const line = { did, source, limiter, gain, panner, typed: true };
         this.lines.add(line);
         //  (placed where it can be: heard regardless)
         try {
@@ -466,8 +466,10 @@ export class SpaceVoice {
         for (const [did, h] of [...this.heard, ...[...this.lines].map(l => [l.did, l])]) {
             const at = this.page.where(did);
             //  gone from the place, or muted: silent till chosen again;
-            //  heard evenly, where the page asks: at one's ears
-            const flat = at && this.page.flat;
+            //  heard evenly, where the page asks: at one's ears; a typed
+            //  line from someone the page can't place (in the chat alone),
+            //  evenly too
+            const flat = (at && this.page.flat) || (!at && h.typed);
             const p = flat ? ears : at || { x: ears.x + Far * 4, y: ears.y, z: ears.z };
             set(h.panner.positionX, p.x);
             set(h.panner.positionY, flat ? ears.y : (p.y || 0) + 1.5);

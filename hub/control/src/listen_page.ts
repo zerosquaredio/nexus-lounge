@@ -5,7 +5,9 @@
 //  place they stand in, evenly (no spot to hear them from), and follows
 //  them as they move; a Talk switch lets them be heard too, their words
 //  written down as on the map (voice/mic_words.js). It asks the hub where
-//  they and those near them stand (GET /space/voice/near) every few seconds.
+//  they and those near them stand (GET /space/voice/near) every few seconds,
+//  and, while listening, for the lines typed there since it last asked,
+//  which it speaks (build_voice.md §2e, voice/speak_lines.js).
 
 export const ListenPath = '/listen';
 export const ListenScriptPath = '/listen.js';
@@ -26,7 +28,8 @@ to start: browsers play nothing until asked.</p>
 <section aria-label="People here"><p id="listen-nobody" class="dim" hidden>Nobody else is here.</p><ul id="listen-here" class="people-list"></ul></section>
 <p class="hint">Only the nearest few speakers in your place are played. Nothing is recorded. People you muted
 aren't played. Whether spoken lines also show in your chat (sound and text, sound only, or text only) is on
-<a href="/me#voice">your profile</a>, or <code>/voice</code> in the door or the chat. Press a name to mute them, or only
+<a href="/me#voice">your profile</a>, or <code>/voice</code> in the door or the chat. What people type here is spoken too,
+where the hub offers it, unless you turned that off on your profile. Press a name to mute them, or only
 their sound, or to report them.</p>
 ${panel}
 <script src="${ListenScriptPath}" defer></script>`;
@@ -38,16 +41,23 @@ export const ListenScript = String.raw`(function () {
     var onBtn = byId('listen-on'), micBtn = byId('listen-mic'), volume = byId('listen-volume');
     //  where one is and who is near, as the hub last said
     var near = null, voice = null, words = null, told = false, naming = false, timer = null, speakingNow = {}, hushing = false;
+    //  typed lines spoken (build_voice.md §2e): the last the hub numbered,
+    //  and what speaks them while one listens
+    var saidSeq = null, speakLines = null;
     //  how often to ask where one is: while listening, and while not
     var NearMs = 2000, IdleMs = 10000;
     function say(text) { byId('listen-said').textContent = text; }
     function where(text) { byId('listen-where').textContent = text; }
     function ask() {
-        return fetch('${NearPath}', { credentials: 'same-origin' })
+        return fetch('${NearPath}' + (voice && null !== saidSeq ? '?after=' + saidSeq : ''), { credentials: 'same-origin' })
             .then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw new Error(j.error || 'The hub could not say where you are.'); } return j; }); })
             .then(function (j) {
                 var was = near && near.place;
                 near = j;
+                //  lines typed here since the last ask, while listening; the
+                //  number kept either way, so nothing from before is spoken
+                if (voice && Array.isArray(j.lines)) { j.lines.forEach(speak); }
+                if ('number' === typeof j.seq) { saidSeq = j.seq; }
                 if (!j.place) {
                     where("You're not in the world now: enter it from a BBS's door or the chat, and this page follows.");
                 } else {
@@ -122,7 +132,16 @@ export const ListenScript = String.raw`(function () {
             say("Your words can't be written down here.");
         });
     }
+    function speak(l) {
+        if (!l || 'string' !== typeof l.did || 'string' !== typeof l.text) { return; }
+        var m = { person: 'person:' + l.did, text: l.text, voice: l.voice };
+        (speakLines ? Promise.resolve(speakLines) : import('/voice/speak_lines.js').then(function (mod) {
+            speakLines = speakLines || new mod.SpeakLines({ voice: function () { return voice; }, say: say });
+            return speakLines;
+        })).then(function (s) { if (voice) { s.line(m); } }).catch(function () {});
+    }
     function off() {
+        if (speakLines) { speakLines.stop(); speakLines = null; }
         if (words) { words.stop(); words = null; }
         //  let go first, as on the map: stopping calls back into this page
         var was = voice;

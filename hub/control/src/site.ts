@@ -57,7 +57,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Duplex } from 'node:stream';
 import { BbsChatPath, ChatPath, type Chat } from './chat.ts';
 import { SweepMs, type Voice } from './voice.ts';
-import { HearChoices, speakingVoice, speechVoiceOf, voiceSettingsOf, voiceTitle, WordModelNames, type VoiceSettings, type VoiceWords } from './voice_words.ts';
+import { HearChoices, speakingVoice, speechVoiceOf, voiceSettingsOf, voiceTitle, WordModelNames, type SpeechVoice, type VoiceSettings, type VoiceWords } from './voice_words.ts';
 import {
     chatPageBody,
     chatPane,
@@ -66,7 +66,7 @@ import {
     MaxLabelLookups,
     VgaFontPath,
 } from './chat_page.ts';
-import { Live, LivePath, linksOf, personId, type Entity, type PersonEntity } from './live.ts';
+import { hearsSaid, Live, LivePath, linksOf, MaxSpoken, personId, type Entity, type PersonEntity } from './live.ts';
 import { LocalesDir, Source, Strings, unitSystemOf, type Args, type UnitSystem } from './strings.ts';
 import { WorldStore } from './world_store.ts';
 import { BuildRights, setsFromText } from './build_rights.ts';
@@ -347,6 +347,12 @@ const MaxForm = 8 * 1024;
 //  a line said aloud, in characters: about 15 seconds of speech, and under
 //  chat's own 400 bytes for most languages
 const MaxSpokenLine = 300;
+//  typed lines kept for the listening page (build_voice.md §2e): how many,
+//  how long, how old a line it still speaks, and how many at an ask
+const MaxSaidKept = 200;
+const SaidKeptMs = 60_000;
+const SaidFreshMs = 20_000;
+const MaxSaidSent = 4;
 //  who left lately, for the Everyone page: for how long, and how many
 const LeftLatelyMs = 60 * 60 * 1000;
 const MaxLeftLately = 300;
@@ -1220,7 +1226,11 @@ export function createSite(deps: SiteDeps): Site {
     //  (not an emote, nor a line already said aloud), by someone who may be
     //  heard there, goes to the browsers of those standing there, in the
     //  speaker's voice, where the hub has Kokoro installed
-    if (chat && live && world && deps.voice && deps.voiceWords && profiles) {
+    //  the last of them, for the listening page, which asks every few
+    //  seconds rather than holding a stream: numbered, a minute at most
+    const saidLines: { seq: number; at: number; place: string; did: string; text: string; voice: SpeechVoice }[] = [];
+    let saidSeq = 0;
+    if (chat && world && deps.voice && deps.voiceWords && profiles) {
         const words = deps.voiceWords;
         chat.onHeard?.(m => {
             if (!m.did || !m.room || m.text.startsWith('\x01') || !m.text.trim()) {
@@ -1233,7 +1243,12 @@ export function createSite(deps: SiteDeps): Site {
             const installed = words.speech().voices;
             const voice = speakingVoice(m.did, profiles.voice(m.did).as, installed);
             if (voice) {
-                live.said(m.did, place.id, m.text.replace(/[\x00-\x1f\x7f]+/g, ' ').trim(), voice);
+                const text = Array.from(m.text.replace(/[\x00-\x1f\x7f]+/g, ' ').trim()).slice(0, MaxSpoken).join('');
+                live?.said(m.did, place.id, text, voice);
+                saidLines.push({ seq: ++saidSeq, at: now(), place: place.id, did: m.did, text, voice });
+                while (saidLines.length && (saidLines.length > MaxSaidKept || now() - saidLines[0]!.at > SaidKeptMs)) {
+                    saidLines.shift();
+                }
             }
         });
     }
@@ -4666,7 +4681,9 @@ ${list || '<p class="dim">None.</p>'}
     //  (listen_page.ts): their place, their spot, and everyone else
     //  standing in it whom they haven't muted, by DID, name and spot. What
     //  they hear of others too, so it can say when that's text alone
-    function voiceNear(res: ServerResponse, who: WebSession | null): void {
+    //  |after|: the last typed line the page has (its seq), for the lines
+    //  since, to speak (build_voice.md §2e); none on the first ask
+    function voiceNear(res: ServerResponse, who: WebSession | null, after: number | null = null): void {
         if (!deps.voice || !world) {
             return json(res, 404, { error: 'This hub has no voice.' });
         }
@@ -4691,7 +4708,24 @@ ${list || '<p class="dim">None.</p>'}
                 people.push({ did, label: chatLabel(did) ?? did, ...at(s), ...(hushed.has(`person:${did}`) ? { hushed: true as const } : {}) });
             }
         }
-        return json(res, 200, { did: who.did, place: place.id, title: place.title, me: at(mine), people, hear, sound: soundView(placeSound?.of(place.id) ?? null) });
+        const lines =
+            null === after || !moderation || !profiles
+                ? []
+                : saidLines
+                      .filter(l => l.seq > after && l.place === place.id && now() - l.at <= SaidFreshMs && hearsSaid(profiles, moderation, who.did, l.did))
+                      .slice(-MaxSaidSent)
+                      .map(l => ({ did: l.did, text: l.text, voice: { a: l.voice.a, b: l.voice.b, share: Math.round(l.voice.k * 100) } }));
+        return json(res, 200, {
+            did: who.did,
+            place: place.id,
+            title: place.title,
+            me: at(mine),
+            people,
+            hear,
+            sound: soundView(placeSound?.of(place.id) ?? null),
+            seq: saidSeq,
+            ...(lines.length ? { lines } : {}),
+        });
     }
 
     //  How someone's browser writes down what they say (build_voice.md
@@ -6860,7 +6894,8 @@ ${footer()}`,
             return json(res, 200, { volumes: Object.fromEntries(moderation.volumes(who.did)) });
         }
         if (NearPath === path) {
-            return voiceNear(res, who);
+            const after = url.searchParams.get('after');
+            return voiceNear(res, who, null !== after && /^\d{1,12}$/.test(after) ? Number(after) : null);
         }
         if (ControlsScriptPath === path) {
             res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });

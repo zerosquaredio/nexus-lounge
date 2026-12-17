@@ -14,8 +14,8 @@ import { Profiles } from '../src/profiles.ts';
 import { Registry } from '../src/registry.ts';
 import { createSite } from '../src/site.ts';
 import { Voice } from '../src/voice.ts';
-import { EngineFiles, speakingVoice, voiceSettingsOf, voiceTitle, VoiceWords, WordModels, type WordsFile } from '../src/voice_words.ts';
-import { Moderation } from '../src/moderation.ts';
+import { EngineFiles, speakingVoice, SpeechFiles, SpeechVoices, voiceSettingsOf, voiceTitle, VoiceWords, WordModels, type WordsFile } from '../src/voice_words.ts';
+import { Moderation, type RecentMessage } from '../src/moderation.ts';
 import { Presence } from '../src/presence.ts';
 import { World } from '../src/world.ts';
 import { Groups } from '../src/groups.ts';
@@ -30,12 +30,13 @@ const Secret = 'a-voice-secret-of-thirty-two-chars-or-more';
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
 
 //  A voice folder whose recorded files are small stand-ins
-function words(present: boolean): { words: VoiceWords; bodies: Map<string, Buffer> } {
+//  (|speech|: Kokoro's files and two voices too, for typed lines spoken)
+function words(present: boolean, speech = false): { words: VoiceWords; bodies: Map<string, Buffer> } {
     const dir = mkdtempSync(join(tmpdir(), 'voice-words-'));
     const w = new VoiceWords(dir);
     const bodies = new Map<string, Buffer>();
     w.files.clear();
-    for (const f of [...EngineFiles, ...WordModels.tiny]) {
+    for (const f of [...EngineFiles, ...WordModels.tiny, ...(speech ? [...SpeechFiles, SpeechVoices.af_heart!, SpeechVoices.am_michael!] : [])]) {
         const body = Buffer.from(`stand-in for ${f.path}`);
         bodies.set(f.path, body);
         w.files.set(f.path, { ...f, sha256: sha(body), size: body.length });
@@ -158,11 +159,13 @@ describe('spoken lines on the running hub', () => {
         const said: string[] = [];
         //  what the hub itself said in rooms
         const announced: string[] = [];
+        const heardBy: ((m: RecentMessage) => void)[] = [];
         let inChat = true;
         const chat = {
             rooms: [] as string[], bind() {}, present: () => [], connected: () => [], sweep() {}, recent: () => [],
             roomsOf: () => [], relocate() {}, activeAt: () => null, connections: () => 0, setRooms() {}, holds: () => true,
             announce(room: string, text: string) { announced.push(`${room} ${text}`); return true; },
+            onHeard(fn: (m: RecentMessage) => void) { heardBy.push(fn); },
             async issue() { return { token: 't', did: Ana, nick: 'ana', label: '@ana.test', room: '#space', channels: [], path: '/chat/irc' }; },
             act(did: string, room: string, text: string) {
                 if (!inChat) {
@@ -178,7 +181,7 @@ describe('spoken lines on the running hub', () => {
             session: (t?: string) => (t && sessions[t] ? { ...sessions[t]!, expiresAt: Date.now() + 3_600_000 } : null), endSession() {},
         };
         const voice = new Voice(config, 'APIkey', Secret, Date.now, { rooms: async () => [], participants: async () => [], remove: async () => {} } as never);
-        const voiceWords = words(present).words;
+        const voiceWords = words(present, true).words;
         const site = createSite({ config, registry, signin: signin as never, chat: chat as never, world, voice, voiceWords, log: () => {} });
         await new Promise<void>(r => site.listen(0, '127.0.0.1', () => r()));
         const port = (site.address() as AddressInfo).port;
@@ -229,6 +232,8 @@ describe('spoken lines on the running hub', () => {
         };
         return {
             world, call, registry, said, announced, profiles, asBbs, member, config,
+            //  a line said in a room, as the hub's chat connection hears it
+            hear: (m: RecentMessage) => heardBy.forEach(fn => fn(m)),
             leaveChat: () => (inChat = false),
             close: async () => { site.closeAllConnections(); await new Promise(r => site.close(r)); },
         };
@@ -346,6 +351,39 @@ describe('spoken lines on the running hub', () => {
             const ben = JSON.parse((await h.call('GET', '/space/voice/near', 'ben')).text);
             assert.equal(ben.title, 'The Garden');
             assert.deepEqual(ben.people, []);
+        } finally {
+            await h.close();
+        }
+    });
+
+    it('gives the listening page the lines typed where one stands since its last ask, to speak (build_voice.md §2e)', async () => {
+        const h = await hub();
+        try {
+            h.world.enter(Ana);
+            h.world.enter(Ben);
+            const near = async (who: string, after?: number) => JSON.parse((await h.call('GET', `/space/voice/near${undefined === after ? '' : `?after=${after}`}`, who)).text);
+            const first = await near('ana');
+            assert.equal(first.seq, 0);
+            assert.equal(first.lines, undefined);
+            const line = (did: string, text: string, room = '#space') => h.hear({ did, nick: 'x', text, time: new Date().toISOString(), room });
+            line(Ben, 'Hello, Ana!');
+            line(Ben, '\x01ACTION waves\x01');
+            line(Ana, 'Hi Ben.');
+            const got = await near('ana', first.seq);
+            assert.deepEqual(got.lines.map((l: { did: string; text: string }) => [l.did, l.text]), [[Ben, 'Hello, Ana!']], 'not emotes, nor her own');
+            assert.ok(['af_heart', 'am_michael'].includes(got.lines[0].voice.a), 'in a voice the hub has');
+            assert.equal(got.lines[0].voice.share, 100);
+            assert.equal(got.seq, 2);
+            //  only those since
+            assert.equal((await near('ana', got.seq)).lines, undefined);
+            //  not in another place's room, nor from someone whose sound she muted
+            line(Ben, 'Over here.', '#p-garden');
+            new Moderation(h.registry.db).mute(Ana, `person:${Ben}`, '@ben.test', true);
+            line(Ben, 'Still there?');
+            assert.equal((await near('ana', got.seq)).lines, undefined);
+            //  nor to someone who'd rather not hear them
+            h.profiles.setVoice(Ben, { speak: false });
+            assert.equal((await near('ben', 0)).lines, undefined);
         } finally {
             await h.close();
         }

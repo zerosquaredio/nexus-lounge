@@ -310,5 +310,9 @@ per-person volume as voices. Nothing is made or kept on the hub.
 - **Licences:** Kokoro and its voices are Apache 2.0 (hexgrad); the
   phonemizer carries **eSpeak NG, GPL 3**, served as a file of its own,
   with its licence and sources in `vendor/phonemizer/`.
-- **Not yet:** the listening page and boards' doors don't speak typed
-  lines; a person's own voice file from their board or node.
+- **The listening page** asks for the lines typed where its person stands
+  as it asks where they are (`/space/voice/near?after=N`, every two
+  seconds while listening): the hub keeps the last of them in memory, a
+  minute at most, and gives a page only those since its last ask, and
+  under 20 seconds old, by the same rule as the live stream.
+- **Not yet:** a person's own voice file from their board or node.
