@@ -28,35 +28,49 @@ export function whoPanel(reportMinutes: number, owner: string | null = null, hub
 <option value="1h">for an hour</option><option value="1d" selected>for a day</option>
 <option value="7d">for a week</option>${forGood ? '<option value="forever">for good</option>' : ''}</select>`;
     const own = owner
-        ? `<p id="who-owner">In ${board}'s rooms:
-<button type="button" id="who-out" class="danger">Send out</button>
+        ? `<section id="who-owner" class="who-group"><h3>In ${board}'s rooms</h3>
+<p><button type="button" id="who-out" class="danger small" data-sure="Send them out?">Send out</button>
 ${
               keepOut
                   ? `${lasting('who-for')}
-<button type="button" id="who-block" class="danger">Keep out</button>
-<button type="button" id="who-unblock">Let back in</button>
-<a href="/space/reports">Reports in your rooms</a>`
+<button type="button" id="who-block" class="danger small" data-sure="Keep them out?">Keep out</button>
+<button type="button" id="who-unblock" class="small">Let back in</button></p>
+<p><a href="/space/reports">Reports in your rooms</a>`
                   : ''
-          }</p>`
+          }</p></section>`
         : '';
     const hubAdmin = hub
-        ? `<p id="who-admin">As this hub's ${hub}:
-<button type="button" id="who-a-out" class="danger">Send to the entryway</button>
-${lasting('who-a-for', 'admin' === hub)}
-<button type="button" id="who-a-block" class="danger">Block from the space</button>
-<button type="button" id="who-a-unblock">Unblock</button></p>`
+        ? `<section id="who-admin" class="who-group"><h3>As this hub's ${hub}</h3>
+<p><button type="button" id="who-a-out" class="danger small" data-sure="Send them to the entryway?">Send to the entryway</button></p>
+<p>${lasting('who-a-for', 'admin' === hub)}
+<button type="button" id="who-a-block" class="danger small" data-sure="Block them from the space?">Block from the space</button>
+<button type="button" id="who-a-unblock" class="small">Unblock</button></p></section>`
         : '';
     return `<style>
-.who-panel { border: 1px solid var(--line); border-radius: 6px; padding: .6rem .8rem; margin: .75rem 0; max-width: 36rem; }
-.who-panel p { margin: .4rem 0; }
+.who-panel { position: fixed; z-index: 70; width: min(24rem, calc(100vw - 16px)); max-height: min(80vh, 40rem); overflow-y: auto;
+  padding: var(--s3) var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: 0 8px 28px rgb(0 0 0 / .4); }
+.who-panel[hidden] { display: none; }
+.who-panel p { margin: var(--s2) 0; }
 .who-panel textarea { width: 100%; box-sizing: border-box; }
-.who-head { display: flex; align-items: center; gap: .7rem; }
+.who-panel label { display: inline; margin: 0; }
+.who-head { display: flex; align-items: center; gap: var(--s3); }
 .who-head .who-names { flex: 1; min-width: 0; }
 .who-head .who-names strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.who-head .who-x { margin: 0; }
-.who-vol { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
-.who-vol input { flex: 1; min-width: 8rem; max-width: 16rem; }
-.who-acts button { margin: 0 .3rem .3rem 0; }
+.who-group { border-top: 1px solid var(--line); margin-top: var(--s3); padding-top: var(--s2); }
+.who-group > h3, .who-group > summary { margin: 0 0 var(--s1); font-size: var(--t-sm); color: var(--dim); }
+.who-group > summary { cursor: pointer; }
+.who-group .hint { margin: var(--s1) 0 0; font-size: var(--t-xs); }
+.who-vol { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.who-vol input { flex: 1; min-width: 8rem; }
+.who-acts { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.who-panel select, .who-panel input:not([type=range]) { padding: var(--s1) var(--s2); font-size: var(--t-sm); }
+.who-panel button.armed { background: var(--danger); color: var(--bg); }
+.who-said:empty { display: none; }
+/* a phone: a sheet along the bottom */
+@media (max-width: 40rem) {
+  .who-panel { left: 0 !important; right: 0; top: auto !important; bottom: 0 !important; width: auto; max-height: 75vh; border-radius: var(--radius) var(--radius) 0 0; }
+}
 .av { width: 1.7rem; height: 1.7rem; border-radius: 50%; flex: none; object-fit: cover; display: inline-grid; place-items: center;
   background: var(--line); color: var(--fg); font-size: .85rem; font-weight: bold; text-transform: uppercase; }
 .av.big { width: 3rem; height: 3rem; font-size: 1.3rem; }
@@ -67,32 +81,34 @@ button.who { background: none; border: 0; padding: 0; margin: 0; color: inherit;
   border-radius: 999px; background: none; color: inherit; font: inherit; cursor: pointer; }
 button.person:hover, button.person:focus-visible { border-color: var(--accent); }
 .person.speaking { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.person.you { cursor: default; }
+.person.you { cursor: default; border-style: dashed; }
 .person .mark { color: var(--dim); font-size: .8em; }
 </style>
 <div id="who-panel" class="who-panel" role="dialog" aria-labelledby="who-name" hidden>
 <div class="who-head"><span id="who-av" class="av big" aria-hidden="true"></span>
 <div class="who-names"><strong id="who-name"></strong><span id="who-sub" class="dim"></span></div>
-<button type="button" id="who-close" class="who-x">Close</button></div>
-${voice ? '<p class="who-vol"><label for="who-volume">Their volume, for you</label> <input id="who-volume" type="range" min="0" max="2" step="0.05" value="1"> <span id="who-volume-said" class="dim">100%</span></p>\n' : ''}<p class="who-acts">${voice ? '<button type="button" id="who-hush" title="Not heard; what they type or say is still shown">Mute their sound</button> ' : ''}<button type="button" id="who-mute">Mute</button></p>
-${voice ? `<div id="who-sound" class="who-sound" hidden>
+<button type="button" id="who-close" class="small subtle">Close</button></div>
+<section class="who-group"><h3>For you</h3>
+${voice ? '<p class="who-vol"><label for="who-volume">Their volume</label> <input id="who-volume" type="range" min="0" max="2" step="0.05" value="1"> <span id="who-volume-said" class="dim">100%</span></p>\n' : ''}<p class="who-acts">${voice ? '<button type="button" id="who-hush" class="small" title="Not heard; what they type or say is still shown">Mute their sound</button> ' : ''}<button type="button" id="who-mute" class="small" title="Hidden from you, here and in BBS doors">Hide them</button></p>
+<p class="hint">Only you: they aren't told.${voice ? ' Muting their sound stops you hearing them; hiding them hides them and what they say.' : ' Hiding them hides them and what they say.'} Undo either on your profile.</p>
+</section>
+${voice ? `<section id="who-sound" class="who-group" hidden><h3>For everyone</h3>
 <p id="who-sound-bans"></p>
-<p id="who-sound-set"><span>Turn their sound off</span> (they still hear, and type):
-<button type="button" class="who-s danger" data-scope="here" hidden>Here</button>
-<button type="button" class="who-s danger" data-scope="mine" hidden>In all your places</button>
-<button type="button" class="who-s danger" data-scope="hub" hidden>On the whole hub</button>
-<label for="who-s-for" class="sr">For how long</label> <select id="who-s-for"><option value="1h">for an hour</option><option value="1d">for a day</option><option value="7d">for a week</option><option value="forever" selected>until lifted</option></select>
-<label for="who-s-why" class="sr">Why (they're told)</label> <input id="who-s-why" maxlength="300" placeholder="Why (they're told)"></p>
-</div>
+<div id="who-sound-set"><p>Turn their sound off for everyone (they still hear, and type):</p>
+<p class="who-acts"><button type="button" class="who-s danger small" data-scope="here" data-sure="Off for everyone here?" hidden>Here</button>
+<button type="button" class="who-s danger small" data-scope="mine" data-sure="Off in all your places?" hidden>In all your places</button>
+<button type="button" class="who-s danger small" data-scope="hub" data-sure="Off on the whole hub?" hidden>On the whole hub</button></p>
+<p><label for="who-s-for" class="sr">For how long</label><select id="who-s-for"><option value="1h">for an hour</option><option value="1d">for a day</option><option value="7d">for a week</option><option value="forever" selected>until lifted</option></select>
+<label for="who-s-why" class="sr">Why (they're told)</label> <input id="who-s-why" maxlength="300" placeholder="Why (they're told)"></p></div>
+</section>
 ` : ''}${own}
 ${hubAdmin}
-<form id="who-report"><label for="who-note">Report them to this hub's admin:</label>
-<textarea id="who-note" maxlength="1000" rows="3" required></textarea>
-<button>Send report</button></form>
-<p id="who-said" role="status"></p>
-<p class="hint">Muting hides them from you only, here and in BBS doors; they aren't told.${voice ? ' Muting their sound only stops you hearing them.' : ''} Unmute them
-from your profile. A report goes to this hub's admin, with what was said in the chat room in the last
-${reportMinutes} minutes.</p>
+<details class="who-group" id="who-report-box"><summary>Report them to this hub's admin</summary>
+<form id="who-report"><label for="who-note" class="sr">What happened</label>
+<textarea id="who-note" maxlength="1000" rows="3" required placeholder="What happened"></textarea>
+<button class="small">Send report</button>
+<p class="hint">With what was said in the chat room in the last ${reportMinutes} minutes.</p></form></details>
+<p id="who-said" class="who-said notice" role="status"></p>
 </div>
 <script src="${WhoScriptPath}" defer></script>`;
 }
@@ -105,6 +121,53 @@ export const WhoScript = String.raw`(function () {
     var current = null, listeners = [], loudness = [], volumes = null;
     var avatar = byId('who-av'), sub = byId('who-sub'), volume = byId('who-volume'), volumeSaid = byId('who-volume-said');
     if (!panel) { return; }
+    //  The card opens by what opened it (a name, a chip): under it, or over
+    //  it where there's no room below; on a phone, a sheet along the
+    //  bottom. Closing it puts one back on that name. In the world's frame
+    //  where there is one, so it is in its full screen too
+    var anchor = null, clicked = null, clickedAt = 0;
+    document.addEventListener('click', function (e) { clicked = e.target; clickedAt = Date.now(); }, true);
+    function place() {
+        var host = document.getElementById('world') || document.body;
+        if (panel.parentNode !== host) { host.appendChild(panel); }
+        var r = anchor && anchor.isConnected ? anchor.getBoundingClientRect() : null;
+        var w = panel.offsetWidth, h = panel.offsetHeight, vw = window.innerWidth, vh = window.innerHeight, gap = 6;
+        if (!r || (!r.width && !r.height)) { r = { left: (vw - w) / 2, right: (vw + w) / 2, top: vh / 3, bottom: vh / 3 }; }
+        var top = r.bottom + gap;
+        if (top + h > vh - 8 && r.top - gap - h > 8) { top = r.top - gap - h; }
+        panel.style.top = Math.max(8, Math.min(top, vh - h - 8)) + 'px';
+        panel.style.left = Math.max(8, Math.min(r.left, vw - w - 8)) + 'px';
+    }
+    function hide(back) {
+        if (panel.hidden) { return; }
+        panel.hidden = true;
+        current = null;
+        disarm();
+        if (back && anchor && anchor.isConnected && anchor.focus) { anchor.focus(); }
+    }
+    window.addEventListener('resize', function () { if (!panel.hidden) { place(); } });
+    //  a press anywhere else closes it
+    document.addEventListener('pointerdown', function (e) {
+        if (!panel.hidden && !panel.contains(e.target) && !(anchor && anchor.contains && anchor.contains(e.target))) { hide(false); }
+    });
+    //  What reaches others (their sound off for everyone, sending them out,
+    //  blocking them) asks for a second press, saying what it does
+    var armed = null;
+    function disarm() {
+        if (!armed) { return; }
+        armed.b.textContent = armed.text;
+        armed.b.classList.remove('armed');
+        clearTimeout(armed.timer);
+        armed = null;
+    }
+    function sure(b) {
+        if (!b.dataset.sure || (armed && armed.b === b)) { disarm(); return true; }
+        disarm();
+        armed = { b: b, text: b.textContent, timer: setTimeout(disarm, 5000) };
+        b.textContent = b.dataset.sure + ' Press again';
+        b.classList.add('armed');
+        return false;
+    }
 
     //  a person's face: their picture where the hub has one, else the first
     //  letter of their name (pictures only from the hub's own paths)
@@ -133,6 +196,11 @@ export const WhoScript = String.raw`(function () {
         return el;
     }
 
+    //  how it went: green when done, red when not
+    function tell(ok, text) {
+        said.textContent = text;
+        said.className = 'who-said notice ' + (ok ? 'ok' : 'bad');
+    }
     function post(path, fields) {
         return fetch(path, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(fields) })
             .then(function (r) {
@@ -144,6 +212,8 @@ export const WhoScript = String.raw`(function () {
     function show(person, label, info) {
         info = info || {};
         current = { person: person, label: label, place: info.place || '' };
+        disarm();
+        anchor = info.anchor || (clicked && Date.now() - clickedAt < 1000 ? (clicked.closest && clicked.closest('button, a, [data-did], li') || clicked) : document.activeElement);
         soundFor(person);
         name.textContent = label;
         avatar = face(avatar, label, info.picture);
@@ -157,11 +227,14 @@ export const WhoScript = String.raw`(function () {
             });
         }
         said.textContent = '';
+        said.className = 'who-said notice';
         note.value = '';
+        byId('who-report-box').open = false;
         muteButton.disabled = false;
         if (hushButton) { hushButton.disabled = false; }
         panel.hidden = false;
-        muteButton.focus();
+        place();
+        (hushButton || muteButton).focus();
     }
     //  |how|: 'on', all of them; 'sound', their sound alone. Listeners told
     //  (person, how)
@@ -170,10 +243,10 @@ export const WhoScript = String.raw`(function () {
         var who = current;
         button.disabled = true;
         post('/space/mute', { person: who.person, mute: how }).then(function (r) {
-            said.textContent = r.ok ? done : (r.body.error || 'That did not work.');
+            tell(r.ok, r.ok ? done : (r.body.error || 'That did not work.'));
             if (r.ok) { listeners.forEach(function (fn) { fn(who.person, how); }); }
             else { button.disabled = false; }
-        }).catch(function () { said.textContent = 'That did not work.'; button.disabled = false; });
+        }).catch(function () { tell(false, 'That did not work.'); button.disabled = false; });
     }
     muteButton.addEventListener('click', function () { mute(muteButton, 'on', 'Muted: they are hidden from you.'); });
     if (hushButton) {
@@ -183,9 +256,9 @@ export const WhoScript = String.raw`(function () {
         e.preventDefault();
         if (!current) { return; }
         post('/space/report', { person: current.person, note: note.value }).then(function (r) {
-            said.textContent = r.ok ? "Sent to this hub's admin. Thank you." : (r.body.error || 'That did not work.');
+            tell(r.ok, r.ok ? "Sent to this hub's admin. Thank you." : (r.body.error || 'That did not work.'));
             if (r.ok) { note.value = ''; }
-        }).catch(function () { said.textContent = 'That did not work.'; });
+        }).catch(function () { tell(false, 'That did not work.'); });
     });
     //  a sysop, in their board's rooms
     //  and the hub's admins, anywhere
@@ -196,10 +269,10 @@ export const WhoScript = String.raw`(function () {
         var button = byId(b[0]);
         if (!button) { return; }
         button.addEventListener('click', function () {
-            if (!current) { return; }
+            if (!current || !sure(button)) { return; }
             post(b[2], { person: current.person, 'do': b[1], 'for': (byId(b[3]) || { value: '' }).value }).then(function (r) {
-                said.textContent = r.ok ? r.body.said : (r.body.error || 'That did not work.');
-            }).catch(function () { said.textContent = 'That did not work.'; });
+                tell(r.ok, r.ok ? r.body.said : (r.body.error || 'That did not work.'));
+            }).catch(function () { tell(false, 'That did not work.'); });
         });
     });
     //  ── How loud they are, for oneself (build_voice.md §2f): heard at once
@@ -228,8 +301,8 @@ export const WhoScript = String.raw`(function () {
             var who = current.person, v = Number(volume.value);
             levels().then(function (all) { all[who] = v; });
             post('/space/volume', { person: who, volume: String(v) }).then(function (r) {
-                if (!r.ok) { said.textContent = r.body.error || 'That did not work.'; }
-            }).catch(function () { said.textContent = 'That did not work.'; });
+                if (!r.ok) { tell(false, r.body.error || 'That did not work.'); }
+            }).catch(function () { tell(false, 'That did not work.'); });
         });
     }
     //  ── Their sound off, by those with the say (build_voice.md §2f): what
@@ -262,7 +335,7 @@ export const WhoScript = String.raw`(function () {
                     lift.textContent = 'Let them be heard';
                     lift.addEventListener('click', function () {
                         post('/space/soundban', { lift: String(b.id) }).then(function (r) {
-                            said.textContent = r.ok ? r.body.said : (r.body.error || 'That did not work.');
+                            tell(r.ok, r.ok ? r.body.said : (r.body.error || 'That did not work.'));
                             soundFor(person);
                         });
                     });
@@ -275,18 +348,18 @@ export const WhoScript = String.raw`(function () {
     if (soundBox) {
         [].forEach.call(soundBox.querySelectorAll('.who-s'), function (b) {
             b.addEventListener('click', function () {
-                if (!current) { return; }
+                if (!current || !sure(b)) { return; }
                 var who = current.person;
                 post('/space/soundban', { person: who, scope: b.dataset.scope, place: current.place || '', 'for': byId('who-s-for').value, reason: byId('who-s-why').value })
                     .then(function (r) {
-                        said.textContent = r.ok ? r.body.said : (r.body.error || 'That did not work.');
+                        tell(r.ok, r.ok ? r.body.said : (r.body.error || 'That did not work.'));
                         soundFor(who);
-                    }).catch(function () { said.textContent = 'That did not work.'; });
+                    }).catch(function () { tell(false, 'That did not work.'); });
             });
         });
     }
-    byId('who-close').addEventListener('click', function () { panel.hidden = true; current = null; });
-    document.addEventListener('keydown', function (e) { if ('Escape' === e.key && !panel.hidden) { panel.hidden = true; current = null; } });
+    byId('who-close').addEventListener('click', function () { hide(true); });
+    document.addEventListener('keydown', function (e) { if ('Escape' === e.key && !panel.hidden) { e.preventDefault(); hide(true); } });
 
     //  ── The people panel: |people|, [{ id, label, picture, sub, speaking,
     //  hushed, you }], as buttons in |list| (a <ul>), each opening their card

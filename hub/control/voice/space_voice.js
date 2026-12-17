@@ -161,12 +161,24 @@ export class SpaceVoice {
         return this.joining;
     }
 
+    //  How joining goes, for the page to show (where it asks): 'joining',
+    //  'on' (in a place's room), or 'failed' (said why, through say)
+    tell(state) {
+        if (this.page.state) {
+            this.page.state(state);
+        }
+    }
+
     async join() {
         let pass;
+        if (!this.room) {
+            this.tell('joining');
+        }
         try {
             pass = await this.page.pass();
         } catch (e) {
             this.page.say(e && e.message ? e.message : 'Voice is not available right now.');
+            this.tell('failed');
             return;
         }
         if (this.stopped || (this.room && pass.place === this.place)) {
@@ -225,6 +237,7 @@ export class SpaceVoice {
                 }
                 this.page.speaking([]);
                 if (!this.stopped) {
+                    this.tell('joining');
                     setTimeout(() => this.follow(), RejoinMs);
                 }
             }
@@ -233,9 +246,11 @@ export class SpaceVoice {
             await room.connect(pass.url, pass.token, { autoSubscribe: false });
         } catch (e) {
             this.page.say('Voice could not reach its server: try again in a moment.');
+            this.tell('failed');
             return;
         }
         this.room = room;
+        this.tell('on');
         this.place = pass.place;
         this.words = pass.words || null;
         this.hushed = new Set(Array.isArray(pass.hushed) ? pass.hushed : []);

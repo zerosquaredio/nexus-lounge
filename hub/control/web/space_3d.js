@@ -417,7 +417,16 @@ function colours() {
     };
 }
 
-//  A label: text on a canvas, as a sprite |height| metres tall
+//  Labels drawn, to keep each no taller on the screen than TagMaxPx (a
+//  name tag up close otherwise fills the view, on a phone above all)
+const Tags = new Set();
+const TagMaxPx = 22;
+const tagAt = new Vector3();
+const tagScale = new Vector3();
+const tagEye = new Vector3();
+
+//  A label: text on a canvas, as a sprite |height| metres tall (at most
+//  TagMaxPx on the screen: capTags)
 function label(text, colour, height = 0.35) {
     const pad = 8;
     const size = 48;
@@ -439,6 +448,9 @@ function label(text, colour, height = 0.35) {
     const sprite = new Sprite(new SpriteMaterial({ map: texture, depthWrite: false, depthTest: false }));
     sprite.scale.set((height * c.width) / c.height, height, 1);
     sprite.renderOrder = 10;
+    sprite.userData.tag = { w: (height * c.width) / c.height, h: height };
+    Tags.add(sprite);
+    sprite.material.addEventListener('dispose', () => Tags.delete(sprite));
     return sprite;
 }
 
@@ -3242,8 +3254,9 @@ class View3D {
         this.stage.append(panel);
         //  the camera's buttons for building in the build bar, as they
         //  are for building alone
-        bar.insertBefore(this.shapeButton, bar.querySelector('#build-undo'));
-        bar.insertBefore(this.backButton, this.shapeButton);
+        const undo = bar.querySelector('#build-undo');
+        (undo ? undo.parentNode : bar).insertBefore(this.shapeButton, undo);
+        this.shapeButton.parentNode.insertBefore(this.backButton, this.shapeButton);
         this.showBuild();
     }
 
@@ -4599,8 +4612,28 @@ class View3D {
         }
     }
 
+    //  Each label no taller on the screen than TagMaxPx: shrunk when near,
+    //  as made when far (those gone from the scene let go)
+    capTags() {
+        const k = this.h / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
+        this.camera.getWorldPosition(tagEye);
+        for (const s of Tags) {
+            if (!s.parent) {
+                continue;
+            }
+            const base = s.userData.tag;
+            s.getWorldPosition(tagAt);
+            s.parent.getWorldScale(tagScale);
+            const d = Math.max(0.01, tagAt.distanceTo(tagEye));
+            const px = (base.h * tagScale.y * k) / d;
+            const f = px > TagMaxPx ? TagMaxPx / px : 1;
+            s.scale.set(base.w * f, base.h * f, 1);
+        }
+    }
+
     //  A frame, at High with its effects (space_fx.js), else drawn plainly
     drawFrame() {
+        this.capTags();
         if (this.fxWanted && !this.fx && !this.fxFailed) {
             try {
                 this.fx = new Effects(this.renderer, this.scene, this.camera);

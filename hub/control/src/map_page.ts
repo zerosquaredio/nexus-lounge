@@ -35,6 +35,9 @@ main, header.page-head { max-width: 96rem; }
 .world-bar .voice-bar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .world-bar .voice-bar[hidden], .world-bar .seg[hidden], .world-bar .build-btn[hidden] { display: none; }
 .world-bar .build-btn[aria-pressed="true"] { border-color: var(--build); }
+.voice-bar[data-state="joining"] #voice-on { opacity: .7; }
+.voice-bar #voice-talk { font-size: var(--t-xs); }
+.voice-bar #voice-said.bad { color: var(--danger); font-weight: 600; }
 .world-menu { margin-left: auto; }
 .drop { position: relative; }
 .drop[hidden] { display: none; }
@@ -164,9 +167,19 @@ ${WorldCss}
 .map-stage, .space-3d { --build: var(--person-2); }
 .map[hidden] { display: none; }
 .map-stage.building .map { outline: 5px solid var(--build); outline-offset: -5px; }
-.build-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin: 0 0 .3rem; padding: .3rem .5rem; border-left: 5px solid var(--build); background: var(--bg); font-size: .85rem; }
+.build-bar { display: flex; flex-direction: column; gap: var(--s1); margin: 0 0 var(--s1); padding: var(--s1) var(--s2); border-left: 5px solid var(--build); background: var(--surface); font-size: var(--t-sm); }
+.build-groups { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.bgroup { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1); }
+.bgroup[hidden] { display: none; }
+.bgroup .blabel { color: var(--dim); font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .06em; margin-right: var(--s1); }
+.bgroup.bend { margin-left: auto; }
+.build-bar .tools { display: inline-flex; flex-wrap: wrap; gap: var(--s1); }
+.build-room { margin: var(--s1) 0 0; padding: var(--s2) var(--s3); border-left: 5px solid var(--build); background: var(--surface); font-size: var(--t-sm); }
+.build-room[hidden] { display: none; }
+.build-room label.surface { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: var(--s1) 0; }
+.build-room h3 { margin: 0 0 var(--s1); font-size: var(--t-sm); }
 .build-bar[hidden], .build-panel[hidden] { display: none; }
-.build-bar .said { flex: 1 1 16rem; margin: 0; }
+.build-bar .said { margin: 0; }
 .build-bar .said.refused { color: var(--warn); font-weight: bold; }
 /* a question in the bar (a name to give): only it while it's asked */
 .build-bar.asking > :not(.ask) { display: none; }
@@ -174,9 +187,14 @@ ${WorldCss}
 .build-bar .ask[hidden] { display: none; }
 .build-bar .ask input { flex: 1 1 10rem; min-width: 8rem; font: inherit; padding: .2rem .4rem; }
 .build-bar button, .build-panel button { margin: 0; padding: .1rem .5rem; font-size: .8rem; }
-.build-bar button[aria-pressed="true"] { font-weight: bold; border-color: var(--build); }
+.build-bar button[aria-pressed="true"] { background: var(--build); border-color: var(--build); color: var(--bg); }
 .build-bar button.kit { border-style: dashed; }
-.build-panel { margin: .3rem 0 0; padding: .4rem .6rem; border-left: 5px solid var(--build); background: var(--bg); font-size: .85rem; }
+.build-panel { margin: var(--s1) 0 0; padding: var(--s2) var(--s3) 0; border-left: 5px solid var(--build); background: var(--surface); font-size: var(--t-sm); max-height: 60vh; overflow-y: auto; }
+.build-panel > h3 { margin: 0; font-size: var(--t-md); }
+.build-panel details.bsec { border-top: 1px solid var(--line); padding: var(--s1) 0; }
+.build-panel details.bsec > summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: var(--s1) 0; }
+.build-panel .foot { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s2) calc(-1 * var(--s3)) 0; padding: var(--s2) var(--s3); background: var(--surface); border-top: 1px solid var(--line); }
+.build-panel .foot .danger { margin-left: auto; }
 .build-panel label { display: block; margin: .2rem 0; }
 .build-panel input, .build-panel textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .build-panel .row { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .3rem; }
@@ -191,7 +209,6 @@ ${WorldCss}
 .map-stage.building .map .feature, .map-stage.building .map .door { cursor: grab; }
 .map .sizer { fill: var(--bg); stroke: var(--build); stroke-width: 2.5; cursor: nwse-resize; }
 .map .size-preview { fill: none; stroke: var(--build); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
-.build-bar .tools { display: inline-flex; gap: .3rem; }
 .map .turner circle { fill: var(--bg); stroke: var(--build); stroke-width: 2.5; cursor: grab; }
 .map-stage.building .map .built { cursor: grab; }
 .map-stage.building .map .floor { cursor: crosshair; }
@@ -313,7 +330,8 @@ body > .screen-view { position: fixed; z-index: 60; }
 <button type="button" id="view-2d" aria-pressed="true">2D</button>
 <button type="button" id="view-3d" aria-pressed="false">3D</button></span>
 <span class="voice-bar" id="voice-bar" hidden${voice ? ' data-voice="on"' : ''}><button type="button" id="voice-on" aria-pressed="false">Voice</button>
-<button type="button" id="voice-mic" aria-pressed="false" hidden title="Your mic on or off; or hold the Talk key (Z, unless you changed it in Controls)">Mic</button> <span id="voice-said" class="dim" role="status"></span></span>
+<button type="button" id="voice-mic" aria-pressed="false" hidden title="Your mic on or off; or hold the Talk key (Z, unless you changed it in Controls)">Mic</button> <span id="voice-talk" class="dim" hidden></span>
+<button type="button" id="voice-retry" class="small" hidden>Try again</button> <span id="voice-said" class="dim" role="status"></span></span>
 <button type="button" id="build-btn" class="build-btn" aria-pressed="false" hidden>Build</button>
 <details class="drop world-menu" id="world-menu"><summary>Menu</summary>
 <div class="drop-body">
@@ -337,10 +355,15 @@ ${opts.menu ?? ''}</div></details>
 <div class="world-main">
 <div class="world-view">
 <div id="map-stage" class="map-stage">
-<div id="build-bar" class="build-bar" hidden><p class="said" id="build-said" role="status"></p><span id="build-kinds"></span><span id="build-tools" class="tools"></span>
-<button type="button" id="build-undo">Undo</button><button type="button" id="build-conflicts" hidden>Conflicts</button>
+<div id="build-bar" class="build-bar" hidden><p class="said" id="build-said" role="status"></p>
+<div class="build-groups">
+<span class="bgroup" role="group" aria-labelledby="bg-add"><span class="blabel" id="bg-add">Add</span><span id="build-kinds" class="tools"></span></span>
+<span class="bgroup" id="build-gear-group" role="group" aria-labelledby="bg-gear" hidden><span class="blabel" id="bg-gear">Tools</span><span id="build-gear" class="tools"></span></span>
+<span class="bgroup" role="group" aria-labelledby="bg-change"><span class="blabel" id="bg-change">Change</span><span id="build-tools" class="tools"></span></span>
+<span class="bgroup bend"><button type="button" id="build-undo">Undo</button><button type="button" id="build-conflicts" hidden>Conflicts</button>
 <button type="button" id="build-share" hidden>Share</button><button type="button" id="build-team" hidden>Team</button><button type="button" id="build-publish" hidden>Publish</button>
-<button type="button" id="build-discard" class="danger" hidden>Discard</button><button type="button" id="build-done" title="Leave build mode: clicks walk again">Stop building</button>
+<button type="button" id="build-discard" class="danger" hidden>Discard</button><button type="button" id="build-done" class="primary" title="Leave build mode: clicks walk again">Done building</button></span>
+</div>
 <form id="build-ask" class="ask" hidden><span id="build-ask-label"></span><span id="build-ask-fields" class="ask"></span>
 <button type="submit">OK</button><button type="button" id="build-ask-cancel">Cancel</button></form></div>
 <svg id="map" class="map" viewBox="0 0 800 520" role="img" aria-label="Map of the common space" hidden></svg>
@@ -3274,11 +3297,14 @@ export const MapScript = String.raw`(function () {
     //  it and where edits go (space.building); the map shows it (an orange
     //  border, a bar) and sends structured edits (space.edit)
     var buildBtn = byId('build-btn'), buildBar = byId('build-bar'), buildPanel = byId('build-panel');
+    //  the thing panel's sections open, by name, kept as it is redrawn
+    var buildOpen = { 'Name and words': true, Look: true };
     var building = { on: false }, buildAvail = null, statusZone = null, kinds = [], armed = null, selected = null, surfacesOpen = false, uploadOpen = false, uploadBox = null;
     //  a builder's own look, uploaded (looks step d): a form made once, kept
     //  while the bar is redrawn
     function makeUploadBox() {
-        var box = html('div', undefined, 'upload');
+        var box = html('section', undefined, 'upload build-room');
+        box.setAttribute('aria-label', 'Upload a look');
         box.hidden = true;
         var row = function (label, input) {
             var l = html('label', label + ' ');
@@ -3361,6 +3387,13 @@ export const MapScript = String.raw`(function () {
         statusZone = zone.id;
         edit({ op: 'status' }, function (r) { buildAvail = r.build || null; showBuild(); });
     }
+    //  what opens from the bar (Floor & walls, Upload a look) goes under
+    //  the view, by the thing's panel, not in the bar itself
+    var surfBox = null;
+    function underView(box) {
+        if (box.nextSibling !== buildPanel && buildPanel.parentNode) { buildPanel.parentNode.insertBefore(box, buildPanel); }
+        return box;
+    }
     function showBuild() {
         var z = state && shownZone(), mine = state && standing();
         var here = !!(z && z.layout && mine && mine.place === z.id);
@@ -3370,7 +3403,13 @@ export const MapScript = String.raw`(function () {
         stage.classList.toggle('building', !!building.on);
         buildBar.hidden = !building.on;
         if (view3d && view3d.showBuild) { view3d.showBuild(); }
-        if (!building.on) { armed = null; selected = null; buildPanel.hidden = true; if (asking) { endAsk(); } return; }
+        if (!building.on) {
+            armed = null; selected = null; buildPanel.hidden = true; surfacesOpen = false; uploadOpen = false;
+            if (surfBox) { surfBox.hidden = true; }
+            if (uploadBox) { uploadBox.hidden = true; }
+            if (asking) { endAsk(); }
+            return;
+        }
         //  with a tool picked, what to do next, where it will be seen
         //  (the last answer, for a while; a refusal until the next step)
         var recent = lastSaid && !armed && (!lastSaid.ok || Date.now() - lastSaid.at < 8000) ? lastSaid : null;
@@ -3424,10 +3463,8 @@ export const MapScript = String.raw`(function () {
                 ub.addEventListener('click', function () { uploadOpen = !uploadOpen; showBuild(); });
                 tools.appendChild(ub);
             }
-            if (!uploadBox) {
-                uploadBox = makeUploadBox();
-                tools.parentNode.insertBefore(uploadBox, tools.nextSibling);
-            }
+            if (!uploadBox) { uploadBox = makeUploadBox(); }
+            underView(uploadBox);
             uploadBox.hidden = !(uploadOpen && building.uploads);
             if (building.uploads) {
                 var u = building.uploads;
@@ -3446,8 +3483,16 @@ export const MapScript = String.raw`(function () {
                 sb.addEventListener('click', function () { surfacesOpen = !surfacesOpen; showBuild(); });
                 tools.appendChild(sb);
             }
+            if (!surfBox) {
+                surfBox = html('section', undefined, 'build-room');
+                surfBox.setAttribute('aria-label', 'Floor, walls and sky');
+            }
+            underView(surfBox);
+            while (surfBox.firstChild) { surfBox.removeChild(surfBox.firstChild); }
+            surfBox.hidden = !(surfacesOpen && pictures.length);
             if (surfacesOpen && pictures.length) {
                 var zone = shownZone();
+                surfBox.appendChild(html('h3', 'This place’s floor, walls and sky'));
                 [['floor', 'floor', 'Floor'], ['walls', 'wall', 'Walls']].forEach(function (x) {
                     var lib = pictures.filter(function (l) { return (l.suits || []).indexOf(x[1]) >= 0; });
                     var cur = zone && zone[x[0]];
@@ -3481,7 +3526,7 @@ export const MapScript = String.raw`(function () {
                     nSel.addEventListener('change', send);
                     wrap.appendChild(nameSel);
                     wrap.appendChild(nSel);
-                    tools.appendChild(wrap);
+                    surfBox.appendChild(wrap);
                 });
                 //  the colour behind the place in 3D, above its walls
                 var skyWrap = html('label', 'Sky ', 'surface');
@@ -3498,7 +3543,11 @@ export const MapScript = String.raw`(function () {
                     skyNone.addEventListener('click', function () { edit({ op: 'surface', surface: 'sky', colour: 'none' }); });
                     skyWrap.appendChild(skyNone);
                 }
-                tools.appendChild(skyWrap);
+                surfBox.appendChild(skyWrap);
+                var sclose = html('button', 'Close', 'small');
+                sclose.type = 'button';
+                sclose.addEventListener('click', function () { surfacesOpen = false; showBuild(); focusView(); });
+                surfBox.appendChild(sclose);
             }
             //  the brush's colour (10d)
             if ('paint' === armed) {
@@ -3514,8 +3563,10 @@ export const MapScript = String.raw`(function () {
                 tools.appendChild(pick);
             }
         }
-        var box = byId('build-kinds');
+        var box = byId('build-kinds'), gear = byId('build-gear');
         while (box.firstChild) { box.removeChild(box.firstChild); }
+        while (gear.firstChild) { gear.removeChild(gear.firstChild); }
+        byId('build-gear-group').hidden = true;
         if ('full' !== building.mode && building.mode) {
             //  the kinds, then the kits (5c), each named size its own
             var palette = [];
@@ -3548,7 +3599,8 @@ export const MapScript = String.raw`(function () {
                     if (armed) { setStatus('Click the floor where the ' + armedName() + ' goes.'); }
                     focusView();
                 });
-                box.appendChild(b);
+                //  tools anyone may pick up, apart from the things to add
+                if (0 === x[0].indexOf('tool:')) { gear.appendChild(b); byId('build-gear-group').hidden = false; } else { box.appendChild(b); }
             });
         }
     }
@@ -3918,6 +3970,7 @@ export const MapScript = String.raw`(function () {
             buildPanel.appendChild(l);
             return f;
         };
+        buildPanel.appendChild(html('h3', t.title || t.kind));
         buildPanel.appendChild(html('p', t.kind + (t.kit ? ', from the kit "' + t.kit + '"' + (t.sized ? ' (' + t.sized + ')' : '') : '') + (t.rough ? ' (placed roughly: drag it to place it exactly)' : '') + (t.draft ? ' in the draft' : ''), 'dim'));
         var title = field('Name', t.title, 60, false);
         var about = field('Description', t.description, 1000, true);
@@ -4053,16 +4106,40 @@ export const MapScript = String.raw`(function () {
         var carryBy = choice('Picked up by', carry0.by, [['none', 'no one'], ['own', 'this place’s builders'], ['any', 'anyone']]);
         var carryTo = choice('Taken', leaves0, [['home', 'only about its own place'], ['hub', 'anywhere in the hub’s places'], ['any', 'anywhere that takes it']].concat('list' === leaves0 ? [['list', 'to the places typed (/carry)']] : []));
         var seats = t.seats || [], holds = t.holds || [];
-        buildPanel.appendChild(html('p', (seats.length ? seats.length + (1 === seats.length ? ' seat' : ' seats') : 'No seats') + ', ' + (holds.length ? holds.length + (1 === holds.length ? ' hand hold' : ' hand holds') : 'no hand holds') + (seats.length + holds.length ? ' (drag them in 3D)' : '') + '.', 'dim'));
-        var row = html('div', undefined, 'row');
-        var button = function (label, tip, fn) {
-            var b = html('button', label);
+        var counts = html('p', (seats.length ? seats.length + (1 === seats.length ? ' seat' : ' seats') : 'No seats') + ', ' + (holds.length ? holds.length + (1 === holds.length ? ' hand hold' : ' hand holds') : 'no hand holds') + (seats.length + holds.length ? ' (drag them in 3D)' : '') + '.', 'dim');
+        //  In sections, each opening and closing (as left, while it's
+        //  redrawn), and a footer kept in sight: Save, Close, and Remove
+        //  apart from them
+        var section = function (name, parts) {
+            var d = html('details', undefined, 'bsec');
+            d.appendChild(html('summary', name));
+            d.open = !!buildOpen[name];
+            d.addEventListener('toggle', function () { buildOpen[name] = d.open; });
+            parts.forEach(function (x) { if (x) { d.appendChild(x); } });
+            buildPanel.appendChild(d);
+            return d;
+        };
+        var labelOf = function (f) { return f && f.parentNode; };
+        var lineOf = function (fs) { return fs && fs[0] && fs[0].parentNode.parentNode; };
+        var row = html('div', undefined, 'foot');
+        var button = function (label, tip, fn, into, kind) {
+            var b = html('button', label, kind || 'small');
             b.type = 'button';
             b.title = tip;
             b.addEventListener('click', fn);
-            row.appendChild(b);
+            (into || row).appendChild(b);
+            return b;
         };
-        button('Save', 'Save the name, description, words and height', function () {
+        var placeRow = html('div', undefined, 'row'), seatRow = html('div', undefined, 'row'), kitRow = html('div', undefined, 'row');
+        section('Name and words', [labelOf(title), labelOf(about), labelOf(text)]);
+        section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour)]);
+        section('Size and place', [hl, lineOf(sizes), lineOf(leans), lineOf(fronts), placeRow]);
+        section('Physics and flight', [lineOf(phys), lineOf(fly)]);
+        section('Seats and hand holds', [lineOf(seatTurns), counts, seatRow]);
+        section('Reactions', [rbox]);
+        section('Who may change it', [labelOf(paintBy), labelOf(sizeBy), labelOf(carryBy), labelOf(carryTo)]);
+        section('Kit', [kitRow]);
+        button('Save', 'Save what you changed in every section', function () {
             var f = { op: 'set', thing: id };
             if (title.value.trim() && title.value !== t.title) { f.title = title.value.trim(); }
             if (about.value !== (t.description || '')) { f.description = about.value; }
@@ -4107,40 +4184,40 @@ export const MapScript = String.raw`(function () {
             if (carryBy.value !== carry0.by || carryTo.value !== leaves0) {
                 edit({ op: 'facts', thing: id, carry: { by: carryBy.value, leaves: 'list' === carryTo.value ? carry0.leaves : carryTo.value } });
             }
-        });
+        }, row, 'primary small');
         //  seats and hand holds (5b): added in the middle of its box, then
         //  dragged into place in 3D
         if ('seat' === t.kind && seats.length < MaxAnchors) {
             button('Add a seat', 'A place to sit on it, then drag it in 3D', function () {
                 edit({ op: 'facts', thing: id, seats: seats.concat([{ at: { x: 0, y: Math.min(0.45, box0.y), z: 0 }, facing: 0 }]) });
-            });
+            }, seatRow);
         }
         if (holds.length < MaxAnchors) {
             button('Add a hand hold', 'Where a hand holds it, then drag it in 3D', function () {
                 edit({ op: 'facts', thing: id, holds: holds.concat([{ at: { x: 0, y: Math.round(box0.y * 60) / 100, z: Math.round(box0.z * 50) / 100 } }]) });
-            });
+            }, seatRow);
         }
-        if (seats.length) { button('No seats', 'Take its seats away', function () { edit({ op: 'facts', thing: id, seats: [] }); }); }
-        if (holds.length) { button('No hand holds', 'Take its hand holds away', function () { edit({ op: 'facts', thing: id, holds: [] }); }); }
+        if (seats.length) { button('No seats', 'Take its seats away', function () { edit({ op: 'facts', thing: id, seats: [] }); }, seatRow); }
+        if (holds.length) { button('No hand holds', 'Take its hand holds away', function () { edit({ op: 'facts', thing: id, holds: [] }); }, seatRow); }
         if ('light' !== t.kind) {
-            button('⟲ Turn', 'Turn it 15° to the left', function () { edit({ op: 'move', thing: id, facing: ((t.facing || 0) + 345) % 360 }); });
-            button('Turn ⟳', 'Turn it 15° to the right', function () { edit({ op: 'move', thing: id, facing: ((t.facing || 0) + 15) % 360 }); });
+            button('⟲ Turn', 'Turn it 15° to the left', function () { edit({ op: 'move', thing: id, facing: ((t.facing || 0) + 345) % 360 }); }, placeRow);
+            button('Turn ⟳', 'Turn it 15° to the right', function () { edit({ op: 'move', thing: id, facing: ((t.facing || 0) + 15) % 360 }); }, placeRow);
         }
         //  kits (5c): this one saved to make more like it, or its kit made
         //  like it
         if (t.kit) {
             button('Update the kit', 'Make the kit "' + t.kit + '" like this one: everything made from it follows, but for what each changed itself', function () {
                 edit({ op: 'kit', name: t.kit, thing: id });
-            });
+            }, kitRow);
         } else {
             button('Make a kit of this', 'Save it as a kit, to make more like it (from the bar, or /make NAME)', function () {
                 ask('Name the kit:', [{ value: String(t.title || '').toLowerCase(), placeholder: 'as people will make it: armchair', max: 40 }], function (v) {
                     if (v[0]) { edit({ op: 'kit', name: v[0], thing: id }); }
                 });
-            });
+            }, kitRow);
         }
-        button('Remove', 'Take it away (Undo brings it back)', function () { edit({ op: 'remove', thing: id }); select(null); });
         button('Close', 'Deselect it', function () { select(null); });
+        button('Remove', 'Take it away (Undo brings it back)', function () { edit({ op: 'remove', thing: id }); select(null); }, row, 'danger small');
         buildPanel.appendChild(row);
     }
     function heard(message) {
@@ -4149,7 +4226,8 @@ export const MapScript = String.raw`(function () {
             delete editRefs[message.ref];
             //  status is asked quietly; every other answer is said
             if ('build.status.owner' !== message.code && 'build.status.builder' !== message.code && 'build.status.not' !== message.code) {
-                setStatus(clip(String(message.said || ''), 200));
+                //  (while building, the bar says it: once)
+                if (!building.on) { setStatus(clip(String(message.said || ''), 200)); }
                 //  and in the bar, where a builder is looking (on a phone the
                 //  status line is off the screen): a refusal never silent
                 if (building.on) { lastSaid = { text: clip(String(message.said || ''), 300), ok: !!message.ok, at: Date.now() }; showBuild(); }
@@ -4159,8 +4237,11 @@ export const MapScript = String.raw`(function () {
             return true;
         }
         if (/\.building$/.test(message.$type)) {
+            var was = !!building.on;
             building = message;
             if (building.on) { buildAvail = building.mode ? { mode: building.mode, why: building.why } : null; }
+            //  the status line short while the bar says the rest
+            if (was !== !!building.on) { setStatus(building.on ? 'Building' : 'Live'); }
             if (!building.on) { statusZone = null; }
             showBuild();
             if (selected || !building.on) { fillPanel(); }
@@ -4365,6 +4446,8 @@ export const MapScript = String.raw`(function () {
             //  build mode's parts back where they were
             stage.insertBefore(buildBar, stage.firstChild);
             stage.appendChild(buildPanel);
+            if (surfBox) { underView(surfBox); }
+            if (uploadBox) { underView(uploadBox); }
             view3d.stop();
             view3d = null;
         }
@@ -4392,6 +4475,28 @@ export const MapScript = String.raw`(function () {
     var voiceBar = byId('voice-bar'), voiceBtn = byId('voice-on'), micBtn = byId('voice-mic'), voiceSaid = byId('voice-said');
     var voice = null, voicePlace = null, voiceSpeaking = {}, voiceTold = false, voiceNaming = false;
     function voiceSay(text) { voiceSaid.textContent = text; }
+    //  How joining goes (space_voice.js tell): joining, on (the mic and
+    //  the Talk key shown only now), or failed: Voice not pressed, why in
+    //  red, and Try again
+    var voiceRetry = byId('voice-retry'), voiceTalk = byId('voice-talk');
+    function voiceState(st) {
+        voiceBar.dataset.state = st || '';
+        voiceRetry.hidden = 'failed' !== st;
+        voiceSaid.classList.toggle('bad', 'failed' === st);
+        micBtn.hidden = 'on' !== st;
+        var key = (controls.keys.talk || KeyDefaults.talk || [])[0];
+        voiceTalk.hidden = 'on' !== st || !key;
+        if (key) { voiceTalk.textContent = 'or hold ' + key.replace(/^Key/, '').replace(/^Digit/, '') + ' to talk'; }
+        if ('joining' === st && !voiceSaid.textContent) { voiceSay('Joining…'); }
+        if ('on' === st && 'Joining…' === voiceSaid.textContent) { voiceSay(''); }
+    }
+    function voiceFailed() {
+        var why = voiceSaid.textContent || 'Voice did not start.';
+        voiceOff();
+        voiceSay(why);
+        voiceState('failed');
+    }
+    voiceRetry.addEventListener('click', function () { voiceOn(); });
     //  a pass into the room of the place one stands in, from the hub
     function voicePass() {
         return fetch('/space/voice/pass', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: '' })
@@ -4497,14 +4602,15 @@ export const MapScript = String.raw`(function () {
         voiceSpeaking = {};
         voiceBtn.setAttribute('aria-pressed', 'false');
         micBtn.setAttribute('aria-pressed', 'false');
-        micBtn.hidden = true;
         voiceSay('');
+        voiceState('');
         if (state) { draw(); }
     }
     function voiceOn() {
         voiceHearMutes();
         voiceBtn.setAttribute('aria-pressed', 'true');
-        micBtn.hidden = false;
+        voiceSay('');
+        voiceState('joining');
         if (!voiceTold) {
             voiceTold = true;
             voiceSay('Others in this place hear you while your mic is on. Nothing is recorded.');
@@ -4524,6 +4630,7 @@ export const MapScript = String.raw`(function () {
                     if (state) { draw(); }
                 },
                 say: voiceSay,
+                state: function (st) { if ('failed' === st) { voiceFailed(); } else { voiceState(st); } },
                 mic: voiceMic,
                 //  on in another page or tab (the listening page, say): off here
                 elsewhere: voiceOff,
@@ -4538,7 +4645,7 @@ export const MapScript = String.raw`(function () {
             return voice.start();
         }).catch(function () {
             voiceSay('Voice could not load.');
-            voiceOff();
+            voiceFailed();
         });
     }
     //  ── The people panel (build_voice.md §2f, moderation_page.ts): everyone

@@ -111,22 +111,29 @@ On the 2D map, people and things whose look has a picture for the map
 are drawn as that picture (a person's own profile picture comes first);
 others as a dot or a small square.
 
-Press **Build**, at the top left of the map, where you stand. The map
-gets an orange border while you build, and a bar above it says where
-your changes go: straight into the place, or into a draft. In the bar:
+Press **Build**, along the top, where you stand. The map gets an orange
+border while you build, and a bar above it says where your changes go:
+straight into the place, or into a draft. The bar is in groups:
 
-- **Decoration**, **Sign**, **Seat**, **Light**: pick one, then click (or
-  tap) the floor where it goes.
+- **Add** — **Decoration**, **Sign**, **Seat**, **Light** and any kits: pick
+  one, then click (or tap) the floor where it goes. **Tools** — the paint
+  gun, inflator and grabber, things anyone may pick up, placed the same way.
+- **Change** — the rest below, with **Upload a look** and **Floor & walls**
+  opening under the view.
 - **Name a spot**: click the floor, then type the spot's name in the bar
   (the fireplace, the stage), so things and people can be by it. Tap a
   spot to rename or remove it.
 - **New exit**: click near the wall where its door goes, then name the
   way out and the new place beyond it.
-- **Undo**, **Stop building** (back to walking); in a draft, **Share**, **Team**, **Publish**,
+- At the end: **Undo** and **Done building** (back to walking); in a draft, **Share**, **Team**, **Publish**,
   **Discard**, and **Conflicts** when there are any.
 
-Click a thing to select it, and a panel under the map sets its name,
-description, a sign's words and its height. Drag a thing to move it, and
+Click a thing to select it, and a panel under the map sets it, in parts
+you open as you need them: **Name and words**, **Look**, **Size and place**,
+**Physics and flight**, **Seats and hand holds**, **Reactions**, **Who may
+change it**, **Kit**. **Save** saves what you changed in all of them;
+**Close** and **Remove** stay in sight at its foot (Remove set apart, and
+Undo brings a thing back). Drag a thing to move it, and
 drag the knob on its line to turn it. Positions snap to a 25 cm grid and
 turns to 15°: hold Alt to place or turn more finely. Drag a door along its
 wall, a named spot to move it, and the room's corner to resize it. To walk while

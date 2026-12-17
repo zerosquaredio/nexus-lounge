@@ -11,8 +11,10 @@ down, and how to choose and test your mic and speakers. Last updated
 - **You need to be signed in with your AT account** (Bluesky or any other)
   and standing in the world, on the hub's map page.
 - **Press Voice** to start listening to the place you're in. Nothing plays,
-  and nothing is sent, until you do.
-- **Press Mic** to be heard. It's off until you press it, and your browser
+  and nothing is sent, until you do. It says "Joining…" until it's in; if it
+  can't get in, Voice turns off again, why is shown in red, and **Try
+  again** tries once more.
+- **Press Mic** to be heard (it appears once voice is on). It's off until you press it, and your browser
   asks for permission the first time. Press it again to stop.
 - **Or hold Z to talk:** your mic is on while you hold it, and off when you
   let go. You can change the key in Controls (it's called Talk).
@@ -190,9 +192,15 @@ so a report can include them), and gone after.
   listening page, everyone in your place, with a ring round whoever is
   speaking. Press someone for **their card**: where they are, **their
   volume for you** (from silent to twice as loud, kept on your profile for
-  every device), mute their sound, mute them, or report them. Their name
-  in "… is speaking" and in the chat opens it too.
-- **Muting someone** silences their voice for you, and hides what they
+  every device), mute their sound, hide them, or report them. Their name
+  in "… is speaking" and in the chat opens it too. The card opens by the
+  name you pressed (on a phone, along the bottom of the screen), in parts
+  by whom each touches: **For you** (only you; they aren't told), **For
+  everyone** (their sound off for all, for those who may), what a board's
+  sysop or the hub's admins may do, and **Report them**. What reaches
+  others asks for a second press. Close it, or press Esc, and you're back
+  on the name.
+- **Hiding someone** silences their voice for you, and hides what they
   write. As in chat, it works one way: they can still hear you.
 - **Mute their sound** (in the same panel) only stops you hearing them:
   what they type or say is still shown. For someone whose words are fine

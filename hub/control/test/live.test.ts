@@ -859,6 +859,13 @@ describe('the live model on the site', () => {
             //  the chat pops out from the menu; the map is the page itself
             assert.match(space.body, /href="\/space\/chat" target="hub-chat" data-pop="chat"/);
             assert.doesNotMatch(space.body, /target="hub-map"/);
+            //  the worst flows (design pass step 3): the build bar in groups,
+            //  ended by Done; a person's card grouped by whom it touches, what
+            //  reaches others asking twice
+            assert.match(space.body, /aria-labelledby="bg-add"[\s\S]*id="build-gear-group"[\s\S]*aria-labelledby="bg-change"[\s\S]*id="build-done" class="primary"/);
+            assert.match(space.body, /<section class="who-group"><h3>For you<\/h3>/);
+            assert.match(space.body, /id="who-mute" class="small"[^>]*>Hide them</);
+            assert.match(space.body, /<details class="who-group" id="who-report-box"><summary>Report them/);
             const order = ['/space/who.js', '/space/map.js', '/space/chat.js', SpaceScriptPath].map(p =>
                 space.body.indexOf(`<script src="${p}" defer></script>`)
             );

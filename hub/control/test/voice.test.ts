@@ -251,6 +251,8 @@ describe('voice on the running hub', () => {
             const page = await h.call('GET', '/space', 'ana');
             assert.match(String(page.headers['content-security-policy']), /connect-src 'self' wss:\/\/hub\.test wss:\/\/voice\.hub\.test https:\/\/voice\.hub\.test;/);
             assert.match(page.text, /id="voice-bar" hidden data-voice="on"/);
+            //  a failed join says so, with a way to try again (design pass step 3)
+            assert.match(page.text, /id="voice-retry" class="small" hidden>Try again</);
             const script = await h.call('GET', '/voice/space_voice.js');
             assert.equal(script.status, 200);
             assert.match(String(script.headers['content-type']), /^text\/javascript/);
