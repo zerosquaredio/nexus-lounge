@@ -1,46 +1,35 @@
-//  The common space on one page: the map (map_page.ts) beside the chat
-//  (chat_page.ts), with one panel for muting and reporting. Either can be
-//  popped out into a window of its own, where it is its own page
-//  (/space/map, /space/chat), and comes back when that window closes.
+//  The common space on one page: the world's frame (map_page.ts: the bar,
+//  the view, and the text panel beside it or over it), with the chat
+//  (chat_page.ts) in the text panel, under the place's text. The chat can
+//  be popped out into a window of its own (/space/chat), from the menu, and
+//  comes back when that window closes.
 //
 //  The chat waits for "Join": everyone in the room sees who is there, so
 //  opening the map doesn't put anyone in it.
 
 import { ChatHint, ChatScriptPath } from './chat_page.ts';
-import { MapHint, MapScriptPath } from './map_page.ts';
+import { mapPane, MapScriptPath } from './map_page.ts';
 
 export const SpaceScriptPath = '/space/space.js';
 export const MapPagePath = '/space/map';
 
-function pane(name: string, title: string, href: string, body: string): string {
-    return `<section class="pane" id="pane-${name}" data-pane="${name}" aria-labelledby="pane-${name}-title">
-<div class="pane-head"><h2 id="pane-${name}-title">${title}</h2>
-<a class="pop" href="${href}" target="hub-${name}" data-pop="${name}">Pop out</a></div>
+//  the chat in the text panel, with the line saying it's away when it is
+function chatSection(chatHtml: string): string {
+    return `<section class="pane" id="pane-chat" data-pane="chat" aria-labelledby="pane-chat-title">
+<h2 id="pane-chat-title" class="sr">Chat</h2>
 <div class="pane-body">
-${body}
+${chatHtml}
 </div>
-<p class="pane-away dim" hidden>The ${title.toLowerCase()} is in its own window.
-<button type="button" data-back="${name}">Bring it back</button></p>
+<p class="pane-away dim" hidden>The chat is in its own window.
+<button type="button" class="small" data-back="chat">Bring it back</button></p>
 </section>`;
 }
 
-//  mapHtml and chatHtml: the two panes; panel: muting and reporting
-export function spacePageBody(mapHtml: string, chatHtml: string, panel = ''): string {
-    return `<style>
-main, header.page-head { max-width: 80rem; }
-.space { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.5rem; align-items: start; }
-.pane-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
-.pane-head h2 { margin: 0 0 .3rem; }
-.pane-away button { margin: 0 0 0 .5rem; padding: .2rem .8rem; }
-@media (max-width: 60rem) { .space { grid-template-columns: 1fr; } }
-</style>
-<div class="space">
-${pane('map', 'Map', MapPagePath, mapHtml)}
-${pane('chat', 'Chat', '/space/chat', chatHtml)}
-</div>
-${panel}
-${MapHint}
-${ChatHint}
+//  listHtml: who is around, from the server; voice: whether the hub has
+//  voice in places; chatHtml: the chat pane; panel: muting and reporting
+export function spacePageBody(listHtml: string, voice: boolean, chatHtml: string, panel = ''): string {
+    const menu = `<h3>Windows</h3><p><a class="pop" href="/space/chat" target="hub-chat" data-pop="chat">The chat in its own window</a></p>`;
+    return `${mapPane(listHtml, voice, { side: chatSection(chatHtml), panel, menu, help: ChatHint })}
 <p><a href="/me">Your profile</a> · <a href="/">The directory</a></p>
 <script src="${MapScriptPath}" defer></script>
 <script src="${ChatScriptPath}" defer></script>
@@ -59,7 +48,8 @@ export const SpaceScript = String.raw`(function () {
         var s = section(name);
         s.querySelector('.pane-body').hidden = !here;
         s.querySelector('.pane-away').hidden = here;
-        s.querySelector('.pop').hidden = !here;
+        var pop = document.querySelector('a[data-pop="' + name + '"]');
+        if (pop) { pop.hidden = !here; }
     }
     function popOut(name, href) {
         var win = window.open(href, 'hub-' + name, 'popup,' + sizes[name]);
@@ -80,6 +70,8 @@ export const SpaceScript = String.raw`(function () {
         a.addEventListener('click', function (e) {
             //  if the browser won't open a window, the link opens a tab
             if (popOut(a.dataset.pop, a.href)) { e.preventDefault(); }
+            var menu = a.closest('details');
+            if (menu) { menu.open = false; }
         });
     });
     document.querySelectorAll('button[data-back]').forEach(function (b) {

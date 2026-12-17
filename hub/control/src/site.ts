@@ -79,7 +79,7 @@ import { pgnOf } from './chess_game.ts';
 import { objectPageBody } from './object_page.ts';
 import { controlsBody, ControlsPath, ControlsScript, ControlsScriptPath } from './controls_page.ts';
 import { listenBody, ListenPath, ListenScript, ListenScriptPath, NearPath } from './listen_page.ts';
-import { mapPageBody, mapPane, MapScript, MapScriptPath } from './map_page.ts';
+import { mapPageBody, MapScript, MapScriptPath } from './map_page.ts';
 import {
     blockText,
     describeSubject,
@@ -2987,7 +2987,7 @@ the name the system gives, never as your own account.</p>
             if (chat && 'map' !== only) {
                 //  someone in the world lately rejoins at once, where they were
                 const back = !!who && !!world?.recentlyIn(who.did);
-                return page('Cyberspace', spacePageBody(mapPane(groups, !!deps.voice), chatPane(config.space.chat.room, !back), panel), who);
+                return page('Cyberspace', spacePageBody(groups, !!deps.voice, chatPane(config.space.chat.room, !back), panel), who);
             }
             return page('Cyberspace', mapPageBody(groups, !!chat, panel, !!deps.voice), who);
         }

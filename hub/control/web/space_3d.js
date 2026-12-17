@@ -372,9 +372,13 @@ export function start(box, map) {
     const view = new View3D(box, map);
     return {
         stop: () => view.stop(),
-        //  build mode's bar, Build button and panel (the map page's), shown
-        //  in this view's frame
-        adopt: (bar, button, panel) => view.adopt(bar, button, panel),
+        //  build mode's bar and panel (the map page's), shown in this
+        //  view's frame
+        adopt: (bar, panel) => view.adopt(bar, panel),
+        //  the view's buttons and its line of help, for the page to put in
+        //  its menu (off the view)
+        tools: view.tools,
+        help: view.help,
         showBuild: () => view.showBuild(),
         focus: () => view.canvas?.focus(),
         //  where the camera is and which way it looks, for voices heard
@@ -625,6 +629,8 @@ class View3D {
             return b;
         };
         this.fullButton = button('Full screen', 'Full screen (F)', () => this.toggleFull());
+        //  (the page's own, where it has one)
+        this.fullButton.hidden = !!map.toggleFull;
         this.fpButton = button('First person', 'First person (V)', b => this.toggleFirstPerson(b));
         this.fpButton.setAttribute('aria-pressed', 'false');
         //  nearer and farther: only behind oneself, so hidden in first person
@@ -770,7 +776,7 @@ class View3D {
                 this.zoom(1);
             } else if ('Equal' === e.code || 'NumpadAdd' === e.code) {
                 this.zoom(-1);
-            } else if ('Escape' === e.code && this.stage.classList.contains('full')) {
+            } else if ('Escape' === e.code && this.full() && !document.fullscreenElement) {
                 this.toggleFull();
             }
         });
@@ -822,8 +828,12 @@ class View3D {
         this.listeners.push([target, type, fn, options]);
     }
 
-    //  the stage fills the screen when full, else the pane's width
+    //  the stage fills the screen when full, else the pane's width; where
+    //  the page has a frame of its own (the world's), full screen is that
     full() {
+        if (this.map.isFull) {
+            return this.map.isFull();
+        }
         return document.fullscreenElement === this.stage || this.stage.classList.contains('full');
     }
 
@@ -851,6 +861,10 @@ class View3D {
     //  Full screen: the browser's own where it has it for a part of the
     //  page, else the stage made to fill the window (phones without it)
     toggleFull() {
+        if (this.map.toggleFull) {
+            this.map.toggleFull();
+            return;
+        }
         if (document.fullscreenElement === this.stage) {
             document.exitFullscreen?.();
         } else if (this.stage.classList.contains('full')) {
@@ -872,7 +886,7 @@ class View3D {
         //  the panel of what one clicked (a radio's buttons, say) over the
         //  view in full screen, as it can't be seen beside it then; back
         //  where it was after
-        const panel = document.getElementById('space-object');
+        const panel = this.map.isFull ? null : document.getElementById('space-object');
         if (panel && full && panel.parentNode !== this.view) {
             this.panelHome = { parent: panel.parentNode, next: panel.nextSibling };
             this.view.append(panel);
@@ -891,7 +905,9 @@ class View3D {
     //  In full screen, what object |id| says, over the view for a while
     tell(id) {
         //  (none where its panel shows over the view)
-        const shows = document.getElementById('space-object')?.parentNode === this.view;
+        const shows =
+            document.getElementById('space-object')?.parentNode === this.view ||
+            (!!this.map.isFull && !document.getElementById('world')?.classList.contains('no-text'));
         const o = this.full() && !shows ? this.map.state()?.entities?.get(id) : null;
         clearTimeout(this.toldTimer);
         this.told.textContent = o ? this.map.describe(o) : '';
@@ -3221,10 +3237,13 @@ class View3D {
 
     //  The map page's bar (above the view), Build button (with the view's
     //  buttons) and panel (below), so they're in full screen too
-    adopt(bar, button, panel) {
+    adopt(bar, panel) {
         this.stage.insertBefore(bar, this.view);
-        this.tools.prepend(button);
         this.stage.append(panel);
+        //  the camera's buttons for building in the build bar, as they
+        //  are for building alone
+        bar.insertBefore(this.shapeButton, bar.querySelector('#build-undo'));
+        bar.insertBefore(this.backButton, this.shapeButton);
         this.showBuild();
     }
 
@@ -4704,6 +4723,11 @@ class View3D {
         if (document.fullscreenElement === this.stage) {
             document.exitFullscreen?.();
         }
+        //  out of the page's build bar and menu
+        this.backButton?.remove();
+        this.shapeButton?.remove();
+        this.tools?.remove();
+        this.help?.remove();
         this.resizer?.disconnect();
         for (const [target, type, fn, options] of this.listeners) {
             target.removeEventListener(type, fn, options);

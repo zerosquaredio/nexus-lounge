@@ -828,7 +828,7 @@ describe('the live model on the site', () => {
         assert.match((await get('/space/map', 'alice-session')).body, /<script src="\/space\/map\.js" defer>/);
     });
 
-    it('puts the map beside the chat, each able to pop out to a page of its own', async () => {
+    it('puts the chat in the world\'s text panel, able to pop out to a page of its own', async () => {
         const s = setup({ live: { enabled: true }, chat: { enabled: true } });
         s.profiles.signedIn({ did: Alice, handle: 'alice.example' });
         s.presence.answer(Alice, 'coolbbs', 'confirmed');
@@ -848,8 +848,17 @@ describe('the live model on the site', () => {
             assert.match(space.body, /id="chat-pane" data-wait="1"/);
             assert.match(space.body, /Join the chat/);
             assert.match(space.body, /id="chat-leave-button">Leave the chat/, "and the way out again");
-            assert.match(space.body, /href="\/space\/map" target="hub-map"/);
-            assert.match(space.body, /href="\/space\/chat" target="hub-chat"/);
+            //  one frame (design pass step 2): the bar, its menu, the view
+            //  and the text panel, with the chat in it, after the place's text
+            assert.match(space.body, /<div id="world" class="world">/);
+            assert.match(space.body, /<details class="drop world-menu" id="world-menu"><summary>Menu<\/summary>/);
+            assert.match(space.body, /id="world-full" aria-pressed="false"/);
+            assert.match(space.body, /id="show-text" checked>[\s\S]*id="show-map" checked>[\s\S]*id="show-hud">/);
+            assert.ok(space.body.indexOf('id="space-list"') < space.body.indexOf('id="pane-chat"'), 'the chat after the place');
+            assert.ok(space.body.indexOf('id="world-side"') < space.body.indexOf('id="chat-log"'), 'in the text panel');
+            //  the chat pops out from the menu; the map is the page itself
+            assert.match(space.body, /href="\/space\/chat" target="hub-chat" data-pop="chat"/);
+            assert.doesNotMatch(space.body, /target="hub-map"/);
             const order = ['/space/who.js', '/space/map.js', '/space/chat.js', SpaceScriptPath].map(p =>
                 space.body.indexOf(`<script src="${p}" defer></script>`)
             );

@@ -19,11 +19,125 @@ import { Protocols } from './protocols.ts';
 
 export const MapScriptPath = '/space/map.js';
 
-//  The map itself, for its own page or beside the chat (space_page.ts).
+//  The world's frame (mapPane): the bar, the menus off it, the view and
+//  the text panel beside it, over it (the HUD), or under it on a phone;
+//  all of it full screen together
+const WorldCss = `
+main, header.page-head { max-width: 96rem; }
+.world { --side: 22rem; background: var(--bg); }
+.world-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s2) 0; }
+.world-bar .world-status { font-size: var(--t-sm); }
+.world-bar button { padding: .15rem .7rem; font-size: var(--t-sm); }
+.world-bar .seg { display: inline-flex; }
+.world-bar .seg button { border-radius: 0; padding: .15rem .7rem; }
+.world-bar .seg button:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.world-bar .seg button + button { border-left-width: 0; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.world-bar .voice-bar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.world-bar .voice-bar[hidden], .world-bar .seg[hidden], .world-bar .build-btn[hidden] { display: none; }
+.world-bar .build-btn[aria-pressed="true"] { border-color: var(--build); }
+.world-menu { margin-left: auto; }
+.drop { position: relative; }
+.drop[hidden] { display: none; }
+.drop > summary { list-style: none; cursor: pointer; display: inline-block; padding: .15rem .7rem; border: 1px solid var(--accent); border-radius: var(--radius-sm); color: var(--accent); font-size: var(--t-sm); }
+.drop > summary::-webkit-details-marker { display: none; }
+.drop > summary::after { content: " \\25BE"; }
+.drop[open] > summary { background: var(--accent); color: var(--on-accent); }
+.drop > .drop-body { position: absolute; z-index: 40; top: calc(100% + var(--s1)); min-width: 16rem; max-width: min(26rem, 92vw); max-height: 70vh; overflow: auto;
+  padding: var(--s2) var(--s3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 24px rgb(0 0 0 / .35); }
+.world-menu > .drop-body { right: 0; }
+.places-drop > .drop-body { left: 0; }
+.drop-body h3 { margin: var(--s2) 0 var(--s1); font-size: var(--t-sm); color: var(--dim); }
+.drop-body h3:first-child { margin-top: 0; }
+.drop-body p { margin: var(--s1) 0; }
+.menu-checks label { display: block; margin: var(--s1) 0; }
+.menu-tools, .space-places { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.menu-tools button, .space-places button { padding: .1rem .5rem; font-size: var(--t-sm); }
+.menu-tools button[hidden] { display: none; }
+.drop-body details { margin: var(--s2) 0; }
+.drop-body details > summary { cursor: pointer; color: var(--accent); }
+.drop-body .hint { font-size: var(--t-sm); }
+.place-sound { margin: 0 0 var(--s2); }
+.world-main { display: grid; grid-template-columns: minmax(0, 1fr) var(--side); gap: var(--s3); align-items: start; position: relative; }
+.world.no-text .world-main { grid-template-columns: minmax(0, 1fr); }
+.world.no-text .world-side { display: none; }
+.world-view { min-width: 0; }
+.world:not(.full):not(:fullscreen) .map-stage .map { max-height: 78vh; }
+/* beside the view: as tall as it, scrolling within (height 0 so it never
+   sets the row's height itself) */
+.world-side { align-self: stretch; height: 0; min-height: 100%; display: flex; flex-direction: column; gap: var(--s2); overflow: hidden; }
+.side-map { flex: none; }
+.side-map[hidden] { display: none; }
+.side-map .map { max-height: 20vh; }
+.side-place { flex: 0 1 auto; overflow-y: auto; min-height: 3rem; max-height: 35%; }
+.world.no-chat .side-place { max-height: none; }
+.world-side > .pane { flex: 1 1 0; min-height: 9rem; display: flex; flex-direction: column; }
+.world-side .pane-body > p, .world-side .chat-join { margin: 0 0 var(--s1); }
+.world-side .chat-say { margin-top: var(--s1); }
+.world-side .chat { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+.world-side .chat > div:first-child { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+.world-side .chat-log { height: auto; flex: 1 1 0; min-height: 4rem; }
+.world-side .chat > aside { display: none; }
+.world-side .pane-body { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+.world-side .chat-join .hint { display: block; font-size: var(--t-xs); }
+.world-side .space-list h3 { font-size: var(--t-md); }
+/* the HUD: the panel over the view's right side, see-through */
+.world.hud .world-main { grid-template-columns: minmax(0, 1fr); }
+.world.hud .world-side { position: absolute; top: var(--s2); right: var(--s2); bottom: var(--s2); width: min(var(--side), 45%); height: auto; min-height: 0;
+  padding: var(--s2); z-index: 6; border: 1px solid var(--line); border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(3px); box-sizing: border-box; }
+.world.hud .chat-log { background: transparent; }
+/* full screen: the whole frame, the view filling what the bar leaves */
+.world:fullscreen, .world.full { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; padding: 0 var(--s3) var(--s2); box-sizing: border-box; overflow: hidden; }
+body:has(.world.full) { overflow: hidden; }
+.world:fullscreen .world-main, .world.full .world-main { flex: 1 1 0; min-height: 0; align-items: stretch; grid-template-rows: minmax(0, 1fr); }
+.world:fullscreen .world-view, .world.full .world-view { display: flex; flex-direction: column; min-height: 0; }
+.world:fullscreen .map-stage, .world.full .map-stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.world:fullscreen .map-stage .map, .world.full .map-stage .map { flex: 1 1 0; min-height: 0; height: 100%; }
+.world:fullscreen .map-stage .build-panel, .world.full .map-stage .build-panel { max-height: 40%; overflow: auto; }
+.world:fullscreen .space-3d, .world.full .space-3d { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.world:fullscreen .space-3d .stage, .world.full .space-3d .stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.world:fullscreen .space-3d .view, .world.full .space-3d .view { flex: 1 1 0; min-height: 0; overflow: hidden; }
+.world:fullscreen .space-3d .build-panel, .world.full .space-3d .build-panel { max-height: 40%; overflow: auto; }
+.world .world-view .map-stage[hidden], .world .world-view .space-3d[hidden] { display: none; }
+@media (max-width: 60rem) {
+  .world-main { grid-template-columns: minmax(0, 1fr); }
+  .world.hud .world-side { top: auto; left: var(--s2); width: auto; height: 50%; }
+  .world:fullscreen .world-main, .world.full .world-main { grid-template-rows: minmax(0, 1fr) auto; }
+  .world:fullscreen .world-side, .world.full .world-side { height: 40vh; }
+  /* under the view, flowing with the page (not in full screen or the HUD) */
+  .world.flow .world-side { height: auto; min-height: 0; overflow: visible; }
+  .world.flow .side-place { max-height: none; overflow: visible; }
+  .world.flow .world-side > .pane, .world.flow .world-side .chat, .world.flow .world-side .chat > div:first-child, .world.flow .world-side .pane-body { flex: none; min-height: 0; }
+  .world.flow .world-side .chat-log { flex: none; height: 14rem; }
+  .world.flow .side-map .map { max-height: 22vh; }
+}
+/* in a box (the HUD, full screen): the chat keeps its room, the map smaller */
+.world.hud .side-map .map, .world.full .side-map .map, .world:fullscreen .side-map .map { max-height: 16vh; }
+.world.hud .side-place, .world.full .side-place, .world:fullscreen .side-place { max-height: 35%; }
+.world.hud .chat-join .hint { display: none; }
+`;
+
+//  What a page puts in the world's frame besides the map: |side|, below
+//  the place's text in the side panel (the chat, on /space); |panel|, the
+//  person card (moderation_page.ts), by the people here; |menu| and |help|,
+//  more in the menu
+export interface WorldParts {
+    side?: string;
+    panel?: string;
+    menu?: string;
+    help?: string;
+}
+
+//  The world (design pass step 2, ui_audit.md): one frame, which is what
+//  goes full screen. A bar on top (the place, 2D or 3D, voice, Build and a
+//  menu with the rest), the view, and beside it, or over it as a HUD, the
+//  text panel: the place's text, who is here, the chat, and in 3D the map.
+//  Nothing but the build bar over the view.
 //  listHtml: who is around, from the server, for when the script can't run
 //  |voice|: whether the hub has voice in places (voice.ts), for its bar
-export function mapPane(listHtml: string, voice = false): string {
+export function mapPane(listHtml: string, voice = false, opts: WorldParts = {}): string {
     return `<style>
+${WorldCss}
 .map { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 4px; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .map text { fill: var(--fg); font: 13px ui-monospace, Consolas, monospace; }
 .map .place rect, .map .place circle.hub { fill: var(--bg); stroke: var(--accent); stroke-width: 1.5; }
@@ -47,16 +161,8 @@ export function mapPane(listHtml: string, voice = false): string {
 .map .built.dark rect { opacity: .55; }
 .map .built.draft { opacity: 0.5; }
 .map-stage { position: relative; }
-.map-stage .full-btn { position: absolute; top: .3rem; right: .3rem; margin: 0; padding: .1rem .5rem; font-size: .8rem; opacity: .85; }
-.map-stage:fullscreen, .map-stage.full { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; align-items: center; justify-content: center; }
-.map-stage:fullscreen .map, .map-stage.full .map { width: 100%; height: 100%; border: 0; }
-body:has(.map-stage.full) { overflow: hidden; }
-.map-stage:fullscreen, .map-stage.full { flex-direction: column; align-items: stretch; }
-.map-stage:fullscreen .map, .map-stage.full .map { flex: 1; min-height: 0; }
 .map-stage, .space-3d { --build: var(--person-2); }
 .map[hidden] { display: none; }
-.map-stage .build-btn { position: absolute; top: .3rem; left: .3rem; margin: 0; padding: .1rem .6rem; font-size: .8rem; opacity: .9; }
-.map-stage .build-btn[aria-pressed="true"] { font-weight: bold; border-color: var(--build); }
 .map-stage.building .map { outline: 5px solid var(--build); outline-offset: -5px; }
 .build-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin: 0 0 .3rem; padding: .3rem .5rem; border-left: 5px solid var(--build); background: var(--bg); font-size: .85rem; }
 .build-bar[hidden], .build-panel[hidden] { display: none; }
@@ -67,7 +173,6 @@ body:has(.map-stage.full) { overflow: hidden; }
 .build-bar .ask { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; flex: 1 1 100%; margin: 0; }
 .build-bar .ask[hidden] { display: none; }
 .build-bar .ask input { flex: 1 1 10rem; min-width: 8rem; font: inherit; padding: .2rem .4rem; }
-.map-stage.building .build-bar { padding-right: 8.5rem; }
 .build-bar button, .build-panel button { margin: 0; padding: .1rem .5rem; font-size: .8rem; }
 .build-bar button[aria-pressed="true"] { font-weight: bold; border-color: var(--build); }
 .build-bar button.kit { border-style: dashed; }
@@ -174,61 +279,63 @@ body:has(.map-stage.full) { overflow: hidden; }
 .chessboard button:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 .chessboard td.picked { box-shadow: inset 0 0 0 3px var(--accent); }
 .map .place:focus, .map .door:focus { outline: none; }
-.space-places button { margin: 0 .3rem .3rem 0; padding: .1rem .5rem; font-size: .85rem; }
-.space-places button[aria-pressed="true"] { font-weight: bold; }
 .space-list .objects { margin: -.4rem 0 .6rem; }
 .space-units { margin: .3rem 0; }
 .space-by { margin: .3rem 0; font-weight: bold; }
-.space-switch { margin: .3rem 0; }
-.space-switch button { padding: .1rem .6rem; font-size: .85rem; }
-.space-switch button[aria-pressed="true"] { font-weight: bold; }
 .space-3d { position: relative; }
 .space-3d .stage { position: relative; background: var(--bg); }
-.space-3d .stage.full { position: fixed; inset: 0; z-index: 50; }
-.space-3d .stage:fullscreen, .space-3d .stage.full { width: 100%; height: 100%; }
 .space-3d .view { position: relative; }
-.space-3d .stage:fullscreen, .space-3d .stage.full { display: flex; flex-direction: column; }
-.space-3d .stage:fullscreen .view, .space-3d .stage.full .view { flex: 1 1 0; min-height: 0; overflow: hidden; }
-.space-3d .stage:fullscreen .build-panel, .space-3d .stage.full .build-panel { max-height: 40%; overflow: auto; }
 .space-3d .stage.building canvas, .space-3d .stage.building canvas:focus { outline: 5px solid var(--build); outline-offset: -5px; }
 .space-3d .stage .build-bar { margin: 0; }
 .space-3d canvas { display: block; width: 100%; touch-action: none; border: 1px solid var(--line); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .space-3d canvas:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
-.space-3d .view > .tools { position: absolute; top: .3rem; left: .3rem; display: flex; flex-wrap: wrap; gap: .25rem; right: 4.5rem; pointer-events: none; }
-.space-3d .view > .tools button { padding: .1rem .5rem; font-size: .8rem; opacity: .85; white-space: nowrap; pointer-events: auto; }
-.space-3d .view > .tools button[aria-pressed="true"] { font-weight: bold; }
 .space-3d .fps { position: absolute; top: .3rem; right: .5rem; font-size: .75rem; color: var(--dim); }
 .space-3d .bench { position: absolute; left: .5rem; right: .5rem; bottom: .5rem; max-height: 80%; overflow: auto; padding: .5rem; background: var(--bg); opacity: .95; border-radius: 4px; }
 .space-3d .bench pre { margin: 0 0 .4rem; font-size: .75rem; white-space: pre; overflow-x: auto; }
 .space-3d .by { position: absolute; left: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .85rem; background: var(--bg); opacity: .85; }
-.space-3d .view > .space-object { position: absolute; top: 2.2rem; right: .4rem; width: min(24rem, 46%); max-height: 70%; overflow: auto; margin: 0; background: var(--bg); opacity: .95; z-index: 5; }
 .screen-view { position: absolute; inset: 0; z-index: 20; background: #000; cursor: pointer; }
 body > .screen-view { position: fixed; z-index: 60; }
 .screen-view .screen-canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
 .screen-view button { position: absolute; top: .5rem; right: .5rem; }
 .space-3d .told { position: absolute; top: 2.2rem; left: 50%; transform: translateX(-50%); max-width: 80%; margin: 0; padding: .3rem .6rem; font-size: .9rem; background: var(--bg); opacity: .9; border-radius: 4px; }
 .space-3d .credit { position: absolute; right: .5rem; bottom: .3rem; margin: 0; padding: .1rem .4rem; font-size: .75rem; color: var(--dim); background: var(--bg); opacity: .85; }
-.space-3d .bar { margin: .2rem 0; font-size: .85rem; }
+.space-3d > .bar { display: none; }
 .space-list h3 { margin: .2rem 0; font-size: 1rem; }
 .space-list h3 button { margin: 0 0 0 .5rem; padding: .1rem .6rem; font-size: .85rem; }
 .space-list p { margin: .2rem 0 .6rem; }
 </style>
-<p class="dim"><span id="map-status" role="status">Connecting…</span></p>
-<p class="space-places" id="space-places" hidden></p>
-<p class="space-switch" id="space-switch" hidden><span class="dim">View:</span>
+<div id="world" class="world${opts.side ? '' : ' no-chat'}">
+<div class="world-bar">
+<span id="map-status" class="world-status dim" role="status">Connecting…</span>
+<details class="drop places-drop" id="places-drop" hidden><summary id="places-now">Places</summary>
+<div class="drop-body"><p class="space-places" id="space-places"></p></div></details>
+<span class="space-switch seg" id="space-switch" role="group" aria-label="View" hidden>
 <button type="button" id="view-2d" aria-pressed="true">2D</button>
-<button type="button" id="view-3d" aria-pressed="false">3D</button></p>
-<p class="voice-bar" id="voice-bar" hidden${voice ? ' data-voice="on"' : ''}><button type="button" id="voice-on" aria-pressed="false">Voice</button>
-<button type="button" id="voice-mic" aria-pressed="false" hidden title="Your mic on or off; or hold the Talk key (Z, unless you changed it in Controls)">Mic</button> <span id="voice-said" class="dim" role="status"></span></p>
-<p id="place-sound" class="place-sound warn" role="status" hidden></p>
-<section id="people-here" class="people-here" aria-label="People here" hidden><ul id="people-list" class="people-list"></ul></section>
+<button type="button" id="view-3d" aria-pressed="false">3D</button></span>
+<span class="voice-bar" id="voice-bar" hidden${voice ? ' data-voice="on"' : ''}><button type="button" id="voice-on" aria-pressed="false">Voice</button>
+<button type="button" id="voice-mic" aria-pressed="false" hidden title="Your mic on or off; or hold the Talk key (Z, unless you changed it in Controls)">Mic</button> <span id="voice-said" class="dim" role="status"></span></span>
+<button type="button" id="build-btn" class="build-btn" aria-pressed="false" hidden>Build</button>
+<details class="drop world-menu" id="world-menu"><summary>Menu</summary>
+<div class="drop-body">
+<h3>Show</h3>
+<p class="menu-checks"><label><input type="checkbox" id="show-text" checked> The text panel</label>
+<label><input type="checkbox" id="show-map" checked> The map beside the 3D view</label>
+<label><input type="checkbox" id="show-hud"> Over the view (HUD)</label></p>
+<p><button type="button" id="world-full" aria-pressed="false" title="Full screen (F)">Full screen</button></p>
+<div id="menu-3d" hidden><h3>The 3D view</h3><div id="menu-tools" class="menu-tools"></div></div>
 <details id="room-sound" class="room-sound" hidden><summary>Room sound</summary>
 <form id="room-sound-form"><p><label for="room-sound-volume">Everyone's voices here at</label>
 <select id="room-sound-volume"><option value="100">full volume</option><option value="70">70%</option><option value="50">50%</option><option value="30">30%</option><option value="10">10%</option></select>
 <label><input type="checkbox" id="room-sound-off"> Voices off: text only</label></p>
 <p><label for="room-sound-for">For</label> <select id="room-sound-for"><option value="1h">an hour</option><option value="2h">two hours</option><option value="1d">a day</option><option value="forever" selected>until changed</option></select>
 <button type="submit">Set for everyone here</button> <span id="room-sound-said" class="dim" role="status"></span></p>
-<p class="hint">Lower voices while a stream or a film plays here, or turn them off so everyone uses text. Everyone here is told, and anyone who arrives.</p></form></details>
+</form></details>
+<details class="menu-help"><summary>How to move</summary><div id="menu-help-3d"></div>${MapHint}${opts.help ?? ''}</details>
+${opts.menu ?? ''}</div></details>
+</div>
+<p id="place-sound" class="place-sound warn" role="status" hidden></p>
+<div class="world-main">
+<div class="world-view">
 <div id="map-stage" class="map-stage">
 <div id="build-bar" class="build-bar" hidden><p class="said" id="build-said" role="status"></p><span id="build-kinds"></span><span id="build-tools" class="tools"></span>
 <button type="button" id="build-undo">Undo</button><button type="button" id="build-conflicts" hidden>Conflicts</button>
@@ -237,15 +344,24 @@ body > .screen-view { position: fixed; z-index: 60; }
 <form id="build-ask" class="ask" hidden><span id="build-ask-label"></span><span id="build-ask-fields" class="ask"></span>
 <button type="submit">OK</button><button type="button" id="build-ask-cancel">Cancel</button></form></div>
 <svg id="map" class="map" viewBox="0 0 800 520" role="img" aria-label="Map of the common space" hidden></svg>
-<button type="button" id="map-full" class="full-btn" title="Full screen (F)" hidden>Full screen</button>
-<button type="button" id="build-btn" class="build-btn" aria-pressed="false" hidden>Build</button>
 <section id="build-panel" class="build-panel" aria-label="The thing selected" hidden></section></div>
 <div id="space-3d" class="space-3d" hidden></div>
+</div>
+<aside id="world-side" class="world-side" aria-label="The place in words">
+<div id="side-map" class="side-map" hidden></div>
+<div class="side-place">
+<section id="people-here" class="people-here" aria-label="People here" hidden><ul id="people-list" class="people-list"></ul></section>
+${opts.panel ?? ''}
 <p class="space-by" id="space-by" role="status" hidden></p>
 <section id="space-object" class="space-object" aria-label="A live object" hidden></section>
 <section id="space-node" class="space-object space-node" aria-label="Your node" hidden></section>
 <div id="space-list" class="space-list" aria-live="polite">${listHtml}</div>
-<p class="space-units dim" id="space-units" hidden><label>Temperatures in <select id="units"><option value="c">°C</option><option value="f">°F</option></select></label></p>`;
+<p class="space-units dim" id="space-units" hidden><label>Temperatures in <select id="units"><option value="c">°C</option><option value="f">°F</option></select></label></p>
+</div>
+${opts.side ?? ''}
+</aside>
+</div>
+</div>`;
 }
 
 export const MapHint = `<p class="hint">Only people who chose to be shown appear here. Open a system from this page and, with being
@@ -257,9 +373,7 @@ them in <a href="/me/controls">Controls</a>.</p>`;
 //  The map on its own page. panel: muting and reporting someone
 //  (moderation_page.ts); chat: whether there is a chat to link to
 export function mapPageBody(listHtml: string, chat: boolean, panel = '', voice = false): string {
-    return `${mapPane(listHtml, voice)}
-${panel}
-${MapHint}
+    return `${mapPane(listHtml, voice, { panel })}
 ${chat ? '<p><a href="/space">The whole space</a> · <a href="/space/chat">Chat</a></p>' : ''}
 <script src="${MapScriptPath}" defer></script>`;
 }
@@ -895,8 +1009,7 @@ export const MapScript = String.raw`(function () {
         var p = places(), all = p.rooms.concat(p.leaves), at = {};
         while (svg.firstChild) { svg.removeChild(svg.firstChild); }
         //  (an svg has no hidden property: the attribute itself)
-        svg.toggleAttribute('hidden', !all.length || threeD);
-        fullBtn.hidden = svg.hasAttribute('hidden');
+        svg.toggleAttribute('hidden', !all.length || (threeD && !layout.map));
         //  the room in the middle, boards around it
         p.rooms.forEach(function (r, i) { at[r.id] = { x: W / 2 + i * 140, y: H / 2 }; });
         var ring = p.rooms.length ? 1 : 0;
@@ -2678,13 +2791,14 @@ export const MapScript = String.raw`(function () {
     function drawPlaces() {
         var bar = byId('space-places'), z = zones(), shown = shownZone(), mine = standing();
         while (bar.firstChild) { bar.removeChild(bar.firstChild); }
-        bar.hidden = z.length < 2;
+        byId('places-drop').hidden = z.length < 2;
+        byId('places-now').textContent = shown ? nameOf(shown) : 'Places';
         z.forEach(function (zone) {
             var n = peopleAt(zone.id).length, b = html('button', nameOf(zone) + (n ? ' (' + n + ')' : ''));
             b.type = 'button';
             b.setAttribute('aria-pressed', shown && shown.id === zone.id ? 'true' : 'false');
             if (mine) { b.title = mine.place === zone.id ? 'You are here' : 'Only to look: the doors take you'; }
-            b.addEventListener('click', function () { chosen = zone.id; if (!mine) { draw(); } });
+            b.addEventListener('click', function () { chosen = zone.id; byId('places-drop').open = false; if (!mine) { draw(); } });
             bar.appendChild(b);
         });
     }
@@ -3068,33 +3182,90 @@ export const MapScript = String.raw`(function () {
         el.addEventListener('blur', function () { pressed = {}; steer(); talkHeld(false); });
     }
     keysOn(svg, null);
-    //  Full screen: the browser's own where it has it for a part of the
-    //  page, else the map over the whole window (as the 3D view does)
-    var stage = byId('map-stage'), fullBtn = byId('map-full');
-    function isFull() { return document.fullscreenElement === stage || stage.classList.contains('full'); }
+    //  The world's frame (mapPane): full screen is the whole of it, the
+    //  bar, the view and the text panel together; the browser's own where
+    //  it has it for a part of the page, else the frame over the whole
+    //  window. The text panel beside the view or over it (the HUD), and the
+    //  map beside the 3D view, as one chose (kept on this device)
+    var stage = byId('map-stage'), world = byId('world'), fullBtn = byId('world-full');
+    var layout = { text: true, map: true, hud: false };
+    try {
+        var keptLayout = JSON.parse(localStorage.getItem('hub-world-layout') || '{}');
+        ['text', 'map', 'hud'].forEach(function (k) { if ('boolean' === typeof keptLayout[k]) { layout[k] = keptLayout[k]; } });
+    } catch (err) { /* as it starts */ }
+    function showLayout() {
+        world.classList.toggle('no-text', !layout.text);
+        showModes();
+        byId('show-text').checked = layout.text;
+        byId('show-map').checked = layout.map;
+        byId('show-hud').checked = layout.hud;
+        byId('show-hud').disabled = !layout.text;
+        placeMap();
+    }
+    //  in 3D, the map in the text panel, where one wants it
+    function placeMap() {
+        var side = byId('side-map'), there = threeD && layout.map && layout.text;
+        if (there && svg.parentNode !== side) { side.appendChild(svg); }
+        if (!threeD && svg.parentNode !== stage) { stage.insertBefore(svg, buildPanel); }
+        side.hidden = !there;
+        //  (the 2D stage, with nothing in it, out of the 3D view's way)
+        stage.hidden = !!threeD;
+        if (state) { draw(); }
+    }
+    ['text', 'map', 'hud'].forEach(function (k) {
+        byId('show-' + k).addEventListener('change', function (e) {
+            layout[k] = e.target.checked;
+            try { localStorage.setItem('hub-world-layout', JSON.stringify(layout)); } catch (err) { /* this page only */ }
+            showLayout();
+        });
+    });
+    function isFull() { return document.fullscreenElement === world || world.classList.contains('full'); }
+    //  The HUD over the view where there's room for it: a wide screen, or
+    //  full screen on a phone (its view is too short otherwise). On a
+    //  narrow screen, the text panel under the view flows with the page,
+    //  unless it is in a box of its own (full screen, the HUD)
+    var narrow = window.matchMedia ? window.matchMedia('(max-width: 60rem)') : null;
+    function showModes() {
+        var hud = layout.text && layout.hud && (isFull() || !(narrow && narrow.matches));
+        world.classList.toggle('hud', hud);
+        world.classList.toggle('flow', !isFull() && !hud);
+    }
+    if (narrow && narrow.addEventListener) { narrow.addEventListener('change', showModes); }
     function fullChanged() {
         var full = isFull();
+        showModes();
         fullBtn.textContent = full ? 'Exit full screen' : 'Full screen';
         fullBtn.title = full ? 'Exit full screen (F or Esc)' : 'Full screen (F)';
+        fullBtn.setAttribute('aria-pressed', full ? 'true' : 'false');
     }
     function toggleFull() {
-        if (document.fullscreenElement === stage) {
+        if (document.fullscreenElement === world) {
             if (document.exitFullscreen) { document.exitFullscreen(); }
-        } else if (stage.classList.contains('full')) {
-            stage.classList.remove('full');
-        } else if (stage.requestFullscreen && document.fullscreenEnabled !== false) {
-            stage.requestFullscreen().catch(function () { stage.classList.add('full'); fullChanged(); });
+        } else if (world.classList.contains('full')) {
+            world.classList.remove('full');
+        } else if (world.requestFullscreen && document.fullscreenEnabled !== false) {
+            world.requestFullscreen().catch(function () { world.classList.add('full'); fullChanged(); });
         } else {
-            stage.classList.add('full');
+            world.classList.add('full');
         }
         fullChanged();
-        svg.focus();
+        byId('world-menu').open = false;
+        focusView();
     }
     fullBtn.addEventListener('click', toggleFull);
     document.addEventListener('fullscreenchange', fullChanged);
+    //  a menu closes on a click or tap elsewhere, and on Escape
+    document.addEventListener('click', function (e) {
+        world.querySelectorAll('details.drop[open]').forEach(function (d) { if (!d.contains(e.target)) { d.open = false; } });
+    });
+    world.addEventListener('keydown', function (e) {
+        if ('Escape' !== e.key) { return; }
+        var open = world.querySelector('details.drop[open]');
+        if (open) { e.preventDefault(); e.stopPropagation(); open.open = false; open.querySelector('summary').focus(); }
+    });
     svg.addEventListener('keydown', function (e) {
         if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) { return; }
-        if (('KeyF' === e.code && !keyAction(e.code)) || ('Escape' === e.code && stage.classList.contains('full'))) {
+        if (('KeyF' === e.code && !keyAction(e.code)) || ('Escape' === e.code && world.classList.contains('full'))) {
             e.preventDefault();
             toggleFull();
         }
@@ -4148,6 +4319,9 @@ export const MapScript = String.raw`(function () {
         coarse: coarse,
         //  each kind's size box, for things with none of their own (5b)
         kindSizes: KindSizes,
+        //  full screen is the world's frame, not the view alone
+        isFull: isFull,
+        toggleFull: toggleFull,
     };
     var switchBox = byId('space-switch'), box3d = byId('space-3d');
     //  shown where there are places to draw, and the browser draws WebGL
@@ -4167,18 +4341,19 @@ export const MapScript = String.raw`(function () {
         if (threeD) { return; }
         threeD = true;
         pressedOf(true);
-        if (isFull()) { toggleFull(); }
-        svg.setAttribute('hidden', '');
-        fullBtn.hidden = true;
+        if (!layout.map) { svg.setAttribute('hidden', ''); }
+        placeMap();
         showBuild();
         box3d.hidden = false;
         try { localStorage.setItem('hub-world-view', '3d'); } catch (err) { /* this page only */ }
         import('/web/space_3d.js').then(function (m) {
             if (!threeD) { return; }
             view3d = m.start(box3d, window.hubMap);
-            //  build mode's bar, button and panel, in the 3D view's frame
-            //  (so in its full screen too)
-            if (view3d.adopt) { view3d.adopt(buildBar, buildBtn, buildPanel); }
+            //  build mode's bar and panel, in the 3D view's frame
+            if (view3d.adopt) { view3d.adopt(buildBar, buildPanel); }
+            //  the view's own buttons and help in the menu, off the view
+            if (view3d.tools) { byId('menu-tools').appendChild(view3d.tools); byId('menu-3d').hidden = false; }
+            if (view3d.help) { byId('menu-help-3d').appendChild(view3d.help); }
             showBuild();
         }).catch(function () {
             setStatus('The 3D view could not load; showing the map.');
@@ -4189,12 +4364,15 @@ export const MapScript = String.raw`(function () {
         if (view3d) {
             //  build mode's parts back where they were
             stage.insertBefore(buildBar, stage.firstChild);
-            stage.appendChild(buildBtn);
             stage.appendChild(buildPanel);
             view3d.stop();
             view3d = null;
         }
+        byId('menu-tools').textContent = '';
+        byId('menu-help-3d').textContent = '';
+        byId('menu-3d').hidden = true;
         threeD = false;
+        placeMap();
         viewYaw = null;
         drawn = [];
         pressedOf(false);
@@ -4205,6 +4383,7 @@ export const MapScript = String.raw`(function () {
     }
     byId('view-3d').addEventListener('click', to3d);
     byId('view-2d').addEventListener('click', to2d);
+    showLayout();
 
     //  ── Voice in places (build_voice.md §2a, voice/space_voice.js): the
     //  room of the place one stands in, heard from where each speaker

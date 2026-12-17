@@ -2,7 +2,7 @@
 
 For anyone using a hub's common space: on the hub's own pages (**Who's
 around** and **Chat**), or from a board, through its **hub's space** door.
-Last updated 2026-11-29.
+Last updated 2026-12-17.
 
 ## Who sees you
 
@@ -37,8 +37,28 @@ hub with no places set up has just one, the lounge. The first place is the
 The **map** shows one place at a time, the one you're in. Its exits are
 doors at the edges: click one to go through it. Click someone to walk up
 to them, or the middle of the place to step back to the entrance. If you're
-only watching (not in the chat), the buttons above the map show the other
-places, and the doors show where they lead.
+only watching (not in the chat), the place's name above the view opens a
+list of the other places, and the doors show where they lead.
+
+**The page's layout.** Along the top: the place, **2D** or **3D**,
+**Voice**, **Build** (where you may build) and **Menu**. Under it, the view,
+and beside it the **text panel**: who is here, the place's description and
+ways out, and the chat. On a phone the panel is under the view. Nothing sits
+over the view but the build bar while you build.
+
+The **Menu** holds the rest:
+
+- **The text panel** on or off, **the map beside the 3D view** on or off, and
+  **Over the view (HUD)**: the panel see-through over the right of the view
+  instead of beside it. On a phone the HUD is used in full screen only.
+  These are kept on your device.
+- **Full screen** (or press **F** in the view): the whole of it, the text
+  panel and the chat included, so you can type while you move. **Esc** or
+  **F** again to leave.
+- In 3D, the view's own buttons: first person, nearer and farther, the
+  room's sound, the background, Detail, Wires.
+- **Room sound**, for those who may set it, and **How to move**.
+- **The chat in its own window**; closing that window brings it back.
 
 ## Commands
 
@@ -118,14 +138,14 @@ on a phone.
 
 ### In 3D
 
-The same **Build** button is among the 3D view's buttons, with the same
-bar above the view and the same panel below it. While you build, the
+The same **Build** button, along the top, with the same bar above the view
+and the same panel below it. While you build, the
 camera stops following you and goes round the room:
 
 - Drag empty space (or press Q and R, Page Up and Page Down) to go round
   it; the wheel, − and +, or two fingers, to come nearer or go back;
   right-drag, Shift-drag or two fingers to slide it.
-- **Back to me** (or C) makes it go round you instead of the room's
+- **Back to me** in the build bar (or C) makes it go round you instead of the room's
   middle, and back again.
 - Pick a kind in the bar, then click the floor where it goes. Click a
   thing to choose it: drag it to move it, drag the ring round its foot to
@@ -151,7 +171,7 @@ place to sit or to hold it in the middle of it; drag them into place in
 3D. On the map, a thing with its own size shows its footprint, and one
 that leans says "tilted".
 
-In 3D, choose a thing and press **Shape** (with the view's buttons): its
+In 3D, choose a thing and press **Shape** (in the build bar): its
 size box appears with a knob on its right, top and front faces, to
 drag; an orange arrow on the floor turns its look's front; two rings
 round it lean it forward and back, or to the side. Seats (flat squares)
