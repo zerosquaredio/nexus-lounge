@@ -304,20 +304,28 @@ shape, with anything else left out.
   - a mistake in a file is reported with its line number.
 - **Nothing in a gallery runs.** It names files and settings only.
 
-## 9. Questions for the owner
+## 9. The owner's decisions (2026-12-17)
 
-1. **HJSON or TOML?**
-   - HJSON: sysops know it, and plain JSON works as-is.
-   - TOML: true `[section]` headings, and each model as a `[[model]]`
-     block; every word is always quoted, so there's no line-swallowing
-     trap. Includes and nested settings read a little less plainly.
-   - The draft uses HJSON. The template and the worked example parse with
-     the board software's own HJSON reader, once one-line values are
-     quoted (the trap above was found writing them).
-2. **Ratings:** should galleries carry `rating`, as listings do, and
-   should pages hide `mature` and `adult` by default?
-3. **Who may include whom:** may a board's gallery include a person's
-   node gallery, or only its own files and the hub's library?
+1. **HJSON, to see how it goes.** The quoting trap (§2) is stated at the
+   template's top, and readers warn about swallowed values. TOML stays
+   the fallback if HJSON proves awkward in use.
+2. **Ratings, yes, but not relied on.** A gallery's `rating` is its
+   owner's own word, so it is only a starting point:
+   - pages hide `mature` and `adult` entries unless a person asks to see
+     them;
+   - an entry with no rating counts as `general` only while nothing says
+     otherwise;
+   - the hub's admins and moderators can set a rating on any entry, or a
+     whole gallery, and theirs replaces the owner's (as with blocks:
+     kept by the hub, by file hash and by gallery);
+   - reports can name a gallery entry as wrongly rated, as they name
+     other things.
+3. **A board's gallery may include a person's node gallery** (and any
+   gallery may include any other it can name). Where that node isn't
+   connected, or its owner hasn't shared the folder with the one looking
+   (the node's own sharing), those items simply don't show: no error on
+   the page, and a short note only for the gallery's owner. They come
+   back when the node does.
 
 ## 10. Files
 
