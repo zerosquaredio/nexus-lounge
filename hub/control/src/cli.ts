@@ -12,6 +12,8 @@ import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { basename, dirname, join } from 'node:path';
 import { checkLook, HubLooks, libraryOf, limitFor, lookLimits, SlotNames, type LibraryCredit, type LibraryName } from './looks.ts';
+import { galleryFromList, HubGalleries, importFigures, importGallery, importLibrary } from './library_import.ts';
+import { galleryPath, readGallery } from './gallery.ts';
 import { createHash } from 'node:crypto';
 import { BoardFiles } from './board_files.ts';
 import { chatScopes, HubAccount, HubAccountCallbackPath } from './hub_account.ts';
@@ -219,6 +221,21 @@ before they're offered; places and things keep the name and number
   library review|default|withdraw|restore NAME N
                          a variant offered, made the default, withdrawn
                          (kept for what uses it), or offered again
+
+Galleries (H47, docs/development/build_galleries.md): gallery.hjson files,
+the template in docs/templates/gallery.hjson
+  galleries              the galleries the hub keeps
+  gallery check FILE     a gallery tree read and listed in order, with what
+                         it left out and why; nothing changed
+  gallery import FILE [--name NAME]
+                         its models added to the library (looks to wear
+                         offered to people; decks named by their place in
+                         it), and the gallery kept under NAME (its title)
+  gallery remove NAME    a kept gallery forgotten; its models stay
+  gallery convert FILE [--title TEXT]
+                         a library.json or figures.json written as a
+                         gallery (printed: save it as gallery.hjson beside
+                         FILE)
 
 What boards may run (takes effect within half a minute; over hub.json's
 compute settings, which stay the base)
@@ -1145,28 +1162,11 @@ export async function run(argv: string[]): Promise<void> {
                 if ('import' === what) {
                     const path = need(positional, 2, 'FILE');
                     const given = JSON.parse(readFileSync(path, 'utf8')) as { figures?: { file: string; title: string; icon?: string; credit?: LibraryCredit }[] };
-                    let offered = 0;
-                    let icons = 0;
-                    let credits = 0;
-                    for (const f of given.figures ?? []) {
-                        const body = readFileSync(join(dirname(path), f.file));
-                        const sha = checkLook('model', body, limitFor(lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets), 'model', '3d'), '3d').sha256;
-                        if (!looks.offered().some(o => o.sha256 === sha)) {
-                            looks.offer(body, f.title, f.file, f.credit);
-                            offered++;
-                        } else if (f.credit && JSON.stringify(looks.offered().find(o => o.sha256 === sha)?.credit) !== JSON.stringify(f.credit)) {
-                            looks.setCredit(sha, f.credit);
-                            credits++;
-                        }
-                        if (f.icon) {
-                            const icon = readFileSync(join(dirname(path), f.icon));
-                            const had = looks.offered().find(o => o.sha256 === sha)?.icon;
-                            if (!had || had.sha256 !== createHash('sha256').update(icon).digest('hex')) {
-                                looks.setIcon({ offered: sha }, icon);
-                                icons++;
-                            }
-                        }
-                    }
+                    const { offered, icons, credits } = importFigures(
+                        looks,
+                        (given.figures ?? []).map(f => ({ ...f, file: join(dirname(path), f.file), ...(f.icon ? { icon: join(dirname(path), f.icon) } : {}) })),
+                        body => checkLook('model', body, limitFor(lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets), 'model', '3d'), '3d').sha256
+                    );
                     console.log(`${offered} figures offered, ${icons} icons set${credits ? `, ${credits} credits set` : ''}.`);
                     return;
                 }
@@ -1218,6 +1218,65 @@ export async function run(argv: string[]): Promise<void> {
                 }
                 throw new HubError('usage', `Unknown voice command "${what}"\n\n${Usage}`);
             }
+            case 'galleries':
+            case 'gallery': {
+                const galleries = new HubGalleries(join(dirname(config.database), 'galleries'));
+                const what = 'galleries' === positional[0] ? 'list' : positional[1];
+                if ('list' === what) {
+                    const all = galleries.list();
+                    if (!all.length) {
+                        console.log('No galleries kept.');
+                    }
+                    for (const k of all) {
+                        console.log(`${k.name}  ${k.title}  ${k.items.filter(i => 'model' === i.kind).length} models, imported ${k.importedAt.slice(0, 16).replace('T', ' ')}`);
+                    }
+                    return;
+                }
+                if ('check' === what || 'import' === what) {
+                    const path = need(positional, 2, 'FILE');
+                    const g = readGallery(path);
+                    if ('check' === what) {
+                        console.log(`${g.title}: ${g.files.length} file${1 === g.files.length ? '' : 's'}`);
+                        for (const i of g.items) {
+                            console.log('heading' === i.kind ? `\n  ${i.heading}` : `    ${i.title}  (${i.for.join(', ')}${i.deck ? `, ${i.deck}` : ''})  ${galleryPath(g, i.model)}${i.options ? `  ${Object.entries(i.options).map(([k, v]) => `${k}: ${v}`).join(', ')}` : ''}`);
+                        }
+                    } else {
+                        const name = HubGalleries.nameOf(options.name ?? g.title);
+                        const looks = hubLooksOf(config);
+                        const check = (body: Buffer) => checkLook('model', body, limitFor(lookLimits(config.assets.boardFiles.maxBytes, config.assets.levels.budgets), 'model', '3d'), '3d').sha256;
+                        const done = importGallery(looks, galleries, g, name, check);
+                        const l = done.library;
+                        const f = done.figures;
+                        console.log(`Gallery "${name}" kept: ${done.kept.items.filter(i => 'model' === i.kind).length} models.`);
+                        console.log(`Library: ${l.added} variants added${l.kept ? `, ${l.kept} there already` : ''}${l.updated ? `, ${l.updated} with their file put right` : ''}${l.icons ? `, ${l.icons} icons set` : ''}${l.heights ? `, ${l.heights} heights changed` : ''}.`);
+                        console.log(`Looks: ${f.offered} offered${f.icons ? `, ${f.icons} icons set` : ''}${f.credits ? `, ${f.credits} credits set` : ''}.`);
+                    }
+                    if (g.notes.length) {
+                        console.log(`\nLeft out or looking wrong (${g.notes.length}):`);
+                        for (const n of g.notes) {
+                            console.log(`  ${n}`);
+                        }
+                    }
+                    return;
+                }
+                if ('convert' === what) {
+                    const path = need(positional, 2, 'FILE');
+                    let list: unknown;
+                    try {
+                        list = JSON.parse(readFileSync(path, 'utf8'));
+                    } catch (e) {
+                        throw new HubError('usage', `Can't read ${path} as JSON: ${(e as Error).message}`);
+                    }
+                    console.log(galleryFromList(list, options.title ?? 'A gallery'));
+                    return;
+                }
+                if ('remove' === what) {
+                    const name = need(positional, 2, 'NAME');
+                    console.log(galleries.remove(name) ? `Gallery "${name}" forgotten; its models stay in the library.` : `No gallery "${name}".`);
+                    return;
+                }
+                throw new HubError('usage', `Unknown gallery command "${what ?? ''}"\n\n${Usage}`);
+            }
             case 'library': {
                 const looks = hubLooksOf(config);
                 const what = positional[1];
@@ -1257,48 +1316,13 @@ export async function run(argv: string[]): Promise<void> {
                     } catch (e) {
                         throw new HubError('usage', `Can't read ${path} as JSON: ${(e as Error).message}`);
                     }
-                    let added = 0;
-                    let kept = 0;
-                    let updated = 0;
-                    let icons = 0;
-                    let heights = 0;
-                    for (const n of given.names ?? []) {
-                        for (const v of n.variants ?? []) {
-                            const body = readFileSync(join(dirname(path), v.file));
-                            const had = looks.variant(n.name)?.name.variants ?? [];
-                            const same = had.find(x => x.words === v.words);
-                            //  there already: its file put right where it
-                            //  changed (one of the hub's own, not a builder's),
-                            //  and its picture for the map set where given
-                            if (same) {
-                                kept++;
-                                if ('hubctl' === same.by && same.sha256 !== looks.replaceVariant(n.name, same.n, body).sha256) {
-                                    updated++;
-                                }
-                                //  and its height (H46), as the list says now
-                                if ('hubctl' === same.by && 'model' === same.kind && looks.setHeight(n.name, same.n, v.height ? metresToCm(v.height) : null)) {
-                                    heights++;
-                                }
-                                if (v.icon) {
-                                    const icon = readFileSync(join(dirname(path), v.icon));
-                                    if (same.icon?.sha256 !== createHash('sha256').update(icon).digest('hex')) {
-                                        looks.setIcon({ name: n.name, n: same.n }, icon);
-                                        icons++;
-                                    }
-                                }
-                                continue;
-                            }
-                            const made = looks.addVariant(n.name, body, { words: v.words, about: n.about ?? n.name, suits: n.suits ?? [], tags: n.tags ?? [], ...(v.colour ? { colour: v.colour } : {}), ...(v.metres ? { metres: v.metres } : {}), ...(v.height ? { heightCm: metresToCm(v.height) } : {}), ...(v.level ? { level: v.level } : {}), ...(v.made ? { made: v.made } : {}), credit: v.credit, by: 'hubctl', reviewed: true });
-                            if (v.icon) {
-                                looks.setIcon({ name: n.name, n: made.n }, readFileSync(join(dirname(path), v.icon)));
-                                icons++;
-                            }
-                            added++;
-                        }
-                        if (n.default && looks.variant(n.name, n.default)) {
-                            looks.reviewVariant(n.name, n.default, 'default');
-                        }
-                    }
+                    const { added, kept, updated, icons, heights } = importLibrary(
+                        looks,
+                        (given.names ?? []).map(n => ({
+                            ...n,
+                            variants: (n.variants ?? []).map(v => ({ ...v, file: join(dirname(path), v.file), ...(v.icon ? { icon: join(dirname(path), v.icon) } : {}) })),
+                        }))
+                    );
                     console.log(`${added} variants added${kept ? `, ${kept} there already` : ''}${updated ? `, ${updated} of them with their file put right` : ''}${icons ? `, ${icons} icons set` : ''}${heights ? `, ${heights} heights changed` : ''}.`);
                     return;
                 }

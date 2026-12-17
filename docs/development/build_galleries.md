@@ -1,6 +1,6 @@
 # Galleries: One Index Format for Every Gallery
 
-A draft for review (2026-12-17). Nothing here is built yet.
+A draft for review (2026-12-17). Step 1, the hub reading a gallery tree and importing its own library from it, is built (§11).
 
 **What this is for.** Every page that shows models to look through or
 choose from, in one format that people can edit by hand:
@@ -205,7 +205,7 @@ the world, a thing is drawn by its place's light. A gallery's `glow` and
 | `height` | How tall it's drawn, in metres | 0.1 to 10. A look's is the wearer's own if they set one |
 | `facing` | Degrees it's turned so its front faces the viewer | -180 to 180 |
 | `options` | Which of its options are set | `{ Build: "Slim", Wings: "Large" }`: the option's name and the choice's label, as its file gives them (build_avatars.md, look options). Options not named stay at their default. For a look, these are where the wearer starts |
-| `credit` | Whose it is | `{ by, url, licence, licenceUrl, changes }`. `licence` is an SPDX name (`CC-BY-4.0`, `CC0-1.0`) or the maker's own words. `changes` says what was changed from the original, as CC BY asks |
+| `credit` | Whose it is | `{ by, url, licence, licenceUrl, changes, text }`. `text`, where given, is the whole credit line as its maker asks it written, shown as it is in place of "title by maker (changes)". `licence` is an SPDX name (`CC-BY-4.0`, `CC0-1.0`) or the maker's own words. `changes` says what was changed from the original, as CC BY asks |
 | `tags` | Words to find it by | Up to 12, each up to 30 characters |
 | `rating` | For people to filter by | `general` (the default), `mature`, `adult` |
 | `show` | How it's shown | §4 |
@@ -334,3 +334,40 @@ shape, with anything else left out.
 - **A worked example:** [templates/gallery-example/](../templates/gallery-example/).
   A top index that includes a folder for each category, with the same
   model set up two ways.
+
+## 11. As built: step 1, the hub's own library from a gallery (2026-12-17)
+
+- **The reader** (`src/gallery.ts` readGallery): a gallery tree from
+  files, includes expanded where they stand (6 deep, 64 files, 2,000
+  items; a loop or a repeat shown once), `show` layered (file, heading,
+  model; an included file's over its includer's), every value held to its
+  range and every path to the top file's folder (`hash:` and `library:`
+  references kept as written). What it leaves out is a note saying the
+  file and item; only a top file it can't read is refused, and HJSON's
+  complaint of a stray `}` or `]` names the quoting rule. A value looks
+  swallowed when it ends in a `}` or `]` it never opened, or holds
+  `, field:` for one of a gallery's own fields. HJSON read by `hjson`
+  3.2.2 (MIT), the version the board software uses, pinned.
+- **The import** (`src/library_import.ts`): the library's and offered
+  looks' imports moved here from `cli.ts` (`importLibrary`,
+  `importFigures`), so `library import`, `look import` and `gallery
+  import` add the same way. A gallery's `for: look` models are offered;
+  the rest are library variants under the entry's `name`, else a deck's
+  name by its kind and place (`cyberdeck - hovering 1` the first hovering
+  deck), else its `id` or title. A credit's `text`, where given, is the
+  credit line as it is; else "title by maker (changes)".
+- **Kept galleries** (`HubGalleries`, the data folder's `galleries/`, one
+  JSON file each): the items in order, each model pointing at its library
+  variant (`{ library, n }`), offered look (`{ offered }`) or reference,
+  with its `for`, deck kind, rating, tags, id, height, facing, options and
+  `show` (backdrop pictures left out until pictures can be library files).
+  For the pages, step 2.
+- **Commands:** `hubctl gallery check|import|convert|remove`, `hubctl
+  galleries` (docs/admin/hubctl.md). `convert` writes a `library.json` or
+  `figures.json` as a gallery whose entries keep their library names, so
+  importing it finds them there already; the deck list converted this way
+  imports as 19 there already.
+- **Next (step 2):** the pages drawing from kept galleries: `/me/deck` and
+  `/me/look` in gallery order under its headings, the stage following
+  `show` and starting from `options`; then `/space/library`, then boards'
+  and nodes' galleries (§6, §7).

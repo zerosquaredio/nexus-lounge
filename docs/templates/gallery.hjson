@@ -137,6 +137,9 @@
         licenceUrl: https://creativecommons.org/licenses/by/4.0/
         # what you changed from the original, as CC BY asks ("" for nothing)
         changes: its pictures made smaller
+        # optional: the whole credit line, if its maker asks it written a
+        # certain way (shown in place of "title by maker (changes)")
+        # text: Model by Maker, used with permission
       }
 
       # optional: words to find it by, up to 12

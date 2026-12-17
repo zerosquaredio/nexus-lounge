@@ -159,6 +159,18 @@ in `hub/looks/` (made by `hub/control/test/starter_looks.ts`).
 | `hubctl library icon NAME N [FILE]` | A variant's picture for the 2D map; without `FILE`, taken away. |
 | `hubctl library review\|default\|withdraw\|restore NAME N` | A variant offered, made the name's default, withdrawn (kept, and still found by number, for what uses it; not offered), or offered again. |
 
+## Galleries
+
+A gallery is a `gallery.hjson` file listing models in the order they're shown, under headings, with whose each is and how each is shown; galleries include one another, so a library can have one top file and one in each category's folder ([build_galleries.md](../development/build_galleries.md)). Start from the template, [docs/templates/gallery.hjson](../templates/gallery.hjson), or the worked example beside it. The hub keeps each gallery it imports, for its pages (to come) to show in that order.
+
+| Command | What it does |
+|---|---|
+| `hubctl gallery check FILE` | Reads a gallery and the galleries it includes, and lists its headings and models in order, each with what it's for and its file. Says what it left out and why (a path outside the gallery's folder, a value out of range, a field it doesn't know, a value that ran on past its end because it wasn't quoted). Changes nothing: use it before an import. |
+| `hubctl gallery import FILE [--name NAME]` | Adds the gallery's models to the library, and keeps the gallery under `NAME` (else its title, in lower case with dashes). A model `for: look` is offered to people (as `look import` does); the rest become library variants, under the entry's `name`, else a deck's name by its kind and place in the gallery (`cyberdeck - hovering 1` is the first hovering deck, so the gallery's order is the decks' order and default), else its `id` or title. Models there already are kept, their file put right where it changed, their height and picture set as the gallery says now (as `library import` does). Run it again after editing the gallery. |
+| `hubctl galleries` | The galleries the hub keeps, with how many models each and when each was imported. |
+| `hubctl gallery remove NAME` | Forgets a kept gallery. Its models stay in the library and offered; withdraw them there. |
+| `hubctl gallery convert FILE [--title TEXT]` | Writes a `library.json` or `figures.json` (today's lists, for `library import` and `look import`) as a gallery, printed: save it as `gallery.hjson` beside `FILE`, its paths being as they were. Each library name becomes a heading with its variants under it, each keeping its library `name`, so importing the gallery finds them there already; each figure becomes a look to wear. Pictures for floors and walls aren't in galleries yet and are left as comments. |
+
 ## Spoken lines (voice)
 
 What people's browsers write down speech with ([voice_server.md](voice_server.md) §8). Offered as soon as installed; no restart.
