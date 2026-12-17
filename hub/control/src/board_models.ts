@@ -134,6 +134,9 @@ export interface KeptModel {
 //  What pages are told about a model
 export interface ModelItem {
     id: string;
+    //  the hash of the model as the board published it (its record's key):
+    //  what its gallery names it by, through the manifest (H47)
+    raw: string;
     short: string;
     bbs: string;
     name: string;
@@ -524,6 +527,7 @@ function itemOf(kept: KeptModel): ModelItem {
     const short = kept.id.slice(0, ShortIdLength);
     return {
         id: kept.id,
+        raw: kept.raw,
         short,
         bbs: kept.bbs,
         name: kept.name,

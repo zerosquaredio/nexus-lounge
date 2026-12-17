@@ -4,13 +4,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Choice } from '../src/chooser_page.ts';
-import { arrangeByGalleries, galleryNameOrder, libraryChoices, libraryKeyOf, libraryNameOf } from '../src/gallery_pages.ts';
+import { arrangeByGalleries, arrangeItems, galleryNameOrder, keptFromGallery, libraryChoices, libraryKeyOf, libraryNameOf } from '../src/gallery_pages.ts';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HubLooks, libraryOf, lookLimits } from '../src/looks.ts';
 import { makeConfig } from '../src/config.ts';
 import { box, buildGlb } from './glb.ts';
+import { manifestGallery } from '../src/board_manifests.ts';
+import { filesSource, readGallery } from '../src/gallery.ts';
 import { DeckChooser } from '../src/deck_page.ts';
 import type { KeptGallery } from '../src/library_import.ts';
 
@@ -130,5 +132,39 @@ describe('pages from galleries', () => {
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
+    });
+
+    it("reads a board's gallery from its manifest, and lays out its models by it (leaf 1.2)", () => {
+        const h = (c: string) => c.repeat(64);
+        const manifest = {
+            files: [
+                { sha256: h('a'), size: 10, kind: 'gallery', path: 'gallery.hjson' },
+                { sha256: h('b'), size: 10, kind: 'gallery', path: 'room/gallery.hjson' },
+                { sha256: h('c'), size: 10, kind: 'model', path: 'room/sofa.glb' },
+                { sha256: h('d'), size: 10, kind: 'model', path: 'door.glb' },
+                { sha256: h('e'), size: 10, kind: 'model', path: '../outside.glb' },
+                { sha256: h('f'), size: 10, kind: 'gallery', path: '/etc/gallery.hjson' },
+                { sha256: h('9'), size: 10, kind: 'model' },
+            ],
+        };
+        const g = manifestGallery(manifest)!;
+        assert.equal(g.top, 'gallery.hjson', 'the first gallery file named');
+        assert.deepEqual(g.files.map(f => f.path), ['gallery.hjson', 'room/gallery.hjson'], 'none above the gallery\'s folder');
+        assert.deepEqual([...g.models], [['room/sofa.glb', h('c')], ['door.glb', h('d')]]);
+        assert.equal(manifestGallery({ files: [{ sha256: h('c'), size: 1, kind: 'model', path: 'x.glb' }] }), null, 'no gallery file, no gallery');
+        //  read from the files, and the board's models laid out by it
+        const files = new Map([
+            ['gallery.hjson', Buffer.from('{\n title: The board\n items: [\n  {\n   model: door.glb\n   title: The door\n  }\n  { include: "room/gallery.hjson", heading: "The room" }\n ]\n}')],
+            ['room/gallery.hjson', Buffer.from('{\n items: [\n  {\n   model: sofa.glb\n   title: A sofa\n   words: soft and red\n  }\n ]\n}')],
+        ]);
+        const kept = keptFromGallery(readGallery(g.top, filesSource(g.top, files)), 'test', path => g.models.get(path) ?? null);
+        type Item = { raw: string; name: string; words: string; heading?: { title: string } };
+        const items: Item[] = [
+            { raw: h('c'), name: 'sofa', words: 'a sofa' },
+            { raw: h('7'), name: 'lamp', words: 'a lamp' },
+            { raw: h('d'), name: 'door', words: 'a door' },
+        ];
+        const laid = arrangeItems<Item>([kept], null, items, i => i.raw, look => ('ref' in look ? look.ref.slice(5) : null), (i, e, heading) => ({ ...i, name: e.title, ...(e.words ? { words: e.words } : {}), ...(heading ? { heading } : {}) }), i => ({ ...i, heading: { title: 'More' } }));
+        assert.deepEqual(laid.map(i => `${i.heading ? `[${i.heading.title}] ` : ''}${i.name}: ${i.words}`), ['[The board] The door: a door', '[The room] A sofa: soft and red', '[More] lamp: a lamp']);
     });
 });

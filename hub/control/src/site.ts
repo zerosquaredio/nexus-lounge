@@ -157,7 +157,7 @@ import {
     creditLine,
     modelPageBody,
 } from './art_page.ts';
-import type { BoardModels } from './board_models.ts';
+import type { BoardModels, ModelItem } from './board_models.ts';
 import { DrawingModels, DrawingWorkers, modelPagePolicy, viewerFile, ViewerStyle, VoiceWorkers } from './model_files.ts';
 import { boardReport, LookPreviews, PreviewFilePath, PreviewPath, previewPageBody, PreviewStyle } from './look_preview.ts';
 import { gridText, parseAnsi } from './ansi.ts';
@@ -171,7 +171,7 @@ import type { BoardManifests } from './board_manifests.ts';
 import { classOfSlot, LevelNames, modelBytes } from './levels.ts';
 import type { Deck, HubLooks, LibraryName, LibraryVariant, LookRef, WorldLooks } from './looks.ts';
 import { DeckChooser, DeckPath, deckChoices, deckTitle } from './deck_page.ts';
-import { arrangeByGalleries, galleryNameOrder, keptFromGallery, LibraryBrowser, libraryChoices, libraryKeyOf, libraryNameOf } from './gallery_pages.ts';
+import { arrangeByGalleries, arrangeItems, galleryNameOrder, keptFromGallery, LibraryBrowser, libraryChoices, libraryKeyOf, libraryNameOf } from './gallery_pages.ts';
 import { filesSource, readGallery } from './gallery.ts';
 import type { HubGalleries, KeptGallery } from './library_import.ts';
 import { ModelsChooser, ModelsPath, modelChoices } from './models_page.ts';
@@ -1906,8 +1906,39 @@ export function createSite(deps: SiteDeps): Site {
         return [...new Set(items.map(item => item.bbs))].map(name => ({
             bbs: name,
             title: bbsTitle(name),
-            items: items.filter(item => item.bbs === name),
+            items: byBoardGallery(name, items.filter(item => item.bbs === name)),
         }));
+    }
+
+    //  A board's models as its own gallery lays them out, where it names
+    //  one (H47, leaf 1.2): each by its path to the model it published; in
+    //  its order, under its headings, with its titles and words; the rest
+    //  after. A gallery that can't be read leaves them as they were
+    function byBoardGallery(name: string, items: ModelItem[]): BoardModelGroup['items'] {
+        const g = deps.boardManifests?.gallery(name);
+        if (!g) {
+            return items;
+        }
+        let kept: KeptGallery;
+        try {
+            kept = keptFromGallery(readGallery(g.top, filesSource(g.top, g.files)), name, path => g.models.get(path) ?? null);
+        } catch {
+            return items;
+        }
+        return arrangeItems<BoardModelGroup['items'][number]>(
+            [kept],
+            null,
+            items,
+            item => item.raw,
+            look => ('ref' in look && look.ref.startsWith('hash:') ? look.ref.slice(5) : null),
+            (item, entry, heading) => ({
+                ...item,
+                name: entry.title,
+                ...(entry.words ? { description: { ...item.description, short: entry.words } } : {}),
+                ...(heading ? { heading } : {}),
+            }),
+            item => ({ ...item, heading: { title: 'More' } })
+        );
     }
 
     //  A BBS's name as its listing gives it, or as it's registered

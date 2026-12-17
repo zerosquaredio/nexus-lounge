@@ -25,7 +25,7 @@ const Limits = { model: 1024 * 1024, picture: 64 * 1024, sound: 64 * 1024 };
 
 test("a model's bytes are its level's (asset levels, decision 8): the lesser of the hub's limit and its level's", () => {
     const mb = 1024 * 1024;
-    const files = { model: 32 * mb, picture: 2 * mb, sound: 4 * mb, ansi: 1, program: 1, source: 1, type: 1 };
+    const files = { model: 32 * mb, picture: 2 * mb, sound: 4 * mb, ansi: 1, program: 1, source: 1, type: 1, gallery: 1 };
     const limits = lookLimits(files, DefaultBudgets);
     assert.deepEqual([limitFor(limits, 'model', '3d'), limitFor(limits, 'model', '3d-low'), limitFor(limits, 'model', null), limitFor(limits, 'picture', '3d')], [32 * mb, 8 * mb, 8 * mb, 2 * mb]);
     assert.equal(limitFor(lookLimits({ ...files, model: 16 * mb }, DefaultBudgets), 'model', '3d'), 16 * mb, "the hub's own limit lower");

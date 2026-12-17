@@ -9,7 +9,7 @@ import { DefaultBudgets, DefaultRules, isLevel, Levels, type HubLevelRules, type
 
 //  The kinds of file a board serves for the hub to keep, each with its own
 //  largest size (build_board_manifest.md §2)
-export const FileKinds = ['model', 'sound', 'picture', 'ansi', 'program', 'source', 'type'] as const;
+export const FileKinds = ['model', 'sound', 'picture', 'ansi', 'program', 'source', 'type', 'gallery'] as const;
 export type FileKind = (typeof FileKinds)[number];
 
 //  One of the hub's own mobs, as hub.json gives it
@@ -527,6 +527,8 @@ export const Defaults: HubConfig = {
                 program: 1024 * 1024,
                 source: 256 * 1024,
                 type: 16 * 1024,
+                //  a gallery file (H47, build_galleries.md): HJSON text
+                gallery: 256 * 1024,
             },
         },
         levels: { budgets: DefaultBudgets, fill: { enabled: true, seconds: 120 }, rules: DefaultRules },

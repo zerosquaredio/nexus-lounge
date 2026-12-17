@@ -98,9 +98,10 @@
             "ansi",
             "program",
             "source",
-            "type"
+            "type",
+            "gallery"
           ],
-          "description": "What it is; each hub keeps files of each kind up to a size of its own."
+          "description": "What it is; each hub keeps files of each kind up to a size of its own; a gallery, gallery.hjson text listing models in order (leaf 1.2, build_galleries.md)."
         },
         "mediaType": {
           "type": "string",
@@ -131,6 +132,11 @@
             "checked"
           ],
           "description": "How it was made at its level: hand, by a person; checked, drafted by a tool and looked over by its author, who changed what needed it. Without one, hand."
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Where it is from the board's gallery's own folder, with '/', never above it (leaf 1.2): given for gallery files and for the models a gallery names, so the hub can find each model a gallery's path names."
         }
       }
     }

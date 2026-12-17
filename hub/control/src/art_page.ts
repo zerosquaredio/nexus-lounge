@@ -46,7 +46,9 @@ export interface BoardPieces {
 export interface BoardModelGroup {
     bbs: string;
     title: string;
-    items: ModelItem[];
+    //  each model, and the heading it starts, where the board's gallery
+    //  lays them out (H47)
+    items: (ModelItem & { heading?: { title: string; about?: string } })[];
 }
 
 function licenceHtml(licence: ModelItem['licence']): string {
@@ -157,7 +159,7 @@ ${withModels
     .map(
         b => `<h2>3D models from ${esc(b.title)}</h2>
 <p class="dim">Published by the BBS from its own account. Each one's page shows its picture, and the model itself when you ask for it.</p>
-${b.items.map(modelHtml).join('\n')}`
+${b.items.map(item => `${item.heading ? `<h3>${esc(item.heading.title)}</h3>${item.heading.about ? `\n<p class="dim">${esc(item.heading.about)}</p>` : ''}\n` : ''}${modelHtml(item)}`).join('\n')}`
     )
     .join('\n')}
 <p class="hint">Pictures are drawn from the ANSI with the IBM VGA font from VileR's

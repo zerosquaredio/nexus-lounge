@@ -616,6 +616,34 @@ them: ask for **its art on the hub** on **Your systems** (§4.1). On the
 public hub this waits for its terms to cover art. Until then it shows a
 splash of its own choosing.
 
+### 7.2 A gallery for your models
+
+The hub's **Art** page shows the 3D models your board publishes. To show
+them in your own order, under your own headings and with your own titles,
+give the board a **gallery**: a `gallery.hjson` file in the folder that
+holds your models (folders below it may have their own, included from
+it). The format, with a blank template and a worked example, is in the
+framework's `docs/templates/gallery.hjson` and
+`docs/templates/gallery-example/`; a model's entry names its file by its
+path from the gallery's folder.
+
+Then name the top file in the board's settings, from the board's folder
+or as a full path:
+
+```hjson
+atProto: {
+    publishing: {
+        gallery: config/models/gallery.hjson
+    }
+}
+```
+
+The board publishes the gallery's files the next time it publishes (on
+start, and again whenever it refreshes its records). Only files in that folder are sent; an
+include outside it, or a file over 256 KB, is left out. Models the
+gallery doesn't list still show, after the rest under "More". Hubs older
+than leaf 1.2 ignore the gallery.
+
 ## 8. Your members and the hub
 
 - **Logging in.** Members choose **bluesky login** and approve in a

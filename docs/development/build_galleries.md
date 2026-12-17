@@ -422,6 +422,34 @@ shape, with anything else left out.
   include they can't open is as if it weren't there. Nodes list `.hjson`
   files as text and `.vrm` files as models (the node's `files.ts`): a
   node runs that from its next update.
-- **Not yet:** a board's galleries (§6, §7: the board publishing a
-  `gallery.hjson` among its files, a board protocol change); ratings that
-  people can ask to see; backdrop pictures (colours only so far).
+- **Not yet:** ratings that people can ask to see; backdrop pictures
+  (colours only so far).
+
+## 13. As built: a board's gallery (2026-12-17)
+
+- **The board publishes it** (leaf 1.2): the sysop names the top file in
+  `atProto.publishing.gallery` (a path from the board's folder, or a full
+  path), for example `config/models/gallery.hjson`.
+  - The board lists that file and the files it includes (kind `gallery`,
+    `text/plain`) first in its manifest, the top one first, each with its
+    `path` from the gallery's folder. Includes are followed 6 deep, at
+    most 64 files of 256 KB each; one outside the folder, or that can't
+    be read, is left out.
+  - Each model file the board already publishes that lies in that folder
+    says its `path` too, so a gallery names its models by their paths as
+    on disk.
+  - The board serves the gallery files by hash like its other files.
+- **The hub reads it** from the manifest (`BoardManifests.gallery`): the
+  gallery files are taken into the board's file store (the `gallery` kind,
+  256 KB each), and the tree is read from them (`filesSource`), each
+  model matched by its path to the board's model of that hash (or a
+  `hash:` reference).
+- **`/art`** lays out each board's models by its gallery: in its order,
+  under its headings, each with the gallery's title and words; the
+  board's models its gallery doesn't list follow under "More". A board
+  with no gallery, or one that can't be read, keeps today's order.
+- **The lexicon:** the leaf manifest's file gains the `gallery` kind and
+  a `path` (both repos' copies).
+- **Not yet:** a board's gallery including a person's node gallery (§9,
+  decision 3); the board's own pages reading it; the board's models'
+  `show` on `/art`.

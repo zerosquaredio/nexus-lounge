@@ -12,20 +12,30 @@ import { assetUrl, type HubLooks, type LibraryCredit } from './looks.ts';
 import { galleryPath, isReference, type Gallery, type GalleryUse } from './gallery.ts';
 import type { KeptGallery, KeptGalleryModel } from './library_import.ts';
 
-//  |choices| for a page offering what galleries list |for: use| (null: a
-//  page that shows all, whatever each is for), each
-//  matched to an entry by |keyOf| (the choice's value) and |entryKey| (the
-//  same for an entry; null for one this page can't offer). The first
-//  |fixed| choices (the page's own: chosen for you, none) stay first
-export function arrangeByGalleries(galleries: KeptGallery[], use: GalleryUse | null, all: Choice[], entryKey: (look: KeptGalleryModel['look']) => string | null, fixed = 0): Choice[] {
+//  Items of any kind arranged by galleries: those an entry names (by
+//  |keyOf| an item, |entryKey| an entry; null: one this page can't show),
+//  in gallery order, each made as |made| says from the item, its entry and
+//  the heading it starts (the gallery's title before its first entry where
+//  it gives none), once for each entry; then the rest, as they were, the
+//  first starting "More". The first |fixed| items stay first. Entries for
+//  another |use| (null: any), or rated mature or adult, aren't laid out
+export function arrangeItems<T>(
+    galleries: KeptGallery[],
+    use: GalleryUse | null,
+    all: T[],
+    keyOf: (item: T) => string,
+    entryKey: (look: KeptGalleryModel['look']) => string | null,
+    made: (item: T, entry: KeptGalleryModel, heading: { title: string; about?: string } | undefined, again: boolean) => T,
+    more: (item: T) => T,
+    fixed = 0
+): T[] {
     const first = all.slice(0, fixed);
-    const choices = all.slice(fixed);
-    const byKey = new Map(choices.map(c => [c.value, c] as [string, Choice]));
+    const rest0 = all.slice(fixed);
+    const byKey = new Map(rest0.map(c => [keyOf(c), c] as [string, T]));
     const listed = new Set<string>();
-    const out: Choice[] = [];
+    const out: T[] = [];
     for (const g of galleries) {
-        //  the heading waiting for this gallery's next entry here
-        let heading: Choice['heading'] | undefined = { title: g.title, ...(g.about ? { about: g.about } : {}) };
+        let heading: { title: string; about?: string } | undefined = { title: g.title, ...(g.about ? { about: g.about } : {}) };
         for (const item of g.items) {
             if ('heading' === item.kind) {
                 heading = { title: item.heading, ...(item.about ? { about: item.about } : {}) };
@@ -35,32 +45,47 @@ export function arrangeByGalleries(galleries: KeptGallery[], use: GalleryUse | n
                 continue;
             }
             const key = entryKey(item.look);
-            const choice = key ? byKey.get(key) : undefined;
-            if (!choice) {
+            const found = null === key ? undefined : byKey.get(key);
+            if (null === key || !found) {
                 continue;
             }
-            //  a tile of its own, as the entry says; the page's own words
-            //  where the entry has none
-            const tile: Choice = {
-                ...choice,
-                title: item.title,
-                ...(item.words ? { words: item.words } : {}),
-                ...(Object.keys(item.show).length ? { show: item.show } : {}),
-                ...(item.options ? { preset: item.options } : {}),
-                //  the one chosen now, once: on its first tile
-                current: choice.current && !listed.has(choice.value),
-                ...(heading ? { heading } : {}),
-            };
+            out.push(made(found, item, heading, listed.has(key)));
             heading = undefined;
-            listed.add(choice.value);
-            out.push(tile);
+            listed.add(key);
         }
     }
     if (!out.length) {
         return all;
     }
-    const rest = choices.filter(c => !listed.has(c.value));
-    return [...first, ...out, ...rest.map((c, i) => (0 === i ? { ...c, heading: { title: 'More' } } : c))];
+    const rest = rest0.filter(c => !listed.has(keyOf(c)));
+    return [...first, ...out, ...rest.map((c, i) => (0 === i ? more(c) : c))];
+}
+
+//  |choices| for a page offering what galleries list |for: use| (null: a
+//  page that shows all, whatever each is for), each matched to an entry by
+//  its value and |entryKey|: a tile of its own for each entry, with the
+//  entry's title, words, show and options (the page's own words where the
+//  entry gives none; the one chosen now marked on its first tile). The
+//  first |fixed| choices (the page's own: chosen for you, none) stay first
+export function arrangeByGalleries(galleries: KeptGallery[], use: GalleryUse | null, all: Choice[], entryKey: (look: KeptGalleryModel['look']) => string | null, fixed = 0): Choice[] {
+    return arrangeItems(
+        galleries,
+        use,
+        all,
+        c => c.value,
+        entryKey,
+        (choice, item, heading, again) => ({
+            ...choice,
+            title: item.title,
+            ...(item.words ? { words: item.words } : {}),
+            ...(Object.keys(item.show).length ? { show: item.show } : {}),
+            ...(item.options ? { preset: item.options } : {}),
+            current: choice.current && !again,
+            ...(heading ? { heading } : {}),
+        }),
+        c => ({ ...c, heading: { title: 'More' } }),
+        fixed
+    );
 }
 
 //  A gallery entry's library name: the variant it became, or a library

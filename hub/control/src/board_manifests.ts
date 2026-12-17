@@ -91,6 +91,41 @@ export function manifestLooks(value: unknown): LookFile[] {
     return out;
 }
 
+//  A board's gallery as its manifest names it (H47, leaf 1.2): its
+//  gallery files and its models, each by its path from the gallery's own
+//  folder (the first gallery file named its top); null without one
+export interface ManifestGallery {
+    top: string;
+    files: { path: string; sha256: string }[];
+    //  a model's path to its hash as the board published it (its record's key)
+    models: Map<string, string>;
+}
+
+//  a path from a gallery's folder, as a board names one: forward slashes,
+//  never above that folder, no more than 300 characters
+const GalleryPath = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[^\\\u0000-\u001f]{1,300}$/;
+
+export function manifestGallery(value: unknown): ManifestGallery | null {
+    const files = obj(value)?.files;
+    if (!Array.isArray(files)) {
+        return null;
+    }
+    const galleries: { path: string; sha256: string }[] = [];
+    const models = new Map<string, string>();
+    for (const f of files.slice(0, 10_000)) {
+        const e = obj(f);
+        if (!e || 'string' !== typeof e.sha256 || !/^[0-9a-fA-F]{64}$/.test(e.sha256) || 'string' !== typeof e.path || !GalleryPath.test(e.path)) {
+            continue;
+        }
+        if ('gallery' === e.kind && galleries.length < 64) {
+            galleries.push({ path: e.path, sha256: e.sha256.toLowerCase() });
+        } else if ('model' === e.kind) {
+            models.set(e.path, e.sha256.toLowerCase());
+        }
+    }
+    return galleries.length ? { top: galleries[0]!.path, files: galleries, models } : null;
+}
+
 export interface BoardManifestsDeps {
     config: HubConfig;
     list: () => Bbs[];
@@ -186,6 +221,7 @@ export class BoardManifests {
     //  took; and its look files, each at its level
     private slots = new Map<string, Record<string, SlotFile>>();
     private looks = new Map<string, LookFile[]>();
+    private galleries = new Map<string, ManifestGallery>();
     //  measures by file and level, as the file's bytes don't change
     private measured = new Map<string, { measured: string; over: string[] }>();
 
@@ -214,6 +250,24 @@ export class BoardManifests {
     }
 
     //  |board|'s look files, each at its level (step 1)
+    //  A board's gallery (H47): its top file's path, its gallery files as
+    //  the hub keeps them (those not fetched yet left out), and its models'
+    //  paths to their published hashes; null where it names none
+    gallery(board: string): { top: string; files: Map<string, Buffer>; models: Map<string, string> } | null {
+        const g = this.galleries.get(board);
+        if (!g) {
+            return null;
+        }
+        const files = new Map<string, Buffer>();
+        for (const f of g.files) {
+            const body = this.files.read(f.sha256);
+            if (body) {
+                files.set(f.path, body);
+            }
+        }
+        return files.has(g.top) ? { top: g.top, files, models: g.models } : null;
+    }
+
     lookFiles(board: string): LookFile[] {
         return this.looks.get(board) ?? [];
     }
@@ -354,6 +408,14 @@ export class BoardManifests {
                 this.slots.set(bbs.name, Object.fromEntries(slots));
             } else {
                 this.slots.delete(bbs.name);
+            }
+            //  its gallery (H47), where it names one: those of its files taken
+            const gallery = record ? manifestGallery(record.value) : null;
+            const keptGallery = gallery ? { ...gallery, files: gallery.files.filter(f => took.has(f.sha256)) } : null;
+            if (keptGallery && keptGallery.files.some(f => f.path === keptGallery.top)) {
+                this.galleries.set(bbs.name, keptGallery);
+            } else {
+                this.galleries.delete(bbs.name);
             }
             const looks = (record ? manifestLooks(record.value) : []).filter(f => took.has(f.sha256));
             if (looks.length) {
