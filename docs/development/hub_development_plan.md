@@ -1025,6 +1025,8 @@ panel: spoken lines and chat off, leaving the place's events and notices
 alone (arrivals, things used, room notices). **In VR:** a pop-up panel
 showing the same and taking text (the headset's keyboard, or voice).
 
+**The hub's own library, a budget** (the owner's, 2026-12-17: a selection of high-quality models, decks and looks for everyone's defaults, without filling the server's disk): a size budget for the hub's own library (say 500 MB of models, the admin's to set), `hubctl library import` and `library list` saying how much is used, and an import refused past it; builders' uploads keep their own quota. Today the library is about 30 MB (the decks 23 MB). **And board images built off the server** (2026-12-17): each test board update builds its image on the server, leaving the image and its build cache (61 images and 11 GB of cache by then, pruned by hand); build elsewhere and copy the image up, or prune old images after each update, keeping the one running and the one before.
+
 ### H45. Flipbook screens: a model's screen that plays a short video
 
 | | |

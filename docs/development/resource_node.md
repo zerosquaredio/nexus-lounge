@@ -99,7 +99,11 @@ and asks "is it headed?" wherever it shows leaves to people.
   first "cyberdeck - hip worn"); others have one hovering by them, a
   sphere, cube or pyramid (the first "cyberdeck - hovering", else
   "deck"). Six to twelve of each, with lights, for people to choose
-  from, are the aim. **Each chooses theirs on `/me/deck`** (2026-12-15):
+  from, are the aim. **In the library 2026-12-17:** eleven hovering (the Cyber Core first, the
+  default) and nine hip-worn, all CC BY 4.0 and credited (prepared in
+  `art-drafts/packs/cyberdecks`, from `deck-picks.md`); four hip ones with
+  a screen of our own laid over theirs, live. The Wristmounted PC (Viya27)
+  is prepared and waits for the forearm mount. **Each chooses theirs on `/me/deck`** (2026-12-15):
   one of the library's decks (a hip one hovers for a look without
   hips), none, or the default; kept as the profile's `deck_from`
   (schema 41) and sent with them as their person's `deck` (null for
