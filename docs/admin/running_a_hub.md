@@ -520,6 +520,24 @@ sudo hubctl space close ID --outcome "blocked for a week"
 
 Closing a report lets go of what was said in it.
 
+### Voices: a room's sound, sound off, and moderators
+
+Where the hub has voice, moderating sound is its own set of tools,
+described in [voice_server.md](voice_server.md) §11 to §13:
+
+- **A room's own sound:** its owners (and you) lower everyone's voices
+  there or turn voices off, for a time or until changed.
+- **Someone's sound off:** in a place, in all of an owner's places, or on
+  the whole hub (the admins and moderators); they still hear and type.
+- **Moderators** (the `mods` group, named by the root admin; "The hub's
+  admins" below): sound on the hub, sending to the entryway, and keeping
+  out of the space for up to a week, without the rest of an admin's powers.
+- **Pages:** **Your places** for owners (**All places** for admins and
+  moderators) and **Everyone**, with who is where and these controls.
+
+Every act is in the moderation log (`hubctl space log`, and the admin
+page's **Log**) with who did it.
+
 ### Places in the common space
 
 **Physics, height and gates** (since 2026-12-06,

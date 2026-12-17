@@ -249,9 +249,13 @@ changed, from **Room sound** on the map or `/roomsound` in the chat.
 ## 12. Turning someone's sound off
 
 From a person's card, a place's owners can turn their sound off in that
-place or in all the places they own; you (the admins) can also turn it off
-on the whole hub. For a time or until lifted, with a reason the person is
-told.
+place or in all the places they own; you (the admins) and the hub's
+moderators (the `mods` group, [running_a_hub.md](running_a_hub.md)) can
+also turn it off on the whole hub. For a time or until lifted, with a
+reason the person is told ("its moderators turned your sound off", for the
+hub's). **Your places** (`/space/places`) does it for a place one has the
+say over without standing there; **All places** and **Everyone**
+(`/space/everyone`) are the admins' and moderators' (§13).
 
 - **Kept in the registry** (`sound_ban`, schema 46): who, where (a place,
   an owner's places, the hub), who set it, why, until when, and when it
@@ -261,4 +265,24 @@ told.
   voice server's API (`UpdateParticipant`), without sending them out, and
   gives it back once it's lifted; spoken lines there are refused.
 - **Logged** (`sound-ban`, `sound-unban`) with who did it.
-- A hub admin's sound can only be turned off by an admin.
+- A hub admin's or moderator's sound can only be turned off by an admin.
+
+## 13. Moderators, Your places and Everyone
+
+- **Moderators** sit below the admins, named by the root admin alone (the
+  admin page's **People**, or `sudo hubctl group add mods @handle`). They
+  may turn anyone's sound off on the hub and lift it, set any place's
+  sound, send someone to the entryway, and keep them out of the common
+  space for an hour, a day or a week (not for good). Never on an admin or
+  another moderator. Each act is logged with who did it.
+- **Your places** (`/space/places`): a panel for each place one has the
+  say over (its owners; a board's sysop its rooms): who is there now, its
+  room volume and voices off, and whose sound is off there, with **Let them
+  be heard**. For the admins and moderators it is **All places**, every
+  place on the hub.
+- **Everyone** (`/space/everyone`), for the admins and moderators:
+  everyone in the space now and those who left in the last hour (kept in
+  memory: a restart forgets it), whose sound is off on the hub, and who is
+  kept out of the space, with **Let back in**.
+- Both pages ask the hub every 5 seconds, and are linked under the people
+  list on the map and the listening page for those they're for.

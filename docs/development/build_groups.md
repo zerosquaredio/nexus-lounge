@@ -49,7 +49,7 @@ no lists.
 | `group:signed-in` | anyone in the world with an AT account (everyone but guests) |
 | `group:guests` | people in the world without an AT account, shown through a board the hub vouches for (`alice@coolbbs`) |
 | `group:sysops` | the sysops of the hub's registered, active boards |
-| `group:moderators` | the hub's moderators (today: the admin's accounts, `notices.dmTo`; later a list of their own) |
+| `group:moderators` | the hub's admins (`admins.root` and the `admins` group). The moderators below them, since 2026-12-16, are a group of their own, `group:mods` (`admins.moderators`; build_voice.md §2f part 5) |
 | `board:coolbbs` | coolbbs's members (as its reports say), guests among them only if coolbbs is vouched for |
 | `board:coolbbs/sysop` | coolbbs's sysop |
 | `group:NAME` | a group the admin keeps (§3) |

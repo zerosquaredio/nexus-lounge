@@ -368,3 +368,17 @@ the members of the group `admins`. The root makes someone an admin with:
 sudo hubctl group add admins @other-admin.bsky.social
 sudo hubctl group remove admins @other-admin.bsky.social
 ```
+
+**The hub's moderators**, below the admins, are the members of the group
+`mods` (`admins.moderators` in `hub.json`), named by the root alone, here
+or on the admin page's **People**:
+
+```sh
+sudo hubctl group add mods @helper.bsky.social
+sudo hubctl group remove mods @helper.bsky.social
+```
+
+They may turn someone's sound off on the hub, set any place's sound, send
+someone to the entryway and keep them out of the space for a week at most
+([voice_server.md](voice_server.md) §13). The built-in `group:moderators`
+is still the admins.
