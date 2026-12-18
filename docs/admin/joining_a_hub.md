@@ -211,6 +211,16 @@ send the room back to the hub's admin for approval. In the door,
 for those with the say there; on the web, **Your places** has a panel for
 each of your rooms.
 
+**House rules** (board image from 2026-12-18 or later): a room's
+`"houseRules"`, text of at most 1,000 letters, are shown at its door on
+the hub before anyone goes in. Each person agrees with `/agree` the first
+time, and again when the wording changes; you and your sysops aren't
+asked. Like the rest, they're published in the room's record:
+
+```json
+{ "name": "reading", "title": "The Reading Room", "houseRules": "Quiet voices. No spoilers outside #books." }
+```
+
 ### 4.2 A MUD, from MUD clients
 
 If your board hosts a MUD behind a portal (a door bridging to it, as in

@@ -31,6 +31,10 @@ hub with no places set up has just one, the lounge. The first place is the
   walk up to someone or something to stand by them. Others see it on the
   map and in text ("Ana walks up to you").
 - The hub's moderators can move someone; the person moved is told.
+- **House rules:** some places have them. The first time you go in (and
+  again if they change), you're stopped at the door and shown them; type
+  `/agree` to agree and go in. A place's owners set them with
+  `/houserules TEXT` (`/houserules` alone shows them; `none` clears them).
 
 ## On the hub's pages
 

@@ -576,6 +576,12 @@ there an @handle that has signed in here, or a DID. Who may do what:
 - **People are told** who did it and why, at the door or when they speak.
 - **Every act is logged** with who did it (`hubctl space log`, the admin
   page's **Log**).
+- **House rules** (H48 step 7): a place's owners set them with
+  `/houserules TEXT` (a board's rooms, in their records). Everyone else
+  is stopped at its door and shown them, and goes in after `/agree`,
+  again whenever the wording changes; who agreed to which wording is kept
+  (`house_rules_agreed`, schema 53), and goes when they delete their
+  profile.
 - **Steps short of a ban** (H48 step 6): a spectator may still walk,
   talk and play (carry, sit, use things), only not build; starting
   silenced keeps someone quiet until a place's owners or moderators judge

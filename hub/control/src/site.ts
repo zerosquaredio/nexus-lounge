@@ -203,6 +203,7 @@ import { lookOptionsOf, MaxLookHeight, MinLookHeight, Profiles, type Profile } f
 import { PlaceSound, soundSaid, type Sound } from './place_sound.ts';
 import { BuildBans, buildBanText, EntryBans, entryBanText, PlaceBans, SoundBans, soundBanText, type SoundBan, type SoundBanScope } from './sound_bans.ts';
 import { AdminPowers, defaultHubWide, limitText, limitWord, powersOf, within, type HubPowers } from './hub_powers.ts';
+import { HouseRules } from './house_rules.ts';
 import { done, isModerateVerb, parseModerate, refused, usage as moderateUsage, type Act, type Named } from './moderate_command.ts';
 import { parseReport, Presence, type DoorAccess, type ReportedMember } from './presence.ts';
 import { isDid, labelForHost } from './rules.ts';
@@ -545,6 +546,10 @@ export function createSite(deps: SiteDeps): Site {
     //  heard (H48 step 6, Resonite's mute ban)
     const softBans = soundBans ? new PlaceBans(registry.db, 'soft', now) : null;
     const heardHere = soundBans ? new PlaceBans(registry.db, 'heard', now) : null;
+    //  who agreed to which place's house rules (H48 step 7), and the place
+    //  each was last stopped at, for /agree
+    const houseRules = config.space.enabled ? new HouseRules(registry.db, now) : null;
+    const stoppedAt = new Map<string, string>();
     const presence = profiles ? new Presence(registry, config, profiles, deps.directory ?? null, now) : null;
     //  boards' requests and grants (build_access_requests.md)
     const access = deps.access ?? new Access(registry.db, now);
@@ -908,6 +913,8 @@ export function createSite(deps: SiteDeps): Site {
             rights: buildRights,
             //  spectators (H48 step 6)
             spectator: (did, placeId) => spectatorIn(did, placeId),
+            //  house rules agreed to (step 7)
+            agree: did => agreeToRules(did),
             world,
             strings,
             now,
@@ -1163,7 +1170,7 @@ export function createSite(deps: SiteDeps): Site {
         const enter = world.mayEnter;
         world.mayEnter = (did, placeId) => {
             const b = mayBeKeptOut(did) ? entryBanOf(did, placeId) : null;
-            return b ? entryBanText(b, world.place(placeId)?.title ?? placeId) : enter(did, placeId);
+            return b ? entryBanText(b, world.place(placeId)?.title ?? placeId) : (enter(did, placeId) ?? rulesFirst(did, placeId));
         };
     }
     //  An admin's say on a board's room, from hubctl world: approve,
@@ -5028,6 +5035,42 @@ ${list || '<p class="dim">None.</p>'}
         return entryBans?.of(did, placeId, (owner, place) => !!buildRights?.owns({ did: owner }, place)) ?? null;
     }
 
+    //  A place's house rules, before one goes in (H48 step 7): those who
+    //  haven't agreed to their wording are stopped at the door and shown
+    //  them, once; never its owners (a board's sysops), the hub's admins, or
+    //  anyone already inside
+    function rulesFirst(did: string, placeId: string): string | null {
+        const p = world?.place(placeId);
+        //  never the entryway, where everyone arrives: the hub's terms are its rules
+        if (!p?.houseRules || !houseRules || placeId === world?.entry.id || world?.where.get(did)?.place === placeId || isAdmin(did)) {
+            return null;
+        }
+        if (p.owner ? boardSysop(did, p.owner) : buildRights?.owns({ did }, placeId)) {
+            return null;
+        }
+        if (houseRules.agreed(did, placeId, p.houseRules)) {
+            return null;
+        }
+        stoppedAt.set(did, placeId);
+        return `${p.title}'s house rules: ${p.houseRules}\nTo agree and go in, type /agree.`;
+    }
+
+    //  /agree: to the rules of the place |did| was stopped at; then in, by
+    //  the way from where they stand, if there is one
+    function agreeToRules(did: string): string {
+        const placeId = stoppedAt.get(did);
+        const p = placeId ? world?.place(placeId) : null;
+        if (!placeId || !p?.houseRules || !houseRules || !world) {
+            return 'There are no house rules waiting for you to agree to.';
+        }
+        houseRules.agree(did, placeId, p.houseRules);
+        stoppedAt.delete(did);
+        const here = world.where.get(did)?.place;
+        const way = here ? world.place(here)?.exits.find(e => e.to === placeId) : null;
+        const why = way ? world.go(did, way.name) : null;
+        return way && !why ? `You agreed to ${p.title}'s house rules.` : `You agreed to ${p.title}'s house rules: go in again.${why ? ` (${why})` : ''}`;
+    }
+
     //  Whether a place's owners may keep |did| out: not the hub's admins
     //  or anyone with powers on the whole hub
     function mayBeKeptOut(did: string): boolean {
@@ -6802,6 +6845,7 @@ ${footer()}`,
                     }
                     deps.pictures?.forget(who.did);
                     moderation?.forget(who.did);
+                    houseRules?.forget(who.did);
                     themes.forget(who.did);
                     for (const k of mudKeys.list({ did: who.did })) {
                         mudKeys.remove(k.id);

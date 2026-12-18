@@ -16,6 +16,7 @@
 //  the hub read, and the admins' say, are kept in one file, so a board's
 //  rooms are there after a restart even while it is offline.
 
+import { houseRulesOf } from './house_rules.ts';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { AtClient } from './atproto.ts';
@@ -56,6 +57,8 @@ export interface BoardRoom {
     //  outsiders: someone the room keeps out is shown the board's front
     //  door ('join'), or only told no (unset, the record's 'refuse')
     portals?: { name: string; title: string; description: string; outsiders?: 'join' }[];
+    //  its house rules, shown at its door (H48 step 7)
+    houseRules?: string;
     //  its own model and sound (build_board_manifest.md decision 11), by
     //  hash: files the board serves, listed in its manifest, checked when
     //  they're first worn (looks.ts)
@@ -373,6 +376,7 @@ export function roomRecordOf(
     //  carrying, its mobs and resets (step 10c)
     const items = undefined === v.items ? undefined : itemsOf(v.items, BoardItems);
     const reset = undefined === v.reset ? undefined : resetRuleOf(v.reset);
+    const houseRules = houseRulesOf(v.houseRules);
     let mobs: BoardRoom['mobs'];
     if (undefined !== v.mobs) {
         const m = obj(v.mobs);
@@ -418,6 +422,7 @@ export function roomRecordOf(
         exits,
         door,
         ...(enter?.length ? { enter } : {}),
+        ...(houseRules ? { houseRules } : {}),
         ...(rights?.length ? { rights } : {}),
         ...(portals.length ? { portals } : {}),
         ...(items ? { items } : {}),
@@ -486,6 +491,7 @@ export function placesOf(rooms: BoardRoom[], host: string): Place[] {
             mobs: r.mobs ?? { ...DefaultPlaceMobs },
             items: r.items ?? { ...BoardItems },
             ...(r.reset ? { reset: r.reset } : {}),
+            ...(r.houseRules ? { houseRules: r.houseRules } : {}),
             size: r.size ?? { ...DefaultSize },
             spots: r.spots,
             owner: r.bbs,

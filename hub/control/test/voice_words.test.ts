@@ -21,6 +21,7 @@ import { Presence } from '../src/presence.ts';
 import { World } from '../src/world.ts';
 import { WorldStore } from '../src/world_store.ts';
 import { BuildBans } from '../src/sound_bans.ts';
+import { HouseRules } from '../src/house_rules.ts';
 import { Groups } from '../src/groups.ts';
 import { BoardHeader, boardPath, OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
 import { checkInput, checkOutput } from './lexicon_check.ts';
@@ -940,6 +941,37 @@ describe('spoken lines on the running hub', () => {
             assert.equal(canPublish((await h.call('POST', '/space/voice/pass', 'ben')).text), true);
             //  soft is the hub's moderators' alone
             assert.match(said(await cmd('cara', 'silence', '@dan.test soft')).error!, /on the whole hub/);
+        } finally {
+            await h.close();
+        }
+    });
+
+    it("stops people at a place's door with its house rules until they agree (H48 step 7)", async () => {
+        const h = await hub(true, true);
+        try {
+            const store = new WorldStore(h.registry.db);
+            store.setPlaceSets(h.config, 'garden', 'owners', [Cara], 'test');
+            h.world.place('garden')!.houseRules = 'Be kind. No spam.';
+            for (const d of [Ana, Ben, Cara]) {
+                h.world.enter(d);
+            }
+            //  Ben is stopped and shown them; its owner and the admin are not
+            assert.equal(h.world.go(Ben, 'north'), "The Garden's house rules: Be kind. No spam.\nTo agree and go in, type /agree.");
+            assert.equal(h.world.where.get(Ben)!.place, 'entry');
+            assert.equal(h.world.go(Cara, 'north'), null, 'its owner');
+            assert.equal(h.world.go(Ana, 'north'), null, 'the admin');
+            //  agreed, he goes in; and again only when the wording changes
+            const rules = new HouseRules(h.registry.db);
+            rules.agree(Ben, 'garden', 'Be kind. No spam.');
+            assert.equal(h.world.go(Ben, 'north'), null);
+            h.world.go(Ben, 'south');
+            h.world.place('garden')!.houseRules = 'Be kind. No spam. No shouting.';
+            assert.match(h.world.go(Ben, 'north')!, /No shouting/);
+            //  once inside, never put out by them (voice stays)
+            rules.agree(Ben, 'garden', 'Be kind. No spam. No shouting.');
+            h.world.go(Ben, 'north');
+            h.world.place('garden')!.houseRules = 'Changed again.';
+            assert.equal((await h.call('POST', '/space/voice/pass', 'ben')).status, 200);
         } finally {
             await h.close();
         }

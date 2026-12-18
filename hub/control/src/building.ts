@@ -40,6 +40,7 @@ import { AwayMs, legAt, LooseThings, ReachM, resetIn, ResetTimes, type Loose, ty
 import type { Piece } from './physics.ts';
 import type { Instance, Kit, KitData, WorldStore } from './world_store.ts';
 import { afterPublish, DraftSpace, mergeDraft, withSetting, type Clash, type DraftData, type Drafts, type Space } from './drafts.ts';
+import { houseRulesOf } from './house_rules.ts';
 import { parseSet } from './groups.ts';
 import type { LiveState } from './live.ts';
 
@@ -89,6 +90,8 @@ export const Commands = [
     'exit',
     'builders',
     'moderators',
+    'houserules',
+    'agree',
     'undo',
     'history',
     'draft',
@@ -132,6 +135,8 @@ export const EditOps = [
     'exit',
     'builders',
     'moderators',
+    'houserules',
+    'agree',
     'undo',
     'draft',
     'publish',
@@ -985,6 +990,9 @@ export interface BuildingDeps {
     //  why |did| may not build in |placeId| at all, drafts too (a
     //  spectator, hub plan H48 step 6); null if they may
     spectator?: (did: string, placeId: string) => string | null;
+    //  /agree (H48 step 7): |did| agrees to the house rules of the place
+    //  they were stopped at, and goes in; what to tell them
+    agree?: (did: string) => string;
     //  a line for someone, on every stream they have, in their language
     //  (|line| given their Accept-Language); and a person's name to say
     tell?: (did: string, line: (accept: string | undefined) => string) => void;
@@ -1698,6 +1706,34 @@ export class Building {
             return this.kitsSaid(did, 'line' in input ? unquote(rest) : (input.op.name ?? ''), t);
         }
         const owns = this.deps.rights.owns(me, place.id);
+        //  agreeing to a place's house rules at its door (H48 step 7)
+        if ('agree' === name) {
+            return said('build.agree', this.deps.agree ? this.deps.agree(did) : t('build.agree.none'));
+        }
+        //  its house rules, shown at its door before one goes in (step 7):
+        //  set by its owners; a board's rooms', by the board
+        if ('houserules' === name) {
+            const root = place.draftOf?.place ?? place.id;
+            const real = this.deps.world.place(root);
+            const rootTitle = real?.title ?? placeName;
+            const given = 'line' in input ? rest : (input.op.text ?? '');
+            if (!given.trim()) {
+                return real?.houseRules ? r('build.houserules', { place: rootTitle, rules: real.houseRules }) : r('build.houserules.none', { place: rootTitle });
+            }
+            if (real?.owner) {
+                return r('build.houserules.board', { place: rootTitle, bbs: real.owner });
+            }
+            if (root === this.deps.world.entry.id) {
+                return r('build.houserules.entry', { place: rootTitle });
+            }
+            if (!this.deps.rights.owns(me, root)) {
+                return r('build.houserules.owners', { place: rootTitle });
+            }
+            const text = 'none' === given.trim().toLowerCase() ? null : houseRulesOf(unquote(given));
+            this.store.setPlaceSetting(this.deps.config, root, 'houseRules', text ?? undefined, did, text ? 'house rules' : 'no house rules');
+            this.reload();
+            return text ? r('build.houserules.set', { place: rootTitle, rules: text }) : r('build.houserules.cleared', { place: rootTitle });
+        }
         if ('rules' === name) {
             const rule = ('line' in input ? (rest.split(/\s+/)[0] ?? '') : (input.op.rule ?? '')).toLowerCase();
             const root = place.draftOf?.place ?? place.id;

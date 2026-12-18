@@ -36,6 +36,8 @@
             "exit",
             "builders",
             "moderators",
+            "houserules",
+            "agree",
             "undo",
             "draft",
             "publish",

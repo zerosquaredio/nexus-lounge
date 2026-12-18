@@ -21,6 +21,7 @@
 //  from the world store (world_store.ts) since H36's step 1.
 
 import type { HubConfig } from './config.ts';
+import { houseRulesOf, MaxHouseRules } from './house_rules.ts';
 import { HubError } from './errors.ts';
 import { parseSet, settingSets } from './groups.ts';
 import type { Furniture, RoomOwn } from './board_places.ts';
@@ -169,6 +170,9 @@ export interface Place {
     //  kick, silence and respawn there, as Resonite's Moderator role, but
     //  not build or own
     mods?: string[];
+    //  its house rules, shown at its door before one goes in (H48 step 7):
+    //  its owners', or a board's room record's
+    houseRules?: string;
     //  what each level may do there (build_building.md step 5c, decision
     //  7 of §9.5): typed commands do all they can (none said), place and
     //  make only kits (kits), or nothing that places, moves or shapes
@@ -691,6 +695,10 @@ export function placesOf(config: HubConfig): Place[] {
                 rules = { text: r.text as TextRule };
             }
         }
+        const houseRules = undefined === p.houseRules ? null : houseRulesOf(p.houseRules);
+        if (undefined !== p.houseRules && !houseRules) {
+            throw bad(`${id}'s houseRules are text, at most ${MaxHouseRules} letters`);
+        }
         let offers: Place['offers'];
         if (undefined !== p.offers) {
             const o = p.offers;
@@ -744,6 +752,7 @@ export function placesOf(config: HubConfig): Place[] {
             ...(owners.length ? { owners } : {}),
             ...(build.length ? { build } : {}),
             ...(mods.length ? { mods } : {}),
+            ...(houseRules ? { houseRules } : {}),
             ...(rules ? { rules } : {}),
             ...(offers ? { offers } : {}),
             ...(undefined !== p.players ? { players: p.players as number } : {}),
