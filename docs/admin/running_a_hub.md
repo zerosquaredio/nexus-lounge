@@ -453,8 +453,10 @@ each refusal.
 
 ## 4. Moderation
 
-The hub has two kinds of moderation, for two different things. Blocks
-reach voice in places too: the hub takes a blocked person out of any voice
+The hub has two kinds of moderation, for two different things: bans of
+BBSes, and looking after the common space, where people also look after
+it from inside (below, "Who may do what in the common space"). Space bans
+reach voice in places too: the hub takes a banned person out of any voice
 room within seconds ([voice_server.md](voice_server.md) §3).
 
 ### BBSes: bans
@@ -528,10 +530,79 @@ report carries what was said in the room in the minutes before it
 ```sh
 sudo hubctl space reports        # the open ones
 sudo hubctl space report ID      # one, with what was said
-sudo hubctl space close ID --outcome "blocked for a week"
+sudo hubctl space close ID --outcome "banned for a week"
 ```
 
 Closing a report lets go of what was said in it.
+
+### Who may do what in the common space
+
+Besides you at the command line, people look after the space from inside
+it, each where they have the say. They act from a person's card (click
+their name on the map or in the chat) or by typing, in the hub's chat or
+a board's door, with the same words as `hubctl` (Resonite's):
+
+| Type | Does |
+|---|---|
+| `/kick NAME` | out of the place: to the entryway, or out of a board's rooms by its door |
+| `/ban NAME [30m\|12h\|7d\|forever] [why]` | keep them out (where depends on who types it, below); for good unless a time is given, or as long as the one typing may |
+| `/unban NAME` | let them back in |
+| `/silence NAME [1h\|1d\|forever] [why]` | their sound off; they still hear, type and read |
+| `/unsilence NAME` | their sound back on |
+| `/respawn NAME` | back where one comes in, in the place they're in (for someone stuck) |
+| `/moderators WHO` | (a place's owners) name its moderators; `none` for nobody |
+| `/users` | who is where (as `/who`) |
+
+NAME is a name as shown (with or without the @), or for someone not
+there an @handle that has signed in here, or a DID. Who may do what:
+
+| Who | Where | Kick and respawn | Silence | Ban | Named by |
+|---|---|---|---|---|---|
+| **The hub's admins** | the whole hub | yes | for good | from the whole space, for good | the root admin (group `admins`) |
+| **The hub's moderators**, and those `space.moderation.hubWide` names | the whole hub | as it says | up to its limit | from the whole space, up to its limit | you: the `mods` group by default, a week's bans, silence for good |
+| **A board's sysops** | its rooms | yes | yes | from its rooms | the board |
+| **Those a board's room gives room rights** | that board's rooms | yes | yes | no | the board's room records |
+| **A place's owners** | their place | yes | there, or in all their places | from all their places (never the entryway) | you (`hubctl world owners`, the admin page's **Places**) |
+| **A place's moderators** | that place | yes | there | no | its owners (`/moderators`, `hubctl world moderators`, **Places**) |
+
+- **Nobody acts on someone above them:** only an admin acts on an admin
+  or on anyone with hub-wide powers; a place's moderator never on its
+  owners or another moderator; an owner never on another owner.
+- **Where one acts:** on the whole hub where one has that power; else in
+  the place one stands in, where one has the say there.
+- **People are told** who did it and why, at the door or when they speak.
+- **Every act is logged** with who did it (`hubctl space log`, the admin
+  page's **Log**).
+- **Owners and moderators** have **In your places** on a person's card,
+  as the hub's moderators have their own section, each with only their
+  own powers.
+
+**Who may act on the whole hub, and how far,** is yours to choose, in `space.moderation.hubWide`: a list of sets of people (named
+as builders and owners are: `group:NAME`, `board:NAME/sysop`, a DID; never
+a Bluesky list), each with a title shown on their card, and what it gives
+them: `kick` (send to the entryway, and respawn), `ban` (from the whole
+common space) and `silence` (sound off on the whole hub), each the longest
+it may last (`"30m"`, `"12h"`, `"7d"`, `"forever"`) or `false`. Someone in
+several gets them all, the longest of each. Without it, the moderators'
+group as above:
+
+```json
+"space": {
+  "moderation": {
+    "hubWide": [
+      { "title": "moderator", "who": ["group:mods"], "kick": true, "ban": "7d", "silence": "forever" },
+      { "title": "sysop", "who": ["board:coolbbs/sysop", "board:otherbbs/sysop"], "kick": true, "ban": "1d" },
+      { "title": "event staff", "who": ["group:event-staff"], "kick": true, "silence": "2h" }
+    ]
+  }
+}
+```
+
+The admins may do all of it, for good. Nobody listed acts on an admin or
+on anyone else listed (ask an admin); a ban or silence past their limit
+is refused, and typed without a time it lasts as long as they may. Anyone
+listed gets **All places** and **Everyone**; those who may silence also
+set any place's sound. Restart the hub after changing it.
 
 ### Voices: a room's sound, sound off, and moderators
 
@@ -542,9 +613,9 @@ described in [voice_server.md](voice_server.md) §11 to §13:
   there or turn voices off, for a time or until changed.
 - **Someone's sound off:** in a place, in all of an owner's places, or on
   the whole hub (the admins and moderators); they still hear and type.
-- **Moderators** (the `mods` group, named by the root admin; "The hub's
-  admins" below): sound on the hub, sending to the entryway, and keeping
-  out of the space for up to a week, without the rest of an admin's powers.
+- **Moderators** (the `mods` group, named by the root admin, and those
+  `space.moderation.hubWide` names; above): sound on the hub, sending to
+  the entryway, and banning from the space, each as far as they may.
 - **Pages:** **Your places** for owners (**All places** for admins and
   moderators) and **Everyone**, with who is where and these controls.
 
@@ -1019,17 +1090,9 @@ boards' rooms that aren't open yet. From the map or chat, clicking
 someone, an admin may also send them to the entryway, ban them from
 the common space for an hour, a day, a week or for good, and unban
 them: the same as `hubctl space kick` and `space ban`, in the
-moderation log with which admin did it. Never another admin. Or typed in
-the chat or a board's door: `/kick NAME`, `/ban NAME [7d] [why]`,
-`/unban NAME`, `/silence NAME [1h] [why]`, `/unsilence NAME`, `/respawn
-NAME` (H48). Typed by an admin or moderator, these act on the whole hub
-(a moderator's ban is a week unless shorter); by a board's sysop, in its
-rooms; by a place's owner, in that place (kick, silence and respawn), and
-`/ban` keeps someone out of all the places that owner owns (never the
-entryway, never an admin or anyone with hub-wide powers). A place's
-**moderators**, named by its owners (`/moderators`, `hubctl world
-moderators`, or the admin page's **Places**), kick, silence and respawn
-there, as Resonite's Moderator role.
+moderation log with which admin did it. Never another admin. The same
+may be typed in the chat or a board's door (`/kick`, `/ban`, ...): §4,
+"Who may do what in the common space".
 
 **The hub's moderators** (below the admins; build_voice.md §2f part 5).
 The root admin names them, in the admin page's **People** (by DID, or the
@@ -1044,33 +1107,9 @@ or another moderator, and nothing else an admin does. Each act is in the
 moderation log with who did it. Owners of places get **Your places**
 (`/space/places`) for their own.
 
-**Who else may act on the whole hub, and how far** (H48 step 3) is yours
-to choose, in `space.moderation.hubWide`: a list of sets of people (named
-as builders and owners are: `group:NAME`, `board:NAME/sysop`, a DID; never
-a Bluesky list), each with a title shown on their card, and what it gives
-them: `kick` (send to the entryway, and respawn), `ban` (from the whole
-common space) and `silence` (sound off on the whole hub), each the longest
-it may last (`"30m"`, `"12h"`, `"7d"`, `"forever"`) or `false`. Someone in
-several gets them all, the longest of each. Without it, the moderators'
-group as above:
-
-```json
-"space": {
-  "moderation": {
-    "hubWide": [
-      { "title": "moderator", "who": ["group:mods"], "kick": true, "ban": "7d", "silence": "forever" },
-      { "title": "sysop", "who": ["board:coolbbs/sysop", "board:otherbbs/sysop"], "kick": true, "ban": "1d" },
-      { "title": "event staff", "who": ["group:event-staff"], "kick": true, "silence": "2h" }
-    ]
-  }
-}
-```
-
-The admins may do all of it, for good. Nobody listed acts on an admin or
-on anyone else listed (ask an admin); a ban or silence past their limit
-is refused, and typed without a time it lasts as long as they may. Anyone
-listed gets **All places** and **Everyone**; those who may silence also
-set any place's sound. Restart the hub after changing it.
+Others may be given some of a moderator's powers on the whole hub, each
+as far as you say (`space.moderation.hubWide`): see §4, "Who may do what
+in the common space".
 
 ```json
 "admins": { "root": "you.bsky.social" }

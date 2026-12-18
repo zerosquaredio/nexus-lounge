@@ -279,7 +279,11 @@ say over without standing there; **All places** and **Everyone**
   may turn anyone's sound off on the hub and lift it, set any place's
   sound, send someone to the entryway, and keep them out of the common
   space for an hour, a day or a week (not for good). Never on an admin or
-  another moderator. Each act is logged with who did it.
+  another moderator. Each act is logged with who did it. Others may be
+  given some of this, each as far as `space.moderation.hubWide` says, and
+  a place's own moderators turn sound off there
+  ([running_a_hub.md](running_a_hub.md) §4, "Who may do what in the
+  common space").
 - **Your places** (`/space/places`): a panel for each place one has the
   say over (its owners; a board's sysop its rooms): who is there now, its
   room volume and voices off, and whose sound is off there, with **Let them

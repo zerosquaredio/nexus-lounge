@@ -117,8 +117,12 @@ as people come and go.
 The hub's **moderators**, whom its root admin names, help the admins look
 after everyone. Like the admins, they may turn someone's sound off on the
 whole hub, send them to the entryway, and keep them out of the common
-space for up to a week, from a person's card; they have the say over every
-place's sound. Their page is **All places**, and **Everyone** lists everyone
+space for up to a week, from a person's card or by typing (`/silence`,
+`/kick`, `/ban`: [the common space](the_common_space.md#moderating-where-you-have-the-say));
+they have the say over every place's sound. A hub may give others some of
+this too, such as its boards' sysops or event staff, each as far as it
+says; your card shows what you may do. A place's owners may also name its
+own **moderators**, who turn sound off there. Their page is **All places**, and **Everyone** lists everyone
 in the space now and those who left in the last hour, wherever they are,
 with whose sound is off on the hub and who is kept out. A moderator can't
 act on an admin or another moderator. When it's the hub that turned your
