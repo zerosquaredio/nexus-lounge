@@ -31,6 +31,8 @@ const Types: Record<string, string> = {
     //  audio, for a station of the node's own tracks (playlists.ts)
     '.opus': 'audio/ogg',
     '.ogg': 'audio/ogg',
+    //  a Kokoro voice to speak one's typed lines in (the hub's voice_files.ts)
+    '.kokoro': 'application/x-kokoro-voice',
 };
 
 //  files no one means to share: Windows' and macOS's own

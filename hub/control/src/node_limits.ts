@@ -11,9 +11,12 @@ import { MaxImageBytes, MaxTextBytes } from './assets.ts';
 import { HubError } from './errors.ts';
 import { Moderation } from './moderation.ts';
 import type { Registry } from './registry.ts';
+import { VoiceFileBytes } from './voice_files.ts';
 
-//  (audio: a station's own tracks, Ogg; resource_node.md §1.2)
-export type NodeLimitForm = 'image' | 'text' | 'ansi' | 'model' | 'audio';
+//  (audio: a station's own tracks, Ogg; resource_node.md §1.2; voice: a
+//  Kokoro voice file, voice_files.ts, always its one size, so not the
+//  admin's to set and not among LimitForms)
+export type NodeLimitForm = 'image' | 'text' | 'ansi' | 'model' | 'audio' | 'voice';
 export type NodeLimits = Record<NodeLimitForm, number>;
 
 export const LimitForms: readonly NodeLimitForm[] = ['image', 'text', 'ansi', 'model', 'audio'];
@@ -24,6 +27,7 @@ export const DefaultLimits: Readonly<NodeLimits> = {
     ansi: MaxAnsiBytes,
     model: 8 * 1024 * 1024,
     audio: 16 * 1024 * 1024,
+    voice: VoiceFileBytes,
 };
 
 //  The most an admin may set: what the hub can open in memory at once
@@ -33,6 +37,7 @@ export const CeilingLimits: Readonly<NodeLimits> = {
     ansi: 1024 * 1024,
     model: 64 * 1024 * 1024,
     audio: 64 * 1024 * 1024,
+    voice: VoiceFileBytes,
 };
 export const FloorBytes = 1024;
 

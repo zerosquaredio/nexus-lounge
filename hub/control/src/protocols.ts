@@ -30,8 +30,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
     leaf: {
         //  1.1: a manifest's files say their level and how they were made
         //  (build_asset_levels.md step 1); 1.2: a gallery, gallery files and
-        //  the paths of the models they name (H47)
-        version: '1.2',
+        //  the paths of the models they name (H47); 1.3: voices a board's
+        //  members may speak in (kind voice, with a title; build_voice.md §2e)
+        version: '1.3',
         about: 'What every connected program has: a file by its hash, its status, the tunnel\'s rules',
         lexicons: 'nexus.cyberspace.leaf',
     },

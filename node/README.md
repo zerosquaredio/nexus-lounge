@@ -278,8 +278,12 @@ into the page.
   (`desktop.ini`, `Thumbs.db`), and anything reached through a link or
   shortcut, so nothing outside your folders is served.
 - The hub opens PNG, JPEG and WebP pictures (up to 2 MB), text (256 KB), ANSI
-  art (`.ans`, 64 KB) and GLB models (8 MB). Other files are listed but
-  can't be opened yet.
+  art (`.ans`, 64 KB), GLB and VRM models (8 MB), Ogg audio for your own
+  stations, and Kokoro voice files (`.kokoro`, 522,240 bytes): a voice to
+  speak your typed lines in, chosen on your profile on the hub (whoever
+  hears you fetches it from the hub, so share only one you may, and none
+  made to sound like a real person). Other files are listed but can't be
+  opened yet.
 - The hub keeps copies of files you've opened, and of small ones, in a
   cache of its own, so they still open while your machine is off. A file
   you remove from your folders leaves the hub's cache within a few minutes

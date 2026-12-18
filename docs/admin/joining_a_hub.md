@@ -654,6 +654,37 @@ include outside it, or a file over 256 KB, is left out. Models the
 gallery doesn't list still show, after the rest under "More". Hubs older
 than leaf 1.2 ignore the gallery.
 
+### 7.4 Voices for your members
+
+Where the hub speaks typed lines aloud, your members can speak theirs in a
+voice your board offers. A voice is a Kokoro voice file (510 rows of 256
+numbers, always 522,240 bytes; `.kokoro` by custom). Name each in the
+board's settings, as a path from the board's folder or a full one, or with
+a name and a credit:
+
+```hjson
+atProto: {
+    publishing: {
+        voices: [
+            config/voices/neon-cat.kokoro
+            {
+                path: config/voices/deep-hum.kokoro
+                title: Deep hum
+                credit: { text: "By Ana", url: "https://example.org/ana", licence: "CC0-1.0" }
+            }
+        ]
+    }
+}
+```
+
+At most 50. A file that isn't a voice (the wrong size, or numbers out of
+range) is left out, and the board's log says why. Without a title, a voice
+is named from its file ("Neon cat"). Members who confirmed your board at
+the hub see them on their profile under **Your own**. Everyone who hears
+a member fetches the voice from the hub, so offer only voices you may
+share, and none made to sound like a real person; the hub's admin may
+stop one. Hubs older than leaf 1.3 ignore voices.
+
 ## 8. Your members and the hub
 
 - **Logging in.** Members choose **bluesky login** and approve in a

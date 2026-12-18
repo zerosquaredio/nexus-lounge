@@ -22,6 +22,7 @@ import { MaxSitesBytes, sitesOf, type NodeSite } from './node_sites.ts';
 import { accountsOf, MaxAccountsBytes, type NodeAccount } from './node_accounts.ts';
 import { mayShareFiles } from './stations.ts';
 import { DefaultLimits, limitsQuery, nodeLimits, sizeName, type NodeLimitForm, type NodeLimits } from './node_limits.ts';
+import { checkVoiceFile, VoiceFileBytes, VoiceMediaType, voiceFileTitle, type VoiceFileOffer } from './voice_files.ts';
 
 //  the kinds of file a node lists, as its limits name them
 export type NodeForm = NodeLimitForm;
@@ -36,6 +37,8 @@ export const Forms: Readonly<Record<string, { form: NodeForm }>> = {
     'text/x-ansi': { form: 'ansi' },
     'model/gltf-binary': { form: 'model' },
     'audio/ogg': { form: 'audio' },
+    //  a Kokoro voice (voice_files.ts), .kokoro on a node
+    [VoiceMediaType]: { form: 'voice' },
 };
 
 //  How each form is served
@@ -45,6 +48,7 @@ const ServedAs: Readonly<Record<NodeForm, string>> = {
     ansi: 'text/plain; charset=ibm437',
     model: 'model/gltf-binary',
     audio: 'audio/ogg',
+    voice: 'application/octet-stream',
 };
 
 //  Files this small are fetched when the list is read, not when opened
@@ -583,6 +587,37 @@ export class NodeFiles {
         return body ? { body, type: row.type } : null;
     }
 
+    //  The voice files |did| may speak in from nodes (build_voice.md §2e,
+    //  decision 4.4): their own nodes' first, then those others share with
+    //  them; each named from its file
+    voices(did: string): VoiceFileOffer[] {
+        const rows = this.db
+            .prepare(
+                `SELECT f.node, f.path, f.sha256 FROM node_file f JOIN bbs b ON b.name = f.node
+                 WHERE b.kind = 'node' AND b.state = 'active' AND f.type = ? AND f.size = ?
+                   AND EXISTS (SELECT 1 FROM json_each(f.for_dids) WHERE value = ? OR value = 'anyone')
+                 ORDER BY b.sysop_did != ?, f.node, f.path LIMIT 200`
+            )
+            .all(VoiceMediaType, VoiceFileBytes, did, did) as { node: string; path: string; sha256: string }[];
+        const seen = new Set<string>();
+        return rows.flatMap(r => (seen.has(r.sha256) || r.path.startsWith('@') ? [] : (seen.add(r.sha256), [{ sha256: r.sha256, source: 'node' as const, origin: r.node, title: voiceFileTitle(r.path) }])));
+    }
+
+    //  A voice file's bytes, |node|'s |sha256|, for those who hear the one
+    //  who chose it: from the cache, else fetched, and checked
+    async openVoice(node: string, sha256: string): Promise<Buffer | null> {
+        if (!Sha256Re.test(sha256)) {
+            return null;
+        }
+        const row = this.db
+            .prepare(
+                `SELECT f.type, f.size FROM node_file f JOIN bbs b ON b.name = f.node
+                 WHERE f.node = ? AND f.sha256 = ? AND f.type = ? AND b.kind = 'node' AND b.state = 'active' LIMIT 1`
+            )
+            .get(node, sha256, VoiceMediaType) as { type: string; size: number } | undefined;
+        return row ? this.take(node, sha256, row.type, row.size) : null;
+    }
+
     //  A station's track, |node|'s file |sha256|, for a listener the caller
     //  found may hear it (stations.ts): its bytes, as the node listed them
     async openTrack(node: string, sha256: string): Promise<Buffer | null> {
@@ -766,6 +801,8 @@ export function checkNodeFile(body: Buffer, sha256: string, size: number, type: 
             const head = body.subarray(0, 4096);
             return 'OggS' === body.toString('latin1', 0, 4) && (head.includes('OpusHead') || head.includes('\x01vorbis', 0, 'latin1')) ? null : 'not Ogg audio (Opus or Vorbis)';
         }
+        case 'voice':
+            return checkVoiceFile(body);
     }
 }
 

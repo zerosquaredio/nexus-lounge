@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeConfig } from '../src/config.ts';
 import { checkNodeFile, NodeFiles } from '../src/node_files.ts';
+import { VoiceFileBytes, VoiceMediaType } from '../src/voice_files.ts';
 import { DefaultLimits, limitsQuery, nodeLimits, setNodeLimits } from '../src/node_limits.ts';
 import { webpSize } from '../src/pictures.ts';
 import type { Registry } from '../src/registry.ts';
@@ -288,6 +289,35 @@ describe("resource nodes' files on the hub", () => {
         );
         assert.deepEqual(files.models(Ben).map(m => [m.path, m.sha256, m.owner, m.picture]), [['shared/gift.glb', theirs, Ana, null]], 'only what is shared with them');
         assert.ok(files.models(Ana).some(m => m.sha256 === still));
+    });
+
+    it("lists the voice files someone may speak in on nodes, named from their files, and opens one checked (build_voice.md §2e)", async () => {
+        const voice = Buffer.alloc(VoiceFileBytes);
+        for (let i = 0; i < voice.length; i += 4) {
+            voice.writeFloatLE(Math.cos(i) * 0.4, i);
+        }
+        const mine = add('voices/neon-cat.kokoro', voice, VoiceMediaType);
+        const shared = Buffer.from(voice);
+        shared.writeFloatLE(0.1, 0);
+        const gift = add('shared/deep_hum.kokoro', shared, VoiceMediaType, [Ana, Ben]);
+        //  the wrong size: not listed as a voice
+        add('voices/short.kokoro', Buffer.alloc(64), VoiceMediaType);
+        //  its numbers out of range: listed by its size, refused when opened
+        const wild = Buffer.from(voice);
+        wild.writeFloatLE(Number.NaN, 8);
+        const bad = add('voices/wild.kokoro', wild, VoiceMediaType);
+        const files = hub(1024 * 1024, 100, { share: 'open' });
+        await files.refresh();
+        assert.deepEqual(
+            files.voices(Ana).map(v => [v.title, v.sha256, v.source]),
+            [['Deep hum', gift, 'node'], ['Neon cat', mine, 'node'], ['Wild', bad, 'node']]
+        );
+        assert.deepEqual(files.voices(Ben).map(v => v.title), ['Deep hum'], 'only what is shared with them');
+        const node = files.voices(Ana)[0]!.origin;
+        assert.deepEqual(await files.openVoice(node, mine), voice);
+        assert.equal(await files.openVoice(node, bad), null, 'not a voice');
+        assert.equal(await files.openVoice(node, sha(Buffer.from('nothing'))), null);
+        assert.equal(checkNodeFile(wild, bad, wild.length, VoiceMediaType), 'not a Kokoro voice (its numbers are out of range)');
     });
 
     it("reads a node's gallery for its models page: its top one, its includes, only what's shared (H47)", async () => {

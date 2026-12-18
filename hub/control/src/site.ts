@@ -58,6 +58,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Duplex } from 'node:stream';
 import { BbsChatPath, ChatPath, type Chat } from './chat.ts';
 import { SweepMs, type Voice } from './voice.ts';
+import { checkVoiceFile, fileVoiceId, isFileVoice, shaOfVoice, VoiceFiles, type VoiceFileOffer } from './voice_files.ts';
 import { HearChoices, speakingVoice, speechVoiceOf, voiceSettingsOf, voiceTitle, WordModelNames, type SpeechVoice, type VoiceSettings, type VoiceWords } from './voice_words.ts';
 import {
     chatPageBody,
@@ -173,7 +174,7 @@ import { claimsOf, type MemberAssets } from './member_assets.ts';
 import { sizeText, type BoardFiles } from './board_files.ts';
 import type { BoardManifests } from './board_manifests.ts';
 import { classOfSlot, LevelNames, modelBytes } from './levels.ts';
-import type { Deck, HubLooks, LibraryName, LibraryVariant, LookRef, WorldLooks } from './looks.ts';
+import type { Deck, FileCredit, HubLooks, LibraryName, LibraryVariant, LookRef, WorldLooks } from './looks.ts';
 import { DeckChooser, DeckPath, deckChoices, deckTitle } from './deck_page.ts';
 import { arrangeByGalleries, arrangeItems, galleryNameOrder, keptFromGallery, LibraryBrowser, libraryChoices, libraryKeyOf, libraryNameOf } from './gallery_pages.ts';
 import { filesSource, readGallery } from './gallery.ts';
@@ -519,6 +520,17 @@ export function createSite(deps: SiteDeps): Site {
     const profiles = config.space.enabled ? new Profiles(registry.db, () => new Date(now())) : null;
     //  people's own themes, their choices and boards' (design pass step 5)
     const themes = new Themes(registry.db, () => new Date(now()));
+    //  voices of one's own (build_voice.md §2e, decision 4.4): Kokoro voice
+    //  files from one's nodes and the boards one confirmed, those chosen kept
+    const voiceFiles = new VoiceFiles(registry.db, () => new Date(now()));
+    //  the voice files |did| may speak in now, none the admin stopped
+    const voiceOffers = (did: string): VoiceFileOffer[] =>
+        [
+            ...(deps.nodeFiles?.voices(did) ?? []),
+            ...(presence?.confirmedBoards(did) ?? []).flatMap(b => deps.boardManifests?.voices(b) ?? []),
+        ].filter(v => !voiceFiles.stopped(v.sha256));
+    //  whether |did| may still speak in |name| (a voice file's)
+    const voiceUsable = (did: string) => (name: string) => isFileVoice(name) && voiceOffers(did).some(v => v.sha256 === shaOfVoice(name));
     //  each place's own sound, where the hub has voice (build_voice.md §2f)
     const placeSound = deps.voice && config.space.enabled ? new PlaceSound(registry.db, now) : null;
     //  people whose sound is off: in a place, an owner's places, the hub (§2f)
@@ -1276,7 +1288,7 @@ export function createSite(deps: SiteDeps): Site {
                 return;
             }
             const installed = words.speech().voices;
-            const voice = speakingVoice(m.did, profiles.voice(m.did).as, installed);
+            const voice = speakingVoice(m.did, profiles.voice(m.did).as, installed, voiceUsable(m.did));
             if (voice) {
                 const text = Array.from(m.text.replace(/[\x00-\x1f\x7f]+/g, ' ').trim()).slice(0, MaxSpoken).join('');
                 live?.said(m.did, place.id, text, voice);
@@ -2916,12 +2928,36 @@ ${devicesSection(s.write && models.includes(s.model) ? s.model : (models[0] ?? '
         }
         const button = (name: string, value: string, label: string) =>
             `<form class="inline" method="post" action="/me/voice"><input type="hidden" name="${name}" value="${value}"><button>${esc(label)}</button></form>`;
-        const now = speakingVoice(did, s.as, installed)!;
+        const offers = voiceOffers(did);
+        const now = speakingVoice(did, s.as, installed, voiceUsable(did))!;
+        //  a voice's name: Kokoro's, or a voice file's, and where it's from
+        const from = (v: VoiceFileOffer) => ('node' === v.source ? `from ${v.origin}` : `${v.origin}'s`);
+        const title = (name: string) => {
+            if (!isFileVoice(name)) {
+                return voiceTitle(name);
+            }
+            const v = offers.find(o => o.sha256 === shaOfVoice(name)) ?? voiceFiles.get(shaOfVoice(name));
+            return v ? `${v.title} (${from(v)})` : 'a voice of your own';
+        };
         const said = (v: { a: string; b: string | null; k: number }) =>
-            v.b ? `a blend: ${Math.round(v.k * 100)}% ${voiceTitle(v.a)}, ${Math.round((1 - v.k) * 100)}% ${voiceTitle(v.b)}` : voiceTitle(v.a);
+            v.b ? `a blend: ${Math.round(v.k * 100)}% ${title(v.a)}, ${Math.round((1 - v.k) * 100)}% ${title(v.b)}` : title(v.a);
+        const option = (value: string, label: string, chosen: string | null) =>
+            `<option value="${esc(value)}"${value === chosen ? ' selected' : ''}>${esc(label)}</option>`;
         const options = (chosen: string | null, none: string) =>
             (none ? `<option value="">${esc(none)}</option>` : '') +
-            installed.map(v => `<option value="${esc(v)}"${v === chosen ? ' selected' : ''}>${esc(voiceTitle(v))}</option>`).join('');
+            (offers.length ? '<optgroup label="The hub\'s voices">' : '') +
+            installed.map(v => option(v, voiceTitle(v), chosen)).join('') +
+            (offers.length
+                ? `</optgroup><optgroup label="Your own: from your nodes and boards">${offers.map(v => option(fileVoiceId(v.sha256), `${v.title} (${from(v)})`, chosen)).join('')}</optgroup>`
+                : '');
+        //  the credits of the voice files in use, as their licences ask
+        const link = (text: string, url?: string) => (url && /^https:\/\//.test(url) ? `<a href="${esc(url)}" rel="noopener nofollow ugc">${esc(text)}</a>` : esc(text));
+        const creditHtml = (c: FileCredit) => `${link(c.text, c.url)}${c.licence ? `, ${link(c.licence, c.licenceUrl)}` : ''}`;
+        const credits = [now.a, now.b]
+            .filter((n): n is string => !!n && isFileVoice(n))
+            .map(n => offers.find(o => o.sha256 === shaOfVoice(n)) ?? voiceFiles.get(shaOfVoice(n)))
+            .filter((v): v is VoiceFileOffer => !!v?.credit)
+            .map(v => `${esc(v.title)}: ${creditHtml(v.credit!)}`);
         const shares = [9, 8, 7, 6, 5, 4, 3, 2, 1]
             .map(t => `<option value="${t * 10}"${Math.round(now.k * 10) === t ? ' selected' : ''}>${t * 10}% the first, ${100 - t * 10}% the second</option>`)
             .join('');
@@ -2938,7 +2974,10 @@ ${devicesSection(s.write && models.includes(s.model) ? s.model : (models[0] ?? '
 <label for="speech-share" class="sr">How much of each</label> <select id="speech-share" name="share">${shares}</select>
 <button>Use this voice</button></p></form>
 ${s.as ? `<p>${button('as', 'default', 'Let the hub pick my voice')}</p>` : ''}
-<p class="hint">The voices are Kokoro's (hexgrad, Apache 2.0); none imitates a real person, and a blend of two is a voice of your own.
+${credits.length ? `<p class="hint">${credits.join('<br>')}</p>` : ''}
+<p class="hint">The hub's voices are Kokoro's (hexgrad, Apache 2.0); none imitates a real person, and a blend of two is a voice of your own.
+A voice file of your own (a Kokoro voice, named <code>.kokoro</code> on your node, or one a board you confirmed offers) is heard by everyone who hears you:
+use only one you may share, never one made to sound like a real person; this hub's admin may stop one.
 Speech is made in each listener's browser (a download of about 95 MB the first time), and nothing you type leaves the hub's chat.</p>`;
     }
 
@@ -4988,6 +5027,18 @@ ${list || '<p class="dim">None.</p>'}
                 if (!v) {
                     return null;
                 }
+                //  a voice file: only one offered to them now, kept for
+                //  those who hear them
+                const offers = voiceOffers(did);
+                for (const name of [v.a, v.b]) {
+                    if (name && isFileVoice(name)) {
+                        const offer = offers.find(o => o.sha256 === shaOfVoice(name));
+                        if (!offer) {
+                            return null;
+                        }
+                        voiceFiles.chosen(offer, did);
+                    }
+                }
                 given.as = v;
             }
         }
@@ -6613,6 +6664,29 @@ ${footer()}`,
                 page(item.name, modelPageBody(item, bbsTitle(item.bbs), 'text' === viewOf(req).art), who ?? undefined),
                 { 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl) }
             );
+        }
+
+        //  a voice file someone speaks in (voice_files.ts), for those who
+        //  hear them: by its hash, while chosen and not stopped
+        const voiceFile = deps.voice && deps.voiceWords ? /^\/voice\/file\/([0-9a-f]{64})$/.exec(path) : null;
+        if (voiceFile) {
+            const row = voiceFiles.get(voiceFile[1]!);
+            const body = !row || row.stopped
+                ? null
+                : 'node' === row.source
+                  ? await deps.nodeFiles?.openVoice(row.origin, row.sha256).catch(() => null)
+                  : (deps.boardManifests?.voiceBytes(row.sha256) ?? null);
+            if (!body || checkVoiceFile(body)) {
+                return send(res, 404, notFound(req));
+            }
+            res.writeHead(200, {
+                'Content-Type': 'application/octet-stream',
+                'Content-Length': String(body.length),
+                'Cache-Control': 'private, max-age=3600',
+                'X-Content-Type-Options': 'nosniff',
+                'Cross-Origin-Resource-Policy': 'same-origin',
+            });
+            return void res.end('HEAD' === req.method ? undefined : body);
         }
 
         //  the files spoken lines are written down with (voice_words.ts),

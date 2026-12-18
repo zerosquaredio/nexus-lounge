@@ -48,6 +48,7 @@ import { memberAssetsSummary } from './member_assets.ts';
 import { SourceChecks, type CheckedFiles, type SourceCheck } from './source_check.ts';
 import { fetchProgramSource, findProgram } from './board_objects.ts';
 import { Access, askName, askText, fileHas, roomSettingOf } from './access.ts';
+import { VoiceFiles } from './voice_files.ts';
 import { DefaultSpeechVoices, EngineFiles, SpeechVoiceNames, VoiceWords, WordModelNames, WordModels, voiceTitle, type WordModel } from './voice_words.ts';
 
 export const Usage = `Usage: node src/cli.ts [--config FILE] COMMAND
@@ -191,6 +192,12 @@ with, served from the hub, offered as soon as installed
                          am_fenrir bf_emma bm_george if none), checked as
                          above
   voice voices           Kokoro's English voices, and which are installed
+  voice files            voice files people chose to speak in (from their
+                         nodes and boards), and which are stopped
+  voice stop|allow SHA256
+                         stop a voice file being used (one that imitates a
+                         real person, say: its speakers get a voice the hub
+                         picks), or let it be used again
 
 The hub's library of named looks (build_looks_content.md decisions 4 and
 11): each name ("plaster", "armchair") with numbered variants, reviewed
@@ -1191,6 +1198,27 @@ export async function run(argv: string[]): Promise<void> {
                     const voices = positional.slice(3);
                     const { kept, added } = await words.installSpeech(voices.length ? voices : DefaultSpeechVoices, options.from ?? null, undefined, line => console.log(line));
                     console.log(`${added} files installed, ${kept} there already; the hub speaks typed lines with ${words.speech().voices.map(voiceTitle).join(', ')}.`);
+                    return;
+                }
+                if ('files' === what) {
+                    const list = new VoiceFiles(registry.db).list();
+                    if (!list.length) {
+                        console.log('No voice files chosen yet.');
+                    }
+                    for (const v of list) {
+                        console.log(`  ${v.sha256}  ${v.title} (${v.source} ${v.origin}), first by ${v.firstDid} ${v.createdAt.slice(0, 10)}${v.stopped ? '  STOPPED' : ''}`);
+                    }
+                    return;
+                }
+                if ('stop' === what || 'allow' === what) {
+                    const sha = (positional[2] ?? '').toLowerCase();
+                    if (!/^[0-9a-f]{64}$/.test(sha)) {
+                        throw new HubError('usage', `voice ${what} SHA256 (from hubctl voice files)`);
+                    }
+                    if (!new VoiceFiles(registry.db).stop(sha, 'stop' === what)) {
+                        throw new HubError('usage', `No voice file ${sha} has been chosen here.`);
+                    }
+                    console.log(`${'stop' === what ? 'Stopped' : 'Allowed again'}: ${sha}`);
                     return;
                 }
                 if ('voices' === what) {

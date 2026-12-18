@@ -99,9 +99,10 @@
             "program",
             "source",
             "type",
-            "gallery"
+            "gallery",
+            "voice"
           ],
-          "description": "What it is; each hub keeps files of each kind up to a size of its own; a gallery, gallery.hjson text listing models in order (leaf 1.2, build_galleries.md)."
+          "description": "What it is; each hub keeps files of each kind up to a size of its own; a gallery, gallery.hjson text listing models in order (leaf 1.2, build_galleries.md); a voice, a Kokoro voice file (510 rows of 256 float32 numbers, 522,240 bytes) the board's members may speak their typed lines in (leaf 1.3, build_voice.md §2e)."
         },
         "mediaType": {
           "type": "string",
@@ -133,10 +134,20 @@
           ],
           "description": "How it was made at its level: hand, by a person; checked, drafted by a tool and looked over by its author, who changed what needed it. Without one, hand."
         },
+        "credit": {
+          "type": "ref",
+          "ref": "nexus.cyberspace.world.place#fileCredit",
+          "description": "Who made the file, and its licence, where it's a look for a slot (\"for\": \"slot:door\", say): shown wherever the hub says what a look is. Needed for a file whose licence asks for credit."
+        },
         "path": {
           "type": "string",
           "maxLength": 300,
           "description": "Where it is from the board's gallery's own folder, with '/', never above it (leaf 1.2): given for gallery files and for the models a gallery names, so the hub can find each model a gallery's path names."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "A voice's name, as people choosing it see it (leaf 1.3); without one, its file's."
         }
       }
     }

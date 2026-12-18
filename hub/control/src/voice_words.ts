@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, createReadStream, existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { HubError } from './errors.ts';
+import { isFileVoice } from './voice_files.ts';
 
 export interface WordsFile {
     //  where it lives under the voice folder, and is served under /voice/
@@ -175,6 +176,7 @@ export const WordModelNames = Object.keys(WordModels) as WordModel[];
 //    speak: whether others' typed lines are spoken to them (decision 4.6)
 //    as: the voice their own typed lines are spoken in (decision 4.4): one
 //      of Kokoro's voices (a), or a blend of two (a, b) at a's share k;
+//      either may be a voice file of their own, f:<sha256> (voice_files.ts);
 //      null for one the hub picks from their account
 export const HearChoices = ['text', 'audio', 'both'] as const;
 export type Hear = (typeof HearChoices)[number];
@@ -196,21 +198,24 @@ export interface VoiceSettings {
 export const DefaultVoiceSettings: Readonly<VoiceSettings> = { hear: null, write: true, model: 'tiny', speak: true, as: null };
 
 //  A voice as kept or sent; null if it isn't one. A blend's share in tenths
+const voiceName = (v: unknown): v is string => 'string' === typeof v && (!!SpeechVoices[v] || isFileVoice(v));
 export function speechVoiceOf(raw: unknown): SpeechVoice | null {
     const o = (raw && 'object' === typeof raw ? raw : {}) as Record<string, unknown>;
-    if ('string' !== typeof o.a || !SpeechVoices[o.a]) {
+    if (!voiceName(o.a)) {
         return null;
     }
-    const b = 'string' === typeof o.b && SpeechVoices[o.b] && o.b !== o.a ? o.b : null;
+    const b = voiceName(o.b) && o.b !== o.a ? o.b : null;
     const k = 'number' === typeof o.k && o.k >= 0.1 && o.k <= 0.9 ? Math.round(o.k * 10) / 10 : 0.5;
     return { a: o.a, b, k: b ? k : 1 };
 }
 
 //  The voice someone's typed lines are spoken in, among those |installed|:
-//  their own, while the hub has it; else one picked from their account, so
-//  people don't all sound alike. Null where the hub has none
-export function speakingVoice(did: string, as: SpeechVoice | null, installed: string[]): SpeechVoice | null {
-    if (as && installed.includes(as.a) && (!as.b || installed.includes(as.b))) {
+//  their own, while the hub has it (a voice file: while |usable| says they
+//  may still speak in it); else one picked from their account, so people
+//  don't all sound alike. Null where the hub has none
+export function speakingVoice(did: string, as: SpeechVoice | null, installed: string[], usable: (name: string) => boolean = () => false): SpeechVoice | null {
+    const has = (v: string) => (isFileVoice(v) ? installed.length > 0 && usable(v) : installed.includes(v));
+    if (as && has(as.a) && (!as.b || has(as.b))) {
         return as;
     }
     if (!installed.length) {

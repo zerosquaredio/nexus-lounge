@@ -15,6 +15,7 @@ import { Registry } from '../src/registry.ts';
 import { createSite } from '../src/site.ts';
 import { Voice } from '../src/voice.ts';
 import { EngineFiles, speakingVoice, SpeechFiles, SpeechVoices, voiceSettingsOf, voiceTitle, VoiceWords, WordModels, type WordsFile } from '../src/voice_words.ts';
+import { VoiceFileBytes, VoiceFiles } from '../src/voice_files.ts';
 import { Moderation, type RecentMessage } from '../src/moderation.ts';
 import { Presence } from '../src/presence.ts';
 import { World } from '../src/world.ts';
@@ -131,7 +132,7 @@ describe("spoken lines' files", () => {
 
 describe('spoken lines on the running hub', () => {
     //  |admin|: Ana is the hub's root admin
-    async function hub(present = true, admin = false) {
+    async function hub(present = true, admin = false, more: object = {}) {
         const config = draftConfig({
             ...(admin ? { admins: { root: Ana } } : {}),
             domain: 'hub.test',
@@ -182,7 +183,7 @@ describe('spoken lines on the running hub', () => {
         };
         const voice = new Voice(config, 'APIkey', Secret, Date.now, { rooms: async () => [], participants: async () => [], remove: async () => {} } as never);
         const voiceWords = words(present, true).words;
-        const site = createSite({ config, registry, signin: signin as never, chat: chat as never, world, voice, voiceWords, log: () => {} });
+        const site = createSite({ config, registry, signin: signin as never, chat: chat as never, world, voice, voiceWords, log: () => {}, ...more });
         await new Promise<void>(r => site.listen(0, '127.0.0.1', () => r()));
         const port = (site.address() as AddressInfo).port;
         const call = (method: string, path: string, session?: string, body = '') =>
@@ -384,6 +385,68 @@ describe('spoken lines on the running hub', () => {
             //  nor to someone who'd rather not hear them
             h.profiles.setVoice(Ben, { speak: false });
             assert.equal((await near('ben', 0)).lines, undefined);
+        } finally {
+            await h.close();
+        }
+    });
+
+    it("lets a member speak in a voice their board offers, serves it to listeners, and lets the admin stop it (decision 4.4)", async () => {
+        const voiceFile = (seed: number) => {
+            const b = Buffer.alloc(VoiceFileBytes);
+            for (let i = 0; i < b.length; i += 4) {
+                b.writeFloatLE(Math.sin(i * seed) * 0.5, i);
+            }
+            return b;
+        };
+        const neon = voiceFile(1);
+        const other = voiceFile(2);
+        const offer = { sha256: sha(neon), source: 'board' as const, origin: 'coolbbs', title: 'Neon cat', credit: { text: 'By Ana', url: 'https://example.org/ana', licence: 'CC0-1.0' } };
+        //  the board's manifest, as the hub read it: one voice, kept
+        const boardManifests = new Proxy(
+            {
+                voices: (board: string) => ('coolbbs' === board ? [offer] : []),
+                voiceBytes: (hash: string) => (hash === sha(neon) ? neon : null),
+            } as Record<string, unknown>,
+            { get: (t, k: string) => t[k] ?? (() => null) }
+        );
+        const h = await hub(true, false, { boardManifests });
+        try {
+            //  not a member yet: not offered, not taken
+            assert.doesNotMatch((await h.call('GET', '/me', 'ana')).text, /Neon cat/);
+            const choose = (as: string, blend = '') => h.call('POST', '/me/voice', 'ana', `as=${encodeURIComponent(as)}&blend=${encodeURIComponent(blend)}&share=60`);
+            await choose(`f:${sha(neon)}`);
+            assert.equal(h.profiles.voice(Ana).as, null);
+            h.member(Ana);
+            const me = (await h.call('GET', '/me', 'ana')).text;
+            assert.match(me, new RegExp(`<optgroup label="Your own: from your nodes and boards"><option value="f:${sha(neon)}">Neon cat \\(coolbbs&#39;s\\)</option>`));
+            //  blended with one of the hub's
+            await choose(`f:${sha(neon)}`, 'af_heart');
+            assert.deepEqual(h.profiles.voice(Ana).as, { a: `f:${sha(neon)}`, b: 'af_heart', k: 0.6 });
+            const after = (await h.call('GET', '/me', 'ana')).text;
+            assert.match(after, /a blend: 60% Neon cat \(coolbbs&#39;s\), 40% Heart/);
+            assert.match(after, /Neon cat: <a href="https:\/\/example.org\/ana" rel="noopener nofollow ugc">By Ana<\/a>, CC0-1.0/, 'credited');
+            //  one not offered to her: not taken
+            await choose(`f:${sha(other)}`);
+            assert.equal(h.profiles.voice(Ana).as!.a, `f:${sha(neon)}`);
+            //  listeners fetch it from the hub
+            const got = await h.call('GET', `/voice/file/${sha(neon)}`);
+            assert.equal(got.status, 200);
+            assert.equal(got.headers['content-length'], String(VoiceFileBytes));
+            assert.equal((await h.call('GET', `/voice/file/${sha(other)}`)).status, 404, 'only voices someone chose');
+            //  her typed lines go out in it
+            h.world.enter(Ana);
+            h.world.enter(Ben);
+            const near = async (after: number) => JSON.parse((await h.call('GET', `/space/voice/near?after=${after}`, 'ben')).text);
+            const line = (text: string) => h.hear({ did: Ana, nick: 'x', text, time: new Date().toISOString(), room: '#space' });
+            line('Hello.');
+            assert.deepEqual((await near(0)).lines[0].voice, { a: `f:${sha(neon)}`, b: 'af_heart', share: 60 });
+            //  stopped by the admin: not served, and she's given one the hub picks
+            new VoiceFiles(h.registry.db).stop(sha(neon), true);
+            assert.equal((await h.call('GET', `/voice/file/${sha(neon)}`)).status, 404);
+            line('Again.');
+            const lines = (await near(1)).lines;
+            assert.ok(['af_heart', 'am_michael'].includes(lines[0].voice.a), 'a voice the hub has');
+            assert.doesNotMatch((await h.call('GET', '/me', 'ana')).text, /Neon cat \(/, 'no longer offered');
         } finally {
             await h.close();
         }

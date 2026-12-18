@@ -378,9 +378,26 @@ someone the page can't place is played evenly, not out of earshot. Tried
 in a browser. **`/voice spoken on|off`, 2026-12-17:** in the chat (its
 ticket carries `speak`) and a board's door (board 1.3: setVoice takes
 `speak`, alone or with `hear`, and listChatPeople says it; the fork's door
-keeps it from the people list). **Left for part 2:** a voice file from one's board or node (decision 4.4), lines from
-guests without an AT account, other languages (4.10), and mouths moving
-(4.9, step 6).
+keeps it from the people list). **Voice files of one's own, 2026-12-18 (decision 4.4):** a Kokoro voice
+file (510 rows of 256 float32 numbers, 522,240 bytes; every number finite and
+within ±8, real voices lying within ±3.2) from one's **node** (`.kokoro`,
+listed as `application/x-kokoro-voice`, the node form `voice` at its one
+size, not the admin's to set) or offered by a **board** one confirmed (leaf
+1.3: manifest files of kind `voice`, with a `title`; the fork's
+`atProto.publishing.voices`, at most 50), named from its file where it has
+no title. `/me` offers them under **Your own**, alone or blended with one of
+the hub's; one chosen is kept in the registry's `voice_file` (schema 51,
+voice_files.ts) and served to listeners at `/voice/file/<sha256>`, checked;
+a choice names it `f:<sha256>`, and the speech worker fetches it from there
+(American English, unless blended with a British voice). The admin stops one
+with `hubctl voice stop` (`voice files` lists them); stopped, or no longer
+offered to its speaker, it isn't served and they speak in a voice the hub
+picks. Tried on a scratch hub: a node's 50/50 Bella and George blend chosen
+on `/me` and spoken by a listener's worker from the hub's copy. **Lines from
+guests without an AT account:** nothing to do: a board's door gets a chat
+ticket only for a member who confirmed the board with their account, so
+every typed line comes with one. **Left:** other languages (4.10), and
+mouths moving (4.9, step 6).
 
 ## 2f. Sound and moderation (the owner's direction, 2026-12-16)
 

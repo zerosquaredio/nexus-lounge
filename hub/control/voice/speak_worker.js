@@ -32,7 +32,10 @@ env.backends.onnx.wasm.wasmPaths = {
 env.backends.onnx.wasm.numThreads = 1;
 
 const Rate = 24000;
-const VoiceName = /^[ab][fm]_[a-z]+$/;
+//  one of the hub's Kokoro voices, or a voice file of someone's own by its
+//  hash (voice_files.ts), served by the hub alone
+const VoiceName = /^(?:[ab][fm]_[a-z]+|f:[0-9a-f]{64})$/;
+const VoiceBytes = 510 * 256 * 4;
 //  a line spoken a sentence at a time, the first heard while the next is
 //  made; no piece longer than this many characters
 const MostPiece = 200;
@@ -48,13 +51,20 @@ async function voiceRows(name) {
     if (!voices.has(name)) {
         voices.set(
             name,
-            fetch(`/voice/models/kokoro/voices/${name}.bin`).then(r => {
+            fetch(name.startsWith('f:') ? `/voice/file/${name.slice(2)}` : `/voice/models/kokoro/voices/${name}.bin`).then(r => {
                 if (!r.ok) {
                     throw new Error(`no voice ${name}`);
                 }
-                return r.arrayBuffer().then(b => new Float32Array(b));
+                return r.arrayBuffer().then(b => {
+                    if (VoiceBytes !== b.byteLength) {
+                        throw new Error(`not a voice: ${name}`);
+                    }
+                    return new Float32Array(b);
+                });
             })
         );
+        //  not kept when it failed: asked again the next time
+        voices.get(name).catch(() => voices.delete(name));
     }
     return voices.get(name);
 }
@@ -93,7 +103,9 @@ async function speak(m) {
     if (!VoiceName.test(String(voice.a)) || (voice.b && !VoiceName.test(String(voice.b)))) {
         return self.postMessage({ type: 'done', id: m.id });
     }
-    const lang = voice.a.charAt(0);
+    //  American or British English, as the hub's voice in it says (a voice
+    //  file of one's own: American)
+    const lang = [voice.a, voice.b].find(v => v && !v.startsWith('f:'))?.charAt(0) || 'a';
     const list = pieces(String(m.text || ''));
     for (let i = 0; i < list.length; i++) {
         const t0 = performance.now();

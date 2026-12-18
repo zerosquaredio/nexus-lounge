@@ -166,7 +166,10 @@ describe("voice's scripts", () => {
         //  the worker: transformers.js and the normaliser; the voices alone
         //  fetched itself, from the hub's path, by a checked name
         assert.deepEqual([...worker.matchAll(/from\s*'([^']+)'/g)].map(m => m[1]), ['./engine/transformers.min.js', './kokoro_text.js']);
-        assert.deepEqual([...worker.matchAll(/fetch\(([^)]+)\)/g)].map(m => m[1]), ['`/voice/models/kokoro/voices/${name}.bin`']);
+        //  (a voice file of someone's own, by its hash, from the hub's too)
+        assert.deepEqual([...worker.matchAll(/\bfetch\(/g)].length, 1);
+        assert.ok(worker.includes("fetch(name.startsWith('f:') ? `/voice/file/${name.slice(2)}` : `/voice/models/kokoro/voices/${name}.bin`)"));
+        assert.ok(worker.includes('const VoiceName = /^(?:[ab][fm]_[a-z]+|f:[0-9a-f]{64})$/;'));
         assert.match(worker, /if \(!VoiceName\.test\(name\)\) \{\s*throw/);
         assert.match(worker, /env\.allowRemoteModels = false;/);
         assert.match(worker, /env\.localModelPath = '\/voice\/models\/';/);

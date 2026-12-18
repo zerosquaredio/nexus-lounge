@@ -61,6 +61,8 @@ describe("a node's files and what it serves", () => {
         //  a gallery, and an avatar (build_galleries.md, H43)
         writeFileSync(join(art, 'gallery.hjson'), '{ title: Art }');
         writeFileSync(join(art, 'me.vrm'), 'glTF');
+        //  a voice of one's own (the hub's voice_files.ts)
+        writeFileSync(join(art, 'neon-cat.kokoro'), 'voice');
         writeFileSync(join(art, '.hidden'), 'secret');
         writeFileSync(join(art, 'desktop.ini'), 'system');
         writeFileSync(join(outside, 'private.txt'), 'private');
@@ -105,6 +107,7 @@ describe("a node's files and what it serves", () => {
                 ['art/cat.png', 'image/png'],
                 ['art/gallery.hjson', 'text/plain'],
                 ['art/me.vrm', 'model/gltf-binary'],
+                ['art/neon-cat.kokoro', 'application/x-kokoro-voice'],
                 ['art/notes.txt', 'text/plain'],
                 ['art/sketches/dog.ans', 'text/x-ansi'],
                 ['art/thing.bin', 'application/octet-stream'],

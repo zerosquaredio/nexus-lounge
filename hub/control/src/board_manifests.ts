@@ -25,6 +25,7 @@ import { classOfSlot, defaultLevel, levelOfFile, LevelNames, levelsFor, modelByt
 import { pictureSize } from './pictures.ts';
 import { creditOf } from './board_places.ts';
 import type { FileCredit } from './looks.ts';
+import { checkVoiceFile, VoiceFileBytes, voiceFileTitle, type VoiceFileOffer } from './voice_files.ts';
 
 //  A look file a manifest names (build_asset_levels.md step 1): a slot's or
 //  a record's, at the level it says (or its kind's), and how it was made.
@@ -126,6 +127,28 @@ export function manifestGallery(value: unknown): ManifestGallery | null {
     return galleries.length ? { top: galleries[0]!.path, files: galleries, models } : null;
 }
 
+//  The voices a manifest offers its members (leaf 1.3, build_voice.md §2e
+//  decision 4.4): each a Kokoro voice file, kind voice, with its name (the
+//  file's own where it gives none) and credit; at most 50
+export function manifestVoices(value: unknown): { sha256: string; title: string; credit?: FileCredit }[] {
+    const files = obj(value)?.files;
+    if (!Array.isArray(files)) {
+        return [];
+    }
+    const out: { sha256: string; title: string; credit?: FileCredit }[] = [];
+    for (const f of files.slice(0, 10_000)) {
+        const e = obj(f);
+        if (!e || 'voice' !== e.kind || 'string' !== typeof e.sha256 || !/^[0-9a-fA-F]{64}$/.test(e.sha256) || e.size !== VoiceFileBytes || out.length >= 50) {
+            continue;
+        }
+        const named = 'string' === typeof e.title ? e.title.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40) : '';
+        const title = named || voiceFileTitle('string' === typeof e.path ? e.path : 'A voice');
+        const credit = creditOf(e.credit) ?? undefined;
+        out.push({ sha256: e.sha256.toLowerCase(), title, ...(credit ? { credit } : {}) });
+    }
+    return out;
+}
+
 export interface BoardManifestsDeps {
     config: HubConfig;
     list: () => Bbs[];
@@ -222,6 +245,7 @@ export class BoardManifests {
     private slots = new Map<string, Record<string, SlotFile>>();
     private looks = new Map<string, LookFile[]>();
     private galleries = new Map<string, ManifestGallery>();
+    private voiceOffers = new Map<string, { sha256: string; title: string; credit?: FileCredit }[]>();
     //  measures by file and level, as the file's bytes don't change
     private measured = new Map<string, { measured: string; over: string[] }>();
 
@@ -266,6 +290,20 @@ export class BoardManifests {
             }
         }
         return files.has(g.top) ? { top: g.top, files, models: g.models } : null;
+    }
+
+    //  The voices |board| offers its members, those kept and checked
+    voices(board: string): VoiceFileOffer[] {
+        return (this.voiceOffers.get(board) ?? []).flatMap(v => {
+            const body = this.files.read(v.sha256);
+            return body && !checkVoiceFile(body) ? [{ ...v, source: 'board' as const, origin: board }] : [];
+        });
+    }
+
+    //  A board voice's bytes, kept, wherever it's offered
+    voiceBytes(sha256: string): Buffer | null {
+        const body = this.files.read(sha256);
+        return body && !checkVoiceFile(body) ? body : null;
     }
 
     lookFiles(board: string): LookFile[] {
@@ -358,6 +396,7 @@ export class BoardManifests {
             for (const g of gone) {
                 this.slots.delete(g);
                 this.looks.delete(g);
+                this.voiceOffers.delete(g);
             }
             if (gone.length) {
                 this.log(`board files: let go of ${gone.join(', ')}'s files`);
@@ -377,6 +416,7 @@ export class BoardManifests {
             if (!this.allowed(bbs)) {
                 this.slots.delete(bbs.name);
                 this.looks.delete(bbs.name);
+                this.voiceOffers.delete(bbs.name);
                 continue;
             }
             //  not linked to its account just now: what it named stays,
@@ -416,6 +456,13 @@ export class BoardManifests {
                 this.galleries.set(bbs.name, keptGallery);
             } else {
                 this.galleries.delete(bbs.name);
+            }
+            //  its voices (leaf 1.3), those taken
+            const voices = (record ? manifestVoices(record.value) : []).filter(v => took.has(v.sha256));
+            if (voices.length) {
+                this.voiceOffers.set(bbs.name, voices);
+            } else {
+                this.voiceOffers.delete(bbs.name);
             }
             const looks = (record ? manifestLooks(record.value) : []).filter(f => took.has(f.sha256));
             if (looks.length) {

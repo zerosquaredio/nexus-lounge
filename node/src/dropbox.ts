@@ -25,7 +25,7 @@ export const ContentUrl = 'https://content.dropboxapi.com/2';
 //  defaults until it says its own (its admin sets them, and it tells the
 //  node with each reading of its list); files of other kinds, or larger,
 //  aren't listed
-export type LimitForm = 'image' | 'text' | 'ansi' | 'model';
+export type LimitForm = 'image' | 'text' | 'ansi' | 'model' | 'voice';
 export const FormOf: Readonly<Record<string, LimitForm>> = {
     'image/png': 'image',
     'image/jpeg': 'image',
@@ -33,12 +33,15 @@ export const FormOf: Readonly<Record<string, LimitForm>> = {
     'text/plain': 'text',
     'text/x-ansi': 'ansi',
     'model/gltf-binary': 'model',
+    'application/x-kokoro-voice': 'voice',
 };
 export const DefaultLimits: Readonly<Record<LimitForm, number>> = {
     image: 2 * 1024 * 1024,
     text: 256 * 1024,
     ansi: 64 * 1024,
     model: 8 * 1024 * 1024,
+    //  a Kokoro voice is always 522,240 bytes; the hub doesn't set this one
+    voice: 1024 * 1024,
 };
 //  whatever the hub says, the node fetches nothing larger than this
 const MostLimit = 64 * 1024 * 1024;

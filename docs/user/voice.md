@@ -140,6 +140,15 @@ from each wait their turn (they're all in the chat).
   hub's voices, or **a blend of two** at the share you like ("60% Heart,
   40% Bella"), which is a voice of your own. None of them imitates a real
   person.
+- **A voice file of your own:** a Kokoro voice file (522,240 bytes) on
+  your resource node, named `.kokoro` (say `voices/dusk.kokoro`), or one a
+  board you confirmed offers its members, shows in the same list on your
+  profile under **Your own**, named from its file ("Dusk"), and can be
+  blended with one of the hub's. Everyone who hears you fetches it from
+  the hub, so use only one you may share, and never one made to sound like
+  a real person: the hub's admin may stop one, and you're then given a
+  voice the hub picks. If the file goes (your node stops sharing it, or
+  the board stops offering it), the same happens until you choose again.
 - **Not for you?** **Don't speak typed lines to me** on your profile, or
   `/voice spoken off` in the chat or a board's door, turns it off
   (`/voice spoken on` again); choosing **Text only** for voices turns it

@@ -80,7 +80,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 50;
+const SchemaVersion = 51;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -673,6 +673,20 @@ CREATE TABLE IF NOT EXISTS theme_choice (
 CREATE TABLE IF NOT EXISTS theme_board (
     bbs   TEXT PRIMARY KEY REFERENCES bbs (name) ON DELETE CASCADE,
     theme INTEGER NOT NULL
+);
+--  voice files someone chose to speak in (schema 51, build_voice.md §2e
+--  decision 4.4): a Kokoro voice from their node or a board's, served to
+--  those who hear them; where it came from, its name, and whether this
+--  hub's admin stopped it
+CREATE TABLE IF NOT EXISTS voice_file (
+    sha256     TEXT PRIMARY KEY,
+    source     TEXT NOT NULL,
+    origin     TEXT NOT NULL,
+    title      TEXT NOT NULL,
+    credit     TEXT,
+    first_did  TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    stopped    INTEGER NOT NULL DEFAULT 0
 );
 `;
 
