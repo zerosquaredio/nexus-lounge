@@ -46,6 +46,16 @@ and beside it the **text panel**: who is here, the place's description and
 ways out, and the chat. On a phone the panel is under the view. Nothing sits
 over the view but the build bar while you build.
 
+**Events only.** Tick **Events only** above the chat to hide what people say
+and type (spoken lines too), keeping the place's own lines: who arrives and
+leaves, what's used, notices. Untick it to see everything again, the hidden
+lines included. It's kept on your device, and works on the chat's own page
+too.
+
+**On a phone** the map's words are drawn larger than the map itself, so they
+stay readable; where they crowd, **Labels** in the Menu (or **L**) shows
+people only, or none.
+
 The **Menu** holds the rest:
 
 - **The text panel** on or off, **the map beside the 3D view** on or off, and

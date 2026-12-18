@@ -101,9 +101,10 @@ export const ListenScript = String.raw`(function () {
             hushing = true;
             window.hubWho.onMute(function (person, how) {
                 var did = person.slice(7);
-                if (voice && 0 === person.indexOf('person:did:')) { voice.hush(did, true); }
-                (near && near.people || []).forEach(function (p) { if (p.did === did) { p.hushed = true; } });
-                if ('sound' !== how) { ask(); } else { here(); }
+                var on = 'off' !== how;
+                if (voice && 0 === person.indexOf('person:did:')) { voice.hush(did, on); }
+                (near && near.people || []).forEach(function (p) { if (p.did === did) { p.hushed = on; } });
+                if ('sound' === how) { here(); } else { ask(); }
             });
             window.hubWho.onVolume(function (person, v) {
                 if (voice && 0 === person.indexOf('person:did:')) { voice.level(person.slice(7), v); }

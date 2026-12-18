@@ -13,6 +13,8 @@
 //  Both ask the hub every few seconds (their .json), and open the shared
 //  person card (moderation_page.ts) from a name, with its powers.
 
+import { RoomSoundCss, RoomSoundJs } from './room_sound.ts';
+
 export const PlacesPath = '/space/places';
 export const EveryonePath = '/space/everyone';
 export const PlacesScriptPath = '/space/places.js';
@@ -52,14 +54,14 @@ ${PlacesStyle}
 const PlacesStyle = `<style>
 .place-card { border: 1px solid var(--line); border-radius: 6px; padding: .5rem .8rem; margin: .75rem 0; max-width: 48rem; }
 .place-card h2 { margin: .2rem 0 .4rem; font-size: 1.1rem; }
-.place-card .sound { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .4rem 0; }
-.place-card .sound input[type=range] { width: 10rem; }
 ul.plain { list-style: none; padding: 0; margin: .3rem 0; }
 ul.plain li { margin: .2rem 0; }
 ul.plain button, .place-card button { margin-left: .4rem; }
+${RoomSoundCss}
 </style>`;
 
 export const PlacesScript = String.raw`(function () {
+${RoomSoundJs}
     'use strict';
     var byId = function (id) { return document.getElementById(id); };
     var EveryMs = 5000;
@@ -107,45 +109,18 @@ export const PlacesScript = String.raw`(function () {
             c.appendChild(list);
             var nobody = el('p', 'dim', 'Nobody is here now.');
             c.appendChild(nobody);
-            //  its sound: volume, voices off, for how long
-            var form = el('p', 'sound');
-            var vol = document.createElement('input');
-            vol.type = 'range'; vol.min = '0'; vol.max = '100'; vol.step = '5'; vol.value = '100';
-            vol.setAttribute('aria-label', 'Room volume for ' + p.title);
-            var volSaid = el('span', 'dim', '100%');
-            vol.addEventListener('input', function () { volSaid.textContent = vol.value + '%'; });
-            var offLabel = el('label');
-            var off = document.createElement('input');
-            off.type = 'checkbox';
-            offLabel.appendChild(off);
-            offLabel.appendChild(document.createTextNode(' voices off'));
-            var lasting = document.createElement('select');
-            lasting.setAttribute('aria-label', 'For how long');
-            [['1h', 'for an hour'], ['2h', 'for two hours'], ['1d', 'for a day'], ['forever', 'until changed']].forEach(function (o) {
-                var op = el('option', '', o[1]); op.value = o[0]; lasting.appendChild(op);
-            });
-            lasting.value = 'forever';
-            var apply = el('button', '', 'Set its sound');
-            apply.type = 'button';
-            var reset = el('button', '', 'As it is');
-            reset.type = 'button';
-            reset.title = 'Voices on, at full';
-            var send = function (fields) {
-                post('/space/place/sound', Object.assign({ place: p.id }, fields)).then(function (r) {
-                    plSaid(r.ok ? p.title + ': ' + r.body.said : (r.body.error || 'That did not work.'));
+            //  its sound: the shared control (room_sound.ts)
+            var sound = roomSoundControl(p.title, function (fields) {
+                return post('/space/place/sound', Object.assign({ place: p.id }, fields)).then(function (r) {
                     ask();
+                    return r.ok ? r.body.said : (r.body.error || 'That did not work.');
                 });
-            };
-            apply.addEventListener('click', function () { send({ volume: vol.value, off: off.checked ? 'yes' : 'no', 'for': lasting.value }); });
-            reset.addEventListener('click', function () { send({ volume: '100', off: 'no' }); });
-            form.appendChild(el('span', '', 'Room volume'));
-            form.appendChild(vol); form.appendChild(volSaid); form.appendChild(offLabel); form.appendChild(lasting);
-            form.appendChild(apply); form.appendChild(reset);
-            c.appendChild(form);
+            });
+            c.appendChild(sound.el);
             var bans = el('ul', 'plain');
             c.appendChild(bans);
             holder.appendChild(c);
-            return { c: c, state: state, list: list, nobody: nobody, bans: bans, vol: vol, volSaid: volSaid, off: off, set: false };
+            return { c: c, state: state, list: list, nobody: nobody, bans: bans, sound: sound };
         };
         var ask = function () {
             fetch('/space/places.json', { credentials: 'same-origin' })
@@ -159,12 +134,7 @@ export const PlacesScript = String.raw`(function () {
                         var s = p.sound;
                         k.state.textContent = (s ? (s.off ? 'Voices are off here' : 'Voices are at ' + s.volume + '%') + ' (set by ' + s.by + (s.until ? ', until ' + when(s.until) : '') + ').' : 'Its sound is as it is.') + ' ' + p.people.length + ' here.';
                         //  the controls follow the hub's until one changes them
-                        if (!k.set || document.activeElement !== k.vol) {
-                            k.vol.value = String(s ? s.volume : 100);
-                            k.volSaid.textContent = k.vol.value + '%';
-                            k.off.checked = !!(s && s.off);
-                            k.set = true;
-                        }
+                        k.sound.show(s);
                         render(k.list, p.people, p.id);
                         k.nobody.hidden = p.people.length > 0;
                         k.bans.textContent = '';

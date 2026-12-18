@@ -264,3 +264,29 @@ All are in `C:/Users/charl/AppData/Local/Temp/claude/c8c5de9d0ad49cb3/9c4c24f4-6
 - **Themes**: `space-desktop-bbstheme.png`, `me-desktop-pinktheme.png`.
 
 **Not covered:** the chat never connected on the test hub (its token returned 503), so chat lines, mentions and art in the log were not seen. Voice had no server. The "Typed lines spoken" section of `/me` didn't show (no Kokoro).
+
+## 8. Checked again (2026-12-18)
+
+After steps 1 to 5 (hub_development_plan.md, H44), every page was taken
+again on the local test hub: 24 pages (signed in as an admin, as a place's
+owner, and signed out; `/space` in 2D and 3D) at phone, tablet and desktop
+sizes, in each built-in theme (Hub, Calm, BBS, Pink): 288 screenshots. Each
+was checked by script for page errors, sideways scrolling, text under 11.5 px,
+the map's words under 10 px on screen, controls without a name, touch
+targets under 24 px on a phone, heading order, one h1 and a title.
+
+**Found and fixed:** the map's words about 5 px on a phone (§3 item 5: now
+scaled with the map, to about 95% of their size); checkboxes and radios
+13 px (now 20 px, inside their labels); the listening page's headings
+jumping from h1 to h3 (the person card's name is now a heading); and the
+leftovers from steps 2 and 3: the text panel's Events only filter, a
+thing's panel brought into sight, the person card's mutes as toggles, one
+room-sound control. The 3D backdrop (§3 item 8) already followed the page.
+
+**Left as it is:** the map beside the 3D view is an overview, about a
+third of the map's size; its words come out at 9 to 10 px on tablets and
+desktops. Labels (L) thins them, and the 2D view shows them full size.
+
+Nothing else was found: no page errors, nothing scrolling sideways, every
+control named, headings in order, in every theme and size.
+

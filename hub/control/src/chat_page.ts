@@ -33,6 +33,8 @@ export function chatPane(room: string, wait = false): string {
 .chat-log time { color: var(--dim); font-size: .8rem; margin-right: .4rem; }
 .chat-log strong { color: var(--accent); margin-right: .4rem; }
 .chat-log .system { color: var(--dim); font-style: italic; }
+.chat-log.quiet .said { display: none; }
+.chat-filter label { display: inline; margin: 0; }
 .chat-log strong[data-did] { cursor: pointer; }
 .chat-people { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; font-size: .9rem; }
 .chat-say { display: flex; gap: .5rem; margin-top: .5rem; }
@@ -60,7 +62,7 @@ ${AnsiColours}
         wait ? 'Not in the room' : 'Connecting…'
     }</span><span id="chat-view-wrap" class="chat-view" hidden> · <label>Art as <select id="chat-view">
 <option value="pictures">pictures</option><option value="ansi">ANSI</option><option value="text">text</option>
-</select></label></span></p>
+</select></label></span><span class="chat-filter"> · <label title="Hide what people say and type; arrivals, things used and notices stay"><input type="checkbox" id="chat-quiet"> Events only</label></span></p>
 <noscript><p class="error">Chat needs JavaScript.</p></noscript>
 <p id="chat-join" class="chat-join"${wait ? '' : ' hidden'}><button type="button" id="chat-join-button">Join the chat</button>
 <span class="hint">Everyone in the room sees who is there.</span></p>
@@ -113,6 +115,19 @@ export const ChatScript = String.raw`(function () {
     //  each time the chat is started; what an older start is still doing is dropped
     var run = 0, running = false, ended = false;
 
+    //  the text panel's filter: chat and spoken lines hidden, the place's
+    //  events and notices kept, remembered in this browser
+    var quiet = byId('chat-quiet'), QuietKey = 'hub-chat-quiet';
+    if (quiet) {
+        try { quiet.checked = '1' === localStorage.getItem(QuietKey); } catch (e) {}
+        log.classList.toggle('quiet', quiet.checked);
+        quiet.addEventListener('change', function () {
+            log.classList.toggle('quiet', quiet.checked);
+            try { localStorage.setItem(QuietKey, quiet.checked ? '1' : '0'); } catch (e) {}
+            if (!quiet.checked) { log.scrollTop = log.scrollHeight; }
+        });
+    }
+
     function setStatus(text) { status.textContent = text; }
     function setOpen(open) {
         input.disabled = !open;
@@ -154,6 +169,7 @@ export const ChatScript = String.raw`(function () {
         //  someone you muted: not shown
         if (did && muted[did]) { return; }
         var p = document.createElement('p');
+        p.className = 'said';
         var when = tags.time ? new Date(tags.time) : new Date();
         var time = document.createElement('time');
         if (!isNaN(when)) {
@@ -182,11 +198,13 @@ export const ChatScript = String.raw`(function () {
         if (piece) {
             p.appendChild(document.createTextNode('shares ' + piece.name));
             addLine(p);
-            addLine(artFigure(piece));
+            var fig = artFigure(piece);
+            fig.classList.add('said');
+            addLine(fig);
             return;
         }
         if (spoken) {
-            p.className = 'spoken';
+            p.className = 'said spoken';
             var mark = document.createElement('span');
             mark.className = 'dim';
             mark.title = 'said aloud';
@@ -444,7 +462,9 @@ export const ChatScript = String.raw`(function () {
     if (window.hubWho) {
         window.hubWho.onMute(function (person, how) {
             //  (their sound alone: still read)
-            if ('sound' !== how && 0 === person.indexOf('person:did:')) { hide(person.slice(7)); }
+            if (0 !== person.indexOf('person:did:')) { return refreshPeople(); }
+            if ('off' === how) { delete muted[person.slice(7)]; }
+            else if ('sound' !== how) { hide(person.slice(7)); }
             refreshPeople();
         });
     }

@@ -53,6 +53,8 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])
   padding: var(--s2) var(--s3); font: inherit; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: var(--radius-sm); max-width: 100%; }
 input[type=text], input:not([type]), textarea { width: 100%; }
 input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(--accent); }
+/* big enough to press on a touch screen (with their labels, larger still) */
+input[type=checkbox], input[type=radio] { width: 1.25rem; height: 1.25rem; margin: 0 .3rem 0 0; vertical-align: -.25rem; }
 input[type=file] { font: inherit; color: var(--dim); max-width: 100%; }
 input[type=color] { width: 3rem; height: 2rem; padding: 2px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); }
 textarea { font: var(--t-sm)/1.4 var(--mono); }

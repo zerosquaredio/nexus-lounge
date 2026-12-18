@@ -22,6 +22,7 @@
 //  GET  /space/who.js     the people panel and a person's card: muting, volume, reporting
 //  POST /space/mute       mute someone, for yourself (H18)
 //  POST /space/volume     how loud someone is, for yourself (build_voice.md §2f)
+//  GET  /space/mutes      whom you muted, and how (the card's toggles)
 //  GET  /space/volumes    those you set
 //  POST /space/report     report someone to the hub's admin, with what was just said
 //  A board's calls, by their XRPC names only (BoardCalls in protocols.ts;
@@ -7151,6 +7152,16 @@ ${footer()}`,
         }
         //  how loud one set each person (build_voice.md §2f), for the
         //  person card's slider
+        //  whom one muted, and how ('sound': their sound alone; 'all'), for
+        //  the person card's toggles
+        if (moderation && '/space/mutes' === path) {
+            if (!who) {
+                return json(res, 401, { error: 'Sign in first.' });
+            }
+            return json(res, 200, {
+                mutes: Object.fromEntries(moderation.mutes(who.did).map(m => [m.person, m.sound ? 'sound' : 'all'])),
+            });
+        }
         if (moderation && deps.voice && '/space/volumes' === path) {
             if (!who) {
                 return json(res, 401, { error: 'Sign in first.' });

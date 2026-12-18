@@ -16,6 +16,7 @@
 import { Colours, GrabAhead, KindSizes, MaxAnchors } from './building.ts';
 import { SimplifiedNote } from './levels.ts';
 import { Protocols } from './protocols.ts';
+import { RoomSoundCss, RoomSoundJs } from './room_sound.ts';
 
 export const MapScriptPath = '/space/map.js';
 
@@ -24,6 +25,7 @@ export const MapScriptPath = '/space/map.js';
 //  all of it full screen together
 const WorldCss = `
 main, header.page-head { max-width: 96rem; }
+${RoomSoundCss}
 .world { --side: 22rem; background: var(--bg); }
 .world-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s2) 0; }
 .world-bar .world-status { font-size: var(--t-sm); }
@@ -142,14 +144,14 @@ export function mapPane(listHtml: string, voice = false, opts: WorldParts = {}):
     return `<style>
 ${WorldCss}
 .map { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 4px; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-.map text { fill: var(--fg); font: 13px ui-monospace, Consolas, monospace; }
+.map text { fill: var(--fg); font: calc(13px * var(--mt, 1)) ui-monospace, Consolas, monospace; }
 .map .place rect, .map .place circle.hub { fill: var(--bg); stroke: var(--accent); stroke-width: 1.5; }
 .map .place.off rect { stroke: var(--line); stroke-dasharray: 4 3; }
 .map .place.off text { fill: var(--dim); }
 .map .place.go { cursor: pointer; }
 .map .place.go:hover rect, .map .place.go:focus rect { stroke-width: 3; }
 .map .place:focus { outline: none; }
-.map .names text { fill: var(--dim); font-size: 12px; }
+.map .names text { fill: var(--dim); font-size: calc(12px * var(--mt, 1)); }
 .map .names text.you { fill: var(--accent); font-weight: bold; }
 .map circle.dot { fill: var(--accent); }
 .map circle.dot.you { stroke: var(--fg); stroke-width: 2; }
@@ -204,7 +206,7 @@ ${WorldCss}
 .map .built.sel rect { stroke: var(--build); stroke-width: 3; }
 .map .turner line { stroke: var(--build); stroke-width: 2; }
 .map .feature path { fill: var(--bg); stroke: var(--build); stroke-width: 1.5; }
-.map .feature text { fill: var(--dim); font-size: 12px; }
+.map .feature text { fill: var(--dim); font-size: calc(12px * var(--mt, 1)); }
 .map .feature.sel path { fill: var(--build); }
 .map-stage.building .map .feature, .map-stage.building .map .door { cursor: grab; }
 .map .sizer { fill: var(--bg); stroke: var(--build); stroke-width: 2.5; cursor: nwse-resize; }
@@ -217,19 +219,19 @@ ${WorldCss}
 /* the room's name in the middle: taps go through to the floor in build mode */
 .map-stage.building .map .place.zone { pointer-events: none; }
 .map .grip { fill: transparent; }
-.map .built text { fill: var(--dim); font-size: 11px; }
+.map .built text { fill: var(--dim); font-size: calc(11px * var(--mt, 1)); }
 .map .built polygon.facing { fill: var(--dim); }
 .map .gate line { stroke: var(--accent); stroke-width: 6; stroke-linecap: round; cursor: pointer; }
 .map .gate line.pair { stroke-width: 1.5; stroke-dasharray: 2 5; }
-.map .gate text { font-size: 11px; fill: var(--accent); }
+.map .gate text { font-size: calc(11px * var(--mt, 1)); fill: var(--accent); }
 .map .thing circle { fill: var(--accent); stroke: var(--fg); stroke-width: 1; }
 .map .altimeter line { stroke: var(--dim); stroke-width: 3; stroke-linecap: round; }
-.map .altimeter text { font-size: 11px; fill: var(--dim); }
+.map .altimeter text { font-size: calc(11px * var(--mt, 1)); fill: var(--dim); }
 .map .altimeter text.you { fill: var(--fg); font-weight: bold; }
 .map .altimeter path.pointer { fill: var(--accent); }
 .map .altimeter circle.other { fill: var(--fg); opacity: 0.7; }
 .map .altimeter rect.opening { fill: var(--accent); opacity: 0.6; }
-.map .mob text { font-size: 12px; }
+.map .mob text { font-size: calc(12px * var(--mt, 1)); }
 .map image.face { clip-path: circle(50%); }
 .map circle.ring { fill: none; stroke: var(--accent); stroke-width: 1.5; }
 .map circle.ring.you { stroke: var(--fg); stroke-width: 2.5; }
@@ -239,7 +241,7 @@ ${WorldCss}
 .map image.emblem { image-rendering: pixelated; }
 .map .place.off image.emblem { opacity: .5; }
 .map .badge rect { fill: var(--bg); stroke: var(--accent); stroke-width: 1; }
-.map .badge text { font-size: 16px; dominant-baseline: central; }
+.map .badge text { font-size: calc(16px * var(--mt, 1)); dominant-baseline: central; }
 .map .badge .symbol { font-size: 32px; }
 .map .badge.stale rect { stroke: var(--line); stroke-dasharray: 2 2; }
 .map { --bad: var(--danger); }
@@ -252,22 +254,22 @@ ${WorldCss}
 .map .badge.stale text { fill: var(--dim); }
 .map .badge:hover rect, .map .badge:focus rect { stroke-width: 2; }
 .map .door rect { fill: var(--bg); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 2; }
-.map .door text { font-size: 12px; }
+.map .door text { font-size: calc(12px * var(--mt, 1)); }
 .map .door, .map .step { cursor: pointer; }
 .map .portal circle { fill: var(--bg); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 3 3; }
-.map .portal text { font-size: 12px; }
+.map .portal text { font-size: calc(12px * var(--mt, 1)); }
 .map .portal { cursor: pointer; }
 .map .portal.off circle { stroke: var(--line); }
 .map .portal:hover circle, .map .portal:focus circle { stroke-width: 3.5; }
-.map .mudlink text { font-size: 11px; fill: var(--accent); text-decoration: underline; }
+.map .mudlink text { font-size: calc(11px * var(--mt, 1)); fill: var(--accent); text-decoration: underline; }
 .map .floor { fill: transparent; stroke: var(--line); stroke-dasharray: 2 6; cursor: crosshair; }
 .map .door:hover rect, .map .door:focus rect { stroke-width: 3; }
-.map .near text { fill: var(--dim); font-size: 11px; }
+.map .near text { fill: var(--dim); font-size: calc(11px * var(--mt, 1)); }
 .map .badge rect.sq { stroke: none; }
 .map .badge rect.sq.l { fill: #e9dcc0; } .map .badge rect.sq.d { fill: #a8855e; }
 .map .badge rect.sq.l.last { fill: #f2e27c; } .map .badge rect.sq.d.last { fill: #c9ae45; }
 .map .badge circle.pw { fill: #fff; stroke: #000; stroke-width: .6; } .map .badge circle.pb { fill: #111; }
-.map .badge text.grid { font-size: 13px; }
+.map .badge text.grid { font-size: calc(13px * var(--mt, 1)); }
 .space-object { border: 1px solid var(--line); border-radius: 6px; padding: .4rem .8rem; margin: .5rem 0; }
 .map .nodemark rect { fill: var(--bg); stroke: var(--accent); stroke-width: 2; }
 .map .nodemark.off rect { stroke: var(--dim); stroke-dasharray: 2 2; }
@@ -350,12 +352,7 @@ body > .screen-view { position: fixed; z-index: 60; }
 <p><button type="button" id="world-full" aria-pressed="false" title="Full screen (F)">Full screen</button></p>
 <div id="menu-3d" hidden><h3>The 3D view</h3><div id="menu-tools" class="menu-tools"></div></div>
 <details id="room-sound" class="room-sound" hidden><summary>Room sound</summary>
-<form id="room-sound-form"><p><label for="room-sound-volume">Everyone's voices here at</label>
-<select id="room-sound-volume"><option value="100">full volume</option><option value="70">70%</option><option value="50">50%</option><option value="30">30%</option><option value="10">10%</option></select>
-<label><input type="checkbox" id="room-sound-off"> Voices off: text only</label></p>
-<p><label for="room-sound-for">For</label> <select id="room-sound-for"><option value="1h">an hour</option><option value="2h">two hours</option><option value="1d">a day</option><option value="forever" selected>until changed</option></select>
-<button type="submit">Set for everyone here</button> <span id="room-sound-said" class="dim" role="status"></span></p>
-</form></details>
+<div id="room-sound-ctl"></div></details>
 <details class="menu-help"><summary>How to move</summary><div id="menu-help-3d"></div>${MapHint}${opts.help ?? ''}</details>
 ${opts.menu ?? ''}</div></details>
 </div>
@@ -412,6 +409,7 @@ ${chat ? '<p><a href="/space">The whole space</a> · <a href="/space/chat">Chat<
 }
 
 export const MapScript = String.raw`(function () {
+${RoomSoundJs}
     'use strict';
     var SpaceVersion = '${Protocols.space.version}';
     var SimplifiedNote = ${JSON.stringify(SimplifiedNote)};
@@ -426,6 +424,14 @@ export const MapScript = String.raw`(function () {
     var chosen = null;
     //  boards opened from this page: { name, win }, the latest last
     var opened = [];
+    //  The map's words kept readable when it's drawn small (a phone): their
+    //  sizes are in the map's own units, so scaled up as the map is scaled
+    //  down, to about 95% of their size on screen, at most 2.6 times
+    function textScale() {
+        var w = svg.getBoundingClientRect().width;
+        if (w > 0) { svg.style.setProperty('--mt', String(Math.min(2.6, Math.max(1, 0.95 * W / w)).toFixed(2))); }
+    }
+    if (window.ResizeObserver) { new ResizeObserver(textScale).observe(svg); }
 
     function setStatus(text) { status.textContent = text; }
     function el(name, attrs, text) {
@@ -4046,9 +4052,21 @@ export const MapScript = String.raw`(function () {
             }
             return;
         }
+        var was = selected;
         selected = id;
         fillPanel();
         if (state) { draw(); }
+        //  a thing newly picked: its panel brought into sight where it opened
+        //  below the screen's edge (under the 2D map), only as far as needed
+        if (id && id !== was) {
+            requestAnimationFrame(function () {
+                if (buildPanel.hidden) { return; }
+                var r = buildPanel.getBoundingClientRect(), vh = window.innerHeight;
+                if (r.top > vh - 80 || r.bottom > vh + 40) {
+                    buildPanel.scrollIntoView({ block: r.height > vh * 0.8 ? 'start' : 'nearest', behavior: 'smooth' });
+                }
+            });
+        }
     }
     function fillPanel() {
         var t = selected && state && state.entities.get(selected);
@@ -4683,8 +4701,8 @@ export const MapScript = String.raw`(function () {
     function voiceHearMutes() {
         if (voiceHushing || !window.hubWho) { return; }
         voiceHushing = true;
-        window.hubWho.onMute(function (person) {
-            if (voice && 0 === person.indexOf('person:did:')) { voice.hush(person.slice(7), true); }
+        window.hubWho.onMute(function (person, how) {
+            if (voice && 0 === person.indexOf('person:did:')) { voice.hush(person.slice(7), 'off' !== how); }
             if (state) { draw(); }
         });
         //  their volume, heard at once while the slider moves
@@ -4863,24 +4881,19 @@ export const MapScript = String.raw`(function () {
             }
         }
         var key = s ? s.volume + '/' + s.off : '';
-        if (key !== soundShown) {
+        if (key !== soundShown && roomSoundCtl) {
             soundShown = key;
-            byId('room-sound-volume').value = String(s ? s.volume : 100);
-            byId('room-sound-off').checked = !!(s && s.off);
+            roomSoundCtl.show(s);
         }
     }
-    if (roomSound) {
-        byId('room-sound-form').addEventListener('submit', function (e) {
-            e.preventDefault();
-            var zone = roomSoundFor && state.entities.get(roomSoundFor);
-            if (!zone) { return; }
-            var body = new URLSearchParams({ place: zone.name, volume: byId('room-sound-volume').value, off: byId('room-sound-off').checked ? 'yes' : 'no', 'for': byId('room-sound-for').value });
-            fetch('/space/place/sound', { method: 'POST', credentials: 'same-origin', body: body })
-                .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
-                .then(function (r) { byId('room-sound-said').textContent = r.ok ? r.j.said : (r.j.error || 'That did not work.'); },
-                    function () { byId('room-sound-said').textContent = 'That did not work.'; });
-        });
-    }
+    //  the shared control (room_sound.ts), for the place one stands in
+    var roomSoundCtl = roomSound && roomSoundControl('', function (fields) {
+        var zone = roomSoundFor && state.entities.get(roomSoundFor);
+        if (!zone) { return 'Stand in a place first.'; }
+        return fetch('/space/place/sound', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(Object.assign({ place: zone.name }, fields)) })
+            .then(function (r) { return r.json().then(function (j) { return r.ok ? j.said : (j.error || 'That did not work.'); }); });
+    });
+    if (roomSoundCtl) { byId('room-sound-ctl').appendChild(roomSoundCtl.el); }
     voiceBtn.addEventListener('click', function () {
         if ('true' === voiceBtn.getAttribute('aria-pressed')) { voiceOff(); } else { voiceOn(); }
     });

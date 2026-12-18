@@ -405,6 +405,11 @@ describe('spoken lines on the running hub', () => {
             const moderation = new Moderation(h.registry.db);
             assert.deepEqual([...moderation.hushed(Ana)], [`person:${Ben}`]);
             assert.deepEqual([...moderation.muted(Ana)], [], 'not hidden');
+            //  the card's toggles: asked how each is muted, pressed to undo
+            assert.match((await h.call('GET', '/space', 'ana')).text, /id="who-hush" class="small" aria-pressed="false"/);
+            assert.deepEqual(JSON.parse((await h.call('GET', '/space/mutes', 'ana')).text), { mutes: { [`person:${Ben}`]: 'sound' } });
+            assert.equal((await h.call('GET', '/space/mutes')).status, 401);
+            assert.deepEqual(JSON.parse((await h.call('GET', '/space/mutes', 'ben')).text), { mutes: {} });
             //  the pass names them, so voice doesn't fetch them
             assert.deepEqual(JSON.parse((await h.call('POST', '/space/voice/pass', 'ana')).text).hushed, [Ben]);
             //  the listening page still lists them, marked
@@ -424,6 +429,11 @@ describe('spoken lines on the running hub', () => {
             assert.deepEqual([...moderation.hushed(Ana)], []);
             assert.deepEqual(JSON.parse((await h.call('POST', '/space/voice/pass', 'ana')).text).hushed, []);
             assert.equal(moderation.mutes(Ana).length, 1);
+            assert.deepEqual(JSON.parse((await h.call('GET', '/space/mutes', 'ana')).text), { mutes: { [`person:${Ben}`]: 'all' } });
+            //  shown again (the toggle pressed a second time)
+            assert.equal((await h.call('POST', '/space/mute', 'ana', `person=${encodeURIComponent(`person:${Ben}`)}&mute=off`)).status, 200);
+            assert.deepEqual(JSON.parse((await h.call('GET', '/space/mutes', 'ana')).text), { mutes: {} });
+            assert.match((await h.call('GET', '/space/who.js')).text, /mute\('off'/);
         } finally {
             await h.close();
         }

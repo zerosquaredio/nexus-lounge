@@ -944,4 +944,14 @@ describe('art in the chat page', () => {
         assert.match(pane, /\.ansi \.f9 \{ color: #ff5555; \}/);
         assert.match(pane, /id="chat-view-wrap" class="chat-view" hidden/, 'hidden until the hub has art');
     });
+    it("filters the text panel to the place's events: what people say and type hidden, notices kept (H44)", () => {
+        const pane = chatPane('#space');
+        assert.match(pane, /<input type="checkbox" id="chat-quiet"> Events only/);
+        assert.match(pane, /\.chat-log\.quiet \.said \{ display: none; \}/);
+        //  messages and spoken lines marked, the hub's own lines not
+        assert.match(ChatScript, /p\.className = 'said';/);
+        assert.match(ChatScript, /p\.className = 'said spoken';/);
+        assert.match(ChatScript, /p\.className = 'system';/);
+        assert.match(ChatScript, /hub-chat-quiet/);
+    });
 });

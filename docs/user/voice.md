@@ -87,7 +87,10 @@ arrives while it lasts sees it: above the people on the map, on the
 listening page, and when they look around in the chat or the door. Owners
 change it from **Room sound** on the map, with `/roomsound` in the chat or
 a board's door (`/roomsound off`, `/roomsound 30`, `/roomsound on`, then
-`1h`, `2h` or `1d` if you like), or from **Your places**.
+`1h`, `2h` or `1d` if you like), or from **Your places**. Room sound and
+Your places have the same control: everyone's voices at a volume (a
+slider), **Voices off: text only**, **For** how long, **Set for everyone
+here**, and **Back to normal** (voices on, at full volume).
 
 ## Turning someone's sound off
 
@@ -205,7 +208,11 @@ so a report can include them), and gone after.
 - **Mute their sound** (in the same panel) only stops you hearing them:
   what they type or say is still shown. For someone whose words are fine
   but whose sound isn't (music, noise, a loud room). Your profile lists
-  them as "their sound only"; unmute them there.
+  them as "their sound only".
+- **Both are switches**: shown pressed while they're on, and pressed again
+  to undo (or unmute them from your profile). While someone is hidden,
+  Mute their sound shows pressed and can't be changed on its own; show
+  them again first.
 - **Nobody can be much louder than speech:** every voice goes through a
   limiter in your browser, so music or shouting is held down to about a
   speaking level.

@@ -56,7 +56,7 @@ ${
 .who-panel label { display: inline; margin: 0; }
 .who-head { display: flex; align-items: center; gap: var(--s3); }
 .who-head .who-names { flex: 1; min-width: 0; }
-.who-head .who-names strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who-head .who-names h2 { display: block; margin: 0; font: inherit; font-weight: 700; color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who-group { border-top: 1px solid var(--line); margin-top: var(--s3); padding-top: var(--s2); }
 .who-group > h3, .who-group > summary { margin: 0 0 var(--s1); font-size: var(--t-sm); color: var(--dim); }
 .who-group > summary { cursor: pointer; }
@@ -86,11 +86,11 @@ button.person:hover, button.person:focus-visible { border-color: var(--accent); 
 </style>
 <div id="who-panel" class="who-panel" role="dialog" aria-labelledby="who-name" hidden>
 <div class="who-head"><span id="who-av" class="av big" aria-hidden="true"></span>
-<div class="who-names"><strong id="who-name"></strong><span id="who-sub" class="dim"></span></div>
+<div class="who-names"><h2 id="who-name"></h2><span id="who-sub" class="dim"></span></div>
 <button type="button" id="who-close" class="small subtle">Close</button></div>
 <section class="who-group"><h3>For you</h3>
-${voice ? '<p class="who-vol"><label for="who-volume">Their volume</label> <input id="who-volume" type="range" min="0" max="2" step="0.05" value="1"> <span id="who-volume-said" class="dim">100%</span></p>\n' : ''}<p class="who-acts">${voice ? '<button type="button" id="who-hush" class="small" title="Not heard; what they type or say is still shown">Mute their sound</button> ' : ''}<button type="button" id="who-mute" class="small" title="Hidden from you, here and in BBS doors">Hide them</button></p>
-<p class="hint">Only you: they aren't told.${voice ? ' Muting their sound stops you hearing them; hiding them hides them and what they say.' : ' Hiding them hides them and what they say.'} Undo either on your profile.</p>
+${voice ? '<p class="who-vol"><label for="who-volume">Their volume</label> <input id="who-volume" type="range" min="0" max="2" step="0.05" value="1"> <span id="who-volume-said" class="dim">100%</span></p>\n' : ''}<p class="who-acts">${voice ? '<button type="button" id="who-hush" class="small" aria-pressed="false" title="Not heard; what they type or say is still shown. Press again to hear them">Mute their sound</button> ' : ''}<button type="button" id="who-mute" class="small" aria-pressed="false" title="Hidden from you, here and in BBS doors. Press again to show them">Hide them</button></p>
+<p class="hint">Only you: they aren't told.${voice ? ' Muting their sound stops you hearing them; hiding them hides them and what they say.' : ' Hiding them hides them and what they say.'} Press again to undo (or on your profile).</p>
 </section>
 ${voice ? `<section id="who-sound" class="who-group" hidden><h3>For everyone</h3>
 <p id="who-sound-bans"></p>
@@ -230,27 +230,67 @@ export const WhoScript = String.raw`(function () {
         said.className = 'who-said notice';
         note.value = '';
         byId('who-report-box').open = false;
-        muteButton.disabled = false;
-        if (hushButton) { hushButton.disabled = false; }
+        showMutes(null);
+        mutesNow().then(function (m) {
+            if (current && current.person === person) { showMutes(m[person] || null); }
+        });
         panel.hidden = false;
         place();
         (hushButton || muteButton).focus();
     }
-    //  |how|: 'on', all of them; 'sound', their sound alone. Listeners told
-    //  (person, how)
-    function mute(button, how, done) {
+    //  Whom one muted, and how ({ person: 'sound' | 'all' }): asked once,
+    //  then kept up to date here
+    var mutes = null;
+    function mutesNow() {
+        if (!mutes) {
+            mutes = fetch('/space/mutes', { credentials: 'same-origin' })
+                .then(function (r) { return r.ok ? r.json() : { mutes: {} }; })
+                .then(function (j) { return j.mutes || {}; }, function () { return {}; });
+        }
+        return mutes;
+    }
+    //  the two toggles as they stand: |how| null (neither), 'sound' or 'all'
+    //  (hidden altogether, their sound too: Mute their sound pressed and
+    //  set aside until they're shown again)
+    function showMutes(how) {
+        muteButton.setAttribute('aria-pressed', 'all' === how ? 'true' : 'false');
+        muteButton.disabled = false;
+        if (hushButton) {
+            hushButton.setAttribute('aria-pressed', how ? 'true' : 'false');
+            hushButton.disabled = 'all' === how;
+        }
+    }
+    //  |how|: 'on', all of them; 'sound', their sound alone; 'off', neither.
+    //  Listeners told (person, how)
+    function mute(how, done) {
         if (!current) { return; }
-        var who = current;
-        button.disabled = true;
+        var who = current, was = { all: muteButton.getAttribute('aria-pressed'), sound: hushButton && hushButton.getAttribute('aria-pressed') };
+        muteButton.disabled = true;
+        if (hushButton) { hushButton.disabled = true; }
         post('/space/mute', { person: who.person, mute: how }).then(function (r) {
             tell(r.ok, r.ok ? done : (r.body.error || 'That did not work.'));
-            if (r.ok) { listeners.forEach(function (fn) { fn(who.person, how); }); }
-            else { button.disabled = false; }
-        }).catch(function () { tell(false, 'That did not work.'); button.disabled = false; });
+            if (r.ok) {
+                var now = 'off' === how ? null : 'sound' === how ? 'sound' : 'all';
+                mutesNow().then(function (m) { if (now) { m[who.person] = now; } else { delete m[who.person]; } });
+                if (current && current.person === who.person) { showMutes(now); }
+                listeners.forEach(function (fn) { fn(who.person, how); });
+            } else {
+                showMutes('true' === was.all ? 'all' : 'true' === was.sound ? 'sound' : null);
+            }
+        }).catch(function () {
+            tell(false, 'That did not work.');
+            showMutes('true' === was.all ? 'all' : 'true' === was.sound ? 'sound' : null);
+        });
     }
-    muteButton.addEventListener('click', function () { mute(muteButton, 'on', 'Muted: they are hidden from you.'); });
+    muteButton.addEventListener('click', function () {
+        if ('true' === muteButton.getAttribute('aria-pressed')) { return mute('off', 'Shown again: you see and hear them.'); }
+        mute('on', 'Hidden: you no longer see or hear them.');
+    });
     if (hushButton) {
-        hushButton.addEventListener('click', function () { mute(hushButton, 'sound', "Their sound is muted: you won't hear them, and still see what they write."); });
+        hushButton.addEventListener('click', function () {
+            if ('true' === hushButton.getAttribute('aria-pressed')) { return mute('off', 'You hear them again.'); }
+            mute('sound', "Their sound is muted: you won't hear them, and still see what they write.");
+        });
     }
     form.addEventListener('submit', function (e) {
         e.preventDefault();
