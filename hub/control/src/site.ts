@@ -202,6 +202,7 @@ import type { Listing } from './listing.ts';
 import { lookOptionsOf, MaxLookHeight, MinLookHeight, Profiles, type Profile } from './profiles.ts';
 import { PlaceSound, soundSaid, type Sound } from './place_sound.ts';
 import { SoundBans, soundBanText, type SoundBan, type SoundBanScope } from './sound_bans.ts';
+import { AdminPowers, defaultHubWide, limitText, limitWord, powersOf, within, type HubPowers } from './hub_powers.ts';
 import { done, isModerateVerb, parseModerate, refused, usage as moderateUsage, type Act, type Named } from './moderate_command.ts';
 import { parseReport, Presence, type DoorAccess, type ReportedMember } from './presence.ts';
 import { isDid, labelForHost } from './rules.ts';
@@ -391,8 +392,6 @@ const LeftLatelyMs = 60 * 60 * 1000;
 const MaxLeftLately = 300;
 //  the most places Your places shows
 const MaxPlacesShown = 300;
-//  the longest a moderator (not an admin) keeps someone out of the space
-const ModeratorBlockMs = 7 * 24 * 60 * 60 * 1000;
 const MaxSpokenBytes = 400;
 //  how many people near one the listening page is told of (it plays the
 //  nearest eight)
@@ -994,11 +993,16 @@ export function createSite(deps: SiteDeps): Site {
     //  chat room allow; to the hub's admins first, to look round
     const boardPlaces = deps.boardPlaces ?? null;
     const isAdmin = (did: string) => groups.inAny({ did }, moderators);
-    //  the hub's admins and its moderators below them (build_voice.md §2f,
-    //  part 5): sound across the hub, sending out, keeping out for a time
-    const mayModerate = (did: string) => isAdmin(did) || groups.isHubModerator(did);
-    //  how one moderates the hub, as the who panel shows it
-    const hubRole = (did: string): 'admin' | 'moderator' | null => (isAdmin(did) ? 'admin' : groups.isHubModerator(did) ? 'moderator' : null);
+    //  what someone may do on the whole hub (hub_powers.ts, H48 step 3):
+    //  the admins everything; those hub.json's space.moderation.hubWide
+    //  names (by default the moderators' group) what it gives them
+    const hubPowers = (did: string): HubPowers | null =>
+        isAdmin(did) ? AdminPowers : powersOf(config.space.moderation?.hubWide ?? defaultHubWide(config.admins.moderators), sets => inSetsNamed(did, sets));
+    //  the hub's admins and those below them with any of it (build_voice.md
+    //  §2f, part 5): the All places and Everyone pages
+    const mayModerate = (did: string) => !!hubPowers(did);
+    //  whose sound they may turn off on the whole hub, and any place's sound
+    const maySilenceHub = (did: string) => undefined !== hubPowers(did)?.silence;
     //  the hub's admins may always join the common space
     if (presence) {
         presence.isAdmin = isAdmin;
@@ -4188,8 +4192,18 @@ it is your node's password on this hub. If you lose it, come back for a new toke
         if (isAdmin(them)) {
             return refused(403, "They're one of this hub's admins.");
         }
-        if (!isAdmin(did) && groups.isHubModerator(them)) {
-            return refused(403, "They're one of this hub's moderators too: ask an admin.");
+        const powers = hubPowers(did);
+        if (!powers) {
+            return refused(403, "Only this hub's admins and moderators can do that.");
+        }
+        if (!isAdmin(did) && hubPowers(them)) {
+            return refused(403, `They're one of this hub's ${hubPowers(them)!.title}s too: ask an admin.`);
+        }
+        if (('out' === act || 'respawn' === act) && !powers.kick) {
+            return refused(403, `As this hub's ${powers.title}, you don't send people out.`);
+        }
+        if (('block' === act || 'unblock' === act) && undefined === powers.ban) {
+            return refused(403, `As this hub's ${powers.title}, you don't ban people from the space.`);
         }
         if (!muteLimit.allow(did)) {
             return refused(429, 'Too many changes; try again later.');
@@ -4210,8 +4224,8 @@ it is your node's password on this hub. If you lose it, come back for a new toke
             } catch {
                 return refused(400, 'For how long: 1h, 1d, 7d or forever.');
             }
-            if (!isAdmin(did) && (null === forMs || forMs > ModeratorBlockMs)) {
-                return refused(403, "A moderator keeps someone out for a week at most: for longer, ask an admin.");
+            if (!within(powers.ban, forMs)) {
+                return refused(403, `As this hub's ${powers.title}, you ban someone ${limitText(powers.ban!)} at most: for longer, ask an admin.`);
             }
             if (moderation.blockOf([them], 'space')) {
                 return refused(400, 'They are blocked already.');
@@ -4283,7 +4297,7 @@ ${list || '<p class="dim">None.</p>'}
               }</p>
 `
             : '';
-        return link + careLinks(who) + whoPanel(config.space.chat.reportMinutes, owned ?? granted, who ? hubRole(who.did) : null, !!deps.voice, !granted);
+        return link + careLinks(who) + whoPanel(config.space.chat.reportMinutes, owned ?? granted, who ? hubPowers(who.did) : null, !!deps.voice, !granted);
     }
 
     //  Links to Your places (or All places) and Everyone, for those they're for
@@ -4408,7 +4422,15 @@ ${list || '<p class="dim">None.</p>'}
             return refused(400, 'kick, ban, unban, silence, unsilence or respawn.');
         }
         const here = world.where.get(did)?.place ?? null;
-        const hubWide = mayModerate(did);
+        //  on the whole hub where they have that power; else where they stand
+        const powers = hubPowers(did);
+        const hubWide =
+            !!powers &&
+            ('kick' === verb || 'respawn' === verb
+                ? powers.kick
+                : 'ban' === verb || 'unban' === verb
+                  ? undefined !== powers.ban
+                  : undefined !== powers.silence);
         const board = !hubWide && here ? boardSay(did, here) : null;
         const owner = !hubWide && !board && !!here && !!buildRights?.owns({ did }, here);
         if (!hubWide && !board && !owner) {
@@ -4425,7 +4447,7 @@ ${list || '<p class="dim">None.</p>'}
             }
         };
         for (const [d, s] of world.where) {
-            if (hubWide || s.place === here) {
+            if (powers || s.place === here) {
                 add(d);
             }
         }
@@ -4448,7 +4470,13 @@ ${list || '<p class="dim">None.</p>'}
         const silence = (scope: 'hub' | 'here'): Act =>
             setSoundBan(
                 { did },
-                new URLSearchParams({ person: asked.person, scope, place: here ?? '', for: asked.forText ?? 'forever', reason: asked.reason })
+                new URLSearchParams({
+                    person: asked.person,
+                    scope,
+                    place: here ?? '',
+                    for: asked.forText ?? ('hub' === scope ? limitWord(powers!.silence!) : 'forever'),
+                    reason: asked.reason,
+                })
             );
         const unsilence = (scope: 'hub' | 'place'): Act => {
             const bans = (soundBans?.active(them) ?? []).filter(b => b.scope === scope && ('hub' === scope || b.place === here) && mayLiftBan(did, b));
@@ -4466,8 +4494,8 @@ ${list || '<p class="dim">None.</p>'}
                 case 'kick':
                     return adminAct(did, asked.person, 'out', null);
                 case 'ban':
-                    //  for good unless a time is given; a moderator's a week at most
-                    return adminAct(did, asked.person, 'block', asked.forText ?? (isAdmin(did) ? 'forever' : '7d'), asked.reason);
+                    //  for good unless a time is given, or as long as they may
+                    return adminAct(did, asked.person, 'block', asked.forText ?? limitWord(powers!.ban!), asked.reason);
                 case 'unban':
                     return adminAct(did, asked.person, 'unblock', null);
                 case 'silence':
@@ -4480,7 +4508,7 @@ ${list || '<p class="dim">None.</p>'}
         }
         //  a board's or an owner's: on someone in their place, never on the
         //  hub's admins or moderators
-        if (isAdmin(them) || groups.isHubModerator(them)) {
+        if (hubPowers(them)) {
             return refused(403, "They're one of this hub's admins or moderators.");
         }
         if ('silence' === asked.verb) {
@@ -4712,7 +4740,7 @@ ${list || '<p class="dim">None.</p>'}
     //  Who has the say over a place's sound: its owners (the hub's admins
     //  own every place; a board's sysop its rooms)
     function maySetSound(did: string, placeId: string): boolean {
-        return !!buildRights?.owns({ did }, placeId) || !!boardSay(did, placeId) || mayModerate(did);
+        return !!buildRights?.owns({ did }, placeId) || !!boardSay(did, placeId) || maySilenceHub(did);
     }
 
     function soundView(s: Sound | null): { volume: number; off: boolean; by: string; until: string | null } | null {
@@ -4785,7 +4813,7 @@ ${list || '<p class="dim">None.</p>'}
             return true;
         }
         return 'hub' === b.scope
-            ? mayModerate(viewer)
+            ? maySilenceHub(viewer)
             : 'owner' === b.scope ? b.owner === viewer : 'place' === b.scope ? !!b.place && maySetSound(viewer, b.place) : false;
     }
 
@@ -4824,7 +4852,7 @@ ${list || '<p class="dim">None.</p>'}
             person,
             place: here,
             title: here ? (world.place(here)?.title ?? here) : null,
-            may: { here: !!here && maySetSound(who.did, here), mine: ownsSomewhere || isAdmin(who.did), hub: mayModerate(who.did) },
+            may: { here: !!here && maySetSound(who.did, here), mine: ownsSomewhere || isAdmin(who.did), hub: maySilenceHub(who.did) },
             silencedHere: !!silenced,
             bans: soundBans.active(subject).map(b => banView(who.did, b)).filter(b => b.mayLift),
         });
@@ -4949,10 +4977,10 @@ ${list || '<p class="dim">None.</p>'}
         if ('owner' === scope && !(buildRights?.ownedBy({ did: who.did }).length || isAdmin(who.did))) {
             return refused(403, "You don't own any places.");
         }
-        if ('hub' === scope && !mayModerate(who.did)) {
+        if ('hub' === scope && !maySilenceHub(who.did)) {
             return refused(403, "Only this hub's admins and moderators can turn someone's sound off everywhere.");
         }
-        if ((isAdmin(subject) || groups.isHubModerator(subject)) && !isAdmin(who.did)) {
+        if (hubPowers(subject) && !isAdmin(who.did)) {
             return refused(403, "You can't turn a hub admin's or moderator's sound off.");
         }
         let forMs: number | null;
@@ -4960,6 +4988,10 @@ ${list || '<p class="dim">None.</p>'}
             forMs = parseDuration(form.get('for') || 'forever');
         } catch {
             return refused(400, 'For how long: 1h, 1d, 7d or forever.');
+        }
+        const silences = hubPowers(who.did)?.silence;
+        if ('hub' === scope && !within(silences, forMs)) {
+            return refused(403, `You turn someone's sound off on the hub ${limitText(silences!)} at most: for longer, ask an admin.`);
         }
         const b = soundBans.ban(subject, scope, { place: here, owner: who.did }, by, forMs, form.get('reason') ?? '');
         withActor(`web:${who.did}`, () =>

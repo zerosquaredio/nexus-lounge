@@ -776,6 +776,66 @@ describe('spoken lines on the running hub', () => {
         }
     });
 
+    it("gives hub-wide powers as hub.json's space.moderation.hubWide says, each as far as it goes (H48 step 3)", async () => {
+        const h = await hub(true, true);
+        try {
+            //  Ben may kick and ban for a day at most; Cara only silence, for an hour at most
+            const groups = new Groups({ db: h.registry.db, config: h.config, log: () => {} });
+            groups.add('staff', [Ben]);
+            groups.add('hush', [Cara]);
+            h.config.space.moderation.hubWide = [
+                { title: 'event staff', who: ['group:staff'], kick: true, ban: '1d', silence: false },
+                { title: 'quiet keeper', who: ['group:hush'], kick: false, ban: false, silence: '1h' },
+            ];
+            const Dan = 'did:plc:dandandandandandandandan';
+            h.profiles.signedIn({ did: Dan, handle: 'dan.test' });
+            for (const d of [Ana, Ben, Cara, Dan]) {
+                h.world.enter(d);
+            }
+            const cmd = (who: string, command: string, text: string) =>
+                h.call('POST', '/space/moderate', who, `command=${command}&text=${encodeURIComponent(text)}`);
+            const said = (r: { text: string }) => JSON.parse(r.text) as { said?: string; error?: string };
+            const moderation = new Moderation(h.registry.db);
+            //  Ben: a ban of a day by default, longer refused; kick anywhere
+            h.world.go(Dan, 'north');
+            const k = await cmd('ben', 'kick', '@dan.test'); assert.equal(k.status, 200, k.text);
+            assert.equal(h.world.where.get(Dan)!.place, 'entry');
+            assert.match(said(await cmd('ben', 'ban', '@dan.test 7d')).error!, /As this hub's event staff, you ban someone a day at most/);
+            assert.equal((await cmd('ben', 'ban', '@dan.test')).status, 200);
+            const until = Date.parse(moderation.blockOf([Dan], 'space')!.until!);
+            assert.ok(until - Date.now() > 23 * 3_600_000 && until - Date.now() <= 24 * 3_600_000, 'a day');
+            assert.equal((await cmd('ben', 'unban', '@dan.test')).status, 200);
+            //  but not silence: Ben has no say where he stands
+            assert.equal((await cmd('ben', 'silence', '@dan.test')).status, 403);
+            //  Cara: silence for an hour by default, a day refused; no kick
+            assert.match(said(await cmd('cara', 'silence', '@dan.test 1d')).error!, /an hour at most/);
+            assert.match(said(await cmd('cara', 'silence', '@dan.test')).said!, /^Their sound is off on the hub until/);
+            assert.equal((await cmd('cara', 'kick', '@dan.test')).status, 403);
+            //  neither acts on the other, nor on the admin; the admin on both
+            assert.match(said(await cmd('ben', 'kick', '@cara.test')).error!, /quiet keepers too: ask an admin/);
+            assert.equal((await cmd('cara', 'silence', '@ben.test')).status, 403);
+            assert.equal((await cmd('ben', 'ban', '@ana.test')).status, 403);
+            assert.equal((await cmd('ana', 'kick', '@ben.test')).status, 200);
+            //  the card offers each only theirs
+            const card = async (who: string) => (await h.call('GET', '/space', who)).text;
+            const ben = await card('ben');
+            assert.match(ben, /As this hub's event staff/);
+            assert.match(ben, /id="who-a-respawn"/);
+            const banFor = /<select id="who-a-for">([^]*?)<\/select>/.exec(ben)![1]!;
+            assert.equal(banFor, '\n<option value="1h">for an hour</option><option value="1d" selected>for a day</option>', 'up to a day');
+            const cara = await card('cara');
+            assert.equal(cara.includes('id="who-admin"'), false, 'no kick or ban for Cara');
+            assert.deepEqual(JSON.parse((await h.call('GET', `/space/soundban?person=${encodeURIComponent(`person:${Dan}`)}`, 'cara')).text).may.hub, true);
+            //  by default, the moderators' group as before
+            h.config.space.moderation.hubWide = null;
+            groups.add('mods', [Cara]);
+            assert.match(said(await cmd('cara', 'ban', '@dan.test 30d')).error!, /a week at most/);
+            assert.equal((await cmd('cara', 'kick', '@dan.test')).status, 200);
+        } finally {
+            await h.close();
+        }
+    });
+
     it("lets a member choose from their BBS's door what they get of voices, and tells the door", async () => {
         const h = await hub();
         try {

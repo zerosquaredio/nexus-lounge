@@ -414,5 +414,7 @@ sudo hubctl group remove mods @helper.bsky.social
 
 They may turn someone's sound off on the hub, set any place's sound, send
 someone to the entryway and keep them out of the space for a week at most
-([voice_server.md](voice_server.md) §13). The built-in `group:moderators`
+([voice_server.md](voice_server.md) §13). Others (a board's sysops, event
+staff), and how far each may go, are `space.moderation.hubWide` in
+`hub.json` ([running_a_hub.md](running_a_hub.md)). The built-in `group:moderators`
 is still the admins.

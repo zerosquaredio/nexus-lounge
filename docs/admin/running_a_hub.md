@@ -1040,6 +1040,34 @@ or another moderator, and nothing else an admin does. Each act is in the
 moderation log with who did it. Owners of places get **Your places**
 (`/space/places`) for their own.
 
+**Who else may act on the whole hub, and how far** (H48 step 3) is yours
+to choose, in `space.moderation.hubWide`: a list of sets of people (named
+as builders and owners are: `group:NAME`, `board:NAME/sysop`, a DID; never
+a Bluesky list), each with a title shown on their card, and what it gives
+them: `kick` (send to the entryway, and respawn), `ban` (from the whole
+common space) and `silence` (sound off on the whole hub), each the longest
+it may last (`"30m"`, `"12h"`, `"7d"`, `"forever"`) or `false`. Someone in
+several gets them all, the longest of each. Without it, the moderators'
+group as above:
+
+```json
+"space": {
+  "moderation": {
+    "hubWide": [
+      { "title": "moderator", "who": ["group:mods"], "kick": true, "ban": "7d", "silence": "forever" },
+      { "title": "sysop", "who": ["board:coolbbs/sysop", "board:otherbbs/sysop"], "kick": true, "ban": "1d" },
+      { "title": "event staff", "who": ["group:event-staff"], "kick": true, "silence": "2h" }
+    ]
+  }
+}
+```
+
+The admins may do all of it, for good. Nobody listed acts on an admin or
+on anyone else listed (ask an admin); a ban or silence past their limit
+is refused, and typed without a time it lasts as long as they may. Anyone
+listed gets **All places** and **Everyone**; those who may silence also
+set any place's sound. Restart the hub after changing it.
+
 ```json
 "admins": { "root": "you.bsky.social" }
 ```

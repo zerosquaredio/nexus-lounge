@@ -184,7 +184,9 @@ there (to unban them), their @handle. Who may do what:
 - **The hub's admins and moderators**, on the whole hub: a ban keeps
   someone out of the whole common space, and silence is on the whole hub.
   A moderator's ban lasts a week unless shorter, and neither acts on an
-  admin or another moderator.
+  admin or another moderator. A hub may give others some of this too
+  (its sysops, or event staff), each as far as it says: your card shows
+  what you may do.
 - **A board's sysops**, in its rooms: a ban keeps them out of the board's
   rooms. Those its rooms give room rights may kick, silence and respawn
   there.

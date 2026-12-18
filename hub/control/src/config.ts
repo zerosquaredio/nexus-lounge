@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { bandwidthBytes, DefaultReservedNames } from './rules.ts';
 import { buildSets, checkWorld } from './world.ts';
+import { checkHubWide, type HubWideEntry } from './hub_powers.ts';
 import { HubError } from './errors.ts';
 import { BuiltIn } from './groups.ts';
 import { DefaultBudgets, DefaultRules, isLevel, Levels, type HubLevelRules, type LevelBudgets, type LevelRules } from './levels.ts';
@@ -298,6 +299,11 @@ export interface HubConfig {
         //  its module's hash and the account that publishes it), as a
         //  board's object record does
         mobs: HubMob[];
+        //  who may act on the whole hub, and how far (hub_powers.ts, H48
+        //  step 3): sets of people each with kick, the longest ban and the
+        //  longest silence. Null: the moderators' group (admins.moderators),
+        //  kicking, banning for a week at most, silencing for good
+        moderation: { hubWide: HubWideEntry[] | null };
         //  how fast people walk in the places, and the fastest a mob may
         //  go, in metres a second (build_places.md §6): 30 by default, a
         //  cheetah's sprint, a hummingbird's dive
@@ -479,6 +485,7 @@ export const Defaults: HubConfig = {
         boardPlaces: {},
         boardPlaceLimits: { rooms: 12, title: 80, description: 1000, exits: 10 },
         mobs: [],
+        moderation: { hubWide: null },
         walkSpeed: 4,
         maxSpeed: 30,
         nearBy: 2,
@@ -705,6 +712,11 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         throw new HubError('config', 'space.building is { "builders": [ sets of people ], "limits": { ... } }');
     }
     building.builders = buildSets(building.builders, 'space.building.builders');
+    const moderation = (config.space as { moderation?: unknown }).moderation;
+    if (undefined !== moderation && (!moderation || 'object' !== typeof moderation || Array.isArray(moderation))) {
+        throw new HubError('config', 'space.moderation is { "hubWide": [ ... ] }');
+    }
+    config.space.moderation = { hubWide: checkHubWide((moderation as { hubWide?: unknown } | undefined)?.hubWide, config.admins.moderators) };
     for (const [name, [min, max]] of Object.entries({
         thingsPerPlace: [0, 10_000],
         placesPerBuilder: [0, 1000],

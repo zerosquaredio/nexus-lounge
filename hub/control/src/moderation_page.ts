@@ -10,23 +10,33 @@
 //  an owner's or admin's powers. Shared by the map, the chat and the
 //  listening page, so they look and work alike (H44).
 
+import { limitText, limitWord, type HubPowers } from './hub_powers.ts';
+import { esc } from './html.ts';
+
 export const WhoScriptPath = '/space/who.js';
 
 //  |owner|: the board whose rooms the viewer is the sysop of, if any: its
 //  sysop may send someone out of them, and keep them out
 //  (build_board_places.md §1.6)
-//  |hub|: the viewer is one of the hub's admins, who may send anyone to
-//  the entryway and block them from the common space, or one of its
-//  moderators, who may do the same, keeping out for a week at most
+//  |hub|: what the viewer may do on the whole hub (hub_powers.ts): the
+//  admins everything; those hub.json names (by default its moderators)
+//  sending out and respawning, banning from the common space, each as far
+//  as it gives them
 //  |voice|: the hub has voice, so their sound alone may be muted
 //  (build_voice.md §2f): not heard, their words still shown
 //  |keepOut|: the viewer may keep people out of |owner|'s rooms (its
 //  sysops), not only send them out (those given room rights)
-export function whoPanel(reportMinutes: number, owner: string | null = null, hub: 'admin' | 'moderator' | null = null, voice = false, keepOut = true): string {
+export function whoPanel(reportMinutes: number, owner: string | null = null, hub: HubPowers | null = null, voice = false, keepOut = true): string {
     const board = owner?.replace(/[^a-z0-9-]/g, '') ?? '';
-    const lasting = (id: string, forGood = true) => `<label for="${id}" class="sr">For how long</label> <select id="${id}">
-<option value="1h">for an hour</option><option value="1d" selected>for a day</option>
-<option value="7d">for a week</option>${forGood ? '<option value="forever">for good</option>' : ''}</select>`;
+    //  the times one may choose, up to |limit| (null: for good too)
+    const lasting = (id: string, limit: number | null = null) => {
+        const times: [string, string, number | null][] = [['1h', 'for an hour', 3_600_000], ['1d', 'for a day', 86_400_000], ['7d', 'for a week', 604_800_000], ['forever', 'for good', null]];
+        const fit = times.filter(([, , ms]) => null === limit || (null !== ms && ms <= limit));
+        const options = fit.length ? fit : [[limitWord(limit), `for ${limitText(limit)}`, limit] as [string, string, number | null]];
+        const chosen = options.some(([w]) => '1d' === w) ? '1d' : options[0]![0];
+        return `<label for="${id}" class="sr">For how long</label> <select id="${id}">
+${options.map(([w, text]) => `<option value="${w}"${w === chosen ? ' selected' : ''}>${text}</option>`).join('')}</select>`;
+    };
     const own = owner
         ? `<section id="who-owner" class="who-group"><h3>In ${board}'s rooms</h3>
 <p><button type="button" id="who-out" class="danger small" data-sure="Send them out?">Send out</button>
@@ -39,13 +49,23 @@ ${
                   : ''
           }</p></section>`
         : '';
-    const hubAdmin = hub
-        ? `<section id="who-admin" class="who-group"><h3>As this hub's ${hub}</h3>
-<p><button type="button" id="who-a-out" class="danger small" data-sure="Send them to the entryway?">Send to the entryway</button></p>
-<p>${lasting('who-a-for', 'admin' === hub)}
-<button type="button" id="who-a-block" class="danger small" data-sure="Block them from the space?">Block from the space</button>
-<button type="button" id="who-a-unblock" class="small">Unblock</button></p></section>`
-        : '';
+    //  in Resonite's words (H48): kick, respawn, ban, unban
+    const hubAdmin =
+        hub && (hub.kick || undefined !== hub.ban)
+            ? `<section id="who-admin" class="who-group"><h3>As this hub's ${esc(hub.title)}</h3>
+${
+    hub.kick
+        ? `<p><button type="button" id="who-a-out" class="danger small" data-sure="Send them to the entryway?">Kick to the entryway</button>
+<button type="button" id="who-a-respawn" class="small" data-sure="Put them back where one comes in?">Respawn</button></p>`
+        : ''
+}${
+                  undefined !== hub.ban
+                      ? `<p>${lasting('who-a-for', hub.ban)}
+<button type="button" id="who-a-block" class="danger small" data-sure="Ban them from the space?">Ban from the space</button>
+<button type="button" id="who-a-unblock" class="small">Unban</button></p>`
+                      : ''
+              }</section>`
+            : '';
     return `<style>
 .who-panel { position: fixed; z-index: 70; width: min(24rem, calc(100vw - 16px)); max-height: min(80vh, 40rem); overflow-y: auto;
   padding: var(--s3) var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
@@ -304,7 +324,8 @@ export const WhoScript = String.raw`(function () {
     //  and the hub's admins, anywhere
     [['who-out', 'out', '/space/room', 'who-for'], ['who-block', 'block', '/space/room', 'who-for'],
      ['who-unblock', 'unblock', '/space/room', 'who-for'], ['who-a-out', 'out', '/space/admin', 'who-a-for'],
-     ['who-a-block', 'block', '/space/admin', 'who-a-for'], ['who-a-unblock', 'unblock', '/space/admin', 'who-a-for']
+     ['who-a-block', 'block', '/space/admin', 'who-a-for'], ['who-a-unblock', 'unblock', '/space/admin', 'who-a-for'],
+     ['who-a-respawn', 'respawn', '/space/admin', 'who-a-for']
     ].forEach(function (b) {
         var button = byId(b[0]);
         if (!button) { return; }
