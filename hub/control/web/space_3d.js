@@ -75,6 +75,7 @@ import { meshBox, nodeColour, Wires } from './space_wires.js';
 import { DeckScreen, isScreenPart, RainScreen, screenParts, showOn } from './space_screens.js';
 import { StageColours } from './model_stage.js';
 import { applyOptions, readOptions } from './look_options.js';
+import { applyMouth, mouthMeshes } from './mouth_shapes.js';
 
 //  Looks (looks.ts, build_board_manifest.md decision 12): what the hub
 //  says to draw for a slot, in place of the shape built in here. A model is
@@ -1613,6 +1614,30 @@ class View3D {
             const h = box.isEmpty() ? 1.6 : Math.max(0.6, box.max.y - m.group.position.y);
             deck.userData.hover = h * 0.86;
             deck.position.set(-0.36, deck.userData.hover, 0.05);
+        }
+    }
+
+    //  Each frame: the mouths of those speaking (build_voice.md step 6), as
+    //  voice works them out (the page's mouths(): by DID, five weights): on
+    //  a VRM look its mouth expressions, else a model's VRChat mouth keys
+    //  (found once a model); closed again when they stop
+    moveMouths() {
+        const mouths = (this.map.mouths && this.map.mouths()) || null;
+        for (const [id, m] of this.movers) {
+            if (!id.startsWith('person:did:')) {
+                continue;
+            }
+            const w = mouths && mouths.get(id.slice(7));
+            if (!w && !m.mouthOpen) {
+                continue;
+            }
+            const vrm = m.group.userData.vrm || null;
+            if (!vrm && m.mouthRoot !== m.group.children.length) {
+                m.mouthRoot = m.group.children.length;
+                m.mouthMeshes = mouthMeshes(m.group);
+            }
+            applyMouth(vrm, m.mouthMeshes, w || null);
+            m.mouthOpen = !!w;
         }
     }
 
@@ -4340,6 +4365,8 @@ class View3D {
                 flipFrame(book, seconds);
             }
         }
+        //  mouths, before each VRM's update takes up its expressions
+        this.moveMouths();
         for (const vrm of this.vrms) {
             //  on what the shared clips just set (wear)
             if (vrm.hubArms) {

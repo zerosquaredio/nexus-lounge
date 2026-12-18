@@ -40,6 +40,10 @@
 //  Every voice goes through a limiter of its own, so nobody can be much
 //  louder than speech, whatever they send (build_voice.md §2f).
 //
+//  mouths(): each speaker's mouth shapes now (step 6, mouths.js), by DID,
+//  one's own too: a typed line's from its sounds, a live voice's from how
+//  it sounds here; for the view to draw.
+//
 //  The mic and speakers are those chosen on /me (voice_devices.js), and
 //  change with it while voice is on.
 //
@@ -49,6 +53,7 @@
 
 import { DisconnectReason, Room, RoomEvent, Track } from '../vendor/livekit/livekit-client.esm.mjs';
 import { VoiceDevices } from './voice_devices.js';
+import { Loudness, shapeAt } from './mouths.js';
 
 //  how far voices carry: full within Near, gone at Far, in metres
 const Near = 2;
@@ -89,6 +94,32 @@ export class SpaceVoice {
         //  typed lines being spoken (build_voice.md §2e): { did, source,
         //  limiter, gain, panner }, each placed as voices are
         this.lines = new Set();
+        //  one's own mic, for one's own mouth: { source, loud }
+        this.own = null;
+    }
+
+    //  Each speaker's mouth shapes now (step 6): a typed line's by its
+    //  sounds while it plays, else a live voice's by how it sounds
+    mouths() {
+        const out = new Map();
+        if (!this.context) {
+            return out;
+        }
+        for (const [did, h] of this.heard) {
+            if (h.loud && !this.hushed.has(did)) {
+                out.set(did, h.loud.read());
+            }
+        }
+        if (this.own && this.mic && this.room) {
+            out.set(this.room.localParticipant.identity, this.own.loud.read());
+        }
+        const now = this.context.currentTime;
+        for (const l of this.lines) {
+            if (l.visemes && undefined !== l.started) {
+                out.set(l.did, shapeAt(l.visemes, now - l.started));
+            }
+        }
+        return out;
     }
 
     //  How loud one person is, for this listener alone, 0 to 2
@@ -286,12 +317,27 @@ export class SpaceVoice {
 
     //  The page told of the mic's track, for writing down what's said
     tellMic(on) {
+        const pub = on && this.room ? this.room.localParticipant.getTrackPublication(Track.Source.Microphone) : null;
+        const track = pub && pub.track ? pub.track.mediaStreamTrack : null;
+        this.ownMouth(track);
         if (!this.page.mic) {
             return;
         }
-        const pub = on && this.room ? this.room.localParticipant.getTrackPublication(Track.Source.Microphone) : null;
-        const track = pub && pub.track ? pub.track.mediaStreamTrack : null;
         this.page.mic(track, this.context, this.words);
+    }
+
+    //  One's own mouth from one's own mic, while it's on (step 6)
+    ownMouth(track) {
+        if (this.own) {
+            this.own.source.disconnect();
+            this.own = null;
+        }
+        if (track && this.context) {
+            const source = this.context.createMediaStreamSource(new MediaStream([track]));
+            const analyser = new AnalyserNode(this.context);
+            source.connect(analyser);
+            this.own = { source, loud: new Loudness(analyser) };
+        }
     }
 
     //  The mic on or off (the browser asks first, the first time)
@@ -393,7 +439,11 @@ export class SpaceVoice {
         const source = this.context.createMediaStreamSource(stream);
         const { limiter, gain, panner } = this.chain(did);
         source.connect(limiter).connect(gain).connect(panner).connect(this.output);
-        this.heard.set(did, { source, limiter, gain, panner, element });
+        //  how it sounds, for their mouth (after the limiter, before one's
+        //  own level for them, so the mouth moves however loud one set them)
+        const analyser = new AnalyserNode(this.context);
+        limiter.connect(analyser);
+        this.heard.set(did, { source, limiter, gain, panner, element, analyser, loud: new Loudness(analyser) });
         this.placeVoices();
     }
 
@@ -411,7 +461,7 @@ export class SpaceVoice {
     //  A typed line spoken (build_voice.md §2e): |samples| at |rate|, from
     //  where |did| stands, as their voice would be. Resolves when it has
     //  played (at once if it can't: voice off, or their sound muted)
-    play(did, samples, rate) {
+    play(did, samples, rate, visemes) {
         if (!this.context || !this.output || this.hushed.has(did) || 0 === (this.levels.get(did) ?? 1)) {
             return Promise.resolve();
         }
@@ -420,7 +470,8 @@ export class SpaceVoice {
         const source = new AudioBufferSourceNode(this.context, { buffer });
         const { limiter, gain, panner } = this.chain(did);
         source.connect(limiter).connect(gain).connect(panner).connect(this.output);
-        const line = { did, source, limiter, gain, panner, typed: true };
+        //  (its mouth's shapes, from when it starts)
+        const line = { did, source, limiter, gain, panner, typed: true, visemes: Array.isArray(visemes) ? visemes : null };
         this.lines.add(line);
         //  (placed where it can be: heard regardless)
         try {
@@ -437,6 +488,7 @@ export class SpaceVoice {
                 resolve();
             };
             source.start();
+            line.started = this.context.currentTime;
         });
     }
 
@@ -449,6 +501,7 @@ export class SpaceVoice {
         h.limiter.disconnect();
         h.gain.disconnect();
         h.panner.disconnect();
+        h.analyser?.disconnect();
         h.element.srcObject = null;
         this.heard.delete(did);
     }

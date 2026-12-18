@@ -13,11 +13,13 @@
 //          { type: 'speak', id, text, voice: { a, b, share } }  (a's share of a
 //          blend, in percent)
 //  Says:   { type: 'ready' }  { type: 'failed', why }
-//          { type: 'audio', id, samples: Float32Array at 24 kHz, ms, last }
+//          { type: 'audio', id, samples: Float32Array at 24 kHz, visemes, ms, last }
+//          (visemes: the mouth's shapes over it, mouths.js)
 //          { type: 'done', id }  (nothing to say, or it couldn't)
 
 import { AutoTokenizer, StyleTextToSpeech2Model, Tensor, env } from './engine/transformers.min.js';
 import { phonemizeText } from './kokoro_text.js';
+import { visemesOf } from './mouths.js';
 
 env.allowRemoteModels = false;
 env.allowLocalModels = true;
@@ -117,7 +119,9 @@ async function speak(m) {
             speed: new Tensor('float32', [1], [1]),
         });
         const samples = new Float32Array(waveform.data);
-        self.postMessage({ type: 'audio', id: m.id, samples, rate: Rate, ms: performance.now() - t0, last: i === list.length - 1 }, [samples.buffer]);
+        //  the mouth's shapes over it, from the sounds spoken (step 6)
+        const visemes = visemesOf(sounds, samples.length / Rate);
+        self.postMessage({ type: 'audio', id: m.id, samples, rate: Rate, visemes, ms: performance.now() - t0, last: i === list.length - 1 }, [samples.buffer]);
     }
     if (!list.length) {
         self.postMessage({ type: 'done', id: m.id });

@@ -109,7 +109,7 @@ export class SpeakLines {
         if ('done' === m.type) {
             line.made = true;
         } else if ('audio' === m.type) {
-            line.pieces.push(m.samples);
+            line.pieces.push({ samples: m.samples, visemes: m.visemes });
             line.made = !!m.last;
             this.judge(m.ms, m.samples.length / m.rate);
             line.rate = m.rate;
@@ -131,8 +131,8 @@ export class SpeakLines {
             return;
         }
         line.playing = true;
-        const samples = line.pieces.shift();
-        (voice ? voice.play(line.did, samples, line.rate) : Promise.resolve()).then(() => {
+        const { samples, visemes } = line.pieces.shift();
+        (voice ? voice.play(line.did, samples, line.rate, visemes) : Promise.resolve()).then(() => {
             line.playing = false;
             this.play(id);
         });

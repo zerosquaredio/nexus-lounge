@@ -36,11 +36,13 @@ describe("voice's scripts", () => {
             'voice/speak_lines.js',
             'voice/speak_worker.js',
             'voice/kokoro_text.js',
+            'voice/mouths.js',
         ]);
         assert.deepEqual(readdirSync(join(control, 'voice')).sort(), [
             'kokoro_text.js',
             'mic_test.js',
             'mic_words.js',
+            'mouths.js',
             'space_voice.js',
             'space_words.js',
             'speak_lines.js',
@@ -75,7 +77,7 @@ describe("voice's scripts", () => {
 
     it('imports only the client and the devices chosen, names no address, and keeps nothing', () => {
         const imports = [...code.matchAll(/from\s*'([^']+)'/g)].map(m => m[1]);
-        assert.deepEqual(imports, ['../vendor/livekit/livekit-client.esm.mjs', './voice_devices.js']);
+        assert.deepEqual(imports, ['../vendor/livekit/livekit-client.esm.mjs', './voice_devices.js', './mouths.js']);
         assert.doesNotMatch(code, /\bimport\s*\(/);
         assert.doesNotMatch(code, /\b(?:https?|wss?):\/\//, 'its server comes from the hub, in the pass');
         assert.doesNotMatch(code, /\bfetch\s*\(|\bWebSocket\b|\bXMLHttpRequest\b|\bsendBeacon\b/, 'the page asks for passes; the client alone reaches the server');
@@ -162,10 +164,13 @@ describe("voice's scripts", () => {
         //  through the voice (its limiter, one's level for them, their mute)
         assert.doesNotMatch(lines, /^\s*import\b|\bimport\s*\(|\bfetch\s*\(/m);
         assert.deepEqual([...lines.matchAll(/new Worker\('([^']+)'/g)].map(m => m[1]), ['/voice/speak_worker.js']);
-        assert.match(lines, /voice\.play\(line\.did, samples, line\.rate\)/);
+        assert.match(lines, /voice\.play\(line\.did, samples, line\.rate, visemes\)/);
         //  the worker: transformers.js and the normaliser; the voices alone
         //  fetched itself, from the hub's path, by a checked name
-        assert.deepEqual([...worker.matchAll(/from\s*'([^']+)'/g)].map(m => m[1]), ['./engine/transformers.min.js', './kokoro_text.js']);
+        assert.deepEqual([...worker.matchAll(/from\s*'([^']+)'/g)].map(m => m[1]), ['./engine/transformers.min.js', './kokoro_text.js', './mouths.js']);
+        //  the mouth's shapes: worked out here, from nothing but the sounds
+        const mouths = readFileSync(join(control, 'voice', 'mouths.js'), 'utf8');
+        assert.doesNotMatch(mouths, /^\s*import\b|\bimport\s*\(|\bfetch\s*\(|\bWebSocket\b|\blocalStorage\b/m);
         //  (a voice file of someone's own, by its hash, from the hub's too)
         assert.deepEqual([...worker.matchAll(/\bfetch\(/g)].length, 1);
         assert.ok(worker.includes("fetch(name.startsWith('f:') ? `/voice/file/${name.slice(2)}` : `/voice/models/kokoro/voices/${name}.bin`)"));
@@ -187,7 +192,7 @@ describe("voice's scripts", () => {
         assert.match(code, /if \(l\.positionX\) \{[^]*?\} else \{\s*l\.setPosition\(ears\.x, ears\.y, ears\.z\);\s*l\.setOrientation\(/);
         assert.match(code, /try \{\s*this\.placeVoices\(\);\s*\} catch \(e\) \{[^]*?\}\s*return new Promise/);
         //  the voice plays a line through what every voice goes through
-        assert.match(code, /play\(did, samples, rate\) \{[^]*?source\.connect\(limiter\)\.connect\(gain\)\.connect\(panner\)\.connect\(this\.output\)/);
+        assert.match(code, /play\(did, samples, rate, visemes\) \{[^]*?source\.connect\(limiter\)\.connect\(gain\)\.connect\(panner\)\.connect\(this\.output\)/);
     });
 
     //  The mic and speakers chosen, and /me's test (build_voice.md §2d)

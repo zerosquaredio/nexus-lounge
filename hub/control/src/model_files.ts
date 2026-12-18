@@ -27,7 +27,7 @@ ${StageStyle}
 .model-viewer-buttons [aria-pressed="true"] { font-weight: bold; }`;
 
 //  the hub's own, in web/
-export const ViewerScripts = ['model_page.js', 'model_viewer.js', 'model_file.js', 'model_load.js', 'space_3d.js', 'space_fx.js', 'space_wires.js', 'space_screens.js', 'floor_way.js', 'model_stage.js', 'look_preview.js', 'chooser.js', 'look_options.js'];
+export const ViewerScripts = ['model_page.js', 'model_viewer.js', 'model_file.js', 'model_load.js', 'space_3d.js', 'space_fx.js', 'space_wires.js', 'space_screens.js', 'floor_way.js', 'model_stage.js', 'look_preview.js', 'chooser.js', 'look_options.js', 'mouth_shapes.js'];
 
 //  the copy of three.js, by the paths the viewer and its files import
 export const VendoredScripts = [
@@ -95,6 +95,9 @@ export const VoiceScripts = [
     'voice/speak_lines.js',
     'voice/speak_worker.js',
     'voice/kokoro_text.js',
+    //  mouths moving (step 6): shapes from a typed line's sounds, and from
+    //  a live voice's loudness
+    'voice/mouths.js',
 ];
 //  the workers, served with a policy of their own
 export const VoiceWorkers = ['/voice/words_worker.js', '/voice/speak_worker.js'];

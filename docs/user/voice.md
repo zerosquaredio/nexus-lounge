@@ -158,6 +158,16 @@ from each wait their turn (they're all in the chat).
   If your device can't make it quickly enough, typed lines aren't spoken
   there, and you're told; you still read them.
 
+## Mouths moving
+
+In the 3D view, a figure's mouth moves while its person speaks, for looks
+that have mouth shapes (VRM avatars, such as Revali, and models with
+VRChat's mouth shape keys). A typed line spoken moves it with the sounds
+of the words; a voice moves it with how loud it is and how it sounds,
+worked out in your own browser from what you hear (nothing more is sent).
+Your own figure's mouth follows your mic while it's on. Looks without
+mouth shapes still show the ring at the speaker's feet.
+
 ## Who hears you
 
 - **Only people in the same place,** who have pressed Voice, and are near

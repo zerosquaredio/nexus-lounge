@@ -4545,6 +4545,8 @@ ${RoomSoundJs}
         backdrop: function () { return backdrop3d; },
         //  who's speaking now (voice), by their person's id, for the 3D view
         speaking: function () { return voiceSpeaking || {}; },
+        //  their mouths' shapes now (build_voice.md step 6), by DID: a Map
+        mouths: function () { return voice && voice.mouths ? voice.mouths() : null; },
         setBackdrop: function (b) { backdrop3d = b; try { localStorage.setItem('hub-backdrop-3d', b); } catch (e) { /* this page only */ } },
         setWires: function (on) { wires3d = !!on; try { localStorage.setItem('hub-wires-3d', on ? '1' : '0'); } catch (e) { /* this page only */ } },
         setDetail: function (d) { var was = detail3d; detail3d = d; try { localStorage.setItem('hub-detail-3d', d); } catch (e) { /* this page only */ } if (('debug' === was) !== ('debug' === d)) { draw(); } },

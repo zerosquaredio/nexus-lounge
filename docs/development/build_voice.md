@@ -616,6 +616,36 @@ those with room rights:
   on for everyone at once, and lasts until lifted (or, optionally, for a
   time: "for 2 hours").
 
+## 2g. Step 6, mouths moving: built 2026-12-18
+
+The five mouth shapes VRM names (aa, ih, ou, ee, oh), 0 to 1 each, worked
+out in each listener's browser and drawn in the 3D view; nothing new is
+sent and nothing is downloaded (voice/mouths.js, web/mouth_shapes.js).
+
+- **Typed lines spoken:** the speech worker turns each piece's sounds
+  (Kokoro's IPA, as phonemised) into shapes by a table (open vowels aa,
+  front ih and ee, back oh and ou, the lips closed for m, b and p, a little
+  open for other consonants, closed at pauses), spread over the piece's
+  length (vowels held about twice as long as consonants, a little closed
+  at each end), and sends them with its audio; voice reads the shape at
+  the moment it's playing, moving into the next.
+- **Live voices:** an analyser after each voice's limiter (so one's own
+  level for them doesn't matter): its loudness opens the mouth (quickly,
+  closing a little slower), and how bright it sounds (the centre of its
+  speech band) shapes it, dull rounder (oh, ou), bright wider (ee, ih).
+  One's own mouth from one's own mic, while it's on.
+- **Drawn:** each frame, before the VRMs' update, on a VRM look's
+  expressions, else on a model's VRChat mouth keys (`vrc.v_aa`, `v_ih`,
+  `v_ou`, `v_e`, `v_oh`); closed again when its person stops.
+- **Tried:** Revali's face rendered closed, on aa and on oh; a typed line
+  spoken through LiveKit giving all five shapes in a listener's 3D view;
+  one's own mouth following the mic; a listener getting a live speaker's.
+- **Later:** shapes from a model on the speaker's side, sent beside the
+  voice (decision 6's OpenLipSync-like model: a download and its licence
+  to check first), for live voices more like speech than loudness alone;
+  a talking sprite on the 2D map; blinking and the other expressions
+  (build_avatars.md phase 2).
+
 ## 3. Later
 
 - Voices of one's own made from one's own recordings, on one's node.
