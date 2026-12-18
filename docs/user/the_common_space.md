@@ -60,6 +60,27 @@ The **Menu** holds the rest:
 - **Room sound**, for those who may set it, and **How to move**.
 - **The chat in its own window**; closing that window brings it back.
 
+## With a keyboard or a screen reader
+
+Everything in the common space works without a mouse.
+
+- **Tab** goes through the page in the order it's shown: the header, the
+  bar (the place, 2D or 3D, Voice, Build, Menu), the view, the map, the
+  people here and the chat. **Skip to the page** is the first stop.
+- **On the map or in the 3D view**, your movement keys move you (see
+  Controls). Tab reaches each door, gate, seat and thing on the map:
+  **Enter** goes through a door or opens a thing; on a seat it sits you
+  down, and Enter again stands you up.
+- **Escape** closes the Menu, the place list and a person's card, and puts
+  you back where you were. In build mode it steps back: first it puts a
+  tool down, then the thing you picked, then it leaves build mode.
+- **Building:** Build takes you to the first of Add. Pick one, then press
+  **Enter on the map** to put it where you stand. On the map, Tab reaches
+  each thing and Enter picks it; its panel then opens, ready to change.
+- **Screen readers:** the map and the 3D view take keys, so your reader
+  passes them on while they have focus. Who comes in and who leaves your
+  place is read out; the room list itself isn't read on every change.
+
 ## Commands
 
 The same on the hub's chat page and in a board's door:

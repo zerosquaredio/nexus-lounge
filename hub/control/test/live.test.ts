@@ -866,6 +866,15 @@ describe('the live model on the site', () => {
             assert.match(space.body, /<section class="who-group"><h3>For you<\/h3>/);
             assert.match(space.body, /id="who-mute" class="small"[^>]*>Hide them</);
             assert.match(space.body, /<details class="who-group" id="who-report-box"><summary>Report them/);
+            //  keyboard and screen readers (design pass step 4): the map an
+            //  application (it takes keys, and holds buttons), the room
+            //  list not read out on every change, comings and goings said
+            //  instead, and headings in order
+            assert.match(space.body, /<svg id="map" class="map"[^>]*role="application" aria-roledescription="map"/);
+            assert.match(space.body, /<div id="space-list" class="space-list">/);
+            assert.match(space.body, /<p id="space-news" class="sr" role="status"><\/p>/);
+            assert.match(space.body, /<h2 class="sr">Menu<\/h2>\n<h3>Show<\/h3>/);
+            assert.match(space.body, /aria-label="The place in words">\n<h2 class="sr">The place in words<\/h2>/);
             const order = ['/space/who.js', '/space/map.js', '/space/chat.js', SpaceScriptPath].map(p =>
                 space.body.indexOf(`<script src="${p}" defer></script>`)
             );

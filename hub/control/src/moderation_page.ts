@@ -181,13 +181,13 @@ export const WhoScript = String.raw`(function () {
             img.className = el.className;
             img.setAttribute('aria-hidden', 'true');
             el.replaceWith(img);
-            img.id = el.id;
+            if (el.id) { img.id = el.id; }
             return img;
         }
         if ('IMG' === el.tagName) {
             var span = document.createElement('span');
             span.className = el.className;
-            span.id = el.id;
+            if (el.id) { span.id = el.id; }
             span.setAttribute('aria-hidden', 'true');
             el.replaceWith(span);
             el = span;

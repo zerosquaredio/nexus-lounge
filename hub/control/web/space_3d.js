@@ -693,10 +693,12 @@ class View3D {
         this.benchButton.hidden = this.longBenchButton.hidden = 'debug' !== this.detail;
         this.canvas = document.createElement('canvas');
         this.canvas.tabIndex = 0;
-        this.canvas.setAttribute('role', 'img');
+        //  it takes keys, so a screen reader passes them on (H44 step 4)
+        this.canvas.setAttribute('role', 'application');
+        this.canvas.setAttribute('aria-roledescription', '3D view');
         this.canvas.setAttribute(
             'aria-label',
-            'The place in 3D. While it has focus, move with your keys (forward is where you look), the arrows turn, Page Up and Page Down look up and down, E goes through a door or gate, V switches first person, F full screen. The list below says who is where.'
+            'The place in 3D. While it has focus, move with your keys (forward is where you look), the arrows turn, Page Up and Page Down look up and down, E goes through a door or gate, V switches first person, F full screen. The place in words, beside the view, says who and what is here.'
         );
         this.fps = document.createElement('span');
         this.fps.className = 'fps';

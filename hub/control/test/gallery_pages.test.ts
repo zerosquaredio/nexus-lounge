@@ -80,6 +80,8 @@ describe('pages from galleries', () => {
         const page = [choice('auto'), choice('cyberdeck - hovering 2'), choice('cyberdeck - hip worn 1')];
         const html = DeckChooser.page('<p>Intro</p>', arrangeByGalleries([gallery], 'deck', page, deckKey, 1));
         assert.match(html, /<li class="chooser-heading"><h3>Hovering<\/h3><\/li>\n<li><form/);
+        //  the headings under one of their own (design pass step 4)
+        assert.match(html, /<h2 class="sr">The choices<\/h2>\n<ul class="chooser-strip">/);
         assert.match(html, /data-title="Core"[^>]*data-show="\{&quot;glow&quot;:2\}"/);
         assert.match(html, /data-title="Pad"[^>]*data-preset="\{&quot;Screen&quot;:&quot;On&quot;\}"/);
         //  a heading's words escaped as any text

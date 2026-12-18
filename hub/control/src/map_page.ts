@@ -296,6 +296,8 @@ ${WorldCss}
 .chessboard button:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 .chessboard td.picked { box-shadow: inset 0 0 0 3px var(--accent); }
 .map .place:focus, .map .door:focus { outline: none; }
+/* the map's items, focused from the keyboard: a glow in the accent, seen at any size (H44 step 4) */
+.map [tabindex]:focus-visible { outline: none; filter: drop-shadow(0 0 2px var(--accent)) drop-shadow(0 0 4px var(--accent)); }
 .space-list .objects { margin: -.4rem 0 .6rem; }
 .space-units { margin: .3rem 0; }
 .space-by { margin: .3rem 0; font-weight: bold; }
@@ -335,6 +337,7 @@ body > .screen-view { position: fixed; z-index: 60; }
 <button type="button" id="build-btn" class="build-btn" aria-pressed="false" hidden>Build</button>
 <details class="drop world-menu" id="world-menu"><summary>Menu</summary>
 <div class="drop-body">
+<h2 class="sr">Menu</h2>
 <h3>Show</h3>
 <p class="menu-checks"><label><input type="checkbox" id="show-text" checked> The text panel</label>
 <label><input type="checkbox" id="show-map" checked> The map beside the 3D view</label>
@@ -366,11 +369,12 @@ ${opts.menu ?? ''}</div></details>
 </div>
 <form id="build-ask" class="ask" hidden><span id="build-ask-label"></span><span id="build-ask-fields" class="ask"></span>
 <button type="submit">OK</button><button type="button" id="build-ask-cancel">Cancel</button></form></div>
-<svg id="map" class="map" viewBox="0 0 800 520" role="img" aria-label="Map of the common space" hidden></svg>
+<svg id="map" class="map" viewBox="0 0 800 520" role="application" aria-roledescription="map" aria-label="Map of the common space" hidden></svg>
 <section id="build-panel" class="build-panel" aria-label="The thing selected" hidden></section></div>
 <div id="space-3d" class="space-3d" hidden></div>
 </div>
 <aside id="world-side" class="world-side" aria-label="The place in words">
+<h2 class="sr">The place in words</h2>
 <div id="side-map" class="side-map" hidden></div>
 <div class="side-place">
 <section id="people-here" class="people-here" aria-label="People here" hidden><ul id="people-list" class="people-list"></ul></section>
@@ -378,7 +382,8 @@ ${opts.panel ?? ''}
 <p class="space-by" id="space-by" role="status" hidden></p>
 <section id="space-object" class="space-object" aria-label="A live object" hidden></section>
 <section id="space-node" class="space-object space-node" aria-label="Your node" hidden></section>
-<div id="space-list" class="space-list" aria-live="polite">${listHtml}</div>
+<div id="space-list" class="space-list">${listHtml}</div>
+<p id="space-news" class="sr" role="status"></p>
 <p class="space-units dim" id="space-units" hidden><label>Temperatures in <select id="units"><option value="c">°C</option><option value="f">°F</option></select></label></p>
 </div>
 ${opts.side ?? ''}
@@ -1023,7 +1028,36 @@ export const MapScript = String.raw`(function () {
         });
     }
     function hostOf(url) { try { return new URL(url).host; } catch (e) { return url; } }
-    function draw() {
+    //  Focus through a redraw (H44 step 4): the map and the room list are
+    //  drawn afresh, so what had focus is gone; the item drawn again with the
+    //  same name (its id, label or words) takes it back, else the map
+    function focusKey(e) {
+        return e.tagName + '|' + (e.id || e.getAttribute('aria-label') || (e.textContent || '').trim().slice(0, 80));
+    }
+    function heldFocus() {
+        var e = document.activeElement;
+        if (!e || e === document.body) { return null; }
+        var box = [svg, list, byId('build-bar'), byId('build-panel'), byId('people-list')].filter(function (b) { return b && b.contains(e); })[0] || null;
+        return box ? { box: box, key: e === box ? null : focusKey(e) } : null;
+    }
+    function giveFocusBack(held) {
+        if (!held || (document.activeElement && document.activeElement !== document.body)) { return; }
+        var back = null;
+        if (held.key) {
+            back = Array.prototype.filter.call(held.box.querySelectorAll('[tabindex], button, a[href], input, select, summary'), function (n) {
+                return focusKey(n) === held.key;
+            })[0] || null;
+        }
+        if (!back && held.box === svg && !svg.hasAttribute('hidden')) { back = svg; }
+        if (back) { back.focus({ preventScroll: true }); }
+    }
+
+    function keepingFocus(fn) {
+        var held = heldFocus();
+        try { fn(); } finally { giveFocusBack(held); }
+    }
+    function draw() { keepingFocus(drawAll); }
+    function drawAll() {
         syncRadio();
         //  (voice's and the people panel's trouble never stops the map
         //  being drawn: said in the console, the rest drawn)
@@ -3284,10 +3318,31 @@ export const MapScript = String.raw`(function () {
     world.addEventListener('keydown', function (e) {
         if ('Escape' !== e.key) { return; }
         var open = world.querySelector('details.drop[open]');
-        if (open) { e.preventDefault(); e.stopPropagation(); open.open = false; open.querySelector('summary').focus(); }
+        if (open) { e.preventDefault(); e.stopPropagation(); open.open = false; open.querySelector('summary').focus(); return; }
+        //  in build mode, a step back each time (H44 step 4): the tool
+        //  picked, then the thing selected, then build mode itself; not
+        //  while typing, nor what a question's own Escape took
+        var t = e.target;
+        if (e.defaultPrevented || !building.on || (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) { return; }
+        e.preventDefault();
+        if (armed) { armed = null; showBuild(); setStatus('Tool put down.'); return; }
+        if (selected) { select(null); return; }
+        edit({ op: 'mode', on: false });
     });
     svg.addEventListener('keydown', function (e) {
         if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) { return; }
+        //  in build mode with something to add picked, Enter on the map
+        //  places it where one stands, for those not using a pointer (H44
+        //  step 4)
+        if ('Enter' === e.key && e.target === svg && building.on && armed && 'paint' !== armed && 'resize' !== armed) {
+            var zoneNow = shownZone(), me = standing();
+            if (zoneNow && me && me.at && me.place === zoneNow.id) {
+                e.preventDefault();
+                var p = posAt(me, zoneNow);
+                buildAt({ x: p.x, z: p.z });
+                return;
+            }
+        }
         if (('KeyF' === e.code && !keyAction(e.code)) || ('Escape' === e.code && world.classList.contains('full'))) {
             e.preventDefault();
             toggleFull();
@@ -3299,7 +3354,7 @@ export const MapScript = String.raw`(function () {
     var buildBtn = byId('build-btn'), buildBar = byId('build-bar'), buildPanel = byId('build-panel');
     //  the thing panel's sections open, by name, kept as it is redrawn
     var buildOpen = { 'Name and words': true, Look: true };
-    var building = { on: false }, buildAvail = null, statusZone = null, kinds = [], armed = null, selected = null, surfacesOpen = false, uploadOpen = false, uploadBox = null;
+    var buildShownOn = false, building = { on: false }, buildAvail = null, statusZone = null, kinds = [], armed = null, selected = null, surfacesOpen = false, uploadOpen = false, uploadBox = null;
     //  a builder's own look, uploaded (looks step d): a form made once, kept
     //  while the bar is redrawn
     function makeUploadBox() {
@@ -3394,7 +3449,8 @@ export const MapScript = String.raw`(function () {
         if (box.nextSibling !== buildPanel && buildPanel.parentNode) { buildPanel.parentNode.insertBefore(box, buildPanel); }
         return box;
     }
-    function showBuild() {
+    function showBuild() { keepingFocus(showBuildNow); }
+    function showBuildNow() {
         var z = state && shownZone(), mine = state && standing();
         var here = !!(z && z.layout && mine && mine.place === z.id);
         buildBtn.hidden = !here || building.on || !buildAvail;
@@ -3402,6 +3458,24 @@ export const MapScript = String.raw`(function () {
         buildBtn.title = buildAvail && 'full' === buildAvail.mode ? buildAvail.why || 'No room to build now' : 'Build here: place, move and change things';
         stage.classList.toggle('building', !!building.on);
         buildBar.hidden = !building.on;
+        //  focus follows the mode (H44 step 4): into the bar on coming in,
+        //  back to Build on leaving, unless it is somewhere else on purpose
+        if (!!building.on !== buildShownOn) {
+            buildShownOn = !!building.on;
+            var f = document.activeElement, lost = !f || f === document.body;
+            if (building.on && (lost || f === buildBtn)) {
+                //  the bar's tools are drawn after this: the first of Add,
+                //  once they are
+                setTimeout(function () {
+                    var g = document.activeElement;
+                    if (g && g !== document.body && g !== buildBtn) { return; }
+                    var first = buildBar.querySelector('#build-kinds button:not([disabled])') || buildBar.querySelector('button:not([hidden]):not([disabled])');
+                    if (first) { first.focus({ preventScroll: true }); }
+                }, 0);
+            } else if (!building.on && (lost || buildBar.contains(f) || buildPanel.contains(f))) {
+                if (!buildBtn.hidden) { buildBtn.focus({ preventScroll: true }); } else { focusView(); }
+            }
+        }
         if (view3d && view3d.showBuild) { view3d.showBuild(); }
         if (!building.on) {
             armed = null; selected = null; buildPanel.hidden = true; surfacesOpen = false; uploadOpen = false;
@@ -3416,9 +3490,9 @@ export const MapScript = String.raw`(function () {
         var saidEl = byId('build-said');
         saidEl.textContent = 'paint' === armed ? 'Now tap (or click) each thing to paint it ' + brush + '.'
             : 'resize' === armed ? 'Now tap (or click) a thing to make it bigger; Shift-click, smaller.'
-            : 'feature' === armed ? 'Now tap (or click) the spot on the floor to name it.'
+            : 'feature' === armed ? 'Now tap (or click) the spot on the floor to name it, or press Enter on the map to name where you stand.'
             : 'dig' === armed ? 'Now tap (or click) the floor by the wall where the new door goes.'
-            : armed ? 'Now tap (or click) the floor where the ' + armedName() + ' goes.'
+            : armed ? 'Now tap (or click) the floor where the ' + armedName() + ' goes, or press Enter on the map to put it where you stand.'
             : recent ? recent.text
             : building.said || '';
         saidEl.className = 'said' + (recent && !recent.ok ? ' refused' : '');
@@ -3774,6 +3848,19 @@ export const MapScript = String.raw`(function () {
             svg.focus();
         });
         node.addEventListener('click', function (e) { e.stopPropagation(); });
+        //  from the keyboard (H44 step 4): Enter or Space selects it, its
+        //  panel then changing it as a click would
+        node.setAttribute('tabindex', '0');
+        node.setAttribute('role', 'button');
+        node.setAttribute('aria-label', t.title + (selected === t.id ? ' (selected)' : ''));
+        node.addEventListener('keydown', function (e) {
+            if ('Enter' !== e.key && ' ' !== e.key) { return; }
+            e.preventDefault();
+            e.stopPropagation();
+            select(t.id);
+            //  then into its panel, which says what it is
+            setTimeout(function () { if (!buildPanel.hidden) { buildPanel.setAttribute('tabindex', '-1'); buildPanel.focus({ preventScroll: false }); } }, 0);
+        });
     }
     //  a door, a named spot or the room's corner, dragged in build mode
     function buildDrag(node, kind, name, zone) {
@@ -3986,11 +4073,15 @@ export const MapScript = String.raw`(function () {
         buildPanel.appendChild(hl);
         //  its facts and lean (5b): set here, by the handles in 3D, or typed
         var numbers = function (title, fields) {
-            var line = html('div', undefined, 'trio');
+            var line = html('div', undefined, 'trio'), named = title.replace(/[:,]?\s*$/, '');
+            line.setAttribute('role', 'group');
+            line.setAttribute('aria-label', named);
             line.appendChild(html('span', title));
             var out = fields.map(function (f) {
                 var l = html('label', f[0]);
                 var i = document.createElement('input');
+                //  a field with no words of its own is named by its line
+                if (!f[0]) { i.setAttribute('aria-label', named); }
                 i.type = 'number';
                 i.step = String(f[2]);
                 i.value = String(f[1]);
@@ -4026,6 +4117,7 @@ export const MapScript = String.raw`(function () {
             var rm = html('button', '×');
             rm.type = 'button';
             rm.title = 'Take this reaction away';
+            rm.setAttribute('aria-label', 'Take away: when ' + WhenSaid[x.on] + ', ' + DoSaid[x.do] + (x.value ? ' ' + x.value : ''));
             //  (focus let go, so the panel shows the change when it comes)
             rm.addEventListener('click', function () { rm.blur(); edit({ op: 'facts', thing: id, reacts: reacts.filter(function (_, k) { return k !== n; }) }); });
             line.appendChild(rm);
@@ -4033,21 +4125,24 @@ export const MapScript = String.raw`(function () {
         });
         if (reacts.length < 8) {
             var add = html('div');
-            var sel = function (pairs) {
+            var sel = function (pairs, named) {
                 var s = document.createElement('select');
+                s.setAttribute('aria-label', named);
                 pairs.forEach(function (p) { var op = html('option', p[1]); op.value = p[0]; s.appendChild(op); });
                 add.appendChild(s);
                 return s;
             };
             add.appendChild(html('span', 'when '));
-            var onSel = sel(Object.keys(WhenSaid).map(function (k) { return [k, WhenSaid[k]]; }));
-            var doSel = sel([['colour', 'turn a colour'], ['glow', 'light'], ['grow', 'grow'], ['shrink', 'shrink'], ['say', 'say']]);
+            var onSel = sel(Object.keys(WhenSaid).map(function (k) { return [k, WhenSaid[k]]; }), 'A new reaction: when');
+            var doSel = sel([['colour', 'turn a colour'], ['glow', 'light'], ['grow', 'grow'], ['shrink', 'shrink'], ['say', 'say']], 'it does');
             var val = document.createElement('input');
+            val.setAttribute('aria-label', 'with (a colour, on or off, or a line to say)');
             val.placeholder = 'red, random, next · on, off, toggle · a line';
             val.maxLength = 140;
             add.appendChild(val);
             var ab = html('button', 'Add');
             ab.type = 'button';
+            ab.setAttribute('aria-label', 'Add this reaction');
             ab.addEventListener('click', function () {
                 var v = val.value.trim() || ('glow' === doSel.value ? 'toggle' : 'colour' === doSel.value ? 'next' : '');
                 var one = { on: onSel.value, do: doSel.value };
@@ -4079,6 +4174,7 @@ export const MapScript = String.raw`(function () {
         var lookSel = choice('Look', look0, [['', 'its kind’s']].concat(lib.map(function (l) { return [l.name, l.name]; })).concat(look0 && !lib.some(function (l) { return l.name === look0; }) ? [[look0, look0]] : []));
         var variantSel = document.createElement('select');
         variantSel.title = 'Which of its kind';
+        variantSel.setAttribute('aria-label', 'Which of its kind');
         var fillVariants = function () {
             while (variantSel.firstChild) { variantSel.removeChild(variantSel.firstChild); }
             var l = lib.filter(function (x) { return x.name === lookSel.value; })[0];
@@ -4667,6 +4763,23 @@ export const MapScript = String.raw`(function () {
         });
         peopleHere.hidden = !people.length;
         window.hubPeople.render(peopleList, people);
+        tellComings(zone.id, people);
+    }
+    //  Who came in and who left, said to a screen reader (H44 step 4): the
+    //  room list is redrawn on every change, so it isn't read out itself;
+    //  nothing said on coming into a place, only changes while there
+    var comingsAt = null, comingsWho = new Map(), comings = byId('space-news');
+    function tellComings(place, people) {
+        var now = new Map();
+        people.forEach(function (x) { if (!x.you) { now.set(x.id, x.label); } });
+        if (comings && place === comingsAt) {
+            var said = [];
+            now.forEach(function (label, id) { if (!comingsWho.has(id)) { said.push(label + ' came in.'); } });
+            comingsWho.forEach(function (label, id) { if (!now.has(id)) { said.push(label + ' left.'); } });
+            if (said.length) { comings.textContent = said.join(' '); }
+        }
+        comingsAt = place;
+        comingsWho = now;
     }
     //  after each change: shown while one stands in the world, and into the
     //  next place's room on moving on

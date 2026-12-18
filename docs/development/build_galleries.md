@@ -450,6 +450,7 @@ shape, with anything else left out.
   with no gallery, or one that can't be read, keeps today's order.
 - **The lexicon:** the leaf manifest's file gains the `gallery` kind and
   a `path` (both repos' copies).
+- **Later: a gallery shown in the world** (the owner's, 2026-12-17): a place whose models stand on stages (a pedestal or hologram projector under each, or a showroom with several), laid out from a gallery's order and headings, `show` lighting each. Candidate stages and rooms searched on Sketchfab (media_sources.md §3.1b).
 - **Not yet:** a board's gallery including a person's node gallery (§9,
   decision 3); the board's own pages reading it; the board's models'
   `show` on `/art`.
