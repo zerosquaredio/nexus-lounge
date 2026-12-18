@@ -757,11 +757,11 @@ ${table}`
 //  builders). Sets as DIDs, group:NAME, board:NAME or board:NAME/sysop;
 //  hubctl also takes @handles
 export function placesBody(
-    places: { id: string; title: string; owners: string[]; build: string[]; rules?: string; reset?: { every?: number; empty?: number } }[],
+    places: { id: string; title: string; owners: string[]; build: string[]; mods?: string[]; rules?: string; reset?: { every?: number; empty?: number } }[],
     hubBuilders: string[],
     notice?: { ok: boolean; text: string }
 ): string {
-    const field = (id: string, name: 'owners' | 'build', sets: string[], label: string) =>
+    const field = (id: string, name: 'owners' | 'build' | 'mods', sets: string[], label: string) =>
         `<form method="post" action="${AdminActPath}" class="add">
 <input type="hidden" name="what" value="place"><input type="hidden" name="id" value="${esc(id)}"><input type="hidden" name="act" value="set">
 <label>${esc(label)} <input name="${name}" size="48" value="${esc(sets.join(', '))}" placeholder="none"></label>
@@ -792,6 +792,7 @@ export function placesBody(
         (p, i) => `<div class="item"><h3>${esc(p.title)} <span class="dim">${esc(p.id)}${0 === i ? ', the entryway' : ''}</span></h3>
 ${field(p.id, 'owners', p.owners, 'Owners')}
 ${field(p.id, 'build', p.build, 'Builders')}
+${field(p.id, 'mods', p.mods ?? [], 'Moderators (kick, silence, respawn)')}
 ${typing(p.id, p.rules ?? 'all')}
 ${resets(p.id, p.reset ?? {})}</div>`
     );

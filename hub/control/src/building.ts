@@ -88,6 +88,7 @@ export const Commands = [
     'home',
     'exit',
     'builders',
+    'moderators',
     'undo',
     'history',
     'draft',
@@ -130,6 +131,7 @@ export const EditOps = [
     'dig',
     'exit',
     'builders',
+    'moderators',
     'undo',
     'draft',
     'publish',
@@ -645,6 +647,7 @@ const Done = new Set([
     'build.exit.added',
     'build.exit.removed',
     'build.builders',
+    'build.moderators',
     'build.undone',
     'build.mode',
     'build.mode.off',
@@ -1764,8 +1767,8 @@ export class Building {
             const mode = drafting ? 'draft' : builds ? 'live' : !this.deps.drafts ? null : full ? 'full' : 'draft';
             return mode ? { ...reply, build: { mode, ...(full ? { why: full.said } : {}) } } : reply;
         }
-        if ('builders' === name && !owns) {
-            return r('build.builders.owners', { place: placeName });
+        if (('builders' === name || 'moderators' === name) && !owns) {
+            return r(`build.${name}.owners`, { place: placeName });
         }
         //  anyone may edit their own draft; only builders build for everyone
         if (!builds && !drafting) {
@@ -2565,6 +2568,15 @@ export class Building {
                 this.deps.rights.setBuilders(place.id, op.sets, did);
                 return r('build.builders', { place: placeName, sets: op.sets.join(', ') || t('build.none') });
             }
+            //  its moderators (H48 step 4): kick, silence and respawn there
+            case 'moderators': {
+                if (!op.sets) {
+                    const now = this.deps.rights.hubPlace(place.id)?.mods ?? [];
+                    return r('build.moderators', { place: placeName, sets: now.join(', ') || t('build.none') });
+                }
+                this.deps.rights.setModerators(place.id, op.sets, did);
+                return r('build.moderators', { place: placeName, sets: op.sets.join(', ') || t('build.none') });
+            }
         }
         return r('build.unknown', { name });
     }
@@ -3007,6 +3019,13 @@ export class Building {
                 }
                 const sets = await this.setsFrom(rest, t, false);
                 return isReply(sets) ? sets : { op: 'builders', sets };
+            }
+            case 'moderators': {
+                if (!rest) {
+                    return { op: 'moderators' };
+                }
+                const sets = await this.setsFrom(rest, t, false);
+                return isReply(sets) ? sets : { op: 'moderators', sets };
             }
         }
         return r('build.unknown', { name });

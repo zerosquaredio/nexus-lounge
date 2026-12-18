@@ -80,7 +80,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 51;
+const SchemaVersion = 52;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -380,6 +380,7 @@ CREATE TABLE IF NOT EXISTS space_mute (
 );
 CREATE TABLE IF NOT EXISTS sound_ban (
     id         INTEGER PRIMARY KEY,
+    kind       TEXT NOT NULL DEFAULT 'sound',
     subject    TEXT NOT NULL,
     scope      TEXT NOT NULL CHECK (scope IN ('place', 'owner', 'hub')),
     place      TEXT,
@@ -925,6 +926,12 @@ export class Registry {
         const looseCols = this.db.prepare('PRAGMA table_info(world_loose)').all() as { name: string }[];
         if (!looseCols.some(c => 'play' === c.name)) {
             this.db.exec('ALTER TABLE world_loose ADD COLUMN play TEXT');
+        }
+        //  keeping people out of places, beside sound bans (schema 52, H48
+        //  step 5)
+        const banCols = this.db.prepare('PRAGMA table_info(sound_ban)').all() as { name: string }[];
+        if (!banCols.some(c => 'kind' === c.name)) {
+            this.db.exec("ALTER TABLE sound_ban ADD COLUMN kind TEXT NOT NULL DEFAULT 'sound'");
         }
         this.dropKindChecks();
         this.db.exec(`PRAGMA user_version = ${SchemaVersion}`);

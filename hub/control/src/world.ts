@@ -165,6 +165,10 @@ export interface Place {
     //  owners, its owners its builders
     owners?: string[];
     build?: string[];
+    //  its moderators (hub plan H48 step 4), named by its owners: they may
+    //  kick, silence and respawn there, as Resonite's Moderator role, but
+    //  not build or own
+    mods?: string[];
     //  what each level may do there (build_building.md step 5c, decision
     //  7 of §9.5): typed commands do all they can (none said), place and
     //  make only kits (kits), or nothing that places, moves or shapes
@@ -676,6 +680,7 @@ export function placesOf(config: HubConfig): Place[] {
         }
         const owners = undefined === p.owners ? [] : buildSets(p.owners, `space.places: ${id}'s owners`);
         const build = undefined === p.build ? [] : buildSets(p.build, `space.places: ${id}'s build`);
+        const mods = undefined === p.mods ? [] : buildSets(p.mods, `space.places: ${id}'s mods`);
         let rules: Place['rules'];
         if (undefined !== p.rules) {
             const r = p.rules as Record<string, unknown> | null;
@@ -738,6 +743,7 @@ export function placesOf(config: HubConfig): Place[] {
             ...(gates.length ? { gates } : {}),
             ...(owners.length ? { owners } : {}),
             ...(build.length ? { build } : {}),
+            ...(mods.length ? { mods } : {}),
             ...(rules ? { rules } : {}),
             ...(offers ? { offers } : {}),
             ...(undefined !== p.players ? { players: p.players as number } : {}),

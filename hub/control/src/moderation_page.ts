@@ -26,7 +26,17 @@ export const WhoScriptPath = '/space/who.js';
 //  (build_voice.md §2f): not heard, their words still shown
 //  |keepOut|: the viewer may keep people out of |owner|'s rooms (its
 //  sysops), not only send them out (those given room rights)
-export function whoPanel(reportMinutes: number, owner: string | null = null, hub: HubPowers | null = null, voice = false, keepOut = true): string {
+//  |place|: the viewer owns or moderates one of the hub's places (H48
+//  steps 4 and 5): there, they kick and respawn; an owner also keeps
+//  people out of all their places
+export function whoPanel(
+    reportMinutes: number,
+    owner: string | null = null,
+    hub: HubPowers | null = null,
+    voice = false,
+    keepOut = true,
+    place: 'owner' | 'mod' | null = null
+): string {
     const board = owner?.replace(/[^a-z0-9-]/g, '') ?? '';
     //  the times one may choose, up to |limit| (null: for good too)
     const lasting = (id: string, limit: number | null = null) => {
@@ -66,6 +76,20 @@ ${
                       : ''
               }</section>`
             : '';
+    //  where they stand, in a place one owns or moderates (H48): sent as the
+    //  typed commands are, so the hub reads both alike
+    const placeSay = place
+        ? `<section id="who-place" class="who-group"><h3>In your places</h3>
+<p><button type="button" id="who-p-kick" class="danger small" data-sure="Send them to the entryway?">Kick to the entryway</button>
+<button type="button" id="who-p-respawn" class="small" data-sure="Put them back where one comes in?">Respawn</button></p>${
+              'owner' === place
+                  ? `
+<p>${lasting('who-p-for')}
+<button type="button" id="who-p-ban" class="danger small" data-sure="Keep them out of all your places?">Keep out of your places</button>
+<button type="button" id="who-p-unban" class="small">Let back in</button></p>`
+                  : ''
+          }</section>`
+        : '';
     return `<style>
 .who-panel { position: fixed; z-index: 70; width: min(24rem, calc(100vw - 16px)); max-height: min(80vh, 40rem); overflow-y: auto;
   padding: var(--s3) var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
@@ -122,6 +146,7 @@ ${voice ? `<section id="who-sound" class="who-group" hidden><h3>For everyone</h3
 <label for="who-s-why" class="sr">Why (they're told)</label> <input id="who-s-why" maxlength="300" placeholder="Why (they're told)"></p></div>
 </section>
 ` : ''}${own}
+${placeSay}
 ${hubAdmin}
 <details class="who-group" id="who-report-box"><summary>Report them to this hub's admin</summary>
 <form id="who-report"><label for="who-note" class="sr">What happened</label>
@@ -332,6 +357,18 @@ export const WhoScript = String.raw`(function () {
         button.addEventListener('click', function () {
             if (!current || !sure(button)) { return; }
             post(b[2], { person: current.person, 'do': b[1], 'for': (byId(b[3]) || { value: '' }).value }).then(function (r) {
+                tell(r.ok, r.ok ? r.body.said : (r.body.error || 'That did not work.'));
+            }).catch(function () { tell(false, 'That did not work.'); });
+        });
+    });
+    //  in one's own places (H48): as typed, by their DID
+    [['who-p-kick', 'kick'], ['who-p-respawn', 'respawn'], ['who-p-ban', 'ban', 'who-p-for'], ['who-p-unban', 'unban']].forEach(function (b) {
+        var button = byId(b[0]);
+        if (!button) { return; }
+        button.addEventListener('click', function () {
+            if (!current || !sure(button) || 0 !== current.person.indexOf('person:did:')) { return; }
+            var time = b[2] ? ' ' + byId(b[2]).value : '';
+            post('/space/moderate', { command: b[1], text: current.person.slice(7) + time }).then(function (r) {
                 tell(r.ok, r.ok ? r.body.said : (r.body.error || 'That did not work.'));
             }).catch(function () { tell(false, 'That did not work.'); });
         });

@@ -201,7 +201,7 @@ import { Directory, type DirectoryEntry } from './directory.ts';
 import type { Listing } from './listing.ts';
 import { lookOptionsOf, MaxLookHeight, MinLookHeight, Profiles, type Profile } from './profiles.ts';
 import { PlaceSound, soundSaid, type Sound } from './place_sound.ts';
-import { SoundBans, soundBanText, type SoundBan, type SoundBanScope } from './sound_bans.ts';
+import { EntryBans, entryBanText, SoundBans, soundBanText, type SoundBan, type SoundBanScope } from './sound_bans.ts';
 import { AdminPowers, defaultHubWide, limitText, limitWord, powersOf, within, type HubPowers } from './hub_powers.ts';
 import { done, isModerateVerb, parseModerate, refused, usage as moderateUsage, type Act, type Named } from './moderate_command.ts';
 import { parseReport, Presence, type DoorAccess, type ReportedMember } from './presence.ts';
@@ -536,6 +536,9 @@ export function createSite(deps: SiteDeps): Site {
     const placeSound = deps.voice && config.space.enabled ? new PlaceSound(registry.db, now) : null;
     //  people whose sound is off: in a place, an owner's places, the hub (§2f)
     const soundBans = deps.voice && config.space.enabled ? new SoundBans(registry.db, now) : null;
+    //  people kept out of a place, or of all an owner's places, by its
+    //  owners (H48 step 5, sound_bans.ts)
+    const entryBans = config.space.enabled ? new EntryBans(registry.db, now) : null;
     const presence = profiles ? new Presence(registry, config, profiles, deps.directory ?? null, now) : null;
     //  boards' requests and grants (build_access_requests.md)
     const access = deps.access ?? new Access(registry.db, now);
@@ -1146,6 +1149,15 @@ export function createSite(deps: SiteDeps): Site {
             b.reload();
         }
     }
+    //  kept out of a place by its owners (H48 step 5): never the entryway,
+    //  never the hub's admins or moderators
+    if (world && entryBans) {
+        const enter = world.mayEnter;
+        world.mayEnter = (did, placeId) => {
+            const b = mayBeKeptOut(did) ? entryBanOf(did, placeId) : null;
+            return b ? entryBanText(b, world.place(placeId)?.title ?? placeId) : enter(did, placeId);
+        };
+    }
     //  An admin's say on a board's room, from hubctl world: approve,
     //  refuse, suspend, restore; logged, as moderators' acts are
     const roomSay = (placeId: string, say: string): void => {
@@ -1624,12 +1636,18 @@ export function createSite(deps: SiteDeps): Site {
                     log(`admin page: ${id}'s typing ${changed ? 'now' : 'already'} ${rule}`);
                     return ['set', id];
                 }
-                const field = form.has('owners') ? 'owners' : 'build';
+                const field = form.has('owners') ? 'owners' : form.has('mods') ? 'mods' : 'build';
                 const sets = setsFromText(text(field));
+                const by = `web:${who.did}`;
                 const changed =
-                    'owners' === field ? buildRights.setOwners(id, sets, `web:${who.did}`) : buildRights.setBuilders(id, sets, `web:${who.did}`);
-                adminLog().log(`place-${'owners' === field ? 'owners' : 'builders'}`, id, sets.join(', ') || 'none');
-                log(`admin page: ${id}'s ${'owners' === field ? 'owners' : 'builders'} ${changed ? 'now' : 'already'} ${sets.join(', ') || 'none'}`);
+                    'owners' === field
+                        ? buildRights.setOwners(id, sets, by)
+                        : 'mods' === field
+                          ? buildRights.setModerators(id, sets, by)
+                          : buildRights.setBuilders(id, sets, by);
+                const named = { owners: 'owners', mods: 'moderators', build: 'builders' }[field];
+                adminLog().log(`place-${named}`, id, sets.join(', ') || 'none');
+                log(`admin page: ${id}'s ${named} ${changed ? 'now' : 'already'} ${sets.join(', ') || 'none'}`);
                 return ['set', id];
             }
             //  a place put back as built now (build_building.md step 10c)
@@ -4297,7 +4315,17 @@ ${list || '<p class="dim">None.</p>'}
               }</p>
 `
             : '';
-        return link + careLinks(who) + whoPanel(config.space.chat.reportMinutes, owned ?? granted, who ? hubPowers(who.did) : null, !!deps.voice, !granted);
+        return link + careLinks(who) + whoPanel(config.space.chat.reportMinutes, owned ?? granted, who ? hubPowers(who.did) : null, !!deps.voice, !granted, who ? placeSayOf(who.did) : null);
+    }
+
+    //  Whether |did| owns or moderates one of the hub's places (an admin's
+    //  are on the hub's own card), for the card's In your places
+    function placeSayOf(did: string): 'owner' | 'mod' | null {
+        if (!buildRights || isAdmin(did)) {
+            return null;
+        }
+        const places = buildRights.places();
+        return places.some(p => buildRights!.owns({ did }, p.id)) ? 'owner' : places.some(p => buildRights!.moderates({ did }, p.id)) ? 'mod' : null;
     }
 
     //  Links to Your places (or All places) and Everyone, for those they're for
@@ -4433,7 +4461,9 @@ ${list || '<p class="dim">None.</p>'}
                   : undefined !== powers.silence);
         const board = !hubWide && here ? boardSay(did, here) : null;
         const owner = !hubWide && !board && !!here && !!buildRights?.owns({ did }, here);
-        if (!hubWide && !board && !owner) {
+        //  a place's moderators (H48 step 4): kick, silence, respawn
+        const placeMod = !hubWide && !board && !owner && !!here && !!buildRights?.moderates({ did }, here);
+        if (!hubWide && !board && !owner && !placeMod) {
             return refused(403, "You don't have the say here: only the hub's moderators, a board's sysops in its rooms, and a place's owners do.");
         }
         //  who may be named: those in one's place (anyone in the world, for
@@ -4456,6 +4486,9 @@ ${list || '<p class="dim">None.</p>'}
         }
         if ('unsilence' === verb) {
             soundBans?.active().forEach(b => add(b.subject));
+        }
+        if ('unban' === verb) {
+            entryBans?.active().forEach(b => add(b.subject));
         }
         const asked = parseModerate(verb, String(text ?? ''), people, h => profiles?.didOfHandle(h) ?? null);
         if ('error' in asked) {
@@ -4517,12 +4550,14 @@ ${list || '<p class="dim">None.</p>'}
         if ('unsilence' === asked.verb) {
             return unsilence('place');
         }
-        if ('respawn' === asked.verb || ('kick' === asked.verb && owner)) {
+        //  a place's moderator never on its owners or other moderators; an
+        //  owner never on another owner
+        if ((owner || placeMod) && (buildRights?.owns({ did: them }, here!) || (placeMod && buildRights?.moderates({ did: them }, here!)))) {
+            return refused(403, `They're one of this place's ${buildRights?.owns({ did: them }, here!) ? 'owners' : 'moderators'} too.`);
+        }
+        if ('respawn' === asked.verb || ('kick' === asked.verb && (owner || placeMod))) {
             if (world.where.get(them)?.place !== here) {
                 return refused(400, "They aren't here.");
-            }
-            if (owner && buildRights?.owns({ did: them }, here!)) {
-                return refused(403, "They're one of this place's owners too.");
             }
             if (!muteLimit.allow(did)) {
                 return refused(429, 'Too many changes; try again later.');
@@ -4541,7 +4576,49 @@ ${list || '<p class="dim">None.</p>'}
             const act = { kick: 'out', ban: 'block', unban: 'unblock' }[asked.verb];
             return roomOwnerAct(did, asked.person, act, asked.forText ?? 'forever');
         }
-        return refused(403, `Keeping someone out of your places isn't here yet (H48 step 5): /kick sends them out, /silence turns their sound off here. ${moderateUsage('kick')}`);
+        if (placeMod) {
+            return refused(403, `Only this place's owners keep people out. ${moderateUsage('kick')}`);
+        }
+        return ownerKeepOut(did, them, asked.verb as 'ban' | 'unban', asked.forText, asked.reason);
+    }
+
+    //  An owner keeps someone out of all the places they own (H48 step 5,
+    //  Resonite's "ban from my hosted sessions"), or lets them back; those
+    //  inside go to the entryway
+    function ownerKeepOut(did: string, them: string, verb: 'ban' | 'unban', forText: string | null, reason: string): Act {
+        if (!world || !entryBans || !moderation) {
+            return refused(404, 'There is no common space here.');
+        }
+        if (!muteLimit.allow(did)) {
+            return refused(429, 'Too many changes; try again later.');
+        }
+        const by = chatLabel(did) ?? did;
+        if ('unban' === verb) {
+            const mine = entryBans.active(them).filter(b => 'owner' === b.scope && b.owner === did);
+            if (!mine.length) {
+                return refused(400, "They aren't kept out of your places.");
+            }
+            mine.forEach(b => entryBans.lift(b.id));
+            moderation.log('place-unban', them, `${by}'s places, by ${by}`);
+            return done('Let back into your places.');
+        }
+        if (!mayBeKeptOut(them)) {
+            return refused(403, "They're one of this hub's admins or moderators.");
+        }
+        let forMs: number | null;
+        try {
+            forMs = parseDuration(forText ?? 'forever');
+        } catch {
+            return refused(400, 'For how long: 30m, 12h, 7d or forever.');
+        }
+        const b = entryBans.ban(them, 'owner', { owner: did }, { did, label: by }, forMs, reason);
+        //  those inside one of the places go to the entryway
+        const at = world.where.get(them)?.place;
+        if (at && entryBanOf(them, at)) {
+            world.move(them, world.entry.id, null, by);
+        }
+        moderation.log('place-ban', them, `${by}'s places${b.until ? ` until ${b.until}` : ''}${b.reason ? `: ${b.reason}` : ''}, by ${by}`);
+        return done(`Kept out of your places${b.until ? ` until ${b.until.slice(0, 16).replace('T', ' ')} UTC` : ''}.`);
     }
 
     //  How loud someone is for |did| alone (build_voice.md §2f): 0 to 2,
@@ -4740,7 +4817,7 @@ ${list || '<p class="dim">None.</p>'}
     //  Who has the say over a place's sound: its owners (the hub's admins
     //  own every place; a board's sysop its rooms)
     function maySetSound(did: string, placeId: string): boolean {
-        return !!buildRights?.owns({ did }, placeId) || !!boardSay(did, placeId) || maySilenceHub(did);
+        return !!buildRights?.moderates({ did }, placeId) || !!boardSay(did, placeId) || maySilenceHub(did);
     }
 
     function soundView(s: Sound | null): { volume: number; off: boolean; by: string; until: string | null } | null {
@@ -4799,6 +4876,21 @@ ${list || '<p class="dim">None.</p>'}
     }
 
     //  ── Someone's sound off (build_voice.md §2f part 4, sound_bans.ts) ──
+
+    //  The ban keeping |did| out of |placeId|, if any (H48 step 5): its
+    //  own, or one by an owner of it on all their places
+    function entryBanOf(did: string, placeId: string): SoundBan | null {
+        if (!world || placeId === world.entry.id) {
+            return null;
+        }
+        return entryBans?.of(did, placeId, (owner, place) => !!buildRights?.owns({ did: owner }, place)) ?? null;
+    }
+
+    //  Whether a place's owners may keep |did| out: not the hub's admins
+    //  or anyone with powers on the whole hub
+    function mayBeKeptOut(did: string): boolean {
+        return !hubPowers(did);
+    }
 
     //  The ban keeping |did| from being heard in |placeId|, if any
     function soundBanOf(did: string, placeId: string): SoundBan | null {

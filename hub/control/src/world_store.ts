@@ -248,7 +248,7 @@ export class WorldStore {
     //  2): its |field| set to |sets| (none: taken out), checked and kept
     //  as a version, as an import is. Used at once by who may build; the
     //  rest of the place, as ever, when the hub restarts
-    setPlaceSets(config: HubConfig, id: string, field: 'owners' | 'build', sets: string[], by: string): boolean {
+    setPlaceSets(config: HubConfig, id: string, field: 'owners' | 'build' | 'mods', sets: string[], by: string): boolean {
         const raw = this.rawPlaces() as Record<string, unknown>[];
         const at = raw.findIndex(p => p?.id === id);
         if (at < 0) {

@@ -19,6 +19,7 @@ import { VoiceFileBytes, VoiceFiles } from '../src/voice_files.ts';
 import { Moderation, type RecentMessage } from '../src/moderation.ts';
 import { Presence } from '../src/presence.ts';
 import { World } from '../src/world.ts';
+import { WorldStore } from '../src/world_store.ts';
 import { Groups } from '../src/groups.ts';
 import { BoardHeader, boardPath, OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
 import { checkInput, checkOutput } from './lexicon_check.ts';
@@ -831,6 +832,60 @@ describe('spoken lines on the running hub', () => {
             groups.add('mods', [Cara]);
             assert.match(said(await cmd('cara', 'ban', '@dan.test 30d')).error!, /a week at most/);
             assert.equal((await cmd('cara', 'kick', '@dan.test')).status, 200);
+        } finally {
+            await h.close();
+        }
+    });
+
+    it("lets a place's moderators kick, silence and respawn there, and its owners keep people out of their places (H48 steps 4 and 5)", async () => {
+        const h = await hub(true, true);
+        try {
+            const store = new WorldStore(h.registry.db);
+            store.setPlaceSets(h.config, 'garden', 'owners', [Ben], 'test');
+            store.setPlaceSets(h.config, 'garden', 'mods', [Cara], 'test');
+            const Dan = 'did:plc:dandandandandandandandan';
+            h.profiles.signedIn({ did: Dan, handle: 'dan.test' });
+            for (const d of [Ben, Cara, Dan]) {
+                h.world.enter(d);
+                h.world.go(d, 'north');
+            }
+            const cmd = (who: string, command: string, text: string) =>
+                h.call('POST', '/space/moderate', who, `command=${command}&text=${encodeURIComponent(text)}`);
+            const said = (r: { text: string }) => JSON.parse(r.text) as { said?: string; error?: string };
+            //  Cara, its moderator: kick, respawn, silence there; not keep out, nor act on its owner
+            assert.equal((await cmd('cara', 'kick', '@dan.test')).status, 200);
+            assert.equal(h.world.where.get(Dan)!.place, 'entry');
+            h.world.go(Dan, 'north');
+            assert.equal((await cmd('cara', 'respawn', '@dan.test')).status, 200);
+            const quiet = await cmd('cara', 'silence', '@dan.test 1h');
+            assert.equal(quiet.status, 200, quiet.text);
+            assert.match(said(quiet).said!, /off in The Garden/);
+            assert.equal((await cmd('cara', 'unsilence', '@dan.test')).status, 200);
+            assert.match(said(await cmd('cara', 'ban', '@dan.test')).error!, /Only this place's owners keep people out/);
+            assert.match(said(await cmd('cara', 'kick', '@ben.test')).error!, /owners too/);
+            //  elsewhere she has no say
+            h.world.go(Cara, 'south');
+            assert.equal((await cmd('cara', 'kick', '@dan.test')).status, 403);
+            //  Ben, its owner: keeps Dan out of his places; Dan goes to the entryway, and is told why at the door
+            const out = await cmd('ben', 'ban', '@dan.test 1h rude');
+            assert.equal(out.status, 200, out.text);
+            assert.match(said(out).said!, /^Kept out of your places until/);
+            assert.equal(h.world.where.get(Dan)!.place, 'entry');
+            assert.match(h.world.go(Dan, 'north')!, /^@ben\.test has asked you to keep out of their places until .* UTC \(rude\)\.$/);
+            //  never the hub's admin
+            assert.match(said(await cmd('ben', 'ban', '@ana.test')).error!, /admins or moderators/);
+            //  let back in
+            assert.equal((await cmd('ben', 'unban', '@dan.test')).status, 200);
+            assert.equal(h.world.go(Dan, 'north'), null);
+            assert.match(said(await cmd('ben', 'unban', '@dan.test')).error!, /aren't kept out/);
+            const log = new Moderation(h.registry.db).history(30).map(e => e.action);
+            assert.ok(log.includes('place-ban') && log.includes('place-unban') && log.includes('place-out'));
+            //  the card: In your places, keeping out for owners alone
+            const ben = (await h.call('GET', '/space', 'ben')).text;
+            assert.match(ben, /id="who-p-ban"/);
+            const cara = (await h.call('GET', '/space', 'cara')).text;
+            assert.match(cara, /id="who-p-kick"/);
+            assert.equal(cara.includes('id="who-p-ban"'), false);
         } finally {
             await h.close();
         }

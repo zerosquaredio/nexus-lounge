@@ -177,6 +177,7 @@ are the ones Resonite uses, so they're the same in both.
 | `/silence Ana 1h noise` | turn their sound off: they still hear, type and read |
 | `/unsilence Ana` | let them be heard again |
 | `/respawn Ana` | put them back where one comes in (for someone stuck) |
+| `/moderators @ana.bsky.social` | (owners) name who moderates your place; `none` for nobody |
 
 Name them as they're shown, with or without the `@`; for someone not
 there (to unban them), their @handle. Who may do what:
@@ -190,8 +191,15 @@ there (to unban them), their @handle. Who may do what:
 - **A board's sysops**, in its rooms: a ban keeps them out of the board's
   rooms. Those its rooms give room rights may kick, silence and respawn
   there.
-- **A place's owners**, in that place: kick, silence and respawn. Keeping
-  someone out of your places is coming later.
+- **A place's owners**, in that place: kick, silence and respawn; and
+  `/ban` keeps someone out of all the places you own (the entryway
+  stays open to everyone), until `/unban`. They're told who asked, and
+  why.
+- **A place's moderators**, named by its owners with `/moderators WHO`
+  (`/moderators` alone says who they are): kick, silence and respawn
+  there, but not keep people out, and never on its owners or each other.
+
+Owners and moderators also have **In your places** on a person's card.
 
 Nobody may act on the hub's admins or moderators but an admin. The same
 is on a person's card, by clicking their name.

@@ -33,6 +33,8 @@ export interface PlaceRights {
     title: string;
     owners: string[];
     build: string[];
+    //  its moderators (H48 step 4): kick, silence and respawn there
+    mods: string[];
     //  what typing may do there (step 5c): all, kits or exact
     rules: TextRule;
     //  when it's reset (step 10c): every so many hours, when empty so many
@@ -54,6 +56,7 @@ export class BuildRights {
             title: String(p.title ?? ''),
             owners: Array.isArray(p.owners) ? (p.owners as string[]) : [],
             build: Array.isArray(p.build) ? (p.build as string[]) : [],
+            mods: Array.isArray(p.mods) ? (p.mods as string[]) : [],
             rules: TextRules.includes((p.rules as { text?: TextRule } | undefined)?.text as TextRule) ? (p.rules as { text: TextRule }).text : 'all',
             reset: (resetRuleOf(p.reset) ?? {}) as { every?: number; empty?: number },
         }));
@@ -76,6 +79,16 @@ export class BuildRights {
         //  a board's room, BOARD.ROOM: its sysop's
         const dot = placeId.indexOf('.');
         return dot > 0 && this.deps.inAny(person, [parseSet(`board:${placeId.slice(0, dot)}/sysop`)]);
+    }
+
+    //  Whether |person| moderates |placeId| (H48 step 4): its owners, and
+    //  the moderators they name; on a board's room, its sysops (as owners)
+    moderates(person: GroupPerson, placeId: string): boolean {
+        if (this.owns(person, placeId)) {
+            return true;
+        }
+        const place = this.hubPlace(placeId);
+        return !!place && this.deps.inAny(person, place.mods.map(parseSet));
     }
 
     //  Whether |person| may build in |placeId| for everyone (not only as a
@@ -134,6 +147,12 @@ export class BuildRights {
             throw new HubError('usage', 'A reset is every 1 to 720 hours, and/or when empty 1 to 1440 minutes');
         }
         return this.deps.store.setPlaceSetting(this.deps.config, placeId, 'reset', Object.keys(rule).length ? rule : undefined, by, 'reset schedule');
+    }
+
+    //  Its owners (or the admins) name its moderators (H48 step 4)
+    setModerators(placeId: string, sets: string[], by: string): boolean {
+        const checked = buildSets(sets, `${placeId}'s moderators`);
+        return this.deps.store.setPlaceSets(this.deps.config, placeId, 'mods', checked, by);
     }
 
     //  Its owners (or the admins) name its builders

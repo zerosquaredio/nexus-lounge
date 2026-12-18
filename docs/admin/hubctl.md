@@ -372,6 +372,7 @@ entrances, boards' objects and mobs are each kept there as an
 | `hubctl world owners PLACE [SET...]` | Who owns a place, or set it (`none`: the hub's admins alone, who own every place). Sets as for groups: DIDs, `@handles` (looked up), `group:NAME`, `board:NAME` or `board:NAME/sysop`; never a Bluesky list. Used at once; each change a version. Also on the admin page's **Places**. |
 | `hubctl world offers PLACE [any \| none \| NODE...]` | The nodes that may offer things in a place, such as stations for its radio (resource_node.md §1.2), or set them: `any`, `none`, or nodes by name. A node offers a station only where its owner names the place and the place lets it, and only from stream sites `space.streamHosts` allows. Used at once. |
 | `hubctl world builders PLACE [SET...]` | Whom a place's owners let build there, or set it. Only those `space.building.builders` allows ever build (`group:signed-in` by default), so an owner can narrow the hub's rule, never widen it. |
+| `hubctl world moderators PLACE [SET...]` | Who moderates a place, or set it, named as builders are (H48): they kick, silence and respawn people there, without building or owning it. Its owners name them too (`/moderators` in the world, or the admin page's **Places**). |
 
 ```sh
 sudo hubctl world export /tmp/places.json

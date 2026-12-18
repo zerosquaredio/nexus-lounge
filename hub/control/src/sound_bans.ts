@@ -7,6 +7,11 @@
 //  Kept in the registry's database. The hub enforces it (site.ts): a voice
 //  pass to listen only, someone already talking silenced by the voice
 //  sweep, spoken lines refused, and the person told why.
+//
+//  Keeping someone out of places (hub plan H48 step 5, Resonite's "ban
+//  from my hosted sessions") has the same shape: in one place, or in all
+//  the places an owner owns, by whom, why and until when. So both are a
+//  PlaceBans, of a kind: sound or entry, in one table.
 
 import type { DatabaseSync } from 'node:sqlite';
 
@@ -31,12 +36,17 @@ export interface SoundBan {
 
 export const MaxReason = 300;
 
-export class SoundBans {
+//  sound: not heard; entry: kept out
+export type BanKind = 'sound' | 'entry';
+
+export class PlaceBans {
     private readonly db: DatabaseSync;
     private readonly now: () => number;
+    readonly kind: BanKind;
 
-    constructor(db: DatabaseSync, now: () => number = Date.now) {
+    constructor(db: DatabaseSync, kind: BanKind, now: () => number = Date.now) {
         this.db = db;
+        this.kind = kind;
         this.now = now;
     }
 
@@ -64,9 +74,10 @@ export class SoundBans {
         const now = this.now();
         const result = this.db
             .prepare(
-                'INSERT INTO sound_ban (subject, scope, place, owner, by_did, by_label, reason, created_at, until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO sound_ban (kind, subject, scope, place, owner, by_did, by_label, reason, created_at, until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             )
             .run(
+                this.kind,
                 subject,
                 scope,
                 place,
@@ -81,12 +92,14 @@ export class SoundBans {
     }
 
     lift(id: number): boolean {
-        const r = this.db.prepare('UPDATE sound_ban SET lifted_at = ? WHERE id = ? AND lifted_at IS NULL').run(new Date(this.now()).toISOString(), id);
+        const r = this.db
+            .prepare('UPDATE sound_ban SET lifted_at = ? WHERE id = ? AND kind = ? AND lifted_at IS NULL')
+            .run(new Date(this.now()).toISOString(), id, this.kind);
         return r.changes > 0;
     }
 
     get(id: number): SoundBan | null {
-        const r = this.db.prepare('SELECT * FROM sound_ban WHERE id = ?').get(id) as Row | undefined;
+        const r = this.db.prepare('SELECT * FROM sound_ban WHERE id = ? AND kind = ?').get(id, this.kind) as Row | undefined;
         return r ? fromRow(r) : null;
     }
 
@@ -96,9 +109,9 @@ export class SoundBans {
         const rows = (
             subject
                 ? this.db
-                      .prepare('SELECT * FROM sound_ban WHERE subject = ? AND lifted_at IS NULL AND (until IS NULL OR until > ?) ORDER BY id DESC')
-                      .all(subject, at)
-                : this.db.prepare('SELECT * FROM sound_ban WHERE lifted_at IS NULL AND (until IS NULL OR until > ?) ORDER BY id DESC').all(at)
+                      .prepare('SELECT * FROM sound_ban WHERE kind = ? AND subject = ? AND lifted_at IS NULL AND (until IS NULL OR until > ?) ORDER BY id DESC')
+                      .all(this.kind, subject, at)
+                : this.db.prepare('SELECT * FROM sound_ban WHERE kind = ? AND lifted_at IS NULL AND (until IS NULL OR until > ?) ORDER BY id DESC').all(this.kind, at)
         ) as unknown as Row[];
         return rows.map(fromRow);
     }
@@ -114,6 +127,21 @@ export class SoundBans {
             all.find(b => 'owner' === b.scope && !!b.owner && owns(b.owner, place)) ??
             null
         );
+    }
+}
+
+//  Someone's sound off (build_voice.md §2f part 4)
+export class SoundBans extends PlaceBans {
+    constructor(db: DatabaseSync, now: () => number = Date.now) {
+        super(db, 'sound', now);
+    }
+}
+
+//  Someone kept out of a place, or of all an owner's places (H48 step 5);
+//  never the hub's (that's a ban from the space, moderation.ts)
+export class EntryBans extends PlaceBans {
+    constructor(db: DatabaseSync, now: () => number = Date.now) {
+        super(db, 'entry', now);
     }
 }
 
@@ -154,4 +182,13 @@ export function soundBanText(b: SoundBan, where: string): string {
     }
     const whom = 'owner' === b.scope ? `${b.by} turned your sound off in their places` : `${b.by} turned your sound off there`;
     return `You can't be heard in ${where}${until}: ${whom}${why}. You can still listen, and type.`;
+}
+
+//  What someone kept out is told: |where|, the place's title
+export function entryBanText(b: SoundBan, where: string): string {
+    const until = b.until ? ` until ${b.until.slice(0, 16).replace('T', ' ')} UTC` : '';
+    const why = b.reason ? ` (${b.reason})` : '';
+    return 'owner' === b.scope
+        ? `${b.by} has asked you to keep out of their places${until}${why}.`
+        : `${b.by} has asked you to keep out of ${where}${until}${why}.`;
 }

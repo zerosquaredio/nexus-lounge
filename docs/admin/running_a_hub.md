@@ -1024,8 +1024,12 @@ the chat or a board's door: `/kick NAME`, `/ban NAME [7d] [why]`,
 `/unban NAME`, `/silence NAME [1h] [why]`, `/unsilence NAME`, `/respawn
 NAME` (H48). Typed by an admin or moderator, these act on the whole hub
 (a moderator's ban is a week unless shorter); by a board's sysop, in its
-rooms; by a place's owner, in that place (kick, silence and respawn: an
-owner keeping someone out of their places comes later).
+rooms; by a place's owner, in that place (kick, silence and respawn), and
+`/ban` keeps someone out of all the places that owner owns (never the
+entryway, never an admin or anyone with hub-wide powers). A place's
+**moderators**, named by its owners (`/moderators`, `hubctl world
+moderators`, or the admin page's **Places**), kick, silence and respawn
+there, as Resonite's Moderator role.
 
 **The hub's moderators** (below the admins; build_voice.md §2f part 5).
 The root admin names them, in the admin page's **People** (by DID, or the

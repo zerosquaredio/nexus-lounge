@@ -390,6 +390,9 @@ the first time). Changes to places are used when the hub restarts
   world builders PLACE [SET...]
                          whom its owners let build there, or set it; only
                          those space.building.builders allows build
+  world moderators PLACE [SET...]
+                         who moderates a place, or set it (as builders):
+                         they kick, silence and respawn there (H48)
   world offers PLACE [any | none | NODE...]
                          the nodes that may offer things there (a radio's
                          stations), or set them
@@ -2013,17 +2016,17 @@ ${Usage}`);
                 //  boards' rooms: as the running hub last saved them; what
                 //  the admin says, the running hub does (its log says)
                 const moderation = new Moderation(registry.db);
-                const what = need(positional, 1, 'rooms, approve, refuse, suspend, restore, door, places, export, import, apply, things, history, revert, owners, builders or offers');
+                const what = need(positional, 1, 'rooms, approve, refuse, suspend, restore, door, places, export, import, apply, things, history, revert, owners, builders, moderators or offers');
                 const store = new WorldStore(registry.db);
                 const restart = 'Restart the hub to use them: sudo systemctl restart hub-control';
-                if ('owners' === what || 'builders' === what) {
+                if ('owners' === what || 'builders' === what || 'moderators' === what) {
                     const place = need(positional, 2, 'PLACE');
                     const rights = new BuildRights({ store, config, inAny: () => false, isAdmin: () => false });
                     const now = rights.hubPlace(place);
                     if (!now) {
                         throw new HubError('usage', `${place} isn't one of the hub's places: hubctl world places lists them`);
                     }
-                    const field = 'owners' === what ? 'owners' : 'build';
+                    const field = 'owners' === what ? 'owners' : 'moderators' === what ? 'mods' : 'build';
                     if (positional.length <= 3) {
                         const sets = now[field];
                         console.log(sets.length ? sets.join('\n') : `${place} has no ${what}${'owners' === what ? ': only the hub\'s admins own it' : ''}.`);
@@ -2032,7 +2035,12 @@ ${Usage}`);
                     const at = atClient(fetchPublicJson, config.directory.relay);
                     const given = setsFromText(positional.slice(3).join(' '));
                     const sets = (await resolveSets(given, h => at.resolveHandle(h))).map(formatSet);
-                    const changed = 'owners' === what ? rights.setOwners(place, sets, 'hubctl') : rights.setBuilders(place, sets, 'hubctl');
+                    const changed =
+                        'owners' === what
+                            ? rights.setOwners(place, sets, 'hubctl')
+                            : 'moderators' === what
+                              ? rights.setModerators(place, sets, 'hubctl')
+                              : rights.setBuilders(place, sets, 'hubctl');
                     console.log(
                         changed
                             ? `${place}'s ${what}: ${sets.length ? sets.join(', ') : 'none'}. Used at once.`
