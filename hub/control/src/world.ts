@@ -1994,6 +1994,22 @@ export class World {
         return null;
     }
 
+    //  A moderator puts someone back where one arrives in the place they're
+    //  in, as if they had just come in (Resonite's respawn: for someone
+    //  stuck): off any seat, not walked there. Returns why not, if not
+    respawn(did: string, by: string): string | null {
+        if (!this.where.has(did)) {
+            return "They aren't in the world.";
+        }
+        this.stand(did);
+        const s = this.where.get(did)!;
+        const to = this.standingAt(s.place, null, `person:${did}`, null);
+        this.where.set(did, to);
+        this.tell({ did, from: s, to, exit: null, by });
+        this.resettle(`person:${did}`, s.place);
+        return null;
+    }
+
     private moveTo(did: string, placeId: string, near: string | null, exit: string | null, by: string | null): void {
         this.stand(did);
         const s = this.where.get(did)!;

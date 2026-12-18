@@ -713,6 +713,69 @@ describe('spoken lines on the running hub', () => {
         }
     });
 
+    it("reads moderation typed in Resonite's words, on the chat page and from a door (H48)", async () => {
+        const h = await hub(true, true);
+        try {
+            h.world.enter(Ana);
+            h.world.enter(Ben);
+            const cmd = (who: string, command: string, text: string) =>
+                h.call('POST', '/space/moderate', who, `command=${command}&text=${encodeURIComponent(text)}`);
+            const said = (r: { text: string }) => JSON.parse(r.text) as { said?: string; error?: string };
+            const canPublish = (text: string) => JSON.parse(Buffer.from(JSON.parse(text).token.split('.')[1], 'base64url').toString()).video.canPublish;
+            //  Ben, with no say anywhere, may do none of it
+            const no = await cmd('ben', 'kick', '@ana.test');
+            assert.equal(no.status, 403);
+            assert.match(said(no).error!, /You don't have the say here/);
+            //  the hub's admin: silence, by the name as shown, for a time and why
+            const silenced = await cmd('ana', 'silence', '@ben.test 1h music');
+            assert.equal(silenced.status, 200, silenced.text);
+            assert.match(said(silenced).said!, /^Their sound is off on the hub until .* UTC\.$/);
+            assert.equal(canPublish((await h.call('POST', '/space/voice/pass', 'ben')).text), false);
+            //  back on, named without the @
+            assert.equal((await cmd('ana', 'unsilence', 'ben.test')).status, 200);
+            assert.equal(canPublish((await h.call('POST', '/space/voice/pass', 'ben')).text), true);
+            assert.match(said(await cmd('ana', 'unsilence', 'ben.test')).error!, /isn't off on the hub/);
+            //  respawn: in their place, where one comes in
+            h.world.go(Ben, 'north');
+            const respawned = await cmd('ana', 'respawn', '@ben.test');
+            assert.equal(respawned.status, 200, respawned.text);
+            assert.equal(h.world.where.get(Ben)!.place, 'garden');
+            //  kick: to the entryway
+            assert.equal((await cmd('ana', 'kick', '@ben.test')).status, 200);
+            assert.equal(h.world.where.get(Ben)!.place, 'entry');
+            //  ban for a time, with why; unban by handle
+            const moderation = new Moderation(h.registry.db);
+            assert.equal((await cmd('ana', 'ban', '@ben.test 1h spam')).status, 200);
+            assert.match(moderation.blockOf([Ben], 'space')!.reason, /spam/);
+            assert.ok(moderation.blockOf([Ben], 'space')!.until, 'for the time given');
+            assert.equal((await cmd('ana', 'unban', '@ben.test')).status, 200);
+            assert.equal(moderation.blockOf([Ben], 'space'), null);
+            //  each logged with who did it
+            const log = moderation.history(20).map(e => e.action);
+            for (const a of ['sound-ban', 'sound-unban', 'respawn', 'move']) {
+                assert.ok(log.includes(a), a);
+            }
+            //  not understood
+            assert.match(said(await cmd('ana', 'kick', 'nobody')).error!, /Nobody here is called nobody/);
+            assert.equal((await cmd('ana', 'kick', '@ben.test now')).status, 400, 'nothing after the name');
+            assert.equal((await cmd('ana', 'shout', '@ben.test')).status, 400);
+            assert.equal((await cmd('ana', 'kick', '@ana.test')).status, 400, 'not oneself');
+            //  from a board's door, for a member who confirmed it
+            const door = `bbs=coolbbs&did=${encodeURIComponent(Ana)}`;
+            const ask = { command: 'silence', text: '@ben.test 1d' };
+            assert.equal((await h.asBbs('POST', `/api/bbs/moderate?${door}`, ask)).status, 403, 'only for a member who confirmed the board');
+            h.member(Ana);
+            const fromDoor = await h.asBbs('POST', `/api/bbs/moderate?${door}`, ask);
+            assert.equal(fromDoor.status, 200, JSON.stringify(fromDoor.body));
+            checkInput('nexus.cyberspace.board.moderate', ask);
+            checkOutput('nexus.cyberspace.board.moderate', fromDoor.body);
+            assert.equal(canPublish((await h.call('POST', '/space/voice/pass', 'ben')).text), false);
+            assert.equal((await h.asBbs('POST', `/api/bbs/moderate?${door}`, { command: 'kick' })).status, 400);
+        } finally {
+            await h.close();
+        }
+    });
+
     it("lets a member choose from their BBS's door what they get of voices, and tells the door", async () => {
         const h = await hub();
         try {

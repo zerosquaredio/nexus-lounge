@@ -509,6 +509,17 @@ describe("the admin's moves", () => {
             assert.equal(world.where.get(Ana)?.place, 'garden');
             assert.ok(logs.some(l => l.includes(`the admin moved ${Ana} to garden`)));
             assert.ok(logs.some(l => l.includes(`the admin moved ${Ben}: not done`)), 'not in the world');
+            //  kick and respawn (H48), asked the same way
+            moderation.log('kick-asked', Ana);
+            for (let i = 0; i < 40 && world.where.get(Ana)?.place !== 'entry'; i++) {
+                await new Promise(r => setTimeout(r, 100));
+            }
+            assert.equal(world.where.get(Ana)?.place, 'entry');
+            moderation.log('respawn-asked', Ben);
+            for (let i = 0; i < 40 && !logs.some(l => l.includes(`respawned ${Ben}`)); i++) {
+                await new Promise(r => setTimeout(r, 100));
+            }
+            assert.ok(logs.some(l => l.includes(`the admin respawned ${Ben}: not done`)), 'not in the world');
         } finally {
             site.closeAllConnections();
             await new Promise(r => site.close(r));

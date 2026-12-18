@@ -120,6 +120,16 @@ export class Profiles {
         return row ? toProfile(row) : null;
     }
 
+    //  Whoever last signed in here with |handle| (no @), if anyone: for
+    //  naming someone not present (H48's /unban @ana.bsky.social). The
+    //  handle as they last signed in with it, so not proof it's still theirs
+    didOfHandle(handle: string): string | null {
+        const row = this.db
+            .prepare('SELECT did FROM profile WHERE handle = ? COLLATE NOCASE ORDER BY signed_in_at DESC LIMIT 1')
+            .get(handle.replace(/^@/, '')) as { did: string } | undefined;
+        return row?.did ?? null;
+    }
+
     setPresence(did: string, on: boolean): Profile | null {
         this.db.prepare('UPDATE profile SET presence = ? WHERE did = ?').run(on ? 1 : 0, did);
         return this.get(did);

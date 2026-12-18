@@ -496,23 +496,30 @@ it was about, its kind and the outcome stay. Set the address people can
 write to instead in the config, `contact.abuse` (shown on the report page);
 make sure mail to it reaches you.
 
-### The common space: blocks and reports
+### The common space: bans and reports
 
-The common space (its map, presence and chat room) has its own blocks, which
-take effect within seconds:
+The common space (its map, presence, chat and voice) has its own bans,
+which take effect within seconds. The commands use Resonite's words (its
+servers' `kick`, `ban`, `silence`, `respawn`, `users`); the older
+`space block`, `unblock`, `blocks` and `--room` still work:
 
 ```sh
-sudo hubctl space block did:plc:... --reason "..."          # from the whole space
-sudo hubctl space block did:plc:... --room --for 7d         # only its chat, for a week
-sudo hubctl space block alice@coolbbs                       # a BBS member without an AT account
-sudo hubctl space block '*@coolbbs'                         # everyone from that BBS
-sudo hubctl space blocks
-sudo hubctl space unblock ID
+sudo hubctl space users                                     # who is in the space, and where
+sudo hubctl space kick @someone.bsky.social                 # to the entryway
+sudo hubctl space ban did:plc:... --reason "..."            # from the whole space
+sudo hubctl space ban did:plc:... --chat --for 7d           # only its chat, for a week
+sudo hubctl space ban alice@coolbbs                         # a BBS member without an AT account
+sudo hubctl space ban '*@coolbbs'                           # everyone from that BBS
+sudo hubctl space bans
+sudo hubctl space unban @someone.bsky.social                # or by its ID
+sudo hubctl space silence @someone.bsky.social --for 1d     # their sound off on the hub
+sudo hubctl space unsilence @someone.bsky.social
+sudo hubctl space respawn @someone.bsky.social              # back where one comes in
 ```
 
-People are told it was the hub's admin, and the reason given. A ban doesn't
-block anyone from the space, and a block doesn't touch anyone's BBS: for
-someone causing trouble in both, do both.
+People are told it was the hub's admin, and the reason given. Banning a
+BBS (`hubctl ban`) doesn't keep anyone out of the space, and a space ban
+doesn't touch anyone's BBS: for someone causing trouble in both, do both.
 
 Anyone in the space can report someone from the map or the chat page. A
 report carries what was said in the room in the minutes before it
@@ -1009,10 +1016,16 @@ others to the hub group `admins` (as any group, below), and takes them
 out again. Admins are the hub's moderators (`group:moderators`): they
 may always join the common space, member of a board or not, and see
 boards' rooms that aren't open yet. From the map or chat, clicking
-someone, an admin may also send them to the entryway, block them from
-the common space for an hour, a day, a week or for good, and unblock
-them: the same as `hubctl space move` and `space block`, in the
-moderation log with which admin did it. Never another admin.
+someone, an admin may also send them to the entryway, ban them from
+the common space for an hour, a day, a week or for good, and unban
+them: the same as `hubctl space kick` and `space ban`, in the
+moderation log with which admin did it. Never another admin. Or typed in
+the chat or a board's door: `/kick NAME`, `/ban NAME [7d] [why]`,
+`/unban NAME`, `/silence NAME [1h] [why]`, `/unsilence NAME`, `/respawn
+NAME` (H48). Typed by an admin or moderator, these act on the whole hub
+(a moderator's ban is a week unless shorter); by a board's sysop, in its
+rooms; by a place's owner, in that place (kick, silence and respawn: an
+owner keeping someone out of their places comes later).
 
 **The hub's moderators** (below the admins; build_voice.md §2f part 5).
 The root admin names them, in the admin page's **People** (by DID, or the

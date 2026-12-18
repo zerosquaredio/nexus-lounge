@@ -286,13 +286,28 @@ From the report form on the hub's site, by anyone.
 
 ## The common space: moderation
 
-Takes effect within seconds.
+Takes effect within seconds. The commands use the words Resonite's own
+servers use (`kick`, `ban`, `silence`, `respawn`, `users`), so people
+who know one know the other; the older names (`block`, `unblock`,
+`blocks`, `--room`) still work. (`hubctl ban`, without `space`, is
+another thing: it bans a sysop's BBSes from the hub.) The same words,
+typed in the world, are
+in [the common space's commands](../user/the_common_space.md#commands).
+
+`WHO` is a DID, or an `@handle` that has signed in to the hub; for `ban`
+and `unban` also `user@bbs` (a BBS member without an AT account) or
+`*@bbs` (all of that BBS's).
 
 | Command | What it does |
 |---|---|
-| `hubctl space block WHO [--room] [--for 30m\|12h\|7d] [--reason TEXT]` | Block someone from the whole common space, or with `--room` only its chat; for good unless `--for`. They are told it was the hub's admin, and why. |
-| `hubctl space unblock ID` | Lift a block (its ID from `space blocks`). |
-| `hubctl space blocks [--all]` | Blocks in force. `--all`: lifted and ended ones too. |
+| `hubctl space users` | Who is in the common space now, and where (as the running hub last wrote it, every few seconds). |
+| `hubctl space kick WHO` | Send them to the entryway. They are told a moderator moved them. |
+| `hubctl space ban WHO [--chat] [--for 30m\|12h\|7d] [--reason TEXT]` | Keep them out of the whole common space (every place, the boards' rooms in it, its chat and voice), or with `--chat` only its chat; for good unless `--for`. They are told it was the hub's admin, and why. |
+| `hubctl space unban WHO\|ID` | Lift their bans (or one, by its ID from `space bans`). |
+| `hubctl space bans [--all]` | Bans in force, and whose sound is off on the hub. `--all`: lifted and ended ones too. |
+| `hubctl space silence WHO [--for 1h\|1d\|7d] [--reason TEXT]` | Turn their sound off on the whole hub, for good unless `--for`: they still hear, type and read. |
+| `hubctl space unsilence WHO` | Their sound back on. |
+| `hubctl space respawn WHO` | Put them back where one comes in, in the place they're in (for someone stuck). |
 | `hubctl space move DID [PLACE] [--near WHAT]` | Move someone in the world: to `PLACE` (a place's id), or by `WHAT` in theirs (`exit:north`, `person:did:…`, `leaf:coolbbs`, …). They are told a moderator moved them. |
 | `hubctl space reports [--all]` | Open reports about people in the space, and where each was made. `--all`: closed ones too. |
 | `hubctl space report ID` | One report, with what was said in the room, where it was made, and (in a board's room) that its sysop sees it too, though not who made it (nor one about the sysop). |
@@ -302,12 +317,14 @@ Takes effect within seconds.
 | `hubctl space send-home MOB` | Send a mob home (`MOB` as `BOARD/RKEY`, from `space mobs`). |
 
 ```sh
-sudo hubctl space block did:plc:abc… --for 7d --reason "harassment in #trade"
-sudo hubctl space close 12 --outcome "blocked for a week"
+sudo hubctl space ban @someone.bsky.social --for 7d --reason "harassment in #trade"
+sudo hubctl space close 12 --outcome "banned for a week"
 ```
 
-The hub's admins can also send someone to the entryway, block and unblock
-them from the map or chat, by clicking them; those are in the same log.
+The hub's admins can also send someone to the entryway, ban and unban
+them from the map or chat, by clicking them, or by typing `/kick`,
+`/ban`, `/unban`, `/silence`, `/unsilence` or `/respawn` and a name in the
+chat or a board's door; those are in the same log.
 
 ## Boards' rooms
 

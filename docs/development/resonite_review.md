@@ -933,3 +933,95 @@ here:
 | MSDF text; thin views; views reporting how they cope; the live stream as a published protocol; a native client's research; splats through maintained tools (§8, 10, 12) | build_3d_view.md §4 |
 | Large places: what to send each viewer (§8 via Vircadia) | build_places.md §8 |
 | Plain endpoints for Resonite builders; linking a Resonite account; a bridge from Resonite worlds; sharing a program's sound; colour grading as a LUT (§3, 6, 16, 17) | hub_development_plan.md, "Ideas from the reviews" |
+| Moderation: their commands' words, roles, steps short of a ban, who may ban (§21) | H48 |
+
+## 21. Moderation: their servers' commands and roles
+
+Looked at 2026-12-18 at the owner's request, for lessons, and for
+command names to share so that people moving between the two find the
+same words. Sources: the wiki's
+[headless commands](https://wiki.resonite.com/Headless_server_software/Commands),
+[configuration file](https://wiki.resonite.com/Headless_server_software/Configuration_file),
+[Moderation](https://wiki.resonite.com/Moderation),
+[Permission System](https://wiki.resonite.com/Permission_System) (a stub),
+[UserRestrictionsSettings](https://wiki.resonite.com/Component:UserRestrictionsSettings)
+and [SessionAccessLevel](https://wiki.resonite.com/Type:SessionAccessLevel);
+the issues tracker (Yellow-Dog-Man/Resonite-Issues).
+
+**The headless's console**, on the world it is focused on (`worlds`,
+`focus ID`), names in quotes where they have spaces:
+
+| Command | What it does |
+|---|---|
+| `users` | who is in the world |
+| `kick NAME` | out of the session; they may come back if its access level lets them |
+| `ban NAME`, `unban NAME` | out of every session that headless's account hosts |
+| `banbyname NAME`, `banbyid U-…` (and `unban…`) | the same for someone not there |
+| `listbans` | the bans |
+| `silence NAME`, `unsilence NAME` | their voice off for everyone |
+| `respawn NAME` | back to the start, as if they had just come in |
+| `role NAME ROLE` | Admin, Builder, Moderator, Guest or Spectator |
+
+Also `accesslevel`, `hidefromlisting`, `maxusers`, `awaykickinterval`,
+`invite`, `message`, `close`, `save`, `saveconfig`. The same acts are in
+the world, on the dash's Session tab (with Jump, to go to them).
+
+**Bans live with the account**, not the config or the world: the
+account's cloud settings (`UserRestrictionsSettings`: name, id, machine
+ids, fully banned, a list of worlds). A headless on one's own account
+shares one's own ban list. The config has no bans; it has access levels,
+roles given on joining by name (`defaultUserRoles`), and cloud variables
+that allow, deny or set the role of a person (`allowUserCloudVariable`,
+`denyUserCloudVariable`, `roleCloudVariable`), or a join checked by a
+world's own script (`useCustomJoinVerifier`).
+
+**Roles**, a ladder, each with everything below it: Admin (everything);
+Builder (edit the world); Moderator (kick, silence, respawn, change roles;
+ban not listed); Guest (use the world, spawn things); Spectator (move,
+talk). Kept in the world, with the role a newcomer gets set apart for
+strangers, signed-in people, the host's contacts and the host.
+
+**Access levels:** Private, LAN, Contacts, Contacts+, Registered users,
+Anyone. A kick keeps someone out only as far as the level does; a ban
+always.
+
+**Each person's own:** mute someone for oneself; show someone's avatar as
+plain spheres; a mutual block (neither sees nor hears the other), which
+also bans them from sessions one hosts, and stays a ban when the block is
+lifted (by design, issue 70); "ban from my hosted sessions" on a contact.
+
+**The platform's own moderators** (marked by a badge in the session list
+that can't be faked) take reports through a ticket site, and have steps
+short of an account ban: a **mute ban** (starts silenced in every world;
+anyone allowed to silence may lift it there), a **listing ban** (a name
+hidden), a **spectator ban** (only a Spectator in others' worlds, the
+name shown red), and a **public ban** at three strengths (can't join
+public sessions; then also not invited; then neither invite nor be
+invited). Hosts keep their own rules under the platform's.
+
+**What goes wrong** (from the issues):
+
+- No page of one's bans: to lift one, find the person in Contacts
+  (1713).
+- A ban is easy to give by mistake, the button barely changing, and the
+  person can't tell a mistake from a ban (1161).
+- A headless on one's own account has wiped its ban list; console bans
+  lost on a restart (522).
+- Away-kick catches moderators and people still loading at events (4710,
+  4047).
+- No log of who changed what (1406); rules seen only after joining
+  (1452).
+- No shared ban lists: each account its own.
+
+**Against ours.** Our bans are kept in the hub's database with who gave
+them and why, listed (`space blocks`, **Everyone**), lifted from a page,
+logged (`space log`), and the person told; our toggles show their state.
+What we take (H48): **their words** for the commands everywhere (`kick`,
+`ban`, `unban`, `bans`, `silence`, `unsilence`, `respawn`, `users`,
+`role`), ours kept as aliases; slash commands in the world for whoever
+has the say there; a **moderator role for a place**; owners keeping
+someone out of their own places (their "ban from my hosted sessions");
+**steps short of a ban** (can't build; starts silenced); the hub's admin
+choosing **who may ban from the whole space** and for how long; a
+place's or board's **rules shown before going in**; and, opt-in and
+later, **ban lists shared** between hubs and boards, which they lack.

@@ -1018,13 +1018,22 @@ export const ChatScript = String.raw`(function () {
             .then(function (r) { return r.json().then(function (j) { system(r.ok ? j.said : (j.error || 'That did not work; try again.')); }); })
             .catch(function () { system('That did not work; try again.'); });
     }
+    //  Moderation in Resonite's words (hub plan H48): /kick, /ban, /unban,
+    //  /silence, /unsilence, /respawn NAME [TIME] [WHY]; the hub reads it
+    //  and acts where one has the say, saying what it did
+    function moderateCommand(verb, arg) {
+        fetch('/space/moderate', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ command: verb, text: arg || '' }) })
+            .then(function (r) { return r.json().then(function (j) { system(r.ok ? j.said : (j.error || 'That did not work; try again.')); }); })
+            .catch(function () { system('That did not work; try again.'); });
+    }
     function soundText(s) {
         var until = s.until ? ' until ' + String(s.until).slice(11, 16) + ' UTC' : '';
         return s.off ? 'Voices are off here: text only for now' + until + ' (set by ' + s.by + ').'
             : 'Voices are lowered here to ' + s.volume + '%' + until + ' (set by ' + s.by + ').';
     }
     var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /face NAME (or /face north...), /mood happy (sad, angry, surprised, relaxed, none), /emoji 👍, /jump (or /jump north, up...), /enter SYSTEM, /who, ' +
-        '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME, /voice text|audio|both, /voice spoken on|off, /listen, /roomsound.';
+        '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME, /voice text|audio|both, /voice spoken on|off, /listen, /roomsound. ' +
+        'Where you have the say: /kick NAME, /ban NAME [7d] [why], /unban NAME, /silence NAME [1h] [why], /unsilence NAME, /respawn NAME.';
     //  the commands the hub reads as typed, as it last sent them (space.commands)
     var hubCommands = [];
     //  The world's commands; true if it was one
@@ -1056,7 +1065,9 @@ export const ChatScript = String.raw`(function () {
                 return true;
             case 'me': if (arg) { raw('PRIVMSG ' + here + ' :\x01ACTION ' + arg + '\x01'); } return true;
             case 'look': case 'l': look(arg); return true;
-            case 'who': who(); return true;
+            case 'who': case 'users': who(); return true;
+            case 'kick': case 'ban': case 'unban': case 'silence': case 'unsilence': case 'respawn':
+                moderateCommand(name, arg); return true;
             case 'go': if (arg) { liveSend('go', { exit: arg }); } else { system('Go which way?'); } return true;
             case 'use': useCommand(arg); return true;
             case 'enter': enterWorld(arg); return true;

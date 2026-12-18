@@ -1,0 +1,68 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.board.moderate",
+  "defs": {
+    "main": {
+      "type": "procedure",
+      "description": "A typed moderation command from the door, in Resonite's words (kick, ban, unban, silence, unsilence, respawn), for a member who confirmed the board at the hub. It acts where the member has the say, as the hub's own chat page does: the hub's admins and moderators on the whole hub; a board's sysops (its owner, and those it reports) and those its rooms give room rights, in its rooms; a place's owners in that place. Since board 1.4 (hub plan H48).",
+      "parameters": {
+        "type": "params",
+        "required": [
+          "bbs",
+          "did"
+        ],
+        "properties": {
+          "bbs": {
+            "type": "string",
+            "maxLength": 63,
+            "description": "The board's name on the hub."
+          },
+          "did": {
+            "type": "string",
+            "format": "did",
+            "description": "The member, by their AT account, as they confirmed it at the hub."
+          }
+        }
+      },
+      "input": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "command",
+            "text"
+          ],
+          "properties": {
+            "command": {
+              "type": "string",
+              "maxLength": 16,
+              "knownValues": ["kick", "ban", "unban", "silence", "unsilence", "respawn"],
+              "description": "The command, without its slash."
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "What was typed after it: a name as shown (or an @handle or a DID), then for ban and silence a time (30m, 12h, 7d, forever) and why. The hub reads it."
+            }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "said"
+          ],
+          "properties": {
+            "said": {
+              "type": "string",
+              "maxLength": 300,
+              "description": "What was done, said to the member."
+            }
+          }
+        }
+      }
+    }
+  }
+}

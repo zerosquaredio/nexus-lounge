@@ -15,6 +15,7 @@ import {
     parseSubject,
 } from '../src/moderation.ts';
 import { Registry } from '../src/registry.ts';
+import { Profiles } from '../src/profiles.ts';
 import { OtherSysopDid, SysopDid } from './helpers.ts';
 
 const Alice = SysopDid;
@@ -160,7 +161,46 @@ describe('moderation from the command line', () => {
         );
         await assert.rejects(cli('space', 'block', 'nobody'), /not a DID/);
         await assert.rejects(cli('space', 'block', Alice, '--for', 'soon'), /not a time/);
-        await assert.rejects(cli('space', 'unblock', 'x'), /whole number/);
+        await assert.rejects(cli('space', 'unblock', 'x'), /not a DID/);
+    });
+
+    it("speaks Resonite's words (H48): ban, unban by who, bans, silence, kick, respawn, users", async () => {
+        const registry = new Registry(join(dir, 'hub.db'), makeConfig().registration);
+        new Profiles(registry.db).signedIn({ did: Bob, handle: 'bob.example' });
+        registry.close();
+        //  ban by an @handle that signed in here, chat only, with --chat
+        await cli('space', 'ban', '@bob.example', '--chat', '--for', '1h', '--reason', 'flooding');
+        assert.match(out.at(-1) ?? '', /^#1 {2}did:plc:b+ {2}room, until .+ {2}"flooding"$/);
+        await cli('space', 'ban', Bob);
+        await cli('space', 'bans');
+        assert.equal(out.length, 4);
+        //  unban by who: both lifted
+        await cli('space', 'unban', 'bob.example');
+        assert.equal(out.slice(-2).filter(l => /lifted|ended/.test(l)).length, 2, out.slice(-2).join('\n'));
+        await cli('space', 'unban', Bob);
+        assert.match(out.at(-1) ?? '', /^No ban in force/);
+        //  their sound off on the hub, listed with the bans, then back
+        await cli('space', 'silence', Bob, '--for', '1d', '--reason', 'noise');
+        assert.match(out.at(-1) ?? '', /sound is off on the hub until/);
+        await cli('space', 'bans');
+        assert.match(out.at(-1) ?? '', /did:plc:b+ {2}by the hub's admin until .+ {2}"noise"$/);
+        await cli('space', 'unsilence', '@bob.example');
+        assert.match(out.at(-1) ?? '', /can be heard on the hub again/);
+        //  kick and respawn: asked of the running hub, through the log
+        await cli('space', 'kick', Bob);
+        await cli('space', 'respawn', Bob);
+        const reg = new Registry(join(dir, 'hub.db'), makeConfig().registration);
+        const asked = new Moderation(reg.db).history(5).map(e => e.action);
+        reg.close();
+        assert.deepEqual(asked.slice(-2), ['kick-asked', 'respawn-asked']);
+        await assert.rejects(cli('space', 'kick', 'nobody.example'), /isn't one/);
+        //  users: as the running hub last wrote them
+        await cli('space', 'users');
+        assert.match(out.at(-1) ?? '', /hasn't said who is in the space/);
+        writeFileSync(join(dir, 'space-now.json'), JSON.stringify({ at: '2026-12-18T10:00:00.000Z', people: [{ did: Bob, label: '@bob.example', place: 'The Entryway' }] }));
+        await cli('space', 'users');
+        assert.match(out.at(-2) ?? '', /^1 in the space, as of 2026-12-18T10:00:00.000Z$/);
+        assert.match(out.at(-1) ?? '', /@bob\.example +did:plc:b+ {2}in The Entryway$/);
     });
 
     it('shows a report with what was said, safely, and closes it', async () => {

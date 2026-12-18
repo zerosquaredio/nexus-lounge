@@ -41,6 +41,8 @@ import { mobId } from './mobs.ts';
 import type { KeptObject } from './board_objects.ts';
 import { formatSet, Groups, resolveSets, type GroupPerson, type GroupSet } from './groups.ts';
 import { Profiles } from './profiles.ts';
+import { SoundBans } from './sound_bans.ts';
+import { SpaceNowFile, type SpaceNow } from './space_now.ts';
 import { AbuseKinds, AbuseReports, type AbuseReport } from './abuse.ts';
 import { sizeText, Usage as UsageTrends } from './usage.ts';
 import { artDirs, artOnHub, AssetBlocks, resolveHash } from './asset_blocks.ts';
@@ -328,17 +330,29 @@ Usage (counted while the control plane runs; totals only, no DIDs)
                          each day: BBSes, people, the space's peaks, reports
                          and blocks; and each BBS's time connected and traffic
 
-The common space: moderation (takes effect within seconds)
-  space block WHO [--room] [--for 30m|12h|7d] [--reason TEXT]
-                         WHO is a DID, user@bbs (a BBS member without an AT
-                         account) or *@bbs (all of that BBS's); from the whole
-                         space, or with --room only its chat; for good unless
-                         --for. They are told it was the hub's admin, and why
+The common space: moderation (takes effect within seconds), in Resonite's
+words (its headless server's); the older names still work
+  space users            who is in the space now, and where
+  space kick WHO         send them to the entryway (they're told)
+  space ban WHO [--chat] [--for 30m|12h|7d] [--reason TEXT]
+                         WHO is a DID, an @handle that signed in here,
+                         user@bbs (a BBS member without an AT account) or
+                         *@bbs (all of that BBS's); from the whole space, or
+                         with --chat only its chat; for good unless --for.
+                         They are told it was the hub's admin, and why
+                         (also: space block; --room for --chat)
+  space unban WHO|ID     lift their bans (or one, by its ID from space bans)
+                         (also: space unblock)
+  space bans [--all]     bans in force, and whose sound is off on the hub
+                         (--all: lifted and ended ones too) (also: space blocks)
+  space silence WHO [--for 1h|1d|7d] [--reason TEXT]
+                         their sound off on the whole hub: they still hear,
+                         type and read. For good unless --for
+  space unsilence WHO    their sound back on
+  space respawn WHO      put them back where one comes in, in their place
   space move DID [PLACE] [--near WHAT]
                          move someone in the world (they're told): to PLACE
                          (a place's id), or by WHAT in theirs
-  space unblock ID
-  space blocks [--all]   blocks in force (--all: lifted and ended ones too)
   space reports [--all]  open reports (--all: closed ones too)
   space report ID        one report, with what was said in the room
   space close ID [--outcome TEXT]
@@ -398,7 +412,7 @@ The full reference: docs/admin/hubctl.md
 `;
 
 //  options that take no value
-const Flags = new Set(['room', 'all', 'json', 'reset', 'dry-run']);
+const Flags = new Set(['room', 'chat', 'all', 'json', 'reset', 'dry-run']);
 
 //  What others wrote, safe to print to a terminal
 function plain(text: string): string {
@@ -2209,7 +2223,66 @@ ${Usage}`);
             }
             case 'space': {
                 const moderation = new Moderation(registry.db);
-                const what = need(positional, 1, 'block, unblock, blocks, reports, report, close or log');
+                //  Resonite's words (H48) for the older ones
+                const said = need(positional, 1, 'users, kick, ban, unban, bans, silence, unsilence, respawn, move, reports, report, close or log');
+                const what = ({ ban: 'block', bans: 'blocks' } as Record<string, string>)[said] ?? said;
+                //  someone with an account, by DID or by an @handle that signed in here
+                const didOf = (text: string): string => {
+                    if (isDid(text)) {
+                        return text;
+                    }
+                    const did = /^@?[a-z0-9.-]+\.[a-z][a-z0-9-]*$/i.test(text) ? new Profiles(registry.db).didOfHandle(text) : null;
+                    if (!did) {
+                        throw new HubError('usage', `Name them by DID, or by an @handle that has signed in here: ${text} isn't one`);
+                    }
+                    return did;
+                };
+                if ('users' === what) {
+                    //  as the running hub last wrote it (space_now.ts)
+                    const file = join(dirname(config.database), SpaceNowFile);
+                    const now = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as SpaceNow) : null;
+                    if (!now) {
+                        console.log("The running hub hasn't said who is in the space (is the common space on?).");
+                        return;
+                    }
+                    console.log(`${now.people.length} in the space, as of ${now.at}`);
+                    for (const p of now.people) {
+                        console.log(`  ${plain(p.label).padEnd(32)} ${p.did}  in ${plain(p.place)}`);
+                    }
+                    return;
+                }
+                if ('kick' === what || 'respawn' === what) {
+                    const did = didOf(need(positional, 2, 'WHO'));
+                    moderation.log(`${what}-asked`, did);
+                    console.log(`Asked the running hub to ${'kick' === what ? 'send' : 'respawn'} ${did}${'kick' === what ? ' to the entryway' : ''}; its log says whether it did.`);
+                    return;
+                }
+                if ('silence' === what || 'unsilence' === what) {
+                    const did = didOf(need(positional, 2, 'WHO'));
+                    const bans = new SoundBans(registry.db);
+                    if ('unsilence' === what) {
+                        const on = bans.active(did).filter(b => 'hub' === b.scope);
+                        if (!on.length) {
+                            console.log("Their sound isn't off on the hub.");
+                            return;
+                        }
+                        on.forEach(b => bans.lift(b.id));
+                        moderation.log('sound-unban', did, 'hub');
+                        console.log(`${did} can be heard on the hub again.`);
+                        return;
+                    }
+                    const b = bans.ban(
+                        did,
+                        'hub',
+                        {},
+                        { did: config.admins.root ?? 'hubctl', label: "the hub's admin" },
+                        parseDuration(options.for ?? 'forever'),
+                        options.reason ?? ''
+                    );
+                    moderation.log('sound-ban', did, `hub${b.until ? ` until ${b.until}` : ''}${b.reason ? `: ${b.reason}` : ''}`);
+                    console.log(`#${b.id}  ${did}'s sound is off on the hub${b.until ? ` until ${b.until}` : ', for good'}.`);
+                    return;
+                }
                 const id = (): number => {
                     const n = Number(need(positional, 2, 'ID'));
                     if (!Number.isInteger(n) || n < 1) {
@@ -2270,25 +2343,56 @@ ${Usage}`);
                     console.log(`Asked the running hub to move ${did}${place ? ` to ${place}` : ''}; its log says whether it did.`);
                     return;
                 }
+                //  a DID, user@bbs or *@bbs, or an @handle that signed in here
+                const subjectOf = (text: string): string => {
+                    try {
+                        return parseSubject(text);
+                    } catch (e) {
+                        //  not a handle either: what parseSubject said
+                        if (!/^@?[^@\s]+\.[^@\s]+$/.test(text)) {
+                            throw e;
+                        }
+                        return didOf(text);
+                    }
+                };
                 if ('block' === what) {
-                    const subject = parseSubject(need(positional, 2, 'WHO'));
-                    const block = moderation.block(subject, options.room ? 'room' : 'space', {
+                    const subject = subjectOf(need(positional, 2, 'WHO'));
+                    const block = moderation.block(subject, options.room || options.chat ? 'room' : 'space', {
                         forMs: parseDuration(options.for ?? 'forever'),
                         reason: options.reason ?? '',
                     });
                     console.log(describeBlock(block));
                     return;
                 }
-                if ('unblock' === what) {
-                    console.log(describeBlock(moderation.unblock(id())));
+                if ('unblock' === what || 'unban' === what) {
+                    const given = need(positional, 2, 'WHO or ID');
+                    if (/^\d+$/.test(given)) {
+                        console.log(describeBlock(moderation.unblock(id())));
+                        return;
+                    }
+                    const subject = subjectOf(given);
+                    const scope = options.chat || options.room ? 'room' : null;
+                    const on = moderation.blocks().filter(b => b.subject === subject && (!scope || b.scope === scope));
+                    if (!on.length) {
+                        console.log(`No ban in force on ${describeSubject(subject)}.`);
+                        return;
+                    }
+                    on.forEach(b => console.log(describeBlock(moderation.unblock(b.id))));
                     return;
                 }
                 if ('blocks' === what) {
                     const all = moderation.blocks(!!options.all);
                     if (!all.length) {
-                        console.log('No blocks.');
+                        console.log('No bans.');
                     }
                     all.forEach(b => console.log(describeBlock(b)));
+                    const sound = new SoundBans(registry.db).active().filter(b => 'hub' === b.scope);
+                    if (sound.length) {
+                        console.log("Sound off on the hub (space unsilence WHO):");
+                        sound.forEach(b =>
+                            console.log(`  ${b.subject}  by ${plain(b.by)}${b.until ? ` until ${b.until}` : ', for good'}${b.reason ? `  "${plain(b.reason)}"` : ''}`)
+                        );
+                    }
                     return;
                 }
                 const profiles = new Profiles(registry.db);

@@ -202,6 +202,7 @@ import type { Listing } from './listing.ts';
 import { lookOptionsOf, MaxLookHeight, MinLookHeight, Profiles, type Profile } from './profiles.ts';
 import { PlaceSound, soundSaid, type Sound } from './place_sound.ts';
 import { SoundBans, soundBanText, type SoundBan, type SoundBanScope } from './sound_bans.ts';
+import { done, isModerateVerb, parseModerate, refused, usage as moderateUsage, type Act, type Named } from './moderate_command.ts';
 import { parseReport, Presence, type DoorAccess, type ReportedMember } from './presence.ts';
 import { isDid, labelForHost } from './rules.ts';
 import { RememberMs, World, type Place, type Standing } from './world.ts';
@@ -210,7 +211,8 @@ import { placeIdOf, placesOf as boardPlacesOf, type BoardPlaces, type RoomStatus
 import { mobId, Mobs } from './mobs.ts';
 import { Groups, parseSet, type GroupSet } from './groups.ts';
 import { MobActionNames } from './object_actions.ts';
-import { join as joinPath } from 'node:path';
+import { dirname as dirOf, join as joinPath } from 'node:path';
+import { SpaceNowFile, SpaceNowWriter } from './space_now.ts';
 import { HubAccountMetadataPath, HubAccountWebCallbackPath, type HubAccountInfo } from './hub_account.ts';
 import {
     CallbackPath,
@@ -3435,6 +3437,12 @@ ${curates ? `<h2>Waiting for review (${waiting.length})</h2>${waiting.length ? w
         res.end(JSON.stringify(body));
     }
 
+    //  What a moderation act came to, sent as JSON by whichever way it was
+    //  asked for (a card's button, a typed command, a door)
+    function reply(res: ServerResponse, act: Act): void {
+        json(res, act.status, act.body);
+    }
+
     //  Which of a BBS's reported members are in the common space now, and
     //  when they last did something there (H19): so the BBS doesn't log them
     //  off while they are busy here. Only people allowed in, with their
@@ -4122,6 +4130,31 @@ it is your node's password on this hub. If you lose it, come back for a new toke
         return setPlaceSound(res, { did: door.did }, form);
     }
 
+    //  A typed moderation command from a board's door (board.moderate, H48):
+    //  /kick, /ban, /unban, /silence, /unsilence, /respawn, as on the chat
+    //  page, for a member who confirmed the board at the hub, acting where
+    //  they have the say
+    async function doorModerate(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+        const found = doorFor(req, url);
+        if ('status' in found) {
+            return json(res, found.status, { error: found.error });
+        }
+        const { door } = found;
+        if ('account' !== door.kind || !door.did) {
+            return json(res, 403, { error: 'Only members who confirmed this BBS at the hub can moderate from it.' });
+        }
+        let body: { command?: unknown; text?: unknown } | null;
+        try {
+            body = JSON.parse(await readBody(req, MaxForm)) as typeof body;
+        } catch {
+            body = null;
+        }
+        if (!body || 'object' !== typeof body || 'string' !== typeof body.command || 'string' !== typeof body.text || body.text.length > 500) {
+            return json(res, 400, { error: 'A command (kick, ban, unban, silence, unsilence or respawn) and what follows it.' });
+        }
+        return reply(res, moderateCommand(door.did, body.command, body.text));
+    }
+
     //  Someone in the space, by the live model's id: how they are shown, and
     //  what the admin would block. Null if the hub can't tell who now
     function personNow(person: string): { label: string; subject: string | null } | null {
@@ -4141,62 +4174,70 @@ it is your node's password on this hub. If you lose it, come back for a new toke
     //  (block), or lifts that (unblock). Not on another admin, and a
     //  moderator not on another moderator, nor for good (a week at most);
     //  logged with who did it, as hubctl's are
-    function adminAct(res: ServerResponse, did: string, person: unknown, act: unknown, forText: unknown): void {
+    function adminAct(did: string, person: unknown, act: unknown, forText: unknown, reason = ''): Act {
         if (!world || !moderation) {
-            return json(res, 404, { error: 'There is no common space here.' });
+            return refused(404, 'There is no common space here.');
         }
         if (!isPersonId(person) || !person.startsWith('person:did:')) {
-            return json(res, 400, { error: 'Name someone with an AT account.' });
+            return refused(400, 'Name someone with an AT account.');
         }
         const them = person.slice(7);
         if (them === did) {
-            return json(res, 400, { error: "That's you." });
+            return refused(400, "That's you.");
         }
         if (isAdmin(them)) {
-            return json(res, 403, { error: "They're one of this hub's admins." });
+            return refused(403, "They're one of this hub's admins.");
         }
         if (!isAdmin(did) && groups.isHubModerator(them)) {
-            return json(res, 403, { error: "They're one of this hub's moderators too: ask an admin." });
+            return refused(403, "They're one of this hub's moderators too: ask an admin.");
         }
         if (!muteLimit.allow(did)) {
-            return json(res, 429, { error: 'Too many changes; try again later.' });
+            return refused(429, 'Too many changes; try again later.');
         }
         const by = chatLabel(did) ?? did;
         if ('out' === act) {
             if (!world.where.has(them)) {
-                return json(res, 400, { error: "They aren't in the world." });
+                return refused(400, "They aren't in the world.");
             }
             world.move(them, world.entry.id, null, by);
             moderation.log('move', them, `to ${world.entry.id}, from the map, by ${by}`);
-            return json(res, 200, { said: `Sent to ${world.entry.title}.` });
+            return done(`Sent to ${world.entry.title}.`);
         }
         if ('block' === act) {
             let forMs: number | null;
             try {
                 forMs = parseDuration(String(forText ?? '1d'));
             } catch {
-                return json(res, 400, { error: 'For how long: 1h, 1d, 7d or forever.' });
+                return refused(400, 'For how long: 1h, 1d, 7d or forever.');
             }
             if (!isAdmin(did) && (null === forMs || forMs > ModeratorBlockMs)) {
-                return json(res, 403, { error: "A moderator keeps someone out for a week at most: for longer, ask an admin." });
+                return refused(403, "A moderator keeps someone out for a week at most: for longer, ask an admin.");
             }
             if (moderation.blockOf([them], 'space')) {
-                return json(res, 400, { error: 'They are blocked already.' });
+                return refused(400, 'They are blocked already.');
             }
-            moderation.block(them, 'space', { forMs, reason: `by ${by}` });
+            moderation.block(them, 'space', { forMs, reason: `by ${by}${reason ? `: ${reason}` : ''}` });
             chat?.sweep();
             live?.tick();
-            return json(res, 200, { said: 'Blocked from the common space.' });
+            return done('Blocked from the common space.');
         }
         if ('unblock' === act) {
             const block = moderation.blockOf([them], 'space');
             if (!block) {
-                return json(res, 400, { error: "They aren't blocked." });
+                return refused(400, "They aren't blocked.");
             }
             moderation.unblock(block.id);
-            return json(res, 200, { said: 'Unblocked.' });
+            return done('Unblocked.');
         }
-        return json(res, 400, { error: 'Out, block or unblock.' });
+        if ('respawn' === act) {
+            const why = world.respawn(them, by);
+            if (why) {
+                return refused(400, why);
+            }
+            moderation.log('respawn', them, `in ${world.where.get(them)?.place}, by ${by}`);
+            return done('Put back where one comes in.');
+        }
+        return refused(400, 'Out, block, unblock or respawn.');
     }
 
     //  The reports made in |bbs|'s rooms, for its sysop: who was reported,
@@ -4290,33 +4331,33 @@ ${list || '<p class="dim">None.</p>'}
     //  A sysop, in their board's rooms (build_board_places.md §1.6): sends
     //  someone out of them (out), keeps them out for a time (block), or lets
     //  them back in (unblock). Never the hub's admins; logged
-    function roomOwnerAct(res: ServerResponse, did: string, person: unknown, act: unknown, forText: unknown): void {
+    function roomOwnerAct(did: string, person: unknown, act: unknown, forText: unknown): Act {
         //  the board of the room they stand in, where they have the say
         //  there; else the board they're a sysop of
         const here = world?.where.get(did)?.place ?? '';
         const say = here ? boardSay(did, here) : null;
         const bbs = say ? world!.place(here)!.owner! : roomsOwned(did);
         if (!bbs || !boardPlaces || !world || !moderation) {
-            return json(res, 403, { error: "You don't have rooms here." });
+            return refused(403, "You don't have rooms here.");
         }
         if ('rights' === say && 'out' !== act) {
-            return json(res, 403, { error: `Only ${bbs}'s sysops keep people out of its rooms.` });
+            return refused(403, `Only ${bbs}'s sysops keep people out of its rooms.`);
         }
         if (!isPersonId(person) || !person.startsWith('person:did:')) {
-            return json(res, 400, { error: 'Name someone with an AT account.' });
+            return refused(400, 'Name someone with an AT account.');
         }
         const them = person.slice(7);
         if (them === did) {
-            return json(res, 400, { error: "That's you." });
+            return refused(400, "That's you.");
         }
         if (isAdmin(them)) {
-            return json(res, 403, { error: "They're one of this hub's admins." });
+            return refused(403, "They're one of this hub's admins.");
         }
         if ('rights' === say && boardSysop(them, bbs)) {
-            return json(res, 403, { error: `They're one of ${bbs}'s sysops.` });
+            return refused(403, `They're one of ${bbs}'s sysops.`);
         }
         if (!muteLimit.allow(did)) {
-            return json(res, 429, { error: 'Too many changes; try again later.' });
+            return refused(429, 'Too many changes; try again later.');
         }
         const out = () => {
             for (const p of world.places.filter(x => x.owner === bbs)) {
@@ -4326,30 +4367,153 @@ ${list || '<p class="dim">None.</p>'}
         if ('out' === act) {
             const inside = world.place(world.where.get(them)?.place ?? '')?.owner === bbs;
             if (!inside) {
-                return json(res, 400, { error: "They aren't in your rooms." });
+                return refused(400, "They aren't in your rooms.");
             }
             out();
             moderation.log('room-out', them, `${bbs}, by ${did}`);
-            return json(res, 200, { said: 'Sent out of your rooms.' });
+            return done('Sent out of your rooms.');
         }
         if ('block' === act) {
             let forMs: number | null;
             try {
                 forMs = parseDuration(String(forText ?? '1d'));
             } catch {
-                return json(res, 400, { error: 'For how long: 1h, 1d, 7d or forever.' });
+                return refused(400, 'For how long: 1h, 1d, 7d or forever.');
             }
             boardPlaces.block(bbs, them, true, forMs, did);
             out();
             moderation.log('room-block', them, `${bbs}, ${null === forMs ? 'for good' : String(forText)}, by ${did}`);
-            return json(res, 200, { said: 'Kept out of your rooms.' });
+            return done('Kept out of your rooms.');
         }
         if ('unblock' === act) {
             boardPlaces.block(bbs, them, false);
             moderation.log('room-unblock', them, `${bbs}, by ${did}`);
-            return json(res, 200, { said: 'Let back into your rooms.' });
+            return done('Let back into your rooms.');
         }
-        return json(res, 400, { error: 'Out, block or unblock.' });
+        return refused(400, 'Out, block or unblock.');
+    }
+
+    //  A typed moderation command (H48, moderate_command.ts): /kick, /ban,
+    //  /unban, /silence, /unsilence, /respawn NAME [TIME] [WHY], from the
+    //  chat page or a board's door. It acts where the one typing has the
+    //  say, as the person card does: the hub's admins and moderators on the
+    //  whole hub; a board's sysops (and those its rooms give room rights) in
+    //  its rooms; a place's owners in that place. The same checks as the
+    //  card's buttons, which it calls
+    function moderateCommand(did: string, verb: unknown, text: unknown): Act {
+        if (!world || !moderation) {
+            return refused(404, 'There is no common space here.');
+        }
+        if (!isModerateVerb(verb)) {
+            return refused(400, 'kick, ban, unban, silence, unsilence or respawn.');
+        }
+        const here = world.where.get(did)?.place ?? null;
+        const hubWide = mayModerate(did);
+        const board = !hubWide && here ? boardSay(did, here) : null;
+        const owner = !hubWide && !board && !!here && !!buildRights?.owns({ did }, here);
+        if (!hubWide && !board && !owner) {
+            return refused(403, "You don't have the say here: only the hub's moderators, a board's sysops in its rooms, and a place's owners do.");
+        }
+        //  who may be named: those in one's place (anyone in the world, for
+        //  the hub's moderators); to lift a ban or a silence, also those it's on
+        const seen = new Set<string>();
+        const people: Named[] = [];
+        const add = (d: string) => {
+            if (!seen.has(d) && d !== chat?.botDid) {
+                seen.add(d);
+                people.push({ id: `person:${d}`, label: chatLabel(d) ?? d });
+            }
+        };
+        for (const [d, s] of world.where) {
+            if (hubWide || s.place === here) {
+                add(d);
+            }
+        }
+        if ('unban' === verb) {
+            moderation.blocks().forEach(b => b.subject.startsWith('did:') && add(b.subject));
+        }
+        if ('unsilence' === verb) {
+            soundBans?.active().forEach(b => add(b.subject));
+        }
+        const asked = parseModerate(verb, String(text ?? ''), people, h => profiles?.didOfHandle(h) ?? null);
+        if ('error' in asked) {
+            return refused(400, asked.error);
+        }
+        const them = asked.person.slice(7);
+        if (them === did) {
+            return refused(400, "That's you.");
+        }
+        //  their sound: off on the hub for the hub's moderators, else here;
+        //  back on, lifting those the one typing may lift
+        const silence = (scope: 'hub' | 'here'): Act =>
+            setSoundBan(
+                { did },
+                new URLSearchParams({ person: asked.person, scope, place: here ?? '', for: asked.forText ?? 'forever', reason: asked.reason })
+            );
+        const unsilence = (scope: 'hub' | 'place'): Act => {
+            const bans = (soundBans?.active(them) ?? []).filter(b => b.scope === scope && ('hub' === scope || b.place === here) && mayLiftBan(did, b));
+            if (!bans.length) {
+                return refused(400, 'hub' === scope ? "Their sound isn't off on the hub." : "Their sound isn't off here.");
+            }
+            let last: Act = done('');
+            for (const b of bans) {
+                last = setSoundBan({ did }, new URLSearchParams({ lift: String(b.id) }));
+            }
+            return last;
+        };
+        if (hubWide) {
+            switch (asked.verb) {
+                case 'kick':
+                    return adminAct(did, asked.person, 'out', null);
+                case 'ban':
+                    //  for good unless a time is given; a moderator's a week at most
+                    return adminAct(did, asked.person, 'block', asked.forText ?? (isAdmin(did) ? 'forever' : '7d'), asked.reason);
+                case 'unban':
+                    return adminAct(did, asked.person, 'unblock', null);
+                case 'silence':
+                    return silence('hub');
+                case 'unsilence':
+                    return unsilence('hub');
+                case 'respawn':
+                    return adminAct(did, asked.person, 'respawn', null);
+            }
+        }
+        //  a board's or an owner's: on someone in their place, never on the
+        //  hub's admins or moderators
+        if (isAdmin(them) || groups.isHubModerator(them)) {
+            return refused(403, "They're one of this hub's admins or moderators.");
+        }
+        if ('silence' === asked.verb) {
+            return silence('here');
+        }
+        if ('unsilence' === asked.verb) {
+            return unsilence('place');
+        }
+        if ('respawn' === asked.verb || ('kick' === asked.verb && owner)) {
+            if (world.where.get(them)?.place !== here) {
+                return refused(400, "They aren't here.");
+            }
+            if (owner && buildRights?.owns({ did: them }, here!)) {
+                return refused(403, "They're one of this place's owners too.");
+            }
+            if (!muteLimit.allow(did)) {
+                return refused(429, 'Too many changes; try again later.');
+            }
+            const by = chatLabel(did) ?? did;
+            if ('respawn' === asked.verb) {
+                world.respawn(them, by);
+                moderation.log('respawn', them, `in ${here}, by ${by}`);
+                return done('Put back where one comes in.');
+            }
+            world.move(them, world.entry.id, null, by);
+            moderation.log('place-out', them, `out of ${here}, to ${world.entry.id}, by ${by}`);
+            return done(`Sent to ${world.entry.title}.`);
+        }
+        if (board) {
+            const act = { kick: 'out', ban: 'block', unban: 'unblock' }[asked.verb];
+            return roomOwnerAct(did, asked.person, act, asked.forText ?? 'forever');
+        }
+        return refused(403, `Keeping someone out of your places isn't here yet (H48 step 5): /kick sends them out, /silence turns their sound off here. ${moderateUsage('kick')}`);
     }
 
     //  How loud someone is for |did| alone (build_voice.md §2f): 0 to 2,
@@ -4747,61 +4911,61 @@ ${list || '<p class="dim">None.</p>'}
 
     //  POST /space/soundban: person, scope (here, mine, hub), for, reason;
     //  or lift (a ban's id)
-    function setSoundBan(res: ServerResponse, who: WebSession | null, form: URLSearchParams): void {
+    function setSoundBan(who: { did: string } | null, form: URLSearchParams): Act {
         if (!soundBans || !world) {
-            return json(res, 404, { error: 'This hub has no voice.' });
+            return refused(404, 'This hub has no voice.');
         }
         if (!who) {
-            return json(res, 401, { error: 'Sign in first.' });
+            return refused(401, 'Sign in first.');
         }
         if (!changeLimit.allow(who.did)) {
-            return json(res, 429, { error: 'Too many changes. Try again later.' });
+            return refused(429, 'Too many changes. Try again later.');
         }
         const by = { did: who.did, label: profiles?.get(who.did)?.handle ? `@${profiles.get(who.did)!.handle}` : (chatLabel(who.did) ?? who.did) };
         const lift = form.get('lift');
         if (lift) {
             const b = soundBans.get(Number(lift));
             if (!b || !mayLiftBan(who.did, b)) {
-                return json(res, 404, { error: "There's no such ban you can lift." });
+                return refused(404, "There's no such ban you can lift.");
             }
             soundBans.lift(b.id);
             withActor(`web:${who.did}`, () => adminLog().log('sound-unban', b.subject, `${b.scope}${b.place ? ` ${b.place}` : ''}`));
-            return json(res, 200, { said: `They can be heard ${banView(who.did, b).where} again.` });
+            return { status: 200, body: { said: `They can be heard ${banView(who.did, b).where} again.` } };
         }
         const person = form.get('person');
         if (!isPersonId(person) || !person.startsWith('person:did:') || person === `person:${who.did}`) {
-            return json(res, 400, { error: 'Name someone else with an account.' });
+            return refused(400, 'Name someone else with an account.');
         }
         const subject = person.slice(7);
         const scopeOf: Record<string, SoundBanScope> = { here: 'place', mine: 'owner', hub: 'hub' };
         const scope = scopeOf[form.get('scope') ?? ''];
         const here = banPlace(who.did, form.get('place'));
         if (!scope) {
-            return json(res, 400, { error: 'Here, in your places, or on the hub.' });
+            return refused(400, 'Here, in your places, or on the hub.');
         }
         if ('place' === scope && (!here || !maySetSound(who.did, here))) {
-            return json(res, 403, { error: "Only those with the say over a place can turn someone's sound off there." });
+            return refused(403, "Only those with the say over a place can turn someone's sound off there.");
         }
         if ('owner' === scope && !(buildRights?.ownedBy({ did: who.did }).length || isAdmin(who.did))) {
-            return json(res, 403, { error: "You don't own any places." });
+            return refused(403, "You don't own any places.");
         }
         if ('hub' === scope && !mayModerate(who.did)) {
-            return json(res, 403, { error: "Only this hub's admins and moderators can turn someone's sound off everywhere." });
+            return refused(403, "Only this hub's admins and moderators can turn someone's sound off everywhere.");
         }
         if ((isAdmin(subject) || groups.isHubModerator(subject)) && !isAdmin(who.did)) {
-            return json(res, 403, { error: "You can't turn a hub admin's or moderator's sound off." });
+            return refused(403, "You can't turn a hub admin's or moderator's sound off.");
         }
         let forMs: number | null;
         try {
             forMs = parseDuration(form.get('for') || 'forever');
         } catch {
-            return json(res, 400, { error: 'For how long: 1h, 1d, 7d or forever.' });
+            return refused(400, 'For how long: 1h, 1d, 7d or forever.');
         }
         const b = soundBans.ban(subject, scope, { place: here, owner: who.did }, by, forMs, form.get('reason') ?? '');
         withActor(`web:${who.did}`, () =>
             adminLog().log('sound-ban', subject, `${scope}${b.place ? ` ${b.place}` : ''}${b.until ? ` until ${b.until}` : ''}${b.reason ? `: ${b.reason}` : ''}`)
         );
-        return json(res, 200, { said: `Their sound is off ${banView(who.did, b).where}${b.until ? ` until ${b.until.slice(0, 16).replace('T', ' ')} UTC` : ''}.`, ban: banView(who.did, b) });
+        return { status: 200, body: { said: `Their sound is off ${banView(who.did, b).where}${b.until ? ` until ${b.until.slice(0, 16).replace('T', ' ')} UTC` : ''}.`, ban: banView(who.did, b) } };
     }
 
     function voiceMayStay(did: string, placeId: string): boolean {
@@ -5586,6 +5750,9 @@ ${footer()}`,
         if ('POST' === req.method && '/api/bbs/roomsound' === path) {
             return doorRoomSound(req, res, url);
         }
+        if ('POST' === req.method && '/api/bbs/moderate' === path) {
+            return doorModerate(req, res, url);
+        }
 
         //  a file tried on the preview page (look_preview.ts): the file is
         //  the body, the class in the address
@@ -5726,7 +5893,7 @@ ${footer()}`,
             }
             //  someone's sound off, or back on (§2f)
             if ('/space/soundban' === path) {
-                return setSoundBan(res, who, form);
+                return reply(res, setSoundBan(who, form));
             }
             //  a place's own sound, by those with the say over it (§2f)
             if ('/space/place/sound' === path) {
@@ -5863,6 +6030,21 @@ ${footer()}`,
                 return redirect(res, to, { 'Set-Cookie': viewCookie(view.id) });
             }
 
+            //  a typed moderation command from the chat page (H48)
+            if (moderation && world && '/space/moderate' === path) {
+                if (!who) {
+                    return json(res, 401, { error: 'Sign in first.' });
+                }
+                if (!presence?.mayJoin(who.did)) {
+                    return json(res, 403, { error: "You can't join this hub's common space." });
+                }
+                const text = form.get('text') ?? '';
+                if (text.length > 500) {
+                    return json(res, 400, { error: 'That is too long.' });
+                }
+                return reply(res, moderateCommand(who.did, form.get('command'), text));
+            }
+
             if (moderation && world && '/space/admin' === path) {
                 if (!who) {
                     return json(res, 401, { error: 'Sign in first.' });
@@ -5870,7 +6052,7 @@ ${footer()}`,
                 if (!mayModerate(who.did)) {
                     return json(res, 403, { error: "Only this hub's admins and moderators can do that." });
                 }
-                return adminAct(res, who.did, form.get('person'), form.get('do'), form.get('for'));
+                return reply(res, adminAct(who.did, form.get('person'), form.get('do'), form.get('for')));
             }
 
             if (moderation && boardPlaces && world && '/space/room' === path) {
@@ -5880,7 +6062,7 @@ ${footer()}`,
                 if (!presence?.mayJoin(who.did)) {
                     return json(res, 403, { error: "You can't join this hub's common space." });
                 }
-                return roomOwnerAct(res, who.did, form.get('person'), form.get('do'), form.get('for'));
+                return reply(res, roomOwnerAct(who.did, form.get('person'), form.get('do'), form.get('for')));
             }
 
             //  a curator's say on an upload, or its uploader withdrawing it
@@ -7521,6 +7703,12 @@ ${footer()}`,
                           if ('move' === entry.action && world) {
                               moveFromLog(entry.subject, entry.detail);
                           }
+                          //  kick and respawn, asked from the command line (H48)
+                          if (('kick-asked' === entry.action || 'respawn-asked' === entry.action) && world) {
+                              const kick = 'kick-asked' === entry.action;
+                              const why = kick ? world.move(entry.subject, world.entry.id, null, 'the admin') : world.respawn(entry.subject, 'the admin');
+                              log(`world: the admin ${kick ? 'sent' : 'respawned'} ${entry.subject}${kick ? ` to ${world.entry.id}` : ''}${why ? `: not done: ${why}` : ''}`);
+                          }
                           //  a mob the admin sent home (build_mobs.md §5)
                           if ('mob-home' === entry.action && mobs) {
                               const why = handleMob(entry.subject, 'home', {}, 'a moderator');
@@ -7542,6 +7730,21 @@ ${footer()}`,
               }, 2_000)
             : null;
         watch?.unref();
+        //  who is in the space, for hubctl space users (space_now.ts)
+        const nowFile = world && ':memory:' !== config.database ? new SpaceNowWriter(joinPath(dirOf(config.database), SpaceNowFile)) : null;
+        const nowTimer = nowFile
+            ? setInterval(() => {
+                  try {
+                      nowFile.write(
+                          [...world!.where].map(([did, s]) => ({ did, label: chatLabel(did) ?? did, place: world!.place(s.place)?.title ?? s.place })),
+                          new Date(now())
+                      );
+                  } catch (e) {
+                      log(`space users: not written: ${(e as Error).message}`);
+                  }
+              }, 5_000)
+            : null;
+        nowTimer?.unref();
         //  mobs whose objects the hub let go of leave the world
         const prune = mobs ? setInterval(() => mobs.prune(), 30_000) : null;
         prune?.unref();
@@ -7552,6 +7755,9 @@ ${footer()}`,
             live?.stop();
             if (watch) {
                 clearInterval(watch);
+            }
+            if (nowTimer) {
+                clearInterval(nowTimer);
             }
         });
         server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {

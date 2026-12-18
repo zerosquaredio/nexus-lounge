@@ -670,6 +670,27 @@ describe("a board's sysop, in its rooms", () => {
             assert.equal(moderation.blockOf([Carl], 'space'), null);
             assert.equal((await post('/space/admin', { person: `person:${Ana}`, do: 'block' })).status, 400, 'not yourself');
 
+            //  the same, typed (H48): a sysop in his rooms kicks, bans,
+            //  respawns and unbans there; never the hub's admin
+            const typed = async (command: string, text: string) => {
+                const r = await post('/space/moderate', { command, text });
+                return { status: r.status, body: (await r.json()) as { said?: string; error?: string } };
+            };
+            as = Ben;
+            world.go(Ben, 'the reading room');
+            world.go(Carl, 'the reading room');
+            assert.equal((await typed('respawn', '@carl.example')).status, 200);
+            assert.equal(world.where.get(Carl)!.place, 'coolbbs.reading');
+            assert.equal((await typed('kick', '@carl.example')).body.said, 'Sent out of your rooms.');
+            assert.equal(world.where.get(Carl)!.place, 'entry');
+            assert.equal((await typed('ban', '@carl.example 1h')).body.said, 'Kept out of your rooms.');
+            assert.match(world.go(Carl, 'the reading room')!, /asked to keep out of coolbbs's rooms/);
+            assert.equal((await typed('unban', '@carl.example')).body.said, 'Let back into your rooms.');
+            assert.equal(world.go(Carl, 'the reading room'), null);
+            world.go(Ana, 'the reading room');
+            assert.match((await typed('kick', '@aaaa.example')).body.error!, /admins or moderators/);
+            world.go(Carl, 'out');
+
             //  a room open only to those its board names (build_groups.md
             //  stage 3): its sysop and those named may; others not
             records.hall = { ...hall, enter: ['board:otherbbs'] };

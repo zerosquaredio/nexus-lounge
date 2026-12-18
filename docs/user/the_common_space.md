@@ -148,7 +148,7 @@ The same on the hub's chat page and in a board's door:
 | `/look Ana` | see where someone here stands |
 | `/go north`, or just `/north` | go through an exit (the start of its name is enough) |
 | `/approach Ana` | walk up to someone or something here; `/approach` alone steps back to the entrance |
-| `/who` | who is in each place |
+| `/who` (or `/users`) | who is in each place |
 | `/me waves` | an emote: "* Ana waves" |
 | `/channels` | the hub's channels, and which you joined |
 | `/join #trade`, `/leave #trade` | join or leave a channel |
@@ -162,6 +162,37 @@ To mute someone (hide them from yourself) or report them to the hub's
 admin: on the hub's pages, click their name. In a door, `/mute Ana`,
 `/unmute Ana`, `/mutes`, and `/report Ana what happened`. A report carries
 what was just said where you are.
+
+### Moderating, where you have the say
+
+If you look after a place, you can act on someone there by typing. The
+hub says what it did, and each act is logged with who did it. The words
+are the ones Resonite uses, so they're the same in both.
+
+| Type | To |
+|---|---|
+| `/kick Ana` | send them out of the place (out of a board's rooms by its door; to the entryway otherwise) |
+| `/ban Ana 7d spamming` | keep them out, for a time (`30m`, `12h`, `7d`) or for good (`forever`, or no time), and say why |
+| `/unban Ana` | let them back in |
+| `/silence Ana 1h noise` | turn their sound off: they still hear, type and read |
+| `/unsilence Ana` | let them be heard again |
+| `/respawn Ana` | put them back where one comes in (for someone stuck) |
+
+Name them as they're shown, with or without the `@`; for someone not
+there (to unban them), their @handle. Who may do what:
+
+- **The hub's admins and moderators**, on the whole hub: a ban keeps
+  someone out of the whole common space, and silence is on the whole hub.
+  A moderator's ban lasts a week unless shorter, and neither acts on an
+  admin or another moderator.
+- **A board's sysops**, in its rooms: a ban keeps them out of the board's
+  rooms. Those its rooms give room rights may kick, silence and respawn
+  there.
+- **A place's owners**, in that place: kick, silence and respawn. Keeping
+  someone out of your places is coming later.
+
+Nobody may act on the hub's admins or moderators but an admin. The same
+is on a person's card, by clicking their name.
 
 On the hub, `/art NAME` also shares a piece of the hub's art.
 
