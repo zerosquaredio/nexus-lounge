@@ -54,6 +54,14 @@ describe("a person's controls", () => {
         assert.deepEqual(profiles.controls(Ana), DefaultControls);
     });
 
+    it('L cycles the labels, for those whose saved controls came before it too', () => {
+        assert.deepEqual(DefaultControls.keys.labels, ['KeyL']);
+        const saved = { keys: { ...DefaultControls.keys }, pads: {}, preset: 'controller', dead: 0.15 } as Record<string, unknown>;
+        delete (saved.keys as Record<string, unknown>).labels;
+        assert.deepEqual(controlsOf(JSON.stringify(saved)).keys.labels, ['KeyL']);
+        assert.match(ControlsScript, /labels: 'Labels: all, nearby, people only, or none, in turn'/);
+    });
+
     it("has a page script that parses", () => {
         assert.doesNotThrow(() => new Function(ControlsScript));
     });

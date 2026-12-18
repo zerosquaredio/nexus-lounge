@@ -418,38 +418,94 @@ function colours() {
     };
 }
 
-//  Labels drawn, to keep each no taller on the screen than TagMaxPx (a
-//  name tag up close otherwise fills the view, on a phone above all)
+//  Labels drawn, each kept between its size's least and most height on the
+//  screen (a name tag up close otherwise fills the view, on a phone above
+//  all; far off it shrinks past reading): Small, Medium or Large, the
+//  person's choice (the map page keeps it)
 const Tags = new Set();
-const TagMaxPx = 22;
+const LabelSizes = { s: { min: 13, max: 22 }, m: { min: 17, max: 30 }, l: { min: 22, max: 42 } };
+//  how near a label must be to show in the Nearby mode, in metres
+const NearLabelMetres = 10;
+//  the plate every label sits on, and its text kept readable on it
+//  whatever the page's theme and whatever is behind: measured against the
+//  plate at its lightest (over white, as it's a little see-through), at
+//  least 7 to 1; white, at worst
+const LabelPlate = '#0b0e14';
+const LabelPlateAlpha = 0.88;
+const LabelPlateLightest = '#2a2c31';
+//  labels on a layer of their own: drawn over the frame after High's
+//  effects, not through them (their tone mapping and corner shadows would
+//  grey the plate and the text)
+const LabelLayer = 1;
+
+function luminanceOf(hex) {
+    const ch = at => {
+        const v = parseInt(hex.slice(at, at + 2), 16) / 255;
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5);
+}
+
+function contrastOf(a, b) {
+    const [x, y] = [luminanceOf(a), luminanceOf(b)].sort((p, q) => q - p);
+    return (x + 0.05) / (y + 0.05);
+}
+
+//  |colour| moved towards white until it reads on the plate
+export function readableOnPlate(colour) {
+    const hex = /^#[0-9a-f]{6}$/i.test(String(colour).trim()) ? String(colour).trim() : '#ffffff';
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+    for (let k = 0; k <= 10; k++) {
+        const mix = [r, g, b].map(v => Math.round(v + ((255 - v) * k) / 10).toString(16).padStart(2, '0'));
+        const out = '#' + mix.join('');
+        if (contrastOf(out, LabelPlateLightest) >= 7) {
+            return out;
+        }
+    }
+    return '#ffffff';
+}
 const tagAt = new Vector3();
 const tagScale = new Vector3();
 const tagEye = new Vector3();
 
-//  A label: text on a canvas, as a sprite |height| metres tall (at most
-//  TagMaxPx on the screen: capTags)
-function label(text, colour, height = 0.35) {
-    const pad = 8;
+//  A label: text on a canvas, as a sprite |height| metres tall (kept to its
+//  size on the screen: capTags). |kind|: 'person', 'place' (a door, gate,
+//  portal or board), 'thing', or 'build' (build mode's own), for the
+//  label modes (All, Nearby, People only, Off). Bold, outlined, on a plate
+//  nearly opaque, in a colour that reads on it, so it reads over anything
+function label(text, colour, height = 0.35, kind = 'thing') {
+    const pad = 10;
     const size = 48;
+    const font = `bold ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
     const c = document.createElement('canvas');
     const g = c.getContext('2d');
-    g.font = `${size}px sans-serif`;
+    g.font = font;
     const w = Math.min(1024, Math.ceil(g.measureText(text).width) + pad * 2);
     c.width = w;
     c.height = size + pad * 2;
-    g.font = `${size}px sans-serif`;
-    g.fillStyle = 'rgba(0, 0, 0, 0.55)';
-    g.fillRect(0, 0, c.width, c.height);
-    g.fillStyle = colour;
+    g.font = font;
+    g.fillStyle = `rgba(11, 14, 20, ${LabelPlateAlpha})`;
+    g.beginPath();
+    if (g.roundRect) { g.roundRect(0, 0, c.width, c.height, 12); } else { g.rect(0, 0, c.width, c.height); }
+    g.fill();
     g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    g.lineWidth = 6;
+    g.strokeStyle = LabelPlate;
+    g.strokeText(text, pad, c.height / 2);
+    g.fillStyle = readableOnPlate(colour);
     g.fillText(text, pad, c.height / 2);
     const texture = new CanvasTexture(c);
     texture.colorSpace = SRGBColorSpace;
     //  drawn over everything, so a name stays readable behind a board
-    const sprite = new Sprite(new SpriteMaterial({ map: texture, depthWrite: false, depthTest: false }));
+    //  as drawn on the canvas: not toned or fogged as the scene is, so the
+    //  plate stays dark and the text keeps its contrast
+    const sprite = new Sprite(new SpriteMaterial({ map: texture, depthWrite: false, depthTest: false, toneMapped: false, fog: false }));
     sprite.scale.set((height * c.width) / c.height, height, 1);
     sprite.renderOrder = 10;
+    sprite.layers.set(LabelLayer);
     sprite.userData.tag = { w: (height * c.width) / c.height, h: height };
+    sprite.userData.kind = kind;
     Tags.add(sprite);
     sprite.material.addEventListener('dispose', () => Tags.delete(sprite));
     return sprite;
@@ -698,7 +754,7 @@ class View3D {
         this.canvas.setAttribute('aria-roledescription', '3D view');
         this.canvas.setAttribute(
             'aria-label',
-            'The place in 3D. While it has focus, move with your keys (forward is where you look), the arrows turn, Page Up and Page Down look up and down, E goes through a door or gate, V switches first person, F full screen. The place in words, beside the view, says who and what is here.'
+            'The place in 3D. While it has focus, move with your keys (forward is where you look), the arrows turn, Page Up and Page Down look up and down, E goes through a door or gate, V switches first person, F full screen, L shows labels: all, nearby, people only or none. The place in words, beside the view, says who and what is here.'
         );
         this.fps = document.createElement('span');
         this.fps.className = 'fps';
@@ -742,6 +798,8 @@ class View3D {
         this.scene.add(this.hemi);
         this.applyDetail(false);
         this.camera = new PerspectiveCamera(65, 1.5, 0.1, 400);
+        //  the labels' layer too, for a plain draw (drawFrame)
+        this.camera.layers.enable(LabelLayer);
         this.raycaster = new Raycaster();
         //  a line counts as clicked only right on it (three.js takes a metre
         //  either side, so a door's outline near the camera took every
@@ -1397,7 +1455,8 @@ class View3D {
                 tag.getWorldPosition(at);
                 show = Math.hypot(at.x - near.x, at.z - near.z) <= ThingTagMetres;
             }
-            tag.visible = show;
+            //  (what's wanted of it; the label mode has the last word: capTags)
+            tag.userData.own = show;
         }
     }
 
@@ -2296,7 +2355,7 @@ class View3D {
             fill.position.y = 1.15;
             door.add(fill);
             const to = nameOfId(exit.to);
-            const tag = label(`${exit.name}${to ? ` to ${to}` : ''}`, c.fg, 0.3);
+            const tag = label(`${exit.name}${to ? ` to ${to}` : ''}`, c.fg, 0.3, 'place');
             tag.position.set(0, 2.65, 0.05);
             door.add(tag);
             door.userData = { kind: 'door', name: exit.name };
@@ -2337,7 +2396,7 @@ class View3D {
             disc.position.y = g.height / 2;
             gate.add(disc);
             const to = g.to !== zone.id ? nameOfId(g.to) : '';
-            const tag = label(`${g.title}${to ? ` to ${to}` : ''}`, c.fg, 0.3);
+            const tag = label(`${g.title}${to ? ` to ${to}` : ''}`, c.fg, 0.3, 'place');
             tag.position.set(0, g.height + 0.55, 0.05);
             gate.add(tag);
             gate.userData = { kind: 'gate', name: g.name };
@@ -2359,7 +2418,7 @@ class View3D {
             );
             pillar.position.y = 1.5;
             portal.add(pillar);
-            const tag = label(p.title, c.fg, 0.32);
+            const tag = label(p.title, c.fg, 0.32, 'place');
             tag.position.y = 3.4;
             portal.add(tag);
             portal.userData = { kind: 'portal', name: p.name };
@@ -2438,7 +2497,7 @@ class View3D {
                 face.userData = { kind: 'board', leaf };
                 group.add(face);
             }
-            const tag = label(this.map.nameOf(leaf) + (leaf.online ? '' : ' (offline)'), c.fg, 0.35);
+            const tag = label(this.map.nameOf(leaf) + (leaf.online ? '' : ' (offline)'), c.fg, 0.35, 'place');
             tag.position.set(0, 2.5, 0);
             group.add(tag);
             //  its people, in a row in front of it
@@ -2636,7 +2695,7 @@ class View3D {
         ahead.rotation.x = Math.PI / 2;
         ahead.position.set(0, 0.03, 0.22);
         group.add(ahead);
-        const tag = label(person.label, colour, 0.26);
+        const tag = label(person.label, colour, 0.26, 'person');
         //  above their head, as tall as they set their look
         const setCm = person.model && Number(person.model.heightCm);
         tag.position.y = setCm >= LookHeights[0] && setCm <= LookHeights[1] ? Math.max(1.95, setCm / 100 + 0.3) : 1.95;
@@ -2843,6 +2902,7 @@ class View3D {
                     tag.position.y = 'sign' === t.kind ? box.y / 2 + 0.2 : box.y + 0.3;
                     //  shown only when it's wanted (thingTags): hovered, in
                     //  build mode, or near one at Debug
+                    tag.userData.own = false;
                     tag.visible = false;
                     this.thingTags.set(t.id, tag);
                     group.add(tag);
@@ -3355,7 +3415,7 @@ class View3D {
                     gem.position.y = 0.5;
                     spot.add(gem);
                     spot.add(lines([0, 0.02, 0, 0, 0.3, 0], c.build, 0.8));
-                    const tag = label(name, c.build, 0.24);
+                    const tag = label(name, c.build, 0.24, 'build');
                     tag.position.y = 0.95;
                     spot.add(tag);
                     spot.userData = { kind: 'feature', name };
@@ -3430,7 +3490,7 @@ class View3D {
                 head.position.y = 1.15;
                 lift.add(shaft, head);
                 lift.userData = { kind: 'lift' };
-                const liftTag = label('height', c.build, 0.18);
+                const liftTag = label('height', c.build, 0.18, 'build');
                 liftTag.position.y = 1.5;
                 lift.add(liftTag);
                 h.add(lift);
@@ -3917,7 +3977,7 @@ class View3D {
         arrow.position.set(0, 0.06, reach);
         arrow.userData = { kind: 'front' };
         front.add(arrow, lines([0, 0.06, 0, 0, 0.06, reach], c.warn, 0.9));
-        const frontTag = label('front', c.warn, 0.16);
+        const frontTag = label('front', c.warn, 0.16, 'build');
         frontTag.position.set(0, 0.35, reach);
         front.add(frontTag);
         frame.add(front);
@@ -4620,10 +4680,15 @@ class View3D {
         }
     }
 
-    //  Each label no taller on the screen than TagMaxPx: shrunk when near,
-    //  as made when far (those gone from the scene let go)
+    //  Each label shown as the label mode says (All, Nearby, People only,
+    //  Off; build mode's own, and all, while building), and kept between
+    //  its size's least and most height on the screen (those gone from the
+    //  scene let go)
     capTags() {
         const k = this.h / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
+        const mode = this.map.labels ? this.map.labels() : 'all';
+        const size = LabelSizes[this.map.labelSize ? this.map.labelSize() : 'm'] || LabelSizes.m;
+        const building = !!(this.build && this.build.on);
         this.camera.getWorldPosition(tagEye);
         for (const s of Tags) {
             if (!s.parent) {
@@ -4633,8 +4698,17 @@ class View3D {
             s.getWorldPosition(tagAt);
             s.parent.getWorldScale(tagScale);
             const d = Math.max(0.01, tagAt.distanceTo(tagEye));
+            const kind = s.userData.kind || 'thing';
+            let show = false !== s.userData.own;
+            if (show && !building && 'build' !== kind) {
+                show = 'all' === mode || ('people' === mode && 'person' === kind) || ('near' === mode && d <= NearLabelMetres);
+            }
+            s.visible = show;
+            if (!show) {
+                continue;
+            }
             const px = (base.h * tagScale.y * k) / d;
-            const f = px > TagMaxPx ? TagMaxPx / px : 1;
+            const f = px > size.max ? size.max / px : px < size.min ? size.min / px : 1;
             s.scale.set(base.w * f, base.h * f, 1);
         }
     }
@@ -4652,7 +4726,20 @@ class View3D {
             }
         }
         if (this.fx) {
+            //  the frame with its effects, without the labels; then the
+            //  labels alone over it, as drawn
+            this.camera.layers.disable(LabelLayer);
             this.fx.render();
+            this.camera.layers.set(LabelLayer);
+            const clear = this.renderer.autoClear, background = this.scene.background, shadows = this.renderer.shadowMap.autoUpdate;
+            this.renderer.autoClear = false;
+            this.renderer.shadowMap.autoUpdate = false;
+            this.scene.background = null;
+            this.renderer.render(this.scene, this.camera);
+            this.scene.background = background;
+            this.renderer.shadowMap.autoUpdate = shadows;
+            this.renderer.autoClear = clear;
+            this.camera.layers.enable(0);
         } else {
             this.renderer.render(this.scene, this.camera);
         }

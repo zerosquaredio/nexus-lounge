@@ -875,6 +875,9 @@ describe('the live model on the site', () => {
             assert.match(space.body, /<p id="space-news" class="sr" role="status"><\/p>/);
             assert.match(space.body, /<h2 class="sr">Menu<\/h2>\n<h3>Show<\/h3>/);
             assert.match(space.body, /aria-label="The place in words">\n<h2 class="sr">The place in words<\/h2>/);
+            //  the labels: their mode (L) and size, in the menu
+            assert.match(space.body, /<label for="show-labels">Labels \(L\)<\/label> <select id="show-labels"><option value="all">All<\/option><option value="near">Nearby<\/option><option value="people">People only<\/option><option value="off">Off<\/option><\/select>/);
+            assert.match(space.body, /<select id="label-size"><option value="s">Small<\/option><option value="m" selected>Medium<\/option><option value="l">Large<\/option><\/select>/);
             const order = ['/space/who.js', '/space/map.js', '/space/chat.js', SpaceScriptPath].map(p =>
                 space.body.indexOf(`<script src="${p}" defer></script>`)
             );

@@ -298,6 +298,9 @@ ${WorldCss}
 .map .place:focus, .map .door:focus { outline: none; }
 /* the map's items, focused from the keyboard: a glow in the accent, seen at any size (H44 step 4) */
 .map [tabindex]:focus-visible { outline: none; filter: drop-shadow(0 0 2px var(--accent)) drop-shadow(0 0 4px var(--accent)); }
+/* the label modes on the map (Nearby shows all: the map is the whole place) */
+.map[data-labels="off"] text, .map[data-labels="people"] text:not(.lbl-person) { display: none; }
+.menu-labels label { display: inline; margin: 0 var(--s1) 0 0; }
 .space-list .objects { margin: -.4rem 0 .6rem; }
 .space-units { margin: .3rem 0; }
 .space-by { margin: .3rem 0; font-weight: bold; }
@@ -342,6 +345,8 @@ body > .screen-view { position: fixed; z-index: 60; }
 <p class="menu-checks"><label><input type="checkbox" id="show-text" checked> The text panel</label>
 <label><input type="checkbox" id="show-map" checked> The map beside the 3D view</label>
 <label><input type="checkbox" id="show-hud"> Over the view (HUD)</label></p>
+<p class="menu-labels"><label for="show-labels">Labels (L)</label> <select id="show-labels"><option value="all">All</option><option value="near">Nearby</option><option value="people">People only</option><option value="off">Off</option></select>
+<label for="label-size">Label size</label> <select id="label-size"><option value="s">Small</option><option value="m" selected>Medium</option><option value="l">Large</option></select></p>
 <p><button type="button" id="world-full" aria-pressed="false" title="Full screen (F)">Full screen</button></p>
 <div id="menu-3d" hidden><h3>The 3D view</h3><div id="menu-tools" class="menu-tools"></div></div>
 <details id="room-sound" class="room-sound" hidden><summary>Room sound</summary>
@@ -395,7 +400,7 @@ ${opts.side ?? ''}
 export const MapHint = `<p class="hint">Only people who chose to be shown appear here. Open a system from this page and, with being
 shown on, others see you there while its window and this page stay open.</p>
 <p class="hint">In the world, click the map, then move with W A S D or the arrows (or a game controller), Space to
-jump (or go up, where you can fly), C to go down, Q and R to turn, F for full screen; the keys move you without turning you. Click or tap a spot, someone or something to turn and walk there; hold the click or your finger, right-click, or press E (by it) to use it: open it, go through it, or face someone. Change
+jump (or go up, where you can fly), C to go down, Q and R to turn, F for full screen, L for the labels (all, nearby, people only, or none); the keys move you without turning you. Click or tap a spot, someone or something to turn and walk there; hold the click or your finger, right-click, or press E (by it) to use it: open it, go through it, or face someone. Change
 them in <a href="/me/controls">Controls</a>.</p>`;
 
 //  The map on its own page. panel: muting and reporting someone
@@ -471,6 +476,18 @@ export const MapScript = String.raw`(function () {
     //  the 3D view's background: 'light' or 'dark', or '' for the page's own
     var backdrop3d = '';
     try { backdrop3d = localStorage.getItem('hub-backdrop-3d') || ''; } catch (e) { /* none kept */ }
+    //  the labels in both views (H44 follow-up, 2026-12-18): All, Nearby
+    //  (in 3D, those within 10 m; on the map, all), People only, or Off,
+    //  in turn with the labels key (L); and their size in 3D. Kept on this
+    //  device, as the view's other settings
+    var LabelModes = ['all', 'near', 'people', 'off'];
+    var LabelNames = { all: 'All', near: 'Nearby', people: 'People only', off: 'Off' };
+    var labelsMode = 'all', labelSize = 'm';
+    try {
+        var keptLabels = localStorage.getItem('hub-labels'), keptSize = localStorage.getItem('hub-label-size');
+        if (LabelModes.indexOf(keptLabels) >= 0) { labelsMode = keptLabels; }
+        if (['s', 'm', 'l'].indexOf(keptSize) >= 0) { labelSize = keptSize; }
+    } catch (e) { /* none kept */ }
     function temperature(v, rounded) {
         if ('number' !== typeof v.temperature) { return ''; }
         var t = 'f' === units ? v.temperature * 9 / 5 + 32 : v.temperature;
@@ -1057,7 +1074,23 @@ export const MapScript = String.raw`(function () {
         try { fn(); } finally { giveFocusBack(held); }
     }
     function draw() { keepingFocus(drawAll); }
+    //  the map's labels as the mode says (all of them while building)
+    function syncMapLabels() {
+        svg.setAttribute('data-labels', building && building.on ? 'all' : labelsMode);
+    }
+    function setLabels(mode, say) {
+        labelsMode = mode;
+        try { localStorage.setItem('hub-labels', mode); } catch (e) { /* this page only */ }
+        var sel = byId('show-labels');
+        if (sel) { sel.value = mode; }
+        syncMapLabels();
+        if (say) { setStatus('Labels: ' + LabelNames[mode] + '.'); }
+    }
+    function nextLabels() {
+        setLabels(LabelModes[(LabelModes.indexOf(labelsMode) + 1) % LabelModes.length], true);
+    }
     function drawAll() {
+        syncMapLabels();
         syncRadio();
         //  (voice's and the people panel's trouble never stops the map
         //  being drawn: said in the console, the rest drawn)
@@ -1293,7 +1326,7 @@ export const MapScript = String.raw`(function () {
             });
             var names = el('g', { class: 'names' }), namesY = c.y + (room ? 72 : 52 + Math.max(0, rows) * 20);
             people.slice(0, MaxNames).forEach(function (person, i) {
-                names.appendChild(el('text', { class: person.id === you ? 'you' : '', x: c.x, y: namesY + i * 15, 'text-anchor': 'middle' }, clip(person.label, 22)));
+                names.appendChild(el('text', { class: 'lbl-person' + (person.id === you ? ' you' : ''), x: c.x, y: namesY + i * 15, 'text-anchor': 'middle' }, clip(person.label, 22)));
             });
             if (people.length > MaxNames) {
                 names.appendChild(el('text', { x: c.x, y: namesY + MaxNames * 15, 'text-anchor': 'middle' }, '+' + (people.length - MaxNames) + ' more'));
@@ -2561,7 +2594,7 @@ export const MapScript = String.raw`(function () {
                 pressPerson(hit, person.id);
                 g.appendChild(hit);
             }
-            g.appendChild(el('text', { class: you_ ? 'you' : '', x: q.x + 12, y: q.y + 4 }, clip(person.label, 18) + (person.drafting ? ' (building)' : '') + heightText(q.y3)));
+            g.appendChild(el('text', { class: 'lbl-person' + (you_ ? ' you' : ''), x: q.x + 12, y: q.y + 4 }, clip(person.label, 18) + (person.drafting ? ' (building)' : '') + heightText(q.y3)));
         });
         //  things builders made (building.ts): a small square, the way it
         //  faces, its title; walked up to or faced as anything else
@@ -2828,7 +2861,7 @@ export const MapScript = String.raw`(function () {
             dot.appendChild(el('title', {}, person.label + ', by ' + (/^exit:/.test(near) ? 'the way ' + near.slice(5) : target ? (target.label || target.title || nameOf(target)) : 'something')));
             if (here && !mine) { pressPerson(dot, person.id); }
             g.appendChild(dot);
-            g.appendChild(el('text', { class: mine ? 'you' : '', x: px + 8, y: py + 4 }, clip(person.label, 18)));
+            g.appendChild(el('text', { class: 'lbl-person' + (mine ? ' you' : ''), x: px + 8, y: py + 4 }, clip(person.label, 18)));
         };
         peopleAt(zone.id).forEach(function (person) { placePerson(person, false); });
         mobs.filter(byDrawn).forEach(drawMob);
@@ -3008,9 +3041,9 @@ export const MapScript = String.raw`(function () {
     //  of actions, bound from keys and any controller or joystick, several
     //  at once. Keys move one while the map has focus; a change of way or
     //  speed is one message, holding sends nothing more
-    var Actions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'turnLeft', 'turnRight', 'sit', 'talk'];
+    var Actions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'turnLeft', 'turnRight', 'sit', 'talk', 'labels'];
     var KeyDefaults = { forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-        up: ['Space'], down: ['KeyC'], run: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], use: ['KeyE'], turnLeft: ['KeyQ'], turnRight: ['KeyR'], sit: ['KeyX'], talk: ['KeyZ'] };
+        up: ['Space'], down: ['KeyC'], run: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], use: ['KeyE'], turnLeft: ['KeyQ'], turnRight: ['KeyR'], sit: ['KeyX'], talk: ['KeyZ'], labels: ['KeyL'] };
     var Presets = {
         //  a standard controller (Xbox, PlayStation): the browser's own layout
         controller: { moveX: { axis: 0 }, moveY: { axis: 1 }, turn: { axis: 2 }, up: { button: 7 }, down: { button: 6 }, jump: { button: 0 }, use: { button: 2 }, run: { button: 10 } },
@@ -3207,7 +3240,7 @@ export const MapScript = String.raw`(function () {
     //  go sooner, its panel
     var useHeld = null;
     svg.setAttribute('tabindex', '0');
-    svg.setAttribute('aria-label', 'The map. While it has focus, move with the keys you chose in Controls (W A S D or the arrows by default), Q and R to turn where you stand, Space to jump, E to go through a door or gate.');
+    svg.setAttribute('aria-label', 'The map. While it has focus, move with the keys you chose in Controls (W A S D or the arrows by default), Q and R to turn where you stand, Space to jump, E to go through a door or gate, L to show labels: all, nearby, people only or none.');
     function keyDown(e) {
         if (!inWorld() || e.ctrlKey || e.metaKey || e.altKey || !keyAction(e.code)) { return; }
         e.preventDefault();
@@ -3215,6 +3248,7 @@ export const MapScript = String.raw`(function () {
             //  Space: up where one may fly, else a jump
             if (bound('jump', e.code) && !(mayFly() && bound('up', e.code))) { act('jump'); }
             if (bound('sit', e.code)) { act('sit'); }
+            if (bound('labels', e.code)) { nextLabels(); }
             if (bound('talk', e.code)) { talkHeld(true); }
             var movable = bound('use', e.code) && !mySeat() && seatNear();
             var mine0 = standing();
@@ -3256,6 +3290,13 @@ export const MapScript = String.raw`(function () {
         byId('show-text').checked = layout.text;
         byId('show-map').checked = layout.map;
         byId('show-hud').checked = layout.hud;
+        byId('show-labels').value = labelsMode;
+        byId('label-size').value = labelSize;
+        byId('show-labels').addEventListener('change', function () { setLabels(this.value, false); });
+        byId('label-size').addEventListener('change', function () {
+            labelSize = this.value;
+            try { localStorage.setItem('hub-label-size', labelSize); } catch (e) { /* this page only */ }
+        });
         byId('show-hud').disabled = !layout.text;
         placeMap();
     }
@@ -4480,6 +4521,8 @@ export const MapScript = String.raw`(function () {
         buildAt: function (at) { buildAt(at); },
         walkTo: function (at) { send('walk', { x: Math.round(at.x * 10) / 10, z: Math.round(at.z * 10) / 10 }); },
         detail: function () { return detail3d; },
+        labels: function () { return labelsMode; },
+        labelSize: function () { return labelSize; },
         wires: function () { return wires3d; },
         backdrop: function () { return backdrop3d; },
         //  who's speaking now (voice), by their person's id, for the 3D view

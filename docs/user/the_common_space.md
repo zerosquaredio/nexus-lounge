@@ -60,6 +60,21 @@ The **Menu** holds the rest:
 - **Room sound**, for those who may set it, and **How to move**.
 - **The chat in its own window**; closing that window brings it back.
 
+## Labels
+
+Names float over people, doors, gates, boards and things. Each sits on a
+dark plate with bold, light text, so it reads over any wall or sky and in
+any page theme.
+
+- **L** (or **Menu → Labels**) changes which you see, in turn: **All**,
+  **Nearby** (in 3D, only those within 10 metres; the map shows all),
+  **People only**, or **Off**. The page says which you're on. In build
+  mode every label shows, whatever you chose.
+- **Menu → Label size**: Small, Medium or Large. Labels keep to that size
+  on the screen however near or far they are.
+- Both are kept in this browser. You can change the key on the Controls
+  page.
+
 ## With a keyboard or a screen reader
 
 Everything in the common space works without a mouse.

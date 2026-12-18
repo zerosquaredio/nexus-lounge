@@ -38,7 +38,7 @@ export const ControlsScript = String.raw`(function () {
     var KeyLabels = { forward: 'Forward (north)', back: 'Back (south)', left: 'Left (west)', right: 'Right (east)', up: 'Up (where you can fly)',
         down: 'Down', run: 'Run', jump: 'Jump', use: 'Use, or go through a door or gate',
         turnLeft: 'Turn left, where you stand', turnRight: 'Turn right, where you stand', sit: 'Sit on what you stand by, or stand up',
-        talk: 'Talk: held, your mic is on (with Voice on)' };
+        talk: 'Talk: held, your mic is on (with Voice on)', labels: 'Labels: all, nearby, people only, or none, in turn' };
     var PadLabels = { moveX: 'Move left and right (an axis: push right)', moveY: 'Move forward and back (an axis: pull back)',
         turn: 'Turn (an axis: push right)', throttle: 'Throttle, the speed (an axis: push to full)', up: 'Up', down: 'Down', run: 'Run', jump: 'Jump', use: 'Use, or go through a door or gate' };
     var AxisActions = { moveX: 1, moveY: 1, turn: 1, throttle: 1 };
