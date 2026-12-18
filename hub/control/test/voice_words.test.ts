@@ -20,7 +20,7 @@ import { Moderation, type RecentMessage } from '../src/moderation.ts';
 import { Presence } from '../src/presence.ts';
 import { World } from '../src/world.ts';
 import { WorldStore } from '../src/world_store.ts';
-import { BuildBans } from '../src/sound_bans.ts';
+import { BuildBans, SoundBans } from '../src/sound_bans.ts';
 import { HouseRules } from '../src/house_rules.ts';
 import { Groups } from '../src/groups.ts';
 import { BoardHeader, boardPath, OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
@@ -972,6 +972,28 @@ describe('spoken lines on the running hub', () => {
             h.world.go(Ben, 'north');
             h.world.place('garden')!.houseRules = 'Changed again.';
             assert.equal((await h.call('POST', '/space/voice/pass', 'ben')).status, 200);
+        } finally {
+            await h.close();
+        }
+    });
+
+    it('gives someone what the hub holds about them, once an hour, and keeps bans when they remove their profile (H40)', async () => {
+        const h = await hub(true, true);
+        try {
+            h.world.enter(Ben);
+            const moderation = new Moderation(h.registry.db);
+            moderation.block(Ben, 'room', { forMs: 3_600_000, reason: 'flooding' });
+            new SoundBans(h.registry.db).ban(Ben, 'hub', {}, { did: Ana, label: '@ana.test' }, null, 'noise');
+            const got = await h.call('GET', '/me/data', 'ben');
+            assert.equal(got.status, 200);
+            assert.ok(got.text.startsWith('PK'), 'a ZIP');
+            assert.equal((await h.call('GET', '/me/data', 'ben')).status, 429, 'once an hour');
+            assert.match((await h.call('GET', '/me', 'ben')).text, /Download what this hub holds about you/);
+            //  removing his profile: gone, but not what was done about him
+            assert.equal((await h.call('POST', '/me/forget', 'ben', '')).status, 303);
+            assert.equal(h.profiles.get(Ben), null);
+            assert.ok(moderation.blockOf([Ben], 'room'), 'his ban stays');
+            assert.equal(new SoundBans(h.registry.db).active(Ben).length, 1, 'his silence stays');
         } finally {
             await h.close();
         }

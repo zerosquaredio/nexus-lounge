@@ -2,7 +2,7 @@
 
 Status: drafted 2026-12-09 at the owner's request, from the Resonite
 review ([resonite_review.md](resonite_review.md) §16). Decisions
-accepted by the owner the same day. Nothing built. Hub plan H40.
+accepted by the owner the same day. **Built 2026-12-18** (§3). Hub plan H40.
 
 Resonite gives people a tool to download everything in their account,
 because they have a right to a copy of their data. Much of a person's
@@ -27,3 +27,23 @@ holds about them is small, so a copy of it is cheap to give.
 2. **The button** on `/me`, and a line in the privacy notice's sample.
 3. **Forgetting:** deleting what can be deleted at once, with the person
    confirming.
+
+## 3. As built (2026-12-18)
+
+- **The download** (`your_data.ts`, `zip.ts`): `GET /me/data`, a button on
+  `/me`, once an hour; a ZIP of `README.txt` and eight JSON files
+  (profile, sessions, groups, boards, space, building, moderation,
+  cached), made on request and not kept. Each table that names someone is
+  decided on in `PersonTables` (exported or not, deleted on forgetting or
+  kept, and why); a test fails for a new table naming someone that isn't.
+- **Bans stay** (the owner's, 2026-12-18): bans, silences, keep-outs and
+  spectator holds on someone are in their download, as they were told them
+  (the hub's own as "the hub's moderators"), and are never deleted when
+  they remove their profile; nor are reports they made, the moderation log,
+  or their edits in places' history.
+- **Forgetting** (`/me/forget`, as before, its text saying what goes and what
+  stays): now also their AT sign-in session, the hub's groups they're in,
+  their drafts and kits.
+- **Not as decided:** the log lines that name them (decision 1) aren't in
+  the ZIP: the hub process can't read the system's logs; the README and the
+  privacy notice say to ask the admin for them.

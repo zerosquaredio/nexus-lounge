@@ -965,7 +965,7 @@ serves a library baked by the admin):
 | Implements | [build_your_data.md](build_your_data.md): from the Resonite review §16 |
 | Depends on | Nothing |
 | Done when | A signed-in person downloads, from `/me`, a ZIP of everything the hub keeps about them (no one else's data, no secrets), and can have what may be deleted at once forgotten |
-| Status | Drafted 2026-12-09 at the owner's request; decisions accepted the same day |
+| Status | Drafted 2026-12-09 at the owner's request; decisions accepted the same day. **Built 2026-12-18** (build_your_data.md §3): `/me/data`, a ZIP of eight JSON files and a README, once an hour; every table naming someone decided on (`PersonTables`, held by a test); removing a profile deletes what is theirs, and keeps bans, silences, keep-outs, spectator holds and reports (the owner's). Log lines are asked for, not in the ZIP |
 
 ### H41. Badges on name tags, pride flags first
 

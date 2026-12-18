@@ -204,6 +204,7 @@ import { PlaceSound, soundSaid, type Sound } from './place_sound.ts';
 import { BuildBans, buildBanText, EntryBans, entryBanText, PlaceBans, SoundBans, soundBanText, type SoundBan, type SoundBanScope } from './sound_bans.ts';
 import { AdminPowers, defaultHubWide, limitText, limitWord, powersOf, within, type HubPowers } from './hub_powers.ts';
 import { HouseRules } from './house_rules.ts';
+import { YourData, type Elsewhere } from './your_data.ts';
 import { done, isModerateVerb, parseModerate, refused, usage as moderateUsage, type Act, type Named } from './moderate_command.ts';
 import { parseReport, Presence, type DoorAccess, type ReportedMember } from './presence.ts';
 import { isDid, labelForHost } from './rules.ts';
@@ -550,6 +551,9 @@ export function createSite(deps: SiteDeps): Site {
     //  each was last stopped at, for /agree
     const houseRules = config.space.enabled ? new HouseRules(registry.db, now) : null;
     const stoppedAt = new Map<string, string>();
+    //  what the hub holds about someone, for them to download (H40)
+    const yourData = new YourData(registry.db, now);
+    const yourDataLimit = new Limiter(1, 60 * 60 * 1000, now);
     const presence = profiles ? new Presence(registry, config, profiles, deps.directory ?? null, now) : null;
     //  boards' requests and grants (build_access_requests.md)
     const access = deps.access ?? new Access(registry.db, now);
@@ -3084,10 +3088,17 @@ ${mudKeysSection(who)}
 you to your other devices and to systems' own pages here.</p>
 <p>${viewPicker(view, '/me', ViewPath, pickable(who.did, view))}</p>
 <p><a href="${ThemePath}">Make your own theme, or use one someone shared</a></p>
+<h2>What this hub holds about you</h2>
+<p>A copy of everything the hub keeps about you, as a ZIP of files any program can read, with a note on
+what each holds. No one else's data, and no secrets. Once an hour.</p>
+<form method="get" action="/me/data"><button>Download what this hub holds about you</button></form>
 <h2>Remove your profile</h2>
 <form method="post" action="/me/forget"><button class="danger">Remove it and sign out</button></form>
-<p class="hint">The hub keeps only what is shown above. Removing it signs you out everywhere; signing in
-again starts a new profile, with presence off.</p>`,
+<p class="hint">Removing it deletes at once your profile and choices, your sessions (signing you out
+everywhere), the hub's groups you're in, whom you muted, your drafts, kits and themes, your node, and your
+keys; signing in again starts a new profile, with presence off. Download your copy first if you want it.
+What the hub keeps about what was done stays: bans, silences and keep-outs on you, reports you made, and
+your edits in places' history. Its logs are kept three months, as its privacy notice says.</p>`,
             who
         );
     }
@@ -5071,6 +5082,25 @@ ${list || '<p class="dim">None.</p>'}
         return way && !why ? `You agreed to ${p.title}'s house rules.` : `You agreed to ${p.title}'s house rules: go in again.${why ? ` (${why})` : ''}`;
     }
 
+    //  What the hub holds about |did| outside its database (H40): their
+    //  lines of the last few minutes, the places that name them, their
+    //  uploads, their picture
+    function elsewhereOf(did: string): Elsewhere {
+        const places = (buildRights?.places() ?? [])
+            .map(p => ({
+                id: p.id,
+                title: p.title,
+                as: [p.owners.includes(did) ? 'owner' : '', p.build.includes(did) ? 'builder' : '', p.mods.includes(did) ? 'moderator' : ''].filter(Boolean),
+            }))
+            .filter(p => p.as.length);
+        return {
+            chat: (chat?.recent() ?? []).filter(m => m.did === did).map(m => ({ time: m.time, room: m.room ?? null, text: m.text })),
+            places,
+            uploads: (deps.hubLooks?.uploads({ by: did }) ?? []).map(u => ({ name: u.name.name, n: u.variant.n, sha256: u.variant.sha256, status: u.variant.status, addedAt: u.variant.addedAt })),
+            picture: deps.pictures?.held().find(p => p.did === did) ? { sha256: deps.pictures.held().find(p => p.did === did)!.sha256 } : null,
+        };
+    }
+
     //  Whether a place's owners may keep |did| out: not the hub's admins
     //  or anyone with powers on the whole hub
     function mayBeKeptOut(did: string): boolean {
@@ -6846,6 +6876,9 @@ ${footer()}`,
                     deps.pictures?.forget(who.did);
                     moderation?.forget(who.did);
                     houseRules?.forget(who.did);
+                    //  the rest that is theirs to delete (H40); never bans,
+                    //  silences, keep-outs or reports
+                    yourData.forget(who.did);
                     themes.forget(who.did);
                     for (const k of mudKeys.list({ did: who.did })) {
                         mudKeys.remove(k.id);
@@ -7955,6 +7988,27 @@ ${footer()}`,
                 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl),
                 'Cache-Control': 'private, no-store',
             });
+        }
+
+        //  what the hub holds about them, to download (H40): made on
+        //  request, served once, not kept
+        if ('/me/data' === path && profiles) {
+            if (!who) {
+                return redirect(res, '/signin');
+            }
+            if (!yourDataLimit.allow(who.did)) {
+                return send(res, 429, page('Not yet', '<p>You can download what the hub holds about you once an hour. <a href="/me">Your profile</a></p>', who));
+            }
+            const body = yourData.zip(who.did, profiles.get(who.did)?.handle ?? who.handle ?? null, elsewhereOf(who.did));
+            log(`site: ${who.did} downloaded what the hub holds about them`);
+            res.writeHead(200, {
+                'Content-Type': 'application/zip',
+                'Content-Disposition': `attachment; filename="${config.domain.replace(/[^a-z0-9.-]/gi, '')}-your-data.zip"`,
+                'Content-Length': body.length,
+                'Cache-Control': 'private, no-store',
+                'X-Content-Type-Options': 'nosniff',
+            });
+            return void res.end(body);
         }
 
         if ('/me' === path && profiles) {
