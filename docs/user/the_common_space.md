@@ -177,6 +177,8 @@ are the ones Resonite uses, so they're the same in both.
 | `/silence Ana 1h noise` | turn their sound off: they still hear, type and read |
 | `/unsilence Ana` | let them be heard again |
 | `/respawn Ana` | put them back where one comes in (for someone stuck) |
+| `/role Ana spectator 1d` | let them look and play, but not build, for a time or for good; `/role Ana guest` lifts it |
+| `/role Ana builder` or `moderator` | (owners) make them one of this place's builders or moderators; `guest` undoes it |
 | `/moderators @ana.bsky.social` | (owners) name who moderates your place; `none` for nobody |
 
 Name them as they're shown, with or without the `@`; for someone not
@@ -184,6 +186,9 @@ there (to unban them), their @handle. Who may do what:
 
 - **The hub's admins and moderators**, on the whole hub: a ban keeps
   someone out of the whole common space, and silence is on the whole hub.
+  `/silence Ana soft` is gentler: they start silenced in each place, and
+  that place's owners or moderators may let them be heard there
+  (`/unsilence Ana`). A spectator is on the whole hub.
   A moderator's ban lasts a week unless shorter, and neither acts on an
   admin or another moderator. A hub may give others some of this too
   (its sysops, or event staff), each as far as it says: your card shows
@@ -191,7 +196,9 @@ there (to unban them), their @handle. Who may do what:
 - **A board's sysops**, in its rooms: a ban keeps them out of the board's
   rooms. Those its rooms give room rights may kick, silence and respawn
   there.
-- **A place's owners**, in that place: kick, silence and respawn; and
+- **A place's owners**, in that place: kick, silence, respawn and
+  `/role` (a spectator in all your places, or one of this place's
+  builders or moderators); and
   `/ban` keeps someone out of all the places you own (the entryway
   stays open to everyone), until `/unban`. They're told who asked, and
   why.

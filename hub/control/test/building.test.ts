@@ -180,6 +180,18 @@ describe('building in text (step 3a)', () => {
         assert.deepEqual(world.place('garden')!.size, { x: 12, z: 9 });
     });
 
+    it('lets a spectator look and play, but not build or draft (H48 step 6)', async () => {
+        const { building, world } = made();
+        building.deps.spectator = did => (did === Ana ? 'You can look and play on this hub, but not build.' : null);
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        assert.equal(await building.say(Ana, '/make seat stool'), 'You can look and play on this hub, but not build.');
+        assert.equal(await building.say(Ana, '/draft'), 'You can look and play on this hub, but not build.');
+        assert.match(await building.say(Ana, '/features'), /the north wall/, 'looking stays');
+        building.deps.spectator = () => null;
+        assert.match(await building.say(Ana, '/make seat stool'), /A stool \(i1\) now/);
+    });
+
     it('keeps out those who may not build, says why, and lets owners name builders', async () => {
         const { building, world } = made();
         world.enter(Ben);

@@ -36,13 +36,13 @@
             "command": {
               "type": "string",
               "maxLength": 16,
-              "knownValues": ["kick", "ban", "unban", "silence", "unsilence", "respawn"],
+              "knownValues": ["kick", "ban", "unban", "silence", "unsilence", "respawn", "role"],
               "description": "The command, without its slash."
             },
             "text": {
               "type": "string",
               "maxLength": 500,
-              "description": "What was typed after it: a name as shown (or an @handle or a DID), then for ban and silence a time (30m, 12h, 7d, forever) and why. The hub reads it."
+              "description": "What was typed after it: a name as shown (or an @handle or a DID), then for ban and silence a time (30m, 12h, 7d, forever) and why (silence may begin with soft: starting silenced in each place); for role, spectator, guest, builder or moderator, and for spectator a time and why. The hub reads it."
             }
           }
         }

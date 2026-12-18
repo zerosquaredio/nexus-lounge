@@ -20,6 +20,7 @@ import { Moderation, type RecentMessage } from '../src/moderation.ts';
 import { Presence } from '../src/presence.ts';
 import { World } from '../src/world.ts';
 import { WorldStore } from '../src/world_store.ts';
+import { BuildBans } from '../src/sound_bans.ts';
 import { Groups } from '../src/groups.ts';
 import { BoardHeader, boardPath, OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
 import { checkInput, checkOutput } from './lexicon_check.ts';
@@ -886,6 +887,59 @@ describe('spoken lines on the running hub', () => {
             const cara = (await h.call('GET', '/space', 'cara')).text;
             assert.match(cara, /id="who-p-kick"/);
             assert.equal(cara.includes('id="who-p-ban"'), false);
+        } finally {
+            await h.close();
+        }
+    });
+
+    it('has steps short of a ban: spectators, who may not build, and starting silenced (H48 step 6)', async () => {
+        const h = await hub(true, true);
+        try {
+            const store = new WorldStore(h.registry.db);
+            store.setPlaceSets(h.config, 'garden', 'owners', [Cara], 'test');
+            const Dan = 'did:plc:dandandandandandandandan';
+            h.profiles.signedIn({ did: Dan, handle: 'dan.test' });
+            for (const d of [Ana, Ben, Cara, Dan]) {
+                h.world.enter(d);
+            }
+            h.world.go(Cara, 'north');
+            h.world.go(Dan, 'north');
+            const cmd = (who: string, command: string, text: string) =>
+                h.call('POST', '/space/moderate', who, `command=${command}&text=${encodeURIComponent(text)}`);
+            const said = (r: { text: string }) => JSON.parse(r.text) as { said?: string; error?: string };
+            const builds = new BuildBans(h.registry.db);
+            //  the hub's admin: a spectator on the whole hub, then a guest again
+            const made = await cmd('ana', 'role', '@ben.test spectator 1h griefing');
+            assert.equal(made.status, 200, made.text);
+            assert.match(said(made).said!, /^They may look and play, not build, until/);
+            assert.deepEqual(builds.active(Ben).map(b => [b.scope, b.reason]), [['hub', 'griefing']]);
+            assert.match(said(await cmd('ana', 'role', '@ben.test guest')).said!, /may build again/);
+            assert.equal(builds.active(Ben).length, 0);
+            assert.equal((await cmd('ana', 'role', '@ben.test boss')).status, 400);
+            //  an owner: a spectator in her places; her place's moderator, then a guest again
+            assert.match(said(await cmd('cara', 'role', '@dan.test spectator')).said!, /in your places, not build/);
+            assert.equal(builds.active(Dan)[0]!.scope, 'owner');
+            assert.match(said(await cmd('cara', 'role', '@dan.test moderator')).said!, /The Garden's moderators now/);
+            assert.ok((store.rawPlaces() as { id: string; mods?: string[] }[]).find(p => 'garden' === p.id)!.mods!.includes(Dan));
+            assert.match(said(await cmd('cara', 'role', '@dan.test guest')).said!, /may build again, and no longer moderates The Garden/);
+            assert.match(said(await cmd('cara', 'role', '@dan.test guest')).error!, /a guest already/);
+            //  starting silenced: everywhere, but where an owner lets them be heard
+            const canPublish = (text: string) => JSON.parse(Buffer.from(JSON.parse(text).token.split('.')[1], 'base64url').toString()).video.canPublish;
+            h.world.go(Ben, 'north');
+            const soft = await cmd('ana', 'silence', '@ben.test soft 1h noise');
+            assert.equal(soft.status, 200, soft.text);
+            assert.match(said(soft).said!, /start silenced in every place/);
+            const pass = JSON.parse((await h.call('POST', '/space/voice/pass', 'ben')).text);
+            assert.match(pass.silenced, /^You start silenced in each place on this hub until .* \(noise\): its moderators or owners may let you be heard there/);
+            assert.equal(said(await cmd('cara', 'unsilence', '@ben.test')).said, 'They can be heard here.');
+            assert.equal(canPublish((await h.call('POST', '/space/voice/pass', 'ben')).text), true, 'heard in the garden');
+            assert.match(said(await cmd('cara', 'unsilence', '@ben.test')).error!, /isn't off here/, 'once is enough');
+            h.world.go(Ben, 'south');
+            assert.equal(canPublish((await h.call('POST', '/space/voice/pass', 'ben')).text), false, 'still silenced elsewhere');
+            assert.match(said(await cmd('ana', 'unsilence', '@ben.test')).said!, /no longer start silenced/);
+            assert.equal(canPublish((await h.call('POST', '/space/voice/pass', 'ben')).text), true);
+            //  soft is the hub's moderators' alone
+            assert.match(said(await cmd('cara', 'silence', '@dan.test soft')).error!, /on the whole hub/);
         } finally {
             await h.close();
         }

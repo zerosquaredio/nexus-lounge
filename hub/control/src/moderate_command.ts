@@ -4,7 +4,7 @@
 //  reading what was typed; site.ts decides what it may do, by where the one
 //  typing has the say.
 
-export const ModerateVerbs = ['kick', 'ban', 'unban', 'silence', 'unsilence', 'respawn'] as const;
+export const ModerateVerbs = ['kick', 'ban', 'unban', 'silence', 'unsilence', 'respawn', 'role'] as const;
 export type ModerateVerb = (typeof ModerateVerbs)[number];
 
 export function isModerateVerb(value: unknown): value is ModerateVerb {
@@ -54,8 +54,19 @@ const TimeRe = /^(?:\d{1,4}[mhd]|forever)$/i;
 const DidRe = /^did:[a-z]+:[a-zA-Z0-9._:%-]{1,200}$/;
 const HandleRe = /^@?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*$/i;
 
+//  Resonite's roles, as far as ours go (H48 step 6): a spectator may not
+//  build; a guest is as anyone (lifting spectator, and a place's own
+//  moderator and builder); builder and moderator, in an owner's place
+export const Roles = ['spectator', 'guest', 'builder', 'moderator'] as const;
+export type Role = (typeof Roles)[number];
+
 export interface Asked {
     verb: ModerateVerb;
+    //  /role's role
+    role?: Role;
+    //  /silence NAME soft: starts silenced, a place's moderators letting
+    //  them be heard there (Resonite's mute ban)
+    soft?: boolean;
     //  person:did:…
     person: string;
     //  as it was typed, if it was: 30m, 12h, 7d, forever
@@ -98,7 +109,19 @@ export function parseModerate(
         rest = more.join(' ');
     }
     const words = rest.split(/\s+/).filter(Boolean);
-    const timed = 'ban' === verb || 'silence' === verb;
+    let role: Role | undefined;
+    if ('role' === verb) {
+        role = Roles.find(r => r === words[0]?.toLowerCase());
+        if (!role) {
+            return { error: usage(verb) };
+        }
+        words.shift();
+    }
+    const soft = 'silence' === verb && 'soft' === words[0]?.toLowerCase();
+    if (soft) {
+        words.shift();
+    }
+    const timed = 'ban' === verb || 'silence' === verb || 'spectator' === role;
     let forText: string | null = null;
     if (timed && words.length && TimeRe.test(words[0]!)) {
         forText = words.shift()!.toLowerCase();
@@ -106,7 +129,7 @@ export function parseModerate(
     if (!timed && words.length) {
         return { error: usage(verb) };
     }
-    return { verb, person, forText, reason: words.join(' ').slice(0, 300) };
+    return { verb, person, forText, reason: words.join(' ').slice(0, 300), ...(role ? { role } : {}), ...(soft ? { soft } : {}) };
 }
 
 //  How each is typed
@@ -115,8 +138,9 @@ export function usage(verb: ModerateVerb): string {
         kick: '/kick NAME: send them out of the place (the hub\'s moderators: to the entryway).',
         ban: '/ban NAME [30m|12h|7d|forever] [why]: keep them out (for good unless a time is given).',
         unban: '/unban NAME: let them back in (NAME as shown, a @handle or a DID).',
-        silence: '/silence NAME [1h|1d|7d|forever] [why]: turn their sound off.',
+        silence: '/silence NAME [soft] [1h|1d|7d|forever] [why]: turn their sound off (soft: on the whole hub, where a place\'s moderators may let them be heard).',
         unsilence: '/unsilence NAME: let them be heard again.',
         respawn: '/respawn NAME: put them back where one comes in.',
+        role: '/role NAME spectator [1h|1d|7d|forever] [why]: they may look and play, not build; /role NAME guest lifts it. Owners: /role NAME builder or moderator here.',
     }[verb];
 }

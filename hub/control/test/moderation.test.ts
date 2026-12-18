@@ -186,6 +186,16 @@ describe('moderation from the command line', () => {
         assert.match(out.at(-1) ?? '', /did:plc:b+ {2}by the hub's admin until .+ {2}"noise"$/);
         await cli('space', 'unsilence', '@bob.example');
         assert.match(out.at(-1) ?? '', /can be heard on the hub again/);
+        //  steps short of a ban (H48 step 6): starting silenced, a spectator
+        await cli('space', 'silence', Bob, '--soft', '--for', '1h');
+        assert.match(out.at(-1) ?? '', /starts silenced in each place until/);
+        await cli('space', 'unsilence', Bob);
+        assert.match(out.at(-1) ?? '', /can be heard on the hub again/);
+        await cli('space', 'role', '@bob.example', 'spectator', '--reason', 'griefing');
+        assert.match(out.at(-1) ?? '', /may look and play, not build, for good/);
+        await cli('space', 'role', Bob, 'guest');
+        assert.match(out.at(-1) ?? '', /may build again/);
+        await assert.rejects(cli('space', 'role', Bob, 'builder'), /spectator or guest/);
         //  kick and respawn: asked of the running hub, through the log
         await cli('space', 'kick', Bob);
         await cli('space', 'respawn', Bob);

@@ -982,6 +982,9 @@ export interface BuildingDeps {
     copyFile?: (did: string, file: string) => Promise<{ ok: boolean; said: string }>;
     //  builders' drafts (drafts.ts, step 3b); none: no drafting
     drafts?: Drafts;
+    //  why |did| may not build in |placeId| at all, drafts too (a
+    //  spectator, hub plan H48 step 6); null if they may
+    spectator?: (did: string, placeId: string) => string | null;
     //  a line for someone, on every stream they have, in their language
     //  (|line| given their Accept-Language); and a person's name to say
     tell?: (did: string, line: (accept: string | undefined) => string) => void;
@@ -1611,6 +1614,11 @@ export class Building {
         //  in a place dug in a draft: only its builder and their team build,
         //  in that draft
         const root = real.draftOf ? world.place(real.draftOf.place) : real;
+        //  a spectator (H48 step 6): no building, nor drafting; play stays
+        const watching = (Changes.has(name) || DraftCommands.includes(name)) && 'drafts' !== name ? this.deps.spectator?.(did, root?.id ?? real.id) : null;
+        if (watching) {
+            return said('build.spectator', watching);
+        }
         if (real.draftOf && (!root || this.draftFor(did, root.id)?.owner !== real.draftOf.owner)) {
             return 'history' === name || 'features' === name ? this.apply(did, name, rest, input, real, lang, units, t, true) : r('draft.notYours', { place: real.title });
         }

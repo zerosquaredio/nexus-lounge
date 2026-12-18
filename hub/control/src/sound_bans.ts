@@ -21,6 +21,7 @@ export type SoundBanScope = 'place' | 'owner' | 'hub';
 
 export interface SoundBan {
     id: number;
+    kind: BanKind;
     //  their DID
     subject: string;
     scope: SoundBanScope;
@@ -36,8 +37,10 @@ export interface SoundBan {
 
 export const MaxReason = 300;
 
-//  sound: not heard; entry: kept out
-export type BanKind = 'sound' | 'entry';
+//  sound: not heard; entry: kept out; build: a spectator, who may not
+//  build (H48 step 6); soft: starts silenced on the whole hub, a place's
+//  moderators letting them be heard there (heard, one such place)
+export type BanKind = 'sound' | 'entry' | 'build' | 'soft' | 'heard';
 
 export class PlaceBans {
     private readonly db: DatabaseSync;
@@ -145,8 +148,17 @@ export class EntryBans extends PlaceBans {
     }
 }
 
+//  A spectator (H48 step 6, Resonite's role): may not build or draft, on
+//  the hub, in a place, or in an owner's places
+export class BuildBans extends PlaceBans {
+    constructor(db: DatabaseSync, now: () => number = Date.now) {
+        super(db, 'build', now);
+    }
+}
+
 interface Row {
     id: number;
+    kind: BanKind;
     subject: string;
     scope: SoundBanScope;
     place: string | null;
@@ -161,6 +173,7 @@ interface Row {
 function fromRow(r: Row): SoundBan {
     return {
         id: r.id,
+        kind: r.kind,
         subject: r.subject,
         scope: r.scope,
         place: r.place,
@@ -177,6 +190,9 @@ function fromRow(r: Row): SoundBan {
 export function soundBanText(b: SoundBan, where: string): string {
     const until = b.until ? ` until ${b.until.slice(0, 16).replace('T', ' ')} UTC` : '';
     const why = b.reason ? ` (${b.reason})` : '';
+    if ('soft' === b.kind) {
+        return `You start silenced in each place on this hub${until}${why}: its moderators or owners may let you be heard there. You can still listen, and type.`;
+    }
     if ('hub' === b.scope) {
         return `You can't be heard on this hub${until}: its moderators turned your sound off${why}. You can still listen, and type.`;
     }
@@ -191,4 +207,13 @@ export function entryBanText(b: SoundBan, where: string): string {
     return 'owner' === b.scope
         ? `${b.by} has asked you to keep out of their places${until}${why}.`
         : `${b.by} has asked you to keep out of ${where}${until}${why}.`;
+}
+
+//  What a spectator is told when they try to build
+export function buildBanText(b: SoundBan, where: string): string {
+    const until = b.until ? ` until ${b.until.slice(0, 16).replace('T', ' ')} UTC` : '';
+    const why = b.reason ? ` (${b.reason})` : '';
+    const whom = 'hub' === b.scope ? "this hub's moderators" : b.by;
+    const there = 'hub' === b.scope ? 'on this hub' : 'owner' === b.scope ? `in ${b.by}'s places` : `in ${where}`;
+    return `You can look and play ${there}${until}, but not build: ${whom} made you a spectator${why}.`;
 }

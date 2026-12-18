@@ -1033,7 +1033,7 @@ export const ChatScript = String.raw`(function () {
     }
     var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /face NAME (or /face north...), /mood happy (sad, angry, surprised, relaxed, none), /emoji 👍, /jump (or /jump north, up...), /enter SYSTEM, /who, ' +
         '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME, /voice text|audio|both, /voice spoken on|off, /listen, /roomsound. ' +
-        'Where you have the say: /kick NAME, /ban NAME [7d] [why], /unban NAME, /silence NAME [1h] [why], /unsilence NAME, /respawn NAME.';
+        'Where you have the say: /kick NAME, /ban NAME [7d] [why], /unban NAME, /silence NAME [soft] [1h] [why], /unsilence NAME, /respawn NAME, /role NAME spectator|guest|builder|moderator.';
     //  the commands the hub reads as typed, as it last sent them (space.commands)
     var hubCommands = [];
     //  The world's commands; true if it was one
@@ -1066,7 +1066,7 @@ export const ChatScript = String.raw`(function () {
             case 'me': if (arg) { raw('PRIVMSG ' + here + ' :\x01ACTION ' + arg + '\x01'); } return true;
             case 'look': case 'l': look(arg); return true;
             case 'who': case 'users': who(); return true;
-            case 'kick': case 'ban': case 'unban': case 'silence': case 'unsilence': case 'respawn':
+            case 'kick': case 'ban': case 'unban': case 'silence': case 'unsilence': case 'respawn': case 'role':
                 moderateCommand(name, arg); return true;
             case 'go': if (arg) { liveSend('go', { exit: arg }); } else { system('Go which way?'); } return true;
             case 'use': useCommand(arg); return true;

@@ -550,7 +550,10 @@ a board's door, with the same words as `hubctl` (Resonite's):
 | `/silence NAME [1h\|1d\|forever] [why]` | their sound off; they still hear, type and read |
 | `/unsilence NAME` | their sound back on |
 | `/respawn NAME` | back where one comes in, in the place they're in (for someone stuck) |
-| `/moderators WHO` | (a place's owners) name its moderators; `none` for nobody |
+| `/silence NAME soft [time] [why]` | (the hub's) they **start silenced** in each place, where its owners or moderators may let them be heard with `/unsilence` |
+| `/role NAME spectator [time] [why]` | a **spectator**: may look and play, not build or draft (on the whole hub for its moderators, who may ban; in all their places for an owner); `/role NAME guest` lifts it |
+| `/role NAME builder` or `moderator` | (a place's owners, standing in it) one of its builders or moderators; `guest` takes that away too |
+| `/moderators WHO` | (a place's owners) name its moderators, sets of people; `none` for nobody |
 | `/users` | who is where (as `/who`) |
 
 NAME is a name as shown (with or without the @), or for someone not
@@ -573,6 +576,10 @@ there an @handle that has signed in here, or a DID. Who may do what:
 - **People are told** who did it and why, at the door or when they speak.
 - **Every act is logged** with who did it (`hubctl space log`, the admin
   page's **Log**).
+- **Steps short of a ban** (H48 step 6): a spectator may still walk,
+  talk and play (carry, sit, use things), only not build; starting
+  silenced keeps someone quiet until a place's owners or moderators judge
+  they may be heard there. Both are logged and lifted as the rest are.
 - **Owners and moderators** have **In your places** on a person's card,
   as the hub's moderators have their own section, each with only their
   own powers.

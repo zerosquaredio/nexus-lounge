@@ -41,7 +41,7 @@ import { mobId } from './mobs.ts';
 import type { KeptObject } from './board_objects.ts';
 import { formatSet, Groups, resolveSets, type GroupPerson, type GroupSet } from './groups.ts';
 import { Profiles } from './profiles.ts';
-import { SoundBans } from './sound_bans.ts';
+import { BuildBans, PlaceBans, SoundBans } from './sound_bans.ts';
 import { SpaceNowFile, type SpaceNow } from './space_now.ts';
 import { AbuseKinds, AbuseReports, type AbuseReport } from './abuse.ts';
 import { sizeText, Usage as UsageTrends } from './usage.ts';
@@ -345,11 +345,16 @@ words (its headless server's); the older names still work
                          (also: space unblock)
   space bans [--all]     bans in force, and whose sound is off on the hub
                          (--all: lifted and ended ones too) (also: space blocks)
-  space silence WHO [--for 1h|1d|7d] [--reason TEXT]
+  space silence WHO [--soft] [--for 1h|1d|7d] [--reason TEXT]
                          their sound off on the whole hub: they still hear,
-                         type and read. For good unless --for
+                         type and read. For good unless --for. --soft: they
+                         start silenced in each place, where its owners or
+                         moderators may let them be heard
   space unsilence WHO    their sound back on
   space respawn WHO      put them back where one comes in, in their place
+  space role WHO spectator [--for 1h|1d|7d] [--reason TEXT]
+                         they may look and play, not build or draft, on the
+                         whole hub; space role WHO guest lifts it
   space move DID [PLACE] [--near WHAT]
                          move someone in the world (they're told): to PLACE
                          (a place's id), or by WHAT in theirs
@@ -415,7 +420,7 @@ The full reference: docs/admin/hubctl.md
 `;
 
 //  options that take no value
-const Flags = new Set(['room', 'chat', 'all', 'json', 'reset', 'dry-run']);
+const Flags = new Set(['room', 'chat', 'soft', 'all', 'json', 'reset', 'dry-run']);
 
 //  What others wrote, safe to print to a terminal
 function plain(text: string): string {
@@ -2232,7 +2237,7 @@ ${Usage}`);
             case 'space': {
                 const moderation = new Moderation(registry.db);
                 //  Resonite's words (H48) for the older ones
-                const said = need(positional, 1, 'users, kick, ban, unban, bans, silence, unsilence, respawn, move, reports, report, close or log');
+                const said = need(positional, 1, 'users, kick, ban, unban, bans, silence, unsilence, respawn, role, move, reports, report, close or log');
                 const what = ({ ban: 'block', bans: 'blocks' } as Record<string, string>)[said] ?? said;
                 //  someone with an account, by DID or by an @handle that signed in here
                 const didOf = (text: string): string => {
@@ -2265,12 +2270,36 @@ ${Usage}`);
                     console.log(`Asked the running hub to ${'kick' === what ? 'send' : 'respawn'} ${did}${'kick' === what ? ' to the entryway' : ''}; its log says whether it did.`);
                     return;
                 }
+                //  a spectator, who may look and play but not build, or a guest
+                //  again (H48 step 6, Resonite's roles)
+                if ('role' === what) {
+                    const did = didOf(need(positional, 2, 'WHO'));
+                    const role = need(positional, 3, 'spectator or guest');
+                    const bans = new BuildBans(registry.db);
+                    if ('guest' === role) {
+                        const on = bans.active(did).filter(b => 'hub' === b.scope);
+                        on.forEach(b => bans.lift(b.id));
+                        moderation.log('guest', did, 'may build again, by the admin');
+                        console.log(on.length ? `${did} may build again.` : `${did} wasn't a spectator on the hub.`);
+                        return;
+                    }
+                    if ('spectator' !== role) {
+                        throw new HubError('usage', 'A role on the whole hub is spectator or guest (builder and moderator are a place\'s: hubctl world builders, world moderators)');
+                    }
+                    const b = bans.ban(did, 'hub', {}, { did: config.admins.root ?? 'hubctl', label: "the hub's admin" }, parseDuration(options.for ?? 'forever'), options.reason ?? '');
+                    moderation.log('spectator', did, `hub${b.until ? ` until ${b.until}` : ''}${b.reason ? `: ${b.reason}` : ''}`);
+                    console.log(`#${b.id}  ${did} may look and play, not build${b.until ? `, until ${b.until}` : ', for good'}.`);
+                    return;
+                }
                 if ('silence' === what || 'unsilence' === what) {
                     const did = didOf(need(positional, 2, 'WHO'));
                     const bans = new SoundBans(registry.db);
+                    const soft = new PlaceBans(registry.db, 'soft');
                     if ('unsilence' === what) {
                         const on = bans.active(did).filter(b => 'hub' === b.scope);
-                        if (!on.length) {
+                        const softly = soft.active(did);
+                        softly.forEach(b => soft.lift(b.id));
+                        if (!on.length && !softly.length) {
                             console.log("Their sound isn't off on the hub.");
                             return;
                         }
@@ -2279,7 +2308,9 @@ ${Usage}`);
                         console.log(`${did} can be heard on the hub again.`);
                         return;
                     }
-                    const b = bans.ban(
+                    //  --soft: starts silenced in each place, its moderators
+                    //  letting them be heard there (H48 step 6)
+                    const b = (options.soft ? soft : bans).ban(
                         did,
                         'hub',
                         {},
@@ -2288,7 +2319,7 @@ ${Usage}`);
                         options.reason ?? ''
                     );
                     moderation.log('sound-ban', did, `hub${b.until ? ` until ${b.until}` : ''}${b.reason ? `: ${b.reason}` : ''}`);
-                    console.log(`#${b.id}  ${did}'s sound is off on the hub${b.until ? ` until ${b.until}` : ', for good'}.`);
+                    console.log(`#${b.id}  ${did}${options.soft ? ' starts silenced in each place' : "'s sound is off on the hub"}${b.until ? ` until ${b.until}` : ', for good'}.`);
                     return;
                 }
                 const id = (): number => {

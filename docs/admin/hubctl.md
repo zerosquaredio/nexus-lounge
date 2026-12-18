@@ -305,8 +305,9 @@ and `unban` also `user@bbs` (a BBS member without an AT account) or
 | `hubctl space ban WHO [--chat] [--for 30m\|12h\|7d] [--reason TEXT]` | Keep them out of the whole common space (every place, the boards' rooms in it, its chat and voice), or with `--chat` only its chat; for good unless `--for`. They are told it was the hub's admin, and why. |
 | `hubctl space unban WHO\|ID` | Lift their bans (or one, by its ID from `space bans`). |
 | `hubctl space bans [--all]` | Bans in force, and whose sound is off on the hub. `--all`: lifted and ended ones too. |
-| `hubctl space silence WHO [--for 1h\|1d\|7d] [--reason TEXT]` | Turn their sound off on the whole hub, for good unless `--for`: they still hear, type and read. |
-| `hubctl space unsilence WHO` | Their sound back on. |
+| `hubctl space silence WHO [--soft] [--for 1h\|1d\|7d] [--reason TEXT]` | Turn their sound off on the whole hub, for good unless `--for`: they still hear, type and read. `--soft`: they **start silenced** in each place instead, where its owners or moderators may let them be heard (Resonite's mute ban). |
+| `hubctl space unsilence WHO` | Their sound back on (a soft one too). |
+| `hubctl space role WHO spectator [--for 1h\|1d\|7d] [--reason TEXT]` | A **spectator** on the whole hub (Resonite's role): they may look and play, not build or draft. `space role WHO guest` lifts it. |
 | `hubctl space respawn WHO` | Put them back where one comes in, in the place they're in (for someone stuck). |
 | `hubctl space move DID [PLACE] [--near WHAT]` | Move someone in the world: to `PLACE` (a place's id), or by `WHAT` in theirs (`exit:north`, `person:did:…`, `leaf:coolbbs`, …). They are told a moderator moved them. |
 | `hubctl space reports [--all]` | Open reports about people in the space, and where each was made. `--all`: closed ones too. |

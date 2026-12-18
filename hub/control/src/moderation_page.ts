@@ -72,7 +72,9 @@ ${
                   undefined !== hub.ban
                       ? `<p>${lasting('who-a-for', hub.ban)}
 <button type="button" id="who-a-block" class="danger small" data-sure="Ban them from the space?">Ban from the space</button>
-<button type="button" id="who-a-unblock" class="small">Unban</button></p>`
+<button type="button" id="who-a-unblock" class="small">Unban</button></p>
+<p><button type="button" id="who-a-spectator" class="small" data-sure="Let them look and play, but not build?">Spectator</button>
+<button type="button" id="who-a-guest" class="small">Guest again</button></p>`
                       : ''
               }</section>`
             : '';
@@ -86,7 +88,9 @@ ${
                   ? `
 <p>${lasting('who-p-for')}
 <button type="button" id="who-p-ban" class="danger small" data-sure="Keep them out of all your places?">Keep out of your places</button>
-<button type="button" id="who-p-unban" class="small">Let back in</button></p>`
+<button type="button" id="who-p-unban" class="small">Let back in</button></p>
+<p><button type="button" id="who-p-spectator" class="small" data-sure="Let them look and play in your places, but not build?">Spectator in your places</button>
+<button type="button" id="who-p-guest" class="small">Guest again</button></p>`
                   : ''
           }</section>`
         : '';
@@ -362,13 +366,16 @@ export const WhoScript = String.raw`(function () {
         });
     });
     //  in one's own places (H48): as typed, by their DID
-    [['who-p-kick', 'kick'], ['who-p-respawn', 'respawn'], ['who-p-ban', 'ban', 'who-p-for'], ['who-p-unban', 'unban']].forEach(function (b) {
+    //  (and roles, H48 step 6: [id, command, its time's select, the role])
+    [['who-p-kick', 'kick'], ['who-p-respawn', 'respawn'], ['who-p-ban', 'ban', 'who-p-for'], ['who-p-unban', 'unban'],
+     ['who-p-spectator', 'role', 'who-p-for', 'spectator'], ['who-p-guest', 'role', '', 'guest'],
+     ['who-a-spectator', 'role', 'who-a-for', 'spectator'], ['who-a-guest', 'role', '', 'guest']].forEach(function (b) {
         var button = byId(b[0]);
         if (!button) { return; }
         button.addEventListener('click', function () {
             if (!current || !sure(button) || 0 !== current.person.indexOf('person:did:')) { return; }
             var time = b[2] ? ' ' + byId(b[2]).value : '';
-            post('/space/moderate', { command: b[1], text: current.person.slice(7) + time }).then(function (r) {
+            post('/space/moderate', { command: b[1], text: current.person.slice(7) + (b[3] ? ' ' + b[3] : '') + time }).then(function (r) {
                 tell(r.ok, r.ok ? r.body.said : (r.body.error || 'That did not work.'));
             }).catch(function () { tell(false, 'That did not work.'); });
         });
