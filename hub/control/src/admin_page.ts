@@ -27,6 +27,7 @@ export const AdminPeoplePath = '/admin/people';
 export const AdminLogPath = '/admin/log';
 export const AdminVersionsPath = '/admin/versions';
 export const AdminPlacesPath = '/admin/places';
+export const AdminThemesPath = '/admin/themes';
 //  the log's entries a page at a time
 export const AdminLogPage = 50;
 
@@ -38,8 +39,9 @@ export const AdminViews: Record<string, AdminView> = {
     [AdminLogPath]: 'log',
     [AdminVersionsPath]: 'versions',
     [AdminPlacesPath]: 'places',
+    [AdminThemesPath]: 'themes',
 };
-export type AdminView = 'waiting' | 'boards' | 'people' | 'log' | 'versions' | 'places';
+export type AdminView = 'waiting' | 'boards' | 'people' | 'log' | 'versions' | 'places' | 'themes';
 
 export interface WaitingRoom {
     placeId: string;
@@ -125,7 +127,8 @@ export type AdminWhat =
     | 'nodes'
     | 'place'
     | 'ban'
-    | 'moderator';
+    | 'moderator'
+    | 'theme';
 export type AdminAct =
     | 'approve'
     | 'reject'
@@ -151,7 +154,9 @@ export type AdminAct =
 
 //  Which page an act is on, to go back to
 export function viewOf(what: AdminWhat): AdminView {
-    return 'place' === what
+    return 'theme' === what
+        ? 'themes'
+        : 'place' === what
         ? 'places'
         : ['board', 'grant', 'declined', 'nodes'].includes(what)
         ? 'boards'
@@ -168,7 +173,9 @@ export function pathOf(view: AdminView): string {
               ? AdminVersionsPath
               : 'places' === view
                 ? AdminPlacesPath
-                : AdminPath;
+                : 'themes' === view
+                  ? AdminThemesPath
+                  : AdminPath;
 }
 
 //  Acts that take a second step, saying what will happen: those that
@@ -371,12 +378,39 @@ form.add label { margin-right: 0.5rem; }
 .wide th, .wide td { padding: 0.2rem 0.5rem; text-align: right; white-space: nowrap; }
 .wide th:first-child, .wide td:first-child { text-align: left; }
 </style>
-<nav class="admin-nav" aria-label="The admin pages">${link('waiting', 'What waits')} · ${link('boards', 'Systems')} · ${link('people', 'People')} · ${link('places', 'Places')} · ${link('log', 'Log')} · ${link('versions', 'Versions')}</nav>
+<nav class="admin-nav" aria-label="The admin pages">${link('waiting', 'What waits')} · ${link('boards', 'Systems')} · ${link('people', 'People')} · ${link('places', 'Places')} · ${link('themes', 'Themes')} · ${link('log', 'Log')} · ${link('versions', 'Versions')}</nav>
 ${notice ? `<p class="notice ${notice.ok ? 'ok' : 'bad'}" role="${notice.ok ? 'status' : 'alert'}">${esc(notice.text)}</p>` : ''}
 ${body}
 <p class="dim">Everything here can also be done with <code>hubctl</code>; the moderation log records changes made
 here as <code>web:</code> and your DID. Adding or removing systems, tokens, bans and the hub's settings stay on the
 command line.</p>`;
+}
+
+//  Shared themes (design pass step 5): each with who made it, stopped (its
+//  name, say) or let be shared again. Stopping one leaves it its maker's
+export interface AdminTheme {
+    id: number;
+    name: string;
+    by: string;
+    colours: string[];
+    stopped: boolean;
+}
+
+export function themesBody(list: AdminTheme[], notice?: { ok: boolean; text: string }): string {
+    const rows = list.map(
+        t => `<div class="item"><p><span class="swatches" aria-hidden="true">${t.colours
+            .map(c => `<span style="display:inline-block;width:1rem;height:1rem;background:${esc(c)}"></span>`)
+            .join('')}</span> <strong>${esc(t.name)}</strong> by ${esc(t.by)}${t.stopped ? ' <span class="dim">(stopped)</span>' : ''}</p>
+${t.stopped ? button('theme', String(t.id), 'unhide', 'Let it be shared again') : button('theme', String(t.id), 'hide', 'Stop sharing it')}</div>`
+    );
+    return frame(
+        'themes',
+        notice,
+        `<h2>Shared themes</h2>
+<p>Themes people made and shared for others here to use. Stopping one takes it off the list and away from those
+using it (they go back to the hub’s); its maker keeps it.</p>
+${rows.length ? rows.join('\n') : '<p class="dim">Nobody has shared one yet.</p>'}`
+    );
 }
 
 //  Stage 2: the boards, each with its state and what it may do

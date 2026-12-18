@@ -55,6 +55,12 @@ Three more pages, linked at the top of each:
   listings hidden from the directory, blocked art, and accounts whose art
   is refused. Each can be lifted, and new ones added, as `hubctl space
   block`, `directory hide`, `asset block` and `asset refuse` would.
+- **Themes** (`/admin/themes`): page themes people made and shared for
+  others to use. **Stop sharing it** takes one off the list and away from
+  anyone using it (they go back to the hub's); its maker keeps it. **Let it
+  be shared again** undoes that. Both are logged (`theme-stop`,
+  `theme-allow`). A theme is only colours, a font and how art is drawn, each
+  checked for readable text, so what you'd stop one for is usually its name.
 - **Log** (`/admin/log`): the moderation log, newest first, 50 at a time
   with a link to older entries, each saying who did it (on this page, with
   hubctl, or the hub itself), as `hubctl space log` shows it; and the

@@ -220,7 +220,8 @@ describe('the viewer', () => {
     const loading = codeOf('web/model_load.js').join('\n');
 
     it('is the scripts the harness serves, no more and no fewer', () => {
-        assert.deepEqual(filesUnder(join(control, 'web')), [...ViewerScripts].sort());
+        //  and the theme editor's, which its page serves itself (step 5)
+        assert.deepEqual(filesUnder(join(control, 'web')), [...ViewerScripts, 'theme_edit.js'].sort());
     });
 
     it('uses nothing the model page forbids', () => {

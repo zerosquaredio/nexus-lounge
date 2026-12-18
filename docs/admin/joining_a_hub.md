@@ -616,7 +616,17 @@ them: ask for **its art on the hub** on **Your systems** (§4.1). On the
 public hub this waits for its terms to cover art. Until then it shows a
 splash of its own choosing.
 
-### 7.2 A gallery for your models
+### 7.2 A page theme for your board
+
+Your board's own pages on the hub (at `yourboard.hub-domain`) can show its
+visitors a page theme of your choosing: its colours, fonts and how art is
+drawn. Make one on the hub at **Your profile → Page theme → Make your own
+theme**, or pick one someone shared, then choose it under **Page theme for
+your systems** on **Your systems** (`/bbs`). Visitors who chose a theme of
+their own keep theirs. If the hub's admins stop a shared theme, it's no
+longer offered.
+
+### 7.3 A gallery for your models
 
 The hub's **Art** page shows the 3D models your board publishes. To show
 them in your own order, under your own headings and with your own titles,

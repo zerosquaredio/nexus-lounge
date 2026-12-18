@@ -99,6 +99,7 @@ import {
     AdminViews,
     versionsBody,
     placesBody,
+    themesBody,
     boardsBody,
     logBody,
     CarriedFields,
@@ -162,7 +163,9 @@ import { DrawingModels, DrawingWorkers, modelPagePolicy, viewerFile, ViewerStyle
 import { boardReport, LookPreviews, PreviewFilePath, PreviewPath, previewPageBody, PreviewStyle } from './look_preview.ts';
 import { gridText, parseAnsi } from './ansi.ts';
 import { artHtml, ArtStyle } from './art_html.ts';
-import { type View, viewById, viewCss, ViewCookie, ViewPath, viewPicker, Views } from './views.ts';
+import { AtkinsonPaths, type View, viewCss, ViewCookie, ViewPath, viewPicker, Views } from './views.ts';
+import { MaxThemeName, Themes, themeFromForm, themeView, themeViewId, valuesOf } from './themes.ts';
+import { BoardThemePath, boardThemeSection, ThemeDeletePath, themeEditor, ThemePath, themesPage, ThemeScriptPath } from './theme_page.ts';
 import type { AssetLibrary, PublicItem } from './assets.ts';
 import type { Pictures } from './pictures.ts';
 import { claimsOf, type MemberAssets } from './member_assets.ts';
@@ -349,6 +352,26 @@ const VgaFont = (() => {
         return null;
     }
 })();
+//  Atkinson Hyperlegible (the Braille Institute's, SIL OFL 1.1), served for
+//  the themes that use it
+const AtkinsonFonts = (() => {
+    try {
+        return {
+            regular: readFileSync(new URL('../fonts/AtkinsonHyperlegible-Regular.ttf', import.meta.url)),
+            bold: readFileSync(new URL('../fonts/AtkinsonHyperlegible-Bold.ttf', import.meta.url)),
+        };
+    } catch {
+        return null;
+    }
+})();
+//  the theme editor's script (web/theme_edit.js)
+const ThemeScript = (() => {
+    try {
+        return readFileSync(new URL('../web/theme_edit.js', import.meta.url));
+    } catch {
+        return null;
+    }
+})();
 const MaxForm = 8 * 1024;
 //  a line said aloud, in characters: about 15 seconds of speech, and under
 //  chat's own 400 bytes for most languages
@@ -490,7 +513,11 @@ export function createSite(deps: SiteDeps): Site {
     const secure = config.site.publicUrl.startsWith('https://');
     const signinLimit = new Limiter(10, 10 * 60 * 1000, now);
     const changeLimit = new Limiter(10, 60 * 60 * 1000, now);
+    //  saving themes, apart: one tries colours a few times (step 5)
+    const themeLimit = new Limiter(60, 60 * 60 * 1000, now);
     const profiles = config.space.enabled ? new Profiles(registry.db, () => new Date(now())) : null;
+    //  people's own themes, their choices and boards' (design pass step 5)
+    const themes = new Themes(registry.db, () => new Date(now()));
     //  each place's own sound, where the hub has voice (build_voice.md §2f)
     const placeSound = deps.voice && config.space.enabled ? new PlaceSound(registry.db, now) : null;
     //  people whose sound is off: in a place, an owner's places, the hub (§2f)
@@ -1461,8 +1488,19 @@ export function createSite(deps: SiteDeps): Site {
                       ? adminVersionsBody(notice)
                       : 'places' === view
                         ? placesBody(buildRights?.places() ?? [], config.space.building.builders, notice)
-                        : adminBody(adminItems(), adminNameOf, notice);
-        const Titles: Record<AdminView, string> = { waiting: 'What waits', boards: 'Systems', people: 'People', places: 'Places', log: 'The log', versions: 'Versions' };
+                        : 'themes' === view
+                          ? themesBody(
+                                themes.shared(true).map(t => ({
+                                    id: t.id,
+                                    name: t.name,
+                                    by: t.values.by,
+                                    colours: [t.values.colours.bg, t.values.colours.fg, t.values.colours.accent],
+                                    stopped: t.stopped,
+                                })),
+                                notice
+                            )
+                          : adminBody(adminItems(), adminNameOf, notice);
+        const Titles: Record<AdminView, string> = { waiting: 'What waits', boards: 'Systems', people: 'People', places: 'Places', themes: 'Themes', log: 'The log', versions: 'Versions' };
         send(res, status, page(`Admin: ${Titles[view] ?? view}`, body, who));
     }
     //  What each system last spoke (protocols.ts), for the Versions page
@@ -1587,6 +1625,16 @@ export function createSite(deps: SiteDeps): Site {
                 adminLog().log('place-reset-now', id, `${n} home`);
                 log(`admin page: ${id} reset: ${n} things home`);
                 return ['reset', id];
+            }
+            //  a shared theme stopped, or let be shared again (step 5)
+            if ('theme' === what && ('hide' === act || 'unhide' === act)) {
+                const t = themes.get(Number(id));
+                if (!t || !themes.stop(t.id, 'hide' === act)) {
+                    throw new HubError('usage', 'There is no such theme.');
+                }
+                adminLog().log('hide' === act ? 'theme-stop' : 'theme-allow', `theme:${t.id}`, `${t.name} by ${t.values.by}`);
+                log(`admin page: theme ${t.id} ${'hide' === act ? 'stopped' : 'shared again'}`);
+                return ['hide' === act ? 'stopped' : 'allowed', t.name];
             }
             if ('nodes' === what && 'set' === act && 'limits' === id) {
                 const set = setNodeLimits(
@@ -1824,8 +1872,43 @@ export function createSite(deps: SiteDeps): Site {
         return page(t(req, 'page.notFound'), `<p>${esc(t(req, 'page.nothingHere'))}</p>`, signedIn);
     }
 
+    //  The theme a page is drawn with (design pass step 5): the one the
+    //  viewer chose (kept with them when signed in, else in their browser),
+    //  if they may still use it; else, on a board's own pages, the one the
+    //  board offers; else the hub's
     function viewOf(req: IncomingMessage | undefined): View {
-        return viewById(req ? cookies(req)[ViewCookie] : undefined);
+        if (!req) {
+            return Views[0]!;
+        }
+        const jar = cookies(req);
+        const viewer = signin.session(jar[Cookie])?.did ?? null;
+        const board = labelForHost(req.headers.host, config.domain);
+        const chosen = themes.viewFor((viewer ? themes.choice(viewer) : null) ?? jar[ViewCookie], viewer, board);
+        if (chosen) {
+            return chosen;
+        }
+        const offered = board ? themes.boardTheme(board) : null;
+        return (null === offered ? null : themes.viewFor(themeViewId(offered), viewer, board)) ?? Views[0]!;
+    }
+
+    //  The theme page's list for |who|, with how the last change went
+    function themesListFor(req: IncomingMessage, who: WebSession, notice?: { ok: boolean; text: string }): string {
+        const mine = themes.mine(who.did);
+        const shared = themes.shared().filter(t => t.owner !== who.did);
+        return themesPage({
+            mine,
+            shared,
+            current: viewOf(req),
+            starts: [...Views, ...mine.map(themeView), ...shared.map(themeView)],
+            notice,
+        });
+    }
+
+    //  The themes a viewer may pick from, beyond the hub's: their own, and
+    //  the one they have on now
+    function pickable(did: string | null, current: View): View[] {
+        const own = did ? themes.mine(did).map(themeView) : [];
+        return own.some(v => v.id === current.id) || Views.some(v => v.id === current.id) ? own : [...own, current];
     }
 
     //  The view cookie: for the hub's whole domain when its site is at that
@@ -2402,7 +2485,10 @@ straight away; its daily usage totals; and any abuse reports or moderation recor
         const add = canAdd ? '<p><a href="/register">Register another system</a></p>' : '';
         return page(
             'Your systems',
-            `${error ? `<p class="error">${esc(error)}</p>` : ''}${list}${entranceSection(mine)}${filesSection(mine)}${accessSection(who, accessNotice)}${mobsSection(who, mobsNotice)}${applicationList(who)}${add}${account(mine)}${remove}`,
+            `${error ? `<p class="error">${esc(error)}</p>` : ''}${list}${entranceSection(mine)}${boardThemeSection(
+                mine.filter(b => 'bbs' === b.kind && 'active' === b.state).map(b => ({ name: b.name, theme: themes.boardTheme(b.name) })),
+                [...themes.mine(who.did), ...themes.shared().filter(t => t.owner !== who.did)]
+            )}${filesSection(mine)}${accessSection(who, accessNotice)}${mobsSection(who, mobsNotice)}${applicationList(who)}${add}${account(mine)}${remove}`,
             who
         );
     }
@@ -2915,9 +3001,10 @@ ${mudKeysSection(who)}
 <h2>Controls</h2>
 <p>The keys and game controllers you move with in the world: <a href="${ControlsPath}">Controls</a>.</p>
 <h2>Page theme</h2>
-<p>How the hub's pages look to you: colours, fonts, and how art is drawn. Kept in your browser, so it
-follows you to systems' own pages here too.</p>
-<p>${viewPicker(view, '/me')}</p>
+<p>How the hub's pages look to you: colours, fonts, and how art is drawn. Kept with you, so it follows
+you to your other devices and to systems' own pages here.</p>
+<p>${viewPicker(view, '/me', ViewPath, pickable(who.did, view))}</p>
+<p><a href="${ThemePath}">Make your own theme, or use one someone shared</a></p>
 <h2>Remove your profile</h2>
 <form method="post" action="/me/forget"><button class="danger">Remove it and sign out</button></form>
 <p class="hint">The hub keeps only what is shown above. Removing it signs you out everywhere; signing in
@@ -5032,6 +5119,10 @@ ${deps.webterm ? `<li><a href="${esc(`${hub}${mudPlayPath(mud.name)}?connect=1`)
         if (VgaFontPath === path && VgaFont) {
             return sendFont(req, res);
         }
+        //  Atkinson Hyperlegible, a theme's font (design pass step 5)
+        if ((AtkinsonPaths.regular === path || AtkinsonPaths.bold === path) && AtkinsonFonts) {
+            return sendTtf(req, res, AtkinsonPaths.regular === path ? AtkinsonFonts.regular : AtkinsonFonts.bold);
+        }
         const webterm = deps.webterm;
         if (webterm && `${WebTermPath}config.json` === path) {
             res.writeHead(200, {
@@ -5090,6 +5181,16 @@ ${deps.webterm ? `<li><a href="${esc(`${hub}${mudPlayPath(mud.name)}?connect=1`)
         }
         res.writeHead(200, headers);
         res.end('HEAD' === req.method ? undefined : found.file.body);
+    }
+
+    function sendTtf(req: IncomingMessage, res: ServerResponse, body: Buffer): void {
+        res.writeHead(200, {
+            'Content-Type': 'font/ttf',
+            'Content-Length': String(body.length),
+            'Cache-Control': 'public, max-age=86400',
+            'X-Content-Type-Options': 'nosniff',
+        });
+        res.end('HEAD' === req.method ? undefined : body);
     }
 
     function sendFont(req: IncomingMessage, res: ServerResponse): void {
@@ -5691,11 +5792,21 @@ ${footer()}`,
             }
 
             if (ViewPath === path) {
-                const view = Views.find(v => v.id === form.get('view'));
                 //  back to the page it came from, on this hub only
                 const to = viewBack(form.get('back') ?? '/');
+                let board: string | null = null;
+                try {
+                    board = labelForHost(new URL(to, config.site.publicUrl).host, config.domain);
+                } catch {
+                    board = null;
+                }
+                const view = themes.viewFor(form.get('view'), who?.did ?? null, board);
                 if (!view) {
                     return redirect(res, to);
+                }
+                //  kept with them too, when signed in, so it follows them
+                if (who) {
+                    themes.choose(who.did, view.id);
                 }
                 return redirect(res, to, { 'Set-Cookie': viewCookie(view.id) });
             }
@@ -5920,6 +6031,46 @@ ${footer()}`,
                 return redirect(res, '/me');
             }
 
+            //  a theme of their own, saved or deleted (design pass step 5)
+            if (ThemePath === path || ThemeDeletePath === path) {
+                if (!themeLimit.allow(who.did)) {
+                    return send(res, 429, page('Too many changes', '<p>Try again later.</p>', who));
+                }
+                if (ThemeDeletePath === path) {
+                    const gone = themes.remove(who.did, Number(form.get('id')));
+                    return send(res, gone ? 200 : 404, page('Themes', themesListFor(req, who, gone ? { ok: true, text: 'Deleted. Anyone who used it is back to the hub’s.' } : { ok: false, text: 'That isn’t one of your themes.' }), who));
+                }
+                const id = form.get('id') ? Number(form.get('id')) : null;
+                const got = themeFromForm(form, who.handle ? `@${who.handle}` : who.did);
+                const shared = '1' === form.get('shared');
+                const again = (problems: string[]) =>
+                    send(res, 400, page('Theme', themeEditor({ id, name: got.name, values: got.values, shared, problems }), who), controlsHeaders());
+                if (got.problems.length) {
+                    return again(got.problems);
+                }
+                const saved = themes.save(who.did, id, got.name, got.values, shared);
+                if ('string' === typeof saved) {
+                    return again([saved]);
+                }
+                return send(res, 200, page('Themes', themesListFor(req, who, { ok: true, text: `Saved “${got.name}”. Press Use to see the hub in it.` }), who));
+            }
+
+            //  the theme a board offers on its own pages, its owner's choice
+            if (BoardThemePath === path) {
+                const name = (form.get('name') ?? '').trim().toLowerCase();
+                const bbs = registry.system(name);
+                if (!bbs || bbs.sysopDid !== who.did) {
+                    return send(res, 404, dashboard(who, `You have no system called "${name}".`));
+                }
+                const raw = form.get('theme') ?? '';
+                const t = raw ? themes.get(Number(raw)) : null;
+                if (raw && (!t || !themes.mayUse(t, who.did, null))) {
+                    return send(res, 400, dashboard(who, 'That theme isn’t yours or shared.'));
+                }
+                themes.setBoardTheme(bbs.name, t ? t.id : null);
+                return redirect(res, '/bbs');
+            }
+
             //  their controls (controls.ts), checked whole, or the defaults again
             if (profiles && ControlsPath === path) {
                 if (!changeLimit.allow(who.did)) {
@@ -6130,6 +6281,7 @@ ${footer()}`,
                     }
                     deps.pictures?.forget(who.did);
                     moderation?.forget(who.did);
+                    themes.forget(who.did);
                     for (const k of mudKeys.list({ did: who.did })) {
                         mudKeys.remove(k.id);
                     }
@@ -6530,6 +6682,10 @@ ${footer()}`,
         if (VgaFontPath === path && VgaFont) {
             return sendFont(req, res);
         }
+        //  Atkinson Hyperlegible, a theme's font (design pass step 5)
+        if ((AtkinsonPaths.regular === path || AtkinsonPaths.bold === path) && AtkinsonFonts) {
+            return sendTtf(req, res, AtkinsonPaths.regular === path ? AtkinsonFonts.regular : AtkinsonFonts.bold);
+        }
 
         //  a file is named by its hash, so it never changes: kept for a year,
         //  and never run as a page
@@ -6902,6 +7058,33 @@ ${footer()}`,
 
         if (chat && '/space/chat' === path) {
             return who ? chatPage(res, who) : redirect(res, '/signin');
+        }
+
+        //  the theme page (design pass step 5): one's themes and those shared,
+        //  or the editor for a new one or one's own; and its script
+        if (ThemeScriptPath === path && ThemeScript) {
+            res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+            return void res.end('HEAD' === req.method ? undefined : ThemeScript);
+        }
+        if (ThemePath === path) {
+            if (!who) {
+                return redirect(res, '/signin');
+            }
+            const by = who.handle ? `@${who.handle}` : who.did;
+            const edit = Number(url.searchParams.get('edit'));
+            if (url.searchParams.has('edit')) {
+                const t = themes.get(edit);
+                if (!t || t.owner !== who.did) {
+                    return send(res, 404, notFound(req, who));
+                }
+                return send(res, 200, page(`Change “${t.name}”`, themeEditor({ id: t.id, name: t.name, values: t.values, shared: t.shared, problems: [] }), who), controlsHeaders());
+            }
+            if (url.searchParams.has('new')) {
+                const from = themes.viewFor(url.searchParams.get('from'), who.did, null) ?? viewOf(req);
+                const name = Views.some(v => v.id === from.id) ? `My ${from.name}` : `${from.name}, mine`;
+                return send(res, 200, page('A new theme', themeEditor({ id: null, name: name.slice(0, MaxThemeName), values: valuesOf(from, by), shared: false, problems: [] }), who), controlsHeaders());
+            }
+            return send(res, 200, page('Themes', themesListFor(req, who), who));
         }
 
         //  the Controls page, its script, and the controls the map reads

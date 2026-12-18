@@ -80,7 +80,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 49;
+const SchemaVersion = 50;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -648,6 +648,31 @@ CREATE TABLE IF NOT EXISTS protocol_seen (
     version  TEXT NOT NULL,
     seen_at  TEXT NOT NULL,
     PRIMARY KEY (name, protocol)
+);
+--  themes people made (schema 50, themes.ts, design pass step 5): only
+--  values (colours, fonts, how art is drawn) as JSON, never CSS; shared
+--  ones others may use, unless the hub's admins have stopped them
+CREATE TABLE IF NOT EXISTS theme (
+    id         INTEGER PRIMARY KEY,
+    owner      TEXT NOT NULL,
+    name       TEXT NOT NULL,
+    body       TEXT NOT NULL,
+    shared     INTEGER NOT NULL DEFAULT 0,
+    stopped    INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS theme_owner ON theme (owner);
+--  the theme each person chose, kept so it follows them (schema 50): a
+--  view's id, the hub's own or "theme:<id>"
+CREATE TABLE IF NOT EXISTS theme_choice (
+    did  TEXT PRIMARY KEY,
+    view TEXT NOT NULL
+);
+--  the theme a board offers on its pages (schema 50), its owner's choice
+CREATE TABLE IF NOT EXISTS theme_board (
+    bbs   TEXT PRIMARY KEY REFERENCES bbs (name) ON DELETE CASCADE,
+    theme INTEGER NOT NULL
 );
 `;
 
