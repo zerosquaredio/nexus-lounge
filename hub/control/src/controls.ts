@@ -7,7 +7,8 @@
 import { HubError } from './errors.ts';
 import { objOrNull as obj } from './input.ts';
 
-export const KeyActions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'turnLeft', 'turnRight', 'sit', 'talk', 'labels'] as const;
+export const KeyActions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'turnLeft', 'turnRight', 'sit', 'talk', 'labels', 'mic', 'chat',
+    'wheel', 'neutral', 'happy', 'sad', 'angry', 'surprised', 'relaxed'] as const;
 //  a controller's: its stick (or a flight stick's roll and pitch) and
 //  throttle as axes, and the rest as buttons (or an axis past half way)
 export const PadActions = ['moveX', 'moveY', 'turn', 'throttle', 'up', 'down', 'run', 'jump', 'use'] as const;
@@ -41,15 +42,29 @@ export const DefaultControls: Readonly<Controls> = {
         run: ['ShiftLeft', 'ShiftRight'],
         jump: ['Space'],
         use: ['KeyE'],
-        //  turning on the spot (facing.md)
-        turnLeft: ['KeyQ'],
-        turnRight: ['KeyR'],
+        //  turning on the spot (facing.md): < and >, as VRChat's (the
+        //  owner's, 2026-12-18: R is the face wheel's, as VRChat's menu)
+        turnLeft: ['Comma'],
+        turnRight: ['Period'],
         //  sitting on what's near, or up again (H43 step c)
         sit: ['KeyX'],
         //  held, the mic on while voice is (build_voice.md §2a)
         talk: ['KeyZ'],
         //  the labels in the views: All, Nearby, People only, Off, in turn
         labels: ['KeyL'],
+        //  the mic on or off, while voice is (Resonite's M)
+        mic: ['KeyM'],
+        //  to the chat's text box (VRChat's Y)
+        chat: ['KeyY', 'Enter'],
+        //  faces and emoji (build_avatars.md): the wheel, as VRChat's menu
+        //  on R, and the faces by number (Shift and F1 to F6 as well, fixed)
+        wheel: ['KeyR'],
+        neutral: ['Digit0'],
+        happy: ['Digit1'],
+        sad: ['Digit2'],
+        angry: ['Digit3'],
+        surprised: ['Digit4'],
+        relaxed: ['Digit5'],
     },
     pads: {},
     preset: 'controller',
@@ -90,14 +105,18 @@ export function controlsOf(raw: string): Controls {
     for (const action of KeyActions) {
         const list = keysIn[action];
         if (undefined === list) {
-            //  an action added since they were saved: its default keys
-            keys[action] = [...(DefaultControls.keys[action] ?? [])];
+            //  an action added since they were saved: its default keys,
+            //  but those they've given another action (filled in below)
             continue;
         }
         if (!Array.isArray(list) || list.length > MaxKeys || !list.every(k => 'string' === typeof k && CodeRe.test(k))) {
             throw bad(`${action} takes up to ${MaxKeys} keys`);
         }
         keys[action] = [...new Set(list as string[])];
+    }
+    const taken = new Set(Object.values(keys).flat());
+    for (const action of KeyActions) {
+        keys[action] ??= (DefaultControls.keys[action] ?? []).filter(k => !taken.has(k));
     }
     const pads: Controls['pads'] = {};
     const padsIn = obj(c.pads ?? {});

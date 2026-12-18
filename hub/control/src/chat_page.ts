@@ -1023,7 +1023,7 @@ export const ChatScript = String.raw`(function () {
         return s.off ? 'Voices are off here: text only for now' + until + ' (set by ' + s.by + ').'
             : 'Voices are lowered here to ' + s.volume + '%' + until + ' (set by ' + s.by + ').';
     }
-    var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /face NAME (or /face north...), /jump (or /jump north, up...), /enter SYSTEM, /who, ' +
+    var Help = 'Say something to be heard here. /look, /look NAME, /go EXIT (or /north), /approach NAME, /face NAME (or /face north...), /mood happy (sad, angry, surprised, relaxed, none), /emoji 👍, /jump (or /jump north, up...), /enter SYSTEM, /who, ' +
         '/use NAME, /channels, /join #CHANNEL, /leave #CHANNEL, #CHANNEL text, /me waves, /art NAME, /voice text|audio|both, /voice spoken on|off, /listen, /roomsound.';
     //  the commands the hub reads as typed, as it last sent them (space.commands)
     var hubCommands = [];
@@ -1085,6 +1085,23 @@ export const ChatScript = String.raw`(function () {
                 //  /turn THING north: turning something a builder made (building.ts)
                 if ('turn' === name) { liveSend('build', { text: text }); return true; }
                 system('Nothing here called ' + arg + '.');
+                return true;
+            }
+
+            //  a face or an emoji for a few seconds (build_avatars.md, faces
+            //  and the wheel): /mood happy, /mood (none), /emoji 👍
+            case 'mood': {
+                var moods = ['happy', 'sad', 'angry', 'surprised', 'relaxed'];
+                var mood = (arg || 'neutral').toLowerCase();
+                if ('none' === mood || 'off' === mood) { mood = 'neutral'; }
+                if ('neutral' !== mood && moods.indexOf(mood) < 0) { system('Moods: ' + moods.join(', ') + ', or none.'); return true; }
+                liveSend('express', { face: mood });
+                return true;
+            }
+            case 'emoji': {
+                var Emoji = ['👍', '👋', '❤️', '😂', '😮', '😢', '😠', '🎉', '❓', '❗', '💤', '🤔'];
+                if (Emoji.indexOf(arg) < 0) { system('Emoji: ' + Emoji.join(' ')); return true; }
+                liveSend('express', { emoji: arg });
                 return true;
             }
 

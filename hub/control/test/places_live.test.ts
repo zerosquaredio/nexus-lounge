@@ -259,6 +259,56 @@ describe('places in the live model', () => {
         assert.equal((ben.sent.at(-1)!.text as string).length, 300);
     });
 
+    it('shows a face or an emoji to those in the place, the person too, but not to those who muted them (space.express, 1.29)', () => {
+        const { world, sources, profiles, registry } = setup();
+        const Cara = 'did:plc:caracaracaracaracaracara';
+        profiles.signedIn({ did: Cara, handle: 'cara.example' });
+        let t = 1_000_000;
+        const live = new Live(sources, { sessionValid: () => true }, () => {}, () => t);
+        const viewer = (did: string, p: ReturnType<typeof peer>) => ({
+            you: `person:${did}`, did, bbs: null, actor: did, allowed: () => true, why: () => '', muter: did,
+            view: { entities: [], presence: [], groups: [], links: [] } as LiveState, peer: p, at: null, atSince: '', acted: 0, said: [],
+        });
+        const [ana, ben, cara] = [peer(), peer(), peer()];
+        const va = viewer(Ana, ana);
+        live.viewers.add(va as never);
+        live.viewers.add(viewer(Ben, ben) as never);
+        live.viewers.add(viewer(Cara, cara) as never);
+        world.enter(Ana);
+        world.enter(Ben);
+        world.enter(Cara);
+        world.go(Cara, 'north');
+        const say = (m: object) => live.hear(va as never, JSON.stringify({ $type: 'nexus.cyberspace.dev.space.express', ...m }));
+        const got = (p: ReturnType<typeof peer>) => p.sent.filter(m => String(m.$type).endsWith('.expressed'));
+        say({ face: 'happy' });
+        assert.deepEqual(got(ben).map(m => [m.person, m.face]), [[`person:${Ana}`, 'happy']]);
+        assert.equal(got(ana).length, 1, 'her own figure too');
+        assert.equal(got(cara).length, 0, 'not in another place');
+        checkSpace(JSON.stringify(got(ben)[0]));
+        say({ emoji: '👍' });
+        assert.equal(got(ben).at(-1)!.emoji, '👍');
+        //  only the hub's faces and emoji, one at a time
+        for (const bad of [{ face: 'smug' }, { emoji: '💩' }, { emoji: 'hello' }, { face: 'happy', emoji: '👍' }, {}]) {
+            say(bad);
+        }
+        assert.equal(got(ben).length, 2);
+        //  not too often: three a second (what was refused counted too)
+        t += 2000;
+        for (const face of ['sad', 'angry', 'relaxed', 'surprised']) {
+            say({ face });
+        }
+        assert.deepEqual(got(ben).slice(2).map(m => m.face), ['sad', 'angry', 'relaxed']);
+        t += 2000;
+        say({ face: 'neutral' });
+        assert.equal(got(ben).at(-1)!.face, 'neutral');
+        //  not to someone who muted her
+        new Moderation(registry.db).mute(Ben, `person:${Ana}`, '@ana.example');
+        t += 2000;
+        say({ face: 'surprised' });
+        assert.equal(got(ben).length, 6);
+        assert.equal(got(ana).length, 7);
+    });
+
     it('moves a viewer by their word, answers what it cannot do, and tells everyone who moved', () => {
         const { world, sources } = setup();
         const live = new Live(sources, { sessionValid: () => true });

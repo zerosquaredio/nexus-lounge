@@ -1,0 +1,23 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.space.express",
+  "defs": {
+    "main": {
+      "type": "object",
+      "description": "Show a face or an emoji, one of the two, for a few seconds, to those in one's place (build_avatars.md, faces and the wheel). Since space 1.29.",
+      "properties": {
+        "face": {
+          "type": "string",
+          "knownValues": ["neutral", "happy", "sad", "angry", "surprised", "relaxed"],
+          "description": "One of VRM's emotions, or neutral to clear one."
+        },
+        "emoji": {
+          "type": "string",
+          "maxLength": 16,
+          "knownValues": ["👍", "👋", "❤️", "😂", "😮", "😢", "😠", "🎉", "❓", "❗", "💤", "🤔"],
+          "description": "One of the hub's emoji, shown over the person's head; any other is refused."
+        }
+      }
+    }
+  }
+}

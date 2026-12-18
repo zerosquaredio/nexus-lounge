@@ -364,9 +364,9 @@ const onTop = (color, opacity = 1) => new MeshBasicMaterial({ color, transparent
 const HandleKinds = /^(turn|lift|corner|anchor|front|leanF|leanS|sizeX|sizeY|sizeZ)$/;
 
 const WalkHelp =
-    'Drag, or ← → and Page Up / Page Down, to look around; the wheel, - + or two fingers to come nearer (in first person, to look further ahead); V first person; F full screen; Q R or the arrows to turn; click or tap to turn and walk to a spot, someone or something; hold, right-click or E to use it (open it, go through, face someone).';
+    'Drag, or ← → and Page Up / Page Down, to look around; the wheel, - + or two fingers to come nearer (in first person, to look further ahead); V first person; F full screen; < > or the arrows to turn; click or tap to turn and walk to a spot, someone or something; hold, right-click or E to use it (open it, go through, face someone).';
 const BuildHelp =
-    'Building: drag empty space, or Q R and Page Up / Page Down, to go round the room; the wheel, - + or two fingers to come nearer; right-drag, Shift-drag or two fingers to slide; C circles yourself or the room. Click a thing to choose it, drag it to move it, its ring to turn it, its arrow to raise it (Alt: finer). Hold or right-click the floor to walk there; keys walk too.';
+    'Building: drag empty space, or < > and Page Up / Page Down, to go round the room; the wheel, - + or two fingers to come nearer; right-drag, Shift-drag or two fingers to slide; C circles yourself or the room. Click a thing to choose it, drag it to move it, its ring to turn it, its arrow to raise it (Alt: finer). Hold or right-click the floor to walk there; keys walk too.';
 const BuildHelpTouch =
     'Building: drag empty space to go round the room, two fingers to come nearer and slide. Tap a thing to choose it; drag it, its ring or its arrow to move, turn or raise it. Hold the floor to walk there.';
 
@@ -510,6 +510,36 @@ function label(text, colour, height = 0.35, kind = 'thing') {
     Tags.add(sprite);
     sprite.material.addEventListener('dispose', () => Tags.delete(sprite));
     return sprite;
+}
+
+//  The faces a look may show (VRM's emotions), and each one's emoji for
+//  looks without it
+const FaceNames = ['happy', 'sad', 'angry', 'surprised', 'relaxed'];
+const FaceEmoji = { happy: '😊', sad: '😢', angry: '😠', surprised: '😮', relaxed: '😌' };
+//  An emoji in a round bubble, drawn once each
+const Bubbles = new Map();
+function bubbleTexture(emoji) {
+    if (Bubbles.has(emoji)) {
+        return Bubbles.get(emoji);
+    }
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    g.beginPath();
+    g.arc(64, 58, 52, 0, Math.PI * 2);
+    g.moveTo(52, 104);
+    g.lineTo(64, 124);
+    g.lineTo(76, 104);
+    g.fill();
+    g.font = '64px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(emoji, 64, 62);
+    const texture = new CanvasTexture(c);
+    texture.colorSpace = SRGBColorSpace;
+    Bubbles.set(emoji, texture);
+    return texture;
 }
 
 //  A screen: a few lines of text on a canvas, on a plane
@@ -1641,6 +1671,82 @@ class View3D {
         }
     }
 
+    //  Each frame: faces and emoji shown (build_avatars.md, faces and the
+    //  wheel: the page's expressions(), by person id, { face | emoji, at,
+    //  until } in ms), faded in and out; a face on a VRM look that has it,
+    //  else as an emoji bubble over the name, as an emoji is. And every VRM
+    //  blinks now and then, by itself
+    showFaces(now) {
+        const shown = (this.map.expressions && this.map.expressions()) || null;
+        const t = Date.now();
+        for (const [id, m] of this.movers) {
+            if (!id.startsWith('person:')) {
+                continue;
+            }
+            const vrm = m.group.userData.vrm || null;
+            const em = vrm && vrm.expressionManager;
+            //  a blink every 2 to 6 seconds, 150 ms long
+            if (em && em.getExpression('blink')) {
+                if (!m.blinkAt || now > m.blinkAt + 150) {
+                    m.blinkAt = (m.blinkAt && now <= m.blinkAt + 1000 ? m.blinkAt : now) + 2000 + Math.random() * 4000;
+                }
+                const into = (now - m.blinkAt) / 150;
+                em.setValue('blink', into >= 0 && into <= 1 ? 1 - Math.abs(2 * into - 1) : 0);
+            }
+            const e = shown && shown.get(id);
+            const k = e && t < e.until ? Math.min(1, (t - e.at) / 250, (e.until - t) / 600) : 0;
+            let emoji = null;
+            if (e && k > 0 && e.face) {
+                if (em && em.getExpression(e.face)) {
+                    for (const f of FaceNames) {
+                        em.setValue(f, f === e.face ? k : 0);
+                    }
+                    m.faceShown = true;
+                } else {
+                    emoji = FaceEmoji[e.face] || null;
+                }
+            } else if (e && k > 0 && e.emoji) {
+                emoji = e.emoji;
+            }
+            if (m.faceShown && !(e && k > 0 && e.face) && em) {
+                for (const f of FaceNames) {
+                    em.setValue(f, 0);
+                }
+                m.faceShown = false;
+            }
+            this.bubble(m, emoji, k);
+        }
+    }
+
+    //  An emoji in a bubble over |m|'s name, at |k| of full (none: gone)
+    bubble(m, emoji, k) {
+        let b = m.group.getObjectByName('bubble');
+        if (!emoji) {
+            if (b) {
+                b.visible = false;
+            }
+            return;
+        }
+        if (!b || b.userData.emoji !== emoji) {
+            if (b) {
+                m.group.remove(b);
+                b.material.dispose();
+            }
+            b = new Sprite(new SpriteMaterial({ map: bubbleTexture(emoji), depthWrite: false, depthTest: false, toneMapped: false, fog: false, transparent: true }));
+            b.name = 'bubble';
+            b.userData.emoji = emoji;
+            b.renderOrder = 11;
+            b.layers.set(LabelLayer);
+            b.raycast = () => {};
+            const tag = m.group.getObjectByName('nametag');
+            b.position.y = (tag ? tag.position.y : 1.95) + 0.42;
+            b.scale.set(0.5, 0.5, 1);
+            m.group.add(b);
+        }
+        b.visible = true;
+        b.material.opacity = Math.max(0, Math.min(1, k));
+    }
+
     //  Each frame: a soft ring at the feet of whoever is speaking (voice,
     //  as the map rings them), breathing with their voice's turn; still for
     //  those who'd rather nothing moved
@@ -2721,6 +2827,7 @@ class View3D {
         ahead.position.set(0, 0.03, 0.22);
         group.add(ahead);
         const tag = label(person.label, colour, 0.26, 'person');
+        tag.name = 'nametag';
         //  above their head, as tall as they set their look
         const setCm = person.model && Number(person.model.heightCm);
         tag.position.y = setCm >= LookHeights[0] && setCm <= LookHeights[1] ? Math.max(1.95, setCm / 100 + 0.3) : 1.95;
@@ -4276,7 +4383,7 @@ class View3D {
 
         //  turning and looking up and down: the keys, or a standard
         //  controller's right stick (pushed up, one looks up)
-        //  and the map's turn keys (Q and R by default; facing.md)
+        //  and the map's turn keys (< and > by default; facing.md)
         let turn = (this.turning.right ? 1 : 0) - (this.turning.left ? 1 : 0) + (this.map.keyTurn ? this.map.keyTurn() : 0);
         let look = (this.turning.up ? 1 : 0) - (this.turning.down ? 1 : 0);
         if (document.hasFocus() && navigator.getGamepads) {
@@ -4365,8 +4472,10 @@ class View3D {
                 flipFrame(book, seconds);
             }
         }
-        //  mouths, before each VRM's update takes up its expressions
+        //  mouths, faces and blinks, before each VRM's update takes up its
+        //  expressions
         this.moveMouths();
+        this.showFaces(now);
         for (const vrm of this.vrms) {
             //  on what the shared clips just set (wear)
             if (vrm.hubArms) {

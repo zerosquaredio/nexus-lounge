@@ -22,7 +22,7 @@ describe("a person's controls", () => {
         assert.deepEqual(c.keys.forward, ['KeyI'], 'once each');
         assert.deepEqual(c.keys.back, [], 'unbound');
         //  an action they were saved without (added since): its defaults
-        assert.deepEqual(c.keys.turnLeft, ['KeyQ']);
+        assert.deepEqual(c.keys.turnLeft, ['Comma']);
         assert.deepEqual(c.keys.right, ['KeyD', 'ArrowRight']);
         assert.deepEqual(c.pads['Thrustmaster T.16000M']!.throttle, { axis: 3, invert: true, dead: 0.05 });
         assert.equal(c.preset, 'flight');
@@ -60,6 +60,21 @@ describe("a person's controls", () => {
         delete (saved.keys as Record<string, unknown>).labels;
         assert.deepEqual(controlsOf(JSON.stringify(saved)).keys.labels, ['KeyL']);
         assert.match(ControlsScript, /labels: 'Labels: all, nearby, people only, or none, in turn'/);
+    });
+
+    it('takes keys as VRChat and Resonite do, where a browser allows, never giving an added action a key already in use (2026-12-18)', () => {
+        const k = DefaultControls.keys;
+        assert.deepEqual([k.turnLeft, k.turnRight, k.mic, k.chat], [['Comma'], ['Period'], ['KeyM'], ['KeyY', 'Enter']]);
+        //  every default key bound once, but Space (up where one flies, else a jump)
+        const all = Object.values(k).flat();
+        assert.deepEqual(all.filter((c, i) => all.indexOf(c) !== i), ['Space']);
+        //  saved before mic and chat came, with M and Y given to moving: kept theirs, and the added ones get what's free
+        const saved = { keys: { ...k, forward: ['KeyY'], back: ['KeyM'] }, pads: {}, preset: 'controller', dead: 0.15 } as Record<string, unknown>;
+        delete (saved.keys as Record<string, unknown>).mic;
+        delete (saved.keys as Record<string, unknown>).chat;
+        const c = controlsOf(JSON.stringify(saved));
+        assert.deepEqual([c.keys.forward, c.keys.mic, c.keys.chat], [['KeyY'], [], ['Enter']]);
+        assert.match(ControlsScript, /Comma: '< \(comma\)', Period: '> \(full stop\)'/);
     });
 
     it("has a page script that parses", () => {

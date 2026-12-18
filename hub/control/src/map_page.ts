@@ -65,7 +65,14 @@ ${RoomSoundCss}
 .world-main { display: grid; grid-template-columns: minmax(0, 1fr) var(--side); gap: var(--s3); align-items: start; position: relative; }
 .world.no-text .world-main { grid-template-columns: minmax(0, 1fr); }
 .world.no-text .world-side { display: none; }
-.world-view { min-width: 0; }
+.world-view { min-width: 0; position: relative; }
+.face-wheel { position: absolute; z-index: 40; left: 50%; top: 50%; width: 19rem; height: 19rem; margin: -9.5rem 0 0 -9.5rem; border-radius: 50%;
+  background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+.face-wheel[hidden] { display: none; }
+.face-wheel button { position: absolute; width: 2.6rem; height: 2.6rem; margin: -1.3rem 0 0 -1.3rem; padding: 0; border-radius: 50%;
+  font-size: 1.5rem; line-height: 1; background: var(--bg); border: 1px solid var(--line); }
+.face-wheel button:hover, .face-wheel button:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); }
+.face-wheel .hub { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: var(--t-xs); color: var(--dim); text-align: center; width: 6rem; pointer-events: none; }
 .world:not(.full):not(:fullscreen) .map-stage .map { max-height: 78vh; }
 /* beside the view: as tall as it, scrolling within (height 0 so it never
    sets the row's height itself) */
@@ -349,7 +356,8 @@ body > .screen-view { position: fixed; z-index: 60; }
 <label><input type="checkbox" id="show-hud"> Over the view (HUD)</label></p>
 <p class="menu-labels"><label for="show-labels">Labels (L)</label> <select id="show-labels"><option value="all">All</option><option value="near">Nearby</option><option value="people">People only</option><option value="off">Off</option></select>
 <label for="label-size">Label size</label> <select id="label-size"><option value="s">Small</option><option value="m" selected>Medium</option><option value="l">Large</option></select></p>
-<p><button type="button" id="world-full" aria-pressed="false" title="Full screen (F)">Full screen</button></p>
+<p><button type="button" id="world-full" aria-pressed="false" title="Full screen (F)">Full screen</button>
+<button type="button" id="face-open" title="Faces and emoji (R)">Faces and emoji</button></p>
 <div id="menu-3d" hidden><h3>The 3D view</h3><div id="menu-tools" class="menu-tools"></div></div>
 <details id="room-sound" class="room-sound" hidden><summary>Room sound</summary>
 <div id="room-sound-ctl"></div></details>
@@ -374,6 +382,7 @@ ${opts.menu ?? ''}</div></details>
 <svg id="map" class="map" viewBox="0 0 800 520" role="application" aria-roledescription="map" aria-label="Map of the common space" hidden></svg>
 <section id="build-panel" class="build-panel" aria-label="The thing selected" hidden></section></div>
 <div id="space-3d" class="space-3d" hidden></div>
+<div id="face-wheel" class="face-wheel" role="menu" aria-label="Faces and emoji" hidden></div>
 </div>
 <aside id="world-side" class="world-side" aria-label="The place in words">
 <h2 class="sr">The place in words</h2>
@@ -397,7 +406,7 @@ ${opts.side ?? ''}
 export const MapHint = `<p class="hint">Only people who chose to be shown appear here. Open a system from this page and, with being
 shown on, others see you there while its window and this page stay open.</p>
 <p class="hint">In the world, click the map, then move with W A S D or the arrows (or a game controller), Space to
-jump (or go up, where you can fly), C to go down, Q and R to turn, F for full screen, L for the labels (all, nearby, people only, or none); the keys move you without turning you. Click or tap a spot, someone or something to turn and walk there; hold the click or your finger, right-click, or press E (by it) to use it: open it, go through it, or face someone. Change
+jump (or go up, where you can fly), C to go down, < and > to turn, F for full screen, L for the labels (all, nearby, people only, or none), M for your mic, Y or Enter to the chat, Escape for the Menu; the keys move you without turning you. Click or tap a spot, someone or something to turn and walk there; hold the click or your finger, right-click, or press E (by it) to use it: open it, go through it, or face someone. Change
 them in <a href="/me/controls">Controls</a>.</p>`;
 
 //  The map on its own page. panel: muting and reporting someone
@@ -771,6 +780,8 @@ ${RoomSoundJs}
         if (heard(message)) { return; }
         //  a line typed here, to be spoken (build_voice.md §2e)
         if (/\.said$/.test(message.$type)) { voiceLine(message); return; }
+        //  a face or emoji shown here (build_avatars.md, faces and the wheel)
+        if (/\.expressed$/.test(message.$type)) { expressed(message); return; }
         if (/\.snapshot$/.test(message.$type)) {
             base = message.$type.replace(/\.snapshot$/, '');
             you = message.you;
@@ -1332,7 +1343,7 @@ ${RoomSoundJs}
             });
             var names = el('g', { class: 'names' }), namesY = c.y + (room ? 72 : 52 + Math.max(0, rows) * 20);
             people.slice(0, MaxNames).forEach(function (person, i) {
-                names.appendChild(el('text', { class: 'lbl-person' + (person.id === you ? ' you' : ''), x: c.x, y: namesY + i * 15, 'text-anchor': 'middle' }, clip(person.label, 22)));
+                names.appendChild(el('text', { class: 'lbl-person' + (person.id === you ? ' you' : ''), x: c.x, y: namesY + i * 15, 'text-anchor': 'middle' }, clip(person.label, 22) + bubbleOf(person.id)));
             });
             if (people.length > MaxNames) {
                 names.appendChild(el('text', { x: c.x, y: namesY + MaxNames * 15, 'text-anchor': 'middle' }, '+' + (people.length - MaxNames) + ' more'));
@@ -2600,7 +2611,7 @@ ${RoomSoundJs}
                 pressPerson(hit, person.id);
                 g.appendChild(hit);
             }
-            g.appendChild(el('text', { class: 'lbl-person' + (you_ ? ' you' : ''), x: q.x + 12, y: q.y + 4 }, clip(person.label, 18) + (person.drafting ? ' (building)' : '') + heightText(q.y3)));
+            g.appendChild(el('text', { class: 'lbl-person' + (you_ ? ' you' : ''), x: q.x + 12, y: q.y + 4 }, clip(person.label, 18) + (person.drafting ? ' (building)' : '') + heightText(q.y3) + bubbleOf(person.id)));
         });
         //  things builders made (building.ts): a small square, the way it
         //  faces, its title; walked up to or faced as anything else
@@ -2867,7 +2878,7 @@ ${RoomSoundJs}
             dot.appendChild(el('title', {}, person.label + ', by ' + (/^exit:/.test(near) ? 'the way ' + near.slice(5) : target ? (target.label || target.title || nameOf(target)) : 'something')));
             if (here && !mine) { pressPerson(dot, person.id); }
             g.appendChild(dot);
-            g.appendChild(el('text', { class: 'lbl-person' + (mine ? ' you' : ''), x: px + 8, y: py + 4 }, clip(person.label, 18)));
+            g.appendChild(el('text', { class: 'lbl-person' + (mine ? ' you' : ''), x: px + 8, y: py + 4 }, clip(person.label, 18) + bubbleOf(person.id)));
         };
         peopleAt(zone.id).forEach(function (person) { placePerson(person, false); });
         mobs.filter(byDrawn).forEach(drawMob);
@@ -3047,9 +3058,12 @@ ${RoomSoundJs}
     //  of actions, bound from keys and any controller or joystick, several
     //  at once. Keys move one while the map has focus; a change of way or
     //  speed is one message, holding sends nothing more
-    var Actions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'turnLeft', 'turnRight', 'sit', 'talk', 'labels'];
+    var Actions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'turnLeft', 'turnRight', 'sit', 'talk', 'labels', 'mic', 'chat',
+        'wheel', 'neutral', 'happy', 'sad', 'angry', 'surprised', 'relaxed'];
     var KeyDefaults = { forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-        up: ['Space'], down: ['KeyC'], run: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], use: ['KeyE'], turnLeft: ['KeyQ'], turnRight: ['KeyR'], sit: ['KeyX'], talk: ['KeyZ'], labels: ['KeyL'] };
+        up: ['Space'], down: ['KeyC'], run: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], use: ['KeyE'], turnLeft: ['Comma'], turnRight: ['Period'], sit: ['KeyX'], talk: ['KeyZ'], labels: ['KeyL'],
+        mic: ['KeyM'], chat: ['KeyY', 'Enter'], wheel: ['KeyR'], neutral: ['Digit0'], happy: ['Digit1'], sad: ['Digit2'], angry: ['Digit3'],
+        surprised: ['Digit4'], relaxed: ['Digit5'] };
     var Presets = {
         //  a standard controller (Xbox, PlayStation): the browser's own layout
         controller: { moveX: { axis: 0 }, moveY: { axis: 1 }, turn: { axis: 2 }, up: { button: 7 }, down: { button: 6 }, jump: { button: 0 }, use: { button: 2 }, run: { button: 10 } },
@@ -3246,8 +3260,15 @@ ${RoomSoundJs}
     //  go sooner, its panel
     var useHeld = null;
     svg.setAttribute('tabindex', '0');
-    svg.setAttribute('aria-label', 'The map. While it has focus, move with the keys you chose in Controls (W A S D or the arrows by default), Q and R to turn where you stand, Space to jump, E to go through a door or gate, L to show labels: all, nearby, people only or none.');
+    svg.setAttribute('aria-label', 'The map. While it has focus, move with the keys you chose in Controls (W A S D or the arrows by default), < and > to turn where you stand, Space to jump, E to go through a door or gate, L to show labels: all, nearby, people only or none, M for your mic, Y or Enter to the chat, Escape for the Menu.');
     function keyDown(e) {
+        //  Shift and F1 to F6: no face, then the five, as VRChat's gesture keys
+        var fkey = /^F([1-6])$/.exec(e.code);
+        if (fkey && e.shiftKey && inWorld() && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            if (!e.repeat) { express({ face: FaceList[Number(fkey[1]) - 1][0] }); }
+            return;
+        }
         if (!inWorld() || e.ctrlKey || e.metaKey || e.altKey || !keyAction(e.code)) { return; }
         e.preventDefault();
         if (!e.repeat) {
@@ -3256,6 +3277,17 @@ ${RoomSoundJs}
             if (bound('sit', e.code)) { act('sit'); }
             if (bound('labels', e.code)) { nextLabels(); }
             if (bound('talk', e.code)) { talkHeld(true); }
+            if (bound('mic', e.code) && voice && !micBtn.hidden) { micBtn.click(); }
+            if (bound('wheel', e.code)) { openWheel(e.target); return; }
+            for (var fi = 0; fi < FaceList.length; fi++) {
+                if (bound(FaceList[fi][0], e.code)) { express({ face: FaceList[fi][0] }); }
+            }
+            //  to the chat's box (not Enter while building: that places
+            //  what's picked)
+            if (bound('chat', e.code) && !('Enter' === e.code && building.on)) {
+                var box = byId('chat-text');
+                if (box && !box.disabled) { box.focus(); return; }
+            }
             var movable = bound('use', e.code) && !mySeat() && seatNear();
             var mine0 = standing();
             if (movable && movable.carry && mine0 && mine0.near === movable.id) {
@@ -3370,7 +3402,19 @@ ${RoomSoundJs}
         //  picked, then the thing selected, then build mode itself; not
         //  while typing, nor what a question's own Escape took
         var t = e.target;
-        if (e.defaultPrevented || !building.on || (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) { return; }
+        if (e.defaultPrevented || (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) { return; }
+        //  nothing to back out of, on the view itself: the Menu, as VRChat's
+        //  and Resonite's open theirs (the owner's, 2026-12-18)
+        if (!building.on) {
+            if (t && (t === svg || t.tagName === 'CANVAS') && !world.classList.contains('full') && !document.fullscreenElement) {
+                var menu = byId('world-menu');
+                e.preventDefault();
+                menu.open = true;
+                var first = menu.querySelector('.drop-body input, .drop-body select, .drop-body button');
+                if (first) { first.focus(); }
+            }
+            return;
+        }
         e.preventDefault();
         if (armed) { armed = null; showBuild(); setStatus('Tool put down.'); return; }
         if (selected) { select(null); return; }
@@ -4545,6 +4589,9 @@ ${RoomSoundJs}
         backdrop: function () { return backdrop3d; },
         //  who's speaking now (voice), by their person's id, for the 3D view
         speaking: function () { return voiceSpeaking || {}; },
+        //  faces and emoji shown now, by person id: a Map of { face | emoji,
+        //  at, until } (ms)
+        expressions: function () { return expressions; },
         //  their mouths' shapes now (build_voice.md step 6), by DID: a Map
         mouths: function () { return voice && voice.mouths ? voice.mouths() : null; },
         setBackdrop: function (b) { backdrop3d = b; try { localStorage.setItem('hub-backdrop-3d', b); } catch (e) { /* this page only */ } },
@@ -4831,6 +4878,85 @@ ${RoomSoundJs}
     //  Who came in and who left, said to a screen reader (H44 step 4): the
     //  room list is redrawn on every change, so it isn't read out itself;
     //  nothing said on coming into a place, only changes while there
+    //  ── Faces and emoji (build_avatars.md, faces and the wheel): shown
+    //  for a few seconds to those here, by the keys (Shift and F1 to F6, 0
+    //  to 5), or the wheel (R, or the Menu); a face on a look that has it,
+    //  else as an emoji, which is also how the 2D map shows them
+    var FaceList = [['neutral', '😐', 'No face'], ['happy', '😊', 'Happy'], ['sad', '😢', 'Sad'], ['angry', '😠', 'Angry'], ['surprised', '😮', 'Surprised'], ['relaxed', '😌', 'Relaxed']];
+    var EmojiList = ['👍', '👋', '❤️', '😂', '😮', '😢', '😠', '🎉', '❓', '❗', '💤', '🤔'];
+    var ShowMs = 5000, expressions = new Map(), wheel = byId('face-wheel'), wheelFrom = null;
+    function faceOf(name) { for (var i = 0; i < FaceList.length; i++) { if (FaceList[i][0] === name) { return FaceList[i]; } } return null; }
+    function bubbleOf(id) {
+        var e = expressions.get(id);
+        if (!e || Date.now() > e.until) { return ''; }
+        return ' ' + (e.emoji || (faceOf(e.face) || [])[1] || '');
+    }
+    function express(fields) { send('express', fields); }
+    function expressed(m) {
+        if ('string' !== typeof m.person) { return; }
+        var now = Date.now();
+        if ('neutral' === m.face) { expressions.delete(m.person); }
+        else if (faceOf(m.face) || (m.emoji && EmojiList.indexOf(m.emoji) >= 0)) {
+            expressions.set(m.person, { face: m.face || null, emoji: m.emoji || null, at: now, until: now + ShowMs });
+            //  said, for those reading by a screen reader
+            var who = state && state.entities.get(m.person), f = faceOf(m.face);
+            if (comings) { comings.textContent = (m.person === you ? 'You' : (who && who.label) || 'Someone') + ': ' + (f ? f[2].toLowerCase() : m.emoji) + '.'; }
+            setTimeout(function () { if (!threeD && state) { draw(); } }, ShowMs + 50);
+        }
+        if (!threeD && state) { draw(); }
+    }
+    //  The wheel: the faces round the middle, the emoji round them
+    function buildWheel() {
+        if (wheel.firstChild) { return; }
+        var middle = document.createElement('span');
+        middle.className = 'hub';
+        middle.textContent = 'Faces and emoji (R)';
+        wheel.appendChild(middle);
+        var ring = function (list, r, make) {
+            list.forEach(function (x, i) {
+                var a = (i / list.length) * Math.PI * 2 - Math.PI / 2, b = document.createElement('button');
+                b.type = 'button';
+                b.setAttribute('role', 'menuitem');
+                b.style.left = (50 + r * Math.cos(a)) + '%';
+                b.style.top = (50 + r * Math.sin(a)) + '%';
+                make(b, x);
+                wheel.appendChild(b);
+            });
+        };
+        ring(FaceList, 21, function (b, f) {
+            b.textContent = f[1];
+            b.setAttribute('aria-label', f[2]);
+            b.title = f[2];
+            b.addEventListener('click', function () { express({ face: f[0] }); closeWheel(); });
+        });
+        ring(EmojiList, 41, function (b, em) {
+            b.textContent = em;
+            b.setAttribute('aria-label', 'Emoji ' + em);
+            b.addEventListener('click', function () { express({ emoji: em }); closeWheel(); });
+        });
+        wheel.addEventListener('keydown', function (e) {
+            var items = [].slice.call(wheel.querySelectorAll('button')), at = items.indexOf(document.activeElement);
+            if ('Escape' === e.key || (bound('wheel', e.code) && !e.repeat)) { e.preventDefault(); e.stopPropagation(); closeWheel(); return; }
+            var step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+            if (step) { e.preventDefault(); items[(at + step + items.length) % items.length].focus(); }
+        });
+    }
+    function openWheel(from) {
+        if (!inWorld()) { return; }
+        buildWheel();
+        wheelFrom = from || null;
+        wheel.hidden = false;
+        wheel.querySelector('button').focus();
+    }
+    function closeWheel() {
+        if (wheel.hidden) { return; }
+        wheel.hidden = true;
+        if (wheelFrom && wheelFrom.focus) { wheelFrom.focus(); }
+        wheelFrom = null;
+    }
+    document.addEventListener('click', function (e) { if (!wheel.hidden && !wheel.contains(e.target) && e.target !== byId('face-open')) { closeWheel(); } });
+    byId('face-open').addEventListener('click', function () { byId('world-menu').open = false; openWheel(threeD ? document.querySelector('#space-3d canvas') : svg); });
+
     var comingsAt = null, comingsWho = new Map(), comings = byId('space-news');
     function tellComings(place, people) {
         var now = new Map();

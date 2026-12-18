@@ -136,6 +136,60 @@ something we'd run, but three of its ideas fit:
   toon look inside glTF and three.js's VRM loader draws it: taking MToon
   (checked as the rest) is the way to keep those looks, with phase 1.
 
+## Faces, the wheel and the keys (the owner's, 2026-12-18)
+
+After a look at how Resonite and VRChat do it (Resonite: every face wired
+up by the avatar's maker, with ProtoFlux on keys, controller buttons or
+body pose, and face trackers; a radial context menu on T. VRChat: a
+radial Action Menu on R holding the avatar's own Expression Menu, a
+default set, and emoji that float over the head; hand gestures on
+Shift+F1 to F8, which avatars mostly map to faces):
+
+- **Blinking:** automatic, every few seconds at a slightly random
+  interval, in each viewer's browser; no key.
+- **Faces:** VRM's five emotions (happy, sad, angry, surprised,
+  relaxed), and the faces a look's maker built in (its custom
+  expressions); a tap shows one for a few seconds, then it fades. Sent
+  to everyone who sees the person (a small live message, limited).
+- **The face wheel, on R** (as VRChat's Action Menu): the faces, then
+  emoji bubbles (shown over the head in 3D and by the name on the 2D map,
+  for looks without faces too: the owner wants to see one first); worked
+  with the mouse, or the arrows and Enter.
+- **Keys:** Shift+F1 to F6 (neutral and the five), as VRChat's gesture
+  keys; 1 to 5 as well. From the chat or a door, `/face happy`.
+- **Later, opt-in: people programming their own face and avatar
+  controls** (the owner's, 2026-12-18): their own keys and wheel entries
+  for a look's own faces, shape keys and options, as Resonite's makers
+  wire them with ProtoFlux and VRChat's with expression menus; and faces
+  from body pose or a face tracker for those who can't use keys.
+
+**Built 2026-12-18 (blinking, faces, the wheel, emoji):** the live model's
+`express` and `expressed` (space 1.29: a face, VRM's five or neutral, or
+one of twelve emoji; three a second and thirty a minute at most, what's
+refused counted; to those in the place, the person too, not to those who
+muted them; kept nowhere); the 3D view fades a face in and out over five
+seconds on a VRM look that has it, else shows it as an emoji in a bubble
+over the name, as every emoji; VRMs blink every 2 to 6 seconds; the 2D
+map puts it by the name and the page reads it out. The wheel on R (and
+Menu → Faces and emoji): six faces round the middle, twelve emoji round
+them, by mouse or arrows and Enter. Keys 0 to 5 (bindable: neutral, then
+the five) and Shift with F1 to F6 (fixed); `/mood` and `/emoji` in the
+chat. Left: a board's door (the board protocol), a look's own custom
+expressions in the wheel, and people's own controls (above).
+
+**The default keys, matched where a browser allows** (the owner's,
+2026-12-18; each still changed on the Controls page, and anyone's own
+changes kept): movement, run, jump, crouch and use as both (WASD, Shift,
+Space, C, E); turning to < and > (VRChat's), freeing R for the wheel; M
+for the mic on and off (Resonite's); Y or Enter to the chat box
+(VRChat's Y); Escape opens the Menu when there's nothing to back out of
+(both open their menu on it). Kept as they were, for the browser: Z to
+talk while held (both use V, but V stays first person, as F5, their
+camera key, reloads the page when the view doesn't have focus), T to
+throw, X to sit, L for labels, F for full screen. Not taken: Ctrl+N (a
+browser's new window), F11 and F12 (the browser's), Tab (focus, for
+keyboards and screen readers).
+
 ## Imports from Unity packages (later, with the baker)
 
 Most avatars and assets sold on Booth, Gumroad and Jinxxy come as a

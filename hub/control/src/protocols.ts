@@ -96,8 +96,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  place's sky, the colour behind it in 3D (surface sky, with colour);
         //  1.26: said, a line typed in one's place, to speak (build_voice.md §2e);
         //  1.27: a mob's or object's look's heightCm (H46); 1.28: a person's
-        //  look's options, what its wearer chose of those its file gives (H43)
-        version: '1.28',
+        //  look's options, what its wearer chose of those its file gives (H43);
+        //  1.29: express and expressed, a face or emoji shown (build_avatars.md)
+        version: '1.29',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

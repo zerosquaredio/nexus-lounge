@@ -46,6 +46,8 @@ test('what the map page says, as the space protocol says it', () => {
     checkDef('nexus.cyberspace.space.head', { x: 0.71, y: 0, z: -0.71, run: true });
     checkDef('nexus.cyberspace.space.stop', {});
     checkDef('nexus.cyberspace.space.jump', {});
+    checkDef('nexus.cyberspace.space.express', { face: 'happy' });
+    checkDef('nexus.cyberspace.space.express', { emoji: '👍' });
     checkDef('nexus.cyberspace.space.use', { object: 'object:coolbbs:berlin', action: 'reset', args: {} });
     checkDef('nexus.cyberspace.space.at', { place: 'leaf:coolbbs' });
     assert.throws(() => checkDef('nexus.cyberspace.space.use', { object: 'x' }), /action/);

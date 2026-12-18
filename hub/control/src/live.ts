@@ -90,6 +90,11 @@ export function hearsSaid(profiles: Pick<Profiles, 'voice'>, moderation: Pick<Mo
 //  seconds used up the minute, and the "stop" after it was ignored
 export const MaxMovesPerSecond = 20;
 export const MaxMovesPerMinute = 600;
+//  Faces and emoji (build_avatars.md, faces and the wheel): what a person
+//  may show, and how often
+export const Faces = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'relaxed'] as const;
+export const Emoji = ['👍', '👋', '❤️', '😂', '😮', '😢', '😠', '🎉', '❓', '❗', '💤', '🤔'] as const;
+export const MaxExpressedPerMinute = 30;
 const BbsNameRe = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
 //  closed because access ended (a client should not just reconnect)
 export const AccessEnded = 4403;
@@ -935,6 +940,8 @@ interface Viewer {
     said: number[];
     //  when their recent moves came, kept apart from |said| (MaxMovesPerSecond)
     moved?: number[];
+    //  when their recent faces and emoji came (MaxExpressedPerMinute)
+    expressed?: number[];
     //  their browser's languages, as it said them, for replies in theirs
     accept?: string;
 }
@@ -1274,6 +1281,17 @@ export class Live {
             }
             moved.push(now);
             return this.move(v, message);
+        }
+        //  { "$type": "<nsid>.express", "face": "happy" } or { ..., "emoji": "👍" }
+        if (`${this.nsid}.express` === message?.$type) {
+            const times = (v.expressed ?? []).filter(t => t > minute);
+            v.expressed = times;
+            if (times.length >= MaxExpressedPerMinute || times.filter(t => t > now - 1000).length >= 3) {
+                return;
+            }
+            times.push(now);
+            this.express(v, message as { face?: unknown; emoji?: unknown });
+            return;
         }
         v.said = v.said.filter(t => t > minute);
         if (v.said.length >= MaxSaid) {
@@ -1646,6 +1664,40 @@ export class Live {
                 continue;
             }
             v.peer.send(line);
+            sent++;
+        }
+        return sent;
+    }
+
+    //  A face or emoji someone shows (build_avatars.md, faces and the
+    //  wheel): to each viewer standing in their place, themselves too
+    //  (their own figure), but those who muted them; kept nowhere
+    express(v: Viewer, m: { face?: unknown; emoji?: unknown }): number {
+        const world = this.sources.world;
+        const place = v.actor ? world?.where.get(v.actor)?.place : undefined;
+        const face = (Faces as readonly unknown[]).includes(m.face) ? (m.face as string) : null;
+        const emoji = (Emoji as readonly unknown[]).includes(m.emoji) ? (m.emoji as string) : null;
+        if (!v.actor || !place || (!face && !emoji) || (face && emoji)) {
+            return 0;
+        }
+        v.acted = this.now();
+        const person = `person:${v.actor}`;
+        const line = JSON.stringify({
+            $type: `${this.nsid}.expressed`,
+            version: LiveVersion,
+            seq: this.seq,
+            person,
+            ...(face ? { face } : { emoji }),
+        });
+        let sent = 0;
+        for (const w of this.viewers) {
+            if (!w.actor || world?.where.get(w.actor)?.place !== place) {
+                continue;
+            }
+            if (w.muter && w.actor !== v.actor && this.sources.presence.moderation?.muted(w.muter).has(person)) {
+                continue;
+            }
+            w.peer.send(line);
             sent++;
         }
         return sent;

@@ -85,6 +85,36 @@ any page theme.
 - Both are kept in this browser. You can change the key on the Controls
   page.
 
+## Faces and emoji
+
+Show how you feel for a few seconds, to everyone in your place:
+
+- **R** opens the **face wheel** (or **Menu → Faces and emoji**): the faces
+  round the middle (none, happy, sad, angry, surprised, relaxed), the
+  emoji round them. Click one, or move round with the arrow keys and press
+  Enter; R or Escape closes it.
+- **1** to **5** show happy, sad, angry, surprised and relaxed, and **0**
+  clears your face; so do **Shift and F1** to **F6** (none, then the
+  five), as in VRChat.
+- In the chat: `/mood happy` (or sad, angry, surprised, relaxed, none),
+  and `/emoji 👍`.
+
+A look with faces (VRM avatars, such as Revali) shows the face itself;
+other looks show it as an emoji in a bubble over the name, as an emoji
+always is. On the 2D map it's by the name. A screen reader reads it out.
+VRM avatars also blink now and then on their own.
+
+## The keys
+
+Most are as VRChat and Resonite have them, where a browser allows: **W A
+S D** (or the arrows) to move, **Shift** to run, **Space** to jump (or go
+up where you can fly), **C** to crouch or go down, **E** to use. **<** and
+**>** turn you where you stand, **R** opens the face wheel, **M** turns
+your mic on or off, **Z** held talks, **Y** or **Enter** goes to the chat,
+**X** sits, **L** changes the labels, **T** throws, **V** is first person,
+**F** full screen, **Escape** the Menu. Change any of them on **Controls**
+(on your profile); keys you've changed stay yours.
+
 ## With a keyboard or a screen reader
 
 Everything in the common space works without a mouse.
@@ -98,7 +128,8 @@ Everything in the common space works without a mouse.
   down, and Enter again stands you up.
 - **Escape** closes the Menu, the place list and a person's card, and puts
   you back where you were. In build mode it steps back: first it puts a
-  tool down, then the thing you picked, then it leaves build mode.
+  tool down, then the thing you picked, then it leaves build mode. On the
+  map or the 3D view, with nothing to close, it opens the **Menu**.
 - **Building:** Build takes you to the first of Add. Pick one, then press
   **Enter on the map** to put it where you stand. On the map, Tab reaches
   each thing and Enter picks it; its panel then opens, ready to change.
@@ -210,7 +241,7 @@ The same **Build** button, along the top, with the same bar above the view
 and the same panel below it. While you build, the
 camera stops following you and goes round the room:
 
-- Drag empty space (or press Q and R, Page Up and Page Down) to go round
+- Drag empty space (or press < and >, Page Up and Page Down) to go round
   it; the wheel, − and +, or two fingers, to come nearer or go back;
   right-drag, Shift-drag or two fingers to slide it.
 - **Back to me** in the build bar (or C) makes it go round you instead of the room's
