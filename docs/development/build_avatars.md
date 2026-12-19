@@ -91,6 +91,15 @@ model until that's handled.
    command (a landing, a sword flourish), not only idle, walk, run and the
    sits; Cyborg Oni's 7-second fly-in, landing and sword draw would be
    one, left out of her look until there's a way to play it (2026-12-19).
+   Kits too (the owner's, 2026-12-19): a clip and its props as a package
+   any look can use. The first, a smoking kit from Duane - Neon Demon: his
+   40-second seated smoking clip made a `.vrma` (`sit_smoking.vrma`, kept
+   in `art-drafts/packs/prepared/smoking-kit/` until it's been seen on
+   another look; the scratch hub serves its clips from memory, so a
+   swapped file wasn't picked up) and, once things can be held in the hand
+   bones ((c)), his cigarettes, pack, lighter and flame as held things,
+   shown and hidden at the clip's moments. Duane's own sit could also
+   become a keyed emote, if it looks odd as his sit.
 3. **Bodies in VR.** Head and hand tracking (WebXR) driving the bone map
    by IK, first-person hiding, hand anchors for tools. Much later, with a
    VR view.
@@ -663,8 +672,14 @@ each humanoid bone from its normalized one every update.
   `ORG-spine.003=DEF-spine.003` hangs them on the chest), nothing moved
   at rest. `--bind-pose` makes the rest pose the one the mesh was bound
   in, for a model saved posed (`--z-up` where an export from Blender
-  didn't carry its axes onto the part). Refuses a clip on a bone it takes
-  out or hangs anew. Tested (`clean_rig.test.ts`). Bones that move no
+  didn't carry its axes onto the part). A clip's tracks on bones taken out
+  are dropped and each bone hung anew has its moves baked, from where the
+  old skeleton put it at each key (2026-12-19: Duane's hands and feet hung
+  from IK controls); where the rest moves (the bind pose, `--hide`), a
+  track a clip left out as still is put back, held. `--hide BONE` sizes a
+  prop 0 at rest, so it shows only where a clip sizes it (Duane's
+  cigarettes and lighter, hidden during the hub's moves). Tested
+  (`clean_rig.test.ts`). Bones that move no
   vertex can have empty inverse binds (Astra Lumen's), so a bind pose is
   only taken once they're gone. Its size is the skeleton's (the middle of the
   sizes each joint holds the mesh at), not the part's, which an FBX
@@ -686,3 +701,19 @@ each humanoid bone from its normalized one every update.
   copy merges its 79 parts into one draw call.
 - **Options** on both (make_vrm's): the Vigilante's shades and neck
   bandana, the Hero's jets and shields, each on or off.
+- **A broken download, the maker's FBX instead** (2026-12-19, Duane - Neon
+  Demon): Sketchfab's glTF of an animated FBX can bind a bone stretched
+  unevenly (his hips 2.3 times wider one way), which glTF players carry
+  into every bone: he played as blades, in three.js as in any. Sketchfab's
+  "original format" download, through Blender 5.3 (`blender --background`:
+  FBX in, glTF out, the clip sampled; the pictures, which the FBX didn't
+  link, wired in by the script), played right. Each prop's action came out
+  as a clip of the whole skeleton as well: left out.
+- **Later, two gaps in the tools** this showed: `fit_model.ts` sizes a
+  skinned model by its unskinned mesh, which for Duane was 7.5 times off
+  (sized by hand from the preview's drawn height); it should measure the
+  mesh as skinned. And an avatar's own sit must lower the hips as the
+  hub's does (41% of their standing height, onto the seat); Duane's clip
+  kept them at standing height, so a held hips track was added by a
+  one-off script. A tool, or the viewer matching a sit to the seat, would
+  do it for all.

@@ -106,8 +106,39 @@ test('hangs a bone from the one its control stands for, or from one named, and i
     assert.ok(Math.abs(x) < 1e-6 && Math.abs(z + 0.5) < 1e-6);
 });
 
-test('refuses a clip that moves a joint it would take out', async () => {
-    await assert.rejects(cleanRig(blenderRig(false, true), {}), /clip "wave" moves "ctrlArm"/);
+test('a clip that moves a joint taken out is baked onto the bones hung anew, which move as they did', async () => {
+    //  the clip turns ctrlArm 30° about z; the arm is hung from the body
+    const made = await cleanRig(blenderRig(false, true), { ctrlArm: 'DEF-body' });
+    assert.ok(made.rebaked > 0);
+    const doc = await read(made.glb);
+    const anim = doc.getRoot().listAnimations()[0]!;
+    const targets = anim.listChannels().map(c => `${c.getTargetNode()!.getName()} ${c.getTargetPath()}`);
+    //  (it swung about the control's pivot, so its place moves as well)
+    assert.deepEqual(targets, ['DEF-arm translation', 'DEF-arm rotation'], 'the control track gone, the arm baked');
+    //  the clip's last key put on: the arm's end where the old rig put it
+    for (const ch of anim.listChannels()) {
+        const out = ch.getSampler()!.getOutput()!.getArray() as Float32Array;
+        const size = ch.getTargetPath() === 'rotation' ? 4 : 3;
+        const last = Array.from(out.subarray(out.length - size)) as never;
+        if (size === 4) {
+            named(doc, 'DEF-arm')!.setRotation(last);
+        } else {
+            named(doc, 'DEF-arm')!.setTranslation(last);
+        }
+    }
+    const [x, y] = named(doc, 'DEF-arm2')!.getWorldTranslation();
+    const a = (30 * Math.PI) / 180;
+    assert.ok(Math.abs(x - 0.5 * Math.cos(a)) < 1e-5 && Math.abs(y - (1.4 + 0.5 * Math.sin(a))) < 1e-5, `${x} ${y}`);
+});
+
+test('--hide sizes a bone 0 at rest, and a clip that left it still holds it as it was', async () => {
+    const made = await cleanRig(blenderRig(false, true), { ctrlArm: 'DEF-body' }, { hide: ['DEF-arm2'] });
+    const doc = await read(made.glb);
+    assert.deepEqual(named(doc, 'DEF-arm2')!.getScale(), [0, 0, 0], 'hidden at rest');
+    const held = doc.getRoot().listAnimations()[0]!.listChannels().find(c => c.getTargetNode()!.getName() === 'DEF-arm2');
+    assert.equal(held?.getTargetPath(), 'scale');
+    assert.deepEqual(Array.from(held!.getSampler()!.getOutput()!.getArray()!), [1, 1, 1, 1, 1, 1], 'shown while the clip plays');
+    assert.equal(made.pinned, 1);
 });
 
 test('with --bind-pose, a model saved posed stands as it was bound', async () => {

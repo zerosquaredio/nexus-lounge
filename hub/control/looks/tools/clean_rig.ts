@@ -6,8 +6,10 @@
 //  VRM's humanoid wants. Every joint that moves no vertex is taken out, and
 //  each bone left is hung from the nearest bone above it that stays, or
 //  from the one a STANDS_FOR names, kept where it stands: nothing in the
-//  model moves at rest. A clip that moves a bone taken out or hung anew is
-//  refused (its keys would be from the old parent).
+//  model moves at rest. A clip's tracks on bones taken out are dropped, and
+//  each bone hung anew has its moves baked from where the old skeleton put
+//  it at each of the clip's keys (2026-12-19, Duane's hands, hung from IK
+//  controls: they move with the clip as they did). Step and linear tracks.
 //
 //      node looks/tools/clean_rig.ts IN.glb OUT.glb [NODE=BONE ...]
 //
@@ -20,6 +22,8 @@
 //             each joint's inverse bind (all of them meaningful once the
 //             joints that move nothing are gone): for a model saved posed,
 //             an arm raised, whose bind pose is the T-pose it was made in
+//  --hide BONE  BONE (a prop a clip brings out) at size 0 at rest, so seen
+//             only where a clip sizes it; the hub's own clips leave it hidden
 //  --z-up     with --bind-pose: the bind pose turned up from +z, where an
 //             export from Blender didn't carry its axes onto the part
 //
@@ -27,11 +31,11 @@
 //  and is hung anew as a bone would be when what was above it goes.
 
 import { readFileSync, writeFileSync } from 'node:fs';
-import { Logger, NodeIO, type Node } from '@gltf-transform/core';
+import { Document, Logger, MathUtils, NodeIO, type Animation, type AnimationChannel, type AnimationSampler, type mat4, type Node, type vec3, type vec4 } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { invert, multiply } from '../../src/cutdown_vrm.ts';
 
-export async function cleanRig(input: Uint8Array, standsFor: Record<string, string>, options: { bindPose?: boolean; zUp?: boolean } = {}): Promise<{ glb: Uint8Array; kept: number; removed: number; rehung: number; rested: number }> {
+export async function cleanRig(input: Uint8Array, standsFor: Record<string, string>, options: { bindPose?: boolean; zUp?: boolean; hide?: string[] } = {}): Promise<{ glb: Uint8Array; kept: number; removed: number; rehung: number; rested: number; rebaked: number; pinned: number }> {
     const io = new NodeIO().setLogger(new Logger(Logger.Verbosity.ERROR)).registerExtensions(ALL_EXTENSIONS);
     const doc = await io.readBinary(input);
     const root = doc.getRoot();
@@ -117,14 +121,9 @@ export async function cleanRig(input: Uint8Array, standsFor: Record<string, stri
 
     const going = nodes.filter(n => !stays(n));
     const rehang = nodes.filter(n => stays(n) && hangFrom(n) !== (parentOf.get(n) ?? null));
-    for (const anim of root.listAnimations()) {
-        for (const ch of anim.listChannels()) {
-            const t = ch.getTargetNode();
-            if (t && (!stays(t) || rehang.includes(t))) {
-                throw new Error(`clip "${anim.getName()}" moves "${t.getName()}", which is ${stays(t) ? 'hung anew' : 'taken out'}`);
-            }
-        }
-    }
+    //  each clip's moves on the bones hung anew, from where the old skeleton
+    //  put them at every key, before anything is hung anew
+    const baked = root.listAnimations().map(anim => bakeClip(anim, nodes, parentOf, rehang, hangFrom));
 
     //  hang each anew, parents first, kept where it stands
     const depth = (n: Node): number => {
@@ -191,9 +190,38 @@ export async function cleanRig(input: Uint8Array, standsFor: Record<string, stri
             }
         }
     }
+    //  the clips: tracks on bones taken out dropped, those hung anew baked
+    let rebaked = 0;
+    root.listAnimations().forEach((anim, i) => {
+        for (const ch of anim.listChannels()) {
+            const t = ch.getTargetNode();
+            if (t && (!stays(t) || baked[i]!.has(t))) {
+                const sampler = ch.getSampler();
+                ch.dispose();
+                if (sampler && !anim.listChannels().some(c => c.getSampler() === sampler)) {
+                    const acc = [sampler.getInput(), sampler.getOutput()];
+                    sampler.dispose();
+                    acc.forEach(a => a && a.listParents().length <= 1 && a.dispose());
+                }
+            }
+        }
+        for (const [node, tracks] of baked[i]!) {
+            for (const tr of tracks) {
+                addTrack(anim, node, tr);
+                rebaked++;
+            }
+        }
+    });
     for (const n of going) {
         n.dispose();
     }
+
+    //  each bone's rest as the clips knew it: a clip leaves out a track that
+    //  never leaves the rest, so where the rest moves below (the bind pose,
+    //  a bone hidden) such a track is put back, held, and the clip plays as
+    //  it did
+    const left = root.listNodes();
+    const before = new Map(left.map(n => [n, { translation: [...n.getTranslation()], rotation: [...n.getRotation()], scale: [...n.getScale()] }]));
 
     //  the rest pose made the pose the mesh was bound in: each joint put
     //  where its inverse bind says, parents first, relative to the skinned
@@ -230,7 +258,170 @@ export async function cleanRig(input: Uint8Array, standsFor: Record<string, stri
             }
         }
     }
-    return { glb: await io.writeBinary(doc), kept: nodes.length - going.length, removed: going.length, rehung: rehang.length, rested };
+    //  bones hidden at rest, shown only where a clip sizes them (props a
+    //  clip brings out, which the hub's own clips would leave showing)
+    for (const name of options.hide ?? []) {
+        const n = left.find(x => x.getName() === name);
+        if (!n) {
+            throw new Error(`no node named "${name}"`);
+        }
+        n.setScale([0, 0, 0]);
+    }
+
+    let pinned = 0;
+    for (const anim of root.listAnimations()) {
+        const all = anim.listChannels().flatMap(c => [...((c.getSampler()?.getInput()?.getArray() as Float32Array | undefined) ?? [])]);
+        if (!all.length) {
+            continue;
+        }
+        const span = new Float32Array([Math.min(...all), Math.max(...all)]);
+        const has = new Set(anim.listChannels().map(c => `${left.indexOf(c.getTargetNode()!)} ${c.getTargetPath()}`));
+        for (const n of left) {
+            const was = before.get(n)!;
+            const now = { translation: n.getTranslation(), rotation: n.getRotation(), scale: n.getScale() };
+            for (const path of ['translation', 'rotation', 'scale'] as const) {
+                if (has.has(`${left.indexOf(n)} ${path}`) || was[path].every((v, i) => Math.abs(v - now[path][i]!) < 1e-6)) {
+                    continue;
+                }
+                addTrack(anim, n, { path, times: span, values: new Float32Array([...was[path], ...was[path]]) });
+                pinned++;
+            }
+        }
+    }
+    return { glb: await io.writeBinary(doc), pinned, kept: nodes.length - going.length, removed: going.length, rehung: rehang.length, rested, rebaked };
+}
+
+//  a track put on a clip, its keys kept in the file's first buffer
+function addTrack(anim: Animation, node: Node, tr: Track): void {
+    const doc = Document.fromGraph(anim.getGraph())!;
+    const buffer = doc.getRoot().listBuffers()[0] ?? null;
+    const input = doc.createAccessor().setType('SCALAR').setArray(tr.times).setBuffer(buffer);
+    const output = doc.createAccessor().setType(tr.path === 'rotation' ? 'VEC4' : 'VEC3').setArray(tr.values).setBuffer(buffer);
+    const sampler = doc.createAnimationSampler().setInput(input).setOutput(output).setInterpolation('LINEAR');
+    anim.addSampler(sampler).addChannel(doc.createAnimationChannel().setTargetNode(node).setTargetPath(tr.path).setSampler(sampler));
+}
+
+type Track = { path: 'translation' | 'rotation' | 'scale'; times: Float32Array<ArrayBuffer>; values: Float32Array<ArrayBuffer> };
+
+//  A clip's moves on each bone hung anew, as it will be hung: at every key
+//  time of the clip, the bone's place under its new parent (where the old
+//  skeleton, as the clip moves it, puts both); a part of its move (place,
+//  turn, size) that never leaves its rest is left out, and a bone the clip
+//  doesn't move at all gets no tracks.
+function bakeClip(anim: Animation, nodes: Node[], parentOf: Map<Node, Node>, rehang: Node[], hangFrom: (n: Node) => Node | null): Map<Node, Track[]> {
+    const channels = anim.listChannels().filter(c => c.getTargetNode() && c.getSampler() && c.getTargetPath() !== 'weights');
+    const out = new Map<Node, Track[]>();
+    if (!channels.length || !rehang.length) {
+        return out;
+    }
+    for (const c of channels) {
+        if (c.getSampler()!.getInterpolation() === 'CUBICSPLINE') {
+            throw new Error(`clip "${anim.getName()}" has a cubic-spline track on "${c.getTargetNode()!.getName()}", which isn't baked`);
+        }
+    }
+    const times = [...new Set(channels.flatMap(c => [...(c.getSampler()!.getInput()!.getArray() as Float32Array)]))].sort((a, b) => a - b);
+    const byNode = new Map<Node, AnimationChannel[]>();
+    for (const c of channels) {
+        byNode.set(c.getTargetNode()!, [...(byNode.get(c.getTargetNode()!) ?? []), c]);
+    }
+    const local = (n: Node, t: number): number[] => {
+        const trs = { translation: n.getTranslation() as number[], rotation: n.getRotation() as number[], scale: n.getScale() as number[] };
+        for (const c of byNode.get(n) ?? []) {
+            trs[c.getTargetPath() as keyof typeof trs] = sample(c.getSampler()!, t, c.getTargetPath() === 'rotation');
+        }
+        return MathUtils.compose(trs.translation as vec3, trs.rotation as vec4, trs.scale as vec3, [] as unknown as mat4) as number[];
+    };
+    const frames = times.map(t => {
+        const w = new Map<Node, number[]>();
+        const worldAt = (n: Node): number[] => {
+            let m = w.get(n);
+            if (!m) {
+                const p = parentOf.get(n);
+                m = p ? multiply(worldAt(p), local(n, t)) : local(n, t);
+                w.set(n, m);
+            }
+            return m;
+        };
+        return worldAt;
+    });
+    for (const n of rehang) {
+        const to = hangFrom(n);
+        const tracks: Record<Track['path'], number[]> = { translation: [], rotation: [], scale: [] };
+        let prev: number[] | null = null;
+        for (const worldAt of frames) {
+            const m = to ? multiply(invert(worldAt(to)), worldAt(n)) : worldAt(n);
+            const t: vec3 = [0, 0, 0], r: vec4 = [0, 0, 0, 1], s: vec3 = [1, 1, 1];
+            MathUtils.decompose(m as unknown as mat4, t, r, s);
+            //  the shorter way round from the last key
+            if (prev && prev[0]! * r[0] + prev[1]! * r[1] + prev[2]! * r[2] + prev[3]! * r[3] < 0) {
+                r.forEach((v, i) => (r[i] = -v));
+            }
+            prev = r;
+            tracks.translation.push(...t);
+            tracks.rotation.push(...r);
+            tracks.scale.push(...s);
+        }
+        const moved = (vals: number[], size: number) => vals.some((v, i) => Math.abs(v - vals[i % size]!) > 1e-5);
+        const kept: Track[] = [];
+        for (const path of ['translation', 'rotation', 'scale'] as const) {
+            const size = path === 'rotation' ? 4 : 3;
+            if (moved(tracks[path], size)) {
+                kept.push({ path, times: new Float32Array(times), values: new Float32Array(tracks[path]) });
+            }
+        }
+        //  still, but not at its new rest: one key (its rest stays as hung)
+        if (kept.length) {
+            out.set(n, kept);
+        } else if (frames.length) {
+            const m0 = to ? multiply(invert(frames[0]!(to)), frames[0]!(n)) : frames[0]!(n);
+            const rest = multiply(invert(to ? (to.getWorldMatrix() as number[]) : Identity), n.getWorldMatrix() as number[]);
+            if (m0.some((v, i) => Math.abs(v - rest[i]!) > 1e-5)) {
+                out.set(n, (['translation', 'rotation', 'scale'] as const).map(path => ({ path, times: new Float32Array(times), values: new Float32Array(tracks[path]) })));
+            }
+        }
+    }
+    return out;
+}
+
+//  a sampler's value at time t (step or linear; turns the short way)
+function sample(s: AnimationSampler, t: number, turn: boolean): number[] {
+    const input = s.getInput()!.getArray() as Float32Array;
+    const output = s.getOutput()!.getArray() as Float32Array;
+    const size = output.length / input.length;
+    const at = (k: number) => Array.from(output.subarray(k * size, k * size + size));
+    if (t <= input[0]!) {
+        return at(0);
+    }
+    if (t >= input[input.length - 1]!) {
+        return at(input.length - 1);
+    }
+    let k = 0;
+    while (input[k + 1]! < t) {
+        k++;
+    }
+    const a = at(k);
+    if (s.getInterpolation() === 'STEP') {
+        return a;
+    }
+    const b = at(k + 1);
+    const f = (t - input[k]!) / (input[k + 1]! - input[k]!);
+    if (!turn) {
+        return a.map((v, i) => v + (b[i]! - v) * f);
+    }
+    let dot = a.reduce((sum, v, i) => sum + v * b[i]!, 0);
+    if (dot < 0) {
+        b.forEach((v, i) => (b[i] = -v));
+        dot = -dot;
+    }
+    if (dot > 0.9995) {
+        const q = a.map((v, i) => v + (b[i]! - v) * f);
+        const len = Math.hypot(...q);
+        return q.map(v => v / len);
+    }
+    const th = Math.acos(dot);
+    const sa = Math.sin((1 - f) * th) / Math.sin(th);
+    const sb = Math.sin(f * th) / Math.sin(th);
+    return a.map((v, i) => v * sa + b[i]! * sb);
 }
 
 const Identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -244,10 +435,11 @@ const depthNow = (n: Node): number => {
 
 if (/clean_rig\.ts$/.test(process.argv[1] ?? '')) {
     const args = process.argv.slice(2);
-    const options = { bindPose: args.includes('--bind-pose'), zUp: args.includes('--z-up') };
-    const [input, output, ...pairs] = args.filter(a => !a.startsWith('--'));
+    const hide = args.flatMap((a, i) => (a === '--hide' && args[i + 1] ? [args[i + 1]!] : []));
+    const options = { bindPose: args.includes('--bind-pose'), zUp: args.includes('--z-up'), hide };
+    const [input, output, ...pairs] = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--hide');
     if (!input || !output) {
-        console.error('node looks/tools/clean_rig.ts IN.glb OUT.glb [NODE=BONE ...] [--bind-pose [--z-up]]');
+        console.error('node looks/tools/clean_rig.ts IN.glb OUT.glb [NODE=BONE ...] [--bind-pose [--z-up]] [--hide BONE ...]');
         process.exit(2);
     }
     const standsFor: Record<string, string> = {};
@@ -261,6 +453,6 @@ if (/clean_rig\.ts$/.test(process.argv[1] ?? '')) {
     }
     const r = await cleanRig(new Uint8Array(readFileSync(input)), standsFor, options);
     writeFileSync(output, r.glb);
-    console.log(`${r.removed} joints that move no vertex taken out, ${r.kept} nodes kept, ${r.rehung} hung anew${options.bindPose ? `, ${r.rested} put at their bind pose` : ''}`);
+    console.log(`${r.removed} joints that move no vertex taken out, ${r.kept} nodes kept, ${r.rehung} hung anew${options.bindPose ? `, ${r.rested} put at their bind pose` : ''}${r.rebaked ? `, ${r.rebaked} tracks baked` : ''}${r.pinned ? `, ${r.pinned} still tracks held` : ''}`);
     console.log(`written ${output}`);
 }
