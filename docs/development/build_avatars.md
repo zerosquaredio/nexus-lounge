@@ -664,6 +664,11 @@ each humanoid bone from its normalized one every update.
   out or hangs anew. Tested (`clean_rig.test.ts`). Bones that move no
   vertex can have empty inverse binds (Astra Lumen's), so a bind pose is
   only taken once they're gone.
+- **`fit_model.ts`, specular-glossiness:** a material in the old
+  `KHR_materials_pbrSpecularGlossiness` form, which the hub refuses, is
+  made metal-roughness as it's fitted: the diffuse its base colour, not
+  metal, roughness one less its glossiness; a specular-glossiness picture
+  can't carry over and is said (2026-12-19, the Assassin's).
 - **Tried** on the preview page: the Vigilante VRM plays its own idle,
   walk, run, jump and talk, and sits as the hub's; its Low copy folds 99
   bones to 64, keeping all five clips. Hero_Unit001, its I-pose made a

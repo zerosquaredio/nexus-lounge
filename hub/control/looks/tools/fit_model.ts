@@ -241,6 +241,39 @@ for (const t of root.listTextures()) {
     }
 }
 
+//  materials in the old specular-glossiness form (KHR_materials_pbr
+//  SpecularGlossiness, which the hub refuses) made metal-roughness: the
+//  diffuse its base colour, not metal, its roughness one less its
+//  glossiness. A specular-glossiness picture can't carry over, so is said
+for (const m of root.listMaterials()) {
+    const sg = m.getExtension<{
+        getDiffuseFactor(): [number, number, number, number];
+        getDiffuseTexture(): ReturnType<typeof m.getBaseColorTexture>;
+        getDiffuseTextureInfo(): ReturnType<typeof m.getBaseColorTextureInfo>;
+        getGlossinessFactor(): number;
+        getSpecularGlossinessTexture(): unknown;
+    } & import('@gltf-transform/core').ExtensionProperty>('KHR_materials_pbrSpecularGlossiness');
+    if (!sg) {
+        continue;
+    }
+    m.setBaseColorFactor(sg.getDiffuseFactor());
+    const tex = sg.getDiffuseTexture();
+    if (tex) {
+        m.setBaseColorTexture(tex);
+        m.getBaseColorTextureInfo()!.setTexCoord(sg.getDiffuseTextureInfo()!.getTexCoord());
+    }
+    m.setMetallicFactor(0);
+    m.setRoughnessFactor(1 - sg.getGlossinessFactor());
+    const lost = sg.getSpecularGlossinessTexture() ? ' (its specular-glossiness picture left out)' : '';
+    m.setExtension('KHR_materials_pbrSpecularGlossiness', null);
+    console.log(`material ${m.getName()}: specular-glossiness made metal-roughness, roughness ${(1 - sg.getGlossinessFactor()).toFixed(2)}${lost}`);
+}
+for (const ext of root.listExtensionsUsed()) {
+    if ('KHR_materials_pbrSpecularGlossiness' === ext.extensionName) {
+        ext.dispose();
+    }
+}
+
 //  materials drawn solid
 for (const name of option('--opaque')) {
     const m = root.listMaterials().find(x => x.getName() === name);
