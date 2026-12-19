@@ -76,6 +76,7 @@ import { DeckScreen, isScreenPart, RainScreen, screenParts, showOn } from './spa
 import { StageColours } from './model_stage.js';
 import { applyOptions, readOptions } from './look_options.js';
 import { applyMouth, mouthMeshes } from './mouth_shapes.js';
+import { Waker, WakeNear } from './model_wake.js';
 
 //  Looks (looks.ts, build_board_manifest.md decision 12): what the hub
 //  says to draw for a slot, in place of the shape built in here. A model is
@@ -2278,6 +2279,17 @@ class View3D {
                 this.doors.add(group);
                 return;
             }
+            //  a thing that wakes as someone comes (model_wake.js), near
+            //  enough as they step onto it or come within WakeNear of it
+            const waker = !vrm && !this.still && !frozen ? Waker.of(model, clips) : null;
+            if (waker) {
+                const size = new Box3().setFromObject(model).getSize(new Vector3());
+                waker.reach = Math.max(size.x, size.z) / 2 + WakeNear;
+                group.userData.opening = waker;
+                this.mixers.add(waker.mixer);
+                this.doors.add(group);
+                return;
+            }
             if (clips.length && !this.still && !frozen) {
                 const mixer = new AnimationMixer(model);
                 const idle = clips.find(c => 'idle' === c.name) || clips[0];
@@ -2673,7 +2685,8 @@ class View3D {
     //  through (their spot "exit:NAME", walking up to it or come through
     //  it) or, for a door that opens "near" (the default), stands within
     //  DoorNear metres; shut again once no one is. Everyone's view works it
-    //  out from the same people, so all see it alike
+    //  out from the same people, so all see it alike. Things that wake
+    //  (model_wake.js) are among them, near by their own reach
     doorsAt(zone) {
         if (!this.doors.size) {
             return;
@@ -2690,13 +2703,19 @@ class View3D {
             if (zone) {
                 g.getWorldPosition(at);
                 for (const [, m] of this.movers) {
+                    //  people and creatures, not things: a thing standing
+                    //  by it (or a thing that wakes, by itself) would keep
+                    //  it open
+                    if (!m.item.person && !m.item.mob) {
+                        continue;
+                    }
                     if (m.item.near === 'exit:' + d.name) {
                         wanted = true;
                         break;
                     }
                     if ('near' === d.opens) {
                         m.group.getWorldPosition(there);
-                        if (Math.hypot(there.x - at.x, there.z - at.z) < DoorNear) {
+                        if (Math.hypot(there.x - at.x, there.z - at.z) < (d.reach || DoorNear)) {
                             wanted = true;
                             break;
                         }
@@ -2704,7 +2723,11 @@ class View3D {
                 }
             }
             if (wanted !== d.isOpen) {
-                this.swing(d, wanted);
+                if (d instanceof Waker) {
+                    d.set(wanted);
+                } else {
+                    this.swing(d, wanted);
+                }
             }
         }
     }

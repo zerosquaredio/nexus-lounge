@@ -396,13 +396,22 @@ shut, opens as someone comes, and shuts again after.
   the room's ways out.
 - **Not yet:** a door that asks first, or opens only for some (a "use"
   door the hub decides on); sound.
-- **Later, any object that wakes as someone comes** (2026-12-19, from the
-  HoloProjector stage, whose clips are a resting `idle`, a start, a loop
-  and an end): the same `doorsAt` nearness for a look of any kind, with
-  three clips, a start played once, a loop while someone is near, and an
-  end once as they leave, then back to `idle`. Clip names to fix (say
-  `wake`, `awake`, `sleep`; `fit_model.ts --clip` renames a maker's), and
-  whether standing on a stage counts as near.
+- **Things that wake as someone comes** (2026-12-19, for the
+  HoloProjector stage, `web/model_wake.js`): a look of any kind but a
+  person's, with clips named `wake`, `awake` and `sleep`, rests in its
+  `idle` (or its first other clip; without one, where its sleep ends),
+  plays its wake once as someone comes near, its awake on a loop while
+  anyone is, and its sleep once as the last goes, then rests again. A
+  change part way (gone before it's awake) fades over 0.3 s; one clip
+  following another at its end, as made, doesn't. Near: within 1.2 m of
+  its footprint, as drawn, so standing on a stage counts. Worked out by
+  `doorsAt` with the doors, so every view sees it alike; at reduced
+  motion it doesn't play. `fit_model.ts --clip` renames a maker's clips
+  (`--clip ComingHolo=wake`).
+- **Only people and creatures open a door or wake a thing** (2026-12-19):
+  `doorsAt` counted every mover, things too, so a thing that wakes, being
+  one, woke itself, and a chair within 2.2 m of a door would have held it
+  open.
 
 ## 14. A board's room furnished (2026-12-14)
 
