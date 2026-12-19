@@ -720,3 +720,9 @@ each humanoid bone from its normalized one every update.
   kept them at standing height, so a held hips track was added by a
   one-off script. A tool, or the viewer matching a sit to the seat, would
   do it for all.
+- **Later, thinning a mesh:** the stages showed models heavy in geometry
+  alone: the Sci-fi Pedestal is 94k triangles and 4.8 MB with no
+  pictures, nearly all in fine detail round its rim. `fit_model.ts` could
+  take a `--simplify RATIO` (meshoptimizer, already among the hub's
+  packages, through gltf-transform's simplify) and weld matching
+  vertices first; a Low copy of such a model would use it too.
