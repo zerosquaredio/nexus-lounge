@@ -6,7 +6,7 @@
 //      --length M] [--clip FROM=TO ...] [--drop CLIP ...]
 //      [--colour MATERIAL=#RRGGBB ...] [--max-side PIXELS] [--jpeg]
 //      [--cut CLIP=NAME:START-END[:SECONDS] ...] [--opens near|use]
-//      [--px-per-metre N] [--opaque MATERIAL ...]
+//      [--px-per-metre N] [--opaque MATERIAL ...] [--leave-out NODE ...]
 //
 //  --turn     degrees about the vertical, turning the model left (counter-
 //             clockwise seen from above), so that its front faces +z
@@ -28,6 +28,12 @@
 //             it covers (measured: the surfaces' area in metres and in the
 //             picture), never larger than it was or than --max-side; a big
 //             wall's picture kept large, a small prop's made small
+//  --leave-out a part left out, by its node's name: wings a look is better
+//             without, say. Its pictures and data go too where nothing else
+//             uses them; its bones stay (clean_rig.ts takes those out)
+//  --leave-out-bone the triangles a bone and those below it mostly move,
+//             left out: one thing of several sharing a part (a second
+//             sword, stowed on wings that were left out)
 //  --opaque   a material drawn solid, not blended (one exported as
 //             transparent that needn't be; glass by transmission stays glass)
 //  --opens    for a door or gate with "open" and "close" clips: whether
@@ -55,7 +61,7 @@ import { shrink } from '../../src/cutdown.ts';
 const args = process.argv.slice(2);
 const [input, output] = args;
 if (!input || !output) {
-    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL]');
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--leave-out NODE]');
     process.exit(2);
 }
 const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
@@ -79,6 +85,92 @@ const io = new NodeIO().setLogger(new Logger(Logger.Verbosity.ERROR)).registerEx
 const doc = await io.read(input);
 const root = doc.getRoot();
 const scene = root.getDefaultScene() ?? root.listScenes()[0]!;
+
+//  parts left out by their node's name: the part, and the pictures and data
+//  nothing else uses, gone from the file (its bones stay; clean_rig.ts
+//  takes out those that then move nothing)
+for (const name of option('--leave-out')) {
+    const node = root.listNodes().find(n => n.getName() === name);
+    const mesh = node?.getMesh();
+    if (!node || !mesh) {
+        console.error(`--leave-out: no part on a node named ${name}`);
+        process.exit(2);
+    }
+    node.setMesh(null).setSkin(null);
+    if (!root.listNodes().some(n => n.getMesh() === mesh)) {
+        const prims = mesh.listPrimitives();
+        mesh.dispose();
+        for (const p of prims) {
+            const used = [...p.listAttributes(), p.getIndices(), ...p.listTargets().flatMap(t => t.listAttributes())];
+            const material = p.getMaterial();
+            p.dispose();
+            for (const a of used) {
+                if (a && a.listParents().every(x => x === root)) {
+                    a.dispose();
+                }
+            }
+            if (material && material.listParents().every(x => x === root)) {
+                material.dispose();
+            }
+        }
+    }
+    console.log(`part ${name}: left out`);
+}
+//  the triangles a bone (and those below it) mostly moves, left out: one
+//  thing of several in a part, a sword stowed on wings left out, say
+for (const name of option('--leave-out-bone')) {
+    const bone = root.listNodes().find(n => n.getName() === name);
+    if (!bone) {
+        console.error(`--leave-out-bone: no node named ${name}`);
+        process.exit(2);
+    }
+    const under = new Set<unknown>();
+    bone.traverse(n => under.add(n));
+    let gone = 0;
+    for (const node of root.listNodes()) {
+        const skin = node.getSkin();
+        if (!skin || !node.getMesh()) {
+            continue;
+        }
+        const joints = skin.listJoints();
+        for (const prim of node.getMesh()!.listPrimitives()) {
+            const js = prim.getAttribute('JOINTS_0');
+            const ws = prim.getAttribute('WEIGHTS_0');
+            const index = prim.getIndices();
+            if (!js || !ws || !index) {
+                continue;
+            }
+            //  each vertex's bone that moves it most
+            const j: number[] = [];
+            const w: number[] = [];
+            const theirs = Array.from({ length: js.getCount() }, (_, v) => {
+                js.getElement(v, j);
+                ws.getElement(v, w);
+                return under.has(joints[j[w.indexOf(Math.max(...w))]!]);
+            });
+            const kept: number[] = [];
+            const all = index.getArray()!;
+            for (let t = 0; t + 2 < all.length; t += 3) {
+                if (theirs[all[t]!] && theirs[all[t + 1]!] && theirs[all[t + 2]!]) {
+                    gone++;
+                } else {
+                    kept.push(all[t]!, all[t + 1]!, all[t + 2]!);
+                }
+            }
+            index.setArray(all instanceof Uint16Array ? new Uint16Array(kept) : new Uint32Array(kept));
+        }
+    }
+    console.log(`bone ${name}: ${gone} triangles it moved left out`);
+}
+
+//  (and the pictures no material uses any more)
+if (option('--leave-out').length) {
+    for (const t of root.listTextures()) {
+        if (t.listParents().every(x => x === root)) {
+            t.dispose();
+        }
+    }
+}
 
 //  clips cut from others, the others then left out
 const cuts = option('--cut').map(c => {

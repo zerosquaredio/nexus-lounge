@@ -87,7 +87,10 @@ model until that's handled.
 2. **Expressions.** Blinking; emotes from chat and the menu (a smile, a
    frown, surprise); mouth shapes once voice exists (H37), from the
    speech's loudness or visemes. Spring bones, as each viewer's Detail
-   allows.
+   allows. Later, body emotes: a look's own one-off clips played on
+   command (a landing, a sword flourish), not only idle, walk, run and the
+   sits; Cyborg Oni's 7-second fly-in, landing and sword draw would be
+   one, left out of her look until there's a way to play it (2026-12-19).
 3. **Bodies in VR.** Head and hand tracking (WebXR) driving the bone map
    by IK, first-person hiding, hand anchors for tools. Much later, with a
    VR view.
@@ -669,6 +672,11 @@ each humanoid bone from its normalized one every update.
   made metal-roughness as it's fitted: the diffuse its base colour, not
   metal, roughness one less its glossiness; a specular-glossiness picture
   can't carry over and is said (2026-12-19, the Assassin's).
+- **`fit_model.ts --leave-out NODE` and `--leave-out-bone BONE`:** a part
+  left out (Cyborg Oni's wings), with the pictures and data only it used;
+  or the triangles a bone and those below it mostly move (one thing of
+  several in a part: Oni's second sword, stowed on the wings). The bones
+  stay; `clean_rig.ts` then takes out those that move nothing.
 - **Tried** on the preview page: the Vigilante VRM plays its own idle,
   walk, run, jump and talk, and sits as the hub's; its Low copy folds 99
   bones to 64, keeping all five clips. Hero_Unit001, its I-pose made a
