@@ -470,7 +470,8 @@ for (const t of null === maxSide && !wanted.size ? [] : root.listTextures()) {
                   return { width: png.width, height: png.height, rgba: new Uint8Array(png.data.buffer, png.data.byteOffset, png.data.length) };
               })()
             : (() => {
-                  const j = jpeg.decode(image, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 1024 });
+                  //  room for an 8192 px picture, which some downloads have
+                  const j = jpeg.decode(image, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 2048 });
                   return { width: j.width, height: j.height, rgba: j.data };
               })();
     const limit = Math.min(maxSide ?? Infinity, wanted.get(t) ?? Infinity);
