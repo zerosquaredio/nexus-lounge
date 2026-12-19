@@ -651,6 +651,19 @@ each humanoid bone from its normalized one every update.
   "apply pose as rest" breaks a model's own clips, which Blender keeps
   relative to the rest. Refuses a model with shape keys (not moved).
   Tested (`pose_rest.test.ts`).
+- **`looks/tools/clean_rig.ts`:** a Blender (Rigify) rig cut to the bones
+  that move the mesh: every joint that moves no vertex taken out (a
+  Rigify export carries hundreds of control and mechanism bones; Robert,
+  703, of which 159 move the mesh), each bone left hung from the nearest
+  one above it that stays, or from the one a `NODE=BONE` names (the arms
+  and legs hang from Rigify's controls, not from its DEF spine, so
+  `ORG-spine.003=DEF-spine.003` hangs them on the chest), nothing moved
+  at rest. `--bind-pose` makes the rest pose the one the mesh was bound
+  in, for a model saved posed (`--z-up` where an export from Blender
+  didn't carry its axes onto the part). Refuses a clip on a bone it takes
+  out or hangs anew. Tested (`clean_rig.test.ts`). Bones that move no
+  vertex can have empty inverse binds (Astra Lumen's), so a bind pose is
+  only taken once they're gone.
 - **Tried** on the preview page: the Vigilante VRM plays its own idle,
   walk, run, jump and talk, and sits as the hub's; its Low copy folds 99
   bones to 64, keeping all five clips. Hero_Unit001, its I-pose made a
