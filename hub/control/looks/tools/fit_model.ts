@@ -6,7 +6,8 @@
 //      --length M] [--clip FROM=TO ...] [--drop CLIP ...]
 //      [--colour MATERIAL=#RRGGBB ...] [--max-side PIXELS] [--jpeg]
 //      [--cut CLIP=NAME:START-END[:SECONDS] ...] [--opens near|use]
-//      [--px-per-metre N] [--opaque MATERIAL ...] [--leave-out NODE ...]
+//      [--px-per-metre N] [--opaque MATERIAL ...] [--see-through MATERIAL=ALPHA ...]
+//      [--double-sided MATERIAL ...] [--leave-out NODE ...]
 //
 //  --turn     degrees about the vertical, turning the model left (counter-
 //             clockwise seen from above), so that its front faces +z
@@ -36,6 +37,11 @@
 //             sword, stowed on wings that were left out)
 //  --opaque   a material drawn solid, not blended (one exported as
 //             transparent that needn't be; glass by transmission stays glass)
+//  --see-through a material blended, at an alpha above 0 and below 1:
+//             "Glass=0.25", for glass exported solid (an alpha cut-out
+//             with no alpha in its picture, say)
+//  --double-sided a material drawn from both sides: a room made to be seen
+//             from inside (its faces turned in), so it is solid from outside
 //  --opens    for a door or gate with "open" and "close" clips: whether
 //             it opens as someone comes near ("near", the default) or only
 //             as someone goes through it ("use"); kept in the model
@@ -61,7 +67,7 @@ import { shrink } from '../../src/cutdown.ts';
 const args = process.argv.slice(2);
 const [input, output] = args;
 if (!input || !output) {
-    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--leave-out NODE]');
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE]');
     process.exit(2);
 }
 const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
@@ -372,15 +378,35 @@ for (const ext of root.listExtensionsUsed()) {
     }
 }
 
-//  materials drawn solid
-for (const name of option('--opaque')) {
+//  materials drawn solid, or see-through
+const material = (flag: string, name: string) => {
     const m = root.listMaterials().find(x => x.getName() === name);
     if (!m) {
-        console.error(`--opaque: no material named ${name}`);
+        console.error(`${flag}: no material named ${name} (${root.listMaterials().map(x => x.getName()).join(', ')})`);
         process.exit(2);
     }
-    m.setAlphaMode('OPAQUE');
+    return m;
+};
+for (const name of option('--opaque')) {
+    material('--opaque', name).setAlphaMode('OPAQUE');
     console.log(`material ${name}: opaque`);
+}
+for (const name of option('--double-sided')) {
+    material('--double-sided', name).setDoubleSided(true);
+    console.log(`material ${name}: drawn from both sides`);
+}
+for (const given of option('--see-through')) {
+    const at = given.lastIndexOf('=');
+    const alpha = Number(given.slice(at + 1));
+    if (at < 1 || !(alpha > 0 && alpha < 1)) {
+        console.error('--see-through is MATERIAL=ALPHA, the alpha above 0 and below 1');
+        process.exit(2);
+    }
+    const name = given.slice(0, at);
+    const m = material('--see-through', name);
+    const [r, g, b] = m.getBaseColorFactor();
+    m.setBaseColorFactor([r, g, b, alpha]).setAlphaMode('BLEND');
+    console.log(`material ${name}: see-through, alpha ${alpha}`);
 }
 
 //  each picture's pixels per metre of what it covers: the surfaces using it
