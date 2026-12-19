@@ -89,7 +89,7 @@ ${back}
     //  shown, a link to its own page
     private tile(c: Choice): string {
         const w = this.words;
-        const picture = c.picture ? `<img class="chooser-pic" src="${esc(c.picture)}" alt="">` : `<span class="chooser-pic chooser-blank">${esc(c.blank ?? '3D')}</span>`;
+        const picture = c.picture ? `<img class="chooser-pic" src="${esc(c.picture)}" alt="">` : `<span class="chooser-pic chooser-blank">${esc(c.blank ?? 'no picture')}</span>`;
         const data = [
             ` data-title="${esc(c.title)}"`,
             c.model ? ` data-model="${esc(c.model)}"` : '',

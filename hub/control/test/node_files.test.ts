@@ -541,6 +541,8 @@ describe("resource nodes' files on the hub", () => {
             assert.match(g, new RegExp(`<a class="chooser-tile" href="/node/model/${glb}" data-value="${glb}" data-title="still" data-model="/node/files/${glb}">`));
             assert.match(g, /models\/still\.glb, \d+ KB, on your node anasnode/);
             assert.doesNotMatch(g, /chooser-choose/, 'nothing to choose');
+            //  a model with no picture beside it says so (2026-12-18, was "3D")
+            assert.match(g, /<span class="chooser-pic chooser-blank">no picture<\/span>/);
             assert.match(g, /\/web\/chooser\.js/);
             assert.match(String(gallery.headers['content-security-policy']), /script-src 'self'/);
             assert.doesNotMatch((await get('/me/models', 'ben')).body.toString(), /class="chooser-tile"|chooser\.js/, 'none for them');
