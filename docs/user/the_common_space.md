@@ -245,6 +245,10 @@ chose (or, for the look you wear already, **Keep these choices**), and
 everyone sees you that way. Wearing another look puts its options back as
 its maker set them.
 
+A look's own walk, run or idle is played as its maker made it; anything
+it has no move of its own for (sitting, say) it does as the hub's shared
+moves do.
+
 Each look with options is one file whatever you choose, so a crowd
 wearing it loads it once. Looks of your own, with options of your own, can
 be made the same way and kept on your node.

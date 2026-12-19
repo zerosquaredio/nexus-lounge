@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
-import { checkGlb, EffectTextures, LightBudget } from '../src/gltf.ts';
+import { checkGlb, EffectTextures, FullBudget, LightBudget } from '../src/gltf.ts';
 import type { ModelBudget } from '../src/gltf.ts';
 import { HubError } from '../src/errors.ts';
 import {
@@ -752,7 +752,7 @@ describe('the model checker: the budget', () => {
                 attributes: 16,
                 animations: 16,
                 animationSeconds: 60,
-                animationChannels: 64,
+                animationChannels: 256,
                 extensions: undefined,
             }
         );
@@ -2186,14 +2186,18 @@ describe('the model checker: more for the viewer than the file lets on', () => {
         }
     });
 
-    it('animation channels: 64 to an animation pass and one more is refused, and samplers the same', () => {
+    it('animation channels: 256 to an animation pass and one more is refused, and samplers the same', () => {
+        //  the same at both levels: a humanoid's clip with its fingers or
+        //  eyelids moves more than 64, and a track costs a viewer little
+        assert.equal(LightBudget.animationChannels, 256);
+        assert.equal(FullBudget.animationChannels, 256);
         checkGlb(hostile.channels(undefined, LightBudget.animationChannels));
-        refused(hostile.channels(), /animation of 65 channels, over the limit of 64/);
+        refused(hostile.channels(), /animation of 257 channels, over the limit of 256/);
         quick(() =>
-            refused(hostile.channels(undefined, 20000), /animation of 20000 channels, over the limit of 64/)
+            refused(hostile.channels(undefined, 20000), /animation of 20000 channels, over the limit of 256/)
         );
-        checkGlb(hostile.samplers(undefined, 64));
-        refused(hostile.samplers(), /animation of 65 samplers, over the limit of 64/);
+        checkGlb(hostile.samplers(undefined, 256));
+        refused(hostile.samplers(), /animation of 257 samplers, over the limit of 256/);
         refused(buildGlb(fullModel()), /animation of 2 samplers, over the limit of 1/, {
             ...LightBudget,
             animationChannels: 1,

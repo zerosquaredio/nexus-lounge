@@ -1330,16 +1330,16 @@ export const hostile = {
             }
         }),
 
-    //  the first animation's first channel, 65 times in all (one over class
-    //  "light") unless told how many
-    channels: (glb = full(), count = 65): Buffer =>
+    //  the first animation's first channel, 257 times in all (one over the
+    //  limit) unless told how many
+    channels: (glb = full(), count = 257): Buffer =>
         editGlb(glb, json => {
             json.animations[0].channels = new Array(count).fill(json.animations[0].channels[0]);
         }),
 
-    //  the first animation's first sampler, 65 times in all unless told how
+    //  the first animation's first sampler, 257 times in all unless told how
     //  many, and the one channel that names it
-    samplers: (glb = full(), count = 65): Buffer =>
+    samplers: (glb = full(), count = 257): Buffer =>
         editGlb(glb, json => {
             const animation = json.animations[0];
             const first = animation.samplers[animation.channels[0].sampler];

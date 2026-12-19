@@ -169,13 +169,14 @@ export interface Folded {
     before: number;
     after: number;
     fingers: number; //  of the humanoid's, folded into the hands
+    moved: number; //  bones a clip moves, not the humanoid's, folded all the same
     springJoints: { kept: number; of: number };
 }
 
 //  |doc|'s bones (every skin's joints, together) made no more than |limit|,
 //  as above; |nodes| its nodes as read, in the file's order. Null where
 //  they're within it; throws where even the humanoid's own, less its
-//  fingers, and what animations move are too many
+//  fingers, and the bones nothing is above are too many
 export function foldBones(doc: Document, nodes: readonly Node[], limit: number, plan: VrmPlan | null): Folded | null {
     const root = doc.getRoot();
     const skins = root.listSkins();
@@ -207,10 +208,6 @@ export function foldBones(doc: Document, nodes: readonly Node[], limit: number, 
             fingers++;
         }
     }
-    if (kept.size > limit) {
-        throw new Error(`its bones are ${joints.size}, and even folded as far as they go ${kept.size}, over ${limit}`);
-    }
-
     //  each bone's share of the body: the vertex weights it carries
     const carried = new Map<Node, number>();
     for (const node of root.listNodes()) {
@@ -241,6 +238,28 @@ export function foldBones(doc: Document, nodes: readonly Node[], limit: number, 
             }
         }
     }
+    //  bones a clip moves that aren't the humanoid's (a face's, a twist
+    //  bone, a finger's on a model with no plan), the least of the body
+    //  first: folded too, where that's what it takes. Their tracks stay,
+    //  cheap to play: the node still moves, and whatever is kept below it
+    //  with it; only the skin it carried goes to the bone above
+    let stilled = 0;
+    if (kept.size > limit) {
+        const movable = [...kept]
+            .filter(j => moved.has(j) && !humanoid.has(j) && jointAbove(j))
+            .sort((a, b) => (carried.get(a) ?? 0) - (carried.get(b) ?? 0));
+        for (const n of movable) {
+            if (kept.size <= limit) {
+                break;
+            }
+            kept.delete(n);
+            stilled++;
+        }
+    }
+    if (kept.size > limit) {
+        throw new Error(`its bones are ${joints.size}, and even folded as far as they go ${kept.size}, over ${limit}`);
+    }
+
     //  what a bone would carry if kept: its own and every bone's below it
     //  that would fold into it
     const gain = (n: Node): number => {
@@ -328,10 +347,10 @@ export function foldBones(doc: Document, nodes: readonly Node[], limit: number, 
         rebuild(doc, skin, fresh, bind);
     }
     const after = new Set(skins.flatMap(s => s.listJoints())).size;
-    return { before: joints.size, after, fingers, springJoints: { kept: [...springJoints].filter(n => kept.has(n)).length, of: springJoints.size } };
+    return { before: joints.size, after, fingers, moved: stilled, springJoints: { kept: [...springJoints].filter(n => kept.has(n)).length, of: springJoints.size } };
 }
 
-function multiply(a: readonly number[], b: readonly number[]): Mat4 {
+export function multiply(a: readonly number[], b: readonly number[]): Mat4 {
     const out = new Array<number>(16).fill(0);
     for (let c = 0; c < 4; c++) {
         for (let r = 0; r < 4; r++) {
@@ -346,12 +365,12 @@ function multiply(a: readonly number[], b: readonly number[]): Mat4 {
 }
 
 //  |m| applied to (x, y, z), |w| 1 for a point and 0 for a direction
-function apply(m: readonly number[], v: readonly number[], w: number): [number, number, number] {
+export function apply(m: readonly number[], v: readonly number[], w: number): [number, number, number] {
     return [m[0]! * v[0]! + m[4]! * v[1]! + m[8]! * v[2]! + m[12]! * w, m[1]! * v[0]! + m[5]! * v[1]! + m[9]! * v[2]! + m[13]! * w, m[2]! * v[0]! + m[6]! * v[1]! + m[10]! * v[2]! + m[14]! * w];
 }
 
 //  the weighted sum of matrices
-function blend(ms: readonly (readonly number[])[], ws: readonly number[]): Mat4 {
+export function blend(ms: readonly (readonly number[])[], ws: readonly number[]): Mat4 {
     const out = new Array<number>(16).fill(0);
     ms.forEach((m, i) => m.forEach((x, k) => (out[k]! += x * ws[i]!)));
     return out;

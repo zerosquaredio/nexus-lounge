@@ -315,8 +315,10 @@ test("copies of models no longer served are let go once unwanted for a week", as
 
 //  15 humanoid bones, 80 feathers that nothing moves on their own (the
 //  first bound where it doesn't stand, as a part modelled bent is), and a
-//  tail of 5 spring bones: 100 bones, over Low's 64. A triangle on each
-function featheredAvatar(): Buffer {
+//  tail of 5 spring bones: 100 bones, over Low's 64. A triangle on each.
+//  |moving|: a clip that turns every humanoid bone and every feather, 95
+//  tracks
+function featheredAvatar(moving = false): Buffer {
     const human = ['hips', 'spine', 'head', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'leftUpperArm', 'leftLowerArm', 'leftHand', 'rightUpperArm', 'rightLowerArm', 'rightHand'];
     type N = { name: string; translation: [number, number, number]; children?: number[] };
     const nodes: N[] = human.map((name, i) => ({ name, translation: [0, i ? 0.1 : 1, 0] }));
@@ -365,6 +367,21 @@ function featheredAvatar(): Buffer {
         materials: [{ colour: [1, 1, 1, 1] }],
         nodes: [...nodes, { name: 'body', mesh: 0, skin: 0 }],
         skins: [{ joints, inverseBindMatrices: matrices }],
+        ...(moving
+            ? {
+                  animations: [
+                      {
+                          name: 'idle',
+                          channels: [...human.map((_, i) => i), ...Array.from({ length: 80 }, (_, k) => feather(k))].map(node => ({
+                              node,
+                              path: 'rotation' as const,
+                              times: [0, 1],
+                              values: [0, 0, 0, 1, 0, 0.0998, 0, 0.995],
+                          })),
+                      },
+                  ],
+              }
+            : {}),
     });
     return editGlb(glb, json => {
         json.extensionsUsed = ['VRMC_vrm', 'VRMC_springBone'];
@@ -437,6 +454,31 @@ test("an avatar's copy (H43): bones folded to Low's 64, each vertex where it sto
     assert.deepEqual(after.map(key).sort(), before.map(key).sort());
     //  no marks left behind
     assert.ok(!JSON.stringify(json).includes('hubNode'));
+});
+
+test("an avatar whose clip moves 95 bones (2026-12-18): Low's copy folds the moved ones that aren't the humanoid's, the clip kept whole", async () => {
+    const original = featheredAvatar(true);
+    //  taken at 3d: 95 tracks, within 256 a clip
+    checkGlb(original, hubCopyBudget('3d', 8 * 1024 * 1024));
+    const made = await cutDown(original, { triangles: 10_000, textureSide: 1024 });
+    assert.ok(!('fits' in made));
+    assert.equal(made.figures.bonesBefore, 100);
+    assert.ok(made.figures.bonesAfter! <= 64);
+    const checked = checkGlb(made.glb, hubCopyBudget('3d-low', 8 * 1024 * 1024));
+    assert.ok(checked.measured.bones <= 64);
+    const json = readGlb(checked.cleaned).json;
+    const names = (i: number) => json.nodes[i].name;
+    //  every humanoid bone still a bone; the clip's tracks all there
+    const skinned = new Set(json.skins[0].joints.map(names));
+    for (const b of ['hips', 'spine', 'head', 'leftHand', 'rightFoot']) {
+        assert.ok(skinned.has(b), b);
+    }
+    assert.equal(json.animations[0].channels.length, 95);
+    //  every vertex stands where it did
+    const before = await restPlaces(original);
+    const after = await restPlaces(made.glb);
+    const key = (q: number[]) => q.map(x => (Math.round(x * 1e4) / 1e4 + 0).toFixed(4)).join(',');
+    assert.deepEqual(after.map(key).sort(), before.map(key).sort());
 });
 
 test("an older copier's failure is tried again, and an avatar's plain copy made again; others' copies kept", async () => {

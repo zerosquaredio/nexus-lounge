@@ -26,7 +26,7 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { OrbitControls } from '../vendor/three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
-import { armFit, fetchGlb, fitArms, freeModel, restingPose, sharedClips } from './model_load.js';
+import { avatarClips, fetchGlb, fitArms, freeModel, restingPose, sharedArmFit } from './model_load.js';
 import { backdropButton, fitStage, frameOn, stageRenderer } from './model_stage.js';
 
 const PreviewPath = '/looks/preview';
@@ -110,7 +110,7 @@ function put(n, gltf) {
         restingPose(s.vrm);
     }
     s.mixer = s.model && s.clips.length ? new AnimationMixer(s.model) : null;
-    s.arms = s.vrm && gltf.userData.sharedClips ? armFit(s.vrm, s.clips) : null;
+    s.arms = s.vrm && gltf.userData.sharedClips ? sharedArmFit(s.vrm, gltf.userData.sharedClips, s.clips) : null;
     if (s.arms) {
         restingPose(s.vrm);
     }
@@ -255,17 +255,17 @@ function figures(f) {
 
 async function load(n, url) {
     const { gltf } = await fetchGlb(url);
-    //  an avatar with no clips of its own: the hub's shared ones (H43
-    //  step e), as the 3D view gives it, to be tried here
+    //  an avatar: its own clips and the hub's shared ones for each it
+    //  hasn't (H43 step e; 2026-12-18), as the 3D view gives it, to be
+    //  tried here
     const vrm = gltf.userData && gltf.userData.vrm;
-    if (vrm && !gltf.animations.length) {
-        restingPose(vrm);
-        try {
-            gltf.animations = await sharedClips(vrm);
-            gltf.userData.sharedClips = true;
-        } catch {
-            gltf.animations = [];
+    if (vrm) {
+        if (!gltf.animations.length) {
+            restingPose(vrm);
         }
+        const made = await avatarClips(vrm, gltf.animations);
+        gltf.animations = made.clips;
+        gltf.userData.sharedClips = made.shared;
     }
     put(n, gltf);
     return gltf;
@@ -329,7 +329,7 @@ async function show(report, title) {
         for (const c of gltf.animations) {
             const opt = document.createElement('option');
             opt.value = c.name;
-            opt.textContent = (c.name || 'unnamed') + (gltf.userData.sharedClips ? ' (the hub’s)' : '');
+            opt.textContent = (c.name || 'unnamed') + ((gltf.userData.sharedClips || []).includes(c) ? ' (the hub’s)' : '');
             anim.append(opt);
         }
         anim.value = keep;

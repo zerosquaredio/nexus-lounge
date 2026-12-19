@@ -43,7 +43,7 @@
 //  profile it can't read.
 //
 //  Each clip also loses the tracks that never move their node from where
-//  it stands (a scale of 1 throughout): the hub takes at most 64 a clip.
+//  it stands (a scale of 1 throughout): the hub takes at most 256 a clip.
 //  The model is otherwise as it was; check it after with the preview page.
 
 import { Logger, NodeIO, getBounds } from '@gltf-transform/core';

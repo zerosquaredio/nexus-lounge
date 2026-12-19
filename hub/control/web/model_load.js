@@ -16,7 +16,7 @@
 //  lighter copies have (build_asset_levels decision 10), script-src
 //  'wasm-unsafe-eval' and worker-src blob: (model_files.ts DrawingModels).
 
-import { AnimationMixer, LoadingManager, Matrix4, Quaternion, TextureLoader, Vector3 } from '../vendor/three/build/three.module.js';
+import { AnimationMixer, LoadingManager, Matrix4, PropertyBinding, Quaternion, QuaternionKeyframeTrack, TextureLoader, Vector3, VectorKeyframeTrack } from '../vendor/three/build/three.module.js';
 import { GLTFLoader } from '../vendor/three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from '../vendor/three/examples/jsm/loaders/KTX2Loader.js';
 import { VRMLoaderPlugin, VRMUtils } from '../vendor/three/examples/jsm/libs/three-vrm.module.min.js';
@@ -165,6 +165,95 @@ export async function sharedClips(vrm, fetcher = globalThis.fetch.bind(globalThi
         }
     }
     return clips;
+}
+
+//  A turn of a raw bone, |raw|, as the normalized bone's that three-vrm
+//  would make it from (its rig sets raw = parent⁻¹ · normalized · parent ·
+//  rest each update, |parent| the bone's parent's turn in the world at
+//  rest and |rest| its own): normalized = parent · raw · rest⁻¹ · parent⁻¹.
+//  Into |out|, which is returned
+export function normalizedTurn(parent, rest, raw, out = new Quaternion()) {
+    return out.copy(parent).multiply(raw).multiply(rest.clone().invert()).multiply(parent.clone().invert());
+}
+
+//  An avatar's own clips (2026-12-18), made to play as the shared ones do:
+//  three-vrm sets each humanoid bone from its normalized one every update,
+//  so a clip that turns the raw bones themselves is undone; their tracks
+//  are moved to the normalized bones, their turns converted
+//  (normalizedTurn), and the hips' place too. Tracks on other bones (a
+//  face's, twist bones) are left on them: the rig doesn't touch those.
+//  Called before the avatar is moved or scaled, as it was read.
+export function normalizedClips(vrm, clips) {
+    const h = vrm.humanoid;
+    const rig = h && h._normalizedHumanBones;
+    if (!rig || !clips.length) {
+        return clips;
+    }
+    //  each humanoid bone by its raw node's name
+    const byName = new Map();
+    for (const [bone, raw] of Object.entries(h.rawHumanBones || {})) {
+        const n = raw && raw.node;
+        const norm = h.getNormalizedBoneNode(bone);
+        if (n && norm && rig._parentWorldRotations[bone] && rig._boneRotations[bone]) {
+            byName.set(PropertyBinding.sanitizeNodeName(n.name), { bone, raw: n, norm });
+        }
+    }
+    vrm.scene.updateWorldMatrix(true, true);
+    const sceneInverse = new Matrix4().copy(vrm.scene.matrixWorld).invert();
+    const q = new Quaternion();
+    const out = new Quaternion();
+    const v = new Vector3();
+    return clips.map(clip => {
+        const tracks = clip.tracks.map(track => {
+            const { nodeName, propertyName } = PropertyBinding.parseTrackName(track.name);
+            const b = byName.get(nodeName);
+            if (!b) {
+                return track;
+            }
+            if ('quaternion' === propertyName) {
+                const parent = rig._parentWorldRotations[b.bone];
+                const rest = rig._boneRotations[b.bone];
+                const values = new Float32Array(track.values.length);
+                for (let i = 0; i < values.length; i += 4) {
+                    q.fromArray(track.values, i);
+                    normalizedTurn(parent, rest, q, out).toArray(values, i);
+                }
+                return new QuaternionKeyframeTrack(`${b.norm.name}.quaternion`, track.times, values);
+            }
+            if ('position' === propertyName && 'hips' === b.bone) {
+                //  the raw hips' place in the scene, as the normalized hips stand
+                const into = new Matrix4().multiplyMatrices(sceneInverse, b.raw.parent.matrixWorld);
+                const values = new Float32Array(track.values.length);
+                for (let i = 0; i < values.length; i += 3) {
+                    v.fromArray(track.values, i).applyMatrix4(into).toArray(values, i);
+                }
+                return new VectorKeyframeTrack(`${b.norm.name}.position`, track.times, values);
+            }
+            //  a humanoid bone's other tracks: the rig sets its turn alone
+            //  (and the hips' place), so these stay on the raw bone
+            return track;
+        });
+        const made = clip.clone();
+        made.tracks = tracks;
+        return made;
+    });
+}
+
+//  An avatar's clips (H43 step e, and 2026-12-18): its own, made to play
+//  through its normalized bones (normalizedClips), and the hub's shared
+//  ones for each name it hasn't (an avatar with a walk of its own and no
+//  sit sits as the hub's do). |shared| is those of the hub's taken, which
+//  the arms are fitted to (armFit) as they play.
+export async function avatarClips(vrm, own, fetcher) {
+    const mine = normalizedClips(vrm, own || []);
+    const names = new Set(mine.map(c => c.name));
+    let shared = [];
+    try {
+        shared = (await sharedClips(vrm, fetcher)).filter(c => !names.has(c.name));
+    } catch {
+        shared = [];
+    }
+    return { clips: [...mine, ...shared], shared };
 }
 
 //  How far an avatar's arms are turned out from the shared clips' (H43),
@@ -367,6 +456,16 @@ export function armFit(vrm, clips) {
     return spread || lap ? { spread, lap } : null;
 }
 
+//  armFit for an avatar playing |shared| of the hub's among clips of its
+//  own: fitted on those alone, and applied only as they play (fitArms)
+export function sharedArmFit(vrm, shared, all) {
+    if (!shared.length) {
+        return null;
+    }
+    const fit = armFit(vrm, shared);
+    return fit && shared.length < all.length ? { ...fit, shared } : fit;
+}
+
 //  how far into sitting an avatar's clips are, 0 to 1: sat, or as far
 //  through sitting down, or not yet through standing up
 const Seated = { sit: () => 1, sit_down: f => f, stand_up: f => 1 - f };
@@ -382,6 +481,18 @@ function seatedShare(mixer, clips) {
     return Math.min(1, w);
 }
 
+//  how much of what's playing is |clips|, 0 to 1
+function playingShare(mixer, clips) {
+    let w = 0;
+    for (const c of clips) {
+        const a = mixer.existingAction(c);
+        if (a && a.isScheduled()) {
+            w += a.getEffectiveWeight();
+        }
+    }
+    return Math.min(1, w);
+}
+
 //  The arms fitted (armFit) on what the clips just set, each frame before
 //  the avatar's own update: turned out as far as it stands, and the hands
 //  brought onto the thighs as far as it sits, the whole arm turned at the
@@ -392,9 +503,13 @@ export function fitArms(vrm, fit, mixer, clips) {
     if (!fit) {
         return;
     }
-    const w = fit.lap && mixer ? seatedShare(mixer, clips) : 0;
-    if (fit.spread && w < 1) {
-        spreadArms(vrm, fit.spread * (1 - w));
+    //  only on the hub's clips (fit.shared, where the avatar has some of
+    //  its own too): its own are already made for its shape
+    const shared = fit.shared || clips;
+    const w = fit.lap && mixer ? seatedShare(mixer, shared) : 0;
+    const standing = fit.shared && mixer ? Math.max(0, playingShare(mixer, shared) - w) : 1 - w;
+    if (fit.spread && standing > 0) {
+        spreadArms(vrm, fit.spread * standing);
     }
     if (w <= 0) {
         return;

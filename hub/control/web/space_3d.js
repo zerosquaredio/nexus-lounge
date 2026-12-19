@@ -69,7 +69,7 @@ import {
 import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
 import { HDRLoader } from '../vendor/three/examples/jsm/loaders/HDRLoader.js';
-import { armFit, fetchGlb, fitArms, freeModel, restingPose, sharedClips, useRenderer } from './model_load.js';
+import { avatarClips, fetchGlb, fitArms, freeModel, restingPose, sharedArmFit, useRenderer } from './model_load.js';
 import { Effects } from './space_fx.js';
 import { meshBox, nodeColour, Wires } from './space_wires.js';
 import { DeckScreen, isScreenPart, RainScreen, screenParts, showOn } from './space_screens.js';
@@ -2236,18 +2236,20 @@ class View3D {
                 });
             }
             let clips = gltf.animations || [];
-            //  an avatar with none of its own: the hub's shared clips
-            //  (H43 step e), made for its bones
-            if (vrm && !clips.length && !this.still && !frozen) {
-                try {
-                    clips = await sharedClips(vrm);
-                    //  its arms fitted to its shape (each frame, in tick):
-                    //  turned out from the clips' as far as it needs, its
-                    //  hands on its thighs as it sits
-                    vrm.hubArms = armFit(vrm, clips);
+            //  an avatar: its own clips made to play through its normalized
+            //  bones, and the hub's shared ones (H43 step e) for each it
+            //  hasn't, made for its bones (2026-12-18: an avatar with a walk
+            //  of its own sits as the hub's do)
+            if (vrm && !this.still && !frozen) {
+                const own = clips.length;
+                const made = await avatarClips(vrm, clips);
+                clips = made.clips;
+                //  its arms fitted to its shape (each frame, in tick), on the
+                //  hub's clips: turned out from the clips' as far as it
+                //  needs, its hands on its thighs as it sits
+                vrm.hubArms = sharedArmFit(vrm, made.shared, clips);
+                if (!own) {
                     restingPose(vrm);
-                } catch {
-                    clips = [];
                 }
                 if (this.stopped || group.userData.gone) {
                     return;

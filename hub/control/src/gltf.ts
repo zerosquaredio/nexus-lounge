@@ -107,7 +107,14 @@ export const LightBudget: ModelBudget = {
     attributes: 16, //  nor this
     animations: 16,
     animationSeconds: 60,
-    animationChannels: 64, //  nor this
+    //  raised from 64 (2026-12-18), for both levels: a humanoid's clip
+    //  with its fingers, eyelids or twist bones moves 65 to 130 of them
+    //  (Mixamo's rig with fingers 66), and each costs a viewer one
+    //  interpolation a frame, nothing beside drawing the skin; what the
+    //  keys take is held by fileBytes. The bones themselves stay held,
+    //  64 at Low: its copy folds the moved ones that aren't the humanoid's
+    //  (cutdown_vrm.ts foldBones)
+    animationChannels: 256,
     //  decision 3: none of the compressed formats, which need a decoder
     //  running in the page
     extensions: [

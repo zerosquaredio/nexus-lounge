@@ -383,7 +383,8 @@ seat will use the sit clips.
 - **Six clips** in `looks/clips/` (25–65 KB each, with a README of their
   source): idle, walk, run (the jog), sit_down, sit, stand_up. Served at
   `/web/clips/<name>.vrma` from the viewer's fixed list of files.
-- **In the viewers:** an avatar without clips of its own gets them, made
+- **In the viewers:** an avatar without clips of its own gets them (since
+  2026-12-18, each it hasn't of its own: see the last section), made
   for its bones (`sharedClips` in `model_load.js`, each read once for the
   page), played as a model's own are: idle standing, walk and run as its
   wearer moves. The preview page offers them by name, marked as the hub's.
@@ -611,3 +612,49 @@ once, and people make variants of their own on their nodes.
   feathers the VRChat menu shrinks bone by bone, and the dress, harness and
   warmers (other packages), aren't options yet.
 
+
+## As built: an avatar's own clips with the hub's, and longer clips (2026-12-18)
+
+The owner asked, preparing three Sketchfab people (the Neo Noir Punk
+Vigilante, a sci-fi male character, Hero_Unit001), whether a VRM could keep
+a walk of its own and still sit as the hub's do. Before this an avatar had
+the hub's clips only if it had none of its own, all or nothing; and a clip
+of its own on its humanoid bones didn't play at all, since three-vrm sets
+each humanoid bone from its normalized one every update.
+
+- **Own clips through the normalized bones** (`normalizedClips` in
+  `model_load.js`): each track on a humanoid bone moved to its normalized
+  bone, its turns converted (`normalizedTurn`: three-vrm's rig sets raw =
+  parent⁻¹ · normalized · parent · rest, so normalized = parent · raw ·
+  rest⁻¹ · parent⁻¹), the hips' place too; tracks on other bones (a face's,
+  twist bones) stay where they are, which the rig leaves alone. Tested
+  (`avatar_clips.test.ts`): a small VRM with bones turned at rest, its clip
+  converted and played through three-vrm, puts every bone where the clip
+  on the raw bones does, at three moments; unconverted, the rig undoes it.
+- **Gaps filled** (`avatarClips`): an avatar's own clips, and the hub's
+  for each name it hasn't. The arms are fitted (turned out, hands on the
+  lap) only while the hub's play (`sharedArmFit`, `fitArms` weighing what
+  is playing). The 3D view and the preview page both; the preview marks
+  the hub's.
+- **Longer clips:** 256 tracks a clip at both levels, from 64 (`gltf.ts`):
+  a humanoid's clip with fingers, eyelids or twist bones moves 65 to 130
+  (Mixamo's rig with fingers 66; the Vigilante's idle 98), and a track
+  costs a viewer one interpolation a frame. Bones stay held, 64 at Low: its
+  copy now folds the bones a clip moves that aren't the humanoid's, least
+  of the body first, keeping their tracks (`foldBones`; tested in
+  `hub_cuts.test.ts`, where it threw before).
+- **`looks/tools/pose_rest.ts`:** a model's rest pose changed in the file,
+  for an A- or I-posed model to become a T-posed VRM: named bones turned to
+  point along an axis (towards the next joint), each vertex moved where
+  that pose puts it, and the inverse bind matrices made again, so its own
+  clips (whose keys are each bone's whole turn) play as they did. Blender's
+  "apply pose as rest" breaks a model's own clips, which Blender keeps
+  relative to the rest. Refuses a model with shape keys (not moved).
+  Tested (`pose_rest.test.ts`).
+- **Tried** on the preview page: the Vigilante VRM plays its own idle,
+  walk, run, jump and talk, and sits as the hub's; its Low copy folds 99
+  bones to 64, keeping all five clips. Hero_Unit001, its I-pose made a
+  T-pose, plays its own idle and walk and the hub's run and sits; its Low
+  copy merges its 79 parts into one draw call.
+- **Options** on both (make_vrm's): the Vigilante's shades and neck
+  bandana, the Hero's jets and shields, each on or off.
