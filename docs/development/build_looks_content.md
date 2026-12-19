@@ -396,6 +396,13 @@ shut, opens as someone comes, and shuts again after.
   the room's ways out.
 - **Not yet:** a door that asks first, or opens only for some (a "use"
   door the hub decides on); sound.
+- **Later, any object that wakes as someone comes** (2026-12-19, from the
+  HoloProjector stage, whose clips are a resting `idle`, a start, a loop
+  and an end): the same `doorsAt` nearness for a look of any kind, with
+  three clips, a start played once, a loop while someone is near, and an
+  end once as they leave, then back to `idle`. Clip names to fix (say
+  `wake`, `awake`, `sleep`; `fit_model.ts --clip` renames a maker's), and
+  whether standing on a stage counts as near.
 
 ## 14. A board's room furnished (2026-12-14)
 
