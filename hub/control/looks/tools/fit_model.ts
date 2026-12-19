@@ -52,7 +52,7 @@
 //  it stands (a scale of 1 throughout): the hub takes at most 256 a clip.
 //  The model is otherwise as it was; check it after with the preview page.
 
-import { Logger, NodeIO, getBounds } from '@gltf-transform/core';
+import { Logger, NodeIO, getBounds, type Node } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import jpeg from 'jpeg-js';
 import { PNG } from 'pngjs';
@@ -89,32 +89,38 @@ const scene = root.getDefaultScene() ?? root.listScenes()[0]!;
 //  parts left out by their node's name: the part, and the pictures and data
 //  nothing else uses, gone from the file (its bones stay; clean_rig.ts
 //  takes out those that then move nothing)
+//  (a node with no part of its own, a holder: each part beneath it, as a
+//  Sketchfab export hangs each part, named for its material, on one)
+const beneath = (n: Node): Node[] => [n, ...n.listChildren().flatMap(beneath)];
 for (const name of option('--leave-out')) {
-    const node = root.listNodes().find(n => n.getName() === name);
-    const mesh = node?.getMesh();
-    if (!node || !mesh) {
-        console.error(`--leave-out: no part on a node named ${name}`);
+    const holder = root.listNodes().find(n => n.getName() === name);
+    const parts = holder ? (holder.getMesh() ? [holder] : beneath(holder).filter(n => n.getMesh())) : [];
+    if (!parts.length) {
+        console.error(`--leave-out: no part on or beneath a node named ${name}`);
         process.exit(2);
     }
-    node.setMesh(null).setSkin(null);
-    if (!root.listNodes().some(n => n.getMesh() === mesh)) {
-        const prims = mesh.listPrimitives();
-        mesh.dispose();
-        for (const p of prims) {
-            const used = [...p.listAttributes(), p.getIndices(), ...p.listTargets().flatMap(t => t.listAttributes())];
-            const material = p.getMaterial();
-            p.dispose();
-            for (const a of used) {
-                if (a && a.listParents().every(x => x === root)) {
-                    a.dispose();
+    for (const node of parts) {
+        const mesh = node.getMesh()!;
+        node.setMesh(null).setSkin(null);
+        if (!root.listNodes().some(n => n.getMesh() === mesh)) {
+            const prims = mesh.listPrimitives();
+            mesh.dispose();
+            for (const p of prims) {
+                const used = [...p.listAttributes(), p.getIndices(), ...p.listTargets().flatMap(t => t.listAttributes())];
+                const material = p.getMaterial();
+                p.dispose();
+                for (const a of used) {
+                    if (a && a.listParents().every(x => x === root)) {
+                        a.dispose();
+                    }
                 }
-            }
-            if (material && material.listParents().every(x => x === root)) {
-                material.dispose();
+                if (material && material.listParents().every(x => x === root)) {
+                    material.dispose();
+                }
             }
         }
     }
-    console.log(`part ${name}: left out`);
+    console.log(`part ${name}: left out${parts.length > 1 ? ` (${parts.length} parts)` : ''}`);
 }
 //  the triangles a bone (and those below it) mostly moves, left out: one
 //  thing of several in a part, a sword stowed on wings left out, say

@@ -93,10 +93,10 @@ model until that's handled.
    one, left out of her look until there's a way to play it (2026-12-19).
    Kits too (the owner's, 2026-12-19): a clip and its props as a package
    any look can use. The first, a smoking kit from Duane - Neon Demon: his
-   40-second seated smoking clip made a `.vrma` (`sit_smoking.vrma`, kept
-   in `art-drafts/packs/prepared/smoking-kit/` until it's been seen on
-   another look; the scratch hub serves its clips from memory, so a
-   swapped file wasn't picked up) and, once things can be held in the hand
+   40-second seated smoking clip made a `.vrma` (`sit-smoking.vrma`, in the
+   node's new `animations` folder at the owner's wish, with its credit;
+   not yet seen on another look: the scratch hub serves its clips from
+   memory, so a swapped file wasn't picked up) and, once things can be held in the hand
    bones ((c)), his cigarettes, pack, lighter and flame as held things,
    shown and hidden at the clip's moments. Duane's own sit could also
    become a keyed emote, if it looks odd as his sit.
@@ -693,7 +693,10 @@ each humanoid bone from its normalized one every update.
   left out (Cyborg Oni's wings), with the pictures and data only it used;
   or the triangles a bone and those below it mostly move (one thing of
   several in a part: Oni's second sword, stowed on the wings). The bones
-  stay; `clean_rig.ts` then takes out those that move nothing.
+  stay; `clean_rig.ts` then takes out those that move nothing. A node with
+  no part of its own is a holder: each part beneath it is left out
+  (2026-12-19, a Sketchfab export's parts all named "defaultMaterial",
+  each hung on one named for the thing: Neon Showcase 1's bottle).
 - **Tried** on the preview page: the Vigilante VRM plays its own idle,
   walk, run, jump and talk, and sits as the hub's; its Low copy folds 99
   bones to 64, keeping all five clips. Hero_Unit001, its I-pose made a
