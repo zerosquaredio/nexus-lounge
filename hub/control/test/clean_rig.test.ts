@@ -12,7 +12,7 @@ import { buildGlb, turn } from './glb.ts';
 //  that move nothing. root > ctrl > DEF-body; root > ctrlArm > DEF-arm >
 //  DEF-arm2. Each moving bone a triangle's worth of vertices; |posed|, the
 //  arm saved turned up 90° though bound level.
-function blenderRig(posed = false, clip = false): Buffer {
+function blenderRig(posed = false, clip = false, partScale = 1): Buffer {
     const nodes = [
         { name: 'root', children: [1, 3] },
         { name: 'ctrl', children: [2] },
@@ -45,7 +45,7 @@ function blenderRig(posed = false, clip = false): Buffer {
     return buildGlb({
         meshes: [{ primitives: [{ positions, joints, weights, material: 0 }] }],
         materials: [{ colour: [1, 1, 1, 1] }],
-        nodes: [...nodes, { name: 'skin', mesh: 0, skin: 0 }],
+        nodes: [...nodes, { name: 'skin', mesh: 0, skin: 0, ...(1 !== partScale ? { scale: [partScale, partScale, partScale] as [number, number, number] } : {}) }],
         skins: [{ joints: [0, 1, 2, 3, 4, 5], inverseBindMatrices: ibm }],
         ...(clip ? { animations: [{ name: 'wave', channels: [{ node: 3, path: 'rotation' as const, times: [0, 1], values: [...turn([0, 0, 1], 0), ...turn([0, 0, 1], 30)] }] }] } : {}),
     });
@@ -118,4 +118,10 @@ test('with --bind-pose, a model saved posed stands as it was bound', async () =>
     const [x, y] = named(doc, 'DEF-arm2')!.getWorldTranslation();
     assert.ok(Math.abs(x - 0.5) < 1e-6 && Math.abs(y - 1.4) < 1e-6, 'the arm level again');
     assert.ok(near(skinned(doc), skinned(await read(blenderRig()))), 'drawn as bound');
+});
+
+test('with --bind-pose, a part scaled unlike its skeleton (centimetres from FBX) still stands at the size of the skeleton', async () => {
+    const doc = await read((await cleanRig(blenderRig(true, false, 0.01), { ctrlArm: 'DEF-body' }, { bindPose: true })).glb);
+    const [x, y] = named(doc, 'DEF-arm2')!.getWorldTranslation();
+    assert.ok(Math.abs(x - 0.5) < 1e-6 && Math.abs(y - 1.4) < 1e-6, 'the arm level, at full size');
 });

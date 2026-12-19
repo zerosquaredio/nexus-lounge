@@ -666,7 +666,9 @@ each humanoid bone from its normalized one every update.
   didn't carry its axes onto the part). Refuses a clip on a bone it takes
   out or hangs anew. Tested (`clean_rig.test.ts`). Bones that move no
   vertex can have empty inverse binds (Astra Lumen's), so a bind pose is
-  only taken once they're gone.
+  only taken once they're gone. Its size is the skeleton's (the middle of the
+  sizes each joint holds the mesh at), not the part's, which an FBX
+  export can leave in centimetres (zero cyber hunter's; tested).
 - **`fit_model.ts`, specular-glossiness:** a material in the old
   `KHR_materials_pbrSpecularGlossiness` form, which the hub refuses, is
   made metal-roughness as it's fitted: the diffuse its base colour, not

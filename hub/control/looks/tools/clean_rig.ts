@@ -211,6 +211,15 @@ export async function cleanRig(input: Uint8Array, standsFor: Record<string, stri
             const list = skin.listJoints();
             if (ibm) {
                 const m: number[] = [];
+                //  the part's own scale can differ from the skeleton's (an
+                //  FBX export's centimetres): the size each joint holds the
+                //  mesh at (a pose turns, it doesn't scale), the middle one
+                const det = (a: number[]) => a[0]! * (a[5]! * a[10]! - a[6]! * a[9]!) - a[4]! * (a[1]! * a[10]! - a[2]! * a[9]!) + a[8]! * (a[1]! * a[6]! - a[2]! * a[5]!);
+                const sizes = list.map((j, k) => Math.cbrt(Math.abs(det(multiply(j.getWorldMatrix() as number[], ibm.getElement(k, m))) / det(bind)))).sort((a, b) => a - b);
+                const s = sizes[Math.floor(sizes.length / 2)] ?? 1;
+                if (Math.abs(s - 1) > 1e-3) {
+                    bind = multiply(bind, [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1]);
+                }
                 const order = list.map((j, k) => [j, k] as const).sort(([a], [b]) => depthNow(a) - depthNow(b));
                 for (const [j, k] of order) {
                     const want = multiply(bind, invert(ibm.getElement(k, m)));
