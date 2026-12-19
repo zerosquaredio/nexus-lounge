@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { parseAnsi } from './ansi.ts';
 import { MaxImageSide } from './assets.ts';
 import type { HubConfig } from './config.ts';
-import { checkGlb } from './gltf.ts';
+import { budgetForLevel, checkGlb } from './gltf.ts';
 import { pictureSize, webpSize } from './pictures.ts';
 import type { Bbs, Registry } from './registry.ts';
 import { isDid, LeafFilePath, NodePath } from './rules.ts';
@@ -790,8 +790,10 @@ export function checkNodeFile(body: Buffer, sha256: string, size: number, type: 
             }
             return null;
         case 'model':
+            //  as made, a look's full 3D ceilings (as an uploaded look's),
+            //  not Low's: a viewer at Low is given the hub's lighter copy
             try {
-                checkGlb(body);
+                checkGlb(body, budgetForLevel('3d', limits.model));
             } catch (e) {
                 return `not a model the hub takes: ${(e as Error).message}`.slice(0, 200);
             }

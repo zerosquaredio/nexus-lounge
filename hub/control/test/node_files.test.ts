@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeConfig } from '../src/config.ts';
 import { checkNodeFile, NodeFiles } from '../src/node_files.ts';
+import { box, buildGlb } from './glb.ts';
 import { VoiceFileBytes, VoiceMediaType } from '../src/voice_files.ts';
 import { DefaultLimits, limitsQuery, nodeLimits, setNodeLimits } from '../src/node_limits.ts';
 import { webpSize } from '../src/pictures.ts';
@@ -581,6 +582,11 @@ describe("resource nodes' files on the hub", () => {
         assert.equal(check(Buffer.from('a\u0000b'), 'text/plain'), 'not text');
         assert.equal(check(Buffer.from('\u001b[1;31mHi'), 'text/x-ansi'), null);
         assert.match(check(Buffer.from('glTF nope'), 'model/gltf-binary') ?? '', /not a model/);
+        //  a model is held to 3D's ceilings, not Low's (2026-12-18: models of
+        //  64+ bones, 30,000+ triangles or 32+ parts wouldn't open)
+        const parts = (n: number) => buildGlb({ meshes: [{ primitives: Array.from({ length: n }, () => box(0.1, 0.1, 0.1)) }], nodes: [{ mesh: 0 }] });
+        assert.equal(check(parts(40), 'model/gltf-binary'), null);
+        assert.match(check(parts(300), 'model/gltf-binary') ?? '', /300 draw calls, over the limit of 256/);
         assert.equal(check(Buffer.from('x'), 'application/zip'), "a kind of file the hub can't open");
     });
 });
