@@ -25,7 +25,8 @@ export const DefaultLimits: Readonly<NodeLimits> = {
     image: MaxImageBytes,
     text: MaxTextBytes,
     ansi: MaxAnsiBytes,
-    model: 8 * 1024 * 1024,
+    //  as a board's models and a look uploaded (from 8 MB, 2026-12-18)
+    model: 32 * 1024 * 1024,
     audio: 16 * 1024 * 1024,
     voice: VoiceFileBytes,
 };

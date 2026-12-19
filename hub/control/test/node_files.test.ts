@@ -194,7 +194,7 @@ describe("resource nodes' files on the hub", () => {
         assert.equal(await files.open(Ana, text), null);
         clock = new Date(clock.getTime() + 10 * 60_000);
         await files.refresh();
-        assert.ok(fake.asked.some(a => a.endsWith('text:2048,ansi:65536,model:8388608,audio:16777216')), 'the node is told');
+        assert.ok(fake.asked.some(a => a.endsWith('text:2048,ansi:65536,model:33554432,audio:16777216')), 'the node is told');
         assert.equal(checkNodeFile(Buffer.from('xyz'), sha(Buffer.from('xyz')), 3, 'text/plain', { ...DefaultLimits, text: 2 }), 'larger than the hub opens');
     });
 

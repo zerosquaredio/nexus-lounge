@@ -363,7 +363,7 @@ describe('the admin page, stage 2', () => {
         const page = (await call('GET', '/admin/boards', alice)).body;
         assert.match(page, /What the hub opens from nodes/);
         assert.match(page, /name="image"[^>]*value="2048"/);
-        assert.match(page, /name="model"[^>]*value="8192"/);
+        assert.match(page, /name="model"[^>]*value="32768"/);
         const done = await act(alice, { what: 'nodes', id: 'limits', act: 'set', image: '4096', text: '256', ansi: '64', model: '16384' });
         assert.equal(done.location, `/admin/boards?done=set&x=${encodeURIComponent('node file limits')}`);
         assert.deepEqual(nodeLimits(registry), { image: 4 * 1024 * 1024, text: 256 * 1024, ansi: 64 * 1024, model: 16 * 1024 * 1024, audio: 16 * 1024 * 1024, voice: 522_240 });
