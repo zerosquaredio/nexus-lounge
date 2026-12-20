@@ -255,7 +255,7 @@ be made the same way and kept on your node.
 
 ### Things that wake as you come near
 
-Some things move when someone comes near. A door made to open opens
+Some things move when someone comes near. A door made to open swings
 open as you walk up and shuts after you. Some things wake: a hologram
 projector's rings spin quietly until someone steps up, then rise and
 spread while anyone is near, and settle again once the last has gone.
@@ -265,6 +265,11 @@ With reduced motion on, they stay still.
 A model made for the hub can do this too: give it clips named `wake` (played
 once as someone comes), `awake` (on a loop while anyone is near) and
 `sleep` (once as they go), beside its `idle`.
+
+A builder can have such a thing wake for the whole room instead: it wakes
+as you arrive and stays awake while anyone is there. In build mode, choose
+**Wakes, if its model does** under **Look** in its panel, or type
+`/wakes THING room` (`/wakes THING near` puts it back).
 
 ### On the map
 

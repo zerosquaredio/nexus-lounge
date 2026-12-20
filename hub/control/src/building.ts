@@ -72,6 +72,7 @@ export const Commands = [
     'flight',
     'model',
     'shape',
+    'wakes',
     'floor',
     'walls',
     'sky',
@@ -306,6 +307,10 @@ export interface EditOp {
     //  for facts: what its screen shows (rain, or none), where its model
     //  has one
     screen?: string;
+    //  for facts: when a thing that wakes (its model has wake, awake and
+    //  sleep clips) wakes: near (as someone comes near, the default) or
+    //  room (while anyone is in the room)
+    wakes?: string;
     //  for surface: the floor or the walls (with look and variant), or
     //  the sky (with colour: a name or #rrggbb, empty or none for none); for
     //  library: the names suiting a floor, a wall or a kind (with name:
@@ -427,6 +432,9 @@ export const NodeIds = /^hub$/;
 //  what a built thing's screen may show (the views draw it)
 //  (node: the screen a node offers in its room, as the zone says)
 export const Screens = ['rain', 'node'] as const;
+//  when a thing that wakes wakes (model_wake.js): as someone comes near
+//  (the default, not kept), or while anyone is in the room
+export const Wakes = ['near', 'room'] as const;
 //  how many radios may play at once in a place that doesn't say
 export const DefaultPlayers = 2;
 
@@ -634,6 +642,8 @@ const Done = new Set([
     'build.library.names',
     'build.library.variants',
     'build.facts.shape',
+    'build.facts.wakes.near',
+    'build.facts.wakes.room',
     'build.exit.renamed',
     'build.undug',
     'build.reset',
@@ -744,6 +754,7 @@ export function checkOp(raw: unknown): EditOp | string {
         ['node', 40],
         ['player', 16],
         ['screen', 16],
+        ['wakes', 8],
         ['file', 600],
         ['surface', 8],
         ['suits', 16],
@@ -945,6 +956,9 @@ export interface BuiltEntity {
     player?: 'radio';
     //  what its model's screen shows (the view draws it: space_screens.js)
     screen?: 'rain' | 'node';
+    //  a thing that wakes: while anyone is in the room, not as someone
+    //  comes near
+    wakes?: 'room';
     on?: boolean;
     tuned?: string;
     //  when its station began playing, for a station of a node's own tracks
@@ -1406,6 +1420,7 @@ export class Building {
             ...('all' === i.data.terminal || Array.isArray(i.data.terminal) ? { terminal: i.data.terminal as 'all' | string[] } : {}),
             ...('radio' === i.data.player ? this.playerOf(i.id) : {}),
             ...((Screens as readonly string[]).includes(String(i.data.screen)) ? { screen: i.data.screen as 'rain' | 'node' } : {}),
+            ...('room' === i.data.wakes ? { wakes: 'room' as const } : {}),
             ...(draft ? { draft: true } : {}),
             said: this.sentence(lang, i, place, true),
         };
@@ -1995,7 +2010,8 @@ export class Building {
                 const flies = undefined !== op.lift || undefined !== op.drift;
                 const looks = undefined !== op.look || undefined !== op.shape;
                 const wired = undefined !== op.node || undefined !== op.terminal || undefined !== op.player || undefined !== op.screen;
-                if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired) {
+                const wakes = undefined !== op.wakes;
+                if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes) {
                     return r('build.usage.facts');
                 }
                 const data: Record<string, unknown> = { ...thing.data };
@@ -2145,6 +2161,19 @@ export class Building {
                         data.screen = sc;
                     }
                 }
+                //  when it wakes, if its model wakes: near is the default,
+                //  so not kept
+                if (undefined !== op.wakes) {
+                    const w = op.wakes.trim().toLowerCase();
+                    if (!(Wakes as readonly string[]).includes(w)) {
+                        return r('build.wakes.unknown', { wakes: op.wakes });
+                    }
+                    if ('room' === w) {
+                        data.wakes = w;
+                    } else {
+                        delete data.wakes;
+                    }
+                }
                 if (undefined !== op.player) {
                     const p = op.player.trim().toLowerCase();
                     if (!p || 'none' === p) {
@@ -2176,7 +2205,7 @@ export class Building {
                     }
                     data.changes = next;
                 }
-                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen'].filter(Boolean) as string[];
+                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', wakes && 'wakes'].filter(Boolean) as string[];
                 const after = this.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
                 if (1 === given.length && sz && op.size) {
@@ -2217,6 +2246,9 @@ export class Building {
                         bounce: Number(after.data.bounce ?? 1 - (place.physics?.bounce ?? 0.3)),
                         drag: Number(after.data.drag ?? place.physics?.damping ?? 0.8),
                     });
+                }
+                if (1 === given.length && wakes) {
+                    return r(`build.facts.wakes.${'room' === after.data.wakes ? 'room' : 'near'}`, { thing: the(after) });
                 }
                 if (1 === given.length && op.carry) {
                     return r('build.facts.carry', { thing: the(after), by: t(`carry.by.${op.carry.by}`), leaves: this.leavesWords(op.carry.leaves, t) });
@@ -2727,6 +2759,11 @@ export class Building {
                 //  /shape THING ball|box|cylinder|rod|cone|dart|none
                 const found = this.thingAndRest(did, place.id, rest);
                 return found ? { op: 'facts', thing: found.thing.id, shape: unquote(found.rest) } : r('build.usage.shape', { shapes: Shapes.join(', ') });
+            }
+            case 'wakes': {
+                //  /wakes THING near|room: when a thing that wakes wakes
+                const found = this.thingAndRest(did, place.id, rest);
+                return found ? { op: 'facts', thing: found.thing.id, wakes: unquote(found.rest) } : r('build.usage.wakes');
             }
             case 'react': {
                 //  /react THING when thrown colour random; when used glow

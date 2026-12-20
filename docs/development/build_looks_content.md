@@ -412,6 +412,20 @@ shut, opens as someone comes, and shuts again after.
   `doorsAt` counted every mover, things too, so a thing that wakes, being
   one, woke itself, and a chair within 2.2 m of a door would have held it
   open.
+- **Or while anyone is in the room** (2026-12-20): a built thing's
+  `wakes` (`/wakes THING near|room`; the panel's **Look**, **Wakes, if its
+  model does**; the edit API's `facts` with `wakes`, space 1.32). `near`
+  is the default and isn't kept; `room` wakes it while any person is in
+  the room, creatures not counted. As a view draws only the room its
+  viewer is in, the viewer always counts: it wakes as they arrive, or is
+  awake already if others are there. Not for kits yet (`kitFields` copies
+  a fixed list).
+- **Later, with the radio and the laptop** (the cyberpunk room's objects):
+  the hub telling a node when a room has people in it and when it empties,
+  so a costly thing (a stream, a live screen) runs only while someone is
+  there to see or hear it. The hub knows who is in each room; the node
+  would start and stop its work by it. Planned 2026-12-20, to be built
+  with those objects.
 
 ## 14. A board's room furnished (2026-12-14)
 

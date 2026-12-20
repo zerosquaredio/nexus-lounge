@@ -4292,6 +4292,8 @@ ${RoomSoundJs}
         lookSel.parentNode.appendChild(variantSel);
         lookSel.addEventListener('change', fillVariants);
         fillVariants();
+        //  when it wakes, where its model does (wake, awake and sleep clips)
+        var wakesSel = choice('Wakes, if its model does', t.wakes || 'near', [['near', 'as someone comes near'], ['room', 'while anyone is in the room']]);
         var shapeSel = choice('Shape', t.shape || '', [['', 'its kind’s'], ['ball', 'ball'], ['box', 'box'], ['cylinder', 'cylinder'], ['rod', 'rod (lying)'], ['cone', 'cone'], ['dart', 'dart']]);
         //  its own colour, and what play may change of it (10d)
         var colour0 = '';
@@ -4331,7 +4333,7 @@ ${RoomSoundJs}
         };
         var placeRow = html('div', undefined, 'row'), seatRow = html('div', undefined, 'row'), kitRow = html('div', undefined, 'row');
         section('Name and words', [labelOf(title), labelOf(about), labelOf(text)]);
-        section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour)]);
+        section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), labelOf(wakesSel)]);
         section('Size and place', [hl, lineOf(sizes), lineOf(leans), lineOf(fronts), placeRow]);
         section('Physics and flight', [lineOf(phys), lineOf(fly)]);
         section('Seats and hand holds', [lineOf(seatTurns), counts, seatRow]);
@@ -4369,6 +4371,7 @@ ${RoomSoundJs}
                 var allSame = (t.seats || []).every(function (a) { var w = a.turning || [-45, 45]; return w[0] === -tn[0] && w[1] === tn[1]; });
                 if (!allSame) { edit({ op: 'facts', thing: id, seats: (t.seats || []).map(function (a) { var b = {}; Object.keys(a).forEach(function (k) { b[k] = a[k]; }); b.turning = [tn[0] ? -tn[0] : 0, tn[1]]; return b; }) }); }
             }
+            if (wakesSel.value !== (t.wakes || 'near')) { edit({ op: 'facts', thing: id, wakes: wakesSel.value }); }
             if ('custom' !== ownColour.value && ownColour.value !== colour0) { edit({ op: 'facts', thing: id, colour: ownColour.value }); }
             //  its look or shape (looks step c)
             var vn = parseInt(variantSel.value, 10);

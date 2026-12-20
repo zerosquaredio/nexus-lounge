@@ -3,8 +3,9 @@
 //  rests in its idle (its "idle", or its first other clip), plays its
 //  wake once as someone comes near, its awake on a loop while anyone is,
 //  and its sleep once as the last goes, then rests again. A projector's
-//  rings rising and spreading, say. space_3d.js says when (doorsAt), as
-//  it does for doors.
+//  rings rising and spreading, say. Or, where its builder says (a built
+//  thing's wakes: room, 2026-12-20), awake while anyone is in the room.
+//  space_3d.js says when (doorsAt), as it does for doors.
 
 import { AnimationMixer, LoopOnce } from '../vendor/three/build/three.module.js';
 
@@ -41,6 +42,7 @@ export class Waker {
         this.sleep = once(sleep);
         //  whether anyone is near; doorsAt sets it by set()
         this.isOpen = false;
+        //  'near', or 'room': awake while anyone is in the room
         this.opens = 'near';
         //  how near, from its middle: space_3d.js sets it by its size
         this.reach = WakeNear;

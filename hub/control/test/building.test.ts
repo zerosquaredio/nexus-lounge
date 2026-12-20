@@ -1200,6 +1200,29 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal(store.byId('i1')!.data.shape, 'dart');
     });
 
+    it("says when a thing whose model wakes wakes: as someone comes near, or while anyone is in the room (build_looks_content.md §13)", async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.say(Ana, '/make light lamp');
+        const lamp = () => building.entities('en').find(e => 'built:i1' === e.id)!;
+        assert.equal(lamp().wakes, undefined, 'near by default');
+        assert.match(await building.say(Ana, '/wakes lamp room'), /lamp is awake while anyone is in the room/);
+        assert.equal(store.byId('i1')!.data.wakes, 'room');
+        assert.equal(lamp().wakes, 'room');
+        assert.match(await building.say(Ana, '/wakes lamp soon'), /isn't when a thing wakes: near or room/);
+        assert.equal(store.byId('i1')!.data.wakes, 'room');
+        //  near, the default, isn't kept
+        assert.match(await building.say(Ana, '/wakes lamp near'), /lamp wakes as someone comes near/);
+        assert.equal(store.byId('i1')!.data.wakes, undefined);
+        assert.match(await building.say(Ana, '/wakes'), /\/wakes THING near\|room/);
+        //  the edit API's field
+        await building.edit(Ana, { op: 'mode', on: true });
+        const r = await building.edit(Ana, { op: 'facts', thing: 'i1', wakes: 'room' });
+        assert.ok(r.ok, `${r.code} ${r.said}`);
+        assert.equal(lamp().wakes, 'room');
+    });
+
     it("plays the room's stations on a radio: on and off, stepping round, anyone in the room (resource_node.md §1.2)", async () => {
         const { building, world } = made();
         let stations = [{ id: 'hubnode/one', name: 'one' }, { id: 'anadeck/two', name: 'two' }];
@@ -1384,7 +1407,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.31', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.32', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool']);
     });
@@ -1396,7 +1419,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'floor', 'walls', 'sky', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'wakes', 'floor', 'walls', 'sky', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });

@@ -2280,11 +2280,14 @@ class View3D {
                 return;
             }
             //  a thing that wakes as someone comes (model_wake.js), near
-            //  enough as they step onto it or come within WakeNear of it
+            //  enough as they step onto it or come within WakeNear of it;
+            //  or, a built thing whose builder said so, while anyone is in
+            //  the room
             const waker = !vrm && !this.still && !frozen ? Waker.of(model, clips) : null;
             if (waker) {
                 const size = new Box3().setFromObject(model).getSize(new Vector3());
                 waker.reach = Math.max(size.x, size.z) / 2 + WakeNear;
+                waker.opens = clickAs && 'room' === clickAs.wakes ? 'room' : 'near';
                 group.userData.opening = waker;
                 this.mixers.add(waker.mixer);
                 this.doors.add(group);
@@ -2686,7 +2689,8 @@ class View3D {
     //  it) or, for a door that opens "near" (the default), stands within
     //  DoorNear metres; shut again once no one is. Everyone's view works it
     //  out from the same people, so all see it alike. Things that wake
-    //  (model_wake.js) are among them, near by their own reach
+    //  (model_wake.js) are among them, near by their own reach, or awake
+    //  while anyone is in the room
     doorsAt(zone) {
         if (!this.doors.size) {
             return;
@@ -2707,6 +2711,15 @@ class View3D {
                     //  by it (or a thing that wakes, by itself) would keep
                     //  it open
                     if (!m.item.person && !m.item.mob) {
+                        continue;
+                    }
+                    //  awake while anyone is in the room: people, you
+                    //  among them, not creatures wandering it
+                    if ('room' === d.opens) {
+                        if (m.item.person) {
+                            wanted = true;
+                            break;
+                        }
                         continue;
                     }
                     if (m.item.near === 'exit:' + d.name) {
@@ -2923,7 +2936,7 @@ class View3D {
             }
             want.set(t.id, {
                 item: t,
-                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.shape]),
+                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.shape, t.wakes]),
                 make: () => {
                     const group = new Group();
                     //  its colour, as play changed it (10d)
@@ -3018,7 +3031,7 @@ class View3D {
                     const worn = new Group();
                     worn.rotation.y = -turn;
                     lean.add(worn);
-                    this.wear(worn, t.model, [cw * box.x + sw * box.z, box.y, sw * box.x + cw * box.z], parts, { kind: 'built', id: t.id });
+                    this.wear(worn, t.model, [cw * box.x + sw * box.z, box.y, sw * box.x + cw * box.z], parts, { kind: 'built', id: t.id, ...(t.wakes ? { wakes: t.wakes } : {}) });
                     //  where one sits and holds it, in build mode: dragged
                     //  (their right is -x here)
                     if (this.build.on) {
