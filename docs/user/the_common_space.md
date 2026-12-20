@@ -255,14 +255,14 @@ be made the same way and kept on your node.
 
 ### Things that wake as you come
 
-Some things move when someone comes near. A door made to open slides
+Some things move when someone comes near. A door made to open opens
 open as you walk up and shuts after you. Some things wake: a hologram
 projector's rings spin quietly until someone steps up, then rise and
 spread while anyone is near, and settle again once the last has gone.
 Only people and creatures wake them, and everyone there sees the same.
 With reduced motion on, they stay still.
 
-A model of your own can do this too: give it clips named `wake` (played
+A model made for the hub can do this too: give it clips named `wake` (played
 once as someone comes), `awake` (on a loop while anyone is near) and
 `sleep` (once as they go), beside its `idle`.
 
