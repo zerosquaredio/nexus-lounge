@@ -253,7 +253,7 @@ Each look with options is one file whatever you choose, so a crowd
 wearing it loads it once. Looks of your own, with options of your own, can
 be made the same way and kept on your node.
 
-### Things that wake as you come
+### Things that wake as you come near
 
 Some things move when someone comes near. A door made to open opens
 open as you walk up and shuts after you. Some things wake: a hologram
