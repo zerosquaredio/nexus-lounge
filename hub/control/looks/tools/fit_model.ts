@@ -10,7 +10,7 @@
 //      [--double-sided MATERIAL ...] [--leave-out NODE ...]
 //      [--thin MATERIAL=SHARE ...] [--thin-error E] [--thin-keep-seams MATERIAL ...]
 //      [--spin NODE=SECONDS]
-//      [--viewer-still] [--pad-pictures MATERIAL ...]
+//      [--viewer-still] [--pad-pictures MATERIAL ...] [--strap-behind Z] [--strap-above Y]
 //
 //  --turn     degrees about the vertical, turning the model left (counter-
 //             clockwise seen from above), so that its front faces +z
@@ -65,6 +65,11 @@
 //             its pieces filled from their edges, 16 pixels out, before
 //             shrinking (baked pictures with no padding, whose black
 //             bleeds into the pieces' edges as dark specks)
+//  --strap-behind  a worn thing's strap made a part of its own, hidden but
+//             where its wearer chooses it (a look option, Strap): every
+//             triangle whose middle is behind Z metres (as fitted: front
+//             +z, the middle 0); --strap-above Y: and every one above Y
+//             metres from the floor (a strap over the top of the head)
 //  --viewer-still  shown still at first on the models pages' stage, where
 //             others turn (viewerSpin: false in the scene's extras): a
 //             projector whose own globe turns
@@ -84,7 +89,7 @@
 //  it stands (a scale of 1 throughout): the hub takes at most 256 a clip.
 //  The model is otherwise as it was; check it after with the preview page.
 
-import { Logger, NodeIO, getBounds, type Node, type Primitive } from '@gltf-transform/core';
+import { Logger, NodeIO, Primitive, getBounds, type Node } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import jpeg from 'jpeg-js';
 import { PNG } from 'pngjs';
@@ -94,7 +99,7 @@ import { shrink, simplify } from '../../src/cutdown.ts';
 const args = process.argv.slice(2);
 const [input, output] = args;
 if (!input || !output) {
-    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E] [--spin NODE=SECONDS] [--viewer-still] [--pad-pictures MATERIAL]');
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E] [--spin NODE=SECONDS] [--viewer-still] [--pad-pictures MATERIAL] [--strap-behind Z] [--strap-above Y]');
     process.exit(2);
 }
 const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
@@ -772,6 +777,84 @@ const after = getBounds(scene);
 holder.setTranslation([-(after.min[0]! + after.max[0]!) / 2, -after.min[1]!, -(after.min[2]! + after.max[2]!) / 2]);
 const done = getBounds(scene);
 console.log(`size ${done.max.map((v, i) => (v - done.min[i]!).toFixed(3)).join(' by ')} m (x, y, z)`);
+
+//  --strap-behind Z: a worn thing's strap (over or round the head, which
+//  won't fit every look's head and hair) made a part of its own, hidden
+//  unless its wearer chooses it: every triangle whose middle is behind Z
+//  (metres, front to back, as fitted: the front +z, the middle 0) moved to
+//  a part beside its own ("strap", "strap-2", ...), and a look option,
+//  Strap, Off at first, On showing them (look_options.js). With
+//  --strap-above Y too, every triangle whose middle is above Y metres
+//  (from the floor, as fitted): a strap over the top of the head
+const strapAt = option('--strap-behind')[0];
+const strapAbove = option('--strap-above')[0];
+if (undefined !== strapAt || undefined !== strapAbove) {
+    const z0 = undefined === strapAt ? -Infinity : Number(strapAt);
+    const y0 = undefined === strapAbove ? Infinity : Number(strapAbove);
+    if (Number.isNaN(z0) || Number.isNaN(y0)) {
+        console.error('--strap-behind and --strap-above are distances, in metres');
+        process.exit(2);
+    }
+    const buffer = root.listBuffers()[0] ?? null;
+    const straps: string[] = [];
+    let moved = 0;
+    for (const node of root.listNodes()) {
+        const mesh = node.getMesh();
+        if (!mesh || node.getSkin() || straps.includes(node.getName())) {
+            continue;
+        }
+        const world = node.getWorldMatrix();
+        const strapMesh = doc.createMesh(`${mesh.getName() || node.getName()}-strap`);
+        for (const prim of mesh.listPrimitives()) {
+            const pos = prim.getAttribute('POSITION');
+            if (!pos || Primitive.Mode.TRIANGLES !== prim.getMode()) {
+                continue;
+            }
+            const idx = prim.getIndices();
+            const n = idx ? idx.getCount() : pos.getCount();
+            const at = (i: number) => (idx ? idx.getScalar(i) : i);
+            const along = (k: number, j: number) => {
+                const p = pos.getElement(k, []);
+                return world[j]! * p[0]! + world[4 + j]! * p[1]! + world[8 + j]! * p[2]! + world[12 + j]!;
+            };
+            const mid = (t: number[], j: number) => (along(t[0]!, j) + along(t[1]!, j) + along(t[2]!, j)) / 3;
+            const front: number[] = [];
+            const back: number[] = [];
+            for (let i = 0; i + 2 < n; i += 3) {
+                const t = [at(i), at(i + 1), at(i + 2)];
+                (mid(t, 2) < z0 || mid(t, 1) > y0 ? back : front).push(...t);
+            }
+            if (!back.length) {
+                continue;
+            }
+            moved += back.length / 3;
+            const indices = (list: number[]) => doc.createAccessor().setType('SCALAR').setArray(new Uint32Array(list)).setBuffer(buffer);
+            if (!front.length) {
+                mesh.removePrimitive(prim);
+                strapMesh.addPrimitive(prim);
+                continue;
+            }
+            const strap = prim.clone().setIndices(indices(back));
+            prim.setIndices(indices(front));
+            strapMesh.addPrimitive(strap);
+        }
+        if (strapMesh.listPrimitives().length) {
+            const name = straps.length ? `strap-${straps.length + 1}` : 'strap';
+            //  beside its own part, where it stood (no turn or move of its own)
+            node.addChild(doc.createNode(name).setMesh(strapMesh));
+            straps.push(name);
+        } else {
+            strapMesh.dispose();
+        }
+    }
+    if (!straps.length) {
+        console.error(`--strap-behind, --strap-above: nothing is behind ${z0} m or above ${y0} m`);
+        process.exit(2);
+    }
+    const options = [{ name: 'Strap', choices: [{ label: 'Off', shapes: [], show: [], hide: [] }, { label: 'On', shapes: [], show: straps, hide: [] }] }];
+    root.setExtras({ ...(root.getExtras() ?? {}), hubLookOptions: options });
+    console.log(`strap: ${moved} triangles behind ${z0} m or above ${y0} m made ${straps.join(', ')}, an option off at first`);
+}
 
 //  what the dropped clips and tracks used, let go
 for (const a of root.listAccessors()) {
