@@ -307,6 +307,10 @@ export interface EditOp {
     //  for facts: what its screen shows (rain, or none), where its model
     //  has one
     screen?: string;
+    //  for facts: the game it holds (chess in 3D, H49): a board's
+    //  chessboard object by its id, drawn on its top at its size, played
+    //  by those standing by it (or none)
+    game?: string;
     //  for facts: when a thing that wakes (its model has wake, awake and
     //  sleep clips) wakes: near (as someone comes near) or
     //  room (while anyone is in the room)
@@ -432,6 +436,8 @@ export const NodeIds = /^hub$/;
 //  what a built thing's screen may show (the views draw it)
 //  (node: the screen a node offers in its room, as the zone says)
 export const Screens = ['rain', 'node'] as const;
+//  a game a thing may hold: a board's object, by its id
+export const GameIds = /^object:did:[a-z0-9]+:[A-Za-z0-9._:%-]{1,200}\/[A-Za-z0-9._:~-]{1,512}$/;
 //  when a thing that wakes wakes (model_wake.js): as someone comes near,
 //  or while anyone is in the room
 export const Wakes = ['near', 'room'] as const;
@@ -764,6 +770,7 @@ export function checkOp(raw: unknown): EditOp | string {
         ['node', 40],
         ['player', 16],
         ['screen', 16],
+        ['game', 760],
         ['wakes', 8],
         ['file', 600],
         ['surface', 8],
@@ -966,6 +973,8 @@ export interface BuiltEntity {
     player?: 'radio';
     //  what its model's screen shows (the view draws it: space_screens.js)
     screen?: 'rain' | 'node';
+    //  the game it holds: a board's chessboard, by its object id (H49)
+    game?: string;
     //  a thing that wakes: while anyone is in the room, not as someone
     //  comes near (wakesOf: its builder's say, else by what it does)
     wakes?: 'room';
@@ -1430,6 +1439,7 @@ export class Building {
             ...('all' === i.data.terminal || Array.isArray(i.data.terminal) ? { terminal: i.data.terminal as 'all' | string[] } : {}),
             ...('radio' === i.data.player ? this.playerOf(i.id) : {}),
             ...((Screens as readonly string[]).includes(String(i.data.screen)) ? { screen: i.data.screen as 'rain' | 'node' } : {}),
+            ...('string' === typeof i.data.game ? { game: i.data.game } : {}),
             ...('room' === wakesOf(i.data) ? { wakes: 'room' as const } : {}),
             ...(draft ? { draft: true } : {}),
             said: this.sentence(lang, i, place, true),
@@ -2019,7 +2029,7 @@ export class Building {
                 const physical = undefined !== op.weight || undefined !== op.bounce || undefined !== op.drag;
                 const flies = undefined !== op.lift || undefined !== op.drift;
                 const looks = undefined !== op.look || undefined !== op.shape;
-                const wired = undefined !== op.node || undefined !== op.terminal || undefined !== op.player || undefined !== op.screen;
+                const wired = undefined !== op.node || undefined !== op.terminal || undefined !== op.player || undefined !== op.screen || undefined !== op.game;
                 const wakes = undefined !== op.wakes;
                 if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes) {
                     return r('build.usage.facts');
@@ -2171,6 +2181,16 @@ export class Building {
                         data.screen = sc;
                     }
                 }
+                if (undefined !== op.game) {
+                    const g = op.game.trim();
+                    if (!g || 'none' === g.toLowerCase()) {
+                        delete data.game;
+                    } else if (!GameIds.test(g)) {
+                        return r('build.game.unknown', { game: op.game });
+                    } else {
+                        data.game = g;
+                    }
+                }
                 //  when it wakes, if its model wakes: kept as said, as what
                 //  it does may change (wakesOf)
                 if (undefined !== op.wakes) {
@@ -2211,7 +2231,7 @@ export class Building {
                     }
                     data.changes = next;
                 }
-                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', wakes && 'wakes'].filter(Boolean) as string[];
+                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.game && 'game', wakes && 'wakes'].filter(Boolean) as string[];
                 const after = this.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
                 if (1 === given.length && sz && op.size) {

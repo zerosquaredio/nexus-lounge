@@ -2084,14 +2084,15 @@ ${RoomSoundJs}
         useAction(o, a, args);
         return true;
     }
-    //  a chessboard as a view draws it: its squares, its last move's two,
-    //  whose turn, its clocks now in words; null for an object that isn't
+    //  a chessboard as a view draws it: its squares (and its FEN), its last
+    //  move's two, whose turn, its clocks now in words, its players' names; null for an object that isn't
     //  one (or has no position yet)
     function gridOf(id) {
         var o = state && state.entities.get(id);
         if (!o || !isGrid(o)) { return null; }
         var v = o.values || {};
-        return { squares: gridSquares(o), last: moveSquares(v.lastMove), turn: 'black' === v.turn ? 'black' : 'white', state: v.state || '', clocks: clocksText(v, Date.now()) };
+        return { squares: gridSquares(o), fen: v.board, last: moveSquares(v.lastMove), turn: 'black' === v.turn ? 'black' : 'white', state: v.state || '', clocks: clocksText(v, Date.now()),
+            white: 'string' === typeof v.white ? v.white : '', black: 'string' === typeof v.black ? v.black : '' };
     }
     //  The shown board's clocks, as they stand now
     function showClocks() {
@@ -4337,6 +4338,15 @@ ${RoomSoundJs}
         fillVariants();
         //  when it wakes, where its model does (wake, awake and sleep clips)
         var wakesSel = choice('Wakes, if its model does', t.wakes || 'near', [['near', 'as someone comes near'], ['room', 'while anyone is in the room']]);
+        //  a game on its top (H49): a board's chessboard, drawn at the
+        //  thing's size (on a table, real; on a floor pad, giant) and played
+        //  by those standing by it
+        var games = objectsOf(null).filter(isGrid).map(function (o) {
+            var board = state.entities.get(o.owner);
+            return [o.id, o.title + (board ? ' (' + nameOf(board) + ')' : '')];
+        });
+        if (t.game && !games.some(function (g) { return g[0] === t.game; })) { games.push([t.game, 'a game not shown here now']); }
+        var gameSel = games.length || t.game ? choice('Holds a game', t.game || '', [['', 'none']].concat(games)) : null;
         var shapeSel = choice('Shape', t.shape || '', [['', 'its kind’s'], ['ball', 'ball'], ['box', 'box'], ['cylinder', 'cylinder'], ['rod', 'rod (lying)'], ['cone', 'cone'], ['dart', 'dart']]);
         //  its own colour, and what play may change of it (10d)
         var colour0 = '';
@@ -4376,7 +4386,7 @@ ${RoomSoundJs}
         };
         var placeRow = html('div', undefined, 'row'), seatRow = html('div', undefined, 'row'), kitRow = html('div', undefined, 'row');
         section('Name and words', [labelOf(title), labelOf(about), labelOf(text)]);
-        section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), labelOf(wakesSel)]);
+        section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), labelOf(wakesSel), labelOf(gameSel)]);
         section('Size and place', [hl, lineOf(sizes), lineOf(leans), lineOf(fronts), placeRow]);
         section('Physics and flight', [lineOf(phys), lineOf(fly)]);
         section('Seats and hand holds', [lineOf(seatTurns), counts, seatRow]);
@@ -4415,6 +4425,7 @@ ${RoomSoundJs}
                 if (!allSame) { edit({ op: 'facts', thing: id, seats: (t.seats || []).map(function (a) { var b = {}; Object.keys(a).forEach(function (k) { b[k] = a[k]; }); b.turning = [tn[0] ? -tn[0] : 0, tn[1]]; return b; }) }); }
             }
             if (wakesSel.value !== (t.wakes || 'near')) { edit({ op: 'facts', thing: id, wakes: wakesSel.value }); }
+            if (gameSel && gameSel.value !== (t.game || '')) { edit({ op: 'facts', thing: id, game: gameSel.value || 'none' }); }
             if ('custom' !== ownColour.value && ownColour.value !== colour0) { edit({ op: 'facts', thing: id, colour: ownColour.value }); }
             //  its look or shape (looks step c)
             var vn = parseInt(variantSel.value, 10);

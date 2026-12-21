@@ -1067,6 +1067,10 @@ its -z side. Give every chessboard on the hub that look with
 objects). Without one, or with a model that isn't a set, a chessboard is
 a screen on a post, as any object is. The set is always drawn in full, not
 as its low copy, which would join its pieces into one.
+Builders may also put a chessboard on a thing of their own (its "Holds a
+game", the `game` fact: the object's id, `object:did:…/rkey`), drawn at the
+thing's size, a giant board on a floor pad; standing by the thing counts as
+standing by the chessboard for its actions.
 
 They are **off** until you turn them on, and then the hub runs only:
 

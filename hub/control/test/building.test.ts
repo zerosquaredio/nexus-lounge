@@ -1339,6 +1339,13 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.ok(!(await building.edit(Ana, { op: 'facts', thing: 'i2', screen: 'cartoons' })).ok);
         assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i2', screen: 'none' })).ok);
         assert.equal(building.entities('en').find(e => 'built:i2' === e.id)!.screen, undefined);
+        //  a game it holds (H49): a board's chessboard by its object id, or none
+        const game = 'object:did:plc:cool/chess';
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i2', game })).ok);
+        assert.equal(building.entities('en').find(e => 'built:i2' === e.id)!.game, game);
+        assert.ok(!(await building.edit(Ana, { op: 'facts', thing: 'i2', game: 'the chessboard' })).ok);
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i2', game: 'none' })).ok);
+        assert.equal(building.entities('en').find(e => 'built:i2' === e.id)!.game, undefined);
     });
 
     it("gives a thing its look's own proportions at its height, so it's as tall as it's drawn", async () => {

@@ -81,3 +81,111 @@ describe('a chess set in 3D', () => {
         assert.equal(e1.position.y, y);
     });
 });
+
+// @ts-expect-error: a viewer script, plain JavaScript
+import { movesFrom, readFen } from '../web/chess_moves.js';
+// @ts-expect-error: a viewer script, plain JavaScript
+import { takenOf, squareWords, Pink, Blue } from '../web/space_chess.js';
+
+//  every move in a position, by the checker: (from, to) pairs
+const allMoves = (fen: string) => {
+    const out: [number, number][] = [];
+    for (let i = 0; i < 64; i++) {
+        for (const to of movesFrom(fen, i) as number[]) {
+            out.push([i, to]);
+        }
+    }
+    return out;
+};
+
+describe('chess moves in the browser (only a guide; the game decides)', () => {
+    it('counts the moves of well-known positions as chess engines do', () => {
+        //  (perft at depth 1; none of these has a pawn to promote)
+        assert.equal(allMoves('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1').length, 20);
+        assert.equal(allMoves('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1').length, 20);
+        assert.equal(allMoves('r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1').length, 48);
+        assert.equal(allMoves('8/2p5/3p4/KP5r/1R3p2/8/4P1P1/8 w - - 0 1').length, 14);
+    });
+
+    it('takes en passant, castles only where allowed, and never leaves the king in check', () => {
+        //  white's pawn on e5 may take d6 en passant
+        assert.ok(movesFrom('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1', index('e5')).includes(index('d6')));
+        //  both castlings open; with a black rook on f8, f1 is attacked: no
+        //  short castling
+        assert.deepEqual(
+            movesFrom('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1', index('e1')).filter((j: number) => [index('g1'), index('c1')].includes(j)).sort(),
+            [index('g1'), index('c1')].sort()
+        );
+        assert.ok(!movesFrom('5r2/8/8/8/8/8/8/R3K2R w KQ - 0 1', index('e1')).includes(index('g1')));
+        //  in check: only moves that end it (the rook can't wander off)
+        const pinned = movesFrom('4r1k1/8/8/8/8/8/4R3/4K3 w - - 0 1', index('e2'));
+        assert.ok(pinned.every((j: number) => j % 8 === 4), 'a pinned rook stays on the e-file');
+        //  not the side to move's piece: nowhere
+        assert.deepEqual(movesFrom('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', index('e7')), []);
+        assert.equal(readFen('not a position'), null);
+    });
+});
+
+describe('a chess set\'s men taken and held', () => {
+    const start = 'rnbqkbnrpppppppp' + ''.padEnd(32, ' ') + 'PPPPPPPPRNBQKBNR';
+    const squares = (s: string) => s.split('').map(c => (' ' === c ? '' : c));
+
+    it('says which men each side has lost, the most worth first', () => {
+        const s = squares(start);
+        s[index('d8')] = '';
+        s[index('a2')] = '';
+        s[index('b1')] = '';
+        assert.deepEqual(takenOf(s), { white: ['N', 'P'], black: ['q'] });
+        assert.equal(squareWords(s, index('e1')), 'e1, white king');
+        assert.equal(squareWords(s, index('e4')), 'e4');
+    });
+
+    it('stands the men taken beside the board, and moves the man who moved', () => {
+        const set = new ChessSet(setParts(model())!, { kind: 'chess', id: 'object:x' }, '#00ff9f');
+        set.show(squares(start), []);
+        assert.equal(set.taken.children.length, 0);
+        //  e2 to e4: the pawn goes there from e2, over a few frames
+        const after = squares(start);
+        after[index('e2')] = '';
+        after[index('e4')] = 'P';
+        after[index('d7')] = '';
+        set.show(after, [index('e2'), index('e4')]);
+        assert.equal(set.taken.children.length, 1);
+        assert.equal(set.moving.length, 1);
+        const pawn = set.byIndex[index('e4')]!;
+        const e2 = squareMiddle(index('e2'), Side);
+        assert.ok(Math.abs(pawn.position.z - set.moving[0].from.z) < 1e-9);
+        assert.ok(pawn.position.z < squareMiddle(index('e4'), Side).z, 'starts back at e2');
+        const to = set.moving[0].to.clone();
+        set.update(0);
+        set.update(1000);
+        assert.equal(set.moving.length, 0);
+        assert.ok(pawn.position.distanceTo(to) < 1e-9 && pawn.position.z > e2.z, 'landed on e4');
+        //  less motion: at once
+        const again = after.slice();
+        again[index('g1')] = '';
+        again[index('f3')] = 'N';
+        set.show(again, [index('g1'), index('f3')], true);
+        assert.equal(set.moving.length, 0);
+    });
+
+    it('lights the square a held man hovers over: blue where he may go, pink where not', () => {
+        const set = new ChessSet(setParts(model())!, { kind: 'chess', id: 'object:x' }, '#00ff9f');
+        set.show(squares(start), []);
+        set.pick(index('e2'), [index('e3'), index('e4')]);
+        assert.equal(set.marks[2].material.color.getHex(), Pink);
+        set.hold(squareMiddle(index('e4'), Side), index('e4'));
+        assert.equal(set.aimMark.material.color.getHex(), Blue);
+        assert.ok(set.aimMark.visible);
+        set.hold(squareMiddle(index('e5'), Side), index('e5'));
+        assert.equal(set.aimMark.material.color.getHex(), Pink);
+        //  he hovers where he's held, above the board
+        const man = set.byIndex[index('e2')]!;
+        assert.ok(Math.abs(man.position.z - (set.rest.z + squareMiddle(index('e5'), Side).z - squareMiddle(index('e2'), Side).z)) < 1e-9);
+        assert.ok(man.position.y > set.rest.y);
+        //  put down: back on his square
+        set.pick(-1);
+        assert.ok(man.position.equals(set.rest));
+        assert.ok(!set.aimMark.visible);
+    });
+});

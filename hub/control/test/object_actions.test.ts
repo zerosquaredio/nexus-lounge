@@ -443,7 +443,8 @@ describe('running an object on actions', () => {
 });
 
 describe('who may act on an object', () => {
-    function setup(compute: Record<string, unknown> = {}) {
+    //  (|built|: things builders made, as the live model has them)
+    function setup(compute: Record<string, unknown> = {}, built: { id: string; zone: string; game?: string }[] = []) {
         const config = draftConfig({
             compute,
             domain: 'hub.test',
@@ -496,6 +497,7 @@ describe('who may act on an object', () => {
                 chat: { present: () => [] } as unknown as Chat,
                 world,
                 objects: () => [entity],
+                built: () => built as never,
                 act: async (object, action, args, by) => {
                     acted.push({ object, action, args, by });
                     return null;
@@ -612,6 +614,25 @@ describe('who may act on an object', () => {
         assert.match((await use('wave'))!, /^Only someone in the same place as Visitors/);
         assert.match((await use('reset'))!, /^Only someone in|^Only someone near/);
         assert.equal(acted.length, 3);
+    });
+
+    it('takes a thing that holds the game, elsewhere, as the game itself (a chessboard played on a floor pad, H49)', async () => {
+        const pad = { id: 'built:pad', zone: 'zone:garden', game: `object:${Did}/visitors` };
+        const { live, world, acted } = setup({}, [pad, { id: 'built:other', zone: 'zone:garden' }]);
+        const ben = OtherSysopDid;
+        const use = (name: string) => live.use(ben, live.actorOf(ben), pad.game, name, {});
+        world.enter(ben);
+        world.go(ben, 'north');
+        //  in the pad's place: as if in the game's
+        assert.equal(await use('wave'), null);
+        assert.match((await use('add'))!, /^Only someone near/);
+        //  by another thing there: not near it
+        assert.equal(world.approach(ben, 'built:other', new Set(['built:other'])), null);
+        assert.match((await use('add'))!, /^Only someone near/);
+        //  by the pad: near it
+        assert.equal(world.approach(ben, 'built:pad', new Set(['built:pad'])), null);
+        assert.equal(await use('add'), null);
+        assert.equal(acted.length, 2);
     });
 
     it('takes a use message on the live stream, answering a refusal with a notice', async () => {

@@ -580,21 +580,39 @@ black, set the clock, and play by clicking a piece and then its square (or
 dragging it, or with the keys).
 
 **In 3D** it's a real set on a table beside the board, the pieces where
-the game has them, the last move's two squares lit, and above it a screen
-with whose move it is and the clocks. Walk up to it (click it, or its
-name in the list), then:
+the game has them, the last move's two squares lit, the pieces taken
+standing beside the board, and above it a screen with whose move it is
+and the clocks. Walk up to it (click it, or its name in the list), then:
 
-- **Click one of your pieces:** it lifts, its square lit, and the camera
-  comes in over the board from your side.
-- **Click the square it goes to.** The move goes to the game as if made in
-  the panel, and the game says if it isn't allowed. Click the piece again
-  to put it down, or another of yours to pick that one instead.
-- **Click anywhere off the board, or walk away,** and the camera is back
-  behind you.
+- **Look at the board:** press **B**, or the view's **Board** button.
+  You see it as a player sitting at it does, from your own side if you're
+  playing (else the side you stand on). **Drag** to go round it and look
+  from any angle; the **wheel** (or **−** and **+**) comes nearer or goes
+  back. Anyone standing on the board is hidden from your view meanwhile.
+- **Pick a piece up:** click it. It lifts, and its square glows pink. As
+  you move the pointer it hovers over the board, and the square under it
+  glows **blue** where it may go and **pink** where it may not.
+- **Put it down:** click the square. The move goes to the game as if made
+  in the panel; the game itself decides whether it's allowed (the colours
+  are only a guide). Click the piece's own square to put it back, or
+  another of yours to take that one instead. Moves glide from square to
+  square (at once, if your device asks for less motion).
+- **By keys:** over the board, the **arrows** move a white square about
+  (up is away from you), **Enter** or **Space** picks up and puts down,
+  **Escape** (or **B**) leaves. A screen reader hears each square and what
+  stands on it.
+- **Leave:** Escape, B, the Board button, or walk away.
 
 A pawn reaching the end becomes a queen, unless you chose otherwise in the
 panel. Sitting down, the clock, resigning and offering a draw are in the
 panel (click the screen above the set).
+
+**A board of your own size.** In a place you build in, any thing can hold
+a chessboard: choose it in the build panel's **Look** section, **Holds a
+game**. The set sits on the thing's top at its size: on a table, real
+size; on a floor pad a few metres across, giant, with pieces knee-high to
+walk among. Standing by that thing counts as standing by the chessboard,
+so players sit down and play from there.
 
 ## In a board's door
 

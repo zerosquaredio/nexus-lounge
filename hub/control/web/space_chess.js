@@ -15,6 +15,19 @@ const Kinds = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: '
 const PartRe = /^piece_(king|queen|rook|bishop|knight|pawn)_(white|black)/;
 //  how a picked piece is lifted, in squares
 const Lift = 0.25;
+//  a move's time, in milliseconds, and how high a piece arcs, in squares
+const MoveMs = 380;
+const Arc = 0.9;
+//  each side's men at the start, for those taken
+const Full = { k: 1, q: 1, r: 2, b: 2, n: 2, p: 8 };
+//  the order taken men stand in beside the board
+const TakenOrder = 'qrbnp';
+//  the held piece's colours (the owner's, 2026-12-21): the square it was
+//  picked up from pink, the square under it blue where it may go, pink
+//  where it may not
+export const Pink = 0xff4fa3;
+export const Blue = 0x3fa9ff;
+const Names = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
 
 //  The set's parts in |scene| (a model as read), or null if it isn't one:
 //  the board, and each piece by its letter (K white, k black)
@@ -53,6 +66,35 @@ export function squareMiddle(i, side) {
     return { x: (3.5 - f) * side, z: (rank - 4.5) * side };
 }
 
+//  A square in words, as a screen reader says it: "e2, white pawn"
+export function squareWords(squares, i) {
+    const name = 'abcdefgh'.charAt(i % 8) + (8 - Math.floor(i / 8));
+    const c = squares[i];
+    return c ? `${name}, ${c === c.toLowerCase() ? 'black' : 'white'} ${Names[c.toLowerCase()]}` : name;
+}
+
+//  The men each side has lost, from the position: what's missing of a
+//  full set (a pawn made a queen counts as the pawn lost, not the queen),
+//  in the order they stand beside the board. Upper case white's, lower
+//  black's
+export function takenOf(squares) {
+    const count = {};
+    for (const c of squares) {
+        if (c) {
+            count[c] = (count[c] || 0) + 1;
+        }
+    }
+    const out = { white: [], black: [] };
+    for (const k of TakenOrder) {
+        for (const [side, c] of [['white', k.toUpperCase()], ['black', k]]) {
+            for (let n = count[c] || 0; n < Full[k]; n++) {
+                out[side].push(c);
+            }
+        }
+    }
+    return out;
+}
+
 export class ChessSet {
     //  |parts|: setParts' answer; |clickAs|: what a click on it is (its
     //  object's id); |colour|: the hub's accent, for the marks
@@ -79,9 +121,15 @@ export class ChessSet {
         this.side = Math.abs(this.pieces.K.middle.z - this.pieces.k.middle.z) / 7 || (root.max.x - root.min.x) / 9.5;
         this.men = new Group();
         this.group.add(this.men);
-        //  marks: the last move's squares, and the one picked
-        const mark = opacity => new Mesh(new PlaneGeometry(this.side, this.side), new MeshBasicMaterial({ color: colour, transparent: true, opacity, depthWrite: false }));
-        this.marks = [mark(0.28), mark(0.28), mark(0.55)];
+        //  marks: the last move's squares, the one a piece was picked up
+        //  from, and the one it hovers over
+        const mark = (opacity, c = colour) => new Mesh(new PlaneGeometry(this.side, this.side), new MeshBasicMaterial({ color: c, transparent: true, opacity, depthWrite: false }));
+        this.marks = [mark(0.28), mark(0.28), mark(0.6, Pink)];
+        this.aimMark = mark(0.6, Blue);
+        this.marks.push(this.aimMark);
+        //  the keys' square (a white mark of its own)
+        this.cursorMark = new Mesh(new PlaneGeometry(this.side * 0.9, this.side * 0.9), new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthWrite: false }));
+        this.marks.push(this.cursorMark);
         for (const m of this.marks) {
             m.rotation.x = -Math.PI / 2;
             m.visible = false;
@@ -94,8 +142,16 @@ export class ChessSet {
         face.position.y = 0.001;
         face.userData = { ...clickAs, part: 'squares' };
         this.group.add(face);
+        this.face = face;
+        //  the men taken, beside the board
+        this.taken = new Group();
+        this.group.add(this.taken);
         this.key = '';
         this.picked = -1;
+        this.cursor = -1;
+        this.moving = [];
+        //  where the piece held may go (squares), as the view worked it out
+        this.may = [];
     }
 
     //  moves the model's own space to the set's: its middle at 0
@@ -126,33 +182,127 @@ export class ChessSet {
     }
 
     //  The position shown: |squares| (from gridOf), |last| its last move's
-    //  two squares; the men drawn again only when it changed
-    show(squares, last) {
+    //  two squares; the men drawn again only when it changed, those that
+    //  moved going there from where they were (|still|: at once, for those
+    //  who asked for less motion)
+    show(squares, last, still = false) {
         const key = squares.join(',');
         if (key !== this.key) {
+            const before = this.key ? this.key.split(',') : null;
             this.key = key;
+            //  (a piece held is put down: the position changed under it)
+            this.picked = -1;
+            this.may = [];
+            this.rest = null;
             this.men.clear();
+            this.moving = [];
             this.byIndex = [];
             squares.forEach((c, i) => {
-                const p = c && this.pieces[c];
-                if (!p) {
+                if (!c || !this.pieces[c]) {
                     return;
                 }
-                const man = this.placed(p.node);
-                const at = squareMiddle(i, this.side);
-                const from = p.middle.clone().sub(this.middle);
-                man.position.x += at.x - from.x;
-                man.position.z += at.z - from.z;
+                const man = this.man(c, i);
                 man.userData = { ...this.clickAs, part: 'piece', square: i };
                 this.men.add(man);
                 this.byIndex[i] = man;
             });
-            if (this.picked >= 0 && !squares[this.picked]) {
-                this.picked = -1;
+            if (before && !still) {
+                this.animate(before, squares, last);
             }
+            this.showTaken(squares);
+            this.mark(this.marks[2], -1);
+            this.mark(this.aimMark, -1);
         }
         [0, 1].forEach(k => this.mark(this.marks[k], undefined !== last[k] ? last[k] : -1));
-        this.pick(this.picked);
+        this.mark(this.cursorMark, this.cursor);
+    }
+
+    //  a copy of piece |c| standing on square |i| (or at |at|, the set's
+    //  x and z), |scale| its size
+    man(c, i, at = null, scale = 1) {
+        const p = this.pieces[c];
+        const man = this.placed(p.node);
+        const to = at || squareMiddle(i, this.side);
+        const from = p.middle.clone().sub(this.middle);
+        if (1 !== scale) {
+            man.scale.multiplyScalar(scale);
+            man.position.multiplyScalar(scale);
+            from.multiplyScalar(scale);
+        }
+        man.position.x += to.x - from.x;
+        man.position.z += to.z - from.z;
+        return man;
+    }
+
+    //  Those that moved since |before|: each man now on a square he wasn't,
+    //  from a square his kind left (the last move's first); a castling's
+    //  rook too. A man made something else (a pawn made a queen) comes
+    //  from the move's first square
+    animate(before, squares, last) {
+        const left = [];
+        before.forEach((c, j) => c && squares[j] !== c && left.push(j));
+        squares.forEach((c, i) => {
+            if (!c || before[i] === c || !this.byIndex[i]) {
+                return;
+            }
+            let j = left.find(k => before[k] === c && k === last[0]);
+            if (undefined === j) {
+                j = left.find(k => before[k] === c);
+            }
+            if (undefined === j && i === last[1] && undefined !== last[0]) {
+                j = last[0];
+            }
+            if (undefined === j) {
+                return;
+            }
+            left.splice(left.indexOf(j), 1);
+            const man = this.byIndex[i];
+            const a = squareMiddle(j, this.side);
+            const b = squareMiddle(i, this.side);
+            const to = man.position.clone();
+            const from = to.clone();
+            from.x += a.x - b.x;
+            from.z += a.z - b.z;
+            man.position.copy(from);
+            this.moving.push({ man, from, to, at: -1 });
+        });
+    }
+
+    //  The men moving, |now| (milliseconds): along an arc, eased
+    update(now) {
+        if (!this.moving.length) {
+            return;
+        }
+        this.moving = this.moving.filter(m => {
+            if (m.at < 0) {
+                m.at = now;
+            }
+            const t = Math.min(1, (now - m.at) / MoveMs);
+            const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+            m.man.position.lerpVectors(m.from, m.to, e);
+            m.man.position.y += Math.sin(Math.PI * t) * Arc * this.side;
+            return t < 1;
+        });
+    }
+
+    //  The men taken, standing beside the board, a little smaller: those
+    //  white took (black's) on white's right, from white's end; those
+    //  black took on black's right, from black's end; in two rows each
+    showTaken(squares) {
+        this.taken.clear();
+        const t = takenOf(squares);
+        const s = this.side;
+        const place = (list, sx, sz) =>
+            list.forEach((c, n) => {
+                const row = n % 8;
+                const col = Math.floor(n / 8);
+                const man = this.man(c, -1, { x: sx * (5.3 + col * 0.85) * s, z: sz * (3.5 - row * 0.85) * s }, 0.8);
+                man.userData = { ...this.clickAs, part: 'taken' };
+                this.taken.add(man);
+            });
+        //  white sits at -z, its right at -x; black at +z, its right at +x
+        place(t.black, -1, -1);
+        place(t.white, 1, 1);
     }
 
     mark(m, i) {
@@ -163,18 +313,46 @@ export class ChessSet {
         }
     }
 
-    //  The piece picked to move (-1, none): lifted, its square lit
-    pick(i) {
+    //  The piece picked up (-1, none): lifted, its square lit pink; |may|
+    //  the squares it may go to. Put down, back on its square
+    pick(i, may = []) {
         const was = this.byIndex && this.byIndex[this.picked];
-        if (was && this.picked !== i) {
-            was.position.y -= Lift * this.side;
+        if (was && this.picked !== i && this.rest) {
+            was.position.copy(this.rest);
         }
         const now = this.byIndex && this.byIndex[i];
         if (now && this.picked !== i) {
+            this.rest = now.position.clone();
             now.position.y += Lift * this.side;
         }
         this.picked = now ? i : -1;
+        this.may = now ? may : [];
         this.mark(this.marks[2], this.picked);
+        this.mark(this.aimMark, -1);
+    }
+
+    //  The piece held, hovering over |at| (the set's x and z; null, over
+    //  its own square), above square |i| (-1, off the squares): that square
+    //  lit blue where it may go, pink where not
+    hold(at, i) {
+        const man = this.byIndex && this.byIndex[this.picked];
+        if (!man || !this.rest) {
+            return;
+        }
+        const home = squareMiddle(this.picked, this.side);
+        const to = at || home;
+        man.position.set(this.rest.x + to.x - home.x, this.rest.y + 2 * Lift * this.side, this.rest.z + to.z - home.z);
+        const shown = i >= 0 && i !== this.picked ? i : -1;
+        this.mark(this.aimMark, shown);
+        if (shown >= 0) {
+            this.aimMark.material.color.setHex(this.may.includes(shown) ? Blue : Pink);
+        }
+    }
+
+    //  The keys' square (-1, none)
+    point(i) {
+        this.cursor = i;
+        this.mark(this.cursorMark, i);
     }
 
     //  The square a click at |point| (the world's) is on: the piece's own,

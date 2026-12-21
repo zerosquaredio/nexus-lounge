@@ -1610,11 +1610,15 @@ export class Live {
                 : `Only those ${object.title}'s owner names can do that.`;
         }
         const at = this.sources.world?.where.get(actor);
-        const here = !!at && !!object.zone && zoneId(at.place) === object.zone;
+        //  a thing that holds the game (a chessboard played elsewhere, H49):
+        //  its place counts as the game's, and standing by it as near it
+        const holders = at ? (this.sources.built?.() ?? []).filter(b => b.game === object.id && b.zone === zoneId(at.place)) : [];
+        const here = !!at && ((!!object.zone && zoneId(at.place) === object.zone) || holders.length > 0);
         if ('here' === who) {
             return here ? null : `Only someone in the same place as ${object.title} can do that.`;
         }
-        return here && at!.near === object.id ? null : `Only someone near ${object.title} can do that: approach it first.`;
+        const near = !!at && (at.near === object.id || holders.some(b => b.id === at.near));
+        return here && near ? null : `Only someone near ${object.title} can do that: approach it first.`;
     }
 
     //  What someone in the world can step up to in their place: the people

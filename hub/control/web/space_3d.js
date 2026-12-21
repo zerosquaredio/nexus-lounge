@@ -75,7 +75,8 @@ import { avatarClips, fetchGlb, fitArms, freeModel, restingPose, sharedArmFit, u
 import { Effects } from './space_fx.js';
 import { meshBox, nodeColour, Wires } from './space_wires.js';
 import { DeckScreen, isScreenPart, RainScreen, screenParts, showOn } from './space_screens.js';
-import { ChessSet, setParts } from './space_chess.js';
+import { ChessSet, setParts, squareAt, squareMiddle, squareWords } from './space_chess.js';
+import { movesFrom } from './chess_moves.js';
 import { StageColours } from './model_stage.js';
 import { applyOptions, readOptions } from './look_options.js';
 import { applyMouth, mouthMeshes } from './mouth_shapes.js';
@@ -246,6 +247,12 @@ const Behind = 3.5;
 const NearBehind = 1.5;
 //  how high a chessboard's table stands (H49)
 const TableHeight = 0.74;
+//  looking at a chessboard as a player sitting at it does: eyes about
+//  40 cm above the board and 50 cm back from its middle, so (in board
+//  widths, the same for a giant board, the whole of it in view) about
+//  1.4 widths away, 38 degrees down
+const SeatedDist = 1.4;
+const SeatedPitch = 0.67;
 const FarBehind = 12;
 //  how long after turning oneself the hub's echo of one's facing is let
 //  catch up, not followed (it lags behind a drag)
@@ -548,6 +555,11 @@ function bubbleTexture(emoji) {
     return texture;
 }
 
+//  a point's x and z
+const xzOf = p => [p.x, p.z];
+//  A square's index from its name, e1 (rank 8 first, a to h)
+const squareIndex = name => (8 - Number(name[1])) * 8 + 'abcdefgh'.indexOf(name[0]);
+
 //  A chessboard's state in words, for its screen
 function chessSaid(grid) {
     const side = 'black' === grid.turn ? 'Black' : 'White';
@@ -758,6 +770,10 @@ class View3D {
         //  behind the place: the page's own colour, or the stage's dark or
         //  light, as switched (kept on this device by the map page)
         this.backdropButton = button('Light background', 'A light background behind the place, or a dark one', () => this.toggleBackdrop());
+        //  a chessboard one stands by (H49): looked at from one's side, as a
+        //  player sitting at it would, then from any angle (B)
+        this.boardButton = button('Board', 'Look at the chessboard you stand by, from your side; drag to look from any angle (B)', () => this.toggleBoard());
+        this.boardButton.hidden = true;
         //  build mode: what the camera circles (C)
         this.backButton = button('Back to me', 'Circle round yourself (C)', () => this.toggleFocus());
         this.backButton.hidden = true;
@@ -803,7 +819,7 @@ class View3D {
         this.canvas.setAttribute('aria-roledescription', '3D view');
         this.canvas.setAttribute(
             'aria-label',
-            'The place in 3D. While it has focus, move with your keys (forward is where you look), the arrows turn, Page Up and Page Down look up and down, E goes through a door or gate, V switches first person, F full screen, L shows labels: all, nearby, people only or none. The place in words, beside the view, says who and what is here.'
+            'The place in 3D. While it has focus, move with your keys (forward is where you look), the arrows turn, Page Up and Page Down look up and down, E goes through a door or gate, B looks at a chessboard you stand by (then the arrows choose a square, Enter picks up and puts down, Escape leaves), V switches first person, F full screen, L shows labels: all, nearby, people only or none. The place in words, beside the view, says who and what is here.'
         );
         this.fps = document.createElement('span');
         this.fps.className = 'fps';
@@ -869,9 +885,13 @@ class View3D {
         //  right turn, Page Up and Page Down look up and down
         const looks = { ArrowLeft: 'left', ArrowRight: 'right', PageUp: 'up', PageDown: 'down' };
         //  (C, which goes down where one flies, circles in build mode)
-        map.keysOn(this.canvas, code => code in looks || (this.build.on && 'KeyC' === code));
+        //  (over a chessboard, its keys are the board's: chessKey)
+        map.keysOn(this.canvas, code => code in looks || (this.build.on && 'KeyC' === code) || this.chessKey({ code }, false));
         this.on(this.canvas, 'keydown', e => {
             if (e.ctrlKey || e.metaKey || e.altKey) {
+                return;
+            }
+            if (this.chessKey(e, !e.repeat || /^Arrow/.test(e.code))) {
                 return;
             }
             if (e.code in looks) {
@@ -1107,6 +1127,10 @@ class View3D {
 
     //  nearer (-1) or farther (1), behind oneself
     zoom(way) {
+        if (this.overBoard && !this.build.on) {
+            this.overBoard.dist = Math.min(3, Math.max(0.6, this.overBoard.dist * (way > 0 ? 1.12 : 1 / 1.12)));
+            return;
+        }
         if (this.build.on) {
             this.build.dist = Math.min(80, Math.max(2, this.build.dist * (way > 0 ? 1.15 : 1 / 1.15)));
             return;
@@ -1192,6 +1216,14 @@ class View3D {
             const dy = e.clientY - down.y;
             if (Math.abs(dx) + Math.abs(dy) > 6) {
                 down.moved = true;
+            }
+            if (down.moved && this.overBoard) {
+                //  over a chessboard: round it, and up and down
+                const ob = this.overBoard;
+                down.board ??= { yaw: ob.yaw, pitch: ob.pitch };
+                ob.yaw = down.board.yaw - dx * 0.006;
+                ob.pitch = Math.min(1.45, Math.max(0.2, down.board.pitch + dy * 0.005));
+                return;
             }
             if (down.moved) {
                 this.yawTarget = null;
@@ -1336,25 +1368,27 @@ class View3D {
     //  What a click at |e| is on, and |how|: 'go' (turn and walk there, or
     //  through a door) or 'use' (open it, enter it, or face someone)
     click(e, how) {
-        const playing = this.overBoard && this.overBoard.id;
-        this.leaveBoard();
+        const playing = this.overBoard && this.overBoard.key;
         const r = this.canvas.getBoundingClientRect();
         const at = new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
         this.raycaster.setFromCamera(at, this.camera);
         const hits = this.raycaster.intersectObjects(this.scene.children, true);
         const here = this.map.here();
         const go = 'go' === how;
-        //  playing over a board: the board's under the pointer, whoever's
-        //  head is in the way
+        //  looking at a board: a click is the board's (whoever's head is in
+        //  the way); off it, the piece held is put down. One leaves by
+        //  Escape, B, the Board button, or walking away
         if (playing) {
             for (const hit of hits) {
                 for (let o = hit.object; o; o = o.parent) {
-                    if ('chess' === o.userData.kind && o.userData.id === playing) {
+                    if ('chess' === o.userData.kind && o.userData.key === playing) {
                         this.chessClick(playing, hit);
                         return;
                     }
                 }
             }
+            this.overBoard.set.pick(-1);
+            return;
         }
         for (const hit of hits) {
             let o = hit.object;
@@ -1367,7 +1401,7 @@ class View3D {
             const d = o.userData;
             //  a chessboard's set: a piece picked, or where it goes
             if ('chess' === d.kind) {
-                this.chessClick(d.id, hit);
+                this.chessClick(d.key, hit);
                 return;
             }
             //  a way through that one is in, or the camera is (the door
@@ -1484,6 +1518,10 @@ class View3D {
     //  The thing under the pointer, for its name (thingTags), a few times a
     //  second at most
     hover(e) {
+        //  a chess piece held follows the pointer at once
+        if (this.chessHover(e)) {
+            return;
+        }
         const now = performance.now();
         if (now - (this.hoverAt || 0) < 100) {
             return;
@@ -2728,14 +2766,50 @@ class View3D {
 
     //  ── Chess in 3D (hub plan H49) ─────────────────────────────────
 
-    //  A chessboard object's set, at its real size, on a table before its
-    //  post (|screen| its words, the clocks with them). Its look is the
-    //  set (the hub's for object:chess): a model that isn't one is worn
-    //  as any object's is
+    //  A chessboard object drawn as a set: where the object's look is one
+    //  (the hub's for object:chess, a board's own over it); a model that
+    //  isn't is worn as any object's is
     isChess(o) {
         return !!(this.map.gridOf && this.map.gridOf(o.id) && lookUrl(o.model));
     }
 
+    //  The set for chessboard |id|, made from its look, into |into| once
+    //  read: |fit| places it (given the set, before it's shown), |key| the
+    //  drawing it is (the object's post, or a thing that holds it), |screen|
+    //  a screen saying whose move and the clocks, or |tagAt| a label at that
+    //  height instead. |otherwise| if the look isn't a set
+    chessSet(key, id, into, fit, { screen = null, tagAt = 0, otherwise = null } = {}) {
+        const o = this.map.state().entities.get(id);
+        if (!o || !lookUrl(o.model)) {
+            return;
+        }
+        this.loadModel(lookUrl(o.model)).then(gltf => {
+            if (into.userData.gone) {
+                return;
+            }
+            const parts = gltf && setParts(gltf.scene);
+            if (!parts) {
+                if (otherwise) {
+                    otherwise();
+                }
+                if (screen) {
+                    this.chess.set(key, { key, id, set: null, screen, tag: null, holder: into, title: o.title, said: '' });
+                    this.chessTick(true);
+                }
+                return;
+            }
+            const set = new ChessSet(parts, { kind: 'chess', id, key }, this.colours.accent);
+            set.group.traverse(m => m.isMesh && (m.userData.shared = true));
+            fit(set);
+            into.add(set.group);
+            this.chess.set(key, { key, id, set, screen, tagAt, tag: null, holder: into, title: o.title, said: '' });
+            this.chessTick(true);
+        });
+    }
+
+    //  A chessboard object beside its board: at its real size, on a table
+    //  before its post, white toward the room, its post's screen saying
+    //  whose move and the clocks
     chessTable(post, o, screen) {
         const c = this.colours;
         const table = new Group();
@@ -2743,34 +2817,45 @@ class View3D {
         const leg = new Mesh(new CylinderGeometry(0.05, 0.12, TableHeight, 12), this.stuff({ color: new Color(c.dim).multiplyScalar(0.6) }));
         leg.position.y = TableHeight / 2;
         table.add(leg);
-        const top = new Mesh(new BoxGeometry(0.7, 0.03, 0.7), this.stuff({ color: new Color(c.dim).multiplyScalar(0.45) }));
+        //  wide enough for the men taken, beside the board
+        const top = new Mesh(new BoxGeometry(0.84, 0.03, 0.7), this.stuff({ color: new Color(c.dim).multiplyScalar(0.45) }));
         top.position.y = TableHeight - 0.015;
         table.add(top);
         post.add(table);
-        this.loadModel(lookUrl(o.model)).then(gltf => {
-            const parts = gltf && setParts(gltf.scene);
-            if (post.userData.gone || table.userData.gone) {
-                return;
-            }
-            if (!parts) {
-                this.wear(post, o.model, SlotBoxes.object, [], { kind: 'object', id: o.id }, !!o.note);
-                this.chess.set(o.id, { id: o.id, set: null, screen, title: o.title, said: '' });
-                this.chessTick(true);
-                return;
-            }
-            const set = new ChessSet(parts, { kind: 'chess', id: o.id }, c.accent);
-            set.group.traverse(m => m.isMesh && (m.userData.shared = true));
-            set.group.position.y = TableHeight + set.top;
-            //  white on the side toward the room
-            set.group.rotation.y = Math.PI;
-            table.add(set.group);
-            const had = this.chess.get(o.id);
-            this.chess.set(o.id, { id: o.id, set, screen, title: o.title, said: '' });
-            if (had && had.set.picked >= 0) {
-                set.pick(had.set.picked);
-            }
-            this.chessTick(true);
-        });
+        this.chessSet(
+            'post:' + o.id,
+            o.id,
+            table,
+            set => {
+                set.group.position.y = TableHeight + set.top;
+                set.group.rotation.y = Math.PI;
+            },
+            { screen, otherwise: () => this.wear(post, o.model, SlotBoxes.object, [], { kind: 'object', id: o.id }, !!o.note) }
+        );
+    }
+
+    //  A thing a builder made that holds a game (its "Holds a game"): the
+    //  set on its top, as big as its top takes (the men taken beside the
+    //  board too, where there's room): real on a table, giant on a floor
+    //  pad; white toward the thing's front. A label above it says whose
+    //  move and the clocks
+    chessOnThing(into, t, box) {
+        this.chessSet(
+            't:' + t.id,
+            t.game,
+            into,
+            set => {
+                const s = set.side;
+                const board = Math.min(box.x, box.z) / (9.6 * s);
+                const all = Math.min(box.x / (13.6 * s), box.z / (9.6 * s));
+                const scale = all >= board * 0.7 ? all : board;
+                set.group.scale.setScalar(scale);
+                set.group.position.y = box.y + set.top * scale;
+                //  white toward its front (+z here), as one stands before it
+                set.group.rotation.y = Math.PI;
+            },
+            { tagAt: box.y + Math.max(0.5, Math.min(box.x, box.z) * 0.35) }
+        );
     }
 
     //  Each set's position, last move and clocks, as they now stand
@@ -2780,76 +2865,291 @@ class View3D {
             return;
         }
         this.chessAt = t;
-        for (const [id, c] of this.chess) {
-            const grid = this.map.gridOf ? this.map.gridOf(id) : null;
-            if (!grid || c.screen.userData.gone) {
-                this.chess.delete(id);
-                if (this.overBoard && this.overBoard.id === id) {
+        if (this.boardButton) {
+            this.boardButton.hidden = !this.overBoard && !this.chessNear();
+            this.boardButton.setAttribute('aria-pressed', this.overBoard ? 'true' : 'false');
+        }
+        for (const [key, c] of this.chess) {
+            const grid = this.map.gridOf ? this.map.gridOf(c.id) : null;
+            if (!grid || c.holder.userData.gone || !c.holder.parent) {
+                this.chess.delete(key);
+                if (this.overBoard && this.overBoard.key === key) {
                     this.overBoard = null;
                 }
                 continue;
             }
             if (c.set) {
-                c.set.show(grid.squares, grid.last);
+                c.set.show(grid.squares, grid.last, this.still);
             }
             const lines = [c.title, chessSaid(grid)].concat(grid.clocks ? grid.clocks.split(' · ') : []);
             const said = lines.join('\n');
-            if (said !== c.said) {
-                c.said = said;
+            if (said === c.said) {
+                continue;
+            }
+            c.said = said;
+            if (c.screen) {
                 const old = c.screen.material.map;
                 c.screen.material.map = screenTexture(lines, this.colours);
                 c.screen.material.needsUpdate = true;
                 old && old.dispose();
+            } else if (c.tagAt) {
+                if (c.tag) {
+                    c.holder.remove(c.tag);
+                    c.tag.material.map && c.tag.material.map.dispose();
+                    c.tag.material.dispose();
+                }
+                c.tag = label(lines.slice(1).join(' · '), this.colours.fg, 0.22);
+                c.tag.position.y = c.tagAt;
+                c.holder.add(c.tag);
             }
         }
     }
 
-    //  A click on a set: a piece of one's own colour picked (lifted), then
-    //  the square it goes to, sent as the board's panel sends it (the hub
-    //  and the game check it). The camera comes in over the board, from
-    //  the side one stands on, until one clicks off it or walks away
-    chessClick(id, hit) {
-        const c = this.chess.get(id);
-        const grid = c && c.set && this.map.gridOf ? this.map.gridOf(id) : null;
-        if (!grid) {
+    //  The men moving, each frame
+    chessMoves(now) {
+        for (const c of this.chess.values()) {
+            if (c.set) {
+                c.set.update(now);
+            }
+        }
+    }
+
+    //  Come over the board |key|: the camera above it, from the side one
+    //  stands on, until one clicks off it or walks away
+    comeOver(key) {
+        const c = this.chess.get(key);
+        if (!c || !c.set || !this.me || !this.map.here()) {
+            return false;
+        }
+        if (this.overBoard && this.overBoard.key === key) {
+            return true;
+        }
+        this.overBoard = { key, id: c.id, set: c.set, yaw: Math.PI * (this.playerSide(c) < 0 ? 1 : 0), pitch: SeatedPitch, dist: SeatedDist, from: { x: this.me.x, z: this.me.z } };
+        return true;
+    }
+
+    //  The side one looks from (white's -z here, -1; black's +1): one's own
+    //  colour where one plays at it, else the side one stands on
+    playerSide(c) {
+        const grid = this.map.gridOf(c.id);
+        const me = this.map.state().entities.get(this.map.you());
+        const name = me && me.label;
+        if (name && grid && name === grid.white) {
+            return -1;
+        }
+        if (name && grid && name === grid.black) {
+            return 1;
+        }
+        return c.set.group.worldToLocal(new Vector3(this.me.x, 0, this.me.z)).z < 0 ? -1 : 1;
+    }
+
+    //  The Board button (or B): over the board one stands by, or back
+    toggleBoard() {
+        if (this.overBoard) {
+            this.leaveBoard();
             return;
         }
-        if (this.me && this.map.here()) {
-            const mine = c.set.group.worldToLocal(new Vector3(this.me.x, 0, this.me.z));
-            this.overBoard = { id, set: c.set, side: mine.z < 0 ? -1 : 1, from: { x: this.me.x, z: this.me.z } };
+        const key = this.chessNear();
+        if (key) {
+            this.comeOver(key);
         }
-        const i = c.set.squareOf(hit.object, hit.point);
-        if (i < 0) {
+    }
+
+    //  A click on a set: comes over the board, and plays its square
+    chessClick(key, hit) {
+        const c = this.chess.get(key);
+        if (!c || !c.set) {
+            return;
+        }
+        this.comeOver(key);
+        //  a piece held: the square under him (the click lands on him)
+        const under = c.set.picked >= 0 ? this.raycaster.intersectObject(c.set.face, false)[0] : null;
+        const i = under ? squareAt(...xzOf(c.set.group.worldToLocal(under.point.clone())), c.set.side) : c.set.squareOf(hit.object, hit.point);
+        this.chessSquare(key, i);
+    }
+
+    //  Square |i| chosen (by click or keys): a man to pick up (lifted, his
+    //  square pink, where he may go worked out for the blue), where the
+    //  one held goes (sent as the board's panel sends a move; the hub and
+    //  the game check it), or the one held put down again
+    chessSquare(key, i) {
+        const c = this.chess.get(key);
+        const grid = c && c.set && this.map.gridOf ? this.map.gridOf(c.id) : null;
+        if (!grid || i < 0) {
             return;
         }
         const white = ch => !!ch && ch !== ch.toLowerCase();
         const p = c.set.picked;
+        const take = j => c.set.pick(j, movesFrom(grid.fen, j));
         if (p < 0) {
-            c.set.pick(grid.squares[i] ? i : -1);
+            if (grid.squares[i]) {
+                take(i);
+                this.say(`Holding ${squareWords(grid.squares, i)}.`);
+            }
         } else if (p === i) {
             c.set.pick(-1);
+            this.say('Put down.');
         } else if (grid.squares[i] && white(grid.squares[i]) === white(grid.squares[p])) {
-            c.set.pick(i);
+            take(i);
+            this.say(`Holding ${squareWords(grid.squares, i)}.`);
         } else {
             c.set.pick(-1);
-            this.map.playMove(id, p, i);
+            this.map.playMove(c.id, p, i);
         }
+        if (c.set.picked >= 0 && c.set.cursor >= 0) {
+            c.set.hold(squareMiddle(c.set.cursor, c.set.side), c.set.cursor);
+        }
+    }
+
+    //  The pointer over the board played, a piece held: he hovers under it,
+    //  the square below lit blue where he may go, pink where not
+    chessHover(e) {
+        const b = this.overBoard;
+        const set = b && b.set;
+        if (!set || set.picked < 0) {
+            return false;
+        }
+        const r = this.canvas.getBoundingClientRect();
+        this.raycaster.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
+        const hit = this.raycaster.intersectObject(set.face, false)[0];
+        if (!hit) {
+            set.hold(null, -1);
+            return true;
+        }
+        const p = set.group.worldToLocal(hit.point.clone());
+        set.hold({ x: p.x, z: p.z }, squareAt(p.x, p.z, set.side));
+        return true;
+    }
+
+    //  Keys over the board (or B by a set, to come over it): the arrows
+    //  move a square about (up away from one's side), Enter or Space picks
+    //  up and puts down as a click does, Escape leaves. Whether the key is
+    //  the board's (so not the map's)
+    chessKey(e, act) {
+        const code = e.code;
+        if (!this.overBoard) {
+            if ('KeyB' !== code || this.build.on) {
+                return false;
+            }
+            const key = this.chessNear();
+            if (!key) {
+                return false;
+            }
+            if (act && this.comeOver(key)) {
+                const c = this.chess.get(key);
+                const grid = this.map.gridOf(c.id);
+                const start = squareIndex(this.playerSide(c) > 0 ? 'e8' : 'e1');
+                c.set.point(start);
+                this.say(`Over ${c.title}. Arrows move, Enter picks up and puts down, Escape leaves. ${squareWords(grid.squares, start)}.`);
+            }
+            return true;
+        }
+        const ways = { ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+        if (!(code in ways) && 'Enter' !== code && 'NumpadEnter' !== code && 'Space' !== code && 'Escape' !== code && 'KeyB' !== code) {
+            return false;
+        }
+        if (!act) {
+            return true;
+        }
+        e.preventDefault();
+        const b = this.overBoard;
+        const set = b.set;
+        const grid = this.map.gridOf(b.id);
+        if (!grid) {
+            return true;
+        }
+        if ('Escape' === code || 'KeyB' === code) {
+            set.pick(-1);
+            set.point(-1);
+            this.leaveBoard();
+            this.say('Back from the board.');
+            return true;
+        }
+        if (set.cursor < 0) {
+            set.point(squareIndex('e1'));
+        }
+        if (code in ways) {
+            //  from white's side (-z here), up is toward rank 8 and right
+            //  toward h; from black's, the other way (the camera's side, as
+            //  turned round the board)
+            const [up, right] = ways[code].map(n => (Math.cos(b.yaw) < 0 ? n : -n));
+            const r = Math.min(7, Math.max(0, Math.floor(set.cursor / 8) - up));
+            const f = Math.min(7, Math.max(0, (set.cursor % 8) + right));
+            set.point(r * 8 + f);
+            if (set.picked >= 0) {
+                set.hold(squareMiddle(set.cursor, set.side), set.cursor);
+                const ok = set.may.includes(set.cursor);
+                this.say(`${squareWords(grid.squares, set.cursor)}${set.cursor === set.picked ? '' : ok ? ', may go' : ', may not go'}.`);
+            } else {
+                this.say(`${squareWords(grid.squares, set.cursor)}.`);
+            }
+            return true;
+        }
+        this.chessSquare(b.key, set.cursor);
+        return true;
+    }
+
+    //  The set one stands by: a chessboard beside a board, or a thing that
+    //  holds one
+    chessNear() {
+        const mine = this.map.standing();
+        const near = mine && mine.near;
+        if (!near) {
+            return null;
+        }
+        for (const [key, c] of this.chess) {
+            if (c.set && ('post:' + near === key || 't:' + near === key)) {
+                return key;
+            }
+        }
+        return null;
     }
 
     leaveBoard() {
         this.overBoard = null;
+        this.boardHides(null);
     }
 
-    //  The camera over the board played: above it, from one's side
+    //  People standing on |set|'s squares hidden (null: all shown again)
+    boardHides(set) {
+        this.boardHidden ??= new Set();
+        let middle = null;
+        let reach = 0;
+        if (set) {
+            middle = set.group.getWorldPosition(new Vector3());
+            reach = (set.width / 2) * set.group.getWorldScale(new Vector3()).x + 0.3;
+        }
+        for (const [id, m] of this.movers) {
+            if (!m.group || 'person' !== m.group.userData.kind) {
+                continue;
+            }
+            const p = m.group.position;
+            const on = !!middle && Math.abs(p.x - middle.x) < reach && Math.abs(p.z - middle.z) < reach;
+            if (on) {
+                m.group.visible = false;
+                this.boardHidden.add(id);
+            } else if (this.boardHidden.has(id)) {
+                m.group.visible = true;
+                this.boardHidden.delete(id);
+            }
+        }
+    }
+
+    //  The camera over the board played: above it, from one's side.
+    //  Whoever stands on the board (a giant one's players) is hidden from
+    //  this view while one plays, so as not to stand in the way
     overBoardCamera(me) {
         const b = this.overBoard;
         if (!b || !b.set.group.parent || (me && Math.hypot(me.x - b.from.x, me.z - b.from.z) > 0.6)) {
             this.overBoard = null;
+            this.boardHides(null);
             return false;
         }
-        const w = b.set.width;
-        this.camera.position.copy(b.set.group.localToWorld(new Vector3(0, w * 1.25, b.side * w * 0.95)));
-        this.camera.lookAt(b.set.group.localToWorld(new Vector3(0, 0, b.side * w * 0.08)));
+        this.boardHides(b.set);
+        const d = b.set.width * b.dist;
+        const level = Math.cos(b.pitch) * d;
+        this.camera.position.copy(b.set.group.localToWorld(new Vector3(Math.sin(b.yaw) * level, Math.sin(b.pitch) * d, Math.cos(b.yaw) * level)));
+        this.camera.lookAt(b.set.group.localToWorld(new Vector3(0, 0, 0)));
         return true;
     }
 
@@ -3105,7 +3405,7 @@ class View3D {
             }
             want.set(t.id, {
                 item: t,
-                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.shape, t.wakes]),
+                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.shape, t.wakes, t.game]),
                 make: () => {
                     const group = new Group();
                     //  its colour, as play changed it (10d)
@@ -3201,6 +3501,10 @@ class View3D {
                     worn.rotation.y = -turn;
                     lean.add(worn);
                     this.wear(worn, t.model, [cw * box.x + sw * box.z, box.y, sw * box.x + cw * box.z], parts, { kind: 'built', id: t.id, ...(t.wakes ? { wakes: t.wakes } : {}) });
+                    //  a game it holds (H49): the set on its top
+                    if (t.game) {
+                        this.chessOnThing(lean, t, box);
+                    }
                     //  where one sits and holds it, in build mode: dragged
                     //  (their right is -x here)
                     if (this.build.on) {
@@ -4693,6 +4997,7 @@ class View3D {
         this.wires.tick(now / 1000);
         this.screensTick(now);
         this.chessTick();
+        this.chessMoves(now);
         this.bobDecks(now / 1000);
         this.showSpeakers(now / 1000);
         this.placeCamera(zone, me, dt);
