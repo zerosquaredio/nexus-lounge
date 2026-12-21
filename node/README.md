@@ -109,7 +109,11 @@ Get-MpThreat | Where-Object { $_.ThreatName -match 'FRProxy' } | Select-Object T
    - `port` (8830 unless you say) is where it listens, on 127.0.0.1 only.
      If you change it, give the same port to the agent config
      (`localPort`). `rescanSeconds` (60) is how often it looks at the
-     folders again.
+     folders again in any case. It also watches them, so a file you add,
+     change or remove reaches the hub's pages within seconds: a burst of
+     changes (a folder copied in) is gathered until things have been
+     quiet for 5 seconds, then looked at once, and the hub reads your
+     list again at most every 10 seconds (node 1.6).
    - `sites` (optional) lists sites the node fetches for you, shown in
      your node's panel on the map beside your files, to you alone:
 

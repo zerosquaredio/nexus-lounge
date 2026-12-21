@@ -12,6 +12,8 @@
 //    GET /_node/accounts.json     its owner's accounts, and how they are
 //    GET /_node/screens.json      its screens' programs' values, once newer
 //                                 than ?since (or after ?wait ms)
+//    GET /_node/changes.json      its list's seq, once it differs from
+//                                 ?since (or after ?wait ms): changes.ts
 //
 //  The hub reads files.json with "?max=image:N,text:N,..." for the most of
 //  each kind it opens, which the node keeps for what it fetches from Dropbox.
@@ -24,6 +26,18 @@ import { parseLimits, type Dropbox } from './dropbox.ts';
 import type { Inbox } from './inbox.ts';
 import type { ScreenPrograms } from './screens.ts';
 import type { Sites } from './sites.ts';
+import { MaxWaitMs, type ListChanges } from './changes.ts';
+
+//  The files as the hub reads them (listFiles), each with whom it's for:
+//  its owner, and those the rules let read its folder (sites' pictures and
+//  Dropbox's files, its owner's). The same list is what ListChanges
+//  fingerprints, so any change the hub would see is told it
+export function listedFiles(config: NodeConfig, files: Files, sites: Sites | null, dropbox: Dropbox | null) {
+    return [
+        ...files.list().map(f => ({ ...f, for: forOf(config, f.path) })),
+        ...[...(sites?.files() ?? []), ...(dropbox?.list() ?? [])].map(f => ({ ...f, for: [config.owner] })),
+    ];
+}
 
 const FileRe = /^\/_node\/files\/([0-9a-f]{64})$/;
 
@@ -34,7 +48,8 @@ export function createNodeServer(
     sites: Sites | null = null,
     dropbox: Dropbox | null = null,
     screens: ScreenPrograms | null = null,
-    inbox: Inbox | null = null
+    inbox: Inbox | null = null,
+    changes: ListChanges | null = null
 ): Server {
     const hosts = new Set([
         `${config.name}.${config.domain}`,
@@ -111,6 +126,17 @@ export function createNodeServer(
             );
             return;
         }
+        //  its list's seq, once it differs from ?since, or after ?wait ms
+        if ('/_node/changes.json' === path) {
+            const q = new URLSearchParams(query);
+            const since = Number(q.get('since') ?? '-1');
+            const wait = Number(q.get('wait') ?? '0');
+            //  (without changes told, the question still held its wait, so a
+            //  hub asking again isn't answered at once, over and over)
+            const held = (w: number) => new Promise<number>(r => setTimeout(() => r(0), Math.max(0, Math.min(w, MaxWaitMs))));
+            void (changes ? changes.after(Number.isFinite(since) ? since : -1, Number.isFinite(wait) ? wait : 0) : held(Number.isFinite(wait) ? wait : 0)).then(seq => json({ node: config.name, seq }));
+            return;
+        }
         if ('/_node/sites.json' === path) {
             return json({ node: config.name, sites: sites?.list() ?? [], for: [config.owner] });
         }
@@ -123,12 +149,7 @@ export function createNodeServer(
                 node: config.name,
                 scannedAt: files.scannedAt,
                 truncated: files.truncated,
-                //  each with whom it's for: its owner, and those the rules let read
-                //  its folder (sites' pictures and Dropbox's files, its owner's)
-                files: [
-                    ...files.list().map(f => ({ ...f, for: forOf(config, f.path) })),
-                    ...[...(sites?.files() ?? []), ...(dropbox?.list() ?? [])].map(f => ({ ...f, for: [config.owner] })),
-                ],
+                files: listedFiles(config, files, sites, dropbox),
             });
             res.writeHead(200, {
                 'Content-Type': 'application/json',
@@ -174,7 +195,7 @@ export function createNodeServer(
 }
 
 //  The version of the hub's node protocol this program speaks
-export const NodeProtocol = 'node=1.5';
+export const NodeProtocol = 'node=1.6';
 
 //  A call by its XRPC name, as the path it had before; |asked| itself when
 //  it isn't one; null for an XRPC name this node doesn't have
@@ -187,6 +208,7 @@ export function pathOf(asked: string, query: string): string | null {
         'nexus.cyberspace.node.listSites': '/_node/sites.json',
         'nexus.cyberspace.node.listAccounts': '/_node/accounts.json',
         'nexus.cyberspace.node.watchScreens': '/_node/screens.json',
+        'nexus.cyberspace.node.watchFiles': '/_node/changes.json',
         'nexus.cyberspace.node.receiveFile': '/_node/receive',
     };
     const name = asked.slice('/xrpc/'.length);

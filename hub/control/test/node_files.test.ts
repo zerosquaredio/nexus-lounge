@@ -4,7 +4,7 @@
 import { filesSource, readGallery } from '../src/gallery.ts';
 import { arrangeByGalleries, keptFromGallery } from '../src/gallery_pages.ts';
 import { modelChoices } from '../src/models_page.ts';
-import { afterEach, beforeEach, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -13,7 +13,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeConfig } from '../src/config.ts';
-import { checkNodeFile, NodeFiles } from '../src/node_files.ts';
+import { checkNodeFile, ListGapMs, NodeFiles } from '../src/node_files.ts';
 import { box, buildGlb } from './glb.ts';
 import { VoiceFileBytes, VoiceMediaType } from '../src/voice_files.ts';
 import { DefaultLimits, limitsQuery, nodeLimits, setNodeLimits } from '../src/node_limits.ts';
@@ -133,6 +133,45 @@ describe("resource nodes' files on the hub", () => {
     });
 
     afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+    it('reads a node\'s list again when it says it changed, never sooner than ListGapMs after its last reading, once for a burst', async () => {
+        add('art/a.png', png(1), 'image/png');
+        const files = hub();
+        await files.refresh();
+        const reads = () => fake.asked.filter(a => a.includes('listFiles')).length;
+        assert.equal(reads(), 1);
+        mock.timers.enable({ apis: ['setTimeout'] });
+        try {
+            //  said 3 s after its reading, three times: one reading, at ListGapMs
+            clock = new Date(clock.getTime() + 3000);
+            files.listChanged('anasnode');
+            files.listChanged('anasnode');
+            files.listChanged('anasnode');
+            mock.timers.tick(ListGapMs - 3000 - 1);
+            await new Promise(r => setImmediate(r));
+            assert.equal(reads(), 1);
+            mock.timers.tick(1);
+            await new Promise(r => setImmediate(r));
+            await new Promise(r => setImmediate(r));
+            assert.equal(reads(), 2);
+            //  said long after: read at once
+            clock = new Date(clock.getTime() + 60_000);
+            files.listChanged('anasnode');
+            mock.timers.tick(0);
+            await new Promise(r => setImmediate(r));
+            await new Promise(r => setImmediate(r));
+            assert.equal(reads(), 3);
+            //  a node away isn't read
+            clock = new Date(clock.getTime() + 60_000);
+            registry.proxyClosed('anasnode', 'anasnode.node');
+            files.listChanged('anasnode');
+            mock.timers.tick(0);
+            await new Promise(r => setImmediate(r));
+            assert.equal(reads(), 3);
+        } finally {
+            mock.timers.reset();
+        }
+    });
 
     it("keeps a node's sites, each field checked again, its picture as one of its files", async () => {
         const cam = add('@sites/cam.png', png(7), 'image/png');

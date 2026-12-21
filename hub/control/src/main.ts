@@ -39,6 +39,7 @@ import { fetchPublicJson, type FetchReply } from './net.ts';
 import { readFileSync, statSync } from 'node:fs';
 import { MudGate } from './mud_gate.ts';
 import { NodeFiles } from './node_files.ts';
+import { NodeFileWatch } from './node_file_watch.ts';
 import { MudKeys } from './mud_keys.ts';
 import { MinVoiceSecret, Voice, VoiceKeyEnv, VoiceSecretEnv } from './voice.ts';
 import { VoiceWords } from './voice_words.ts';
@@ -529,6 +530,9 @@ if (nodeFiles) {
     //  read again when it's due: node_files.ts, ListEveryMs)
     setTimeout(read, 5_000).unref();
     setInterval(read, 30_000).unref();
+    //  and read again as soon as a node says its list changed (1.6)
+    const fileWatch = new NodeFileWatch({ files: nodeFiles, registry, log });
+    setInterval(() => fileWatch.tick(), 5_000).unref();
 }
 const site = createSite({
     config,

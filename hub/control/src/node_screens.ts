@@ -12,6 +12,7 @@
 //  once with the new list, not waiting for the ask in hand to end.
 
 import { clean } from './input.ts';
+import { keepAsking } from './node_follow.ts';
 import type { NodeFiles } from './node_files.ts';
 import type { Registry } from './registry.ts';
 
@@ -147,14 +148,12 @@ export class NodeScreens {
         this.seqs.delete(node);
         this.named.delete(node);
         try {
-            while (this.wanted(node)) {
-                try {
-                    await this.ask(node, 10_000);
-                } catch (e) {
-                    this.deps.log?.(`node screens: ${node}: ${(e as Error).message}`);
-                    await new Promise(r => setTimeout(r, this.deps.retryMs ?? 10_000).unref?.());
-                }
-            }
+            await keepAsking({
+                wanted: () => this.wanted(node),
+                ask: () => this.ask(node, 10_000),
+                retryMs: () => this.deps.retryMs ?? 10_000,
+                failed: e => this.deps.log?.(`node screens: ${node}: ${e.message}`),
+            });
         } finally {
             this.following.delete(node);
             this.seqs.delete(node);

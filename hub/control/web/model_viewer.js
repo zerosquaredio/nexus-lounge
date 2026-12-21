@@ -111,6 +111,9 @@ const StatsEvery = 500;
 const Messages = {
     loading: 'Loading the model…',
     failed: 'This model could not be loaded.',
+    //  a file not there (404): on a node, most often one changed since the
+    //  page was opened, the page naming the file as it was; or its node away
+    gone: "This model isn't there as the page knew it: it may have changed since the page was opened, or its node be away. Reload the page to see it as it is now.",
     noWebGL: 'This browser or device cannot show 3D models here.',
     lost: 'The 3D view stopped: the device took its graphics memory back. Load the page again to see the model.',
     name: '3D model',
@@ -714,6 +717,10 @@ export function createModelViewer(container, url, options = {}) {
                 credentials: 'same-origin',
                 redirect: 'error',
             });
+            if (404 === response.status) {
+                fail(Messages.gone, new Error("the model's address answered 404"));
+                return;
+            }
             if (!response.ok) {
                 throw new Error(`the model's address answered ${response.status}`);
             }

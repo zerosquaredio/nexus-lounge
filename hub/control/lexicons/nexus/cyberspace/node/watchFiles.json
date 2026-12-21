@@ -1,0 +1,28 @@
+{
+  "lexicon": 1,
+  "id": "nexus.cyberspace.node.watchFiles",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Whether the node's list of files (listFiles: its folders, its sites' pictures, its accounts' files) has changed (1.6): seq goes up each time it does. Answered once seq differs from since, or after wait milliseconds (at most 30000). The node gathers a burst of changes into one (it waits for its folders to be quiet a few seconds before looking again); the hub reads the list again when seq changes, at most so often for each node.",
+      "parameters": {
+        "type": "params",
+        "properties": {
+          "since": { "type": "integer", "description": "The seq last answered; -1 for now." },
+          "wait": { "type": "integer", "minimum": 0, "maximum": 30000 }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["seq"],
+          "properties": {
+            "node": { "type": "string", "maxLength": 63 },
+            "seq": { "type": "integer" }
+          }
+        }
+      }
+    }
+  }
+}

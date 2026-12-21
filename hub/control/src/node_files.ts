@@ -55,6 +55,10 @@ const ServedAs: Readonly<Record<NodeForm, string>> = {
 export const AheadBytes = 256 * 1024;
 //  How often a connected node's list is read again
 export const ListEveryMs = 3 * 60 * 1000;
+//  A node that says its list changed (watchFiles, node 1.6) has it read
+//  again at once, but never sooner than this after its last reading: a
+//  node changing all the time is read at most so often
+export const ListGapMs = 10_000;
 //  The most a node's list may be, in bytes
 export const MaxListBytes = 8 * 1024 * 1024;
 const FetchMs = 15_000;
@@ -97,6 +101,8 @@ export class NodeFiles {
     deps: NodeFilesDeps;
     private fetching = new Map<string, Promise<Buffer | null>>();
     private listing = new Set<string>();
+    //  a reading put off to its node's ListGapMs, one at most for each node
+    private listSoon = new Map<string, ReturnType<typeof setTimeout>>();
     //  Copies on their way to someone's node (resource_node.md §5.5): each
     //  link made for one copy, for a little while, then gone
     private deliveries = new Map<string, { node: string; sha256: string; until: number }>();
@@ -134,6 +140,7 @@ export class NodeFiles {
             [`${NodePath}sites.json`]: 'nexus.cyberspace.node.listSites',
             [`${NodePath}accounts.json`]: 'nexus.cyberspace.node.listAccounts',
             [`${NodePath}screens.json`]: 'nexus.cyberspace.node.watchScreens',
+            [`${NodePath}changes.json`]: 'nexus.cyberspace.node.watchFiles',
             [`${NodePath}receive`]: 'nexus.cyberspace.node.receiveFile',
         };
         if (names[p]) {
@@ -358,6 +365,38 @@ export class NodeFiles {
         const named = null === watched ? '' : `&watched=${encodeURIComponent(watched.join(','))}`;
         const body = await this.fetchVia(node, `${NodePath}screens.json?since=${since}&wait=${wait}${named}`, 256 * 1024);
         return JSON.parse(body.toString('utf8'));
+    }
+
+    //  Whether |node|'s list changed since |since| (its seq; -1 for now),
+    //  the node holding the question up to |wait| ms (watchFiles, 1.6)
+    async watchFiles(node: string, since: number, wait = 25_000): Promise<unknown> {
+        const body = await this.fetchVia(node, `${NodePath}changes.json?since=${since}&wait=${wait}`, 4096);
+        return JSON.parse(body.toString('utf8'));
+    }
+
+    //  |node| said its list changed: read again now, or, if it was read
+    //  within ListGapMs, once that's up (a burst of sayings, one reading)
+    listChanged(name: string): void {
+        if (this.listSoon.has(name)) {
+            return;
+        }
+        const last = this.db.prepare('SELECT listed_at FROM node_list WHERE node = ?').get(name) as { listed_at: string | null } | undefined;
+        const since = last?.listed_at ? Date.parse(this.stamp()) - Date.parse(last.listed_at) : Infinity;
+        const later = (ms: number) => this.listSoon.set(name, setTimeout(read, ms).unref());
+        const read = () => {
+            this.listSoon.delete(name);
+            const node = this.deps.registry.leaves('node').find(n => n.name === name);
+            if (!node || 'active' !== node.state || !node.connected) {
+                return;
+            }
+            //  one being read now: read again after it, as it may predate the change
+            if (this.listing.has(name)) {
+                later(1000);
+                return;
+            }
+            void this.readList(node).catch(e => this.log(`${name}: couldn't read its list: ${(e as Error).message}`));
+        };
+        later(Math.max(0, ListGapMs - since));
     }
 
     //  What nodes not |did|'s own share with them (resource_node.md §4):

@@ -9,7 +9,8 @@ import { ConfigError, readConfig } from './config.ts';
 import { Dropbox, SyncEveryMs } from './dropbox.ts';
 import { Files } from './files.ts';
 import { openTokenStore } from './secrets.ts';
-import { createNodeServer } from './server.ts';
+import { createNodeServer, listedFiles } from './server.ts';
+import { FolderWatch, ListChanges } from './changes.ts';
 import { settingsHandler } from './settings.ts';
 import { readPlaylist } from './playlists.ts';
 import { Inbox } from './inbox.ts';
@@ -44,16 +45,33 @@ const look = async () => {
     }
 };
 await look();
+//  its list's changes (below, once all it lists from is set up)
+let changes: ListChanges | null = null;
 let looking = false;
-setInterval(() => {
+let again = false;
+const lookAgain = () => {
     if (looking) {
+        //  a change while looking: looked at once more after
+        again = true;
         return;
     }
     looking = true;
     look()
         .catch(e => log(`couldn't look at the folders: ${(e as Error).message}`))
-        .finally(() => (looking = false));
-}, config.rescanSeconds * 1000);
+        .finally(() => {
+            looking = false;
+            changes?.check();
+            if (again) {
+                again = false;
+                lookAgain();
+            }
+        });
+};
+setInterval(lookAgain, config.rescanSeconds * 1000);
+//  the folders watched, so a change is looked at within seconds (a burst
+//  gathered into one look: changes.ts)
+const folderWatch = new FolderWatch(lookAgain);
+folderWatch.start(config.folders.map(f => f.path), log);
 
 //  the sites its owner listed, fetched on their own schedule (a feed every
 //  15 minutes, a picture every 5), looked at each minute
@@ -86,7 +104,13 @@ const screens = new ScreenPrograms(config.sites, config.folders, config.dataDir,
 await screens.start();
 //  copies sent to it, into its inbox folder (inbox.ts), where it has one
 const inbox = new Inbox(config, { log });
-const server = createNodeServer(config, files, log, sites, dropbox, screens, inbox);
+//  its list's changes, told to the hub as they come (watchFiles, 1.6):
+//  the folders after each look, and its sites' pictures and Dropbox's
+//  files every two seconds, by the whole list's fingerprint
+changes = new ListChanges(() => listedFiles(config, files, sites, dropbox));
+changes.check();
+setInterval(() => changes!.check(), 2000).unref();
+const server = createNodeServer(config, files, log, sites, dropbox, screens, inbox, changes);
 server.listen(config.port, '127.0.0.1', () => log(`node ${config.name} on 127.0.0.1:${config.port}, for ${config.owner}`));
 
 //  the settings page, on loopback only (both of its addresses, as a
@@ -108,6 +132,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.on(signal, () => {
         pages.forEach(p => p.close());
         screens.stop();
+        folderWatch.stop();
         server.close(() => process.exit(0));
     });
 }

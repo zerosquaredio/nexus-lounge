@@ -255,6 +255,21 @@ direction, 2026-12-06):
   Someone coming or going, the hub asks at once with the new list. A hub
   that names none (older) has them all run; one that stops asking for two
   minutes has them all pause.
+- **A node says when its list changes** (2026-12-21, node 1.6; the
+  owner's: no flood of notices): the hub holds a question open with each
+  connected node (`watchFiles?since=N`, node_file_watch.ts), as it does
+  for screens, so the node needs no way in to the hub. The node watches
+  its folders (the system's notices, all below each), gathers a burst
+  until it has been quiet 5 s (30 s at most after it began) and looks
+  once; the whole list's fingerprint, its sites' pictures and Dropbox's
+  files with it, is checked every 2 s, and seq goes up only when it
+  differs. The hub reads the list again at once, but never sooner than
+  10 s after its last reading (`ListGapMs`), and a node answering "no
+  change" at once is asked again only after a second. An older node
+  (501) keeps the 3-minute reading and is asked again in 15 minutes. The
+  viewer says a file not there (404) may have changed since the page was
+  opened, and to reload. Tried end to end: 50 files copied in over 1.5 s,
+  one look by the node and one reading by the hub.
 - **A node's own tracks** (the owner's, 2026-12-14): a station can also be
   a playlist of the node's own audio files, shared with the rooms it's
   offered in (and offered for download, with their credits). The hub
