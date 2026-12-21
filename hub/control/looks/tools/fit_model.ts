@@ -461,6 +461,12 @@ if (null !== perMetre && !(perMetre >= 16 && perMetre <= 8192)) {
 }
 const wanted = new Map<object, number>();
 if (null !== perMetre) {
+    //  measured at the size it will be: the scale --height or --length
+    //  sets, below (the turn can't change a height; a length it may a
+    //  little, the longest side along the floor taken before turning)
+    const was = getBounds(scene);
+    const extent = was.max.map((v, i) => v - was.min[i]!);
+    const fit = height ? Number(height) / (extent[1] || 1) : length ? Number(length) / (Math.max(extent[0]!, extent[2]!) || 1) : 1;
     const areas = new Map<object, { world: number; uv: number }>();
     const v = (a: number[], b: number[]) => [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!];
     const cross = (a: number[], b: number[]) => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
@@ -506,7 +512,7 @@ if (null !== perMetre) {
                     uvArea += Math.abs((ub![0]! - ua![0]!) * (uc![1]! - ua![1]!) - (uc![0]! - ua![0]!) * (ub![1]! - ua![1]!)) / 2;
                 }
                 const had = areas.get(tex) ?? { world: 0, uv: 0 };
-                areas.set(tex, { world: had.world + worldArea, uv: had.uv + uvArea });
+                areas.set(tex, { world: had.world + worldArea * fit * fit, uv: had.uv + uvArea });
             }
         }
     }
