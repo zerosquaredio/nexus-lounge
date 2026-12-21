@@ -8,8 +8,9 @@
 //      [--cut CLIP=NAME:START-END[:SECONDS] ...] [--opens near|use]
 //      [--px-per-metre N] [--opaque MATERIAL ...] [--see-through MATERIAL=ALPHA ...]
 //      [--double-sided MATERIAL ...] [--leave-out NODE ...]
-//      [--thin MATERIAL=SHARE ...] [--thin-error E] [--spin NODE=SECONDS]
-//      [--viewer-still]
+//      [--thin MATERIAL=SHARE ...] [--thin-error E] [--thin-keep-seams MATERIAL ...]
+//      [--spin NODE=SECONDS]
+//      [--viewer-still] [--pad-pictures MATERIAL ...]
 //
 //  --turn     degrees about the vertical, turning the model left (counter-
 //             clockwise seen from above), so that its front faces +z
@@ -49,11 +50,21 @@
 //             hub's lighter copies use: a bed sheet of a million, say.
 //             --thin-error: how far the shape may move, a share of each
 //             part's size (0.02 as the hub's; up to 0.2) where it can't
-//             get near the share without
+//             get near the share without; MATERIAL=SHARE:ERROR, that
+//             material's own (a thin cloth whose dark underside lies
+//             just below, which a larger error lets show through as
+//             dark specks: 0.0005); --thin-keep-seams MATERIAL:
+//             its parts never joined across their picture's seams, nor
+//             their edges moved (for baked pictures with dark gaps
+//             between their pieces, where thinning leaves dark specks)
 //  --spin     a part turning slowly as the model's idle clip (a globe on
 //             a stand): a part, by its node's name (one deeper in the tree
 //             lifted to the root, standing where it stood), turning
 //             once about the vertical every SECONDS round its middle
+//  --pad-pictures  a material's colour picture's pure-black gaps between
+//             its pieces filled from their edges, 16 pixels out, before
+//             shrinking (baked pictures with no padding, whose black
+//             bleeds into the pieces' edges as dark specks)
 //  --viewer-still  shown still at first on the models pages' stage, where
 //             others turn (viewerSpin: false in the scene's extras): a
 //             projector whose own globe turns
@@ -83,7 +94,7 @@ import { shrink, simplify } from '../../src/cutdown.ts';
 const args = process.argv.slice(2);
 const [input, output] = args;
 if (!input || !output) {
-    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E] [--spin NODE=SECONDS] [--viewer-still]');
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E] [--spin NODE=SECONDS] [--viewer-still] [--pad-pictures MATERIAL]');
     process.exit(2);
 }
 const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
@@ -430,6 +441,9 @@ for (const given of option('--see-through')) {
 //  hub's lighter copies use, the shape let move up to --thin-error of
 //  each part's size
 const thinError = Number(option('--thin-error')[0] ?? 0.02);
+//  --thin-keep-seams MATERIAL: that material's parts never joined across
+//  their picture's seams (cutdown.ts), for baked pictures with dark gaps
+const keepSeams = new Set(option('--thin-keep-seams'));
 if (!(thinError > 0 && thinError <= 0.2)) {
     console.error('--thin-error is above 0, at most 0.2');
     process.exit(2);
@@ -438,10 +452,14 @@ if (option('--thin').length) {
     await MeshoptSimplifier.ready;
 }
 for (const given of option('--thin')) {
+    //  MATERIAL=SHARE, or MATERIAL=SHARE:ERROR for that material's own
+    //  error (a thin cloth whose dark underside is millimetres below)
     const at = given.lastIndexOf('=');
-    const share = Number(given.slice(at + 1));
-    if (at < 1 || !(share > 0 && share < 1)) {
-        console.error('--thin is MATERIAL=SHARE, the share above 0 and below 1');
+    const [shareText, errorText] = given.slice(at + 1).split(':');
+    const share = Number(shareText);
+    const error = undefined === errorText ? thinError : Number(errorText);
+    if (at < 1 || !(share > 0 && share < 1) || !(error > 0 && error <= 0.2)) {
+        console.error('--thin is MATERIAL=SHARE or MATERIAL=SHARE:ERROR, the share above 0 and below 1, the error above 0, at most 0.2');
         process.exit(2);
     }
     const name = given.slice(0, at);
@@ -452,7 +470,7 @@ for (const given of option('--thin')) {
     for (const mesh of root.listMeshes()) {
         for (const prim of mesh.listPrimitives().filter(p => p.getMaterial() === m)) {
             before += tris(prim);
-            simplify(doc, prim, share, thinError);
+            simplify(doc, prim, share, error, keepSeams.has(name));
             after += tris(prim);
         }
     }
@@ -538,6 +556,87 @@ if (null !== perMetre) {
     }
 }
 
+//  a PNG's or JPEG's pixels, and back
+const decodePicture = (image: Uint8Array, type: string) =>
+    'image/png' === type
+        ? (() => {
+              const png = PNG.sync.read(Buffer.from(image));
+              return { width: png.width, height: png.height, rgba: new Uint8Array(png.data.buffer, png.data.byteOffset, png.data.length) };
+          })()
+        : (() => {
+              //  room for an 8192 px picture, which some downloads have
+              const j = jpeg.decode(image, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 2048 });
+              return { width: j.width, height: j.height, rgba: j.data };
+          })();
+const encodePicture = (p: { width: number; height: number; rgba: Uint8Array }, type: string) =>
+    'image/png' === type
+        ? PNG.sync.write(Object.assign(new PNG({ width: p.width, height: p.height }), { data: Buffer.from(p.rgba) }))
+        : Buffer.from(jpeg.encode({ width: p.width, height: p.height, data: Buffer.from(p.rgba) }, 90).data);
+
+//  --pad-pictures MATERIAL: its colour picture's empty gaps (pure black
+//  between the pieces, as baked pictures come with no padding) filled
+//  from the pieces' edges, 16 pixels out, before anything is shrunk: so
+//  shrinking, and the graphics card's smaller copies, don't bleed black
+//  into the pieces' edges (dark specks along a sheet's thin sides)
+const PadPixels = 16;
+for (const name of option('--pad-pictures')) {
+    const t = material('--pad-pictures', name).getBaseColorTexture();
+    const image = t?.getImage();
+    const type = t?.getMimeType() ?? '';
+    if (!t || !image || ('image/png' !== type && 'image/jpeg' !== type)) {
+        console.error(`--pad-pictures: ${name} has no PNG or JPEG colour picture`);
+        process.exit(2);
+    }
+    const p = decodePicture(image, type);
+    const { width: w, height: h, rgba } = p;
+    //  empty: pure black (a JPEG's, nearly), and seen-through pixels kept as they are
+    const most = 'image/png' === type ? 0 : 3;
+    const filled = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+        filled[i] = rgba[i * 4]! > most || rgba[i * 4 + 1]! > most || rgba[i * 4 + 2]! > most ? 1 : 0;
+    }
+    let padded = 0;
+    for (let pass = 0; pass < PadPixels; pass++) {
+        const next: number[] = [];
+        for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+                const i = y * w + x;
+                if (filled[i]) {
+                    continue;
+                }
+                let r = 0;
+                let g = 0;
+                let b = 0;
+                let n = 0;
+                for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+                    const xx = x + dx;
+                    const yy = y + dy;
+                    if (xx >= 0 && yy >= 0 && xx < w && yy < h && 1 === filled[yy * w + xx]) {
+                        const k = (yy * w + xx) * 4;
+                        r += rgba[k]!;
+                        g += rgba[k + 1]!;
+                        b += rgba[k + 2]!;
+                        n++;
+                    }
+                }
+                if (n) {
+                    rgba[i * 4] = Math.round(r / n);
+                    rgba[i * 4 + 1] = Math.round(g / n);
+                    rgba[i * 4 + 2] = Math.round(b / n);
+                    next.push(i);
+                }
+            }
+        }
+        //  filled this pass, counted as filled from the next (so it grows a pixel a pass)
+        for (const i of next) {
+            filled[i] = 1;
+        }
+        padded += next.length;
+    }
+    t.setImage(new Uint8Array(encodePicture(p, type)));
+    console.log(`material ${name}: its picture's gaps padded, ${padded} pixels`);
+}
+
 //  pictures no larger than --max-side, or than their pixels per metre want
 for (const t of null === maxSide && !wanted.size ? [] : root.listTextures()) {
     const image = t.getImage();
@@ -545,26 +644,13 @@ for (const t of null === maxSide && !wanted.size ? [] : root.listTextures()) {
     if (!image || ('image/png' !== type && 'image/jpeg' !== type)) {
         continue;
     }
-    const decoded =
-        'image/png' === type
-            ? (() => {
-                  const png = PNG.sync.read(Buffer.from(image));
-                  return { width: png.width, height: png.height, rgba: new Uint8Array(png.data.buffer, png.data.byteOffset, png.data.length) };
-              })()
-            : (() => {
-                  //  room for an 8192 px picture, which some downloads have
-                  const j = jpeg.decode(image, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 2048 });
-                  return { width: j.width, height: j.height, rgba: j.data };
-              })();
+    const decoded = decodePicture(image, type);
     const limit = Math.min(maxSide ?? Infinity, wanted.get(t) ?? Infinity);
     if (Math.max(decoded.width, decoded.height) <= limit) {
         continue;
     }
     const small = shrink(decoded, limit);
-    const body =
-        'image/png' === type
-            ? PNG.sync.write(Object.assign(new PNG({ width: small.width, height: small.height }), { data: Buffer.from(small.rgba) }))
-            : Buffer.from(jpeg.encode({ width: small.width, height: small.height, data: Buffer.from(small.rgba) }, 90).data);
+    const body = encodePicture(small, type);
     t.setImage(new Uint8Array(body));
     console.log(`picture ${t.getName() || t.getURI() || '(unnamed)'}: ${decoded.width}x${decoded.height} to ${small.width}x${small.height}`);
 }

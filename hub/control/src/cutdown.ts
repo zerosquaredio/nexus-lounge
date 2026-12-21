@@ -262,8 +262,12 @@ function letGo(a: Accessor | null): void {
 //  |prim| simplified to about |ratio| of its triangles, and its vertices
 //  cut to those still used; |maxError| the most its shape may move, as a
 //  share of its size (looks/tools/fit_model.ts's --thin lets it move more,
-//  for a part far finer than it need be). MeshoptSimplifier.ready first
-export function simplify(doc: Document, prim: Primitive, ratio: number, maxError = MaxShapeError): void {
+//  for a part far finer than it need be). |keepSeams|: never joined across
+//  its picture's seams, nor its edges moved (meshoptimizer's LockBorder),
+//  for a part whose picture has dark gaps between its pieces (baked
+//  light), where a corner dragged over a seam shows as a dark speck.
+//  MeshoptSimplifier.ready first
+export function simplify(doc: Document, prim: Primitive, ratio: number, maxError = MaxShapeError, keepSeams = false): void {
     const position = prim.getAttribute('POSITION');
     if (!position || Triangles !== prim.getMode()) {
         return;
@@ -305,11 +309,11 @@ export function simplify(doc: Document, prim: Primitive, ratio: number, maxError
         }
     }
     const weights = [UvWeight, UvWeight, NormalWeight, NormalWeight, NormalWeight, ColourWeight, ColourWeight, ColourWeight];
-    let [out] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, attributes, 8, weights, null, target, maxError);
+    let [out] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, attributes, 8, weights, null, target, maxError, keepSeams ? ['LockBorder'] : []);
     //  hard edges everywhere (a vertex for each face it touches, as flat
     //  shaded models come) leave it little it may join: tried again letting
     //  it join across them, where that gets much nearer the share
-    if (out.length > target * 1.5) {
+    if (!keepSeams && out.length > target * 1.5) {
         const [across] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, attributes, 8, weights, null, target, maxError, ['Permissive']);
         if (across.length < out.length * 0.8) {
             out = across;
