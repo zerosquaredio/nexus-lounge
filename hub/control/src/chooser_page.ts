@@ -1,6 +1,7 @@
-//  A page to choose one thing from several by looking at them: a stage over
-//  a strip (resource_node.md §1.2). Each choice's picture on the strip, the
-//  one picked turning in 3D on the stage above, with its words and credit,
+//  A page to choose one thing from several by looking at them: a strip over
+//  a stage (resource_node.md §1.2; the strip first, so it stays where it is
+//  as a model opens below it). Each choice's picture on the strip, the
+//  one picked turning in 3D on the stage below, with its words and credit,
 //  and a button to choose it (web/chooser.js). Without scripts each picture
 //  on the strip is a button that chooses it. Only the one picked loads in
 //  3D, so a phone isn't asked for them all. The deck someone carries
@@ -31,8 +32,10 @@ export interface Choice {
     current: boolean;
     //  from a gallery (build_galleries.md): the heading it starts on the
     //  strip, how the stage shows it, and the choices of its options it
-    //  starts with (by option name and choice label)
-    heading?: { title: string; about?: string };
+    //  starts with (by option name and choice label). A heading's path is
+    //  its place in a tree of folders (a node's: the node, then each
+    //  folder down), the page's folder tree made from them
+    heading?: { title: string; about?: string; path?: string[] };
     show?: GalleryShow;
     preset?: Record<string, string>;
 }
@@ -71,16 +74,17 @@ export class Chooser {
         const w = this.words;
         return `<style>${ChooserStyle}</style>
 ${intro}
+${sectionTree(choices)}
+<h2 class="sr">The choices</h2>
+<ul class="chooser-strip">
+${choices.map(c => (c.heading ? `<li class="chooser-heading"><h3>${esc(c.heading.title)}</h3>${c.heading.about ? `<p class="dim">${esc(c.heading.about)}</p>` : ''}</li>\n` : '') + this.tile(c)).join('\n')}
+</ul>
 <div id="chooser-stage" data-choose="${esc(w.choose)}" data-chosen="${esc(w.chosen)}"${options ? ` data-options="${options.join(',')}"` : ''} hidden>
 <div id="model-viewer"></div>
 <p><span id="chooser-about"></span>${choices.map(c => (c.source ? `<span class="chooser-source" data-for="${esc(c.value)}" hidden> (<a href="${esc(c.source)}" rel="nofollow noopener">its source</a>)</span>` : '')).join('')}</p>
 <fieldset id="chooser-options" class="chooser-options" hidden><legend>Options</legend><div id="chooser-option-list"></div></fieldset>
 ${null === w.path ? '' : `<form method="post" action="${esc(w.path)}"><input type="hidden" name="${esc(w.field)}" id="chooser-choice"><input type="hidden" name="options" id="chooser-picks"><button id="chooser-choose">${esc(w.choose)}</button></form>`}
 </div>
-<h2 class="sr">The choices</h2>
-<ul class="chooser-strip">
-${choices.map(c => (c.heading ? `<li class="chooser-heading"><h3>${esc(c.heading.title)}</h3>${c.heading.about ? `<p class="dim">${esc(c.heading.about)}</p>` : ''}</li>\n` : '') + this.tile(c)).join('\n')}
-</ul>
 ${back}
 <script type="module" src="/web/chooser.js"></script>`;
     }
@@ -103,6 +107,68 @@ ${back}
         }
         return `<li${c.current ? ' class="chosen"' : ''}><form method="post" action="${esc(w.path)}"><input type="hidden" name="${esc(w.field)}" value="${esc(c.value)}"><button${data}>${picture}<span class="chooser-name">${esc(c.title)}${c.current ? ` (${esc(w.current)})` : ''}</span><span class="dim chooser-words">${esc(c.words)}</span></button></form></li>`;
     }
+}
+
+//  The strip's sections as a tree to pick from, where there are two or
+//  more: headings with a path nested by it (a node, its folders), a chain
+//  of folders with nothing of their own folded into one line ("test /
+//  glb_models"); the rest (a gallery's headings) each a line at the top.
+//  Each line a button naming the sections it shows (its own and those
+//  below it) and how many things are in them; All shows every one.
+//  Hidden until the page's script (web/chooser.js) shows it
+function sectionTree(choices: Choice[]): string {
+    const sections: { path: string[] | null; title: string; count: number }[] = [];
+    for (const c of choices) {
+        if (c.heading) {
+            sections.push({ path: c.heading.path ?? null, title: c.heading.title, count: 0 });
+        }
+        if (sections.length) {
+            sections.at(-1)!.count++;
+        }
+    }
+    if (sections.length < 2) {
+        return '';
+    }
+    interface Branch {
+        name: string;
+        own: number[];
+        under: Map<string, Branch>;
+    }
+    const top: Branch = { name: '', own: [], under: new Map() };
+    const flat: number[] = [];
+    sections.forEach((s, i) => {
+        if (!s.path) {
+            flat.push(i);
+            return;
+        }
+        let at = top;
+        for (const name of s.path) {
+            let next = at.under.get(name);
+            if (!next) {
+                next = { name, own: [], under: new Map() };
+                at.under.set(name, next);
+            }
+            at = next;
+        }
+        at.own.push(i);
+    });
+    const all = (b: Branch): number[] => [...b.own, ...[...b.under.values()].flatMap(all)];
+    const count = (ids: number[]) => ids.reduce((n, i) => n + sections[i]!.count, 0);
+    const button = (label: string, ids: number[]) =>
+        `<button type="button" data-sections="${ids.join(',')}" aria-pressed="false">${esc(label)} <span class="dim">(${count(ids)})</span></button>`;
+    const branch = (b: Branch): string => {
+        let label = b.name;
+        let at = b;
+        //  a folder holding only one folder and nothing of its own: one line
+        while (!at.own.length && 1 === at.under.size) {
+            at = [...at.under.values()][0]!;
+            label += ` / ${at.name}`;
+        }
+        const below = [...at.under.values()];
+        return `<li>${button(label, all(at))}${below.length ? `<ul>${below.map(branch).join('')}</ul>` : ''}</li>`;
+    };
+    const lines = [...flat.map(i => `<li>${button(sections[i]!.title, [i])}</li>`), ...[...top.under.values()].map(branch)];
+    return `<nav class="chooser-tree" aria-label="Folders" hidden><ul><li>${button('All', sections.map((_, i) => i))}</li>${lines.join('')}</ul></nav>`;
 }
 
 export const ChooserStyle = `${ViewerStyle}
@@ -129,4 +195,13 @@ export const ChooserStyle = `${ViewerStyle}
 #chooser-option-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--s2) var(--s3); }
 #chooser-option-list label { margin: 0; font-size: var(--t-sm); }
 #chooser-option-list select { width: 100%; }
-.chooser-words { font-size: .85em; }`;
+.chooser-words { font-size: .85em; }
+/* the strip's sections as a tree to pick from (sectionTree) */
+.chooser-tree { margin: var(--s2) 0; max-height: 14rem; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s1) var(--s2); }
+.chooser-tree[hidden] { display: none; }
+.chooser-strip li[hidden] { display: none; }
+.chooser-tree ul { list-style: none; margin: 0; padding: 0; }
+.chooser-tree ul ul { padding-left: 1.1rem; border-left: 1px solid var(--line); margin-left: .4rem; }
+.chooser-tree button { background: none; border: 0; padding: .15rem .3rem; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.chooser-tree button:hover { text-decoration: underline; }
+.chooser-tree button[aria-pressed="true"] { color: var(--accent); font-weight: bold; }`;

@@ -254,7 +254,15 @@ The page loads the file once and shows it set up each way.
   - The board's own pages (its menus, its door) can read the same file.
 - **A node's gallery** is a `gallery.hjson` at the top of a shared folder.
   - `/me/models` shows it where there is one, and otherwise falls back to
-    today's listing of model files.
+    a default layout (the owner's, 2026-12-20): one's own nodes first,
+    then each node's folders in order, a heading for each folder, and
+    the models in each by name. A node's gallery overrides it; what the
+    gallery doesn't list keeps its folder headings (not "More").
+  - Above the strip, a tree of the folders (and a gallery's headings) to
+    pick from, each with how many models are in it and below it; picking
+    one shows only those, All shows everything. The strip is above the
+    stage, so it doesn't move as a model opens below it (on every
+    chooser page).
   - `CREDITS.md` remains a fallback for credits. A gallery's `credit` is
     preferred.
 - **A person's own** galleries live on their node, as above. A person

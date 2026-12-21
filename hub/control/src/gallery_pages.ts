@@ -17,8 +17,10 @@ import type { KeptGallery, KeptGalleryModel } from './library_import.ts';
 //  in gallery order, each made as |made| says from the item, its entry and
 //  the heading it starts (the gallery's title before its first entry where
 //  it gives none), once for each entry; then the rest, as they were, the
-//  first starting "More". The first |fixed| items stay first. Entries for
-//  another |use| (null: any), or rated mature or adult, aren't laid out
+//  first starting "More" (or, with |restOf|, as it makes them: a page's own
+//  headings for what no gallery lists, used with no galleries too). The
+//  first |fixed| items stay first. Entries for another |use| (null: any),
+//  or rated mature or adult, aren't laid out
 export function arrangeItems<T>(
     galleries: KeptGallery[],
     use: GalleryUse | null,
@@ -27,7 +29,8 @@ export function arrangeItems<T>(
     entryKey: (look: KeptGalleryModel['look']) => string | null,
     made: (item: T, entry: KeptGalleryModel, heading: { title: string; about?: string } | undefined, again: boolean) => T,
     more: (item: T) => T,
-    fixed = 0
+    fixed = 0,
+    restOf?: (rest: T[]) => T[]
 ): T[] {
     const first = all.slice(0, fixed);
     const rest0 = all.slice(fixed);
@@ -55,10 +58,10 @@ export function arrangeItems<T>(
         }
     }
     if (!out.length) {
-        return all;
+        return restOf ? [...first, ...restOf(rest0)] : all;
     }
     const rest = rest0.filter(c => !listed.has(keyOf(c)));
-    return [...first, ...out, ...rest.map((c, i) => (0 === i ? more(c) : c))];
+    return [...first, ...out, ...(restOf ? restOf(rest) : rest.map((c, i) => (0 === i ? more(c) : c)))];
 }
 
 //  |choices| for a page offering what galleries list |for: use| (null: a
@@ -66,8 +69,16 @@ export function arrangeItems<T>(
 //  its value and |entryKey|: a tile of its own for each entry, with the
 //  entry's title, words, show and options (the page's own words where the
 //  entry gives none; the one chosen now marked on its first tile). The
-//  first |fixed| choices (the page's own: chosen for you, none) stay first
-export function arrangeByGalleries(galleries: KeptGallery[], use: GalleryUse | null, all: Choice[], entryKey: (look: KeptGalleryModel['look']) => string | null, fixed = 0): Choice[] {
+//  first |fixed| choices (the page's own: chosen for you, none) stay first;
+//  |restOf| heads those no gallery lists (arrangeItems)
+export function arrangeByGalleries(
+    galleries: KeptGallery[],
+    use: GalleryUse | null,
+    all: Choice[],
+    entryKey: (look: KeptGalleryModel['look']) => string | null,
+    fixed = 0,
+    restOf?: (rest: Choice[]) => Choice[]
+): Choice[] {
     return arrangeItems(
         galleries,
         use,
@@ -84,7 +95,8 @@ export function arrangeByGalleries(galleries: KeptGallery[], use: GalleryUse | n
             ...(heading ? { heading } : {}),
         }),
         c => ({ ...c, heading: { title: 'More' } }),
-        fixed
+        fixed,
+        restOf
     );
 }
 

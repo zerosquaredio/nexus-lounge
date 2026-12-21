@@ -165,7 +165,12 @@ if (stage && container && about && !choice === !choose && buttons.length) {
         });
         b.addEventListener('keydown', e => {
             const step = 'ArrowRight' === e.key ? 1 : 'ArrowLeft' === e.key ? -1 : 0;
-            const next = buttons[i + step];
+            //  the next one shown (the folder tree may hide some)
+            let at = i + step;
+            while (step && buttons[at] && buttons[at].closest('li').hidden) {
+                at += step;
+            }
+            const next = buttons[at];
             if (step && next) {
                 e.preventDefault();
                 next.focus();
@@ -177,4 +182,36 @@ if (stage && container && about && !choice === !choose && buttons.length) {
     //  the one chosen now, where it has a model, else the first that has
     const now = buttons.find(b => 'true' === b.dataset.current);
     pick(now && now.dataset.model ? now : buttons.find(b => b.dataset.model) || buttons[0]);
+}
+
+//  The folder tree (chooser_page.ts sectionTree): each line shows the
+//  strip's sections it names, and hides the rest; All shows every one.
+//  Each strip item belongs to the section its last heading started
+const tree = document.querySelector('.chooser-tree');
+const strip = document.querySelector('.chooser-strip');
+if (tree && strip) {
+    const items = [...strip.children];
+    let section = -1;
+    const sectionOf = items.map(li => {
+        if (li.classList.contains('chooser-heading')) {
+            section++;
+        }
+        return section;
+    });
+    const lines = [...tree.querySelectorAll('button[data-sections]')];
+    const show = line => {
+        const shown = new Set(line.dataset.sections.split(',').map(Number));
+        items.forEach((li, k) => {
+            li.hidden = !shown.has(sectionOf[k]);
+        });
+        for (const l of lines) {
+            l.setAttribute('aria-pressed', l === line ? 'true' : 'false');
+        }
+        strip.scrollLeft = 0;
+    };
+    for (const line of lines) {
+        line.addEventListener('click', () => show(line));
+    }
+    tree.hidden = false;
+    show(lines[0]);
 }

@@ -15,19 +15,63 @@ const sizeOf = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.rou
 
 export const ModelsChooser = new Chooser({ path: null, field: '', choose: '', chosen: '', current: '' });
 
-//  The choices: each model, named by its file, with where it is and its size
+//  in the order they're laid out without a gallery: one's own nodes first,
+//  then by node, folder and name (numbers counted as numbers)
+const words = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' });
+const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+
+//  The choices: each model, named by its file, with where it is and its
+//  size, in node and folder order
 export function modelChoices(models: NodeModel[], did: string): Choice[] {
-    return models.map(m => {
+    const sorted = [...models].sort(
+        (a, b) =>
+            Number(b.owner === did) - Number(a.owner === did) ||
+            words(a.node, b.node) ||
+            words(folderOf(a.path), folderOf(b.path)) ||
+            words(a.path, b.path)
+    );
+    return sorted.map(m => {
         const file = m.path.split('/').pop() ?? m.path;
         const where = m.owner === did ? `on your node ${m.node}` : `shared with you from ${m.node}`;
         return {
             value: m.sha256,
-            title: file.replace(/\.glb$/i, ''),
+            title: file.replace(/\.(glb|vrm)$/i, ''),
             words: `${m.path}, ${sizeOf(m.size)}, ${where}`,
             ...(m.picture ? { picture: `/node/files/${m.picture}` } : {}),
             model: `/node/files/${m.sha256}`,
             open: `/node/model/${m.sha256}`,
             current: false,
+        };
+    });
+}
+
+//  |choices| (as modelChoices made them, perhaps fewer) with a heading at
+//  the first of each node's folder: the folder's name, where it is, and its
+//  place in the tree of folders (the node, then each folder down), which
+//  the page's folder tree is made from. What a node's own gallery doesn't
+//  list is laid out so, and all of it where there's no gallery
+export function folderHeadings(choices: Choice[], models: NodeModel[], did: string): Choice[] {
+    const bySha = new Map(models.map(m => [m.sha256, m] as [string, NodeModel]));
+    let last: string | null = null;
+    return choices.map(c => {
+        const m = bySha.get(c.value);
+        if (!m) {
+            return c;
+        }
+        const folder = folderOf(m.path);
+        const key = `${m.node}\n${folder}`;
+        if (key === last) {
+            return c;
+        }
+        last = key;
+        const where = m.owner === did ? `on your node ${m.node}` : `shared with you from ${m.node}`;
+        return {
+            ...c,
+            heading: {
+                title: folder.split('/').pop() || m.node,
+                about: `${folder || 'its top folder'}, ${where}`,
+                path: [m.node, ...(folder ? folder.split('/') : [])],
+            },
         };
     });
 }

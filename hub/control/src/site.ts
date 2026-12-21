@@ -179,7 +179,7 @@ import { DeckChooser, DeckPath, deckChoices, deckTitle } from './deck_page.ts';
 import { arrangeByGalleries, arrangeItems, galleryNameOrder, keptFromGallery, LibraryBrowser, libraryChoices, libraryKeyOf, libraryNameOf } from './gallery_pages.ts';
 import { filesSource, readGallery } from './gallery.ts';
 import type { HubGalleries, KeptGallery } from './library_import.ts';
-import { ModelsChooser, ModelsPath, modelChoices } from './models_page.ts';
+import { ModelsChooser, ModelsPath, folderHeadings, modelChoices } from './models_page.ts';
 import { LookChooser, LookPath, lookChoices, type LookOffers } from './look_page.ts';
 import { LibrarySuits, libraryOf, lookLimits } from './looks.ts';
 import type { UploadRoom } from './building.ts';
@@ -7978,7 +7978,7 @@ ${footer()}`,
                 : `<p>No models on your nodes, or shared with you, yet. A node's models are the <code>.glb</code> files in the folders it shares; a picture beside one, of the same name, is shown for it here.</p>`;
             //  as the nodes' own galleries lay them out (H47), where they
             //  have them: what's in them that this person can't open isn't
-            //  shown
+            //  shown; the rest (all, without a gallery) under their folders
             let choices = modelChoices(models, who.did);
             if (models.length) {
                 const kept: KeptGallery[] = [];
@@ -7992,7 +7992,14 @@ ${footer()}`,
                         //  a top gallery that can't be read at all: as if none
                     }
                 }
-                choices = arrangeByGalleries(kept, null, choices, look => ('ref' in look && look.ref.startsWith('hash:') ? look.ref.slice(5) : null));
+                choices = arrangeByGalleries(
+                    kept,
+                    null,
+                    choices,
+                    look => ('ref' in look && look.ref.startsWith('hash:') ? look.ref.slice(5) : null),
+                    0,
+                    rest => folderHeadings(rest, models, who.did)
+                );
             }
             const body = models.length ? ModelsChooser.page(intro, choices) : `${intro}\n<p><a href="/me">Back to your profile</a></p>`;
             return send(res, 200, page('Models on nodes', body, who), {
