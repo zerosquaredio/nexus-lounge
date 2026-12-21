@@ -1,8 +1,8 @@
 # A View Host: Views Anyone Can Make and Share (H42)
 
-A draft for review (2026-12-21). Hub plan H42, agreed in outline on
-2026-12-10; written up before the engine trial, so the engine is chosen
-against it.
+Written up 2026-12-21, **its decisions the owner's the same day** (§7).
+Hub plan H42, agreed in outline on 2026-12-10; written up before the
+engine trial, so the engine is chosen against it.
 
 **What this is for.** A *view* draws the live model: the hub's 2D map and
 3D view are views, and so is the text view in a board's door. The vision
@@ -147,6 +147,15 @@ Some things are never a view's, so no view can hide or fake them:
 The view fills its frame; the host's controls stay around it (and over
 it, in full screen, as a bar the view can't cover).
 
+**A view's own look for them** (the owner's, decision 6): a view's
+package may carry a **page theme** (`views.ts`, to be `themes.ts`: data,
+not CSS: colours for the page's slots and fonts from the approved list),
+which the host applies to its own controls while that view is in use, so
+they match it. A theme can restyle but never hide, move or fake anything,
+and its text is checked for contrast, as people's themes are. The viewer
+can keep their own theme instead, and the view's goes when they leave
+it.
+
 ### 2.4 What a view keeps
 
 A view may keep up to 64 KB of its own settings per viewer, through the
@@ -171,10 +180,12 @@ A view is a **package**: a manifest and its files, published like a look.
   by typing), shown to the viewer before they try it ("this view can move
   you, use things and build"); the assets it asks for;
 - its level, where it is one of the hub's levels (H35: 2D, 3D Low, 3D),
-  so it can stand in for that level.
+  so it can stand in for that level;
+- optionally, a page theme for the hub's controls around it (§2.3).
 
-**Its files**, each by hash, held to limits like a board's files (say 32
-MB in all, 1,000 files, for the hub's admin to set). The hub checks the
+**Its files**, each by hash, held to limits like a board's files (64 MB
+in all and 1,000 files by default, the owner's, decision 7; for the hub's
+admin to change). The hub checks the
 manifest and the limits; it can't check code beyond that, which is why
 the sandbox carries the weight.
 
@@ -230,38 +241,45 @@ The map's 2D view and the 3D view move onto the same host API:
   ever wanted, would be a first-party view beside the web ones, running
   data views only.
 
-## 7. Decisions for the owner
+## 7. Decisions (the owner's, 2026-12-21)
 
-1. **The sandbox: an opaque origin, not a domain of its own.** A
-   sandboxed frame without `allow-same-origin` is as cut off as a
-   separate domain, and needs no extra domains or certificates. The cost:
-   a view can't keep its own storage (the host keeps its settings
-   instead). *Recommended.* The alternative, a domain per view
-   (`<hash>.views.hub...`), gives each its own storage but needs wildcard
-   certificates and DNS.
-2. **No network for views at first.** Everything comes through the host.
-   Declared outside addresses (a view that fetches weather, say) could
-   come later, opt-in for the hub's admin and for each viewer, as outside
-   services are. *Recommended.*
-3. **What a view may send:** any of its viewer's own acts that its
-   manifest declares, building included, shown to the viewer before they
-   try it. *Recommended.* The alternative is a smaller set at first
-   (moving and using; not building or carrying).
-4. **Offering to others needs a review** by the hub's admins or
-   curators, as models do; trying needs none. *Recommended.*
-5. **The hub's own views stay in the page** (no frame), on the same API.
-   *Recommended.* The alternative, framing them too, proves the API
-   harder but costs speed and is more work for no safety gain.
-6. **Chat, the people list, cards, blocking, reporting and the build
-   panel always stay the host's.** *Recommended*: a view that could hide
-   a block or a report button would undo the space's moderation.
-7. **Limits for a package:** 32 MB and 1,000 files, settings 64 KB per
-   viewer, all for the hub's admin to change. *A first guess.*
-8. **Names:** the protocol `view` (lexicons `nexus.cyberspace.view.*`);
-   the package's manifest `view.json`; the URL `/view/<hash>/`.
+1. **The sandbox: a frame with no origin of its own** (sandboxed without
+   `allow-same-origin`), not a domain per view: as cut off as a separate
+   domain, with no extra domains or certificates. A view keeps no storage
+   of its own; the host keeps its settings (§2.4). (Asked first what
+   "acting as you" means: code running as the hub's site gets the
+   viewer's session cookie with its requests, so it could post, change
+   or delete as them, use their powers, and read what the hub shows them
+   alone; either wall stops that.)
+2. **No network for views for now.** Everything through the host. Later,
+   a view may declare outside addresses it needs, allowed only where the
+   hub's admin and the viewer each opt in, as outside services are.
+3. **A view may send any of its viewer's own acts its manifest
+   declares, building included**, shown to the viewer before they try
+   it; the hub checks each as always. (Asked first whether views are
+   display-only: no; a 3D or VR view must take the viewer's input, since
+   only it knows what's under the pointer or where they look.)
+4. **Offering a view to everyone needs a review** by the hub's admins or
+   curators (what it shows and asks to do); trying one needs none.
+5. **The hub's own views stay in the page**, on the same API.
+6. **Chat, the people list, cards, blocking, muting, reporting,
+   moderators' acts, the build panel, house rules, sign-in and voice are
+   always the host's**, in their places; **a view may bring a page theme
+   that styles them** while it's in use (§2.3), the viewer able to keep
+   their own.
+7. **Limits:** 64 MB and 1,000 files a package (larger than first
+   proposed, for heavier engines such as a Bevy build with its assets);
+   64 KB of settings per viewer; each the hub's admin's to change.
+8. **Names:** the protocol `view` (lexicons `nexus.cyberspace.view.*`),
+   the manifest `view.json`, files at `/view/<hash>/`; and the code's
+   page themes renamed from "views" (`views.ts`) to "themes", so "view"
+   means one thing everywhere.
 
 ## 8. Steps
 
+0. **The rename** (decision 8): page themes' code from "views" to
+   "themes" (`views.ts`, its tables and settings as they're named), with
+   nothing people see changing.
 1. **The host API, written down,** from `window.hubMap`: the messages of
    §2.2 as calls, versioned (`view` 1.0) with lexicons; the 3D view moved
    onto it alone, with nothing visible changing. Tests that the 3D view
@@ -271,7 +289,7 @@ The map's 2D view and the 3D view move onto the same host API:
    the act list enforced, assets passed through. **A sample view** in the
    repo, small and plain (a top-down Canvas 2D view of the room), as the
    example for others and the host's test. Trying a view from one's own
-   device on the map.
+   device on the map. A view's page theme applied to the host's controls.
 3. **Packages from elsewhere:** the manifest's lexicon and checks;
    packages from the library, boards (H34) and nodes; review and
    offering; choosing on `/me` and the map's switch; ratings.
