@@ -51,7 +51,8 @@
 //             part's size (0.02 as the hub's; up to 0.2) where it can't
 //             get near the share without
 //  --spin     a part turning slowly as the model's idle clip (a globe on
-//             a stand): a root of the scene, by its node's name, turning
+//             a stand): a part, by its node's name (one deeper in the tree
+//             lifted to the root, standing where it stood), turning
 //             once about the vertical every SECONDS round its middle
 //  --viewer-still  shown still at first on the models pages' stage, where
 //             others turn (viewerSpin: false in the scene's extras): a
@@ -628,10 +629,21 @@ for (const given of option('--spin')) {
         console.error('--spin: the model has an idle clip already');
         process.exit(2);
     }
-    const part = scene.listChildren().find(n => n.getName() === name);
+    const named = root.listNodes().filter(n => n.getName() === name);
+    const part = scene.listChildren().find(n => n.getName() === name) ?? (1 === named.length ? named[0] : undefined);
     if (!part) {
-        console.error(`--spin: no root of the scene named ${name} (${scene.listChildren().map(n => n.getName()).join(', ')})`);
+        console.error(`--spin: no part named ${name}, or more than one`);
         process.exit(2);
+    }
+    //  a part deeper in the tree lifted to the scene's root first, standing
+    //  where it stood (its world placement as its own), so that it turns
+    //  about the world's vertical whatever turned and scaled its holders
+    const holder = part.getParentNode();
+    if (holder) {
+        const world = part.getWorldMatrix();
+        holder.removeChild(part);
+        part.setMatrix(world);
+        scene.addChild(part);
     }
     const b = getBounds(part);
     const middle = [0, 1, 2].map(i => (b.min[i]! + b.max[i]!) / 2) as [number, number, number];
