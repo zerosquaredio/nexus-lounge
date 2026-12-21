@@ -323,8 +323,19 @@ direction, 2026-12-06):
      picture, copy one to their own node, as `/me/models` and `/copy` do.
      The same as words for doors, the text form of `/files` for one
      terminal.
-  2. Connected: the things and mobs wired through its nodes, each with
-     its node, whether it's working and how busy its wire has been.
+  2. Status, in two pages of one layout (the owner's, 2026-12-21), the
+     node's two resources: **Storage**, a row a drive (its node): how
+     long connected, how many files, their total size, uploads and
+     downloads, permissions, limits; and **Computation**, a row an object
+     or mob wired through its nodes: where it runs (the hub or a node),
+     computation time, how long connected, data moved, permissions,
+     limits. Proposed: amounts only, never what passed or who fetched
+     what (as the wires); figures since connected and for the last hour
+     and day; a limit shown with how near it is; a row's health (working,
+     slow, stopped, refused, with the last error); permissions linking to
+     the room's Permissions page. Needs new metering: bytes through each
+     node's tunnel, a program's run time on the hub (and reported by a
+     node for what runs there), an object's data in and out.
   3. Permissions, from the room's side: each node's offers here (`world
      offers`), what it shares with the people here (anyone, named people),
      and the room owners' choices, changed on the page where the
