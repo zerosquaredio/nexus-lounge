@@ -4636,9 +4636,12 @@ ${RoomSoundJs}
         showBuild();
         box3d.hidden = false;
         try { localStorage.setItem('hub-world-view', '3d'); } catch (err) { /* this page only */ }
-        import('/web/space_3d.js').then(function (m) {
+        //  the 3D view given the view API alone (web/view_api.js, H42 step
+        //  1), not the whole of window.hubMap
+        Promise.all([import('/web/space_3d.js'), import('/web/view_api.js')]).then(function (ms) {
+            var m = ms[0];
             if (!threeD) { return; }
-            view3d = m.start(box3d, window.hubMap);
+            view3d = m.start(box3d, ms[1].viewApi(window.hubMap));
             //  build mode's bar and panel, in the 3D view's frame
             if (view3d.adopt) { view3d.adopt(buildBar, buildPanel); }
             //  the view's own buttons and help in the menu, off the view

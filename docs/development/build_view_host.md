@@ -289,7 +289,27 @@ The map's 2D view and the 3D view move onto the same host API:
 1. **The host API, written down,** from `window.hubMap`: the messages of
    §2.2 as calls, versioned (`view` 1.0) with lexicons; the 3D view moved
    onto it alone, with nothing visible changing. Tests that the 3D view
-   uses nothing else.
+   uses nothing else. **Built 2026-12-21** (the lexicons wait for step 2,
+   when the calls become messages): `web/view_api.js`, `view` 1.0, 51 calls
+   by what they're for: **reading** the live model as the viewer has it
+   (`state`, `you`, `zone`, `standing`, `here`, `peopleAt`, `mobsAt`,
+   `objectsOf`, `nameOf`, `describe`, `emblemOf`, `posAt`, `physicsOf`,
+   `walkingHere`, `speaking`, `expressions`, `mouths`, `kindSizes`); the
+   viewer's **settings** (`detail`, `labels`, `labelSize`, `wires`,
+   `backdrop` and their setters, `coarse`, `holdMs`, `keyTurn`, `isFull`,
+   `toggleFull`, `keysOn`); **acting** as the viewer (`send`, `walkTo`,
+   `setYaw`, `useAim`, `useOn`, `throwAim`, `throwAt`, `sitOn`, `edit`,
+   `buildAt`, `select`); **opening** in the page's panels (`openBoard`,
+   `openObject`, `openIface`, `openDeck`, `enterPortal`); **build mode**
+   (`building`, `armed`, `selected`); and the page's **drawing**
+   (`onDraw`). `viewApi(window.hubMap)` gives the view an object with these
+   alone (frozen; a value read when asked; one the page lacks left out, so
+   a view can tell), and the map page hands the 3D view that, not
+   `window.hubMap` (whose other calls, such as `controls` and `inWorld`,
+   are the page's own). A test holds the list to exactly what the 3D view
+   uses, and the page to having each. Tried in a browser: the 3D view
+   drew, walked by click and keys, went into build mode and selected a
+   thing, full screen and back, 2D and back, with no script errors.
 2. **The frame:** serving a package by hash under its policy, the
    channel between page and frame carrying the same API as messages,
    the act list enforced, assets passed through. **A sample view** in the

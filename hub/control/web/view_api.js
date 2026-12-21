@@ -1,0 +1,103 @@
+//  The view API, version 1.0 (build_view_host.md, H42 step 1): everything a
+//  view of the world may ask of the page that hosts it, and nothing more.
+//  The hub's own 3D view is given this, not the map page's whole
+//  window.hubMap; a view in a frame (step 2) will be given the same calls
+//  as messages. So what a view can see and do is written down here, in one
+//  place, and a view written against it works wherever it's hosted.
+//
+//  A plain module the browser runs as it is (no build step), like the views.
+//
+//  Use:  import { viewApi } from '/web/view_api.js';
+//        const view = start(box, viewApi(window.hubMap));
+
+export const ViewApiVersion = '1.0';
+
+//  The calls, by what they're for. Each is the map page's own (map_page.ts,
+//  window.hubMap), passed through as it is; a value that isn't a function
+//  (Values) is read from the page each time, so it stays current.
+export const ViewCalls = {
+    //  the live model, as this viewer has it (already cut to what they may
+    //  see), and what the page works out from it
+    reading: [
+        'state', //  the whole state: entities by id, and the rest (live_model.md)
+        'you', //  the viewer's own id
+        'zone', //  the place shown
+        'standing', //  the viewer's own entity, where they stand
+        'here', //  whether the viewer is in the place shown
+        'peopleAt', //  the people at a board
+        'mobsAt', //  the creatures in a place
+        'objectsOf', //  a board's live objects
+        'nameOf', //  a name, as the page shows it
+        'describe', //  a thing's words, as the page shows them
+        'emblemOf', //  a board's emblem picture
+        'posAt', //  where an entity is at a time (walks, flights), as the map agrees
+        'physicsOf', //  a place's physics (gravity and the rest)
+        'walkingHere', //  whether a person is walking into the place
+        'speaking', //  who is talking now (voice), for rings and mouths
+        'expressions', //  people's faces (VRM expressions)
+        'mouths', //  people's mouth shapes as they talk
+        'kindSizes', //  each kind of built thing's size, where it has none of its own
+    ],
+    //  the viewer's own settings for views, kept by the page
+    settings: [
+        'detail', //  the level of detail chosen (Low, Standard, debug)
+        'setDetail',
+        'labels', //  which name labels to show
+        'labelSize',
+        'wires', //  whether links are drawn
+        'setWires',
+        'backdrop', //  the light or dark backdrop
+        'setBackdrop',
+        'coarse', //  a touch screen (bigger targets)
+        'holdMs', //  how long a press is held to use what it's on
+        'keyTurn', //  turning by the keys, for the view's own turning
+        'isFull', //  whether the world fills the screen; present: full screen is the page's
+        'toggleFull',
+        'keysOn', //  whether keys go to the view now (not to the chat)
+    ],
+    //  the viewer's own acts, each sent to the hub and checked there as if
+    //  done by hand (decision 3)
+    acting: [
+        'send', //  a space message (walk, go, use, take...), as the viewer
+        'walkTo',
+        'setYaw', //  which way the viewer faces
+        'useAim',
+        'useOn',
+        'throwAim',
+        'throwAt',
+        'sitOn',
+        'edit', //  a building edit (build mode)
+        'buildAt',
+        'select', //  what the viewer picked, for the page's panels
+    ],
+    //  asking the page to open something in its own panels (the view never
+    //  navigates)
+    opening: ['openBoard', 'openObject', 'openIface', 'openDeck', 'enterPortal'],
+    //  build mode, as the page's bar and panel have it
+    building: ['building', 'armed', 'selected'],
+    //  the page's drawing: told when the map draws, so the view follows
+    page: ['onDraw'],
+};
+
+//  The calls that are values on the page, not functions
+const Values = new Set(['coarse', 'holdMs', 'kindSizes']);
+
+export const ViewCallNames = Object.values(ViewCalls).flat();
+
+//  What a view is given: an object with the API's calls alone, each the
+//  page's own (|page|, the map page's window.hubMap). A call the page
+//  doesn't have is left out, so a view can tell (as with isFull).
+export function viewApi(page) {
+    const api = { version: ViewApiVersion };
+    for (const name of ViewCallNames) {
+        if (!(name in page)) {
+            continue;
+        }
+        if (Values.has(name)) {
+            Object.defineProperty(api, name, { get: () => page[name], enumerable: true });
+        } else if ('function' === typeof page[name]) {
+            api[name] = page[name].bind(page);
+        }
+    }
+    return Object.freeze(api);
+}

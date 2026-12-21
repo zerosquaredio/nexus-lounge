@@ -4,17 +4,19 @@
 //  runs as it is, with the hub's copy of three.js beside it; loaded by the
 //  map's page only when someone chooses 3D.
 //
-//  It draws from the map's state and moves by its messages
-//  (window.hubMap, map_page.ts): one live stream, so the list of who is
-//  where and the "you're by" line stay under it. It works out where each
-//  thing is by time with the map's own posAt, so both views agree.
+//  It draws from the map's state and moves by its messages, through the
+//  view API alone (web/view_api.js, build_view_host.md step 1: the map
+//  page's calls a view may use, given it by the page): one live stream, so
+//  the list of who is where and the "you're by" line stay under it. It
+//  works out where each thing is by time with the map's own posAt, so both
+//  views agree.
 //
 //  What it asks of the page's Content-Security-Policy: script-src 'self'
 //  (this file and three.js), img-src 'self' (people's pictures and boards'
 //  emblems, from the hub). No eval, no workers, no WebAssembly; labels are
 //  drawn on canvases in the page.
 //
-//  Use:  const view = start(container, window.hubMap);  ...  view.stop();
+//  Use:  const view = start(container, viewApi(page));  ...  view.stop();
 
 import {
     AnimationMixer,
