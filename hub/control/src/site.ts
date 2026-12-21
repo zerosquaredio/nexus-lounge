@@ -209,6 +209,7 @@ import { done, isModerateVerb, parseModerate, refused, usage as moderateUsage, t
 import { parseReport, Presence, type DoorAccess, type ReportedMember } from './presence.ts';
 import { isDid, labelForHost } from './rules.ts';
 import { RememberMs, World, type Place, type Standing } from './world.ts';
+import type { Point } from './space.ts';
 import { entrancePlace } from './mud_leaf.ts';
 import { placeIdOf, placesOf as boardPlacesOf, type BoardPlaces, type RoomStatus } from './board_places.ts';
 import { mobId, Mobs } from './mobs.ts';
@@ -1039,7 +1040,29 @@ export function createSite(deps: SiteDeps): Site {
                 return mob;
             }
             const o = liveObjects?.deps.objects.objects().find(x => !x.mob && mobId(x) === id);
-            return o ? (world.layout(place)?.spots[`leaf:${o.bbs}`] ?? null) : null;
+            return o ? objectSpot(o, place) : null;
+        };
+        //  A board's object: where the 3D view draws it (space_3d.js
+        //  syncBoards), the first three by id on posts beside the board's
+        //  stand, 1.7 m to its right and a metre apart, facing the place's
+        //  middle; a step before its post (a chessboard's table, H49). Others
+        //  at the board itself
+        const objectSpot = (o: { bbs: string; did: string; rkey: string; mob?: unknown }, place: string): Point | null => {
+            const s = world.layout(place)?.spots[`leaf:${o.bbs}`];
+            if (!s) {
+                return null;
+            }
+            const ids = (liveObjects?.deps.objects.objects() ?? [])
+                .filter(x => !x.mob && x.bbs === o.bbs)
+                .map(x => mobId(x))
+                .sort();
+            const i = ids.indexOf(mobId(o));
+            if (i < 0 || i > 2) {
+                return s;
+            }
+            const a = Math.atan2(-s.x, -s.z);
+            const [lx, lz] = [1.7 + i, 0.65];
+            return { x: s.x + Math.cos(a) * lx + Math.sin(a) * lz, y: s.y, z: s.z - Math.sin(a) * lx + Math.cos(a) * lz };
         };
     }
     const moderators: GroupSet[] = [parseSet('group:moderators')];

@@ -1,4 +1,4 @@
-//  The view API, version 1.0 (build_view_host.md, H42 step 1): everything a
+//  The view API, version 1.1 (build_view_host.md, H42 step 1): everything a
 //  view of the world may ask of the page that hosts it, and nothing more.
 //  The hub's own 3D view is given this, not the map page's whole
 //  window.hubMap; a view in a frame (step 2) will be given the same calls
@@ -10,7 +10,8 @@
 //  Use:  import { viewApi } from '/web/view_api.js';
 //        const view = start(box, viewApi(window.hubMap));
 
-export const ViewApiVersion = '1.0';
+//  (1.1: gridOf and playMove, a chessboard drawn and played, H49)
+export const ViewApiVersion = '1.1';
 
 //  The calls, by what they're for. Each is the map page's own (map_page.ts,
 //  window.hubMap), passed through as it is; a value that isn't a function
@@ -30,6 +31,7 @@ export const ViewCalls = {
         'nameOf', //  a name, as the page shows it
         'describe', //  a thing's words, as the page shows them
         'emblemOf', //  a board's emblem picture
+        'gridOf', //  a chessboard's squares, last move, turn and clocks
         'posAt', //  where an entity is at a time (walks, flights), as the map agrees
         'physicsOf', //  a place's physics (gravity and the rest)
         'walkingHere', //  whether a person is walking into the place
@@ -66,6 +68,7 @@ export const ViewCalls = {
         'throwAim',
         'throwAt',
         'sitOn',
+        'playMove', //  a move on a chessboard, square to square
         'edit', //  a building edit (build mode)
         'buildAt',
         'select', //  what the viewer picked, for the page's panels

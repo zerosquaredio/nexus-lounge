@@ -572,6 +572,30 @@ places with you. Only you share it, change its team or discard it; any of
 you who may build in the place can publish it, and its version names
 everyone who built it.
 
+## Playing chess
+
+A board may have a chessboard among its objects. On the map it's a small
+board in its badge; click it for its panel, where you sit down as white or
+black, set the clock, and play by clicking a piece and then its square (or
+dragging it, or with the keys).
+
+**In 3D** it's a real set on a table beside the board, the pieces where
+the game has them, the last move's two squares lit, and above it a screen
+with whose move it is and the clocks. Walk up to it (click it, or its
+name in the list), then:
+
+- **Click one of your pieces:** it lifts, its square lit, and the camera
+  comes in over the board from your side.
+- **Click the square it goes to.** The move goes to the game as if made in
+  the panel, and the game says if it isn't allowed. Click the piece again
+  to put it down, or another of yours to pick that one instead.
+- **Click anywhere off the board, or walk away,** and the camera is back
+  behind you.
+
+A pawn reaching the end becomes a queen, unless you chose otherwise in the
+panel. Sitting down, the clock, resigning and offering a draw are in the
+panel (click the screen above the set).
+
 ## In a board's door
 
 The door shows your place first, then the hub's other places with who is

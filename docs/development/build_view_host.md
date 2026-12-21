@@ -370,7 +370,7 @@ The map's 2D view and the 3D view move onto the same host API:
    offering; choosing on `/me` and the map's switch; ratings.
 4. **The Bevy trial** as a view in the host (§6).
 5. **Later:** declared network for views (decision 2), a desktop shell,
-   data views' style sheets (vision §8.8, a design of its own).
+   data views' style sheets (vision §8.8, a design of its own). (1.1, 2026-12-21: `gridOf` and `playMove`, for chess in 3D, H49; the frame protocol stays `view` 1.0: a framed view reads a chessboard from the state and sends `use`)
 
 ## 9. Not in this round
 

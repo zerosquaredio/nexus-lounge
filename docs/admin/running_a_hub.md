@@ -1053,6 +1053,21 @@ have more than one. The hub drops any value outside its type's limits, so
 the badge only ever shows what fits. (See
 [build_value_types.md](../development/build_value_types.md).)
 
+**Chess in 3D.** The 3D view draws a chessboard object as a real set on a
+table, played by clicking, when its look is a chess set: a model with a
+part named `board` and one of each piece named
+`piece_<king|queen|rook|bishop|knight|pawn>_<white|black>`, white along
+its -z side. Give every chessboard on the hub that look with
+
+    hubctl look set object:chess chess-set.glb --name "chess set" \
+      --credit "Chess Set, Poly Haven" --licence CC0 \
+      --url https://polyhaven.com/a/chess_set
+
+(a board's own `object:chess` look takes its place on that board's
+objects). Without one, or with a model that isn't a set, a chessboard is
+a screen on a post, as any object is. The set is always drawn in full, not
+as its low copy, which would join its pieces into one.
+
 They are **off** until you turn them on, and then the hub runs only:
 
 - objects from the BBSes you list;

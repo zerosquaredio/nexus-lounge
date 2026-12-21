@@ -75,6 +75,7 @@ import { avatarClips, fetchGlb, fitArms, freeModel, restingPose, sharedArmFit, u
 import { Effects } from './space_fx.js';
 import { meshBox, nodeColour, Wires } from './space_wires.js';
 import { DeckScreen, isScreenPart, RainScreen, screenParts, showOn } from './space_screens.js';
+import { ChessSet, setParts } from './space_chess.js';
 import { StageColours } from './model_stage.js';
 import { applyOptions, readOptions } from './look_options.js';
 import { applyMouth, mouthMeshes } from './mouth_shapes.js';
@@ -243,6 +244,8 @@ const AvatarMetres = [0.3, 2.5];
 //  as near or as far as the wheel and - + take it
 const Behind = 3.5;
 const NearBehind = 1.5;
+//  how high a chessboard's table stands (H49)
+const TableHeight = 0.74;
 const FarBehind = 12;
 //  how long after turning oneself the hub's echo of one's facing is let
 //  catch up, not followed (it lags behind a drag)
@@ -545,6 +548,15 @@ function bubbleTexture(emoji) {
     return texture;
 }
 
+//  A chessboard's state in words, for its screen
+function chessSaid(grid) {
+    const side = 'black' === grid.turn ? 'Black' : 'White';
+    return (
+        { waiting: 'Waiting for players', playing: side + ' to move', check: side + ' to move, check', checkmate: 'Checkmate', stalemate: 'Stalemate', draw: 'Drawn', resigned: 'Resigned', timeout: 'Out of time' }[grid.state] ||
+        side + ' to move'
+    );
+}
+
 //  A screen: a few lines of text on a canvas, on a plane
 function screenTexture(lines, colours_) {
     const c = document.createElement('canvas');
@@ -664,6 +676,9 @@ class View3D {
         this.sky = '';
         this.movers = new Map();
         this.boards = new Map();
+        //  chessboards drawn as sets (H49), by object id; the one played over
+        this.chess = new Map();
+        this.overBoard = null;
         //  looks' models by address, each read once (a promise of the
         //  model, null if it couldn't be), and those playing
         this.models = new Map();
@@ -1321,12 +1336,26 @@ class View3D {
     //  What a click at |e| is on, and |how|: 'go' (turn and walk there, or
     //  through a door) or 'use' (open it, enter it, or face someone)
     click(e, how) {
+        const playing = this.overBoard && this.overBoard.id;
+        this.leaveBoard();
         const r = this.canvas.getBoundingClientRect();
         const at = new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
         this.raycaster.setFromCamera(at, this.camera);
         const hits = this.raycaster.intersectObjects(this.scene.children, true);
         const here = this.map.here();
         const go = 'go' === how;
+        //  playing over a board: the board's under the pointer, whoever's
+        //  head is in the way
+        if (playing) {
+            for (const hit of hits) {
+                for (let o = hit.object; o; o = o.parent) {
+                    if ('chess' === o.userData.kind && o.userData.id === playing) {
+                        this.chessClick(playing, hit);
+                        return;
+                    }
+                }
+            }
+        }
         for (const hit of hits) {
             let o = hit.object;
             while (o && !o.userData.kind) {
@@ -1336,6 +1365,11 @@ class View3D {
                 continue;
             }
             const d = o.userData;
+            //  a chessboard's set: a piece picked, or where it goes
+            if ('chess' === d.kind) {
+                this.chessClick(d.id, hit);
+                return;
+            }
             //  a way through that one is in, or the camera is (the door
             //  one just came through, the camera against the wall behind),
             //  isn't what one clicks at until one is out of it: look past
@@ -2605,7 +2639,8 @@ class View3D {
                 emblem && emblem.url,
                 lookUrl(leaf.model),
                 people.map(p => [p.id, p.picture && p.picture.url, p.label, lookUrl(p.model)]),
-                objects.map(o => [this.map.describe(o), lookUrl(o.model)]),
+                //  (a chessboard's set and words follow its moves themselves)
+                objects.map(o => [this.isChess(o) ? o.title : this.map.describe(o), lookUrl(o.model)]),
             ]);
             const had = this.boards.get(leaf.id);
             if (had && had.key === key) {
@@ -2657,7 +2692,8 @@ class View3D {
                 sprite.position.set((i - (n - 1) / 2) * 0.7, 0, 1.1);
                 group.add(sprite);
             });
-            //  its objects, a screen each on a post beside it
+            //  its objects, a screen each on a post beside it (a chessboard
+            //  its set on a table before it, H49)
             objects.forEach((o, i) => {
                 const post = new Group();
                 post.position.set(1.7 + i * 1.0, 0, 0.2);
@@ -2671,7 +2707,11 @@ class View3D {
                 screen.position.y = 1.45;
                 screen.userData = { kind: 'object', id: o.id };
                 post.add(screen);
-                this.wear(post, o.model, SlotBoxes.object, [stick], { kind: 'object', id: o.id }, !!o.note);
+                if (this.isChess(o)) {
+                    this.chessTable(post, o, screen);
+                } else {
+                    this.wear(post, o.model, SlotBoxes.object, [stick], { kind: 'object', id: o.id }, !!o.note);
+                }
                 group.add(post);
             });
             this.scene.add(group);
@@ -2684,6 +2724,133 @@ class View3D {
                 this.boards.delete(id);
             }
         }
+    }
+
+    //  ── Chess in 3D (hub plan H49) ─────────────────────────────────
+
+    //  A chessboard object's set, at its real size, on a table before its
+    //  post (|screen| its words, the clocks with them). Its look is the
+    //  set (the hub's for object:chess): a model that isn't one is worn
+    //  as any object's is
+    isChess(o) {
+        return !!(this.map.gridOf && this.map.gridOf(o.id) && lookUrl(o.model));
+    }
+
+    chessTable(post, o, screen) {
+        const c = this.colours;
+        const table = new Group();
+        table.position.set(0, 0, 0.45);
+        const leg = new Mesh(new CylinderGeometry(0.05, 0.12, TableHeight, 12), this.stuff({ color: new Color(c.dim).multiplyScalar(0.6) }));
+        leg.position.y = TableHeight / 2;
+        table.add(leg);
+        const top = new Mesh(new BoxGeometry(0.7, 0.03, 0.7), this.stuff({ color: new Color(c.dim).multiplyScalar(0.45) }));
+        top.position.y = TableHeight - 0.015;
+        table.add(top);
+        post.add(table);
+        this.loadModel(lookUrl(o.model)).then(gltf => {
+            const parts = gltf && setParts(gltf.scene);
+            if (post.userData.gone || table.userData.gone) {
+                return;
+            }
+            if (!parts) {
+                this.wear(post, o.model, SlotBoxes.object, [], { kind: 'object', id: o.id }, !!o.note);
+                this.chess.set(o.id, { id: o.id, set: null, screen, title: o.title, said: '' });
+                this.chessTick(true);
+                return;
+            }
+            const set = new ChessSet(parts, { kind: 'chess', id: o.id }, c.accent);
+            set.group.traverse(m => m.isMesh && (m.userData.shared = true));
+            set.group.position.y = TableHeight + set.top;
+            //  white on the side toward the room
+            set.group.rotation.y = Math.PI;
+            table.add(set.group);
+            const had = this.chess.get(o.id);
+            this.chess.set(o.id, { id: o.id, set, screen, title: o.title, said: '' });
+            if (had && had.set.picked >= 0) {
+                set.pick(had.set.picked);
+            }
+            this.chessTick(true);
+        });
+    }
+
+    //  Each set's position, last move and clocks, as they now stand
+    chessTick(now = false) {
+        const t = performance.now();
+        if (!now && t - (this.chessAt || 0) < 500) {
+            return;
+        }
+        this.chessAt = t;
+        for (const [id, c] of this.chess) {
+            const grid = this.map.gridOf ? this.map.gridOf(id) : null;
+            if (!grid || c.screen.userData.gone) {
+                this.chess.delete(id);
+                if (this.overBoard && this.overBoard.id === id) {
+                    this.overBoard = null;
+                }
+                continue;
+            }
+            if (c.set) {
+                c.set.show(grid.squares, grid.last);
+            }
+            const lines = [c.title, chessSaid(grid)].concat(grid.clocks ? grid.clocks.split(' · ') : []);
+            const said = lines.join('\n');
+            if (said !== c.said) {
+                c.said = said;
+                const old = c.screen.material.map;
+                c.screen.material.map = screenTexture(lines, this.colours);
+                c.screen.material.needsUpdate = true;
+                old && old.dispose();
+            }
+        }
+    }
+
+    //  A click on a set: a piece of one's own colour picked (lifted), then
+    //  the square it goes to, sent as the board's panel sends it (the hub
+    //  and the game check it). The camera comes in over the board, from
+    //  the side one stands on, until one clicks off it or walks away
+    chessClick(id, hit) {
+        const c = this.chess.get(id);
+        const grid = c && c.set && this.map.gridOf ? this.map.gridOf(id) : null;
+        if (!grid) {
+            return;
+        }
+        if (this.me && this.map.here()) {
+            const mine = c.set.group.worldToLocal(new Vector3(this.me.x, 0, this.me.z));
+            this.overBoard = { id, set: c.set, side: mine.z < 0 ? -1 : 1, from: { x: this.me.x, z: this.me.z } };
+        }
+        const i = c.set.squareOf(hit.object, hit.point);
+        if (i < 0) {
+            return;
+        }
+        const white = ch => !!ch && ch !== ch.toLowerCase();
+        const p = c.set.picked;
+        if (p < 0) {
+            c.set.pick(grid.squares[i] ? i : -1);
+        } else if (p === i) {
+            c.set.pick(-1);
+        } else if (grid.squares[i] && white(grid.squares[i]) === white(grid.squares[p])) {
+            c.set.pick(i);
+        } else {
+            c.set.pick(-1);
+            this.map.playMove(id, p, i);
+        }
+    }
+
+    leaveBoard() {
+        this.overBoard = null;
+    }
+
+    //  The camera over the board played: above it, from one's side
+    overBoardCamera(me) {
+        const b = this.overBoard;
+        if (!b || !b.set.group.parent || (me && Math.hypot(me.x - b.from.x, me.z - b.from.z) > 0.6)) {
+            this.overBoard = null;
+            return false;
+        }
+        const w = b.set.width;
+        this.camera.position.copy(b.set.group.localToWorld(new Vector3(0, w * 1.25, b.side * w * 0.95)));
+        this.camera.lookAt(b.set.group.localToWorld(new Vector3(0, 0, b.side * w * 0.08)));
+        return true;
     }
 
     //  Doors and gates that open (wear): open while someone is going
@@ -4525,6 +4692,7 @@ class View3D {
         }
         this.wires.tick(now / 1000);
         this.screensTick(now);
+        this.chessTick();
         this.bobDecks(now / 1000);
         this.showSpeakers(now / 1000);
         this.placeCamera(zone, me, dt);
@@ -4686,6 +4854,9 @@ class View3D {
     }
 
     placeCamera(zone, me, dt) {
+        if (!this.build.on && this.overBoard && this.overBoardCamera(me)) {
+            return;
+        }
         const forward = new Vector3(Math.sin(this.yaw), 0, -Math.cos(this.yaw));
         if (this.build.on && zone && zone.layout) {
             //  round what it circles, from above

@@ -1912,10 +1912,15 @@ ${RoomSoundJs}
         shown = null;
         if (panel) { panel.hidden = true; while (panel.firstChild) { panel.removeChild(panel.firstChild); } }
     }
+    //  (from its panel, or from a view with no panel open: the 3D set)
     function useAction(o, a, args) {
         if (a.confirm && !window.confirm(a.confirm)) { return; }
-        if (!ws || 1 !== ws.readyState) { shown.said.textContent = 'Not connected just now; try again.'; return; }
-        shown.said.textContent = '';
+        var panel = shown && shown.id === o.id ? shown.said : null;
+        if (!ws || 1 !== ws.readyState) {
+            if (panel) { panel.textContent = 'Not connected just now; try again.'; } else { setStatus('Not connected just now; try again.'); }
+            return;
+        }
+        if (panel) { panel.textContent = ''; }
         //  for those standing near it: step up to it first
         var mine = standing();
         if ('near' === a.who && mine && mine.near !== o.id && o.zone === mine.place) { send('approach', { near: o.id }); }
@@ -2059,16 +2064,34 @@ ${RoomSoundJs}
     //  whether the viewer may act: in the world, where the hub has places
     function canAct() { return !!standing() || !zones().length; }
     function play(from, to) {
-        if (!canAct()) { return; }
-        var o = state.entities.get(shown.id), squares = o && gridSquares(o), a = o && actionOf(o, 'move');
-        var text = squares && moveText(squares, from, to, shown.promote);
-        if (!text) { return; }
+        if (playMove(shown.id, from, to)) { updateObject(); }
+    }
+    //  a move on chessboard |id|, from square to square (by index, rank 8
+    //  first), wherever it's played (its panel, the 3D view's set): the
+    //  action "move", said as e2e4; whether it was sent
+    function playMove(id, from, to) {
+        if (!canAct()) { return false; }
+        var o = state && state.entities.get(id), squares = o && gridSquares(o), a = o && actionOf(o, 'move');
+        var text = squares && moveText(squares, from, to, shown && shown.id === id ? shown.promote : undefined);
+        if (!text) { return false; }
         var names = Object.keys((a && a.args) || {});
-        if (!a || !names.length) { shown.said.textContent = o.title + " doesn't take moves."; return; }
+        if (!a || !names.length) {
+            if (shown && shown.id === id) { shown.said.textContent = o.title + " doesn't take moves."; } else { setStatus(o.title + " doesn't take moves."); }
+            return false;
+        }
         var args = {};
         args[names[0]] = text;
         useAction(o, a, args);
-        updateObject();
+        return true;
+    }
+    //  a chessboard as a view draws it: its squares, its last move's two,
+    //  whose turn, its clocks now in words; null for an object that isn't
+    //  one (or has no position yet)
+    function gridOf(id) {
+        var o = state && state.entities.get(id);
+        if (!o || !isGrid(o)) { return null; }
+        var v = o.values || {};
+        return { squares: gridSquares(o), last: moveSquares(v.lastMove), turn: 'black' === v.turn ? 'black' : 'white', state: v.state || '', clocks: clocksText(v, Date.now()) };
     }
     //  The shown board's clocks, as they stand now
     function showClocks() {
@@ -4576,8 +4599,8 @@ ${RoomSoundJs}
         here: function () { var z = state && shownZone(), m = state && standing(); return !!(z && m && m.place === z.id); },
         peopleAt: peopleAt, mobsAt: mobsAt, thingsAt: thingsAt, objectsOf: objectsOf,
         emblemOf: emblemOf, describe: describe, nameOf: nameOf, posAt: posAt, physicsOf: physicsOf,
-        presenceOf: presenceOf, walkingHere: walkingHere, canOpen: canOpen,
-        send: send,
+        presenceOf: presenceOf, walkingHere: walkingHere, canOpen: canOpen, gridOf: gridOf,
+        send: send, playMove: playMove,
         openBoard: function (leaf) { if (canOpen(leaf)) { openBoard(leaf); } },
         openObject: openObject,
         openIface: openIface,
