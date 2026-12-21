@@ -68,6 +68,7 @@ import {
     MaxLabelLookups,
     VgaFontPath,
 } from './chat_page.ts';
+import { NodeTerminals, type TerminalView } from './node_terminals.ts';
 import { hearsSaid, Live, LivePath, linksOf, MaxSpoken, personId, type Entity, type PersonEntity } from './live.ts';
 import { LocalesDir, Source, Strings, unitSystemOf, type Args, type UnitSystem } from './strings.ts';
 import { WorldStore } from './world_store.ts';
@@ -939,6 +940,20 @@ export function createSite(deps: SiteDeps): Site {
         }
         return lines.join('\n');
     };
+    //  A node terminal's drives for someone using it (resource_node.md §1.2,
+    //  step 1), as data for its panel and in words for the text views
+    const terminals = deps.nodeFiles
+        ? new NodeTerminals({
+              nodeFiles: deps.nodeFiles,
+              leaves: () => registry.leaves(),
+              hubNode: config.nodes.hubNode ?? null,
+              placeOf: did => world?.where.get(did)?.place ?? null,
+              thingsIn: zone => [...(building?.entities() ?? []), ...((liveObjects?.entities() ?? []) as unknown as Entity[])].filter(e => (e as { zone?: string }).zone === zone) as unknown as Entity[],
+              zone: zone => ({ id: zone, type: 'zone', stations: stationsNow().get(zone) ?? [], screens: screensNow().get(zone) ?? [] }) as unknown as Entity,
+          })
+        : null;
+    const terminalView = (did: string, thing: string): TerminalView | string => (terminals ? terminals.view(did, thing) : "Node terminals aren't on here.");
+    const terminalText = (did: string, thing: string): string => (terminals ? terminals.text(did, thing) : "Node terminals aren't on here.");
     //  Each node's totals for a place: what it sent there through the hub,
     //  and its programs' work there (never what passed or what they computed)
     const nodeTotals = (place: string): string[] => {
@@ -993,6 +1008,7 @@ export function createSite(deps: SiteDeps): Site {
             stations: place => (stationsNow().get(`zone:${place}`) ?? []).map(s => ({ id: s.id, name: s.name })),
             nodeInterface: place => nodeInterfaceText(place),
             sharedFiles: (did, place) => sharedFilesText(did, place),
+            terminalFiles: (did, thing) => terminalText(did, thing),
             copyFile: (did, file) => copyFile(did, file),
         });
         //  things left away from home go home after a day; what someone
@@ -7575,6 +7591,16 @@ ${footer()}`,
                     url: 'model' === f.form ? `/node/model/${f.sha256}` : `/node/files/${f.sha256}`,
                 })),
             });
+        }
+
+        //  a node terminal's drives for the one using it (resource_node.md
+        //  §1.2, step 1): /node/terminal.json?thing=<built id>
+        if (deps.nodeFiles && '/node/terminal.json' === path) {
+            if (!who) {
+                return json(res, 401, { error: 'Sign in first.' });
+            }
+            const v = terminalView(who.did, new URL(req.url ?? '/', 'http://x').searchParams.get('thing') ?? '');
+            return 'string' === typeof v ? json(res, 404, { error: v }) : json(res, 200, v);
         }
 
         //  a person's own resource node's files (build_resource_nodes.md): the

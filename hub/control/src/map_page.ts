@@ -1673,9 +1673,12 @@ ${RoomSoundJs}
     //  brought up to date as the object changes, so what someone is typing
     //  or the square they picked stays
     var panel = byId('space-object'), shown = null;
-    function openObject(id) {
+    //  (|settings|: its status and settings even where using it opens
+    //  something else, a node terminal's drives)
+    function openObject(id, settings) {
         var o = state && state.entities.get(id);
         if (!panel || !o) { return; }
+        if (!settings && 'built' === o.type && o.terminal) { openTerminal(id); return; }
         while (panel.firstChild) { panel.removeChild(panel.firstChild); }
         shown = { id: id, picked: null, from: null, turned: null, promote: 'q', actions: '' };
         var h = html('h3', o.title);
@@ -1777,27 +1780,102 @@ ${RoomSoundJs}
                 if (shown !== mine) { return; }
                 mine.files.appendChild(html('h4', 'Shared with you'));
                 if (!j.files || !j.files.length) { mine.files.appendChild(html('p', 'Nothing of theirs is shared with you.', 'dim')); return; }
-                var ul = html('ul');
-                j.files.forEach(function (f) {
-                    var li = html('li'), a = html('a', f.path.split('/').pop());
-                    a.href = f.url;
-                    a.target = '_blank';
-                    a.rel = 'noopener';
-                    li.appendChild(a);
-                    li.appendChild(document.createTextNode(' (' + f.form + ', ' + (f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : Math.round(f.size / 104857.6) / 10 + ' MB') + ', in ' + f.path.split('/').slice(0, -1).join('/') + ') '));
-                    //  a copy into one's own node's inbox
-                    var cp = html('button', 'Copy to my node');
-                    cp.type = 'button';
-                    cp.title = 'Your own node fetches a copy into its inbox folder, with a note of where it came from';
-                    cp.addEventListener('click', function () {
-                        edit({ op: 'copy', file: f.sha256 || f.path }, function (r) { if (shown === mine) { mine.said.textContent = String(r.said || ''); } });
-                    });
-                    li.appendChild(cp);
-                    ul.appendChild(li);
-                });
-                mine.files.appendChild(ul);
+                mine.files.appendChild(fileList(j.files, mine, true));
             })
             .catch(function () { /* none to show */ });
+        h.setAttribute('tabindex', '-1');
+        h.focus();
+    }
+    //  A list of node files to open, each in a new tab, in |panelOf|'s panel;
+    //  with |copy|, a button copying each to one's own node's inbox; with
+    //  |inFolder|, not saying the folder each is in (a folder's list)
+    function fileList(files, panelOf, copy, inFolder) {
+        var ul = html('ul');
+        files.forEach(function (f) {
+            var li = html('li'), a = html('a', f.path.split('/').pop());
+            a.href = f.url;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            li.appendChild(a);
+            var folder = f.path.split('/').slice(0, -1).join('/');
+            li.appendChild(document.createTextNode(' (' + f.form + ', ' + (f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : Math.round(f.size / 104857.6) / 10 + ' MB') + (folder && !inFolder ? ', in ' + folder : '') + ') '));
+            if (copy) {
+                var cp = html('button', 'Copy to my node');
+                cp.type = 'button';
+                cp.title = 'Your own node fetches a copy into its inbox folder, with a note of where it came from';
+                cp.addEventListener('click', function () {
+                    edit({ op: 'copy', file: f.sha256 || f.path }, function (r) { if (shown === panelOf) { panelOf.said.textContent = String(r.said || ''); } });
+                });
+                li.appendChild(cp);
+            }
+            ul.appendChild(li);
+        });
+        return ul;
+    }
+    //  |files| under |at| as folders to open, each with how many files it
+    //  holds, the files at |at| itself listed after them
+    function folderTree(files, at, panelOf, copy) {
+        var box = html('div'), here = [], folders = new Map();
+        files.forEach(function (f) {
+            var rest = f.path.slice(at.length), cut = rest.indexOf('/');
+            if (cut < 0) { here.push(f); return; }
+            var name = rest.slice(0, cut);
+            if (!folders.has(name)) { folders.set(name, []); }
+            folders.get(name).push(f);
+        });
+        folders.forEach(function (list, name) {
+            var d = html('details'), sum = html('summary', name + '/ (' + list.length + ' ' + (1 === list.length ? 'file' : 'files') + ')');
+            d.appendChild(sum);
+            //  drawn when first opened
+            d.addEventListener('toggle', function () { if (d.open && 1 === d.children.length) { d.appendChild(folderTree(list, at + name + '/', panelOf, copy)); } });
+            box.appendChild(d);
+        });
+        if (here.length) { box.appendChild(fileList(here, panelOf, copy, true)); }
+        return box;
+    }
+    //  A node terminal (resource_node.md §1.2, step 1): the hub's default
+    //  view of it, each node it opens a drive, listing what that node shares
+    //  with the one using it (by its own rules). Its status and settings are
+    //  its panel's (F, a right-click)
+    function openTerminal(id) {
+        var o = state && state.entities.get(id);
+        if (!panel || !o) { return; }
+        while (panel.firstChild) { panel.removeChild(panel.firstChild); }
+        shown = { id: id, terminal: id, picked: null, from: null, turned: null, promote: 'q', actions: '' };
+        var h = html('h3', o.title || 'Node terminal');
+        var close = html('button', 'Close');
+        close.type = 'button';
+        close.addEventListener('click', closeObject);
+        h.appendChild(close);
+        panel.appendChild(h);
+        panel.appendChild(html('p', 'A node terminal: each node it opens is a drive, with what that node shares with you.', 'dim'));
+        shown.files = html('div');
+        shown.files.appendChild(html('p', 'Reading its drives\u2026', 'dim'));
+        panel.appendChild(shown.files);
+        shown.said = html('p', '', 'dim');
+        panel.appendChild(shown.said);
+        var set = html('button', 'Status and settings');
+        set.type = 'button';
+        set.title = 'This terminal\u2019s own panel (F, or a right-click on it)';
+        set.addEventListener('click', function () { openObject(id, true); });
+        panel.appendChild(html('p')).appendChild(set);
+        panel.hidden = false;
+        var mine = shown;
+        fetch('/node/terminal.json?thing=' + encodeURIComponent(id), { credentials: 'same-origin' })
+            .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+            .then(function (x) {
+                if (shown !== mine) { return; }
+                while (mine.files.firstChild) { mine.files.removeChild(mine.files.firstChild); }
+                if (!x.ok) { mine.files.appendChild(html('p', String(x.j.error || 'It can\u2019t be read just now.'))); return; }
+                if (!x.j.drives.length) { mine.files.appendChild(html('p', 'It opens no drives yet.')); return; }
+                x.j.drives.forEach(function (d) {
+                    mine.files.appendChild(html('h4', d.title + (d.own ? ' (yours)' : '') + (d.online ? '' : ' (away)')));
+                    if (d.note) { mine.files.appendChild(html('p', d.note, 'dim')); }
+                    else if (!d.files.length) { mine.files.appendChild(html('p', d.own ? 'Nothing on it the hub can open.' : 'Nothing on it is shared with you.', 'dim')); }
+                    else { mine.files.appendChild(folderTree(d.files, '', mine, !d.own)); }
+                });
+            })
+            .catch(function () { if (shown === mine) { mine.said.textContent = 'It can\u2019t be read just now; try again.'; } });
         h.setAttribute('tabindex', '-1');
         h.focus();
     }
@@ -2130,6 +2208,8 @@ ${RoomSoundJs}
         if (!shown) { return; }
         if (shown.iface) { if (state) { updateIface(); } return; }
         if (shown.deck) { if (state) { updateDeck(); } return; }
+        //  a node terminal's drives: read when opened; closed if it goes
+        if (shown.terminal) { if (state && !state.entities.get(shown.terminal)) { closeObject(); } return; }
         var o = state && state.entities.get(shown.id);
         if (!o) { closeObject(); return; }
         //  a built thing: where it is (or who holds it), and what it is
@@ -2736,6 +2816,13 @@ ${RoomSoundJs}
                 b.setAttribute('role', 'button');
                 b.setAttribute('aria-label', t.title);
                 pressable(b, function () { useOn(t.id); }, function () { useOn(t.id); });
+            } else if (here && t.terminal) {
+                //  a node terminal (resource_node.md §1.2): a click its drives;
+                //  held or right-clicked, its status and settings
+                b.setAttribute('tabindex', '0');
+                b.setAttribute('role', 'button');
+                b.setAttribute('aria-label', t.title + ' (a node terminal)');
+                pressable(b, function () { openTerminal(t.id); }, function () { openObject(t.id, true); });
             } else if (here && (t.carry || t.away || 'light' === t.kind || (t.reacts || []).some(function (x) { return 'used' === x.on; }))) {
                 //  one that may be carried (10a): its panel, with Pick up
                 b.setAttribute('tabindex', '0');
@@ -3316,6 +3403,8 @@ ${RoomSoundJs}
                 var by = state.entities.get(near);
                 if (by && 'leaf' === by.type && canOpen(by)) { openBoard(by); }
                 else if (by && 'object' === by.type) { openObject(by.id); }
+                //  a node terminal: its drives
+                else if (by && 'built' === by.type && by.terminal) { openTerminal(by.id); }
                 //  a seat (H43 step c): one that stays put is sat on; one
                 //  that may be carried, its panel (held E sits: keyDown)
                 else if (by && 'built' === by.type && (by.seats || []).length && !by.heldBy) {
@@ -3328,7 +3417,7 @@ ${RoomSoundJs}
             var mine2 = standing(), near2 = mine2 && mine2.near, it = near2 && state.entities.get(near2);
             //  (a thing holding a game: the game's, H49)
             if (it && 'built' === it.type && it.game && state.entities.get(it.game)) { openObject(it.game); }
-            else if (it && ('object' === it.type || 'built' === it.type)) { openObject(it.id); }
+            else if (it && ('object' === it.type || 'built' === it.type)) { openObject(it.id, true); }
             else if (it && 'leaf' === it.type && canOpen(it)) { openBoard(it); }
             else { setStatus('Walk up to something first to see its status and settings.'); }
         } else if ('sit' === action) {

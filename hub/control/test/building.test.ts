@@ -1307,6 +1307,29 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.deepEqual(asked, [[Ben, 'song.ogg'], [Ben, 'nope.txt']]);
     });
 
+    it("shows a node terminal's drives when it's used by hand, a tool held working on it as before (resource_node.md §1.2)", async () => {
+        const { building, world } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.say(Ana, '/make decoration terminal');
+        await building.say(Ana, '/make decoration lamp');
+        await building.edit(Ana, { op: 'mode', on: true });
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i1', terminal: 'all' })).ok);
+        await building.edit(Ana, { op: 'mode', on: false });
+        const asked: [string, string][] = [];
+        building.deps.terminalFiles = (did, thing) => {
+            asked.push([did, thing]);
+            return 'Terminal opens 1 drive.';
+        };
+        assert.equal(await building.say(Ana, '/use terminal'), 'Terminal opens 1 drive.');
+        const r = await building.edit(Ana, { op: 'use', thing: 'i1' });
+        assert.ok(r.ok);
+        assert.equal(r.said, 'Terminal opens 1 drive.');
+        assert.deepEqual(asked, [[Ana, 'built:i1'], [Ana, 'built:i1']]);
+        //  not a terminal: as before (no tool held)
+        assert.doesNotMatch(await building.say(Ana, '/use lamp'), /drive/);
+    });
+
     it("wires a thing to a node, and makes one a node terminal (resource_node.md §1.2)", async () => {
         const { building, world, store } = made();
         world.enter(Ana);

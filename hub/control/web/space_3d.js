@@ -1392,7 +1392,7 @@ class View3D {
                     continue;
                 }
                 if ('object' === d.kind || 'built' === d.kind || 'chess' === d.kind) {
-                    this.map.openObject(d.id);
+                    this.map.openObject(d.id, true);
                     this.tell(d.id);
                     return;
                 }

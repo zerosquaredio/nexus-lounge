@@ -574,6 +574,22 @@ places with you. Only you share it, change its team or discard it; any of
 you who may build in the place can publish it, and its version names
 everyone who built it.
 
+## Node terminals
+
+A node terminal is a thing in a room (a street terminal, say) through
+which you reach the nodes its owner chose: the room's own, or the hub's.
+Anyone in the room may use one; what you see depends on what each node
+shares with you.
+
+- **Walk up to it and press E,** or click it. Each node it opens is a
+  **drive**, with its files in folders. On a node of your own you see all
+  that the hub can open; on someone else's, only what they share with you.
+- Click a file to open it: a model in the viewer, a picture, a sound or a
+  text. **Copy to my node** sends a copy to your own node's inbox.
+- **F,** or a right-click, opens the terminal's own status and settings
+  instead (so does its **Status and settings** button).
+- In a board's door, `/use TERMINAL` lists its drives in words.
+
 ## Playing chess
 
 A board may have a chessboard among its objects. On the map it's a small

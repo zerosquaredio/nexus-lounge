@@ -317,7 +317,9 @@ direction, 2026-12-06):
   node holding the item, never merged; a panel first, drawn on the
   terminal's screen in 3D later.
   **Steps** (proposed):
-  1. Files: using a node terminal (E, a click, or `use` in a door) opens
+  1. **Built 2026-12-21** (`node_terminals.ts`, `/node/terminal.json`;
+     each drive's files as folders to open; F or a right-click its status
+     and settings). Files: using a node terminal (E, a click, or `use` in a door) opens
      its panel, each of its nodes a drive, listing what that node shares
      with the one using it (their own nodes' files too); open a model or
      picture, copy one to their own node, as `/me/models` and `/copy` do.

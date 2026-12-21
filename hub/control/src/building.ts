@@ -642,6 +642,7 @@ const Done = new Set([
     'tune.off',
     'interface.shown',
     'files.shown',
+    'terminal.shown',
     'copy.sent',
     'carry.dropped',
     'carry.home',
@@ -1016,6 +1017,8 @@ export interface BuildingDeps {
     nodeInterface?: (place: string) => string;
     //  what nodes there share with |did|, in words (site.ts)
     sharedFiles?: (did: string, place: string) => string;
+    //  a node terminal's drives for |did|, in words (resource_node.md §1.2)
+    terminalFiles?: (did: string, thing: string) => string;
     //  a file shared with |did| sent to their own node (site.ts): what happened
     copyFile?: (did: string, file: string) => Promise<{ ok: boolean; said: string }>;
     //  builders' drafts (drafts.ts, step 3b); none: no drafting
@@ -4094,6 +4097,14 @@ export class Building {
         const text = 'line' in input ? rest.replace(/^up\s+/i, '') : input.op.thing;
         const the = (i: Instance) => withArticle(title(i), 'the');
         if ('use' === name) {
+            //  a node terminal used by hand, with no tool held (resource_node.md
+            //  §1.2, step 1): its drives, in words
+            const heldRaw = this.loose.heldBy(did);
+            const holdsTool = !!(heldRaw && this.store.byId(heldRaw.id) && this.resolve(this.store.byId(heldRaw.id)!).data.tool);
+            const target = !holdsTool && this.deps.terminalFiles ? pick('line' in input ? rest : (input.op.thing ?? ''), here) : null;
+            if (target && target.data.terminal) {
+                return said('terminal.shown', this.deps.terminalFiles!(did, `built:${target.id}`));
+            }
             return this.useTool(did, input, rest, place, here, pick, t);
         }
         if ('touch' === name) {
