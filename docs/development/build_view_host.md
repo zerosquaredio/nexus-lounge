@@ -1,0 +1,299 @@
+# A View Host: Views Anyone Can Make and Share (H42)
+
+A draft for review (2026-12-21). Hub plan H42, agreed in outline on
+2026-12-10; written up before the engine trial, so the engine is chosen
+against it.
+
+**What this is for.** A *view* draws the live model: the hub's 2D map and
+3D view are views, and so is the text view in a board's door. The vision
+(§8.3, §8.4) wants views anyone can make, packaged with their own code,
+models and pictures, and shared and rated like any asset. This document
+says how a view made by someone else runs on the hub safely, what it may
+see and do, how it's packaged and offered, and what that means for the
+hub's own views and for choosing an engine.
+
+"View" here always means a way of drawing the world. What people choose
+on `/me` to restyle the hub's pages is their **page theme** (`views.ts`),
+which keeps its name.
+
+## What there is to build on
+
+- **The live model** (`live.ts`, live_model.md): one WebSocket,
+  `/space/live?protocol=space=1.N`, versioned (H33), with lexicons
+  (`nexus.cyberspace.space.*`). A viewer gets the whole state on
+  connecting, then what changes, already cut to what they may see (who
+  they muted, who hides their presence, who an admin blocked). They send
+  their own acts over it (walk, go, use, edit and the rest), each checked
+  by the hub.
+- **The map page as a host already.** The 3D view (`space_3d.js`) runs
+  in the map's page and draws from the map's state through
+  `window.hubMap`: about 60 calls (`state`, `zone`, `posAt`, `send`,
+  `edit`, `select`, `detail`, `wires`...). That is the host API in all but
+  name; it's in-page, untyped and unversioned.
+- **Files by hash** from the hub's store, boards' manifests (H34) and
+  nodes; levels and budgets (H35); review and ratings for models; the
+  gallery format (H47) for listing things to choose.
+- **A strict page policy**: the hub's pages run only the hub's scripts,
+  fetch only from the hub, and allow WebAssembly and workers only where
+  models are drawn (`modelPagePolicy`).
+
+## 1. Two kinds of shareable view
+
+As agreed in outline:
+
+- **Full views** are code and graphics: a renderer of the live model. One
+  runs wherever a browser sandbox does: the browser, and a desktop shell
+  around web views (Tauri or Electron). This document is mostly about
+  these.
+- **Data views** are things any client applies without running anyone's
+  code: models and looks (H35), style sheets (vision §8.8, a format still
+  to come), and scripts in an interpreter the hub approves (the
+  WebAssembly programs of H24). A native client can use these.
+
+Native code can't be sandboxed the way a browser frame can, so a native
+client runs only its maker's own full view and others' data views, never
+others' full views.
+
+A full view only ever changes what its own viewer sees: it's **personal**
+(vision §8.4). Changing what everyone sees (a place's colours, its
+environment) is **shared**, needs the place's owner, and is done with data
+(style sheets, looks, building), not by a view.
+
+## 2. How a full view runs
+
+### 2.1 In a sandboxed frame
+
+The view runs in an `<iframe>` in the hub's page, its own document,
+**sandboxed with an opaque origin** (`sandbox="allow-scripts
+allow-pointer-lock"`, without `allow-same-origin`). So it:
+
+- can't read the hub's cookies, storage or pages, or call the hub as the
+  viewer (its origin is no one's, and its policy, below, lets it fetch
+  nothing but its own package's files);
+- can't reach the page around it except by the messages below;
+- keeps nothing between visits by itself (no cookies or storage of its
+  own; the host keeps its settings, §2.4).
+
+Its document and files are served by the hub from its store by hash
+(`/view/<package hash>/<path>`), under a policy of their own:
+
+- `default-src 'none'`;
+- scripts, styles, pictures, fonts and media from the package's own path
+  only, and `blob:`;
+- WebAssembly allowed (`'wasm-unsafe-eval'`), and workers from `blob:`
+  and the package (an engine built to WebAssembly needs both);
+- **no network** (`connect-src 'none'`): everything it needs beyond its
+  package comes through the host;
+- `frame-ancestors` the hub alone, so it can't be shown elsewhere as if
+  it were the hub.
+
+The frame is given what a renderer needs and nothing else: full screen,
+pointer lock, gamepads, and WebXR (`allow="fullscreen;
+xr-spatial-tracking; gamepad"`). No camera, microphone, location,
+clipboard reading, downloads, pop-ups or top-level navigation. Voice stays
+the page's own: the view never touches the microphone, and is told who is
+speaking (§2.2).
+
+### 2.2 The host API: messages over one channel
+
+The host and the view talk over a `MessageChannel` given to the frame
+when it loads. The messages are a protocol of their own, **`view` 1.0**,
+with lexicons (`nexus.cyberspace.view.*`) and its version in the hub's
+manifest, as the others are (H33). A view says which versions it speaks;
+the host refuses one it can't serve, with the reason.
+
+**To the view:**
+
+- **hello:** the versions agreed; the viewer's own settings that a view
+  should follow (detail level, reduced motion, labels and their size,
+  light or dark, wires on or off); the space extensions this hub serves.
+- **state, then changes:** the live model exactly as this viewer's
+  stream has it (already cut by muting, presence and blocks), passed on
+  from the page's own stream. A view sees nothing its viewer couldn't.
+- **assets:** the bytes of a model, picture or sound it asked for by the
+  reference the state gives (a look, a board's file, a node's file), each
+  fetched by the host as the viewer, checked as the hub checks it, held to
+  the view's declared budget, and handed over as an `ArrayBuffer`.
+- **speaking:** who is talking now, for mouths and rings (no audio).
+- **notices:** what the hub said to this viewer (couldn't go there,
+  can't build here), for the view to show or leave to the host.
+
+**From the view:**
+
+- **acts:** the viewer's own acts, as space messages (walk, go, approach,
+  use, take, throw, edit...). Only the kinds its manifest declares; the
+  host refuses the rest, then sends them on its own stream, where the hub
+  checks each as always. A view can do nothing its viewer couldn't do by
+  hand.
+- **open:** ask the host to open something in its own panels: a board,
+  an object's page, a person's card, a deck. The host decides how; the
+  view never navigates.
+- **select:** what the viewer picked in the view, for the host's panels
+  (the build panel, a person's card).
+- **coping:** its frame rate and whether it's struggling, so the host
+  can offer a lighter level (H35 decision 9).
+- **settings:** a small store of its own settings (§2.4).
+
+### 2.3 What stays the host's, always
+
+Some things are never a view's, so no view can hide or fake them:
+
+- signing in, and everything about the viewer's account;
+- the chat, the list of who's there, a person's card, **blocking,
+  muting and reporting**, and moderators' acts;
+- the build panel and bar, and house rules at a door;
+- the voice controls and microphone.
+
+The view fills its frame; the host's controls stay around it (and over
+it, in full screen, as a bar the view can't cover).
+
+### 2.4 What a view keeps
+
+A view may keep up to 64 KB of its own settings per viewer, through the
+host (kept on the viewer's device under the view's package name, not
+shared with other views or the hub). Nothing else persists.
+
+## 3. A view's package
+
+A view is a **package**: a manifest and its files, published like a look.
+
+**The manifest** (`view.json`, checked against a lexicon):
+
+- name, words, version, its author (a DID), credit and licence;
+- the entry document (`index.html`);
+- the protocols it speaks: `view` and `space` version ranges; space
+  extensions it uses, and those it needs;
+- **what it needs to run** (vision §8.3): the runtime (Canvas 2D, WebGL2,
+  WebGPU, WebXR), its download size, and its rendering budget (triangles,
+  texture memory, draw calls), so the host can say "should run well",
+  "may be choppy" or "can't run here" before loading it;
+- **what it does:** the acts it may send (move, use, carry, build, chat
+  by typing), shown to the viewer before they try it ("this view can move
+  you, use things and build"); the assets it asks for;
+- its level, where it is one of the hub's levels (H35: 2D, 3D Low, 3D),
+  so it can stand in for that level.
+
+**Its files**, each by hash, held to limits like a board's files (say 32
+MB in all, 1,000 files, for the hub's admin to set). The hub checks the
+manifest and the limits; it can't check code beyond that, which is why
+the sandbox carries the weight.
+
+**Where packages come from:** the hub's library; a board's manifest
+(H34), beside its looks; a person's node; and a file on one's own device,
+to try (as `/looks/preview` lets one try a model).
+
+## 4. Trying, offering and choosing
+
+- **Trying** a view from one's own device, or one shared with them, is
+  always allowed: it's personal, and the sandbox holds it. The host says
+  first what the view may do (from its manifest) and runs it for that
+  visit.
+- **Offering** a view to others (listed for anyone to choose) needs a
+  review by the hub's admins or curators, as library models do: not of
+  its code line by line, but of what it shows and asks to do. A view can
+  still draw anything in its frame, including something misleading or
+  objectionable, so it's reviewed and rated like art, and can be blocked.
+- **Choosing:** on `/me`, a view for each level the viewer uses (the
+  hub's own by default), and on the map, a switch between those offered,
+  as the 2D and 3D switch is now. Lists of views use the gallery format
+  (H47), with ratings.
+
+## 5. The hub's own views on the same host
+
+The map's 2D view and the 3D view move onto the same host API:
+
+- `window.hubMap` becomes the host's API, versioned and written down, with
+  the same messages as §2.2 (calls in the page, not posted messages).
+- **The hub's own views run in the page, not in a frame**: they're the
+  hub's code, served under its own policy, and stay as fast as now; but
+  they use only the host API, so a view written against it works framed
+  or not. The text view in a board's door is a client of the live stream
+  of its own and isn't affected.
+- What the map page does for every view (the list of who's there, the
+  "you're by" line, clicks to go, chat) stays in the page, so each view
+  only draws and sends. That is the "keep views thin" rule from the
+  Resonite review.
+
+## 6. What it means for choosing an engine
+
+- **In the browser, the engine is chosen view by view.** three.js (ours),
+  Babylon.js, PlayCanvas, or Bevy built to WebAssembly all run in a frame,
+  with WebGL2, WebGPU and WebXR. So a Bevy view is one view among others,
+  not a choice made for everyone.
+- **The Bevy trial** (the next step after this) is a view in the host:
+  the same room drawn by Bevy, compared with ours on download size,
+  start time, frame rate in a furnished room, on a phone and a desktop,
+  WebGPU and WebGL2, and WebXR. It also tests the host: whether an engine
+  that owns its own loop and canvas fits the API.
+- **On the desktop,** a shell around web views keeps all of this (others'
+  full views sandboxed as in the browser). A native Bevy client, if one is
+  ever wanted, would be a first-party view beside the web ones, running
+  data views only.
+
+## 7. Decisions for the owner
+
+1. **The sandbox: an opaque origin, not a domain of its own.** A
+   sandboxed frame without `allow-same-origin` is as cut off as a
+   separate domain, and needs no extra domains or certificates. The cost:
+   a view can't keep its own storage (the host keeps its settings
+   instead). *Recommended.* The alternative, a domain per view
+   (`<hash>.views.hub...`), gives each its own storage but needs wildcard
+   certificates and DNS.
+2. **No network for views at first.** Everything comes through the host.
+   Declared outside addresses (a view that fetches weather, say) could
+   come later, opt-in for the hub's admin and for each viewer, as outside
+   services are. *Recommended.*
+3. **What a view may send:** any of its viewer's own acts that its
+   manifest declares, building included, shown to the viewer before they
+   try it. *Recommended.* The alternative is a smaller set at first
+   (moving and using; not building or carrying).
+4. **Offering to others needs a review** by the hub's admins or
+   curators, as models do; trying needs none. *Recommended.*
+5. **The hub's own views stay in the page** (no frame), on the same API.
+   *Recommended.* The alternative, framing them too, proves the API
+   harder but costs speed and is more work for no safety gain.
+6. **Chat, the people list, cards, blocking, reporting and the build
+   panel always stay the host's.** *Recommended*: a view that could hide
+   a block or a report button would undo the space's moderation.
+7. **Limits for a package:** 32 MB and 1,000 files, settings 64 KB per
+   viewer, all for the hub's admin to change. *A first guess.*
+8. **Names:** the protocol `view` (lexicons `nexus.cyberspace.view.*`);
+   the package's manifest `view.json`; the URL `/view/<hash>/`.
+
+## 8. Steps
+
+1. **The host API, written down,** from `window.hubMap`: the messages of
+   §2.2 as calls, versioned (`view` 1.0) with lexicons; the 3D view moved
+   onto it alone, with nothing visible changing. Tests that the 3D view
+   uses nothing else.
+2. **The frame:** serving a package by hash under its policy, the
+   channel between page and frame carrying the same API as messages,
+   the act list enforced, assets passed through. **A sample view** in the
+   repo, small and plain (a top-down Canvas 2D view of the room), as the
+   example for others and the host's test. Trying a view from one's own
+   device on the map.
+3. **Packages from elsewhere:** the manifest's lexicon and checks;
+   packages from the library, boards (H34) and nodes; review and
+   offering; choosing on `/me` and the map's switch; ratings.
+4. **The Bevy trial** as a view in the host (§6).
+5. **Later:** declared network for views (decision 2), a desktop shell,
+   data views' style sheets (vision §8.8, a design of its own).
+
+## 9. Not in this round
+
+- Style sheets and shared restyling (data views): their own design.
+- A native client.
+- Views for Overte or Resonite: those clients draw from their own
+  worlds; a bridge is its own idea (hub plan, ideas from the reviews).
+- Others' views inside a board's door: the door is a terminal.
+- Paying for views, or selling them.
+
+## 10. Open questions
+
+- Whether some engines need `SharedArrayBuffer` (threads), which needs
+  cross-origin isolation of the whole page; the Bevy trial will say.
+- How much of the live model a view may ask to have left out, to save
+  its own work (only what's near, or no positions at all).
+- Whether a view may draw over the host's controls in full screen in
+  WebXR, where there's no page around it (the host's bar inside the
+  headset instead).
