@@ -8,6 +8,7 @@
 //      [--cut CLIP=NAME:START-END[:SECONDS] ...] [--opens near|use]
 //      [--px-per-metre N] [--opaque MATERIAL ...] [--see-through MATERIAL=ALPHA ...]
 //      [--double-sided MATERIAL ...] [--leave-out NODE ...]
+//      [--thin MATERIAL=SHARE ...] [--thin-error E]
 //
 //  --turn     degrees about the vertical, turning the model left (counter-
 //             clockwise seen from above), so that its front faces +z
@@ -42,6 +43,12 @@
 //             with no alpha in its picture, say)
 //  --double-sided a material drawn from both sides: a room made to be seen
 //             from inside (its faces turned in), so it is solid from outside
+//  --thin     the parts drawn in a material thinned to about a SHARE of
+//             their triangles (0.05: a twentieth), by the simplifier the
+//             hub's lighter copies use: a bed sheet of a million, say.
+//             --thin-error: how far the shape may move, a share of each
+//             part's size (0.02 as the hub's; up to 0.2) where it can't
+//             get near the share without
 //  --opens    for a door or gate with "open" and "close" clips: whether
 //             it opens as someone comes near ("near", the default) or only
 //             as someone goes through it ("use"); kept in the model
@@ -58,16 +65,17 @@
 //  it stands (a scale of 1 throughout): the hub takes at most 256 a clip.
 //  The model is otherwise as it was; check it after with the preview page.
 
-import { Logger, NodeIO, getBounds, type Node } from '@gltf-transform/core';
+import { Logger, NodeIO, getBounds, type Node, type Primitive } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import jpeg from 'jpeg-js';
 import { PNG } from 'pngjs';
-import { shrink } from '../../src/cutdown.ts';
+import { MeshoptSimplifier } from 'meshoptimizer';
+import { shrink, simplify } from '../../src/cutdown.ts';
 
 const args = process.argv.slice(2);
 const [input, output] = args;
 if (!input || !output) {
-    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE]');
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E]');
     process.exit(2);
 }
 const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
@@ -407,6 +415,40 @@ for (const given of option('--see-through')) {
     const [r, g, b] = m.getBaseColorFactor();
     m.setBaseColorFactor([r, g, b, alpha]).setAlphaMode('BLEND');
     console.log(`material ${name}: see-through, alpha ${alpha}`);
+}
+
+//  parts far finer than they need be (a bed sheet of a million triangles)
+//  thinned to about a share of their triangles, by the simplifier the
+//  hub's lighter copies use, the shape let move up to --thin-error of
+//  each part's size
+const thinError = Number(option('--thin-error')[0] ?? 0.02);
+if (!(thinError > 0 && thinError <= 0.2)) {
+    console.error('--thin-error is above 0, at most 0.2');
+    process.exit(2);
+}
+if (option('--thin').length) {
+    await MeshoptSimplifier.ready;
+}
+for (const given of option('--thin')) {
+    const at = given.lastIndexOf('=');
+    const share = Number(given.slice(at + 1));
+    if (at < 1 || !(share > 0 && share < 1)) {
+        console.error('--thin is MATERIAL=SHARE, the share above 0 and below 1');
+        process.exit(2);
+    }
+    const name = given.slice(0, at);
+    const m = material('--thin', name);
+    const tris = (p: Primitive) => (p.getIndices() ?? p.getAttribute('POSITION'))!.getCount() / 3;
+    let before = 0;
+    let after = 0;
+    for (const mesh of root.listMeshes()) {
+        for (const prim of mesh.listPrimitives().filter(p => p.getMaterial() === m)) {
+            before += tris(prim);
+            simplify(doc, prim, share, thinError);
+            after += tris(prim);
+        }
+    }
+    console.log(`material ${name}: thinned from ${before} to ${after} triangles`);
 }
 
 //  each picture's pixels per metre of what it covers: the surfaces using it

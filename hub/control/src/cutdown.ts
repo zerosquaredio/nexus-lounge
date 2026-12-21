@@ -260,8 +260,10 @@ function letGo(a: Accessor | null): void {
 }
 
 //  |prim| simplified to about |ratio| of its triangles, and its vertices
-//  cut to those still used
-function simplify(doc: Document, prim: Primitive, ratio: number): void {
+//  cut to those still used; |maxError| the most its shape may move, as a
+//  share of its size (looks/tools/fit_model.ts's --thin lets it move more,
+//  for a part far finer than it need be). MeshoptSimplifier.ready first
+export function simplify(doc: Document, prim: Primitive, ratio: number, maxError = MaxShapeError): void {
     const position = prim.getAttribute('POSITION');
     if (!position || Triangles !== prim.getMode()) {
         return;
@@ -303,12 +305,12 @@ function simplify(doc: Document, prim: Primitive, ratio: number): void {
         }
     }
     const weights = [UvWeight, UvWeight, NormalWeight, NormalWeight, NormalWeight, ColourWeight, ColourWeight, ColourWeight];
-    let [out] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, attributes, 8, weights, null, target, MaxShapeError);
+    let [out] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, attributes, 8, weights, null, target, maxError);
     //  hard edges everywhere (a vertex for each face it touches, as flat
     //  shaded models come) leave it little it may join: tried again letting
     //  it join across them, where that gets much nearer the share
     if (out.length > target * 1.5) {
-        const [across] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, attributes, 8, weights, null, target, MaxShapeError, ['Permissive']);
+        const [across] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, attributes, 8, weights, null, target, maxError, ['Permissive']);
         if (across.length < out.length * 0.8) {
             out = across;
         }
