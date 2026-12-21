@@ -12,6 +12,8 @@ const ViewApiVersion = Version as string;
 const ViewCallNames = Names as string[];
 const viewApi = api0 as (page: Record<string, unknown>) => Record<string, unknown>;
 
+import { HostScripts } from '../src/model_files.ts';
+
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 describe('the view API', () => {
@@ -75,5 +77,24 @@ describe('the view API', () => {
             Object.keys(api).sort(),
             ['coarse', 'holdMs', 'send', 'state', 'version', 'zone']
         );
+    });
+
+    it("hosts others' views only as written: sandboxed without its own origin, fetching only the hub's files, keeping only a view's settings", () => {
+        const host = read('../web/view_frame.js');
+        const code = host.split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
+        assert.match(code, /frame\.setAttribute\('sandbox', 'allow-scripts allow-pointer-lock'\);/);
+        assert.doesNotMatch(code, /allow-same-origin|allow-top-navigation|allow-popups|allow-forms|allow-modals/);
+        assert.match(code, /frame\.setAttribute\('allow', 'fullscreen; xr-spatial-tracking; gamepad'\);/);
+        //  one fetch, of a hub file by hash, checked first
+        assert.equal([...code.matchAll(/\bfetch\s*\(/g)].length, 1);
+        assert.match(code, /const AssetRe = \/\^\\\/\(\?:assets\|node\\\/files\)\\\/\[0-9a-f\]\{64\}\$\/;/);
+        assert.match(code, /if \('string' !== typeof url \|\| !AssetRe\.test\(url\)\) \{/);
+        //  storage: a view's own settings, under its hash, and no more than allowed
+        assert.deepEqual([...code.matchAll(/localStorage\.(\w+)\(([^,)]*)/g)].map(m => `${m[1]}(${m[2]})`), ['getItem(key)', 'setItem(key)']);
+        assert.match(code, /const key = 'hub-view-saved:' \+ listing\.hash;/);
+        assert.match(code, /if \(text\.length <= MostSaved\)/);
+        //  acts checked against what its manifest declared, before the page sends them
+        assert.match(code, /if \(!act \|\| !acts\.has\(act\)\) \{\s*post\(\{ type: 'refused'/);
+        assert.equal(HostScripts.length, 1);
     });
 });

@@ -28,6 +28,10 @@ ${StageStyle}
 
 //  the hub's own, in web/
 export const ViewerScripts = ['model_page.js', 'model_viewer.js', 'model_file.js', 'model_load.js', 'space_3d.js', 'space_fx.js', 'space_wires.js', 'space_screens.js', 'floor_way.js', 'model_stage.js', 'look_preview.js', 'chooser.js', 'look_options.js', 'mouth_shapes.js', 'model_wake.js', 'view_api.js'];
+//  The map page's own scripts that host others' views (H42 step 2): not held
+//  to the model viewer's rules (they make a frame, fetch the hub's files for
+//  a view, keep its settings), but to their own (view_api.test.ts)
+export const HostScripts = ['view_frame.js'];
 
 //  the copy of three.js, by the paths the viewer and its files import
 export const VendoredScripts = [
@@ -115,7 +119,7 @@ export const SkyPath = '/web/sky/sky.hdr';
 export const SharedClips = ['idle', 'walk', 'run', 'sit_down', 'sit', 'stand_up'];
 
 const Files = new Map<string, string>([
-    ...ViewerScripts.map(name => [`/web/${name}`, join(control, 'web', name)] as [string, string]),
+    ...[...ViewerScripts, ...HostScripts].map(name => [`/web/${name}`, join(control, 'web', name)] as [string, string]),
     ...VendoredScripts.map(
         path => [`/vendor/three/${path}`, join(control, 'vendor', 'three', ...path.split('/'))] as [string, string]
     ),

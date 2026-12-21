@@ -111,6 +111,15 @@ body:has(.world.full) { overflow: hidden; }
 .world:fullscreen .space-3d .view, .world.full .space-3d .view { flex: 1 1 0; min-height: 0; overflow: hidden; }
 .world:fullscreen .space-3d .build-panel, .world.full .space-3d .build-panel { max-height: 40%; overflow: auto; }
 .world .world-view .map-stage[hidden], .world .world-view .space-3d[hidden] { display: none; }
+/* a view someone made, in its frame (H42 step 2, web/view_frame.js) */
+.space-view iframe.view-frame { display: block; width: 100%; height: min(70vh, 640px); border: 0; background: #101018; }
+.world:fullscreen .space-view iframe.view-frame, .world.full .space-view iframe.view-frame { flex: 1 1 0; height: auto; min-height: 0; }
+.views-menu { margin: var(--s2) 0; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius); max-width: 34rem; }
+.views-menu[hidden] { display: none; }
+.views-menu ul { list-style: none; margin: var(--s1) 0; padding: 0; }
+.views-menu li { margin: var(--s1) 0; }
+.views-menu li button { text-align: left; }
+.views-menu .view-acts { font-size: var(--t-xs); }
 @media (max-width: 60rem) {
   .world-main { grid-template-columns: minmax(0, 1fr); }
   .world.hud .world-side { top: auto; left: var(--s2); width: auto; height: 50%; }
@@ -342,7 +351,15 @@ body > .screen-view { position: fixed; z-index: 60; }
 <div class="drop-body"><p class="space-places" id="space-places"></p></div></details>
 <span class="space-switch seg" id="space-switch" role="group" aria-label="View" hidden>
 <button type="button" id="view-2d" aria-pressed="true">2D</button>
-<button type="button" id="view-3d" aria-pressed="false">3D</button></span>
+<button type="button" id="view-3d" aria-pressed="false">3D</button>
+<button type="button" id="view-other" aria-pressed="false" aria-haspopup="true" aria-expanded="false">Views</button></span>
+<div id="views-menu" class="views-menu" hidden>
+<p class="dim">Views others made, each in a frame of its own: it sees what you see, and can do only what it says it does.</p>
+<ul id="views-list"></ul>
+<label>Try a view from your device (a .zip) <input type="file" id="view-file" accept=".zip,application/zip"></label>
+<label><input type="checkbox" id="view-own-theme"> Keep my own page theme when a view brings one</label>
+<p id="views-said" class="dim" aria-live="polite"></p>
+</div>
 <span class="voice-bar" id="voice-bar" hidden${voice ? ' data-voice="on"' : ''}><button type="button" id="voice-on" aria-pressed="false">Voice</button>
 <button type="button" id="voice-mic" aria-pressed="false" hidden title="Your mic on or off; or hold the Talk key (Z, unless you changed it in Controls)">Mic</button> <span id="voice-talk" class="dim" hidden></span>
 <button type="button" id="voice-retry" class="small" hidden>Try again</button> <span id="voice-said" class="dim" role="status"></span></span>
@@ -382,6 +399,7 @@ ${opts.menu ?? ''}</div></details>
 <svg id="map" class="map" viewBox="0 0 800 520" role="application" aria-roledescription="map" aria-label="Map of the common space" hidden></svg>
 <section id="build-panel" class="build-panel" aria-label="The thing selected" hidden></section></div>
 <div id="space-3d" class="space-3d" hidden></div>
+<div id="space-view" class="space-3d space-view" hidden></div>
 <div id="face-wheel" class="face-wheel" role="menu" aria-label="Faces and emoji" hidden></div>
 </div>
 <aside id="world-side" class="world-side" aria-label="The place in words">
@@ -3340,12 +3358,14 @@ ${RoomSoundJs}
     }
     //  in 3D, the map in the text panel, where one wants it
     function placeMap() {
-        var side = byId('side-map'), there = threeD && layout.map && layout.text;
+        //  the map beside the 3D view, or a view someone made (H42), as it is
+        var aside = threeD || viewing;
+        var side = byId('side-map'), there = aside && layout.map && layout.text;
         if (there && svg.parentNode !== side) { side.appendChild(svg); }
-        if (!threeD && svg.parentNode !== stage) { stage.insertBefore(svg, buildPanel); }
+        if (!aside && svg.parentNode !== stage) { stage.insertBefore(svg, buildPanel); }
         side.hidden = !there;
         //  (the 2D stage, with nothing in it, out of the 3D view's way)
-        stage.hidden = !!threeD;
+        stage.hidden = !!aside;
         if (state) { draw(); }
     }
     ['text', 'map', 'hud'].forEach(function (k) {
@@ -4629,6 +4649,7 @@ ${RoomSoundJs}
     }
     function to3d() {
         if (threeD) { return; }
+        leaveView();
         threeD = true;
         pressedOf(true);
         if (!layout.map) { svg.setAttribute('hidden', ''); }
@@ -4654,6 +4675,7 @@ ${RoomSoundJs}
         });
     }
     function to2d() {
+        leaveView();
         if (view3d) {
             //  build mode's parts back where they were
             stage.insertBefore(buildBar, stage.firstChild);
@@ -4678,6 +4700,106 @@ ${RoomSoundJs}
     }
     byId('view-3d').addEventListener('click', to3d);
     byId('view-2d').addEventListener('click', to2d);
+
+    //  ── Views others made (H42 step 2, build_view_host.md): the hub's own
+    //  and those one is trying, each run in a sandboxed frame by
+    //  web/view_frame.js, given the view API as messages and nothing else
+    var boxView = byId('space-view'), viewsMenu = byId('views-menu'), viewFrame = null, viewing = false;
+    var ActWords = { move: 'move you', use: 'use things', carry: 'carry and throw things', build: 'build' };
+    function viewSaid(text) { byId('views-said').textContent = text; }
+    //  a view's page theme (decision 6): the page's controls in its colours
+    //  while it's in use, unless one keeps one's own; checked by the hub as
+    //  people's themes are (view_packages.ts viewTheme)
+    var themeStyle = null;
+    function keepOwnTheme() { try { return '1' === localStorage.getItem('hub-view-own-theme'); } catch (err) { return false; } }
+    byId('view-own-theme').checked = keepOwnTheme();
+    byId('view-own-theme').addEventListener('change', function (e) {
+        try { localStorage.setItem('hub-view-own-theme', e.target.checked ? '1' : '0'); } catch (err) { /* this page only */ }
+        if (e.target.checked) { viewTheme(null); } else if (viewFrame) { viewTheme(viewFrame.listing); }
+    });
+    function viewTheme(listing) {
+        if (themeStyle) { themeStyle.remove(); themeStyle = null; }
+        if (listing && listing.themeCss && !keepOwnTheme()) {
+            themeStyle = document.createElement('style');
+            themeStyle.id = 'view-theme';
+            themeStyle.textContent = listing.themeCss;
+            document.head.appendChild(themeStyle);
+        }
+    }
+    function leaveView() {
+        if (!viewing) { return; }
+        viewTheme(null);
+        if (viewFrame) { viewFrame.stop(); }
+        viewFrame = null;
+        viewing = false;
+        boxView.hidden = true;
+        byId('view-other').setAttribute('aria-pressed', 'false');
+    }
+    function toView(listing) {
+        if (threeD) { to2d(); }
+        leaveView();
+        viewing = true;
+        if (!layout.map) { svg.setAttribute('hidden', ''); }
+        placeMap();
+        boxView.hidden = false;
+        byId('view-2d').setAttribute('aria-pressed', 'false');
+        byId('view-3d').setAttribute('aria-pressed', 'false');
+        byId('view-other').setAttribute('aria-pressed', 'true');
+        closeViews();
+        import('/web/view_frame.js').then(function (m) {
+            if (!viewing) { return; }
+            viewFrame = m.startFrame(boxView, window.hubMap, listing, { told: setStatus });
+            viewTheme(listing);
+        }).catch(function () {
+            setStatus('That view could not load; showing the map.');
+            to2d();
+        });
+    }
+    function listingLine(v) {
+        var li = html('li'), b = html('button', v.name), acts = (v.acts || []).map(function (a) { return ActWords[a] || a; });
+        b.type = 'button';
+        b.addEventListener('click', function () { toView(v); });
+        li.appendChild(b);
+        li.appendChild(html('div', (v.words || '') + ('tried' === v.source ? ' (you\u2019re trying it)' : ''), 'dim'));
+        li.appendChild(html('div', acts.length ? 'It can ' + acts.join(', ') + '.' : 'It only shows; it can\u2019t do anything as you.', 'dim view-acts'));
+        if (v.themeCss) { li.appendChild(html('div', 'It brings a page theme of its own.', 'dim view-acts')); }
+        return li;
+    }
+    function openViews() {
+        viewsMenu.hidden = false;
+        byId('view-other').setAttribute('aria-expanded', 'true');
+        var list = byId('views-list');
+        list.textContent = '';
+        viewSaid('');
+        fetch('/views.json', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (got) {
+            (got.views || []).forEach(function (v) { list.appendChild(listingLine(v)); });
+            if (!(got.views || []).length) { viewSaid('No views here yet.'); }
+        }).catch(function () { viewSaid('The list of views could not load.'); });
+    }
+    function closeViews() {
+        viewsMenu.hidden = true;
+        byId('view-other').setAttribute('aria-expanded', 'false');
+    }
+    byId('view-other').addEventListener('click', function () { if (viewsMenu.hidden) { openViews(); } else { closeViews(); } });
+    byId('view-file').addEventListener('change', function (e) {
+        var file = e.target.files && e.target.files[0];
+        if (!file) { return; }
+        viewSaid('Reading ' + file.name + '\u2026');
+        fetch('/view/try', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/zip' }, body: file })
+            .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+            .then(function (r) {
+                e.target.value = '';
+                if (!r.ok) { viewSaid(r.j.error || 'That view could not be taken.'); return; }
+                var acts = (r.j.acts || []).map(function (a) { return ActWords[a] || a; });
+                //  what it may do, said before it runs (decision 3)
+                if (window.confirm('Try "' + r.j.name + '"? ' + (acts.length ? 'It says it will ' + acts.join(', ') + '.' : 'It only shows; it can\u2019t do anything as you.') + ' It sees what you see here, and nothing else.')) {
+                    toView(r.j);
+                } else {
+                    viewSaid('Not tried. It\u2019s in the list for a few hours if you change your mind.');
+                }
+            })
+            .catch(function () { viewSaid('That view could not be sent.'); });
+    });
     showLayout();
 
     //  ── Voice in places (build_voice.md §2a, voice/space_voice.js): the

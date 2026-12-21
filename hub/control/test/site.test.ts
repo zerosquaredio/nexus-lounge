@@ -26,6 +26,8 @@ import type { AtClient } from '../src/atproto.ts';
 import { AssetLibrary } from '../src/assets.ts';
 import { bake } from '../src/bake.ts';
 import { pageThemeProblems, PageThemes } from '../src/page_themes.ts';
+import { ViewPackages } from '../src/view_packages.ts';
+import { zip } from '../src/zip.ts';
 import { OtherSysopDid, SysopDid, testConfig, testFont, testRegistry } from './helpers.ts';
 import { checkDef, checkInput, checkOutput } from './lexicon_check.ts';
 
@@ -1164,6 +1166,60 @@ describe('the art the hub offers (assets, a first slice)', () => {
         assert.equal((await call('GET', '/art')).status, 404);
         assert.equal((await call('GET', '/art.json')).status, 404);
     });
+});
+
+describe("views others made (H42 step 2)", () => {
+    const zipOf = (f: Record<string, string>) => zip(Object.entries(f).map(([name, data]) => ({ name, data })));
+    const view = (more: Record<string, unknown> = {}) => ({
+        'view.json': JSON.stringify({ name: 'Probe', words: 'A test.', version: '1', view: ['1.0'], runtime: ['canvas2d'], acts: ['move'], ...more }),
+        'index.html': '<!doctype html><script type="module" src="v.js"></script>',
+        'v.js': 'export {};',
+    });
+
+    it("lists the hub's own views to someone signed in, and serves each one's files by hash under its own policy", async () => {
+        const views = new ViewPackages();
+        const own = views.tryZip('did:plc:nobody', zipOf(view()));
+        assert.ok('hash' in own);
+        await start(false, {}, null, null, {}, () => ({ views }));
+        assert.equal((await call('GET', '/views.json')).status, 401);
+        const page = await call('GET', `/view/${own.hash}/`);
+        assert.equal(page.status, 200);
+        assert.match(page.body, /<script type="module" src="v.js">/);
+        const csp = String(page.headers['content-security-policy']);
+        assert.match(csp, /sandbox allow-scripts allow-pointer-lock/);
+        assert.ok(csp.includes(`connect-src ${origin}/view/${own.hash}/`));
+        assert.ok(csp.includes(`frame-ancestors ${origin}`));
+        assert.equal(page.headers['access-control-allow-origin'], '*');
+        assert.equal((await call('GET', `/view/${own.hash}/v.js`)).headers['content-type'], 'text/javascript; charset=utf-8');
+        assert.equal((await call('GET', `/view/${own.hash}/missing.js`)).status, 404);
+        assert.equal((await call('GET', `/view/${'0'.repeat(64)}/`)).status, 404);
+        assert.equal((await call('GET', `/view/${own.hash}/..%2Fview.json`)).status, 404);
+    });
+
+    it("takes a view to try from someone's device, from the hub's own pages, listing it for them alone", async () => {
+        await start(false);
+        const ana = await signedIn();
+        const zipped = { body: zipOf(view()), type: 'application/zip' };
+        assert.equal((await call('POST', '/view/try', { raw: zipped })).status, 401);
+        assert.equal((await call('POST', '/view/try', { raw: zipped, cookie: ana, origin: 'https://elsewhere.example' })).status, 403);
+        const bad = await call('POST', '/view/try', { raw: { body: zipOf({ 'index.html': 'x' }), type: 'application/zip' }, cookie: ana });
+        assert.equal(bad.status, 400);
+        assert.match(JSON.parse(bad.body).error, /no view.json/);
+        const tried = await call('POST', '/view/try', { raw: zipped, cookie: ana });
+        assert.equal(tried.status, 200);
+        const listing = JSON.parse(tried.body);
+        assert.equal(listing.name, 'Probe');
+        assert.deepEqual(listing.acts, ['move']);
+        assert.equal(listing.source, 'tried');
+        assert.equal(listing.url, `/view/${listing.hash}/`);
+        const mine = JSON.parse((await call('GET', '/views.json', { cookie: ana })).body);
+        assert.equal(mine.protocol, '1.0');
+        assert.ok(mine.views.some((v: { hash: string }) => v.hash === listing.hash));
+        const other = await signedIn({ did: OtherSysopDid, handle: 'other.example' });
+        assert.ok(!JSON.parse((await call('GET', '/views.json', { cookie: other })).body).views.some((v: { hash: string }) => v.hash === listing.hash));
+    });
+
+
 });
 
 describe('page themes (how a person sees the hub)', () => {

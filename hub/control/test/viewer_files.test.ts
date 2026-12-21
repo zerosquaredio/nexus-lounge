@@ -12,6 +12,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { EditedModels, VendoredScripts, ViewerPolicy, ViewerScripts, routes } from './viewer_harness.ts';
+import { HostScripts } from '../src/model_files.ts';
 import { editGlb, hostile, packGlb } from './glb.ts';
 
 const control = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -221,7 +222,7 @@ describe('the viewer', () => {
 
     it('is the scripts the harness serves, no more and no fewer', () => {
         //  and the theme editor's, which its page serves itself (step 5)
-        assert.deepEqual(filesUnder(join(control, 'web')), [...ViewerScripts, 'theme_edit.js'].sort());
+        assert.deepEqual(filesUnder(join(control, 'web')), [...ViewerScripts, ...HostScripts, 'theme_edit.js'].sort());
     });
 
     it('uses nothing the model page forbids', () => {

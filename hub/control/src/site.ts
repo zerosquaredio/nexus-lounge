@@ -215,6 +215,8 @@ import { mobId, Mobs } from './mobs.ts';
 import { Groups, parseSet, type GroupSet } from './groups.ts';
 import { MobActionNames } from './object_actions.ts';
 import { dirname as dirOf, join as joinPath } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DefaultViewLimits, ViewPackages, ViewPath, ViewProtocol, viewFileHeaders, type ViewPackage } from './view_packages.ts';
 import { SpaceNowFile, SpaceNowWriter } from './space_now.ts';
 import { HubAccountMetadataPath, HubAccountWebCallbackPath, type HubAccountInfo } from './hub_account.ts';
 import {
@@ -263,6 +265,8 @@ export interface HubAccountLike {
 
 export interface SiteDeps {
     config: HubConfig;
+    //  views' packages (H42, view_packages.ts): the hub's own (views/) loaded if not given
+    views?: ViewPackages;
     //  the hub's words in each language (strings.ts); its own locales/ if not given
     strings?: Strings;
     registry: Registry;
@@ -503,6 +507,34 @@ async function readForm(req: IncomingMessage): Promise<URLSearchParams> {
     return new URLSearchParams(await readBody(req, MaxForm));
 }
 
+//  Views (H42): the hub's own folder of them; where someone's list is, and
+//  where one tries a view from their device
+const ViewsDir = joinPath(dirOf(fileURLToPath(import.meta.url)), '..', 'views');
+export const ViewsListPath = '/views.json';
+export const ViewTryPath = '/view/try';
+
+//  A view as a list shows it: what it is, what it needs, what it may do
+export function viewListing(p: ViewPackage): Record<string, unknown> {
+    const m = p.manifest;
+    return {
+        hash: p.hash,
+        url: `${ViewPath}${p.hash}/`,
+        name: m.name,
+        words: m.words,
+        version: m.version,
+        ...(m.credit ? { credit: m.credit } : {}),
+        ...(m.licence ? { licence: m.licence } : {}),
+        view: m.view,
+        runtime: m.runtime,
+        acts: m.acts,
+        ...(m.level ? { level: m.level } : {}),
+        bytes: p.bytes,
+        source: p.source,
+        ...(p.themeCss ? { themeCss: p.themeCss } : {}),
+        ...(p.themeProblem ? { themeProblem: p.themeProblem } : {}),
+    };
+}
+
 export function createSite(deps: SiteDeps): Site {
     const { config, registry, signin } = deps;
     const art = deps.art ?? null;
@@ -512,6 +544,14 @@ export function createSite(deps: SiteDeps): Site {
     const log = deps.log ?? (() => {});
     const now = deps.now ?? Date.now;
     const strings = deps.strings ?? Strings.fromDir(LocalesDir);
+    //  views anyone made (H42): the hub's own from its views/ folder
+    const views =
+        deps.views ??
+        (() => {
+            const v = new ViewPackages({ log });
+            v.loadDir(ViewsDir);
+            return v;
+        })();
     for (const problem of strings.problems) {
         log(`languages: ${problem}`);
     }
@@ -3286,7 +3326,7 @@ the name the system gives, never as your own account.</p>
         //  its https address, which its client asks first
         const voice = deps.voice ? ` ${deps.voice.url} ${deps.voice.url.replace(/^ws/, 'http')}` : '';
         return {
-            'Content-Security-Policy': `default-src 'none'; script-src 'self' ${DrawingModels}; ${DrawingWorkers}${deps.voice ? " 'self'" : ''}; connect-src 'self' ${socket}${voice}; style-src 'unsafe-inline'; img-src 'self' blob:; media-src 'self'${streams}; font-src 'self'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'`,
+            'Content-Security-Policy': `default-src 'none'; script-src 'self' ${DrawingModels}; ${DrawingWorkers}${deps.voice ? " 'self'" : ''}; connect-src 'self' ${socket}${voice}; style-src 'unsafe-inline'; img-src 'self' blob:; media-src 'self'${streams}; font-src 'self'; form-action 'self' https:; frame-src ${config.site.publicUrl.replace(/\/$/, '')}${ViewPath}; frame-ancestors 'none'; base-uri 'none'`,
         };
     }
 
@@ -6185,6 +6225,52 @@ ${footer()}`,
                 });
             }
             return uploadLook(req, res, url, who.did, room);
+        }
+
+        //  a view's package's files (H42, build_view_host.md §2.1): to anyone
+        //  with its hash, under its own policy (view_packages.ts)
+        if (('GET' === req.method || 'HEAD' === req.method) && path.startsWith(ViewPath)) {
+            const m = /^\/view\/([0-9a-f]{64})\/(.*)$/.exec(path);
+            let file: ReturnType<ViewPackages['file']> = null;
+            try {
+                file = m ? views.file(m[1]!, decodeURIComponent(m[2]!)) : null;
+            } catch {
+                file = null;
+            }
+            if (!m || !file) {
+                res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Access-Control-Allow-Origin': '*' });
+                return void res.end('Nothing here.\n');
+            }
+            res.writeHead(200, { ...viewFileHeaders(config.site.publicUrl, m[1]!, file.type, file.document), 'Content-Length': String(file.body.length) });
+            return void res.end('HEAD' === req.method ? undefined : file.body);
+        }
+        //  the views someone may choose: the hub's own, and those they're trying
+        if ('GET' === req.method && ViewsListPath === path) {
+            if (!who) {
+                return json(res, 401, { error: 'Sign in first.' });
+            }
+            return json(res, 200, { protocol: ViewProtocol, views: views.list(who.did).map(viewListing) });
+        }
+        //  a view from someone's own device, to try (decision 4: no review)
+        if ('POST' === req.method && ViewTryPath === path) {
+            if (req.headers.origin !== config.site.publicUrl) {
+                return json(res, 403, { error: 'That came from somewhere else.' });
+            }
+            if (!who) {
+                return json(res, 401, { error: 'Sign in first.' });
+            }
+            let body: Buffer;
+            try {
+                body = await readRaw(req, DefaultViewLimits.bytes + 1024 * 1024);
+            } catch (e) {
+                return json(res, 413, { error: (e as Error).message });
+            }
+            const tried = views.tryZip(who.did, body);
+            if ('problem' in tried) {
+                return json(res, 400, { error: `This hub can't run that view: ${tried.problem}.` });
+            }
+            log(`views: ${who.did} is trying "${tried.manifest.name}" (${tried.hash.slice(0, 12)}…, ${tried.bytes} bytes)`);
+            return json(res, 200, viewListing(tried));
         }
 
         if ('POST' === req.method) {

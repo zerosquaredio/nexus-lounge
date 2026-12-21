@@ -1,0 +1,38 @@
+{
+  "name": "Top down",
+  "words": "The room from above, plain: walls, exits, things and people. Click the floor to walk there, or an exit to go through it. The example view: copy it to make your own.",
+  "version": "1.0",
+  "credit": "The hub's own (view host example)",
+  "licence": "BSD-2-Clause",
+  "entry": "index.html",
+  "view": [
+    "1.0"
+  ],
+  "runtime": [
+    "canvas2d"
+  ],
+  "acts": [
+    "move"
+  ],
+  "level": "2d",
+  "theme": {
+    "colours": {
+      "bg": "#101018",
+      "fg": "#e8e8f0",
+      "dim": "#a8a8bc",
+      "line": "#3a3a52",
+      "accent": "#7fd4c0",
+      "ok": "#6fdc8c",
+      "caution": "#ffd25a",
+      "danger": "#ff7a7a",
+      "board": "#4fb3ff",
+      "person": "#ff4fd8",
+      "person2": "#c9a227"
+    },
+    "fonts": {
+      "body": "sans",
+      "heading": "sans"
+    },
+    "art": "pictures"
+  }
+}

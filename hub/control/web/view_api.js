@@ -101,3 +101,35 @@ export function viewApi(page) {
     }
     return Object.freeze(api);
 }
+
+//  ── Views in a frame (build_view_host.md step 2) ──────────────────────
+
+//  What a view may declare it does as its viewer (decision 3), and the
+//  space messages (and, for edit, its ops) each covers. A view sends only
+//  what its manifest's acts cover; the hub checks each as always
+const CarryEdits = ['take', 'drop', 'home', 'throw'];
+const UseEdits = ['use', 'touch', 'sit', 'stand', 'tune', 'interface', 'files', 'copy'];
+export const ActKinds = {
+    move: ['go', 'approach', 'walk', 'jump', 'head', 'stop', 'face', 'express'],
+    use: ['use'],
+    carry: [],
+    //  building in words; every edit not another act's is building too
+    build: ['build'],
+};
+
+//  The act a space message is, or null for one no view may send (opening
+//  a board, "at", is the host's own)
+export function actOf(kind, op) {
+    if ('edit' === kind) {
+        if ('string' !== typeof op) {
+            return null;
+        }
+        return CarryEdits.includes(op) ? 'carry' : UseEdits.includes(op) ? 'use' : 'build';
+    }
+    for (const [act, kinds] of Object.entries(ActKinds)) {
+        if (kinds.includes(kind)) {
+            return act;
+        }
+    }
+    return null;
+}

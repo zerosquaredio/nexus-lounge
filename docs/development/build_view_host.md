@@ -316,6 +316,55 @@ The map's 2D view and the 3D view move onto the same host API:
    repo, small and plain (a top-down Canvas 2D view of the room), as the
    example for others and the host's test. Trying a view from one's own
    device on the map. A view's page theme applied to the host's controls.
+   **Built 2026-12-21:**
+   - **Packages** (`src/view_packages.ts`): `view.json` checked (name,
+     entry, `view` versions, `runtime`, `acts` of move, use, carry,
+     build; `level`; `theme`), files of the kinds a view may have, 64 MB
+     and 1,000 files; known by a hash of their files; the hub's own from
+     `hub/control/views/<name>/`, and one tried from a ZIP (`POST
+     /view/try`, signed in, from the hub's own pages; a ZIP reader added
+     to `zip.ts`, refusing names that aren't plain paths and holding
+     sizes as it inflates), kept 6 hours (50 at most), listed for the one
+     trying it, its address working for anyone with the hash.
+   - **Served** at `/view/<hash>/<path>` with its own policy: its own
+     files and nothing else (scripts, styles, pictures, fonts, workers,
+     and `connect-src` its own path), WebAssembly allowed, sandboxed
+     (`allow-scripts allow-pointer-lock`), framed by the hub alone,
+     `Access-Control-Allow-Origin: *` (its frame's origin is no one's),
+     cached for good. The space page allows frames from `/view/` alone.
+     `GET /views.json` lists one's views.
+   - **The host** (`web/view_frame.js`): the frame
+     (`sandbox="allow-scripts allow-pointer-lock"`, `allow="fullscreen;
+     xr-spatial-tracking; gamepad"`), a `MessageChannel` handed over on
+     load, and the protocol in the file's header: the live state as the
+     viewer has it (at most 10 a second), people's positions (15 a second
+     while anyone moves), who's speaking; acts checked against the
+     manifest (`view_api.js` `actOf`: move covers go, approach, walk,
+     jump, head, stop, face, express; use covers use and the everyday
+     edits; carry take, drop, home, throw; build typed commands and every
+     other edit; `at` none: the host's) before the page sends them;
+     opening the page's panels; the hub's files by hash fetched as the
+     viewer (`/assets/<hash>`, `/node/files/<hash>` alone); 64 KB of
+     settings per view, kept by the page.
+   - **The sample view**, Top down (`views/topdown/`): the room from
+     above, click to walk or go through an exit, `acts: ["move"]`, a dark
+     page theme; and `view_client.js`, the protocol from a view's side,
+     for view makers to copy.
+   - **The map page:** a Views button beside 2D and 3D listing the hub's
+     own and those one tries, with what each can do; Try a view from
+     your device (a .zip), saying what it will do before it runs; the map
+     moved aside as for 3D; a view's page theme on the page's controls
+     while it's in use (checked by the same code as people's themes:
+     `themeFromForm`, contrast included; one that fails left off, the
+     view still taken), with "Keep my own page theme".
+   - **Tried in a browser:** the sample listed, drawn and walked in; from
+     inside the frame, the page, cookies, storage and fetching `/me`,
+     `/views.json` or an outside site all refused, its origin `null`; a
+     test view declaring `move` alone had building (by edit and by
+     command), carrying and opening a board refused, none reaching the
+     page's send, nothing built; it got a model by hash through the
+     host, and was refused `/me`; its settings kept; the view's theme on
+     while shown and gone after.
 3. **Packages from elsewhere:** the manifest's lexicon and checks;
    packages from the library, boards (H34) and nodes; review and
    offering; choosing on `/me` and the map's switch; ratings.
