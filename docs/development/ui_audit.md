@@ -200,7 +200,7 @@ The BBS and Pink themes apply cleanly to plain pages and the 2D map (`space-desk
 
 ## 6. What a design system for this hub should define
 
-Keep the six-slot theme model (`src/views.ts`). Every new colour must be a slot a theme can set and that is contrast-checked. Build it as one shared stylesheet in `html.ts` (or a `ui.ts`), not more inline blocks.
+Keep the six-slot theme model (`src/page_themes.ts`, called `views.ts` until 2026-12-21). Every new colour must be a slot a theme can set and that is contrast-checked. Build it as one shared stylesheet in `html.ts` (or a `ui.ts`), not more inline blocks.
 
 **Type scale (rem, 16px base):**
 

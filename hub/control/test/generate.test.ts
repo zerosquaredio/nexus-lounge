@@ -8,7 +8,7 @@ import {
     ViewCookieFirstRe2,
     ViewCookieRe2,
 } from '../src/generate.ts';
-import { ViewCookie } from '../src/views.ts';
+import { ThemeCookie } from '../src/page_themes.ts';
 import { makeConfig } from '../src/config.ts';
 import { AllowedLocations } from '../src/rules.ts';
 import { testConfig } from './helpers.ts';
@@ -103,7 +103,7 @@ describe('generated configs', () => {
         const bbs = text.slice(text.indexOf('handle @bbs'), text.indexOf('handle {', text.indexOf('handle @bbs')));
         assert.ok(bbs.includes(`header_up Cookie ${ViewCookieFirstRe2} ""
 				header_up Cookie ${ViewCookieRe2} ""`));
-        assert.ok(ViewCookieRe2.includes(`${ViewCookie}=`) && ViewCookieFirstRe2.includes(`${ViewCookie}=`));
+        assert.ok(ViewCookieRe2.includes(`${ThemeCookie}=`) && ViewCookieFirstRe2.includes(`${ThemeCookie}=`));
         //  Caddy's two replacements, in order: the header a BBS then gets
         const seen = (cookie: string) =>
             cookie

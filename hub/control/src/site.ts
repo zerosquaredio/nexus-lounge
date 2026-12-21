@@ -165,8 +165,8 @@ import { DrawingModels, DrawingWorkers, modelPagePolicy, viewerFile, ViewerStyle
 import { boardReport, LookPreviews, PreviewFilePath, PreviewPath, previewPageBody, PreviewStyle } from './look_preview.ts';
 import { gridText, parseAnsi } from './ansi.ts';
 import { artHtml, ArtStyle } from './art_html.ts';
-import { AtkinsonPaths, type View, viewCss, ViewCookie, ViewPath, viewPicker, Views } from './views.ts';
-import { MaxThemeName, Themes, themeFromForm, themeView, themeViewId, valuesOf } from './themes.ts';
+import { AtkinsonPaths, type PageTheme, pageThemeCss, ThemeCookie, ThemeChoicePath, OldThemeChoicePath, pageThemePicker, PageThemes } from './page_themes.ts';
+import { MaxThemeName, Themes, themeFromForm, asPageTheme, pageThemeIdOf, valuesOf } from './themes.ts';
 import { BoardThemePath, boardThemeSection, ThemeDeletePath, themeEditor, ThemePath, themesPage, ThemeScriptPath } from './theme_page.ts';
 import type { AssetLibrary, PublicItem } from './assets.ts';
 import type { Pictures } from './pictures.ts';
@@ -1865,25 +1865,25 @@ export function createSite(deps: SiteDeps): Site {
         res.end(withView(res, html));
     }
 
-    //  The viewer's view (views.ts), on every page the hub makes, its
+    //  The viewer's page theme (page_themes.ts), on every page the hub makes, its
     //  sign-in, token and report pages included, and on BBSes' own pages
     //  at their addresses, where the menu sends the choice to the hub's
     //  site and comes back. A view is only colours, fonts and how art is
-    //  drawn (views.ts), so it can't hide or fake anything on a page
+    //  drawn (page_themes.ts), so it can't hide or fake anything on a page
     function withView(res: ServerResponse, html: string): string {
         if (!html.includes('<!--hub:nav-->')) {
             return html;
         }
         const req = res.req;
         const path = new URL(req?.url ?? '/', 'http://hub').pathname;
-        const view = viewOf(req);
+        const view = pageThemeOf(req);
         const label = labelForHost(req?.headers.host, config.domain);
         const lang = langOf(req);
         return html
             .replace('<html lang="en">', `<html lang="${esc(lang)}" data-view="${view.id}" data-art="${view.art}">`)
             //  strings the shared page frame marks (html.ts), its English inside
             .replace(/<!--hub:t:([a-zA-Z0-9.]+)-->[^<]*<!--\/hub:t-->/g, (_, key: string) => esc(strings.t(lang, key)))
-            .replace('</head>', `<style>${viewCss(view)}</style>\n</head>`)
+            .replace('</head>', `<style>${pageThemeCss(view)}</style>\n</head>`)
             .replace('<!--hub:nav-->', hubNav(req, label ? null : path, label ? config.site.publicUrl : ''));
     }
 
@@ -1956,19 +1956,19 @@ export function createSite(deps: SiteDeps): Site {
     //  viewer chose (kept with them when signed in, else in their browser),
     //  if they may still use it; else, on a board's own pages, the one the
     //  board offers; else the hub's
-    function viewOf(req: IncomingMessage | undefined): View {
+    function pageThemeOf(req: IncomingMessage | undefined): PageTheme {
         if (!req) {
-            return Views[0]!;
+            return PageThemes[0]!;
         }
         const jar = cookies(req);
         const viewer = signin.session(jar[Cookie])?.did ?? null;
         const board = labelForHost(req.headers.host, config.domain);
-        const chosen = themes.viewFor((viewer ? themes.choice(viewer) : null) ?? jar[ViewCookie], viewer, board);
+        const chosen = themes.pageThemeFor((viewer ? themes.choice(viewer) : null) ?? jar[ThemeCookie], viewer, board);
         if (chosen) {
             return chosen;
         }
         const offered = board ? themes.boardTheme(board) : null;
-        return (null === offered ? null : themes.viewFor(themeViewId(offered), viewer, board)) ?? Views[0]!;
+        return (null === offered ? null : themes.pageThemeFor(pageThemeIdOf(offered), viewer, board)) ?? PageThemes[0]!;
     }
 
     //  The theme page's list for |who|, with how the last change went
@@ -1978,17 +1978,17 @@ export function createSite(deps: SiteDeps): Site {
         return themesPage({
             mine,
             shared,
-            current: viewOf(req),
-            starts: [...Views, ...mine.map(themeView), ...shared.map(themeView)],
+            current: pageThemeOf(req),
+            starts: [...PageThemes, ...mine.map(asPageTheme), ...shared.map(asPageTheme)],
             notice,
         });
     }
 
     //  The themes a viewer may pick from, beyond the hub's: their own, and
     //  the one they have on now
-    function pickable(did: string | null, current: View): View[] {
-        const own = did ? themes.mine(did).map(themeView) : [];
-        return own.some(v => v.id === current.id) || Views.some(v => v.id === current.id) ? own : [...own, current];
+    function pickable(did: string | null, current: PageTheme): PageTheme[] {
+        const own = did ? themes.mine(did).map(asPageTheme) : [];
+        return own.some(v => v.id === current.id) || PageThemes.some(v => v.id === current.id) ? own : [...own, current];
     }
 
     //  The view cookie: for the hub's whole domain when its site is at that
@@ -1999,7 +1999,7 @@ export function createSite(deps: SiteDeps): Site {
     function viewCookie(id: string): string {
         const host = new URL(config.site.publicUrl).hostname;
         const domain = host === config.domain ? `; Domain=${config.domain}` : '';
-        return `${ViewCookie}=${id}; Path=/${domain}; SameSite=Lax; Max-Age=${365 * 24 * 60 * 60}${
+        return `${ThemeCookie}=${id}; Path=/${domain}; SameSite=Lax; Max-Age=${365 * 24 * 60 * 60}${
             secure ? '; Secure' : ''
         }`;
     }
@@ -3070,7 +3070,7 @@ Speech is made in each listener's browser (a download of about 95 MB the first t
 <script type="module" src="/voice/mic_test.js"></script>`;
     }
 
-    function profilePage(who: WebSession, profile: Profile, view: View = viewOf(undefined)): string {
+    function profilePage(who: WebSession, profile: Profile, view: PageTheme = pageThemeOf(undefined)): string {
         const shown = profile.presence
             ? `<p><strong>On:</strong> others in the common space can see that you are around, and which
 system you are on.</p>
@@ -3112,7 +3112,7 @@ ${mudKeysSection(who)}
 <h2>Page theme</h2>
 <p>How the hub's pages look to you: colours, fonts, and how art is drawn. Kept with you, so it follows
 you to your other devices and to systems' own pages here.</p>
-<p>${viewPicker(view, '/me', ViewPath, pickable(who.did, view))}</p>
+<p>${pageThemePicker(view, '/me', ThemeChoicePath, pickable(who.did, view))}</p>
 <p><a href="${ThemePath}">Make your own theme, or use one someone shared</a></p>
 <h2>What this hub holds about you</h2>
 <p>A copy of everything the hub keeps about you, as a ZIP of files any program can read, with a note on
@@ -5714,7 +5714,7 @@ ${deps.webterm ? `<li><a href="${esc(`${hub}${mudPlayPath(mud.name)}?connect=1`)
             );
         }
         if ('/' === path) {
-            return send(res, 200, boardPage(bbs, viewOf(req)));
+            return send(res, 200, boardPage(bbs, pageThemeOf(req)));
         }
         //  the font views and art use, here as on the hub's site, so the
         //  BBS's page can use it as its own
@@ -5817,7 +5817,7 @@ ${deps.webterm ? `<li><a href="${esc(`${hub}${mudPlayPath(mud.name)}?connect=1`)
             : "<p><strong>Offline.</strong> It hasn't connected to the hub yet.</p>";
     }
 
-    function boardPage(bbs: Bbs, view: View): string {
+    function boardPage(bbs: Bbs, view: PageTheme): string {
         const connect = deps.webterm
             ? `<p><a href="${
                   signOn.offers(bbs.name) ? esc(`${config.site.publicUrl}${SignOnPath}${bbs.name}`) : `${WebTermPath}?connect=1`
@@ -5967,7 +5967,7 @@ permission, or a security problem.${
         );
     }
 
-    function directoryPage(who: WebSession | null, view: View): string {
+    function directoryPage(who: WebSession | null, view: PageTheme): string {
         const directory = deps.directory;
         const ratings = config.directory.ratings;
         const ours = registry
@@ -6192,7 +6192,7 @@ ${footer()}`,
             //  view menu, which BBSes' own pages on the hub show too
             if (
                 req.headers.origin !== config.site.publicUrl &&
-                !(ViewPath === path && fromBoardPage(req.headers.origin))
+                !((ThemeChoicePath === path || OldThemeChoicePath === path) && fromBoardPage(req.headers.origin))
             ) {
                 return send(res, 403, page('Not allowed', '<p>That form came from somewhere else.</p>'));
             }
@@ -6396,7 +6396,7 @@ ${footer()}`,
                 return redirect(res, back);
             }
 
-            if (ViewPath === path) {
+            if (ThemeChoicePath === path || OldThemeChoicePath === path) {
                 //  back to the page it came from, on this hub only
                 const to = viewBack(form.get('back') ?? '/');
                 let board: string | null = null;
@@ -6405,7 +6405,7 @@ ${footer()}`,
                 } catch {
                     board = null;
                 }
-                const view = themes.viewFor(form.get('view'), who?.did ?? null, board);
+                const view = themes.pageThemeFor(form.get('view'), who?.did ?? null, board);
                 if (!view) {
                     return redirect(res, to);
                 }
@@ -7147,7 +7147,7 @@ ${footer()}`,
         }
 
         if ('/' === path) {
-            return send(res, 200, directoryPage(who, viewOf(req)));
+            return send(res, 200, directoryPage(who, pageThemeOf(req)));
         }
 
         //  for monitors outside the hub: 503 when the hub can't carry
@@ -7233,7 +7233,7 @@ ${footer()}`,
             return send(
                 res,
                 200,
-                page(item.name, modelPageBody(item, bbsTitle(item.bbs), 'text' === viewOf(req).art), who ?? undefined),
+                page(item.name, modelPageBody(item, bbsTitle(item.bbs), 'text' === pageThemeOf(req).art), who ?? undefined),
                 { 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl) }
             );
         }
@@ -7727,8 +7727,8 @@ ${footer()}`,
                 return send(res, 200, page(`Change “${t.name}”`, themeEditor({ id: t.id, name: t.name, values: t.values, shared: t.shared, problems: [] }), who), controlsHeaders());
             }
             if (url.searchParams.has('new')) {
-                const from = themes.viewFor(url.searchParams.get('from'), who.did, null) ?? viewOf(req);
-                const name = Views.some(v => v.id === from.id) ? `My ${from.name}` : `${from.name}, mine`;
+                const from = themes.pageThemeFor(url.searchParams.get('from'), who.did, null) ?? pageThemeOf(req);
+                const name = PageThemes.some(v => v.id === from.id) ? `My ${from.name}` : `${from.name}, mine`;
                 return send(res, 200, page('A new theme', themeEditor({ id: null, name: name.slice(0, MaxThemeName), values: valuesOf(from, by), shared: false, problems: [] }), who), controlsHeaders());
             }
             return send(res, 200, page('Themes', themesListFor(req, who), who));
@@ -8048,7 +8048,7 @@ ${footer()}`,
             if (!who) {
                 return redirect(res, '/signin');
             }
-            return send(res, 200, profilePage(who, profiles.get(who.did) ?? profiles.signedIn(who), viewOf(req)), deps.voice ? meHeaders() : {});
+            return send(res, 200, profilePage(who, profiles.get(who.did) ?? profiles.signedIn(who), pageThemeOf(req)), deps.voice ? meHeaders() : {});
         }
 
         return send(res, 404, notFound(req));

@@ -1,20 +1,20 @@
 //  Art drawn on the hub's pages by the hub itself, with no scripts: a board's
 //  splash screen on the directory and on its own page, in the form the
-//  viewer's view asks for (views.ts): a picture, ANSI drawn as coloured
+//  viewer's page theme asks for (page_themes.ts): a picture, ANSI drawn as coloured
 //  characters in the VGA font, or its description.
 
 import { Cp437, parseAnsi, readSauce } from './ansi.ts';
 import { Palette } from './ansi_image.ts';
 import type { AssetLibrary, PublicItem } from './assets.ts';
 import { esc } from './html.ts';
-import type { ArtForm } from './views.ts';
+import type { ArtForm } from './page_themes.ts';
 
 //  The IBM VGA font, for art drawn as characters: VileR's, CC BY-SA 4.0,
 //  served unchanged (fonts/LICENSE-int10h.txt)
 export const VgaFontPath = '/fonts/vga-8x16.woff';
 
 //  The VGA colours, as classes for art drawn as characters. A view with
-//  colours of its own overrides them (views.ts)
+//  colours of its own overrides them (page_themes.ts)
 export const AnsiColours = Palette.map(([r, g, b], i) => {
     const hex = `#${[r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')}`;
     return `.ansi .f${i} { color: ${hex}; } .ansi .b${i} { background: ${hex}; }`;

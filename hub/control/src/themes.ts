@@ -1,5 +1,5 @@
 //  People's own themes (hub plan H44, design pass step 5): a theme is only
-//  values, a view (views.ts): colours for each role, a font from the hub's
+//  values, a page theme (page_themes.ts): colours for each role, a font from the hub's
 //  list, how art is drawn and the 16 ANSI colours, never CSS. Each is
 //  checked before it is kept (themeProblems). A person may share theirs, to
 //  be chosen by others from the hub (the owner's decision: served from the
@@ -11,15 +11,15 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
     type ArtForm,
     type FontId,
-    type View,
-    type ViewColours,
+    type PageTheme,
+    type ThemeColours,
     ansiFrom,
     ColourRoles,
     fontById,
     HexRe,
     themeProblems,
-    Views,
-} from './views.ts';
+    PageThemes,
+} from './page_themes.ts';
 
 export const MaxThemes = 10;
 export const MaxThemeName = 40;
@@ -27,7 +27,7 @@ const Arts: ArtForm[] = ['pictures', 'ansi', 'text'];
 
 //  What a theme holds, as kept (JSON in theme.body)
 export interface ThemeValues {
-    colours: ViewColours;
+    colours: ThemeColours;
     fonts: { body?: FontId; heading?: FontId };
     art: ArtForm;
     //  'auto': worked out from the colours (ansiFrom); else the 16 given
@@ -56,8 +56,8 @@ interface Row {
     updated_at: string;
 }
 
-//  A theme's id as a view's: "theme:12"
-export function themeViewId(id: number): string {
+//  A theme's id as a page theme's: "theme:12"
+export function pageThemeIdOf(id: number): string {
     return `theme:${id}`;
 }
 
@@ -66,11 +66,11 @@ export function themeIdOf(viewId: string | undefined | null): number | null {
     return m ? Number(m[1]) : null;
 }
 
-//  A theme as a view the pages are drawn with
-export function themeView(t: Theme): View {
+//  A theme as a page theme the pages are drawn with
+export function asPageTheme(t: Theme): PageTheme {
     const v = t.values;
     return {
-        id: themeViewId(t.id),
+        id: pageThemeIdOf(t.id),
         name: t.name,
         credit: v.by,
         colours: v.colours,
@@ -80,11 +80,11 @@ export function themeView(t: Theme): View {
     };
 }
 
-//  The values a view has, to start a new theme from (a theme of the hub's
+//  The values a page theme has, to start a new theme from (a theme of the hub's
 //  own colours starts from the Calm one's, as the hub's change with the
 //  device)
-export function valuesOf(view: View, by: string): ThemeValues {
-    const base = view.colours ? view : Views.find(v => 'calm' === v.id)!;
+export function valuesOf(view: PageTheme, by: string): ThemeValues {
+    const base = view.colours ? view : PageThemes.find(v => 'calm' === v.id)!;
     const colours = { ...base.colours! };
     for (const r of ColourRoles) {
         colours[r.slot] = colours[r.slot] ?? (r.slot === 'person2' ? colours.warn : colours.accent);
@@ -110,7 +110,7 @@ export function themeFromForm(form: URLSearchParams, by: string): { name: string
     if (!name) {
         problems.push(`Give it a name of 1 to ${MaxThemeName} characters, on one line`);
     }
-    const colours = {} as ViewColours;
+    const colours = {} as ThemeColours;
     for (const r of ColourRoles) {
         colours[r.slot] = (form.get(`c_${r.slot}`) ?? '').trim().toLowerCase();
     }
@@ -226,7 +226,7 @@ export class Themes {
         if (!r.changes) {
             return false;
         }
-        this.db.prepare('DELETE FROM theme_choice WHERE view = ?').run(themeViewId(id));
+        this.db.prepare('DELETE FROM theme_choice WHERE view = ?').run(pageThemeIdOf(id));
         this.db.prepare('DELETE FROM theme_board WHERE theme = ?').run(id);
         return true;
     }
@@ -245,7 +245,7 @@ export class Themes {
         return !!this.db.prepare('UPDATE theme SET stopped = ? WHERE id = ?').run(stopped ? 1 : 0, id).changes;
     }
 
-    //  The theme |did| chose, as a view's id, if they chose one
+    //  The theme |did| chose, as a page theme's id (kept in theme_choice.view), if they chose one
     choice(did: string): string | null {
         const row = this.db.prepare('SELECT view FROM theme_choice WHERE did = ?').get(did) as { view: string } | undefined;
         return row?.view ?? null;
@@ -282,15 +282,15 @@ export class Themes {
         return t.shared || (!!board && this.boardTheme(board) === t.id);
     }
 
-    //  The view for |viewId| as |viewer| sees it on |board|'s pages, or null
+    //  The page theme for |viewId| as |viewer| sees it on |board|'s pages, or null
     //  when it's no one's they may use (gone, unshared, stopped)
-    viewFor(viewId: string | null | undefined, viewer: string | null, board: string | null): View | null {
-        const own = Views.find(v => v.id === viewId);
+    pageThemeFor(viewId: string | null | undefined, viewer: string | null, board: string | null): PageTheme | null {
+        const own = PageThemes.find(v => v.id === viewId);
         if (own) {
             return own;
         }
         const id = themeIdOf(viewId);
         const t = null === id ? null : this.get(id);
-        return t && this.mayUse(t, viewer, board) ? themeView(t) : null;
+        return t && this.mayUse(t, viewer, board) ? asPageTheme(t) : null;
     }
 }

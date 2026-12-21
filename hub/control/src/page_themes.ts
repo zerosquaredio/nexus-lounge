@@ -1,13 +1,14 @@
-//  Views (assets spec §3.6): how a person sees the hub's pages, shown to
-//  people as their **page theme** (2026-12-07), since "view" means a way of
-//  drawing the world (the text, 2D and 3D views). A view is data, not
-//  CSS: colours for the slots the hub's pages are built on, which fonts to
-//  use, how art is drawn (pictures, ANSI or text), and optionally colours
-//  for ANSI art. The hub builds the CSS from those values, so a view can
-//  restyle a page but never hide, move or fake anything on it, and checks
-//  that its text can be read (WCAG's contrast ratio).
+//  Page themes (assets spec §3.6): how a person sees the hub's pages.
+//  Called "views" in the code until 2026-12-21; "view" now means only a
+//  way of drawing the world (the text, 2D and 3D views, and others' views:
+//  build_view_host.md, decision 8). A page theme is data, not CSS: colours
+//  for the slots the hub's pages are built on, which fonts to use, how art
+//  is drawn (pictures, ANSI or text), and optionally colours for ANSI art.
+//  The hub builds the CSS from those values, so a theme can restyle a page
+//  but never hide, move or fake anything on it, and checks that its text
+//  can be read (WCAG's contrast ratio).
 //
-//  The hub's own views are here; people make their own (themes.ts, design
+//  The hub's own themes are here; people make their own (themes.ts, design
 //  pass step 5), and a board may offer one on its pages.
 
 import { VgaFontPath } from './art_html.ts';
@@ -15,7 +16,7 @@ import { esc } from './html.ts';
 
 export type ArtForm = 'pictures' | 'ansi' | 'text';
 
-export interface ViewColours {
+export interface ThemeColours {
     bg: string;
     fg: string;
     dim: string;
@@ -34,7 +35,7 @@ export interface ViewColours {
     person2?: string;
 }
 
-//  The fonts a view may use (step 5, the owner's list): the VGA font and
+//  The fonts a page theme may use (step 5, the owner's list): the VGA font and
 //  Atkinson Hyperlegible served by the hub, the rest the device's own
 export type FontId = 'vga' | 'sans' | 'serif' | 'mono' | 'atkinson';
 
@@ -59,13 +60,13 @@ export function fontById(id: string | undefined): Font | null {
     return Fonts.find(f => f.id === id) ?? null;
 }
 
-export interface View {
+export interface PageTheme {
     id: string;
     name: string;
     //  who made it
     credit: string;
     //  null: the hub's own colours, light or dark as the device prefers
-    colours: ViewColours | null;
+    colours: ThemeColours | null;
     fonts: { body?: FontId; heading?: FontId };
     art: ArtForm;
     //  the 16 ANSI colours, in ANSI order, for art drawn as characters:
@@ -73,12 +74,20 @@ export interface View {
     ansi?: string[];
 }
 
-export const ViewCookie = 'hub_view';
-export const ViewPath = '/view';
+//  The cookie keeps its old name ("view": page themes were called views
+//  until 2026-12-21, when "view" came to mean a way of drawing the world,
+//  build_view_host.md decision 8): browsers hold it, and the edge's config
+//  (generate.ts) strips it from what boards are sent. So does the theme
+//  choice's column (theme_choice.view)
+export const ThemeCookie = 'hub_view';
+//  Where a page theme is chosen; and its old address, still taken from
+//  pages opened before the change (/view/<hash>/ is a view's package now)
+export const ThemeChoicePath = '/theme';
+export const OldThemeChoicePath = '/view';
 //  the least contrast text may have against its background (WCAG AA)
 export const MinContrast = 4.5;
 
-export const Views: View[] = [
+export const PageThemes: PageTheme[] = [
     {
         id: 'hub',
         name: 'Hub',
@@ -173,8 +182,8 @@ export const Views: View[] = [
     },
 ];
 
-export function viewById(id: string | undefined): View {
-    return Views.find(v => v.id === id) ?? Views[0]!;
+export function pageThemeById(id: string | undefined): PageTheme {
+    return PageThemes.find(v => v.id === id) ?? PageThemes[0]!;
 }
 
 function luminance(hex: string): number {
@@ -195,7 +204,7 @@ export const HexRe = /^#[0-9a-f]{6}$/;
 
 //  The colour roles a theme sets, and what each is for, in the order the
 //  theme page asks for them
-export const ColourRoles: { slot: keyof ViewColours; name: string }[] = [
+export const ColourRoles: { slot: keyof ThemeColours; name: string }[] = [
     { slot: 'bg', name: 'Background' },
     { slot: 'fg', name: 'Text' },
     { slot: 'dim', name: 'Quieter text' },
@@ -209,9 +218,9 @@ export const ColourRoles: { slot: keyof ViewColours; name: string }[] = [
     { slot: 'person2', name: 'Building and speaking' },
 ];
 
-//  What's wrong with a view, if anything: colours that aren't colours, or
+//  What's wrong with a page theme, if anything: colours that aren't colours, or
 //  text that can't be read against the background
-export function viewProblems(view: View): string[] {
+export function pageThemeProblems(view: PageTheme): string[] {
     const problems: string[] = [];
     if (view.colours) {
         for (const [slot, value] of Object.entries(view.colours)) {
@@ -237,9 +246,9 @@ export function viewProblems(view: View): string[] {
     return problems;
 }
 
-//  What's wrong with a theme someone made (step 5), beyond viewProblems:
+//  What's wrong with a theme someone made (step 5), beyond pageThemeProblems:
 //  every role given, the lines seen, and how things went told apart
-export function themeProblems(view: View): string[] {
+export function themeProblems(view: PageTheme): string[] {
     if (!view.colours) {
         return ['A theme needs its colours'];
     }
@@ -248,11 +257,11 @@ export function themeProblems(view: View): string[] {
     if (missing.length) {
         return [`Each colour must be a colour like #1a2b3c: ${missing.join(', ')}`];
     }
-    const problems = viewProblems(view).map(p => p.replace(/^(\w+)/, slot => roleName(slot)));
+    const problems = pageThemeProblems(view).map(p => p.replace(/^(\w+)/, slot => roleName(slot)));
     if (contrast(c.line, c.bg) < MinLineContrast) {
         problems.push(`Lines and borders can hardly be seen on the background (${contrast(c.line, c.bg).toFixed(2)}; at least ${MinLineContrast})`);
     }
-    const apart: [keyof ViewColours, keyof ViewColours][] = [['ok', 'caution'], ['ok', 'danger'], ['caution', 'danger']];
+    const apart: [keyof ThemeColours, keyof ThemeColours][] = [['ok', 'caution'], ['ok', 'danger'], ['caution', 'danger']];
     for (const [a, b] of apart) {
         if (distance(c[a]!, c[b]!) < MinApart) {
             problems.push(`“${roleName(a)}” and “${roleName(b)}” are too alike to tell apart`);
@@ -299,7 +308,7 @@ export const VgaColours = [
 //  decision): black is its background, grey its quieter text and white its
 //  text; the rest keep their hues, turned round on a light background (as
 //  the Pink theme's are) and moved until each stands out from it
-export function ansiFrom(c: ViewColours): string[] {
+export function ansiFrom(c: ThemeColours): string[] {
     const light = luminance(c.bg) >= 0.2;
     return VgaColours.map((v, i) => {
         if (0 === i) {
@@ -350,9 +359,9 @@ function fromHsl(h: number, s: number, l: number): [number, number, number] {
     return [f(h + 1 / 3) * 255, f(h) * 255, f(h - 1 / 3) * 255];
 }
 
-//  The CSS a view makes. It comes after the hub's own, and sets only the
+//  The CSS a page theme makes. It comes after the hub's own, and sets only the
 //  colour slots, fonts and ANSI colours: nothing that moves or hides
-export function viewCss(view: View): string {
+export function pageThemeCss(view: PageTheme): string {
     const parts: string[] = [];
     const used = [view.fonts.body, view.fonts.heading];
     if (used.includes('vga')) {
@@ -408,12 +417,12 @@ export function viewCss(view: View): string {
 //  The menu in each page's header. A form, so it works without scripts
 //  |more|: themes people made the viewer may pick (their own, the one in
 //  use), after the hub's, each with who made it
-export function viewPicker(current: View, back: string, action = ViewPath, more: View[] = []): string {
-    const option = (v: View, by: boolean) =>
+export function pageThemePicker(current: PageTheme, back: string, action = ThemeChoicePath, more: PageTheme[] = []): string {
+    const option = (v: PageTheme, by: boolean) =>
         `<option value="${esc(v.id)}"${v.id === current.id ? ' selected' : ''}>${esc(v.name)}${by ? ` (by ${esc(v.credit)})` : ''}</option>`;
-    const extra = more.filter(v => !Views.some(h => h.id === v.id));
+    const extra = more.filter(v => !PageThemes.some(h => h.id === v.id));
     const options =
-        Views.map(v => option(v, false)).join('') +
+        PageThemes.map(v => option(v, false)).join('') +
         (extra.length ? `<optgroup label="People’s themes">${extra.map(v => option(v, true)).join('')}</optgroup>` : '');
     return `<form class="inline view-pick" method="post" action="${esc(action)}"><input type="hidden" name="back" value="${esc(
         back

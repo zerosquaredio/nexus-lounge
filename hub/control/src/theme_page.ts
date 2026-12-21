@@ -7,8 +7,8 @@
 
 import { VgaFontPath } from './art_html.ts';
 import { esc } from './html.ts';
-import { type Theme, type ThemeValues, MaxThemeName, MaxThemes, themeView } from './themes.ts';
-import { type View, AtkinsonPaths, ColourRoles, Fonts, ViewPath, ansiFrom, contrast, MinContrast, MinLineContrast } from './views.ts';
+import { type Theme, type ThemeValues, MaxThemeName, MaxThemes, asPageTheme } from './themes.ts';
+import { type PageTheme, AtkinsonPaths, ColourRoles, Fonts, ThemeChoicePath, ansiFrom, contrast, MinContrast, MinLineContrast } from './page_themes.ts';
 
 export const ThemePath = '/me/theme';
 export const ThemeDeletePath = '/me/theme/delete';
@@ -16,7 +16,7 @@ export const ThemeScriptPath = '/me/theme.js';
 export const BoardThemePath = '/bbs/theme';
 
 //  The colours of a theme as a row of small squares, for a list
-function swatches(v: View): string {
+function swatches(v: PageTheme): string {
     const c = v.colours;
     if (!c) {
         return '';
@@ -56,22 +56,22 @@ const Style = `<style>
 export interface ThemesPageArgs {
     mine: Theme[];
     shared: Theme[];
-    current: View;
+    current: PageTheme;
     //  what a new theme may start from: the hub's, one's own, those shared
-    starts: View[];
+    starts: PageTheme[];
     notice?: { ok: boolean; text: string };
 }
 
 //  One's themes, the shared ones, and starting a new one
 export function themesPage(a: ThemesPageArgs): string {
-    const use = (v: View) =>
-        `<form method="post" action="${ViewPath}"><input type="hidden" name="back" value="${ThemePath}"><input type="hidden" name="view" value="${esc(v.id)}"><button class="small"${
+    const use = (v: PageTheme) =>
+        `<form method="post" action="${ThemeChoicePath}"><input type="hidden" name="back" value="${ThemePath}"><input type="hidden" name="view" value="${esc(v.id)}"><button class="small"${
             v.id === a.current.id ? ' disabled' : ''
         }>${v.id === a.current.id ? 'In use' : 'Use'}</button></form>`;
     const mine = a.mine.length
         ? `<ul class="theme-list">${a.mine
               .map(t => {
-                  const v = themeView(t);
+                  const v = asPageTheme(t);
                   return `<li>${swatches(v)}<strong>${esc(t.name)}</strong> <span class="dim">${t.shared ? (t.stopped ? 'shared, but stopped by the hub’s admins' : 'shared') : 'just yours'}</span>
 ${use(v)} <a href="${ThemePath}?edit=${t.id}">Change</a>
 <form method="post" action="${ThemeDeletePath}"><input type="hidden" name="id" value="${t.id}"><button class="small danger" aria-label="Delete ${esc(t.name)}">Delete</button></form></li>`;
@@ -81,7 +81,7 @@ ${use(v)} <a href="${ThemePath}?edit=${t.id}">Change</a>
     const shared = a.shared.length
         ? `<ul class="theme-list">${a.shared
               .map(t => {
-                  const v = themeView(t);
+                  const v = asPageTheme(t);
                   return `<li>${swatches(v)}<strong>${esc(t.name)}</strong> <span class="dim">by ${esc(t.values.by)}</span> ${use(v)}</li>`;
               })
               .join('\n')}</ul>`

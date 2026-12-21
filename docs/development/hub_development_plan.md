@@ -997,7 +997,7 @@ serves a library baked by the admin):
 
 **The order, and `/space`'s layout** (the owner's, 2026-12-17, after the
 audit, [ui_audit.md](ui_audit.md)): first the design system on the existing
-page themes (views.ts); then `/space` redone with **toggles**: a **HUD** with
+page themes (page_themes.ts); then `/space` redone with **toggles**: a **HUD** with
 the text panel and the map over or beside the view, and a **full full-screen**
 mode; and **the buttons off the view**, into a pull-down (or another menu)
 rather than bars over the scene; then the worst flows (the person card by

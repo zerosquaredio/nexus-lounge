@@ -13,7 +13,7 @@ see and do, how it's packaged and offered, and what that means for the
 hub's own views and for choosing an engine.
 
 "View" here always means a way of drawing the world. What people choose
-on `/me` to restyle the hub's pages is their **page theme** (`views.ts`),
+on `/me` to restyle the hub's pages is their **page theme** (`page_themes.ts`, `views.ts` until step 0),
 which keeps its name.
 
 ## What there is to build on
@@ -148,7 +148,7 @@ The view fills its frame; the host's controls stay around it (and over
 it, in full screen, as a bar the view can't cover).
 
 **A view's own look for them** (the owner's, decision 6): a view's
-package may carry a **page theme** (`views.ts`, to be `themes.ts`: data,
+package may carry a **page theme** (`page_themes.ts`: data,
 not CSS: colours for the page's slots and fonts from the approved list),
 which the host applies to its own controls while that view is in use, so
 they match it. A theme can restyle but never hide, move or fake anything,
@@ -278,8 +278,14 @@ The map's 2D view and the 3D view move onto the same host API:
 ## 8. Steps
 
 0. **The rename** (decision 8): page themes' code from "views" to
-   "themes" (`views.ts`, its tables and settings as they're named), with
-   nothing people see changing.
+   "themes", with nothing people see changing. **Done 2026-12-21:**
+   `views.ts` became `page_themes.ts` (`themes.ts` was taken, by people's
+   own themes) and its names `PageTheme`, `PageThemes`, `ThemeColours`,
+   `pageThemeCss` and the rest; choosing one moved from `/view` to
+   `/theme` (`/view` still taken from pages opened before). Kept as they
+   were, as browsers and the server's config hold them: the cookie
+   `hub_view` (the edge strips it from what boards are sent, generate.ts)
+   and the column `theme_choice.view`.
 1. **The host API, written down,** from `window.hubMap`: the messages of
    §2.2 as calls, versioned (`view` 1.0) with lexicons; the 3D view moved
    onto it alone, with nothing visible changing. Tests that the 3D view

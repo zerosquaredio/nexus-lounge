@@ -25,7 +25,7 @@ import { AbuseReports } from '../src/abuse.ts';
 import type { AtClient } from '../src/atproto.ts';
 import { AssetLibrary } from '../src/assets.ts';
 import { bake } from '../src/bake.ts';
-import { viewProblems, Views } from '../src/views.ts';
+import { pageThemeProblems, PageThemes } from '../src/page_themes.ts';
 import { OtherSysopDid, SysopDid, testConfig, testFont, testRegistry } from './helpers.ts';
 import { checkDef, checkInput, checkOutput } from './lexicon_check.ts';
 
@@ -1166,23 +1166,23 @@ describe('the art the hub offers (assets, a first slice)', () => {
     });
 });
 
-describe('views (how a person sees the hub)', () => {
+describe('page themes (how a person sees the hub)', () => {
     it("the hub's own views can all be read", () => {
-        for (const view of Views) {
-            assert.deepEqual(viewProblems(view), [], view.id);
+        for (const view of PageThemes) {
+            assert.deepEqual(pageThemeProblems(view), [], view.id);
         }
         assert.match(
-            viewProblems({ ...Views[1]!, colours: { ...Views[1]!.colours!, dim: '#222222' } }).join(),
+            pageThemeProblems({ ...PageThemes[1]!, colours: { ...PageThemes[1]!.colours!, dim: '#222222' } }).join(),
             /dim on the background has a contrast of 1\.\d, under 4\.5/
         );
     });
 
-    it('sets a view for every page, from a menu that works without scripts', async () => {
+    it('sets a page theme for every page, from a menu that works without scripts', async () => {
         await start(false);
         const home = await call('GET', '/');
         assert.doesNotMatch(home.body, /<form class="inline view-pick"/, 'chosen on the profile, not in every header');
         assert.match(home.body, /<html lang="en" data-view="hub" data-art="pictures">/);
-        const chose = await call('POST', '/view', { form: { view: 'pink', back: '/terms' } });
+        const chose = await call('POST', '/theme', { form: { view: 'pink', back: '/terms' } });
         assert.equal(chose.status, 303);
         assert.equal(chose.location, '/terms');
         assert.match(chose.headers['set-cookie']?.[0] ?? '', /^hub_view=pink; Path=\/; SameSite=Lax/);
@@ -1191,7 +1191,7 @@ describe('views (how a person sees the hub)', () => {
         assert.match(pink.body, /--bg: #fff5f9;/);
         await start(true);
         const me = await call('GET', '/me', { cookie: `${await signedIn(undefined, '/me')}; hub_view=pink` });
-        assert.match(me.body, /<h2>Page theme<\/h2>[\s\S]*<form class="inline view-pick" method="post" action="\/view">/);
+        assert.match(me.body, /<h2>Page theme<\/h2>[\s\S]*<form class="inline view-pick" method="post" action="\/theme">/);
         assert.match(me.body, /<option value="pink" selected>/);
         assert.match(pink.headers['content-security-policy'] as string, /font-src 'self'/);
         const font = await call('GET', '/fonts/vga-8x16.woff');
@@ -1206,10 +1206,10 @@ describe('views (how a person sees the hub)', () => {
         const bbs = await call('GET', '/bbs', { cookie: `${cookie}; hub_view=bbs` });
         assert.match(bbs.body, /data-view="bbs"[\s\S]*--bg: #000000/);
         //  the site here isn't at the hub's domain, so the cookie stays its own
-        const chose = await call('POST', '/view', { form: { view: 'bbs', back: '/' } });
+        const chose = await call('POST', '/theme', { form: { view: 'bbs', back: '/' } });
         assert.doesNotMatch(String(chose.headers['set-cookie']), /Domain=/);
         for (const back of ['//evil.example/', 'https://evil.example/', '/\\evil.example']) {
-            const away = await call('POST', '/view', { form: { view: 'bbs', back } });
+            const away = await call('POST', '/view', /* the old address, still taken */ { form: { view: 'bbs', back } });
             assert.equal(away.location, '/', back);
         }
         const unknown = await call('POST', '/view', { form: { view: 'nope', back: '/' } });

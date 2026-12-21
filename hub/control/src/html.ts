@@ -10,7 +10,7 @@ export function esc(value: unknown): string {
 }
 
 //  The hub's design system (hub plan H44, ui_audit.md §6): named values a
-//  page theme may set (views.ts: colours, checked for contrast; fonts),
+//  page theme may set (page_themes.ts: colours, checked for contrast; fonts),
 //  and the few shared parts every page is built from. Pages use the names,
 //  never raw colours or sizes, so a theme restyles all of them at once.
 //

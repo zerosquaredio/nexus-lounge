@@ -10,13 +10,13 @@ import { makeConfig } from '../src/config.ts';
 import { Registry } from '../src/registry.ts';
 import { SignIn, type Identity } from '../src/signin.ts';
 import { createSite, type SignInLike } from '../src/site.ts';
-import { MaxThemes, themeFromForm, themeName, Themes, themeView, valuesOf, type ThemeValues } from '../src/themes.ts';
-import { ansiFrom, ColourRoles, contrast, themeProblems, viewCss, Views, type ViewColours } from '../src/views.ts';
+import { MaxThemes, themeFromForm, themeName, Themes, asPageTheme, valuesOf, type ThemeValues } from '../src/themes.ts';
+import { ansiFrom, ColourRoles, contrast, themeProblems, pageThemeCss, PageThemes, type ThemeColours } from '../src/page_themes.ts';
 // @ts-expect-error: the editor's script, plain JavaScript
 import * as Editor from '../web/theme_edit.js';
 import { SysopDid, OtherSysopDid } from './helpers.ts';
 
-const Calm = Views.find(v => 'calm' === v.id)!;
+const Calm = PageThemes.find(v => 'calm' === v.id)!;
 
 //  a form as the theme page sends it, from |values|, |change|d
 function formOf(name: string, values: ThemeValues, change: Record<string, string> = {}): URLSearchParams {
@@ -35,14 +35,14 @@ function formOf(name: string, values: ThemeValues, change: Record<string, string
 
 describe('a theme’s values', () => {
     it('the hub’s own themes pass the checks people’s must', () => {
-        for (const v of Views.filter(x => x.colours)) {
+        for (const v of PageThemes.filter(x => x.colours)) {
             assert.deepEqual(themeProblems(v), [], v.id);
         }
     });
 
     it('refuses text that can’t be read, lines not seen, and ok, caution and danger alike', () => {
         const c = Calm.colours!;
-        const bad = (colours: Partial<ViewColours>) => themeProblems({ ...Calm, colours: { ...c, ...colours } });
+        const bad = (colours: Partial<ThemeColours>) => themeProblems({ ...Calm, colours: { ...c, ...colours } });
         assert.match(bad({ fg: '#2a3040' }).join(' '), /Text on the background has a contrast of 1\.\d, under 4\.5/);
         assert.match(bad({ line: c.bg }).join(' '), /Lines and borders can hardly be seen/);
         assert.match(bad({ danger: c.caution }).join(' '), /“Take care” and “Went wrong, or can’t be undone” are too alike/);
@@ -51,7 +51,7 @@ describe('a theme’s values', () => {
     });
 
     it('works out the 16 ANSI colours from the theme: its own black, grey and white, the rest readable', () => {
-        for (const v of [...Views.filter(x => x.colours), { ...Calm, colours: { ...Calm.colours!, bg: '#fffaf0', fg: '#202020', dim: '#555555' } }]) {
+        for (const v of [...PageThemes.filter(x => x.colours), { ...Calm, colours: { ...Calm.colours!, bg: '#fffaf0', fg: '#202020', dim: '#555555' } }]) {
             const a = ansiFrom(v.colours!);
             assert.equal(a.length, 16);
             assert.deepEqual([a[0], a[7], a[15]], [v.colours!.bg, v.colours!.dim, v.colours!.fg]);
@@ -64,7 +64,7 @@ describe('a theme’s values', () => {
     });
 
     it('the editor’s sums are the hub’s', () => {
-        for (const v of Views.filter(x => x.colours)) {
+        for (const v of PageThemes.filter(x => x.colours)) {
             assert.deepEqual(Editor.ansiFrom(v.colours), ansiFrom(v.colours!), v.id);
             assert.equal(Editor.contrast(v.colours!.fg, v.colours!.bg), contrast(v.colours!.fg, v.colours!.bg));
         }
@@ -95,7 +95,7 @@ describe('a theme’s values', () => {
     });
 
     it('a theme’s CSS is only values: its colours, fonts and ANSI colours', () => {
-        const css = viewCss(themeView({ id: 7, owner: SysopDid, name: 'N', values: { ...valuesOf(Calm, 'b'), fonts: { body: 'atkinson', heading: 'vga' } }, shared: false, stopped: false, updatedAt: '' }));
+        const css = pageThemeCss(asPageTheme({ id: 7, owner: SysopDid, name: 'N', values: { ...valuesOf(Calm, 'b'), fonts: { body: 'atkinson', heading: 'vga' } }, shared: false, stopped: false, updatedAt: '' }));
         assert.match(css, /--bg: #1c2230;/);
         assert.match(css, /@font-face \{ font-family: "Atkinson Hyperlegible"; src: url\("\/fonts\/atkinson-regular\.ttf"\)/);
         assert.match(css, /body, input, textarea, button, select \{ font-family: "Atkinson Hyperlegible"/);
@@ -130,15 +130,15 @@ describe('the themes kept', () => {
     it('who may use one: its maker; others once shared, until stopped; a board’s visitors on its pages', () => {
         const id = themes.save(SysopDid, null, 'Night', valuesOf(Calm, '@bob'), false) as number;
         const viewId = `theme:${id}`;
-        assert.equal(themes.viewFor(viewId, SysopDid, null)?.name, 'Night');
-        assert.equal(themes.viewFor(viewId, OtherSysopDid, null), null, 'not shared');
-        assert.equal(themes.viewFor(viewId, null, null), null);
+        assert.equal(themes.pageThemeFor(viewId, SysopDid, null)?.name, 'Night');
+        assert.equal(themes.pageThemeFor(viewId, OtherSysopDid, null), null, 'not shared');
+        assert.equal(themes.pageThemeFor(viewId, null, null), null);
         themes.save(SysopDid, id, 'Night', valuesOf(Calm, '@bob'), true);
-        assert.equal(themes.viewFor(viewId, OtherSysopDid, null)?.credit, '@bob');
+        assert.equal(themes.pageThemeFor(viewId, OtherSysopDid, null)?.credit, '@bob');
         assert.deepEqual(themes.shared().map(t => t.id), [id]);
         themes.stop(id, true);
-        assert.equal(themes.viewFor(viewId, OtherSysopDid, null), null, 'stopped');
-        assert.equal(themes.viewFor(viewId, SysopDid, null)?.name, 'Night', 'its maker keeps it');
+        assert.equal(themes.pageThemeFor(viewId, OtherSysopDid, null), null, 'stopped');
+        assert.equal(themes.pageThemeFor(viewId, SysopDid, null)?.name, 'Night', 'its maker keeps it');
         assert.deepEqual(themes.shared(), []);
         assert.equal(themes.shared(true).length, 1, 'the admins still see it');
         //  unshared, but offered by a board: there, for anyone
@@ -146,8 +146,8 @@ describe('the themes kept', () => {
         themes.save(SysopDid, id, 'Night', valuesOf(Calm, '@bob'), false);
         db.prepare("INSERT INTO bbs (name, sysop_did, token_hash, state, created_at) VALUES ('coolbbs', ?, 'x', 'active', '2026-01-01')").run(SysopDid);
         themes.setBoardTheme('coolbbs', id);
-        assert.equal(themes.viewFor(viewId, null, 'coolbbs')?.name, 'Night');
-        assert.equal(themes.viewFor(viewId, null, 'otherbbs'), null);
+        assert.equal(themes.pageThemeFor(viewId, null, 'coolbbs')?.name, 'Night');
+        assert.equal(themes.pageThemeFor(viewId, null, 'otherbbs'), null);
     });
 
     it('a choice is kept, and goes with the theme or the person', () => {
