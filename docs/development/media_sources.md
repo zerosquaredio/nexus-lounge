@@ -75,6 +75,7 @@ faces** without a model release.
 | [Openverse](https://openverse.org) | Search across many sites' openly licensed pictures and sounds | Filter by licence (CC0, public domain); check the item's own page |
 | [Wikimedia Commons](https://commons.wikimedia.org) | Pictures, diagrams, sounds, video | Licence per file: many CC0 and public domain, many BY-SA |
 | [Poly Haven](https://polyhaven.com) | HDR skies, textures, 3D models | All CC0 |
+| [Blendkit](https://www.blendkit.com/docs/licenses/) (formerly BlenderKit) | Models, materials, HDRIs, for Blender | Two licences (read 2026-12-21 at the owner's question): **CC0** (use freely, as Poly Haven's) and **Royalty Free**: commercial use, no credit needed, but no re-selling the asset as such, even modified, and in a game only "if these can't be extracted by the users in an easy way" (their licensing FAQ). Our world serves models to browsers as files (`/assets/<hash>`, nodes' files, the viewer's download), so they're easily extracted: **CC0 ones only** for the world; Royalty Free ones only in finished pictures. Free and paid plans aren't told apart there |
 | [ambientCG](https://ambientcg.com) | Textures and materials | All CC0 |
 | [Kenney](https://kenney.nl) | Game art: sprites, tiles, UI, low-poly 3D models | CC0 |
 | [Quaternius](https://quaternius.com) | Low-poly 3D models, many animated | **Mixed, see §3:** its site's own licence (QAL, 2026-08-28) forbids passing the files on; its itch.io pages still mark the packs CC0 |
