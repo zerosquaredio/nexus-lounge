@@ -318,8 +318,17 @@ direction, 2026-12-06):
   terminal's screen in 3D later.
   **Steps** (proposed):
   1. **Built 2026-12-21** (`node_terminals.ts`, `/node/terminal.json`;
-     each drive's files as folders to open; F or a right-click its status
-     and settings). Files: using a node terminal (E, a click, or `use` in a door) opens
+     each drive's files as folders to open). **The interface window**
+     (the owner's, 2026-12-21): a terminal's interface opens in a large
+     window under the view (over it in full screen), in tabs: Files (E, a
+     click), and its status (F, a right-click): Storage (each drive
+     connected since when, the files one may open and their size),
+     Computation (what its nodes drive here, each wire's busyness, a
+     program working), Permissions (to come) and Settings (its own panel,
+     lent to the tab). The window is the page's, for anything with an
+     interface (decks, the node interface and programmed interfaces
+     later). E finds a terminal within reach itself, as the hub's "by"
+     counts no built things. Files: using a node terminal (E, a click, or `use` in a door) opens
      its panel, each of its nodes a drive, listing what that node shares
      with the one using it (their own nodes' files too); open a model or
      picture, copy one to their own node, as `/me/models` and `/copy` do.

@@ -21,9 +21,14 @@ export interface TerminalFile {
 export interface TerminalDrive {
     //  the node as the links name it: hub, or leaf:<name>
     node: string;
+    //  every name the wires give it (the hub's own node is hub on built
+    //  things' wires, leaf:<name> on what it offers)
+    ids: string[];
     title: string;
     own: boolean;
     online: boolean;
+    //  connected since, while it is (ISO time)
+    since?: string;
     files: TerminalFile[];
     //  why it lists nothing, where that isn't its rules
     note?: string;
@@ -37,7 +42,7 @@ export interface TerminalView {
 
 export interface NodeTerminalsDeps {
     nodeFiles: Pick<NodeFiles, 'files' | 'sharedWith'>;
-    leaves: () => Pick<Bbs, 'name' | 'kind' | 'sysopDid' | 'connected'>[];
+    leaves: () => Pick<Bbs, 'name' | 'kind' | 'sysopDid' | 'connected' | 'lastConnectedAt'>[];
     //  the hub's own node's name, if it has one
     hubNode: string | null;
     //  where someone is: a place's id, or null
@@ -78,15 +83,17 @@ export class NodeTerminals {
     private drive(did: string, node: string): TerminalDrive {
         const hub = this.deps.hubNode;
         const name = 'hub' === node ? hub : node.replace(/^leaf:/, '');
+        const ids = name && name === hub ? ['hub', `leaf:${hub}`] : [node];
         const leaf = name ? this.deps.leaves().find(l => l.name === name) : undefined;
         const title = name && name === hub ? "The hub's own node" : (name ?? "The hub's own node");
         if (!leaf) {
-            return { node, title, own: false, online: false, files: [], note: 'hub' === node ? 'The hub has no node of its own yet.' : 'Not a node the hub knows.' };
+            return { node, ids, title, own: false, online: false, files: [], note: 'hub' === node ? 'The hub has no node of its own yet.' : 'Not a node the hub knows.' };
         }
         if ('node' !== leaf.kind) {
-            return { node, title, own: false, online: leaf.connected, files: [], note: "A board: its files aren't reached through terminals yet." };
+            return { node, ids, title, own: false, online: leaf.connected, files: [], note: "A board: its files aren't reached through terminals yet." };
         }
         const own = leaf.sysopDid === did;
+        const since = leaf.connected && leaf.lastConnectedAt ? { since: leaf.lastConnectedAt } : {};
         const files = own
             ? this.deps.nodeFiles
                   .files(leaf.name)
@@ -96,7 +103,7 @@ export class NodeTerminals {
                   .sharedWith(did, leaf.sysopDid)
                   .filter(f => f.node === leaf.name && !f.path.startsWith('@'))
                   .map(f => ({ path: f.path, sha256: f.sha256, size: f.size, form: f.form, url: urlOf(f.form, f.sha256) }));
-        return { node, title, own, online: leaf.connected, files };
+        return { node, ids, title, own, online: leaf.connected, ...since, files };
     }
 
     //  The same in words, for the text views (the door's `use TERMINAL`)

@@ -581,13 +581,20 @@ which you reach the nodes its owner chose: the room's own, or the hub's.
 Anyone in the room may use one; what you see depends on what each node
 shares with you.
 
-- **Walk up to it and press E,** or click it. Each node it opens is a
-  **drive**, with its files in folders. On a node of your own you see all
-  that the hub can open; on someone else's, only what they share with you.
-- Click a file to open it: a model in the viewer, a picture, a sound or a
-  text. **Copy to my node** sends a copy to your own node's inbox.
-- **F,** or a right-click, opens the terminal's own status and settings
-  instead (so does its **Status and settings** button).
+It opens in a large window under the view (over it, in full screen),
+with tabs; **Close** or **Escape** closes it.
+
+- **Walk up to it and press E,** or click it: **Files**. Each node it
+  opens is a **drive**, with its files in folders. On a node of your own
+  you see all that the hub can open; on someone else's, only what they
+  share with you. Click a file to open it (a model in the viewer, a
+  picture, a sound or a text); **Copy to my node** sends a copy to your
+  own node's inbox.
+- **F,** or a right-click: its status. **Storage**: each drive, whether
+  it's connected and since when, and how many files you may open there.
+  **Computation**: the things here its nodes drive, how busy each one's
+  wire is and whether its program is working. **Permissions** is still to
+  come. **Settings**: the terminal's own settings, as for any thing.
 - In a board's door, `/use TERMINAL` lists its drives in words.
 
 ## Playing chess

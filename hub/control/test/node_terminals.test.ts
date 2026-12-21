@@ -34,7 +34,7 @@ function made(terminal: unknown = 'all') {
                 : [],
     };
     const leaves = [
-        { name: 'hubnode', kind: 'node' as const, sysopDid: Ana, connected: true },
+        { name: 'hubnode', kind: 'node' as const, sysopDid: Ana, connected: true, lastConnectedAt: '2026-12-21T10:00:00.000Z' },
         { name: 'coolbbs', kind: 'bbs' as const, sysopDid: Cy, connected: false },
     ];
     return new NodeTerminals({
@@ -63,6 +63,8 @@ describe('node terminals', () => {
         const anas = t.view(Ana, 'built:t1');
         assert.ok('string' !== typeof anas);
         assert.deepEqual(anas.drives.map(d => [d.title, d.own, d.online]), [["The hub's own node", true, true]]);
+        assert.equal(anas.drives[0]!.since, '2026-12-21T10:00:00.000Z', 'connected since');
+        assert.deepEqual(anas.drives[0]!.ids, ['hub', 'leaf:hubnode'], 'the names its wires give it');
         assert.deepEqual(anas.drives[0]!.files.map(f => [f.path, f.url]), [['art/cat.png', `/node/files/${'a'.repeat(64)}`]], 'no site pictures, nothing it can\'t open');
         const bens = t.view(Ben, 'built:t1');
         assert.ok('string' !== typeof bens);

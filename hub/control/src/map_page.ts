@@ -111,6 +111,21 @@ body:has(.world.full) { overflow: hidden; }
 .world:fullscreen .space-3d .view, .world.full .space-3d .view { flex: 1 1 0; min-height: 0; overflow: hidden; }
 .world:fullscreen .space-3d .build-panel, .world.full .space-3d .build-panel { max-height: 40%; overflow: auto; }
 .world .world-view .map-stage[hidden], .world .world-view .space-3d[hidden] { display: none; }
+/* the interface window (a node terminal's): under the view, over it in
+   full screen */
+.world-view { position: relative; }
+.iface-window { margin-top: var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); max-height: 70vh; overflow: auto; }
+.iface-window[hidden] { display: none; }
+.iface-window h3 { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); margin: 0 0 var(--s1); }
+.iface-tabs { display: flex; flex-wrap: wrap; gap: var(--s1); margin: var(--s2) 0; border-bottom: 1px solid var(--line); }
+.iface-tabs [role=tab] { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.iface-tabs [role=tab][aria-selected=true] { background: var(--accent); color: var(--bg); }
+.iface-table { border-collapse: collapse; margin: var(--s1) 0; }
+.iface-table th, .iface-table td { text-align: left; padding: 2px var(--s2); border-bottom: 1px solid var(--line); }
+.iface-window details { margin: 2px 0 2px var(--s2); }
+/* a thing's own panel, lent to a tab: the window has the title and Close */
+.iface-window .space-object > h3 { display: none; }
+.world:fullscreen .iface-window, .world.full .iface-window { position: absolute; inset: var(--s3); margin: 0; max-height: none; z-index: 30; }
 /* a view someone made, in its frame (H42 step 2, web/view_frame.js) */
 .space-view iframe.view-frame { display: block; width: 100%; height: min(70vh, 640px); border: 0; background: #101018; }
 .world:fullscreen .space-view iframe.view-frame, .world.full .space-view iframe.view-frame { flex: 1 1 0; height: auto; min-height: 0; }
@@ -400,6 +415,7 @@ ${opts.menu ?? ''}</div></details>
 <section id="build-panel" class="build-panel" aria-label="The thing selected" hidden></section></div>
 <div id="space-3d" class="space-3d" hidden></div>
 <div id="space-view" class="space-3d space-view" hidden></div>
+<section id="iface-window" class="iface-window" aria-label="Its interface" hidden></section>
 <div id="face-wheel" class="face-wheel" role="menu" aria-label="Faces and emoji" hidden></div>
 </div>
 <aside id="world-side" class="world-side" aria-label="The place in words">
@@ -1127,6 +1143,10 @@ ${RoomSoundJs}
     function drawAll() {
         syncMapLabels();
         syncRadio();
+        //  the interface window closes when what it's for goes, or one leaves
+        //  its room
+        var win = ifaceWin && ifaceWin.current(), of = win && state && state.entities.get(win.id), me0 = win && standing();
+        if (win && (!of || !me0 || (of.zone && me0.place !== of.zone))) { ifaceWin.close(); }
         //  (voice's and the people panel's trouble never stops the map
         //  being drawn: said in the console, the rest drawn)
         try { syncVoice(); } catch (err) { if (window.console) { console.error('voice bar:', err); } }
@@ -1678,7 +1698,9 @@ ${RoomSoundJs}
     function openObject(id, settings) {
         var o = state && state.entities.get(id);
         if (!panel || !o) { return; }
-        if (!settings && 'built' === o.type && o.terminal) { openTerminal(id); return; }
+        //  a node terminal's interface: its files, or its status (|settings|
+        //  'configure': F, a right-click)
+        if ('built' === o.type && o.terminal && true !== settings) { openTerminal(id, 'configure' === settings ? 'storage' : 'files'); return; }
         while (panel.firstChild) { panel.removeChild(panel.firstChild); }
         shown = { id: id, picked: null, from: null, turned: null, promote: 'q', actions: '' };
         var h = html('h3', o.title);
@@ -1780,16 +1802,16 @@ ${RoomSoundJs}
                 if (shown !== mine) { return; }
                 mine.files.appendChild(html('h4', 'Shared with you'));
                 if (!j.files || !j.files.length) { mine.files.appendChild(html('p', 'Nothing of theirs is shared with you.', 'dim')); return; }
-                mine.files.appendChild(fileList(j.files, mine, true));
+                mine.files.appendChild(fileList(j.files, function (t) { if (shown === mine) { mine.said.textContent = t; } }, true));
             })
             .catch(function () { /* none to show */ });
         h.setAttribute('tabindex', '-1');
         h.focus();
     }
-    //  A list of node files to open, each in a new tab, in |panelOf|'s panel;
-    //  with |copy|, a button copying each to one's own node's inbox; with
-    //  |inFolder|, not saying the folder each is in (a folder's list)
-    function fileList(files, panelOf, copy, inFolder) {
+    //  A list of node files to open, each in a new tab; with |copy|, a button
+    //  copying each to one's own node's inbox, what the hub says passed to
+    //  |say|; with |inFolder|, not saying the folder each is in
+    function fileList(files, say, copy, inFolder) {
         var ul = html('ul');
         files.forEach(function (f) {
             var li = html('li'), a = html('a', f.path.split('/').pop());
@@ -1798,13 +1820,13 @@ ${RoomSoundJs}
             a.rel = 'noopener';
             li.appendChild(a);
             var folder = f.path.split('/').slice(0, -1).join('/');
-            li.appendChild(document.createTextNode(' (' + f.form + ', ' + (f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : Math.round(f.size / 104857.6) / 10 + ' MB') + (folder && !inFolder ? ', in ' + folder : '') + ') '));
+            li.appendChild(document.createTextNode(' (' + f.form + ', ' + sizeWords(f.size) + (folder && !inFolder ? ', in ' + folder : '') + ') '));
             if (copy) {
                 var cp = html('button', 'Copy to my node');
                 cp.type = 'button';
                 cp.title = 'Your own node fetches a copy into its inbox folder, with a note of where it came from';
                 cp.addEventListener('click', function () {
-                    edit({ op: 'copy', file: f.sha256 || f.path }, function (r) { if (shown === panelOf) { panelOf.said.textContent = String(r.said || ''); } });
+                    edit({ op: 'copy', file: f.sha256 || f.path }, function (r) { say(String(r.said || '')); });
                 });
                 li.appendChild(cp);
             }
@@ -1812,9 +1834,10 @@ ${RoomSoundJs}
         });
         return ul;
     }
+    function sizeWords(n) { return n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : Math.round(n / 104857.6) / 10 + ' MB'; }
     //  |files| under |at| as folders to open, each with how many files it
     //  holds, the files at |at| itself listed after them
-    function folderTree(files, at, panelOf, copy) {
+    function folderTree(files, at, say, copy) {
         var box = html('div'), here = [], folders = new Map();
         files.forEach(function (f) {
             var rest = f.path.slice(at.length), cut = rest.indexOf('/');
@@ -1827,57 +1850,203 @@ ${RoomSoundJs}
             var d = html('details'), sum = html('summary', name + '/ (' + list.length + ' ' + (1 === list.length ? 'file' : 'files') + ')');
             d.appendChild(sum);
             //  drawn when first opened
-            d.addEventListener('toggle', function () { if (d.open && 1 === d.children.length) { d.appendChild(folderTree(list, at + name + '/', panelOf, copy)); } });
+            d.addEventListener('toggle', function () { if (d.open && 1 === d.children.length) { d.appendChild(folderTree(list, at + name + '/', say, copy)); } });
             box.appendChild(d);
         });
-        if (here.length) { box.appendChild(fileList(here, panelOf, copy, true)); }
+        if (here.length) { box.appendChild(fileList(here, say, copy, true)); }
         return box;
     }
-    //  A node terminal (resource_node.md §1.2, step 1): the hub's default
-    //  view of it, each node it opens a drive, listing what that node shares
-    //  with the one using it (by its own rules). Its status and settings are
-    //  its panel's (F, a right-click)
-    function openTerminal(id) {
-        var o = state && state.entities.get(id);
-        if (!panel || !o) { return; }
-        while (panel.firstChild) { panel.removeChild(panel.firstChild); }
-        shown = { id: id, terminal: id, picked: null, from: null, turned: null, promote: 'q', actions: '' };
-        var h = html('h3', o.title || 'Node terminal');
-        var close = html('button', 'Close');
-        close.type = 'button';
-        close.addEventListener('click', closeObject);
-        h.appendChild(close);
-        panel.appendChild(h);
-        panel.appendChild(html('p', 'A node terminal: each node it opens is a drive, with what that node shares with you.', 'dim'));
-        shown.files = html('div');
-        shown.files.appendChild(html('p', 'Reading its drives\u2026', 'dim'));
-        panel.appendChild(shown.files);
-        shown.said = html('p', '', 'dim');
-        panel.appendChild(shown.said);
-        var set = html('button', 'Status and settings');
-        set.type = 'button';
-        set.title = 'This terminal\u2019s own panel (F, or a right-click on it)';
-        set.addEventListener('click', function () { openObject(id, true); });
-        panel.appendChild(html('p')).appendChild(set);
-        panel.hidden = false;
-        var mine = shown;
-        fetch('/node/terminal.json?thing=' + encodeURIComponent(id), { credentials: 'same-origin' })
-            .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
-            .then(function (x) {
-                if (shown !== mine) { return; }
-                while (mine.files.firstChild) { mine.files.removeChild(mine.files.firstChild); }
-                if (!x.ok) { mine.files.appendChild(html('p', String(x.j.error || 'It can\u2019t be read just now.'))); return; }
-                if (!x.j.drives.length) { mine.files.appendChild(html('p', 'It opens no drives yet.')); return; }
-                x.j.drives.forEach(function (d) {
-                    mine.files.appendChild(html('h4', d.title + (d.own ? ' (yours)' : '') + (d.online ? '' : ' (away)')));
-                    if (d.note) { mine.files.appendChild(html('p', d.note, 'dim')); }
-                    else if (!d.files.length) { mine.files.appendChild(html('p', d.own ? 'Nothing on it the hub can open.' : 'Nothing on it is shared with you.', 'dim')); }
-                    else { mine.files.appendChild(folderTree(d.files, '', mine, !d.own)); }
+    //  The interface window (the owner's, 2026-12-21): a large panel under
+    //  the view, over it in full screen, for what has an interface of its
+    //  own (node terminals now; decks, the node interface and terminals'
+    //  own programs later), in tabs. One at a time; Close or Escape closes
+    //  it. A tab may borrow the side panel (a thing's settings) while shown
+    var ifaceWin = (function () {
+        var box = byId('iface-window'), cur = null, home = null;
+        function giveBack() {
+            if (!home) { return; }
+            home.parent.insertBefore(panel, home.next);
+            home = null;
+            closeObject();
+        }
+        function close() {
+            if (!cur) { return; }
+            giveBack();
+            cur = null;
+            box.hidden = true;
+            while (box.firstChild) { box.removeChild(box.firstChild); }
+        }
+        function show(key) {
+            if (!cur) { return; }
+            giveBack();
+            cur.tab = key;
+            cur.said.textContent = '';
+            cur.tabs.forEach(function (t) {
+                t.button.setAttribute('aria-selected', t.key === key ? 'true' : 'false');
+                t.button.tabIndex = t.key === key ? 0 : -1;
+            });
+            while (cur.body.firstChild) { cur.body.removeChild(cur.body.firstChild); }
+            cur.tabs.filter(function (t) { return t.key === key; })[0].draw(cur.body, cur);
+        }
+        //  |o|: { id, title, about, tabs: [{ key, label, draw(into, win) }], tab }
+        function open(o) {
+            close();
+            var win = { id: o.id, tabs: o.tabs, data: {}, said: html('p', '', 'dim') };
+            cur = win;
+            win.say = function (t) { if (cur === win) { win.said.textContent = t; } };
+            var h = html('h3', o.title), x = html('button', 'Close');
+            x.type = 'button';
+            x.title = 'Close it (Esc)';
+            x.addEventListener('click', close);
+            h.appendChild(x);
+            box.appendChild(h);
+            if (o.about) { box.appendChild(html('p', o.about, 'dim')); }
+            var bar = html('div', undefined, 'iface-tabs');
+            bar.setAttribute('role', 'tablist');
+            o.tabs.forEach(function (t, i) {
+                var b = html('button', t.label);
+                b.type = 'button';
+                b.setAttribute('role', 'tab');
+                b.addEventListener('click', function () { show(t.key); });
+                //  the arrows between tabs, as tab lists go
+                b.addEventListener('keydown', function (e) {
+                    var step = 'ArrowRight' === e.key ? 1 : 'ArrowLeft' === e.key ? -1 : 0;
+                    if (!step) { return; }
+                    e.preventDefault();
+                    var next = o.tabs[(i + step + o.tabs.length) % o.tabs.length];
+                    show(next.key);
+                    next.button.focus();
                 });
-            })
-            .catch(function () { if (shown === mine) { mine.said.textContent = 'It can\u2019t be read just now; try again.'; } });
-        h.setAttribute('tabindex', '-1');
-        h.focus();
+                t.button = b;
+                bar.appendChild(b);
+            });
+            box.appendChild(bar);
+            win.body = html('div', undefined, 'iface-body');
+            win.body.setAttribute('role', 'tabpanel');
+            box.appendChild(win.body);
+            box.appendChild(win.said);
+            box.hidden = false;
+            show(o.tab || o.tabs[0].key);
+            h.setAttribute('tabindex', '-1');
+            h.focus({ preventScroll: isFull() });
+            if (!isFull() && box.scrollIntoView) { box.scrollIntoView({ block: 'nearest' }); }
+        }
+        box.addEventListener('keydown', function (e) { if ('Escape' === e.key) { e.preventDefault(); e.stopPropagation(); close(); } });
+        return {
+            open: open,
+            close: close,
+            show: show,
+            current: function () { return cur; },
+            //  the side panel shown in |into| until another tab or Close
+            lendPanel: function (into) {
+                if (!home) { home = { parent: panel.parentNode, next: panel.nextSibling }; }
+                into.appendChild(panel);
+            }
+        };
+    })();
+    //  A node terminal (resource_node.md §1.2): the hub's default interface,
+    //  in the interface window. Files (E, a click): each node it opens a
+    //  drive, listing what that node shares with the one using it. Its
+    //  status (F, a right-click): Storage, Computation, Permissions, and its
+    //  own Settings
+    function openTerminal(id, tab) {
+        var o = state && state.entities.get(id);
+        if (!o) { return; }
+        //  its drives, read once while it's open
+        var drives = function (win, then) {
+            if (win.data.drives) { return then(win.data.drives); }
+            fetch('/node/terminal.json?thing=' + encodeURIComponent(id), { credentials: 'same-origin' })
+                .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+                .then(function (x) {
+                    if (ifaceWin.current() !== win) { return; }
+                    win.data.drives = x.ok ? x.j.drives : String(x.j.error || 'It can’t be read just now.');
+                    then(win.data.drives);
+                })
+                .catch(function () { win.say('It can’t be read just now; try again.'); });
+        };
+        var reading = function (into) { into.appendChild(html('p', 'Reading its drives…', 'dim')); };
+        var redraw = function (into) { while (into.firstChild) { into.removeChild(into.firstChild); } };
+        var nodeName = function (d) { return d.title + (d.own ? ' (yours)' : '') + (d.online ? '' : ' (away)'); };
+        var table = function (heads) {
+            var t = html('table', undefined, 'iface-table'), head = t.insertRow();
+            heads.forEach(function (c) { var th = html('th', c); th.scope = 'col'; head.appendChild(th); });
+            return t;
+        };
+        ifaceWin.open({
+            id: id,
+            title: o.title || 'Node terminal',
+            about: 'A node terminal: each node it opens is a drive. Anyone here may use it; what you see is what each node shares with you.',
+            tab: tab || 'files',
+            tabs: [
+                { key: 'files', label: 'Files', draw: function (into, win) {
+                    reading(into);
+                    drives(win, function (ds) {
+                        if (win.tab !== 'files') { return; }
+                        redraw(into);
+                        if ('string' === typeof ds) { into.appendChild(html('p', ds)); return; }
+                        if (!ds.length) { into.appendChild(html('p', 'It opens no drives yet.')); return; }
+                        ds.forEach(function (d) {
+                            into.appendChild(html('h4', nodeName(d)));
+                            if (d.note) { into.appendChild(html('p', d.note, 'dim')); }
+                            else if (!d.files.length) { into.appendChild(html('p', d.own ? 'Nothing on it the hub can open.' : 'Nothing on it is shared with you.', 'dim')); }
+                            else { into.appendChild(folderTree(d.files, '', win.say, !d.own)); }
+                        });
+                    });
+                } },
+                { key: 'storage', label: 'Storage', draw: function (into, win) {
+                    reading(into);
+                    drives(win, function (ds) {
+                        if (win.tab !== 'storage') { return; }
+                        redraw(into);
+                        if ('string' === typeof ds) { into.appendChild(html('p', ds)); return; }
+                        var t = table(['Drive', 'Connected', 'Files you may open', 'Their size']);
+                        ds.forEach(function (d) {
+                            var r = t.insertRow(), size = 0;
+                            d.files.forEach(function (f) { size += f.size; });
+                            r.insertCell().textContent = nodeName(d);
+                            r.insertCell().textContent = d.online ? (d.since ? 'since ' + new Date(d.since).toLocaleString() : 'yes') : 'away';
+                            r.insertCell().textContent = d.note ? '—' : String(d.files.length);
+                            r.insertCell().textContent = d.note ? '—' : sizeWords(size);
+                        });
+                        into.appendChild(t);
+                        into.appendChild(html('p', 'Uploads, downloads, permissions and limits aren’t counted here yet.', 'dim'));
+                    });
+                } },
+                { key: 'computation', label: 'Computation', draw: function (into, win) {
+                    //  what's wired here through the nodes it opens, from the
+                    //  live model
+                    reading(into);
+                    drives(win, function (ds) {
+                        if (win.tab !== 'computation') { return; }
+                        redraw(into);
+                        if ('string' === typeof ds) { into.appendChild(html('p', ds)); return; }
+                        var ids = [];
+                        ds.forEach(function (d) { ids = ids.concat(d.ids || [d.node]); });
+                        var rows = [];
+                        state.links.forEach(function (l) { if (l.zone === o.zone && 'terminal' !== l.kind && ids.indexOf(l.node) >= 0) { rows.push(l); } });
+                        if (!rows.length) { into.appendChild(html('p', 'Nothing here is driven by its nodes.')); return; }
+                        var t = table(['Thing', 'Node', 'Its wire', 'Its program']);
+                        rows.forEach(function (l) {
+                            var e = state.entities.get(l.from), r = t.insertRow();
+                            r.insertCell().textContent = e ? (e.title || nameOf(e) || l.from) : l.from;
+                            r.insertCell().textContent = nodeTitle(l.node);
+                            r.insertCell().textContent = Busy[l.streaming ? 4 : (l.busy || 0)];
+                            r.insertCell().textContent = l.compute ? 'working, ' + (l.rate || 0) + ' steps a minute' : '\u2014';
+                        });
+                        into.appendChild(t);
+                        into.appendChild(html('p', 'Computation time, data moved, permissions and limits aren\u2019t counted here yet.', 'dim'));
+                    });
+                } },
+                { key: 'permissions', label: 'Permissions', draw: function (into) {
+                    into.appendChild(html('p', 'Coming: what each node may do and offer in this room, and what the people here may see and use through it.', 'dim'));
+                } },
+                { key: 'settings', label: 'Settings', draw: function (into) {
+                    //  its own panel, as for any thing
+                    ifaceWin.lendPanel(into);
+                    openObject(id, true);
+                } }
+            ]
+        });
     }
     function updateDeck() {
         var into = shown.words, me = standing(), z = me && state.entities.get(me.place);
@@ -1960,6 +2129,20 @@ ${RoomSoundJs}
     function mySeat() { var me = standing(); return (me && me.seat) || null; }
     //  a thing to sit on: the one stood by, or the nearest with seats here,
     //  within a few steps
+    //  A node terminal within reach, the nearest (the hub's "by" counts no
+    //  built things but seats one went to), its drives opened
+    function useTerminalNear(tab) {
+        var me = standing(), zone = shownZone();
+        if (!me || !zone) { return false; }
+        var at = posAt(me, zone), best = null, far = 2.5;
+        state.entities.forEach(function (e) {
+            if ('built' !== e.type || e.zone !== zone.id || !e.terminal || !e.at) { return; }
+            var d = Math.hypot(e.at.x - at.x, e.at.z - at.z);
+            if (d < far) { far = d; best = e; }
+        });
+        if (best) { openTerminal(best.id, tab); }
+        return !!best;
+    }
     function seatNear() {
         var me = standing(), zone = shownZone();
         if (!me || !zone) { return null; }
@@ -2208,8 +2391,6 @@ ${RoomSoundJs}
         if (!shown) { return; }
         if (shown.iface) { if (state) { updateIface(); } return; }
         if (shown.deck) { if (state) { updateDeck(); } return; }
-        //  a node terminal's drives: read when opened; closed if it goes
-        if (shown.terminal) { if (state && !state.entities.get(shown.terminal)) { closeObject(); } return; }
         var o = state && state.entities.get(shown.id);
         if (!o) { closeObject(); return; }
         //  a built thing: where it is (or who holds it), and what it is
@@ -2822,7 +3003,7 @@ ${RoomSoundJs}
                 b.setAttribute('tabindex', '0');
                 b.setAttribute('role', 'button');
                 b.setAttribute('aria-label', t.title + ' (a node terminal)');
-                pressable(b, function () { openTerminal(t.id); }, function () { openObject(t.id, true); });
+                pressable(b, function () { openTerminal(t.id, 'files'); }, function () { openTerminal(t.id, 'storage'); });
             } else if (here && (t.carry || t.away || 'light' === t.kind || (t.reacts || []).some(function (x) { return 'used' === x.on; }))) {
                 //  one that may be carried (10a): its panel, with Pick up
                 b.setAttribute('tabindex', '0');
@@ -3404,22 +3585,23 @@ ${RoomSoundJs}
                 if (by && 'leaf' === by.type && canOpen(by)) { openBoard(by); }
                 else if (by && 'object' === by.type) { openObject(by.id); }
                 //  a node terminal: its drives
-                else if (by && 'built' === by.type && by.terminal) { openTerminal(by.id); }
+                else if (by && 'built' === by.type && by.terminal) { openTerminal(by.id, 'files'); }
                 //  a seat (H43 step c): one that stays put is sat on; one
                 //  that may be carried, its panel (held E sits: keyDown)
                 else if (by && 'built' === by.type && (by.seats || []).length && !by.heldBy) {
                     if (by.carry) { openObject(by.id); } else { sitOn(by.id); }
                 }
-            }
+                else { useTerminalNear(); }
+            } else { useTerminalNear(); }
         } else if ('configure' === action) {
             //  the secondary use (the owner's, 2026-12-21): the status and
             //  settings of what one stands by, in its panel
             var mine2 = standing(), near2 = mine2 && mine2.near, it = near2 && state.entities.get(near2);
             //  (a thing holding a game: the game's, H49)
             if (it && 'built' === it.type && it.game && state.entities.get(it.game)) { openObject(it.game); }
-            else if (it && ('object' === it.type || 'built' === it.type)) { openObject(it.id, true); }
+            else if (it && ('object' === it.type || 'built' === it.type)) { openObject(it.id, 'configure'); }
             else if (it && 'leaf' === it.type && canOpen(it)) { openBoard(it); }
-            else { setStatus('Walk up to something first to see its status and settings.'); }
+            else if (!useTerminalNear('storage')) { setStatus('Walk up to something first to see its status and settings.'); }
         } else if ('sit' === action) {
             //  sitting down, or up again (H43 step c)
             if (mySeat()) { standUp(); return; }
