@@ -309,13 +309,29 @@ direction, 2026-12-06):
   - **Permissions, from the room's side:** what each node may do and
     offer in this room, and what the people here may see and use
     through it, in one place.
-  Open (proposed, waiting for the owner): several nodes in one terminal
-  shown as drives (each node a top level in its colour), with a combined
-  view by kind as an option, each item keeping its node's colour and
-  name; rules always those of the node holding the item, never merged;
-  who may use a terminal (anyone in the room, each node's rules deciding
-  what they see, its owner able to limit it); a panel first, drawn on
-  the terminal's screen in 3D later.
+  **Anyone may use a terminal** (the owner's, 2026-12-21); what they see
+  depends on each node's permissions for them. Proposed, waiting for the
+  owner: several nodes in one terminal shown as drives (each node a top
+  level in its colour), with a combined view by kind as an option, each
+  item keeping its node's colour and name; rules always those of the
+  node holding the item, never merged; a panel first, drawn on the
+  terminal's screen in 3D later.
+  **Steps** (proposed):
+  1. Files: using a node terminal (E, a click, or `use` in a door) opens
+     its panel, each of its nodes a drive, listing what that node shares
+     with the one using it (their own nodes' files too); open a model or
+     picture, copy one to their own node, as `/me/models` and `/copy` do.
+     The same as words for doors, the text form of `/files` for one
+     terminal.
+  2. Connected: the things and mobs wired through its nodes, each with
+     its node, whether it's working and how busy its wire has been.
+  3. Permissions, from the room's side: each node's offers here (`world
+     offers`), what it shares with the people here (anyone, named people),
+     and the room owners' choices, changed on the page where the
+     admin-on-the-web rule allows.
+  4. The combined view by kind.
+  Later: a terminal's own programmed interface over the default (with
+  compute on nodes), the default drawn on its screen in 3D, challenges.
 - **In words, for the text views** (the owner's, 2026-12-14; to come):
   someone on a MUD-level door uses the node interface as a command, the
   same panel as words: the nodes merged into the room, what each drives
