@@ -514,8 +514,16 @@ yellow surround missing, then the three left over from §15.
   been) at 2048, its props 800 to 1,400; normal maps as JPEG too
   (`--jpeg-normals`, quality 95) to fit test's 24 MB. Room models may want
   a limit of their own for 4096 walls (the owner's offer).
-- **Not yet:** the statue (left out: a scan of unknown source), lamps
-  casting shadows, a room saying its own lights.
+- **The statue** (settled 2026-12-21): its source found in the room's
+  own credits, "240: Chinese Warrior Statue - Unknown Artist", a Polycam
+  scan by alexdelker (CC BY 4.0), retextured by the room's maker. Left out
+  of the room's models still, but cut out of the room on its own
+  (`split_model.ts --part statue=ChineseSoldier`, `fit_model.ts --height
+  1.65 --max-side 1024 --jpeg`: 9,109 triangles, 2.7 MB) and put in the
+  hub's library as variant 4 of "statue", by a gallery tree in
+  `/srv/hub/library-extra/objects/` (`objects` > `decor` > `statues`, each
+  folder its own `gallery.hjson`), so builders place it where they like.
+- **Not yet:** lamps casting shadows, a room saying its own lights.
 
 ## 17. Sitting on a room's furniture (2026-12-14)
 
