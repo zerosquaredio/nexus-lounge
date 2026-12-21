@@ -66,9 +66,9 @@ The **Menu** holds the rest:
   **Over the view (HUD)**: the panel see-through over the right of the view
   instead of beside it. On a phone the HUD is used in full screen only.
   These are kept on your device.
-- **Full screen** (or press **F** in the view): the whole of it, the text
+- **Full screen** (or press **V** in the view): the whole of it, the text
   panel and the chat included, so you can type while you move. **Esc** or
-  **F** again to leave.
+  **V** again to leave.
 - In 3D, the view's own buttons: first person, nearer and farther, the
   room's sound, the background, Detail, Wires.
 - **Room sound**, for those who may set it, and **How to move**.
@@ -112,11 +112,13 @@ VRM avatars also blink now and then on their own.
 
 Most are as VRChat and Resonite have them, where a browser allows: **W A
 S D** (or the arrows) to move, **Shift** to run, **Space** to jump (or go
-up where you can fly), **C** to crouch or go down, **E** to use. **<** and
+up where you can fly), **C** to crouch or go down, **E** to use, **F** for
+the status and settings of what you stand by (a right-click on a thing in
+3D does the same; a controller's Y or triangle too). **<** and
 **>** turn you where you stand, **R** opens the face wheel, **M** turns
 your mic on or off, **Z** held talks, **Y** or **Enter** goes to the chat,
-**X** sits, **L** changes the labels, **T** throws, **V** is first person,
-**F** full screen, **Escape** the Menu. Change any of them on **Controls**
+**X** sits, **L** changes the labels, **T** throws, **P** is first person,
+**V** full screen (view), **Escape** the Menu. Change any of them on **Controls**
 (on your profile); keys you've changed stay yours.
 
 ## With a keyboard or a screen reader
@@ -575,44 +577,59 @@ everyone who built it.
 ## Playing chess
 
 A board may have a chessboard among its objects. On the map it's a small
-board in its badge; click it for its panel, where you sit down as white or
-black, set the clock, and play by clicking a piece and then its square (or
-dragging it, or with the keys).
+board in its badge; click it for its window, where you see who plays and
+whose move it is, set the clock, and play by clicking a piece and then its
+square (or dragging it, or with the keys).
+
+**Joining a game** is just playing: move one of white's pieces on an empty
+board and you're white; whoever makes black's first reply is black. Make
+black's reply yourself and you play both sides, alone. Once you've moved,
+the game holds your seat until it ends or is reset, however long you're
+away; no one else can take it, and you can't stand up from it (resign, or
+ask to start again). Before the first move, the game's window can **Swap
+sides** or pick **Random sides**; after it, those are greyed out. A game
+left with no one acting for half an hour may be reset by anyone near it.
 
 **In 3D** it's a real set on a table beside the board, the pieces where
 the game has them, the last move's two squares lit, the pieces taken
-standing beside the board, and above it a screen with whose move it is
-and the clocks. Walk up to it (click it, or its name in the list), then:
+standing beside the board, and a label above saying whose move and the
+clocks. Walk up to it (click it, or its name in the list), then:
 
-- **Look at the board:** press **B**, or the view's **Board** button.
-  You see it as a player sitting at it does, from your own side if you're
-  playing (else the side you stand on). **Drag** to go round it and look
-  from any angle; the **wheel** (or **−** and **+**) comes nearer or goes
-  back. Anyone standing on the board is hidden from your view meanwhile.
+- **Look at the board:** press **E** (use), or the view's **Board**
+  button. You see it as a player sitting at it does, from your own side if
+  you're playing (else the side you stand on). **Drag** to go round it and
+  look from any angle; the **wheel** (or **−** and **+**) comes nearer or
+  goes back; **N** turns the board, your view from the other side (for a
+  game alone, or to see your opponent's view). Anyone standing on the
+  board is hidden from your view meanwhile.
+- **Its window:** **F**, or right-click the set: who plays, the clock,
+  swap and random sides, resign, a draw, reset, and whether a held piece
+  shows where it may go.
 - **Pick a piece up:** click it. It lifts, and its square glows pink. As
   you move the pointer it hovers over the board, and the square under it
-  glows **blue** where it may go and **pink** where it may not.
-- **Put it down:** click the square. The move goes to the game as if made
-  in the panel; the game itself decides whether it's allowed (the colours
-  are only a guide). Click the piece's own square to put it back, or
-  another of yours to take that one instead. Moves glide from square to
-  square (at once, if your device asks for less motion).
+  glows **blue** where it may go and **pink** where it may not (turn this
+  off in the window, as in a tournament: then only the square it's over is
+  lit). The colours are only a guide: the game itself decides each move,
+  and ends the game at checkmate or stalemate, as the rules say, whether
+  or not anyone noticed. No one needs to say "check" (do, in chat, if you
+  like).
+- **Put it down:** click the square. Click the piece's own square to put
+  it back, or another of yours to take that one instead. Moves glide from
+  square to square (at once, if your device asks for less motion).
 - **By keys:** over the board, the **arrows** move a white square about
-  (up is away from you), **Enter** or **Space** picks up and puts down,
-  **Escape** (or **B**) leaves. A screen reader hears each square and what
-  stands on it.
-- **Leave:** Escape, B, the Board button, or walk away.
+  (up is away from you), **Enter** or **Space** picks up and puts down. A
+  screen reader hears each square and what stands on it.
+- **Leave:** **E** again, **Escape**, the Board button, or walk away.
 
 A pawn reaching the end becomes a queen, unless you chose otherwise in the
-panel. Sitting down, the clock, resigning and offering a draw are in the
-panel (click the screen above the set).
+window.
 
 **A board of your own size.** In a place you build in, any thing can hold
 a chessboard: choose it in the build panel's **Look** section, **Holds a
 game**. The set sits on the thing's top at its size: on a table, real
 size; on a floor pad a few metres across, giant, with pieces knee-high to
 walk among. Standing by that thing counts as standing by the chessboard,
-so players sit down and play from there.
+so players play from there, and F there opens the game's window.
 
 ## In a board's door
 

@@ -130,7 +130,7 @@ describe('the chess value type', () => {
 
 describe('the chess program', () => {
     it('is the module its source builds, from three files', async () => {
-        assert.equal(sha(wasm), '28031a3f116ff0e0907398f6c1bbf5f42018f0f6aed24968b6cccd3320472c2c');
+        assert.equal(sha(wasm), '653a2be38816c9b46c0df40b7eea983ab28ef4351017a30e70bacaf097527f6c');
         assert.deepEqual([...program.imports].sort(), [
             'input_len',
             'input_read',
@@ -220,9 +220,55 @@ describe('the chess program', () => {
         assert.equal(e4.values!.turn, 'black');
         assert.equal(e4.values!.moves, 1);
         assert.deepEqual(e4.log, ['@ana.example (white) e4']);
-        //  a game nobody has sat down to has no players to move
-        const empty = await step(null, { name: 'move', args: { move: 'e4' }, by: Ana });
-        assert.equal(empty.refused, 'Sit at white to play its moves.');
+        //  a game nobody has sat down to: moving a side's piece takes its
+        //  seat (white's first move, black's reply), and then they're the
+        //  game's players
+        const first = await step(null, { name: 'move', args: { move: 'e4' }, by: Ana });
+        assert.equal(first.refused, null);
+        assert.equal(first.values!.white, '@ana.example');
+        assert.deepEqual(first.log, ['@ana.example sits at white by moving', '@ana.example (white) e4']);
+        const reply = await step(first.keep, { name: 'move', args: { move: 'e5' }, by: Bo });
+        assert.equal(reply.refused, null);
+        assert.equal(reply.values!.black, '@bo.example');
+        assert.equal((await step(reply.keep, { name: 'move', args: { move: 'Nf3' }, by: Cy })).refused, 'Only the players move: white is @ana.example.');
+    });
+
+    it('keeps the players of a game going, however long away, and lets one play alone by moving both sides', async () => {
+        //  alone: white's move and black's, by the same person
+        const solo = await moves(null, 'e4 e5', Ana, Ana);
+        assert.equal(solo.values!.white, '@ana.example');
+        assert.equal(solo.values!.black, '@ana.example');
+        //  an hour later no one else may take a seat, or move for a side
+        const later = await step(solo.keep, { name: 'move', args: { move: 'Nf3' }, by: Bo }, 60);
+        assert.equal(later.refused, 'Only the players move: white is @ana.example.');
+        assert.equal((await step(solo.keep, { name: 'sit', args: { side: 'black' }, by: Bo }, 60)).refused, "Black's seat is taken, by @ana.example.");
+        //  nor may the players leave it but by resigning or starting again
+        assert.equal((await step(solo.keep, { name: 'stand', by: Ana })).refused, 'The game is on: resign, or ask to start again, to leave it.');
+        //  half an hour without anyone acting, anyone near may reset it
+        assert.equal((await step(solo.keep, { name: 'reset', by: Cy }, 20)).refused, 'Only the players can reset the board.');
+        const reset = await step(solo.keep, { name: 'reset', by: Cy }, 31);
+        assert.equal(reset.refused, null);
+        assert.equal(reset.values!.moves, 0);
+        //  a game over frees the seats as before
+        const mate = await moves(null, 'f3 e5 g4 Qh4#', Ana, Bo);
+        assert.equal(mate.values!.state, 'checkmate');
+        assert.equal((await step(mate.keep, { name: 'stand', by: Ana })).refused, null);
+    });
+
+    it('swaps sides, or draws them at random, before the first move only', async () => {
+        const s = await seated();
+        const swapped = await step(s, { name: 'swap', by: Bo });
+        assert.equal(swapped.refused, null);
+        assert.equal(swapped.values!.white, '@bo.example');
+        assert.equal(swapped.values!.black, '@ana.example');
+        assert.equal((await step(s, { name: 'swap', by: Cy })).refused, 'Only the players can change sides.');
+        //  at random: by the time's millisecond, odd swaps
+        const drawn = await step(s, { name: 'random', by: Ana });
+        assert.equal(drawn.refused, null);
+        assert.ok(['@ana.example', '@bo.example'].includes(String(drawn.values!.white)));
+        const started = await moves(s, 'e4');
+        assert.equal((await step(started.keep, { name: 'swap', by: Ana })).refused, 'The game has started: sides are kept until it ends or is reset.');
+        assert.equal((await step(null, { name: 'swap', by: Ana })).refused, 'No one is seated yet.');
     });
 
     it('knows check and checkmate, and that the game is over then', async () => {
@@ -322,15 +368,11 @@ describe('the chess program', () => {
         assert.equal(again.values!.offer, undefined);
         assert.equal(again.values!.moves, 0);
         assert.equal(again.values!.state, 'playing', 'the seats are kept');
-        //  a game left with no one seated is reset only by someone who sits
-        const left = await step((await step(played.keep, { name: 'stand', by: Ana })).keep, {
-            name: 'stand',
-            by: Bo,
-        });
-        assert.equal(
-            (await step(left.keep, { name: 'reset', by: Cy })).refused,
-            'A game is going on: sit down to reset it.'
-        );
+        //  a game going on keeps its players: no one else resets it, until
+        //  it's been left half an hour (the seats can't be stood up from)
+        assert.equal((await step(played.keep, { name: 'stand', by: Ana })).refused, 'The game is on: resign, or ask to start again, to leave it.');
+        assert.equal((await step(played.keep, { name: 'reset', by: Cy }, 29)).refused, 'Only the players can reset the board.');
+        assert.equal((await step(played.keep, { name: 'reset', by: Cy }, 31)).values!.board, Start);
         //  once it's over, anyone near may
         const mate = await moves(await seated(), 'f3 e5 g4 Qh4');
         const gone = await step((await step(mate.keep, { name: 'stand', by: Ana })).keep, {
@@ -430,10 +472,13 @@ describe("a chessboard's game", () => {
         const played = await moves(both.keep, 'e4 e5', Ana, Ana);
         assert.equal((await step(played.keep, { name: 'draw', by: Ana })).values!.state, 'draw');
         assert.equal((await step(played.keep, { name: 'reset', by: Ana })).values!.board, Start);
-        //  the other player gone ten minutes: their seat is no one's
+        //  the other player gone ten minutes, in a game: still theirs, so
+        //  resetting asks them; before a game, their seat is no one's
         const left = await moves(await seated(), 'e4 e5');
         const later = await step(left.keep, { name: 'reset', by: Ana }, 11);
-        assert.equal(later.values!.board, Start);
+        assert.equal(later.values!.offer, 'restart');
+        const early = await moves(await seated(), 'e4');
+        assert.equal((await step(early.keep, { name: 'move', args: { move: 'e5' }, by: Cy }, 11)).values!.black, '@cy.example', 'black had not moved: its seat comes free');
     });
 
     it('keeps the record within its working state, playing its first moves onto where it starts', async () => {
@@ -532,11 +577,13 @@ describe("a chessboard's clock", () => {
         assert.equal(later.values!.white, undefined);
         assert.equal((later.values!.status as { text: string }).text, 'Waiting for players');
         assert.equal(later.wake, undefined);
-        //  in a game, the player to move gone: their seat is free
+        //  in a game, the player to move gone: their seat stays theirs, and
+        //  isn't waited on
         const played = await moves(s, 'e4 e5');
         const gone = await step(played.keep, undefined, 11);
         assert.equal(gone.values!.white, '@ana.example');
-        assert.equal((gone.values!.status as { text: string }).text, "White to move; white's seat is free");
+        assert.equal((gone.values!.status as { text: string }).text, 'White to move');
+        assert.equal(gone.wake, undefined);
     });
 
     it('runs from the second move, adding the increment, and asks to run as it would run out', async () => {

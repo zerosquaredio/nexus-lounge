@@ -1,4 +1,4 @@
-//  The view API, version 1.1 (build_view_host.md, H42 step 1): everything a
+//  The view API, version 1.2 (build_view_host.md, H42 step 1): everything a
 //  view of the world may ask of the page that hosts it, and nothing more.
 //  The hub's own 3D view is given this, not the map page's whole
 //  window.hubMap; a view in a frame (step 2) will be given the same calls
@@ -10,8 +10,9 @@
 //  Use:  import { viewApi } from '/web/view_api.js';
 //        const view = start(box, viewApi(window.hubMap));
 
-//  (1.1: gridOf and playMove, a chessboard drawn and played, H49)
-export const ViewApiVersion = '1.1';
+//  (1.1: gridOf and playMove, a chessboard drawn and played, H49; 1.2:
+//  onUse, E's use taken by the view, and moveHints, H49 step 3)
+export const ViewApiVersion = '1.2';
 
 //  The calls, by what they're for. Each is the map page's own (map_page.ts,
 //  window.hubMap), passed through as it is; a value that isn't a function
@@ -56,6 +57,7 @@ export const ViewCalls = {
         'isFull', //  whether the world fills the screen; present: full screen is the page's
         'toggleFull',
         'keysOn', //  whether keys go to the view now (not to the chat)
+        'moveHints', //  whether a held chess piece shows where it may go
     ],
     //  the viewer's own acts, each sent to the hub and checked there as if
     //  done by hand (decision 3)
@@ -79,7 +81,7 @@ export const ViewCalls = {
     //  build mode, as the page's bar and panel have it
     building: ['building', 'armed', 'selected'],
     //  the page's drawing: told when the map draws, so the view follows
-    page: ['onDraw'],
+    page: ['onDraw', 'onUse'],
 };
 
 //  The calls that are values on the page, not functions

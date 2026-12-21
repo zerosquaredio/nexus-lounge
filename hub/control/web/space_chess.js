@@ -27,6 +27,8 @@ const TakenOrder = 'qrbnp';
 //  where it may not
 export const Pink = 0xff4fa3;
 export const Blue = 0x3fa9ff;
+//  the square under it, where the viewer asked not to be shown moves
+export const Plain = 0xe8e8e8;
 const Names = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
 
 //  The set's parts in |scene| (a model as read), or null if it isn't one:
@@ -314,7 +316,8 @@ export class ChessSet {
     }
 
     //  The piece picked up (-1, none): lifted, its square lit pink; |may|
-    //  the squares it may go to. Put down, back on its square
+    //  the squares it may go to (null: not shown). Put down, back on its
+    //  square
     pick(i, may = []) {
         const was = this.byIndex && this.byIndex[this.picked];
         if (was && this.picked !== i && this.rest) {
@@ -345,7 +348,8 @@ export class ChessSet {
         const shown = i >= 0 && i !== this.picked ? i : -1;
         this.mark(this.aimMark, shown);
         if (shown >= 0) {
-            this.aimMark.material.color.setHex(this.may.includes(shown) ? Blue : Pink);
+            //  (no hints wanted: the square alone, in a plain light)
+            this.aimMark.material.color.setHex(!this.may ? Plain : this.may.includes(shown) ? Blue : Pink);
         }
     }
 

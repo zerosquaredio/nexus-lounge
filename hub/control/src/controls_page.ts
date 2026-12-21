@@ -37,13 +37,14 @@ export const ControlsScript = String.raw`(function () {
     'use strict';
     var KeyLabels = { forward: 'Forward (north)', back: 'Back (south)', left: 'Left (west)', right: 'Right (east)', up: 'Up (where you can fly)',
         down: 'Down', run: 'Run', jump: 'Jump', use: 'Use, or go through a door or gate',
+        configure: 'Status and settings of what you stand by',
         turnLeft: 'Turn left, where you stand', turnRight: 'Turn right, where you stand', sit: 'Sit on what you stand by, or stand up',
         talk: 'Talk: held, your mic is on (with Voice on)', labels: 'Labels: all, nearby, people only, or none, in turn',
         mic: 'Your mic on or off (with Voice on)', chat: 'To the chat: its text box, to type a line',
         wheel: 'Faces and emoji: the wheel', neutral: 'Face: none (as you were)', happy: 'Face: happy', sad: 'Face: sad', angry: 'Face: angry',
         surprised: 'Face: surprised', relaxed: 'Face: relaxed' };
     var PadLabels = { moveX: 'Move left and right (an axis: push right)', moveY: 'Move forward and back (an axis: pull back)',
-        turn: 'Turn (an axis: push right)', throttle: 'Throttle, the speed (an axis: push to full)', up: 'Up', down: 'Down', run: 'Run', jump: 'Jump', use: 'Use, or go through a door or gate' };
+        turn: 'Turn (an axis: push right)', throttle: 'Throttle, the speed (an axis: push to full)', up: 'Up', down: 'Down', run: 'Run', jump: 'Jump', use: 'Use, or go through a door or gate', configure: 'Status and settings of what you stand by' };
     var AxisActions = { moveX: 1, moveY: 1, turn: 1, throttle: 1 };
     var byId = function (id) { return document.getElementById(id); };
     var controls = null, listening = null, padSeen = {};

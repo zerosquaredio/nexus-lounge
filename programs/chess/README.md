@@ -10,16 +10,19 @@ checks who may act and the arguments first.
 
 | Action | Arguments | What it does |
 |---|---|---|
-| `sit` | `side`: `white` or `black` (the one free if not said) | Takes a seat. A seat whose player hasn't acted for ten minutes may be taken by someone else. One person plays both sides only by saying each |
-| `move` | `move`: as `e2e4`, `e2-e4`, `e7e8q`, or as players write it: `e4`, `Nf3`, `exd5`, `Nbd2`, `e8=Q`, `O-O` | Plays it, for the player seated at the side to move, if it's legal |
-| `stand` | none | Leaves your seat, and any offer you made |
+| `sit` | `side`: `white` or `black` (the one free if not said) | Takes a seat. A seat whose player hasn't acted for ten minutes may be taken by someone else, unless its side has moved in a game still going (then it's theirs until the game ends or is reset). One person plays both sides only by saying each |
+| `move` | `move`: as `e2e4`, `e2-e4`, `e7e8q`, or as players write it: `e4`, `Nf3`, `exd5`, `Nbd2`, `e8=Q`, `O-O` | Plays it, for the player seated at the side to move, if it's legal. A side no one holds is taken by moving its piece: white's first move seats its mover at white, black's first reply at black (the same person: a game alone) |
+| `stand` | none | Leaves your seat, and any offer you made; not once your side has moved in a game still going (resign, or ask to start again) |
+| `swap` | none | Before the first move: the players change sides, for the players, or anyone when no one is seated |
+| `random` | none | Before the first move: who is white drawn at random (by the time's millisecond), for the same people as `swap` |
 | `resign` | none | Gives up the game, for a player: the other side wins |
 | `draw` | none | Offers a draw, or agrees to the one the other player offered. An offer stands until the other player moves |
-| `reset` | none | Sets the pieces up again, seats kept: in the middle of a game, when both players ask (the first asks, the other agrees); otherwise for either player, or for anyone when no one is seated and no game is going on |
+| `reset` | none | Sets the pieces up again, seats kept: in the middle of a game, when both players ask (the first asks, the other agrees); otherwise for either player, or for anyone when no one is seated and no game is going on, or a game has gone half an hour with no one acting |
 | `clock` | `speed`: `none`, `bullet` (2 minutes a side, 1 second added a move), `blitz` (5+3), `rapid` (15+10) or `classical` (30+20) | Chooses the clock, for the players, or anyone when no one is seated; not in the middle of a game. Before the first move it is this game's; after a game, the next one's. The choice stands for later games until someone changes it |
 
 A player decides alone when they hold both seats, or the other seat is
-empty (no one, or no move from its player for ten minutes).
+empty (no one, or no move from its player for ten minutes, before that
+side has moved).
 
 Every rule of chess is kept: check, castling, en passant, promotion (a
 queen unless said), and the end of a game in checkmate, stalemate, a
@@ -44,6 +47,10 @@ A manifest for it:
       "say": "{by} plays {move}" },
     { "name": "stand", "label": "Stand up", "who": "anyone",
       "say": "{by} gets up from {object}" },
+    { "name": "swap", "label": "Swap sides", "who": "near",
+      "say": "{by} swaps the sides at {object}" },
+    { "name": "random", "label": "Random sides", "who": "near",
+      "say": "{by} draws the sides at {object}" },
     { "name": "resign", "label": "Resign", "who": "anyone",
       "confirm": "Resign this game?", "say": "{by} resigns" },
     { "name": "draw", "label": "Offer or agree to a draw", "who": "anyone" },

@@ -183,9 +183,15 @@ class Seat {
     who: string = '';
     name: string = '';
     at: i64 = 0;
+    //  its side has moved in a game still going: its player is the
+    //  game's until it ends or is reset, however long they're away
+    locked: bool = false;
 }
 //  a seat is free for someone else after this long without its player
 const Idle: i64 = 10 * 60;
+//  a game going on with no one acting for this long may be reset by
+//  anyone near (left behind, it would hold the board for good)
+const Abandoned: i64 = 30 * 60;
 
 function readSeat(v: Value | null): Seat {
     const s = new Seat();
@@ -202,7 +208,14 @@ function seatJson(s: Seat): string {
     return '{"h":' + quote(s.who) + ',"n":' + quote(s.name) + ',"t":' + s.at.toString() + '}';
 }
 function held(s: Seat, now: i64): bool {
-    return s.who.length > 0 && now - s.at <= Idle;
+    return s.who.length > 0 && (s.locked || now - s.at <= Idle);
+}
+//  the seats locked by a game going on: a side that has moved (white from
+//  the first move, black from the second)
+function lockSeats(white: Seat, black: Seat, moves: i32, end: string): void {
+    const on = end.length == 0 && moves > 0;
+    white.locked = on && moves >= 1 && white.who.length > 0;
+    black.locked = on && moves >= 2 && black.who.length > 0;
 }
 
 function sideName(color: i32): string {
@@ -371,7 +384,12 @@ export function step(): void {
     generateLegal();
     let key = positionKey();
     if (history.length == 0) history.push(key);
+    lockSeats(white, black, moves, end);
     let state = standingOf(end, moves, held(white, now) && held(black, now), history, key);
+    if (over(state)) {
+        white.locked = false;
+        black.locked = false;
+    }
 
     //  the clock chosen, or the input's, from the next game; the game's own
     const given = all.get('input');
@@ -458,6 +476,10 @@ export function step(): void {
                 refuse("You aren't seated.");
                 return;
             }
+            if ((atWhite && white.locked) || (atBlack && black.locked)) {
+                refuse('The game is on: resign, or ask to start again, to leave it.');
+                return;
+            }
             if (atWhite) white.who = '';
             if (atBlack) black.who = '';
             //  what they offered goes with them
@@ -472,9 +494,17 @@ export function step(): void {
             }
             const side = sideName(toMove);
             const seat = toMove == White ? white : black;
+            //  a side no one holds is taken by moving its piece: a first
+            //  move sits its mover at white; black's first, at black (the
+            //  same person: a game alone, both sides theirs)
+            if (seat.who != me && !held(seat, now)) {
+                seat.who = me;
+                seat.name = label;
+                seat.at = now;
+                log(label + ' sits at ' + side + ' by moving');
+            }
             if (seat.who != me) {
                 if (atWhite || atBlack) refuse("It's " + side + "'s move.");
-                else if (seat.who.length == 0) refuse('Sit at ' + side + ' to play its moves.');
                 else refuse('Only the players move: ' + side + ' is ' + seat.name + '.');
                 return;
             }
@@ -570,6 +600,37 @@ export function step(): void {
                 offer = 'd' + mine.charAt(0);
                 log(label + ' (' + mine + ') offers a draw');
             }
+        } else if (name == 'swap' || name == 'random') {
+            //  before the first move: the players change sides (or a coin
+            //  says who is white), the players or anyone when no one sits
+            if (moves > 0) {
+                refuse(over(state) ? 'Reset the board first: sides are chosen before a game.' : 'The game has started: sides are kept until it ends or is reset.');
+                return;
+            }
+            if (!atWhite && !atBlack && (held(white, now) || held(black, now))) {
+                refuse('Only the players can change sides.');
+                return;
+            }
+            if (white.who.length == 0 && black.who.length == 0) {
+                refuse('No one is seated yet.');
+                return;
+            }
+            //  the coin: the time's millisecond, odd or even
+            const flip = name == 'swap' || (nowMs & 1) == 1;
+            if (flip) {
+                const w = new Seat();
+                w.who = white.who;
+                w.name = white.name;
+                w.at = white.at;
+                white.who = black.who;
+                white.name = black.name;
+                white.at = black.at;
+                black.who = w.who;
+                black.name = w.name;
+                black.at = w.at;
+            }
+            const wn = white.who.length > 0 ? white.name : 'no one';
+            log(label + (name == 'swap' ? ' swaps sides' : ' draws sides') + ': white is ' + wn);
         } else if (name == 'clock') {
             const speed = args != null ? str(args.get('speed')) : '';
             if (speedOf(speed) < 0) {
@@ -596,7 +657,11 @@ export function step(): void {
             }
             log(label + ' chooses ' + (speed == 'none' ? 'no clock' : 'a ' + speed + ' clock'));
         } else if (name == 'reset') {
-            if (!atWhite && !atBlack) {
+            const quiet = now - max<i64>(white.at, black.at) >= Abandoned;
+            if (!atWhite && !atBlack && going(state, moves) && quiet) {
+                //  a game left behind: anyone near may start again
+                restart = true;
+            } else if (!atWhite && !atBlack) {
                 if (held(white, now) || held(black, now)) {
                     refuse('Only the players can reset the board.');
                     return;
@@ -645,6 +710,7 @@ export function step(): void {
         //  acting keeps a player's seat
         if (white.who == me) white.at = now;
         if (black.who == me) black.at = now;
+        lockSeats(white, black, moves, end);
         state = standingOf(end, moves, held(white, now) && held(black, now), history, key);
         //  a game ended by a player stops the clock, charging the side to move
         if (wasRunning && !running(state, moves)) charge(nowMs);
@@ -765,7 +831,8 @@ export function step(): void {
         const seats: Seat[] = [white, black];
         for (let i = 0; i < 2; i++) {
             const seat = seats[i];
-            if (!held(seat, now)) continue;
+            //  (a seat locked by a game going on doesn't come free)
+            if (!held(seat, now) || seat.locked) continue;
             const free = (seat.at + Idle + 1) * 1000 - nowMs;
             if (free > 0 && (wakeMs <= 0 || free < wakeMs)) wakeMs = free;
         }

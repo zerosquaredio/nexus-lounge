@@ -668,6 +668,10 @@ class View3D {
     constructor(box, map) {
         this.box = box;
         this.map = map;
+        //  E by a chessboard: looked at, or back (H49)
+        if (map.onUse) {
+            map.onUse(id => this.useNear(id));
+        }
         this.colours = colours();
         //  build mode's colour, the map's (set on the view's box)
         this.colours.build = getComputedStyle(box).getPropertyValue('--build').trim() || this.colours.build;
@@ -758,10 +762,10 @@ class View3D {
             tools.append(b);
             return b;
         };
-        this.fullButton = button('Full screen', 'Full screen (F)', () => this.toggleFull());
+        this.fullButton = button('Full screen', 'Full screen (V)', () => this.toggleFull());
         //  (the page's own, where it has one)
         this.fullButton.hidden = !!map.toggleFull;
-        this.fpButton = button('First person', 'First person (V)', b => this.toggleFirstPerson(b));
+        this.fpButton = button('First person', 'First person (P)', b => this.toggleFirstPerson(b));
         this.fpButton.setAttribute('aria-pressed', 'false');
         //  nearer and farther: only behind oneself, so hidden in first person
         this.zoomButtons = [button('−', 'Camera farther (-)', () => this.zoom(1)), button('+', 'Camera nearer (+)', () => this.zoom(-1))];
@@ -771,8 +775,8 @@ class View3D {
         //  light, as switched (kept on this device by the map page)
         this.backdropButton = button('Light background', 'A light background behind the place, or a dark one', () => this.toggleBackdrop());
         //  a chessboard one stands by (H49): looked at from one's side, as a
-        //  player sitting at it would, then from any angle (B)
-        this.boardButton = button('Board', 'Look at the chessboard you stand by, from your side; drag to look from any angle (B)', () => this.toggleBoard());
+        //  player sitting at it would, then from any angle (E)
+        this.boardButton = button('Board', 'Look at the chessboard you stand by, from your side; drag to look from any angle (E)', () => this.toggleBoard());
         this.boardButton.hidden = true;
         //  build mode: what the camera circles (C)
         this.backButton = button('Back to me', 'Circle round yourself (C)', () => this.toggleFocus());
@@ -819,7 +823,7 @@ class View3D {
         this.canvas.setAttribute('aria-roledescription', '3D view');
         this.canvas.setAttribute(
             'aria-label',
-            'The place in 3D. While it has focus, move with your keys (forward is where you look), the arrows turn, Page Up and Page Down look up and down, E goes through a door or gate, B looks at a chessboard you stand by (then the arrows choose a square, Enter picks up and puts down, Escape leaves), V switches first person, F full screen, L shows labels: all, nearby, people only or none. The place in words, beside the view, says who and what is here.'
+            'The place in 3D. While it has focus, move with your keys (forward is where you look), the arrows turn, Page Up and Page Down look up and down, E goes through a door or gate or looks at a chessboard you stand by (then the arrows choose a square, Enter picks up and puts down, N turns the board, Escape leaves), F shows the status and settings of what you stand by (as a right-click on it does), P switches first person, V full screen, L shows labels: all, nearby, people only or none. The place in words, beside the view, says who and what is here.'
         );
         this.fps = document.createElement('span');
         this.fps.className = 'fps';
@@ -907,9 +911,9 @@ class View3D {
                 this.charge = performance.now();
             } else if ('KeyC' === e.code && this.build.on) {
                 this.toggleFocus();
-            } else if ('KeyV' === e.code && !this.build.on) {
+            } else if ('KeyP' === e.code && !this.build.on) {
                 this.toggleFirstPerson(this.fpButton);
-            } else if ('KeyF' === e.code) {
+            } else if ('KeyV' === e.code) {
                 this.toggleFull();
             } else if ('Home' === e.code) {
                 e.preventDefault();
@@ -1037,7 +1041,7 @@ class View3D {
             this.panelHome = null;
         }
         this.fullButton.textContent = full ? 'Exit full screen' : 'Full screen';
-        this.fullButton.title = full ? 'Exit full screen (F or Esc)' : 'Full screen (F)';
+        this.fullButton.title = full ? 'Exit full screen (V or Esc)' : 'Full screen (V)';
         this.fullButton.setAttribute('aria-label', this.fullButton.title);
         this.showBy();
         this.size();
@@ -1261,7 +1265,7 @@ class View3D {
                 return;
             }
             if ('mouse' === e.pointerType || !e.pointerType) {
-                this.click(e, 'use');
+                this.click(e, 'configure');
             }
         });
         this.on(this.canvas, 'pointercancel', e => {
@@ -1375,6 +1379,27 @@ class View3D {
         const hits = this.raycaster.intersectObjects(this.scene.children, true);
         const here = this.map.here();
         const go = 'go' === how;
+        //  a right-click (the secondary use, F's): a thing's status and
+        //  settings, in its panel; on anything else, as a held click
+        if ('configure' === how) {
+            for (const hit of hits) {
+                let o = hit.object;
+                while (o && !o.userData.kind) {
+                    o = o.parent;
+                }
+                const d = o && o.userData;
+                if (!d || ('person' === d.kind && d.id === this.map.you())) {
+                    continue;
+                }
+                if ('object' === d.kind || 'built' === d.kind || 'chess' === d.kind) {
+                    this.map.openObject(d.id);
+                    this.tell(d.id);
+                    return;
+                }
+                break;
+            }
+            how = 'use';
+        }
         //  looking at a board: a click is the board's (whoever's head is in
         //  the way); off it, the piece held is put down. One leaves by
         //  Escape, B, the Board button, or walking away
@@ -2746,7 +2771,11 @@ class View3D {
                 screen.userData = { kind: 'object', id: o.id };
                 post.add(screen);
                 if (this.isChess(o)) {
-                    this.chessTable(post, o, screen);
+                    //  (no sign: whose move in a label, the rest in its
+                    //  window, F; the sign again if its look isn't a set)
+                    stick.visible = false;
+                    screen.visible = false;
+                    this.chessTable(post, o, [stick, screen]);
                 } else {
                     this.wear(post, o.model, SlotBoxes.object, [stick], { kind: 'object', id: o.id }, !!o.note);
                 }
@@ -2775,10 +2804,10 @@ class View3D {
 
     //  The set for chessboard |id|, made from its look, into |into| once
     //  read: |fit| places it (given the set, before it's shown), |key| the
-    //  drawing it is (the object's post, or a thing that holds it), |screen|
-    //  a screen saying whose move and the clocks, or |tagAt| a label at that
-    //  height instead. |otherwise| if the look isn't a set
-    chessSet(key, id, into, fit, { screen = null, tagAt = 0, otherwise = null } = {}) {
+    //  drawing it is (the object's post, or a thing that holds it), |tagAt|
+    //  the height of a label saying whose move and the clocks. |otherwise|
+    //  if the look isn't a set
+    chessSet(key, id, into, fit, { tagAt = 0, otherwise = null } = {}) {
         const o = this.map.state().entities.get(id);
         if (!o || !lookUrl(o.model)) {
             return;
@@ -2792,25 +2821,22 @@ class View3D {
                 if (otherwise) {
                     otherwise();
                 }
-                if (screen) {
-                    this.chess.set(key, { key, id, set: null, screen, tag: null, holder: into, title: o.title, said: '' });
-                    this.chessTick(true);
-                }
                 return;
             }
             const set = new ChessSet(parts, { kind: 'chess', id, key }, this.colours.accent);
             set.group.traverse(m => m.isMesh && (m.userData.shared = true));
             fit(set);
             into.add(set.group);
-            this.chess.set(key, { key, id, set, screen, tagAt, tag: null, holder: into, title: o.title, said: '' });
+            this.chess.set(key, { key, id, set, screen: null, tagAt, tag: null, holder: into, title: o.title, said: '' });
             this.chessTick(true);
         });
     }
 
     //  A chessboard object beside its board: at its real size, on a table
-    //  before its post, white toward the room, its post's screen saying
-    //  whose move and the clocks
-    chessTable(post, o, screen) {
+    //  before its post, white toward the room, a label above saying whose
+    //  move and the clocks (|sign|: its post and screen, shown again if its
+    //  look isn't a set, the screen saying so)
+    chessTable(post, o, sign) {
         const c = this.colours;
         const table = new Group();
         table.position.set(0, 0, 0.45);
@@ -2830,7 +2856,16 @@ class View3D {
                 set.group.position.y = TableHeight + set.top;
                 set.group.rotation.y = Math.PI;
             },
-            { screen, otherwise: () => this.wear(post, o.model, SlotBoxes.object, [], { kind: 'object', id: o.id }, !!o.note) }
+            {
+                tagAt: TableHeight + 0.45,
+                otherwise: () => {
+                    table.visible = false;
+                    sign.forEach(s => (s.visible = true));
+                    this.wear(post, o.model, SlotBoxes.object, [sign[0]], { kind: 'object', id: o.id }, !!o.note);
+                    this.chess.set('post:' + o.id, { key: 'post:' + o.id, id: o.id, set: null, screen: sign[1], tag: null, holder: post, title: o.title, said: '' });
+                    this.chessTick(true);
+                },
+            }
         );
     }
 
@@ -2980,7 +3015,9 @@ class View3D {
         }
         const white = ch => !!ch && ch !== ch.toLowerCase();
         const p = c.set.picked;
-        const take = j => c.set.pick(j, movesFrom(grid.fen, j));
+        //  where it may go, unless the viewer asked not to be shown
+        const hints = !this.map.moveHints || this.map.moveHints();
+        const take = j => c.set.pick(j, hints ? movesFrom(grid.fen, j) : null);
         if (p < 0) {
             if (grid.squares[i]) {
                 take(i);
@@ -3021,31 +3058,17 @@ class View3D {
         return true;
     }
 
-    //  Keys over the board (or B by a set, to come over it): the arrows
-    //  move a square about (up away from one's side), Enter or Space picks
-    //  up and puts down as a click does, Escape leaves. Whether the key is
-    //  the board's (so not the map's)
+    //  Keys over the board: the arrows move a square about (up away from
+    //  one's side), Enter or Space picks up and puts down as a click does,
+    //  N turns the board (one's view from the other side), Escape leaves.
+    //  Whether the key is the board's (so not the map's)
     chessKey(e, act) {
         const code = e.code;
         if (!this.overBoard) {
-            if ('KeyB' !== code || this.build.on) {
-                return false;
-            }
-            const key = this.chessNear();
-            if (!key) {
-                return false;
-            }
-            if (act && this.comeOver(key)) {
-                const c = this.chess.get(key);
-                const grid = this.map.gridOf(c.id);
-                const start = squareIndex(this.playerSide(c) > 0 ? 'e8' : 'e1');
-                c.set.point(start);
-                this.say(`Over ${c.title}. Arrows move, Enter picks up and puts down, Escape leaves. ${squareWords(grid.squares, start)}.`);
-            }
-            return true;
+            return false;
         }
         const ways = { ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
-        if (!(code in ways) && 'Enter' !== code && 'NumpadEnter' !== code && 'Space' !== code && 'Escape' !== code && 'KeyB' !== code) {
+        if (!(code in ways) && 'Enter' !== code && 'NumpadEnter' !== code && 'Space' !== code && 'Escape' !== code && 'KeyN' !== code) {
             return false;
         }
         if (!act) {
@@ -3058,7 +3081,13 @@ class View3D {
         if (!grid) {
             return true;
         }
-        if ('Escape' === code || 'KeyB' === code) {
+        if ('KeyN' === code) {
+            //  the board turned: one's view from the other side
+            b.yaw += Math.PI;
+            this.say(`From ${Math.cos(b.yaw) < 0 ? "white's" : "black's"} side.`);
+            return true;
+        }
+        if ('Escape' === code) {
             set.pick(-1);
             set.point(-1);
             this.leaveBoard();
@@ -3078,14 +3107,36 @@ class View3D {
             set.point(r * 8 + f);
             if (set.picked >= 0) {
                 set.hold(squareMiddle(set.cursor, set.side), set.cursor);
-                const ok = set.may.includes(set.cursor);
-                this.say(`${squareWords(grid.squares, set.cursor)}${set.cursor === set.picked ? '' : ok ? ', may go' : ', may not go'}.`);
+                const ok = set.may && set.may.includes(set.cursor);
+                const where = set.cursor === set.picked || !set.may ? '' : ok ? ', may go' : ', may not go';
+                this.say(`${squareWords(grid.squares, set.cursor)}${where}.`);
             } else {
                 this.say(`${squareWords(grid.squares, set.cursor)}.`);
             }
             return true;
         }
         this.chessSquare(b.key, set.cursor);
+        return true;
+    }
+
+    //  E (use) by |id|: a chessboard's set looked at, or left; whether it
+    //  was one
+    useNear(id) {
+        if (this.overBoard) {
+            this.leaveBoard();
+            return true;
+        }
+        const key = this.chessNear();
+        if (!key || this.build.on) {
+            return false;
+        }
+        if (this.comeOver(key)) {
+            const c = this.chess.get(key);
+            const grid = this.map.gridOf(c.id);
+            const start = squareIndex(this.playerSide(c) > 0 ? 'e8' : 'e1');
+            c.set.point(start);
+            this.say(`Over ${c.title}. Click a piece, or the arrows and Enter; N turns the board; E or Escape leaves. ${squareWords(grid.squares, start)}.`);
+        }
         return true;
     }
 

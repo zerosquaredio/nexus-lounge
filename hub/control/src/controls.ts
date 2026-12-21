@@ -7,11 +7,11 @@
 import { HubError } from './errors.ts';
 import { objOrNull as obj } from './input.ts';
 
-export const KeyActions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'turnLeft', 'turnRight', 'sit', 'talk', 'labels', 'mic', 'chat',
+export const KeyActions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'configure', 'turnLeft', 'turnRight', 'sit', 'talk', 'labels', 'mic', 'chat',
     'wheel', 'neutral', 'happy', 'sad', 'angry', 'surprised', 'relaxed'] as const;
 //  a controller's: its stick (or a flight stick's roll and pitch) and
 //  throttle as axes, and the rest as buttons (or an axis past half way)
-export const PadActions = ['moveX', 'moveY', 'turn', 'throttle', 'up', 'down', 'run', 'jump', 'use'] as const;
+export const PadActions = ['moveX', 'moveY', 'turn', 'throttle', 'up', 'down', 'run', 'jump', 'use', 'configure'] as const;
 export const Presets = ['controller', 'flight'] as const;
 
 export interface PadBinding {
@@ -42,6 +42,9 @@ export const DefaultControls: Readonly<Controls> = {
         run: ['ShiftLeft', 'ShiftRight'],
         jump: ['Space'],
         use: ['KeyE'],
+        //  the secondary use (the owner's, 2026-12-21): what one stands by,
+        //  its status and settings in a window (a right-click's, in 3D)
+        configure: ['KeyF'],
         //  turning on the spot (facing.md): < and >, as VRChat's (the
         //  owner's, 2026-12-18: R is the face wheel's, as VRChat's menu)
         turnLeft: ['Comma'],

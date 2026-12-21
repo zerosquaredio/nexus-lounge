@@ -373,7 +373,7 @@ body > .screen-view { position: fixed; z-index: 60; }
 <label><input type="checkbox" id="show-hud"> Over the view (HUD)</label></p>
 <p class="menu-labels"><label for="show-labels">Labels (L)</label> <select id="show-labels"><option value="all">All</option><option value="near">Nearby</option><option value="people">People only</option><option value="off">Off</option></select>
 <label for="label-size">Label size</label> <select id="label-size"><option value="s">Small</option><option value="m" selected>Medium</option><option value="l">Large</option></select></p>
-<p><button type="button" id="world-full" aria-pressed="false" title="Full screen (F)">Full screen</button>
+<p><button type="button" id="world-full" aria-pressed="false" title="Full screen (V)">Full screen</button>
 <button type="button" id="face-open" title="Faces and emoji (R)">Faces and emoji</button></p>
 <div id="menu-3d" hidden><h3>The 3D view</h3><div id="menu-tools" class="menu-tools"></div></div>
 <details id="room-sound" class="room-sound" hidden><summary>Room sound</summary>
@@ -1932,6 +1932,7 @@ ${RoomSoundJs}
         handlers: 'for those who look after it', listed: 'for those its owner names' };
     function actionForm(o, a) {
         var f = html('form'), names = Object.keys(a.args || {});
+        f.setAttribute('data-action', a.name);
         names.forEach(function (k) {
             var spec = a.args[k], label = html('label', k + ' '), input;
             if ('choice' === spec.kind) {
@@ -1954,6 +1955,11 @@ ${RoomSoundJs}
         var b = html('button', a.label || a.name);
         b.type = 'submit';
         f.appendChild(b);
+        //  a chessboard's sides are chosen before the first move (H49)
+        if ('chess' === o.kind && ('swap' === a.name || 'random' === a.name) && (o.values || {}).moves > 0) {
+            Array.prototype.forEach.call(f.querySelectorAll('button, input, select'), function (x) { x.disabled = true; });
+            f.title = 'Sides are chosen before the first move: reset the board to choose again.';
+        }
         if (WhoSaid[a.who]) { f.appendChild(html('span', ' ' + WhoSaid[a.who], 'dim')); }
         f.addEventListener('submit', function (e) {
             e.preventDefault();
@@ -2032,6 +2038,15 @@ ${RoomSoundJs}
         select.addEventListener('change', function () { shown.promote = select.value; });
         promo.appendChild(select);
         tools.appendChild(promo);
+        //  in 3D, a held piece's squares lit blue and pink (kept on this
+        //  device; off, as in a tournament, only the square it's over)
+        var hints = html('label', ' '), hintBox = html('input');
+        hintBox.type = 'checkbox';
+        hintBox.checked = moveHints;
+        hintBox.addEventListener('change', function () { window.hubMap.setMoveHints(hintBox.checked); });
+        hints.appendChild(hintBox);
+        hints.appendChild(document.createTextNode(' In 3D, show where a held piece may go'));
+        tools.appendChild(hints);
         panel.appendChild(table);
         panel.appendChild(tools);
         //  its clocks, if it has them, counting down
@@ -2121,6 +2136,12 @@ ${RoomSoundJs}
                 var seat = function (x) { return 'string' === typeof x ? x.replace(/^@/, '') : ''; };
                 shown.turned = !!name && seat(v.black) === name && seat(v.white) !== name;
             }
+            //  sides are chosen before the first move: after it, greyed
+            var started = 'number' === typeof v.moves && v.moves > 0;
+            Array.prototype.forEach.call(shown.forms ? shown.forms.querySelectorAll('form[data-action="swap"], form[data-action="random"]') : [], function (f) {
+                Array.prototype.forEach.call(f.querySelectorAll('button, input, select'), function (x) { x.disabled = started; });
+                f.title = started ? 'Sides are chosen before the first move: reset the board to choose again.' : '';
+            });
             var last = moveSquares(v.lastMove);
             board.caption.textContent = 'The board, ' + ('black' === v.turn ? 'black' : 'white') + ' to move' +
                 (v.lastMove ? '; the last move ' + v.lastMove : '');
@@ -3100,15 +3121,15 @@ ${RoomSoundJs}
     //  of actions, bound from keys and any controller or joystick, several
     //  at once. Keys move one while the map has focus; a change of way or
     //  speed is one message, holding sends nothing more
-    var Actions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'turnLeft', 'turnRight', 'sit', 'talk', 'labels', 'mic', 'chat',
+    var Actions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'configure', 'turnLeft', 'turnRight', 'sit', 'talk', 'labels', 'mic', 'chat',
         'wheel', 'neutral', 'happy', 'sad', 'angry', 'surprised', 'relaxed'];
     var KeyDefaults = { forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-        up: ['Space'], down: ['KeyC'], run: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], use: ['KeyE'], turnLeft: ['Comma'], turnRight: ['Period'], sit: ['KeyX'], talk: ['KeyZ'], labels: ['KeyL'],
+        up: ['Space'], down: ['KeyC'], run: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], use: ['KeyE'], configure: ['KeyF'], turnLeft: ['Comma'], turnRight: ['Period'], sit: ['KeyX'], talk: ['KeyZ'], labels: ['KeyL'],
         mic: ['KeyM'], chat: ['KeyY', 'Enter'], wheel: ['KeyR'], neutral: ['Digit0'], happy: ['Digit1'], sad: ['Digit2'], angry: ['Digit3'],
         surprised: ['Digit4'], relaxed: ['Digit5'] };
     var Presets = {
         //  a standard controller (Xbox, PlayStation): the browser's own layout
-        controller: { moveX: { axis: 0 }, moveY: { axis: 1 }, turn: { axis: 2 }, up: { button: 7 }, down: { button: 6 }, jump: { button: 0 }, use: { button: 2 }, run: { button: 10 } },
+        controller: { moveX: { axis: 0 }, moveY: { axis: 1 }, turn: { axis: 2 }, up: { button: 7 }, down: { button: 6 }, jump: { button: 0 }, use: { button: 2 }, configure: { button: 3 }, run: { button: 10 } },
         //  a flight stick: roll and pitch move, the throttle sets the speed
         flight: { moveX: { axis: 0 }, moveY: { axis: 1 }, throttle: { axis: 2, invert: true }, up: { button: 4 }, down: { button: 5 }, jump: { button: 1 }, use: { button: 2 } }
     };
@@ -3279,6 +3300,9 @@ ${RoomSoundJs}
             else if (near && /^portal:/.test(near)) {
                 var z = shownZone(), x = z && (z.portals || []).filter(function (p) { return 'portal:' + p.name === near; })[0];
                 if (x) { enterPortal(x, true); }
+            } else if (near && viewUse && viewUse(near)) {
+                //  the view's own use of it (the 3D view: a chessboard looked
+                //  at, H49)
             } else if (near) {
                 //  what one stands by (facing.md): a board opens, a mob or
                 //  object its panel, as a held click would
@@ -3291,6 +3315,15 @@ ${RoomSoundJs}
                     if (by.carry) { openObject(by.id); } else { sitOn(by.id); }
                 }
             }
+        } else if ('configure' === action) {
+            //  the secondary use (the owner's, 2026-12-21): the status and
+            //  settings of what one stands by, in its panel
+            var mine2 = standing(), near2 = mine2 && mine2.near, it = near2 && state.entities.get(near2);
+            //  (a thing holding a game: the game's, H49)
+            if (it && 'built' === it.type && it.game && state.entities.get(it.game)) { openObject(it.game); }
+            else if (it && ('object' === it.type || 'built' === it.type)) { openObject(it.id); }
+            else if (it && 'leaf' === it.type && canOpen(it)) { openBoard(it); }
+            else { setStatus('Walk up to something first to see its status and settings.'); }
         } else if ('sit' === action) {
             //  sitting down, or up again (H43 step c)
             if (mySeat()) { standUp(); return; }
@@ -3317,6 +3350,7 @@ ${RoomSoundJs}
             //  Space: up where one may fly, else a jump
             if (bound('jump', e.code) && !(mayFly() && bound('up', e.code))) { act('jump'); }
             if (bound('sit', e.code)) { act('sit'); }
+            if (bound('configure', e.code)) { act('configure'); }
             if (bound('labels', e.code)) { nextLabels(); }
             if (bound('talk', e.code)) { talkHeld(true); }
             if (bound('mic', e.code) && voice && !micBtn.hidden) { micBtn.click(); }
@@ -3415,7 +3449,7 @@ ${RoomSoundJs}
         var full = isFull();
         showModes();
         fullBtn.textContent = full ? 'Exit full screen' : 'Full screen';
-        fullBtn.title = full ? 'Exit full screen (F or Esc)' : 'Full screen (F)';
+        fullBtn.title = full ? 'Exit full screen (V or Esc)' : 'Full screen (V)';
         fullBtn.setAttribute('aria-pressed', full ? 'true' : 'false');
     }
     function toggleFull() {
@@ -3478,7 +3512,7 @@ ${RoomSoundJs}
                 return;
             }
         }
-        if (('KeyF' === e.code && !keyAction(e.code)) || ('Escape' === e.code && world.classList.contains('full'))) {
+        if (('KeyV' === e.code && !keyAction(e.code)) || ('Escape' === e.code && world.classList.contains('full'))) {
             e.preventDefault();
             toggleFull();
         }
@@ -4519,7 +4553,7 @@ ${RoomSoundJs}
         //  one, and the loop waits for focus or a controller again
         if (!list.length) { padWas = {}; steer(); return; }
         list.forEach(function (pad) {
-            ['jump', 'use'].forEach(function (a) {
+            ['jump', 'use', 'configure'].forEach(function (a) {
                 var on = buttonOf(pad, padBinding(pad, a)), k = pad.index + ':' + a;
                 if (on && !padWas[k]) { act(a); }
                 padWas[k] = on;
@@ -4596,7 +4630,8 @@ ${RoomSoundJs}
     //  stream, the list and the "you're by" line kept under it. Forward is
     //  where its camera looks (decision 3): steering is turned by its yaw,
     //  radians clockwise from north, before it is sent
-    var viewYaw = null, threeD = false, view3d = null, drawn = [];
+    var viewYaw = null, threeD = false, view3d = null, drawn = [], viewUse = null, moveHints = true;
+    try { moveHints = 'off' !== localStorage.getItem('hub-move-hints'); } catch (err) { /* on */ }
     function turned(v) {
         if (null === viewYaw) { return v; }
         var c = Math.cos(viewYaw), s = Math.sin(viewYaw);
@@ -4621,6 +4656,13 @@ ${RoomSoundJs}
             if (x) { enterPortal(x, window.hubMap.here()); }
         },
         onDraw: function (fn) { drawn.push(fn); },
+        //  the view's own use of what one stands by (E): |fn|(id) says
+        //  whether it took it
+        onUse: function (fn) { viewUse = fn; },
+        //  whether a held chess piece shows where it may go (kept on this
+        //  device)
+        moveHints: function () { return moveHints; },
+        setMoveHints: function (on) { moveHints = !!on; try { localStorage.setItem('hub-move-hints', moveHints ? 'on' : 'off'); } catch (err) { /* kept for now */ } },
         //  |quiet|: the view turning with what the hub said, not sent back
         setYaw: function (r, quiet) { viewYaw = r; if (!quiet) { steer(); } },
         keysOn: keysOn,
