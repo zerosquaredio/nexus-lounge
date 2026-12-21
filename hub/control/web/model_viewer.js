@@ -43,7 +43,10 @@
 //  strongly its glowing parts glow), spin, animation (a clip's name to
 //  start with), view ("front", "three-quarter", "side", "back", "top"),
 //  zoom (0.5 to 2: nearer or farther than the whole model in view) },
-//  each held to its range here too.
+//  each held to its range here too. Where the page asks for spin, a
+//  Spin button turns it off and on; a model may ask to start still (its
+//  scene's extras, viewerSpin: false, as fit_model.ts --viewer-still
+//  writes: a projector whose own globe turns), the gallery's spin over it.
 //
 //  A look with options for its wearer (look_options.js): choices: the
 //  choices drawn at first; onReady(lookOptions): called once it's drawn,
@@ -116,6 +119,7 @@ const Messages = {
     expand: 'Full screen',
     shrink: 'Exit full screen',
     light: 'Light background',
+    spin: 'Spin',
 };
 
 //  each viewer's line of key help needs an id of its own in the page
@@ -168,6 +172,7 @@ export function createModelViewer(container, url, options = {}) {
     let scene = null;
     let camera = null;
     let controls = null;
+    let spinButton = null;
     let resizeWatch = null;
     let root = null;
     //  how a gallery shows it, held to the ranges it may have
@@ -423,6 +428,18 @@ export function createModelViewer(container, url, options = {}) {
             expandButton.setAttribute('aria-pressed', 'false');
             expandButton.addEventListener('click', () => expand(!expanded));
             buttonRow.append(reset, expandButton);
+            if (options.spin) {
+                spinButton = doc.createElement('button');
+                spinButton.type = 'button';
+                spinButton.textContent = Messages.spin;
+                spinButton.addEventListener('click', () => {
+                    if (controls) {
+                        spinning(!controls.autoRotate);
+                    }
+                });
+                buttonRow.append(spinButton);
+                spinning(!!(controls && controls.autoRotate));
+            }
             if (options.backdrop) {
                 buttonRow.append(backdropButton(container, Messages.light));
             }
@@ -452,6 +469,17 @@ export function createModelViewer(container, url, options = {}) {
         buttonRow.append(pauseButton);
         viewButtons();
         container.append(buttonRow);
+    }
+
+    //  the model turning by itself, or not, and its button saying which
+    function spinning(on) {
+        if (controls) {
+            controls.autoRotate = on;
+            needsDraw = true;
+        }
+        if (spinButton) {
+            spinButton.setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
     }
 
     //  turning and zooming from the keyboard, done here and not by the
@@ -606,6 +634,7 @@ export function createModelViewer(container, url, options = {}) {
         if (buttonRow) {
             buttonRow.remove();
             buttonRow = null;
+            spinButton = null;
         }
         pauseButton = null;
         expandButton = null;
@@ -744,15 +773,15 @@ export function createModelViewer(container, url, options = {}) {
             //  asked their device for less motion
             controls.enableDamping = !stillness;
             //  turning slowly by itself, where the page asks (a stage to
-            //  choose from), until it's dragged; never for those who've
-            //  asked for less motion
-            if ((undefined === show.spin ? options.spin : show.spin) && !stillness) {
-                controls.autoRotate = true;
-                controls.autoRotateSpeed = 1.5;
-                controls.addEventListener('start', () => {
-                    controls.autoRotate = false;
-                });
-            }
+            //  choose from), until it's dragged or its Spin button pressed;
+            //  not at first for a model that asks to start still, nor for
+            //  those who've asked for less motion (the button still theirs)
+            const still = gltf.scene && gltf.scene.userData && false === gltf.scene.userData.viewerSpin;
+            controls.autoRotateSpeed = 1.5;
+            controls.autoRotate = !!(undefined === show.spin ? options.spin && !still : show.spin) && !stillness;
+            controls.addEventListener('start', () => {
+                spinning(false);
+            });
             controls.addEventListener('change', () => {
                 needsDraw = true;
             });

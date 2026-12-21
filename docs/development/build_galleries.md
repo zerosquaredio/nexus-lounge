@@ -183,7 +183,7 @@ So both ways of arranging work:
 | `backdrop` | Behind the model on the stage | `"#rrggbb"`, or a picture's path | the page's dark stage |
 | `light` | How bright the stage's light is | 0.25 to 2 | 1 |
 | `glow` | How strongly its glowing parts glow | 0 (off) to 3 | 1 |
-| `spin` | Turning slowly on the stage | `true` or `false` | `true` |
+| `spin` | Turning slowly on the stage (a Spin button beside it turns it off and on; a model may ask to start still, `viewerSpin: false` in its scene's extras, which an entry's `spin` overrides) | `true` or `false` | `true` |
 | `animation` | The clip played on the stage | a clip's name | `idle`, else the first |
 | `view` | Where the camera starts | `front`, `three-quarter`, `side`, `back`, `top` | `three-quarter` |
 | `zoom` | How close the camera starts | 0.5 to 2 (1: the whole model) | 1 |

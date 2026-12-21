@@ -9,6 +9,7 @@
 //      [--px-per-metre N] [--opaque MATERIAL ...] [--see-through MATERIAL=ALPHA ...]
 //      [--double-sided MATERIAL ...] [--leave-out NODE ...]
 //      [--thin MATERIAL=SHARE ...] [--thin-error E] [--spin NODE=SECONDS]
+//      [--viewer-still]
 //
 //  --turn     degrees about the vertical, turning the model left (counter-
 //             clockwise seen from above), so that its front faces +z
@@ -52,6 +53,9 @@
 //  --spin     a part turning slowly as the model's idle clip (a globe on
 //             a stand): a root of the scene, by its node's name, turning
 //             once about the vertical every SECONDS round its middle
+//  --viewer-still  shown still at first on the models pages' stage, where
+//             others turn (viewerSpin: false in the scene's extras): a
+//             projector whose own globe turns
 //  --opens    for a door or gate with "open" and "close" clips: whether
 //             it opens as someone comes near ("near", the default) or only
 //             as someone goes through it ("use"); kept in the model
@@ -78,7 +82,7 @@ import { shrink, simplify } from '../../src/cutdown.ts';
 const args = process.argv.slice(2);
 const [input, output] = args;
 if (!input || !output) {
-    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E] [--spin NODE=SECONDS]');
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E] [--spin NODE=SECONDS] [--viewer-still]');
     process.exit(2);
 }
 const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
@@ -599,6 +603,14 @@ if (opens) {
     }
     scene.setExtras({ ...(scene.getExtras() ?? {}), opens });
     console.log(`opens: ${opens}`);
+}
+
+//  shown still at first where viewers would turn it (the models pages'
+//  stage): a projector whose globe turns by itself, kept in the scene's
+//  extras as viewerSpin: false
+if (args.includes('--viewer-still')) {
+    scene.setExtras({ ...(scene.getExtras() ?? {}), viewerSpin: false });
+    console.log('viewers: still at first');
 }
 
 //  a part turning slowly as the model's idle clip (a globe, say): a root
