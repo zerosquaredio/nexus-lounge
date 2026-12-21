@@ -6,6 +6,10 @@
 //  already reaches the node by. How hard each program works comes with
 //  them, for its wire's pulses. Nothing is kept: a node gone, its screens'
 //  values go with it.
+//
+//  Each ask names the node's screens someone is in a room with, which
+//  alone run there (2026-12-20); someone coming or going, the hub asks at
+//  once with the new list, not waiting for the ask in hand to end.
 
 import { clean } from './input.ts';
 import type { NodeFiles } from './node_files.ts';
@@ -64,11 +68,17 @@ export interface NodeScreensDeps {
     log?: (line: string) => void;
     //  how long to wait before asking a node again after it failed
     retryMs?: number;
+    //  the names of |node|'s screens someone is in a room with (none
+    //  given: all run)
+    watched?: (node: string) => string[];
 }
 
 export class NodeScreens {
     private runs = new Map<string, Map<string, ScreenRun>>();
     private following = new Set<string>();
+    //  each followed node's last seq, and the screens last named to it
+    private seqs = new Map<string, number>();
+    private named = new Map<string, string>();
     private stopped = false;
     deps: NodeScreensDeps;
 
@@ -94,6 +104,39 @@ export class NodeScreens {
         this.stopped = true;
     }
 
+    //  Someone came or went: each followed node told at once, where which
+    //  of its screens are watched changed
+    roomsChanged(): void {
+        for (const node of this.following) {
+            const watched = this.watchedOf(node);
+            if (watched && watched.join(',') !== this.named.get(node)) {
+                void this.ask(node, 0).catch(e => this.deps.log?.(`node screens: ${node}: ${(e as Error).message}`));
+            }
+        }
+    }
+
+    private watchedOf(node: string): string[] | null {
+        return this.deps.watched ? [...new Set(this.deps.watched(node))].sort() : null;
+    }
+
+    //  One ask of |node|, waiting up to |wait| ms for something newer
+    private async ask(node: string, wait: number): Promise<void> {
+        const watched = this.watchedOf(node);
+        if (watched) {
+            this.named.set(node, watched.join(','));
+        }
+        const since = this.seqs.get(node) ?? -1;
+        const got = screenRunsOf(await this.deps.files.watchScreens(node, since, watched, wait));
+        if (!got) {
+            throw new Error('not a list of screens');
+        }
+        if (got.seq !== this.seqs.get(node) && this.following.has(node)) {
+            this.seqs.set(node, got.seq);
+            this.runs.set(node, got.runs);
+            this.deps.changed();
+        }
+    }
+
     private wanted(name: string): boolean {
         const n = this.deps.registry.leaves('node').find(x => x.name === name);
         return !this.stopped && !!n && 'active' === n.state && n.connected && this.deps.files.sites(name).some(s => 'screen' === s.kind && s.program);
@@ -101,19 +144,12 @@ export class NodeScreens {
 
     private async follow(node: string): Promise<void> {
         this.following.add(node);
-        let since = -1;
+        this.seqs.delete(node);
+        this.named.delete(node);
         try {
             while (this.wanted(node)) {
                 try {
-                    const got = screenRunsOf(await this.deps.files.watchScreens(node, since));
-                    if (!got) {
-                        throw new Error('not a list of screens');
-                    }
-                    if (got.seq !== since) {
-                        since = got.seq;
-                        this.runs.set(node, got.runs);
-                        this.deps.changed();
-                    }
+                    await this.ask(node, 10_000);
                 } catch (e) {
                     this.deps.log?.(`node screens: ${node}: ${(e as Error).message}`);
                     await new Promise(r => setTimeout(r, this.deps.retryMs ?? 10_000).unref?.());
@@ -121,6 +157,8 @@ export class NodeScreens {
             }
         } finally {
             this.following.delete(node);
+            this.seqs.delete(node);
+            this.named.delete(node);
             if (this.runs.delete(node)) {
                 this.deps.changed();
             }

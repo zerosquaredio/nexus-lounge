@@ -15,6 +15,13 @@
 //  waiting. The scheduler wakes for the next one due, not only every 15
 //  seconds.
 //
+//  An object runs on its timer only while someone is in its room (or has
+//  its page open lately), unless its record says keepRunning; a mob always
+//  runs (2026-12-20, build_looks_content.md §13). Paused, it isn't stale;
+//  someone arriving, it runs at once (due since its time passed). The runs
+//  its program asked for still come, an empty room or not: a chess clock
+//  runs out with no one watching.
+//
 //  What each object has (its values, its working state, when it next runs)
 //  is kept beside the hub's database, so a restart neither loses the last
 //  reading nor looks a place up again.
@@ -41,6 +48,8 @@ const MinTickMs = 1000;
 const MaxWakeSeconds = 7 * 24 * 3600;
 //  the most steps one update may take (ask, reply, ask again, reply)
 const MaxSteps = 4;
+//  how long an object's page being opened counts as someone watching it
+export const ViewedMs = 5 * 60_000;
 //  missed updates before an object is stale
 const StaleAfter = 3;
 //  log lines kept for each object's owner
@@ -184,6 +193,11 @@ export class LiveObjects {
     private lastAction = new Map<string, number>();
     //  where mobs are (mobs.ts), where the hub has places; set by the site
     mobs: Mobs | null = null;
+    //  whether anyone is in an object's room, where the hub has places; set
+    //  by the site (none: every object runs)
+    watched: ((o: KeptObject) => boolean) | null = null;
+    //  when each object's page was last opened
+    private viewedAt = new Map<string, number>();
 
     constructor(deps: LiveObjectsDeps, dir: string) {
         this.deps = deps;
@@ -232,9 +246,42 @@ export class LiveObjects {
         }
     }
 
-    //  When an object is next due: on its timer, or as its program asked
-    dueAt(s: ObjectState): number {
-        return Math.min(s.nextAt, s.wakeAt ?? Never);
+    //  When an object is next due: on its timer, or as its program asked;
+    //  paused, only as its program asked
+    dueAt(s: ObjectState, paused = false): number {
+        return Math.min(paused ? Never : s.nextAt, s.wakeAt ?? Never);
+    }
+
+    //  Whether |o| is paused: no one in its room, nor on its page lately,
+    //  for an object (not a mob) whose record doesn't say keepRunning
+    paused(o: KeptObject): boolean {
+        if (!this.watched || o.mob || o.keepRunning) {
+            return false;
+        }
+        const viewed = this.viewedAt.get(keyOf(o));
+        if (undefined !== viewed && this.now() - viewed < ViewedMs) {
+            return false;
+        }
+        return !this.watched(o);
+    }
+
+    //  Its page opened: watched for a while, run now if it was paused
+    viewed(o: KeptObject): void {
+        const was = this.paused(o);
+        this.viewedAt.set(keyOf(o), this.now());
+        for (const [k, at] of this.viewedAt) {
+            if (this.now() - at >= ViewedMs) {
+                this.viewedAt.delete(k);
+            }
+        }
+        if (was) {
+            this.schedule();
+        }
+    }
+
+    //  Someone came or went: what they came to see runs at once
+    roomsChanged(): void {
+        this.schedule();
     }
 
     //  The next tick: when the next object is due, within 1 to 15 seconds
@@ -246,8 +293,9 @@ export class LiveObjects {
             clearTimeout(this.timer);
         }
         let next = this.now() + TickMs;
-        for (const s of this.states.values()) {
-            next = Math.min(next, this.dueAt(s));
+        for (const o of this.deps.objects.objects()) {
+            const s = this.states.get(keyOf(o));
+            next = Math.min(next, s ? this.dueAt(s, this.paused(o)) : this.now());
         }
         const ms = Math.max(MinTickMs, Math.min(TickMs, next - this.now()));
         this.timer = setTimeout(() => void this.tick(), ms);
@@ -269,9 +317,9 @@ export class LiveObjects {
                 }
             }
             const due = objects
-                .map(o => ({ o, s: this.stateOf(o) }))
-                .filter(({ s }) => this.dueAt(s) <= this.now())
-                .sort((a, b) => this.dueAt(a.s) - this.dueAt(b.s));
+                .map(o => ({ o, s: this.stateOf(o), paused: this.paused(o) }))
+                .filter(({ s, paused }) => this.dueAt(s, paused) <= this.now())
+                .sort((a, b) => this.dueAt(a.s, a.paused) - this.dueAt(b.s, b.paused));
             for (const { o, s } of due) {
                 //  a run its program asked for, within its board's limit
                 if (s.nextAt > this.now()) {
@@ -561,7 +609,7 @@ export class LiveObjects {
 
     stale(o: KeptObject): boolean {
         const s = this.states.get(keyOf(o));
-        if (!this.timed(o)) {
+        if (!this.timed(o) || this.paused(o)) {
             return false;
         }
         return !s?.updatedAt || this.now() - s.updatedAt > StaleAfter * o.interval * 1000;

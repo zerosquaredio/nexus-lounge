@@ -8,6 +8,12 @@
 //  the hub asks /_node/screens.json?since=N and is answered once there's
 //  something newer, or after a wait. How hard it works (steps a minute,
 //  its share of its fuel) goes with them, for the wire's pulses.
+//
+//  A screen runs only while someone is in a room showing it (2026-12-20):
+//  the hub names those screens as it asks (?watched=a,b; empty, none), and
+//  the others pause at their next step, starting again at once when named.
+//  A hub that names none (an older one) has them all run; one that stops
+//  asking for WatchedForMs has them all pause.
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -24,6 +30,8 @@ export const DefaultWake = 30;
 export const MaxWaitMs = 20_000;
 //  the time over which how hard it works is measured
 export const ComputeWindowMs = 60_000;
+//  how long the screens the hub last named stay watched without its asking
+export const WatchedForMs = 120_000;
 //  a screen program's limits on a node: the hub's, with less fuel
 export const ScreenLimits: StepLimits = { ...DefaultStepLimits, fuel: 20_000_000, fetches: 0 };
 
@@ -39,6 +47,8 @@ interface Running {
     //  its steps and fuel since the node started
     total: { steps: number; fuel: number };
     timer: NodeJS.Timeout | null;
+    //  not watched at its last step: waiting until it is
+    paused: boolean;
 }
 
 export class ScreenPrograms {
@@ -49,6 +59,10 @@ export class ScreenPrograms {
     private log: (line: string) => void;
     private stateFile: string;
     private stopped = false;
+    //  the screens the hub last said were watched, and when (null: it
+    //  hasn't said, so all run)
+    private watched: Set<string> | null = null;
+    private watchedAt = 0;
 
     private screens: SiteConfig[];
     private folders: { name: string; path: string }[];
@@ -81,7 +95,7 @@ export class ScreenPrograms {
             if ('screen' !== s.kind || !s.program) {
                 continue;
             }
-            const r: Running = { name: s.name, program: null, problem: null, words: s.words ?? [], state: kept[s.name] ?? null, values: null, steps: [], total: { steps: 0, fuel: 0 }, timer: null };
+            const r: Running = { name: s.name, program: null, problem: null, words: s.words ?? [], state: kept[s.name] ?? null, values: null, steps: [], total: { steps: 0, fuel: 0 }, timer: null, paused: false };
             this.running.set(s.name, r);
             const [folder, ...rest] = s.program.split('/');
             const at = this.folders.find(f => f.name === folder);
@@ -109,9 +123,32 @@ export class ScreenPrograms {
         this.waiting.splice(0).forEach(w => w());
     }
 
-    //  One step of |r|'s program, then the next when it asks
+    //  The screens someone is in a room with, as the hub says; those paused
+    //  that are now among them start again at once
+    watch(names: string[]): void {
+        this.watched = new Set(names);
+        this.watchedAt = this.now();
+        for (const r of this.running.values()) {
+            if (r.paused && this.isWatched(r)) {
+                r.paused = false;
+                void this.step(r);
+            }
+        }
+    }
+
+    private isWatched(r: Running): boolean {
+        return null === this.watched || (this.now() - this.watchedAt < WatchedForMs && this.watched.has(r.name));
+    }
+
+    //  One step of |r|'s program, then the next when it asks; none while
+    //  no one watches it
     async step(r: Running): Promise<void> {
+        r.timer = null;
         if (this.stopped || !r.program) {
+            return;
+        }
+        if (!this.isWatched(r)) {
+            r.paused = true;
             return;
         }
         const result = await runStep(

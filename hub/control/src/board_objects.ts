@@ -132,6 +132,9 @@ export interface ObjectRecord {
     //  its own model, by hash, and who made it (world.object#model): a
     //  mob's look, drawn for it in place of its board's
     own?: OwnModel;
+    //  run on its timer even while no one is in its room (world.object
+    //  #keepRunning); else paused then, as a mob never is (live_objects.ts)
+    keepRunning?: true;
 }
 
 //  (a board's: its file by hash, with the record's credit; the hub's own
@@ -235,6 +238,7 @@ export function objectRecordOf(
         ...(who && Object.keys(who).length ? { who } : {}),
         ...(run ? { run } : {}),
         ...(own ? { own } : {}),
+        ...(true === v.keepRunning ? { keepRunning: true as const } : {}),
     };
 }
 
@@ -488,6 +492,8 @@ export interface KeptObject {
     //  as its record says (ObjectRecord.run); none: ["hub"]
     run?: RunPlace[];
     own?: OwnModel;
+    //  as its record says (ObjectRecord.keepRunning)
+    keepRunning?: true;
 }
 
 //  Where an object runs now, and why not when it doesn't (decisions 9
@@ -901,6 +907,7 @@ export class BoardObjects {
                     ...(record.who ? { who: record.who } : {}),
                     ...(record.run ? { run: record.run } : {}),
                     ...(record.own ? { own: record.own } : {}),
+                    ...(record.keepRunning ? { keepRunning: true as const } : {}),
                 });
                 this.save();
                 this.log(`board objects: ${kept ? 'read again' : 'took'} ${bbs.name}'s ${record.title}`);

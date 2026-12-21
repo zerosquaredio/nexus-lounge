@@ -101,6 +101,11 @@ export function createNodeServer(
             const q = new URLSearchParams(query);
             const since = Number(q.get('since') ?? '-1');
             const wait = Number(q.get('wait') ?? '0');
+            //  the screens someone is in a room with (comma-separated)
+            const watched = q.get('watched');
+            if (screens && null !== watched) {
+                screens.watch(watched.split(',').map(n => n.trim()).filter(Boolean).slice(0, 20));
+            }
             void (screens ? screens.after(Number.isFinite(since) ? since : -1, Number.isFinite(wait) ? wait : 0) : Promise.resolve({ seq: 0, screens: [] })).then(list =>
                 json({ node: config.name, ...list })
             );
@@ -169,7 +174,7 @@ export function createNodeServer(
 }
 
 //  The version of the hub's node protocol this program speaks
-export const NodeProtocol = 'node=1.4';
+export const NodeProtocol = 'node=1.5';
 
 //  A call by its XRPC name, as the path it had before; |asked| itself when
 //  it isn't one; null for an XRPC name this node doesn't have

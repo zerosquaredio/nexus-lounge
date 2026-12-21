@@ -1233,6 +1233,12 @@
           "knownValues": ["rain", "node"],
           "description": "What its model's screen shows, drawn by the view: rain, glyphs falling, a screensaver; node, the screen a node offers in its room (the zone's screens) (1.19)."
         },
+        "wakes": {
+          "type": "string",
+          "maxLength": 8,
+          "knownValues": ["room"],
+          "description": "Where its model wakes (clips named wake, awake and sleep): room, awake while anyone is in the room; left out, as someone comes near (1.32)."
+        },
         "playingSince": {
           "type": "string",
           "format": "datetime",

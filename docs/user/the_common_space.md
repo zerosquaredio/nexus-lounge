@@ -267,7 +267,9 @@ once as someone comes), `awake` (on a loop while anyone is near) and
 `sleep` (once as they go), beside its `idle`.
 
 A builder can have such a thing wake for the whole room instead: it wakes
-as you arrive and stays awake while anyone is there. In build mode, choose
+as you arrive and stays awake while anyone is there. A radio, or a screen
+a node runs, does this unless its builder chooses otherwise, as they work
+only while someone is in the room. In build mode, choose
 **Wakes, if its model does** under **Look** in its panel, or type
 `/wakes THING room` (`/wakes THING near` puts it back).
 

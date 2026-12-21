@@ -414,18 +414,27 @@ shut, opens as someone comes, and shuts again after.
   open.
 - **Or while anyone is in the room** (2026-12-20): a built thing's
   `wakes` (`/wakes THING near|room`; the panel's **Look**, **Wakes, if its
-  model does**; the edit API's `facts` with `wakes`, space 1.32). `near`
-  is the default and isn't kept; `room` wakes it while any person is in
-  the room, creatures not counted. As a view draws only the room its
-  viewer is in, the viewer always counts: it wakes as they arrive, or is
-  awake already if others are there. Not for kits yet (`kitFields` copies
-  a fixed list).
-- **Later, with the radio and the laptop** (the cyberpunk room's objects):
-  the hub telling a node when a room has people in it and when it empties,
-  so a costly thing (a stream, a live screen) runs only while someone is
-  there to see or hear it. The hub knows who is in each room; the node
-  would start and stop its work by it. Planned 2026-12-20, to be built
-  with those objects.
+  model does**; the edit API's `facts` with `wakes`, space 1.32). `room`
+  wakes it while any person is in the room, creatures not counted. As a
+  view draws only the room its viewer is in, the viewer always counts: it
+  wakes as they arrive, or is awake already if others are there. Not for
+  kits yet (`kitFields` copies a fixed list).
+- **Things that stream or run code work only while someone is there**
+  (the owner's, 2026-12-20; mobs always run):
+  - their look wakes for the room unless its builder says (`wakesOf`): a
+    radio, a node's screen, a thing a node drives; others near. Said, it's
+    kept, as what the thing does may change;
+  - a radio already did: each listener's browser plays the stream, only
+    in its room;
+  - a board's live objects (in the entryway) run on their timers only
+    while someone is in their room or opened their page in the last five
+    minutes (`live_objects.ts`), at once when someone comes, and aren't
+    stale while paused; runs their programs asked for still come (a chess
+    clock). A record's `keepRunning` (world.object; a board's
+    `keepRunning: true`, the fork) runs it all the time, for a counter or
+    a log;
+  - a node's screen programs only while someone is in a room showing them
+    (node 1.5, `watchScreens`' `watched`; resource_node.md §1.2).
 
 ## 14. A board's room furnished (2026-12-14)
 

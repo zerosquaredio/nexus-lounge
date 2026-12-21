@@ -1212,15 +1212,24 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal(lamp().wakes, 'room');
         assert.match(await building.say(Ana, '/wakes lamp soon'), /isn't when a thing wakes: near or room/);
         assert.equal(store.byId('i1')!.data.wakes, 'room');
-        //  near, the default, isn't kept
         assert.match(await building.say(Ana, '/wakes lamp near'), /lamp wakes as someone comes near/);
-        assert.equal(store.byId('i1')!.data.wakes, undefined);
+        assert.equal(store.byId('i1')!.data.wakes, 'near');
         assert.match(await building.say(Ana, '/wakes'), /\/wakes THING near\|room/);
         //  the edit API's field
         await building.edit(Ana, { op: 'mode', on: true });
         const r = await building.edit(Ana, { op: 'facts', thing: 'i1', wakes: 'room' });
         assert.ok(r.ok, `${r.code} ${r.said}`);
         assert.equal(lamp().wakes, 'room');
+        //  one that streams or runs code wakes for the room unless its
+        //  builder says otherwise
+        await building.say(Ana, '/make decoration radio');
+        const radio = () => building.entities('en').find(e => 'built:i2' === e.id)!;
+        assert.equal(radio().wakes, undefined);
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i2', player: 'radio' })).ok);
+        assert.equal(radio().wakes, 'room');
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i2', wakes: 'near' })).ok);
+        assert.equal(radio().wakes, undefined);
+        assert.equal(store.byId('i2')!.data.wakes, 'near');
     });
 
     it("plays the room's stations on a radio: on and off, stepping round, anyone in the room (resource_node.md §1.2)", async () => {

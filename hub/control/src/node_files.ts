@@ -352,8 +352,11 @@ export class NodeFiles {
 
     //  Its screens' programs' values, once newer than |since| (node 1.2),
     //  the node holding the question at most 10 s (within the hub's wait)
-    async watchScreens(node: string, since: number): Promise<unknown> {
-        const body = await this.fetchVia(node, `${NodePath}screens.json?since=${since}&wait=10000`, 256 * 1024);
+    //  (|watched|: the screens someone is in a room with, which alone run;
+    //  null says nothing, and all run)
+    async watchScreens(node: string, since: number, watched: string[] | null = null, wait = 10_000): Promise<unknown> {
+        const named = null === watched ? '' : `&watched=${encodeURIComponent(watched.join(','))}`;
+        const body = await this.fetchVia(node, `${NodePath}screens.json?since=${since}&wait=${wait}${named}`, 256 * 1024);
         return JSON.parse(body.toString('utf8'));
     }
 

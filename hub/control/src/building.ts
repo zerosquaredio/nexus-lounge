@@ -308,7 +308,7 @@ export interface EditOp {
     //  has one
     screen?: string;
     //  for facts: when a thing that wakes (its model has wake, awake and
-    //  sleep clips) wakes: near (as someone comes near, the default) or
+    //  sleep clips) wakes: near (as someone comes near) or
     //  room (while anyone is in the room)
     wakes?: string;
     //  for surface: the floor or the walls (with look and variant), or
@@ -432,9 +432,19 @@ export const NodeIds = /^hub$/;
 //  what a built thing's screen may show (the views draw it)
 //  (node: the screen a node offers in its room, as the zone says)
 export const Screens = ['rain', 'node'] as const;
-//  when a thing that wakes wakes (model_wake.js): as someone comes near
-//  (the default, not kept), or while anyone is in the room
+//  when a thing that wakes wakes (model_wake.js): as someone comes near,
+//  or while anyone is in the room
 export const Wakes = ['near', 'room'] as const;
+//  When |data|'s thing wakes where its builder hasn't said: while anyone
+//  is in the room for one that streams or runs code (a radio, a node's
+//  screen, a thing a node drives), as it works only then; else as someone
+//  comes near
+export function wakesOf(data: Record<string, unknown>): (typeof Wakes)[number] {
+    if ((Wakes as readonly unknown[]).includes(data.wakes)) {
+        return data.wakes as (typeof Wakes)[number];
+    }
+    return 'radio' === data.player || 'node' === data.screen || 'string' === typeof data.node ? 'room' : 'near';
+}
 //  how many radios may play at once in a place that doesn't say
 export const DefaultPlayers = 2;
 
@@ -957,7 +967,7 @@ export interface BuiltEntity {
     //  what its model's screen shows (the view draws it: space_screens.js)
     screen?: 'rain' | 'node';
     //  a thing that wakes: while anyone is in the room, not as someone
-    //  comes near
+    //  comes near (wakesOf: its builder's say, else by what it does)
     wakes?: 'room';
     on?: boolean;
     tuned?: string;
@@ -1420,7 +1430,7 @@ export class Building {
             ...('all' === i.data.terminal || Array.isArray(i.data.terminal) ? { terminal: i.data.terminal as 'all' | string[] } : {}),
             ...('radio' === i.data.player ? this.playerOf(i.id) : {}),
             ...((Screens as readonly string[]).includes(String(i.data.screen)) ? { screen: i.data.screen as 'rain' | 'node' } : {}),
-            ...('room' === i.data.wakes ? { wakes: 'room' as const } : {}),
+            ...('room' === wakesOf(i.data) ? { wakes: 'room' as const } : {}),
             ...(draft ? { draft: true } : {}),
             said: this.sentence(lang, i, place, true),
         };
@@ -2161,18 +2171,14 @@ export class Building {
                         data.screen = sc;
                     }
                 }
-                //  when it wakes, if its model wakes: near is the default,
-                //  so not kept
+                //  when it wakes, if its model wakes: kept as said, as what
+                //  it does may change (wakesOf)
                 if (undefined !== op.wakes) {
                     const w = op.wakes.trim().toLowerCase();
                     if (!(Wakes as readonly string[]).includes(w)) {
                         return r('build.wakes.unknown', { wakes: op.wakes });
                     }
-                    if ('room' === w) {
-                        data.wakes = w;
-                    } else {
-                        delete data.wakes;
-                    }
+                    data.wakes = w;
                 }
                 if (undefined !== op.player) {
                     const p = op.player.trim().toLowerCase();
@@ -2248,7 +2254,7 @@ export class Building {
                     });
                 }
                 if (1 === given.length && wakes) {
-                    return r(`build.facts.wakes.${'room' === after.data.wakes ? 'room' : 'near'}`, { thing: the(after) });
+                    return r(`build.facts.wakes.${wakesOf(after.data)}`, { thing: the(after) });
                 }
                 if (1 === given.length && op.carry) {
                     return r('build.facts.carry', { thing: the(after), by: t(`carry.by.${op.carry.by}`), leaves: this.leavesWords(op.carry.leaves, t) });

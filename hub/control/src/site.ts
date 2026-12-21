@@ -766,6 +766,15 @@ export function createSite(deps: SiteDeps): Site {
               files: deps.nodeFiles,
               registry,
               log,
+              //  a node's screens in rooms someone is in, which alone run
+              ...(world
+                  ? {
+                        watched: (node: string) =>
+                            [...screensNow()]
+                                .filter(([zone]) => world.anyoneIn(zone.replace(/^zone:/, '')))
+                                .flatMap(([, list]) => list.filter(s => s.node === `leaf:${node}`).map(s => s.name)),
+                    }
+                  : {}),
               changed: () => {
                   screensRead = null;
                   live?.poke();
@@ -774,6 +783,11 @@ export function createSite(deps: SiteDeps): Site {
         : null;
     if (nodeScreens) {
         setInterval(() => nodeScreens.tick(), 5000).unref();
+        world?.onMove(m => {
+            if (m.to?.place !== m.from?.place) {
+                nodeScreens.roomsChanged();
+            }
+        });
     }
     //  and the screens nodes offer, likewise
     let screensRead: { at: number; map: Map<string, RoomScreen[]> } | null = null;
@@ -954,6 +968,16 @@ export function createSite(deps: SiteDeps): Site {
     }
     if (liveObjects) {
         liveObjects.mobs = mobs;
+        //  an object runs while anyone is in its room: a board's, the
+        //  entryway, where its board stands (live.ts); a mob always runs
+        if (world) {
+            liveObjects.watched = () => world.anyoneIn(world.entry.id);
+            world.onMove(m => {
+                if (m.to?.place !== m.from?.place) {
+                    liveObjects.roomsChanged();
+                }
+            });
+        }
     }
     //  where things stand (space.ts): the boards in the entryway, as the
     //  live model shows them; a mob where it is; an object by its board
@@ -2110,6 +2134,8 @@ export function createSite(deps: SiteDeps): Site {
         if (!object || !entity || !program) {
             return send(res, 404, page('Not found', '<p>No live object here.</p>'));
         }
+        //  someone looking counts as someone there
+        liveObjects.viewed(object);
         return send(
             res,
             status,

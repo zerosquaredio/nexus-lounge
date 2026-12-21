@@ -357,6 +357,12 @@
           "knownValues": ["rain", "node", "none"],
           "description": "For facts: what the thing's screen shows, where its model has one (a part named screen, display or monitor): rain, the screen a node offers in its room (node), or none (1.19)."
         },
+        "wakes": {
+          "type": "string",
+          "maxLength": 8,
+          "knownValues": ["near", "room"],
+          "description": "For facts: when a thing whose model wakes (clips named wake, awake and sleep) wakes: as someone comes near, or while anyone is in the room. Unsaid: room for one that streams or runs code (a radio, a node's screen, a thing a node drives), else near (1.32)."
+        },
         "step": {
           "type": "integer",
           "minimum": -1,

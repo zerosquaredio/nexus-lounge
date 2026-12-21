@@ -11,7 +11,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BoardObjects } from '../src/board_objects.ts';
-import { LiveObjects } from '../src/live_objects.ts';
+import { LiveObjects, ViewedMs } from '../src/live_objects.ts';
 import { checkValues } from '../src/object_types.ts';
 import { Registry } from '../src/registry.ts';
 import type { Bbs } from '../src/registry.ts';
@@ -107,6 +107,7 @@ describe('running live objects', () => {
     let running: LiveObjects;
     let changes: number;
     let hubSites: string[];
+    let keepRunning: boolean;
 
     const config = () =>
         draftConfig({
@@ -124,7 +125,7 @@ describe('running live objects', () => {
                     listRecords: async () => [
                         {
                             rkey: 'berlin',
-                            cid: 'bafy1',
+                            cid: keepRunning ? 'bafy2' : 'bafy1',
                             value: {
                                 title: 'Weather in Berlin',
                                 program: {
@@ -133,6 +134,7 @@ describe('running live objects', () => {
                                 },
                                 input: { name: 'Berlin' },
                                 interval: 600,
+                                ...(keepRunning ? { keepRunning: true } : {}),
                             },
                         },
                     ],
@@ -169,6 +171,7 @@ describe('running live objects', () => {
         fetched = [];
         changes = 0;
         hubSites = Sites;
+        keepRunning = false;
         replies = new Map([
             ['geocoding-api.open-meteo.com', { status: 200, body: fixture('geocode.json') }],
             ['api.open-meteo.com', { status: 200, body: fixture('current.json') }],
@@ -231,6 +234,41 @@ describe('running live objects', () => {
         assert.equal(fetched.length, 1);
         assert.match(fetched[0]!, /api\.open-meteo\.com\/v1\/forecast/);
         assert.equal(running.entities()[0]!.values.temperature, -0.8);
+    });
+
+    it('pauses while no one is in its room, runs at once someone comes or opens its page, unless its record says keepRunning', async () => {
+        let here = false;
+        running.watched = () => here;
+        await running.tick();
+        assert.deepEqual(fetched, [], 'paused from the first');
+        now += 60 * 60_000;
+        await running.tick();
+        assert.deepEqual(fetched, []);
+        assert.equal(running.entities()[0]!.stale, false, "paused, it isn't stale");
+        here = true;
+        await running.tick();
+        assert.equal(fetched.length, 2, 'someone came: it runs at once');
+        here = false;
+        fetched = [];
+        now += 20 * 60_000;
+        await running.tick();
+        assert.deepEqual(fetched, []);
+        //  its page opened: watched a while
+        running.viewed(objects.objects()[0]!);
+        await running.tick();
+        assert.equal(fetched.length, 1);
+        fetched = [];
+        now += ViewedMs + 1;
+        await running.tick();
+        assert.deepEqual(fetched, []);
+        //  its record says keepRunning: it runs with no one there
+        keepRunning = true;
+        make();
+        await objects.refresh();
+        running.watched = () => false;
+        assert.equal(objects.objects()[0]!.keepRunning, true);
+        await running.tick();
+        assert.equal(fetched.length, 1);
     });
 
     it('goes stale after three missed updates, keeping its last reading', async () => {

@@ -1699,6 +1699,16 @@ export class World {
         return had;
     }
 
+    //  Whether anyone is in |placeId|
+    anyoneIn(placeId: string): boolean {
+        for (const s of this.where.values()) {
+            if (s.place === placeId) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     thingsIn(placeId: string): Thing[] {
         return [...this.things.values()].filter(t => t.place === placeId);
     }

@@ -1277,7 +1277,13 @@ Name the service in the privacy notice (§8) as Open-Meteo is.
 
 **Watching them.** The hub reads objects within half a minute of starting
 and then every hour, and sooner when a BBS publishes a change. Each runs at
-its own interval. An object's page shows its last reading, when it was
+its own interval, but only while someone is in its room (the entryway, by
+its board) or has had its page open in the last five minutes. While its
+room is empty it waits, and it runs at once when someone comes. Runs a
+program asks for itself still happen, so a chess clock runs out with
+nobody watching. An object whose record says `keepRunning` (a board's
+`keepRunning: true`), such as a counter or a log, runs all the time, and
+so does a mob. An object's page shows its last reading, when it was
 updated, and its last log lines. One that misses three updates in a row is
 shown as **not updated lately**, in grey on the map, keeping its last
 reading. Fetches and refusals show in the hub's log, under `live objects:`

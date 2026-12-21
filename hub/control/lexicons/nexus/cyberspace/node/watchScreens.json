@@ -9,7 +9,8 @@
         "type": "params",
         "properties": {
           "since": { "type": "integer", "description": "The seq last answered; -1 for now." },
-          "wait": { "type": "integer", "minimum": 0, "maximum": 20000 }
+          "wait": { "type": "integer", "minimum": 0, "maximum": 20000 },
+          "watched": { "type": "string", "maxLength": 1000, "description": "The screens someone is in a room with, by name, comma-separated (empty: none), which alone run; the others pause until named. Left out: all run. A node not asked again within two minutes pauses them all (1.5)." }
         }
       },
       "output": {

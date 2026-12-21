@@ -8,7 +8,7 @@ import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeConfig } from '../src/config.ts';
-import { ScreenPrograms } from '../src/screens.ts';
+import { ScreenPrograms, WatchedForMs } from '../src/screens.ts';
 
 const Owner = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa';
 const Program = new URL('../../programs/screen/screen.wasm', import.meta.url);
@@ -52,6 +52,48 @@ describe("a screen's program on the node", () => {
             assert.equal(b.values.show, 'Two');
             assert.match(b.values.line, /TO 8001$/);
             again.stop();
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it('runs only the screens the hub says are watched, starting one again at once when named; all where it says none', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'screens-'));
+        try {
+            copyFileSync(Program, join(dir, 'screen.wasm'));
+            const config = makeConfig({
+                name: 'anasnode',
+                domain: 'hub.test',
+                owner: Owner,
+                folders: [{ name: 'programs', path: dir }],
+                dataDir: dir,
+                sites: [{ name: 'wall', kind: 'screen', rooms: ['workshop'], words: ['One', 'Two'], program: 'programs/screen.wasm' }],
+            });
+            let now = Date.now();
+            const screens = new ScreenPrograms(config.sites, config.folders, config.dataDir, { now: () => now });
+            const steps = () => ((screens.list().screens[0] as { compute: { totalSteps: number } }).compute.totalSteps);
+            const first = screens.after(0, 5000);
+            await screens.start();
+            await first;
+            assert.equal(steps(), 1, 'its first step, the hub not yet having said');
+            //  no one in its room: its next step doesn't run
+            screens.watch([]);
+            const r = (screens as unknown as { running: Map<string, { paused: boolean; timer: unknown }> }).running.get('wall')!;
+            await screens.step(r as never);
+            assert.equal(r.paused, true);
+            assert.equal(steps(), 1);
+            //  named: it runs at once
+            const seen = screens.after(screens.list().seq, 5000);
+            screens.watch(['wall']);
+            await seen;
+            assert.equal(steps(), 2);
+            assert.equal(r.paused, false);
+            //  the hub stopped asking: paused
+            now += WatchedForMs;
+            await screens.step(r as never);
+            assert.equal(r.paused, true);
+            assert.equal(steps(), 2);
+            screens.stop();
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }

@@ -248,6 +248,13 @@ direction, 2026-12-06):
   share of its fuel each used) makes its wire pulse: a flash each step,
   brighter as it works harder, a steady glow at Debug and Low; packets
   still say the traffic, never what passes or what it computes.
+- **A screen runs only while someone is in its room** (2026-12-20, node
+  1.5): each ask names the screens in rooms someone is in
+  (`watchScreens?watched=a,b`; empty, none), and the node pauses the
+  others at their next step, starting one again at once when it's named.
+  Someone coming or going, the hub asks at once with the new list. A hub
+  that names none (older) has them all run; one that stops asking for two
+  minutes has them all pause.
 - **A node's own tracks** (the owner's, 2026-12-14): a station can also be
   a playlist of the node's own audio files, shared with the rooms it's
   offered in (and offered for download, with their credits). The hub

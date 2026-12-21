@@ -57,4 +57,38 @@ describe("a node's screens' programs", () => {
         assert.equal(screens.run('hubnode', 'wall'), undefined);
         assert.equal(changes, 4);
     });
+
+    it('name the screens someone is in a room with, and ask at once when that changes', async () => {
+        const node = { name: 'hubnode', kind: 'node', state: 'active', connected: true } as Bbs;
+        const asked: { watched: string[] | null; wait: number }[] = [];
+        let hold: (() => void) | null = null;
+        const files = {
+            sites: () => [{ name: 'wall', kind: 'screen', program: true }],
+            watchScreens: async (_n: string, _since: number, watched: string[] | null, wait: number) => {
+                asked.push({ watched, wait });
+                //  the long ask held, as a node holds it
+                if (wait > 0) {
+                    await new Promise<void>(r => (hold = r));
+                }
+                return { seq: asked.length, screens: [] };
+            },
+        } as unknown as NodeFiles;
+        let here: string[] = [];
+        const screens = new NodeScreens({ files, registry: { leaves: () => [node] } as unknown as Registry, changed: () => {}, watched: () => here });
+        screens.tick();
+        await new Promise(r => setTimeout(r, 20));
+        assert.deepEqual(asked, [{ watched: [], wait: 10_000 }], 'no one there: none named');
+        here = ['wall'];
+        screens.roomsChanged();
+        await new Promise(r => setTimeout(r, 20));
+        assert.deepEqual(asked[1], { watched: ['wall'], wait: 0 }, 'asked at once, not waiting');
+        //  nothing changed: not asked again
+        screens.roomsChanged();
+        await new Promise(r => setTimeout(r, 20));
+        assert.equal(asked.length, 2);
+        node.connected = false;
+        (hold as (() => void) | null)?.();
+        await new Promise(r => setTimeout(r, 20));
+        screens.stop();
+    });
 });

@@ -184,7 +184,7 @@
         "react.far": "You're too far from {thing} to use it: go nearer.",
         "react.usage.touch": "Use what? /touch THING.",
         "build.usage.model": "/model THING NAME [N]: a look from the hub's library, by its name and its number (its default without one): /model table round 2. /model THING none, back to its kind's.",
-        "build.usage.wakes": "/wakes THING near|room: when a thing whose model wakes (its clips wake, awake and sleep) wakes: as someone comes near (the default), or while anyone is in the room.",
+        "build.usage.wakes": "/wakes THING near|room: when a thing whose model wakes (its clips wake, awake and sleep) wakes: as someone comes near, or while anyone is in the room (the default for a radio or a thing a node drives).",
         "build.usage.shape": "/shape THING SHAPE: one of {shapes}, drawn in its colour at its size; /shape THING none, back to its kind's.",
         "build.facts.look": "{thing} now looks like {words} ({name} {n}).",
         "build.facts.look.none": "{thing} looks as its kind does again.",
