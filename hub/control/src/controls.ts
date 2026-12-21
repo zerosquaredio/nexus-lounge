@@ -8,7 +8,7 @@ import { HubError } from './errors.ts';
 import { objOrNull as obj } from './input.ts';
 
 export const KeyActions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'configure', 'turnLeft', 'turnRight', 'sit', 'talk', 'labels', 'mic', 'chat',
-    'wheel', 'neutral', 'happy', 'sad', 'angry', 'surprised', 'relaxed'] as const;
+    'fullscreen', 'firstPerson', 'throw', 'wheel', 'neutral', 'happy', 'sad', 'angry', 'surprised', 'relaxed'] as const;
 //  a controller's: its stick (or a flight stick's roll and pitch) and
 //  throttle as axes, and the rest as buttons (or an axis past half way)
 export const PadActions = ['moveX', 'moveY', 'turn', 'throttle', 'up', 'down', 'run', 'jump', 'use', 'configure'] as const;
@@ -59,6 +59,12 @@ export const DefaultControls: Readonly<Controls> = {
         mic: ['KeyM'],
         //  to the chat's text box (VRChat's Y)
         chat: ['KeyY', 'Enter'],
+        //  the view's own (the owner's, 2026-12-21): full screen (either
+        //  view), and in 3D first person and a throw (held: the longer, the
+        //  harder)
+        fullscreen: ['KeyV'],
+        firstPerson: ['KeyP'],
+        throw: ['KeyT'],
         //  faces and emoji (build_avatars.md): the wheel, as VRChat's menu
         //  on R, and the faces by number (Shift and F1 to F6 as well, fixed)
         wheel: ['KeyR'],

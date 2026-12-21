@@ -377,7 +377,7 @@ const onTop = (color, opacity = 1) => new MeshBasicMaterial({ color, transparent
 const HandleKinds = /^(turn|lift|corner|anchor|front|leanF|leanS|sizeX|sizeY|sizeZ)$/;
 
 const WalkHelp =
-    'Drag, or ← → and Page Up / Page Down, to look around; the wheel, - + or two fingers to come nearer (in first person, to look further ahead); V first person; F full screen; < > or the arrows to turn; click or tap to turn and walk to a spot, someone or something; hold, right-click or E to use it (open it, go through, face someone).';
+    'Drag, or ← → and Page Up / Page Down, to look around; the wheel, - + or two fingers to come nearer (in first person, to look further ahead); P first person; V full screen; < > or the arrows to turn; click or tap to turn and walk to a spot, someone or something; hold, right-click or E to use it (open it, go through, face someone).';
 const BuildHelp =
     'Building: drag empty space, or < > and Page Up / Page Down, to go round the room; the wheel, - + or two fingers to come nearer; right-drag, Shift-drag or two fingers to slide; C circles yourself or the room. Click a thing to choose it, drag it to move it, its ring to turn it, its arrow to raise it (Alt: finer). Hold or right-click the floor to walk there; keys walk too.';
 const BuildHelpTouch =
@@ -906,14 +906,14 @@ class View3D {
             if (e.repeat) {
                 return;
             }
-            if ('KeyT' === e.code && !this.build.on) {
+            if (map.bound('throw', e.code) && !this.build.on) {
                 //  winding up a throw (10b): the longer held, the harder
                 this.charge = performance.now();
             } else if ('KeyC' === e.code && this.build.on) {
                 this.toggleFocus();
-            } else if ('KeyP' === e.code && !this.build.on) {
+            } else if (map.bound('firstPerson', e.code) && !this.build.on) {
                 this.toggleFirstPerson(this.fpButton);
-            } else if ('KeyV' === e.code) {
+            } else if (map.bound('fullscreen', e.code)) {
                 this.toggleFull();
             } else if ('Home' === e.code) {
                 e.preventDefault();
@@ -931,7 +931,7 @@ class View3D {
                 this.turning[looks[e.code]] = false;
             }
             //  let go: thrown the way one looks, a little up
-            if ('KeyT' === e.code && this.charge) {
+            if (map.bound('throw', e.code) && this.charge) {
                 const strength = Math.min(1, Math.max(0.15, (performance.now() - this.charge) / 1200));
                 this.charge = 0;
                 const facing = Math.round((this.yaw * 180) / Math.PI);

@@ -41,6 +41,7 @@ export const ControlsScript = String.raw`(function () {
         turnLeft: 'Turn left, where you stand', turnRight: 'Turn right, where you stand', sit: 'Sit on what you stand by, or stand up',
         talk: 'Talk: held, your mic is on (with Voice on)', labels: 'Labels: all, nearby, people only, or none, in turn',
         mic: 'Your mic on or off (with Voice on)', chat: 'To the chat: its text box, to type a line',
+        fullscreen: 'Full screen, or back', firstPerson: 'First person, or back (in 3D)', throw: 'Throw what you hold (in 3D): held, the longer the harder',
         wheel: 'Faces and emoji: the wheel', neutral: 'Face: none (as you were)', happy: 'Face: happy', sad: 'Face: sad', angry: 'Face: angry',
         surprised: 'Face: surprised', relaxed: 'Face: relaxed' };
     var PadLabels = { moveX: 'Move left and right (an axis: push right)', moveY: 'Move forward and back (an axis: pull back)',

@@ -424,7 +424,7 @@ ${opts.side ?? ''}
 export const MapHint = `<p class="hint">Only people who chose to be shown appear here. Open a system from this page and, with being
 shown on, others see you there while its window and this page stay open.</p>
 <p class="hint">In the world, click the map, then move with W A S D or the arrows (or a game controller), Space to
-jump (or go up, where you can fly), C to go down, < and > to turn, F for full screen, L for the labels (all, nearby, people only, or none), M for your mic, Y or Enter to the chat, Escape for the Menu; the keys move you without turning you. Click or tap a spot, someone or something to turn and walk there; hold the click or your finger, right-click, or press E (by it) to use it: open it, go through it, or face someone. Change
+jump (or go up, where you can fly), C to go down, < and > to turn, F for the status and settings of what you stand by, V for full screen, L for the labels (all, nearby, people only, or none), M for your mic, Y or Enter to the chat, Escape for the Menu; the keys move you without turning you. Click or tap a spot, someone or something to turn and walk there; hold the click or your finger, right-click, or press E (by it) to use it: open it, go through it, or face someone. Change
 them in <a href="/me/controls">Controls</a>.</p>`;
 
 //  The map on its own page. panel: muting and reporting someone
@@ -3122,10 +3122,10 @@ ${RoomSoundJs}
     //  at once. Keys move one while the map has focus; a change of way or
     //  speed is one message, holding sends nothing more
     var Actions = ['forward', 'back', 'left', 'right', 'up', 'down', 'run', 'jump', 'use', 'configure', 'turnLeft', 'turnRight', 'sit', 'talk', 'labels', 'mic', 'chat',
-        'wheel', 'neutral', 'happy', 'sad', 'angry', 'surprised', 'relaxed'];
+        'fullscreen', 'firstPerson', 'throw', 'wheel', 'neutral', 'happy', 'sad', 'angry', 'surprised', 'relaxed'];
     var KeyDefaults = { forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
         up: ['Space'], down: ['KeyC'], run: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], use: ['KeyE'], configure: ['KeyF'], turnLeft: ['Comma'], turnRight: ['Period'], sit: ['KeyX'], talk: ['KeyZ'], labels: ['KeyL'],
-        mic: ['KeyM'], chat: ['KeyY', 'Enter'], wheel: ['KeyR'], neutral: ['Digit0'], happy: ['Digit1'], sad: ['Digit2'], angry: ['Digit3'],
+        mic: ['KeyM'], chat: ['KeyY', 'Enter'], fullscreen: ['KeyV'], firstPerson: ['KeyP'], throw: ['KeyT'], wheel: ['KeyR'], neutral: ['Digit0'], happy: ['Digit1'], sad: ['Digit2'], angry: ['Digit3'],
         surprised: ['Digit4'], relaxed: ['Digit5'] };
     var Presets = {
         //  a standard controller (Xbox, PlayStation): the browser's own layout
@@ -3512,7 +3512,7 @@ ${RoomSoundJs}
                 return;
             }
         }
-        if (('KeyV' === e.code && !keyAction(e.code)) || ('Escape' === e.code && world.classList.contains('full'))) {
+        if (bound('fullscreen', e.code) || ('Escape' === e.code && world.classList.contains('full'))) {
             e.preventDefault();
             toggleFull();
         }
@@ -4666,6 +4666,8 @@ ${RoomSoundJs}
         //  |quiet|: the view turning with what the hub said, not sent back
         setYaw: function (r, quiet) { viewYaw = r; if (!quiet) { steer(); } },
         keysOn: keysOn,
+        //  whether |code| is one of |action|'s keys, as the person chose
+        bound: bound,
         //  how long a press is held to use what it's on, not go to it
         holdMs: HoldMs,
         //  the turn keys, for the 3D view's own turning (facing.md)
