@@ -297,6 +297,25 @@ direction, 2026-12-06):
   distance, so what each is sent stays one or two tracks however many
   are on; and a room's owners set how many may play at once (two by
   default), one more refused while that many play.
+- **Using a node terminal** (the owner's, 2026-12-21; to build): a
+  **default view the hub draws, which a terminal may override** with its
+  own programmed interface later (the layers below; the trusted parts
+  stay the hub's either way). The default has three parts:
+  - **Files:** what each of its nodes shares with the one using it,
+    browsed as a file browser, by each node's own rules.
+  - **Connected:** a status page of every object and mob in the room
+    wired through its nodes: what each is, which node drives it, whether
+    it's working, how busy its wire has been.
+  - **Permissions, from the room's side:** what each node may do and
+    offer in this room, and what the people here may see and use
+    through it, in one place.
+  Open (proposed, waiting for the owner): several nodes in one terminal
+  shown as drives (each node a top level in its colour), with a combined
+  view by kind as an option, each item keeping its node's colour and
+  name; rules always those of the node holding the item, never merged;
+  who may use a terminal (anyone in the room, each node's rules deciding
+  what they see, its owner able to limit it); a panel first, drawn on
+  the terminal's screen in 3D later.
 - **In words, for the text views** (the owner's, 2026-12-14; to come):
   someone on a MUD-level door uses the node interface as a command, the
   same panel as words: the nodes merged into the room, what each drives
