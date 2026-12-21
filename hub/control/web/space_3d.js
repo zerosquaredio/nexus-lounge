@@ -380,7 +380,7 @@ const onTop = (color, opacity = 1) => new MeshBasicMaterial({ color, transparent
 const HandleKinds = /^(turn|lift|corner|anchor|front|leanF|leanS|sizeX|sizeY|sizeZ)$/;
 
 const WalkHelp =
-    'Drag, or ← → and Page Up / Page Down, to look around; the wheel, - + or two fingers to come nearer (in first person, to look further ahead); P first person; V full screen; < > or the arrows to turn; click or tap to turn and walk to a spot, someone or something; hold, right-click or E to use it (open it, go through, face someone).';
+    'Drag, or ← → and Page Up / Page Down, to look around; hold the middle button and drag to look round yourself without turning; the wheel, - + or two fingers to come nearer (in first person, to look further ahead); P first person; V full screen; < > or the arrows to turn; click or tap to turn and walk to a spot, someone or something; hold, right-click or E to use it (open it, go through, face someone).';
 const BuildHelp =
     'Building: drag empty space, or < > and Page Up / Page Down, to go round the room; the wheel, - + or two fingers to come nearer; right-drag, Shift-drag or two fingers to slide; C circles yourself or the room. Click a thing to choose it, drag it to move it, its ring to turn it, its arrow to raise it (Alt: finer). Hold or right-click the floor to walk there; keys walk too.';
 const BuildHelpTouch =
@@ -692,6 +692,8 @@ class View3D {
         this.me = null;
         this.orbit = 0;
         this.firstPerson = false;
+        //  the free look's turn of the camera, over the way one faces
+        this.look = { yaw: 0, pitch: 0, held: false };
         this.turning = { left: false, right: false, up: false, down: false };
         this.room = null;
         this.roomKey = '';
@@ -1169,6 +1171,15 @@ class View3D {
                 this.buildDown(e);
                 return;
             }
+            //  the middle button held (the owner's, 2026-12-21): a free look,
+            //  the camera round one without turning one, back when let go
+            if ('mouse' === e.pointerType && 1 === e.button) {
+                e.preventDefault();
+                down = { x: e.clientX, y: e.clientY, free: { yaw: this.look.yaw, pitch: this.look.pitch }, moved: true, at: performance.now() };
+                this.look.held = true;
+                this.capture(e.pointerId);
+                return;
+            }
             //  the main button, a finger or a pen: a right-click is the
             //  menu's (use), not a drag
             if ('mouse' === e.pointerType && 0 !== e.button) {
@@ -1195,6 +1206,12 @@ class View3D {
             }
             down = { x: e.clientX, y: e.clientY, yaw: this.yaw, pitch: this.pitch, moved: false, at: performance.now() };
             this.capture(e.pointerId);
+        });
+        //  (the middle button's scrolling, the browser's, kept away)
+        this.on(this.canvas, 'mousedown', e => {
+            if (1 === e.button) {
+                e.preventDefault();
+            }
         });
         this.on(this.canvas, 'pointerleave', () => {
             this.hovered = null;
@@ -1228,6 +1245,11 @@ class View3D {
             }
             const dx = e.clientX - down.x;
             const dy = e.clientY - down.y;
+            if (down.free) {
+                this.look.yaw = down.free.yaw + dx * 0.008;
+                this.look.pitch = Math.min(1.2, Math.max(-1.2, down.free.pitch - dy * 0.005));
+                return;
+            }
             if (Math.abs(dx) + Math.abs(dy) > 6) {
                 down.moved = true;
             }
@@ -1262,6 +1284,11 @@ class View3D {
             }
             const was = down;
             down = null;
+            if (was && was.free) {
+                //  let go: the camera goes back behind
+                this.look.held = false;
+                return;
+            }
             if (was && !was.moved && !was.used) {
                 this.click(e, performance.now() - was.at >= hold ? 'use' : 'go');
             }
@@ -5269,7 +5296,18 @@ class View3D {
         if (!this.build.on && this.overBoard && this.overBoardCamera(me)) {
             return;
         }
-        const forward = new Vector3(Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+        //  the free look (the middle button held): the camera's way, over
+        //  the way one faces; let go, it eases back the short way round
+        const look = this.look;
+        if (!look.held && (look.yaw || look.pitch)) {
+            look.yaw = Math.atan2(Math.sin(look.yaw), Math.cos(look.yaw));
+            const k = this.still ? 0 : Math.exp(-dt * 8);
+            look.yaw = Math.abs(look.yaw * k) < 0.002 ? 0 : look.yaw * k;
+            look.pitch = Math.abs(look.pitch * k) < 0.002 ? 0 : look.pitch * k;
+        }
+        const yaw = this.build.on ? this.yaw : this.yaw + look.yaw;
+        const pitch = this.build.on ? this.pitch : Math.min(MaxPitch, Math.max(-MaxPitch, this.pitch + look.pitch));
+        const forward = new Vector3(Math.sin(yaw), 0, -Math.cos(yaw));
         if (this.build.on && zone && zone.layout) {
             //  round what it circles, from above
             const b = this.build;
@@ -5285,23 +5323,23 @@ class View3D {
             if (this.firstPerson) {
                 //  from the eyes, the way one looks, up or down too
                 //  ahead of them as far as a pinch took it, inside the walls
-                const level = Math.cos(this.pitch);
+                const level = Math.cos(pitch);
                 let a = this.ahead || 0;
                 const hx = zone.layout.size.x / 2 - 0.3;
                 const hz = zone.layout.size.z / 2 - 0.3;
                 while (a > 0 && (Math.abs(me.x + forward.x * level * a) > hx || Math.abs(me.z + forward.z * level * a) > hz)) {
                     a = Math.max(0, a - 0.25);
                 }
-                const eye = new Vector3(me.x + forward.x * level * a, y + EyeHeight + Math.sin(this.pitch) * a, me.z + forward.z * level * a);
+                const eye = new Vector3(me.x + forward.x * level * a, y + EyeHeight + Math.sin(pitch) * a, me.z + forward.z * level * a);
                 const top = this.ceiling > 0 ? this.ceiling - 0.2 : Infinity;
                 eye.y = Math.min(top, Math.max(0.2, eye.y));
                 this.camera.position.copy(eye);
-                this.camera.lookAt(eye.x + forward.x * level, eye.y + Math.sin(this.pitch), eye.z + forward.z * level);
+                this.camera.lookAt(eye.x + forward.x * level, eye.y + Math.sin(pitch), eye.z + forward.z * level);
             } else {
                 //  behind and above, lower when looking up, higher when
                 //  looking down; inside the walls, nearer where there
                 //  isn't room, and between the floor and the top
-                const over = Math.min(1.4, Math.max(-0.15, Over - this.pitch));
+                const over = Math.min(1.4, Math.max(-0.15, Over - pitch));
                 const back = Math.cos(over);
                 const hx = zone.layout.size.x / 2 - 0.4;
                 const hz = zone.layout.size.z / 2 - 0.4;
@@ -5313,7 +5351,7 @@ class View3D {
                 const cy = Math.min(top, Math.max(0.2, y + 1.2 + Math.sin(over) * d));
                 this.camera.position.set(me.x - forward.x * d * back, cy, me.z - forward.z * d * back);
                 //  looking up past level, the camera looks over one's head
-                const ahead = Math.max(0, this.pitch - Over) * 4;
+                const ahead = Math.max(0, pitch - Over) * 4;
                 this.camera.lookAt(me.x + forward.x * ahead, y + 1.2 + ahead * 0.5, me.z + forward.z * ahead);
             }
             return;

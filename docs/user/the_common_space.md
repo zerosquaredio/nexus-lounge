@@ -115,7 +115,9 @@ S D** (or the arrows) to move, **Shift** to run, **Space** to jump (or go
 up where you can fly), **C** to crouch or go down, **E** to use, **F** for
 the status and settings of what you stand by. In 3D, E and F work on
 what the pointer is over (in first person, the middle of the view) when
-it's within reach, and otherwise on what you stand by (a right-click on a thing in
+it's within reach, and otherwise on what you stand by. Hold the **middle
+mouse button** and drag to swing the camera round yourself, to see your
+look from any side without turning; let go and it comes back behind you (a right-click on a thing in
 3D does the same; a controller's Y or triangle too). **<** and
 **>** turn you where you stand, **R** opens the face wheel, **M** turns
 your mic on or off, **Z** held talks, **Y** or **Enter** goes to the chat,
