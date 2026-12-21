@@ -1903,7 +1903,14 @@ ${RoomSoundJs}
         return best;
     }
     //  a throw being aimed (10b): the next click on the floor throws there
-    var throwAim = null;
+    var throwAim = null, throwCharge = 0;
+    svg.addEventListener('keyup', function (e) {
+        if (!throwCharge || !bound('throw', e.code)) { return; }
+        var strength = Math.min(1, Math.max(0.15, (performance.now() - throwCharge) / 1200));
+        throwCharge = 0;
+        edit({ op: 'throw', pitch: 25, strength: Math.round(strength * 100) / 100 }, function (r) { setStatus(String(r.said || '')); });
+    });
+    svg.addEventListener('blur', function () { throwCharge = 0; });
     function throwAt(at) {
         throwAim = null;
         edit({ op: 'throw', at: { x: at.x, z: at.z } }, function (r) { if (shown) { shown.said.textContent = String(r.said || ''); } });
@@ -2235,7 +2242,7 @@ ${RoomSoundJs}
                     act('Put down', 'Put it down where you stand', 'drop');
                     var tb = html('button', 'Throw');
                     tb.type = 'button';
-                    tb.title = 'Then click (or tap) where to throw it; in 3D, hold T and let go';
+                    tb.title = 'Then click (or tap) where to throw it; or hold T and let go, to throw it the way you face';
                     tb.addEventListener('click', function () {
                         throwAim = tid;
                         shown.said.textContent = 'Now click (or tap) where to throw it.';
@@ -3512,6 +3519,9 @@ ${RoomSoundJs}
                 return;
             }
         }
+        //  the throw key held on the map (2D): let go, thrown the way one
+        //  faces, a little up, the harder the longer held (as in 3D)
+        if (bound('throw', e.code) && inWorld() && !building.on) { throwCharge = performance.now(); }
         if (bound('fullscreen', e.code) || ('Escape' === e.code && world.classList.contains('full'))) {
             e.preventDefault();
             toggleFull();

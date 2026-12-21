@@ -117,7 +117,7 @@ the status and settings of what you stand by (a right-click on a thing in
 3D does the same; a controller's Y or triangle too). **<** and
 **>** turn you where you stand, **R** opens the face wheel, **M** turns
 your mic on or off, **Z** held talks, **Y** or **Enter** goes to the chat,
-**X** sits, **L** changes the labels, **T** throws, **P** is first person,
+**X** sits, **L** changes the labels, **T** held throws what you hold the way you face (the longer, the harder), **P** is first person,
 **V** full screen (view), **Escape** the Menu. Change any of them on **Controls**
 (on your profile); keys you've changed stay yours.
 
