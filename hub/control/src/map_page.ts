@@ -440,7 +440,7 @@ ${opts.side ?? ''}
 export const MapHint = `<p class="hint">Only people who chose to be shown appear here. Open a system from this page and, with being
 shown on, others see you there while its window and this page stay open.</p>
 <p class="hint">In the world, click the map, then move with W A S D or the arrows (or a game controller), Space to
-jump (or go up, where you can fly), C to go down, < and > to turn, F for the status and settings of what you stand by, V for full screen, L for the labels (all, nearby, people only, or none), M for your mic, Y or Enter to the chat, Escape for the Menu; the keys move you without turning you. Click or tap a spot, someone or something to turn and walk there; hold the click or your finger, right-click, or press E (by it) to use it: open it, go through it, or face someone. Change
+jump (or go up, where you can fly), C to go down, < and > to turn, F for the status and settings of what you stand by, V for full screen, L for the labels (all, nearby, people only, or none), M for your mic, Y or Enter to the chat, Escape for the Menu; the keys move you without turning you. Click or tap a spot, someone or something to turn and walk there; hold the click or your finger, or press E (on what the pointer is over in 3D, within reach; else what you stand by) to use it: open it, go through it, or face someone; F or a right-click shows its status and settings. Change
 them in <a href="/me/controls">Controls</a>.</p>`;
 
 //  The map on its own page. panel: muting and reporting someone
@@ -3566,6 +3566,10 @@ ${RoomSoundJs}
         if ('jump' === action) {
             var v = turned(wanted()), moving = Math.abs(v.x) + Math.abs(v.z) > 0.1;
             send('jump', moving ? { x: v.x, y: 0, z: v.z } : {});
+        } else if ('use' === action && viewAim && viewAim('use')) {
+            //  what the pointer is on, within reach (the 3D view's)
+        } else if ('configure' === action && viewAim && viewAim('configure')) {
+            //  its status and settings, likewise
         } else if ('use' === action) {
             //  through the door, gate or portal one stands by (a gate is gone
             //  through by its name, as a click on it does)
@@ -4911,7 +4915,7 @@ ${RoomSoundJs}
     //  stream, the list and the "you're by" line kept under it. Forward is
     //  where its camera looks (decision 3): steering is turned by its yaw,
     //  radians clockwise from north, before it is sent
-    var viewYaw = null, threeD = false, view3d = null, drawn = [], viewUse = null, moveHints = true;
+    var viewYaw = null, threeD = false, view3d = null, drawn = [], viewUse = null, viewAim = null, moveHints = true;
     try { moveHints = 'off' !== localStorage.getItem('hub-move-hints'); } catch (err) { /* on */ }
     function turned(v) {
         if (null === viewYaw) { return v; }
@@ -4940,6 +4944,11 @@ ${RoomSoundJs}
         //  the view's own use of what one stands by (E): |fn|(id) says
         //  whether it took it
         onUse: function (fn) { viewUse = fn; },
+        //  |fn(how)|: the view using what's under the pointer (or the middle
+        //  of the view, in first person), if it's within reach, as a click
+        //  ('use') or a right-click ('configure') would; whether it did. E
+        //  and F ask it first, then go by what one stands by
+        onAim: function (fn) { viewAim = fn; },
         //  whether a held chess piece shows where it may go (kept on this
         //  device)
         moveHints: function () { return moveHints; },

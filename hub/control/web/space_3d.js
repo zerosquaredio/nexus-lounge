@@ -246,6 +246,9 @@ const AvatarMetres = [0.3, 2.5];
 const Behind = 3.5;
 const NearBehind = 1.5;
 //  how high a chessboard's table stands (H49)
+//  what E and F may be used on under the pointer, and how far (metres)
+const AimKinds = new Set(['built', 'object', 'chess', 'person', 'board', 'door', 'gate', 'portal', 'furniture', 'deck']);
+const AimReach = 2.5;
 const TableHeight = 0.74;
 //  looking at a chessboard as a player sitting at it does: eyes about
 //  40 cm above the board and 50 cm back from its middle, so (in board
@@ -671,6 +674,10 @@ class View3D {
         //  E by a chessboard: looked at, or back (H49)
         if (map.onUse) {
             map.onUse(id => this.useNear(id));
+            //  E and F on what the pointer is over, within reach
+            if (map.onAim) {
+                map.onAim(how => this.aimUse(how));
+            }
         }
         this.colours = colours();
         //  build mode's colour, the map's (set on the view's box)
@@ -823,7 +830,7 @@ class View3D {
         this.canvas.setAttribute('aria-roledescription', '3D view');
         this.canvas.setAttribute(
             'aria-label',
-            'The place in 3D. While it has focus, move with your keys (forward is where you look), the arrows turn, Page Up and Page Down look up and down, E goes through a door or gate or looks at a chessboard you stand by (then the arrows choose a square, Enter picks up and puts down, N turns the board, Escape leaves), F shows the status and settings of what you stand by (as a right-click on it does), P switches first person, V full screen, L shows labels: all, nearby, people only or none. The place in words, beside the view, says who and what is here.'
+            'The place in 3D. While it has focus, move with your keys (forward is where you look), the arrows turn, Page Up and Page Down look up and down, E uses what the pointer is over, within reach (else what you stand by): goes through a door or gate, looks at a chessboard, opens a node terminal (then the arrows choose a square, Enter picks up and puts down, N turns the board, Escape leaves), F shows the status and settings of what you stand by (as a right-click on it does), P switches first person, V full screen, L shows labels: all, nearby, people only or none. The place in words, beside the view, says who and what is here.'
         );
         this.fps = document.createElement('span');
         this.fps.className = 'fps';
@@ -1191,8 +1198,11 @@ class View3D {
         });
         this.on(this.canvas, 'pointerleave', () => {
             this.hovered = null;
+            this.pointerAt = null;
         });
         this.on(this.canvas, 'pointermove', e => {
+            //  where the pointer is, for E and F (aimUse)
+            this.pointerAt = { clientX: e.clientX, clientY: e.clientY };
             if (this.build.on) {
                 this.buildMove(e);
                 return;
@@ -3121,6 +3131,47 @@ class View3D {
 
     //  E (use) by |id|: a chessboard's set looked at, or left; whether it
     //  was one
+    //  E (|how| 'use') or F ('configure') on what's under the pointer, or the
+    //  middle of the view in first person, if it's within reach: as a held
+    //  click or a right-click on it. False where there's nothing there to
+    //  use, or it's out of reach, so the keys go by what one stands by
+    aimUse(how) {
+        if (this.overBoard || this.build.on) {
+            return false;
+        }
+        const r = this.canvas.getBoundingClientRect();
+        const at = this.firstPerson ? { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 } : this.pointerAt;
+        const mine = this.map.standing();
+        const zone = this.map.zone();
+        if (!at || !mine || !zone || !r.width) {
+            return false;
+        }
+        this.raycaster.setFromCamera(new Vector2(((at.clientX - r.left) / r.width) * 2 - 1, -((at.clientY - r.top) / r.height) * 2 + 1), this.camera);
+        const me = this.map.posAt(mine, zone);
+        for (const hit of this.raycaster.intersectObjects(this.scene.children, true)) {
+            let o = hit.object;
+            while (o && !o.userData.kind) {
+                o = o.parent;
+            }
+            const d = o && o.userData;
+            if (!d || ('person' === d.kind && d.id === this.map.you())) {
+                continue;
+            }
+            if (!AimKinds.has(d.kind) || Math.hypot(hit.point.x - me.x, hit.point.z - me.z) > AimReach) {
+                return false;
+            }
+            //  a chessboard (or what holds one): E looks at the board, as by it
+            const thing = 'built' === d.kind ? this.map.state().entities.get(d.id) : null;
+            const board = 'chess' === d.kind ? d.key : thing && thing.game ? 't:' + d.id : null;
+            if ('use' === how && board && this.chess.has(board)) {
+                return this.useBoard(board);
+            }
+            this.click(at, 'configure' === how ? 'configure' : 'use');
+            return true;
+        }
+        return false;
+    }
+
     useNear(id) {
         if (this.overBoard) {
             this.leaveBoard();
@@ -3130,6 +3181,11 @@ class View3D {
         if (!key || this.build.on) {
             return false;
         }
+        return this.useBoard(key);
+    }
+
+    //  Over the chessboard |key| (E, by it or pointing at it)
+    useBoard(key) {
         if (this.comeOver(key)) {
             const c = this.chess.get(key);
             const grid = this.map.gridOf(c.id);
