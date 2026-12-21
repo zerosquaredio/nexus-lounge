@@ -591,7 +591,9 @@ with tabs; **Close** or **Escape** closes it.
   you see all that the hub can open; on someone else's, only what they
   share with you. Click a file to open it (a model in the viewer, a
   picture, a sound or a text); **Copy to my node** sends a copy to your
-  own node's inbox.
+  own node's inbox. A terminal opening the hub's node also shows **the
+  hub's library**: every model the hub offers, in folders (objects,
+  decks, avatars, surfaces), each opening in the viewer with its credit.
 - **F,** or a right-click: its status. **Storage**: each drive, whether
   it's connected and since when, and how many files you may open there.
   **Computation**: the things here its nodes drive, how busy each one's

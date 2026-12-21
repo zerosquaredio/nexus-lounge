@@ -58,6 +58,10 @@ export interface GalleryHeading {
     kind: 'heading';
     heading: string;
     about?: string;
+    //  how deep it is: 0 in the top file, one more in each file included
+    //  (an include's heading is at the depth of the file including it), so
+    //  folders of galleries read as folders within folders
+    level: number;
 }
 
 //  A model's entry, its paths made whole (or a reference: hash:, library:),
@@ -523,7 +527,7 @@ export function readGallery(top: string, source: GallerySource = fileSource(top)
                     return;
                 }
                 const about = text(raw.about, 280, real, at, 'about');
-                items.push({ kind: 'heading', heading, ...(about ? { about } : {}) });
+                items.push({ kind: 'heading', heading, ...(about ? { about } : {}), level: depth });
                 count++;
                 under = { ...fileShow, ...showOf(raw.show, real, at) };
             } else if ('model' === kind) {
@@ -548,7 +552,7 @@ export function readGallery(top: string, source: GallerySource = fileSource(top)
                 const inner = read(child, depth + 1, under, false);
                 const heading = given ?? (inner ? text(inner.title, 60, child, undefined, 'title') : undefined);
                 if (heading && inner) {
-                    items.splice(at0, 0, { kind: 'heading', heading });
+                    items.splice(at0, 0, { kind: 'heading', heading, level: depth });
                     count++;
                 }
             }

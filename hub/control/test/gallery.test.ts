@@ -68,6 +68,12 @@ describe('galleries', () => {
                 g.items.map(i => ('heading' === i.kind ? `# ${i.heading}` : i.title)),
                 ['# First', 'A', '# Decks', 'B', 'C']
             );
+            //  how deep each heading is: an include's at the depth of the file
+            //  including it, the included file's own one deeper
+            assert.deepEqual(
+                g.items.flatMap(i => ('heading' === i.kind ? [[i.heading, i.level]] : [])),
+                [['First', 0], ['Decks', 0]]
+            );
             const [a, b, c] = models(g.items);
             assert.deepEqual(a!.show, { backdrop: '#000000', glow: 2 }, "the heading's over the file's");
             assert.deepEqual(a!.for, ['thing', 'show']);

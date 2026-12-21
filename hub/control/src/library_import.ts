@@ -241,7 +241,9 @@ export interface KeptGallery {
     about?: string;
     by?: string;
     show: GalleryShow;
-    items: ({ kind: 'heading'; heading: string; about?: string } | KeptGalleryModel)[];
+    //  (a heading's level: how deep it is, as the gallery's; none kept
+    //  before 2026-12-21 reads as 0)
+    items: ({ kind: 'heading'; heading: string; about?: string; level?: number } | KeptGalleryModel)[];
     importedAt: string;
     //  the top file, as the admin gave it
     from: string;
@@ -316,7 +318,7 @@ export function importGallery(looks: HubLooks, galleries: HubGalleries, g: Galle
     const items: KeptGallery['items'] = [];
     g.items.forEach((item, i) => {
         if ('heading' === item.kind) {
-            items.push({ kind: 'heading', heading: item.heading, ...(item.about ? { about: item.about } : {}) });
+            items.push({ kind: 'heading', heading: item.heading, ...(item.about ? { about: item.about } : {}), level: item.level });
             return;
         }
         const w = plan.where[i];

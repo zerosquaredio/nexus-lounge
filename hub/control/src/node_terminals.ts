@@ -9,6 +9,8 @@
 import type { Bbs } from './registry.ts';
 import { linksOf, type Entity } from './live.ts';
 import type { NodeFiles } from './node_files.ts';
+import type { KeptGallery } from './library_import.ts';
+import { assetUrl, type LibraryName, type OfferedLook } from './looks.ts';
 
 export interface TerminalFile {
     path: string;
@@ -32,6 +34,8 @@ export interface TerminalDrive {
     files: TerminalFile[];
     //  why it lists nothing, where that isn't its rules
     note?: string;
+    //  the hub's library: open to all, nothing in it copied to a node yet
+    library?: true;
 }
 
 export interface TerminalView {
@@ -51,6 +55,9 @@ export interface NodeTerminalsDeps {
     thingsIn: (zone: string) => Entity[];
     //  a zone as the links read it (its stations and screens)
     zone: (zone: string) => Entity;
+    //  the hub's library as files in folders (libraryFiles), shown as a
+    //  drive of its own on a terminal opening the hub's node
+    library?: () => TerminalFile[];
 }
 
 //  a file's address for the one it's shared with: a model in the hub's viewer
@@ -76,7 +83,14 @@ export class NodeTerminals {
             return "That isn't a node terminal.";
         }
         const opens = linksOf([this.deps.zone(zone!), ...things]).find(l => l.from === thing && 'terminal' === l.kind)?.nodes ?? [];
-        return { thing, title: t.title ?? 'A node terminal', drives: opens.map(n => this.drive(did, n)) };
+        const drives = opens.map(n => this.drive(did, n));
+        //  the hub's library, beside the hub's own node (the owner's,
+        //  2026-12-21)
+        const hub = this.deps.hubNode;
+        if (this.deps.library && opens.some(n => 'hub' === n || (hub && n === `leaf:${hub}`))) {
+            drives.push({ node: 'library', ids: [], title: "The hub's library", own: false, online: true, files: this.deps.library(), library: true });
+        }
+        return { thing, title: t.title ?? 'A node terminal', drives };
     }
 
     //  one node it opens, as a drive for |did|
@@ -131,3 +145,72 @@ export class NodeTerminals {
         ].join('\n');
     }
 }
+
+//  The hub's library as files in folders (the owner's, 2026-12-21): each
+//  model where its galleries put it, a heading a folder and a deeper one a
+//  folder within it (a gallery's included files); a model in no gallery
+//  under Unsorted, the looks people wear under Avatars, floors' and walls'
+//  pictures under Surfaces. Only what the library offers everyone
+//  (reviewed, not blocked), each once, where it's first listed
+export function libraryFiles(galleries: KeptGallery[], library: LibraryName[], offered: OfferedLook[], blocked?: (sha256: string) => boolean): TerminalFile[] {
+    const out: TerminalFile[] = [];
+    const seen = new Set<string>();
+    const named = new Map(library.map(l => [l.name, l]));
+    const clean = (s: string) => s.replace(/[/\\]+/g, '-').trim() || 'untitled';
+    const add = (folders: string[], title: string, sha256: string, size: number, form: string) => {
+        if (seen.has(sha256) || blocked?.(sha256)) {
+            return;
+        }
+        seen.add(sha256);
+        out.push({ path: [...folders.map(clean), clean(title)].join('/'), sha256, size, form, url: 'model' === form ? libraryModelUrl(sha256) : assetUrl(sha256) });
+    };
+    for (const g of galleries) {
+        const stack: string[] = [];
+        for (const item of g.items) {
+            if ('heading' === item.kind) {
+                const level = item.level ?? 0;
+                stack.length = Math.min(stack.length, level);
+                stack[level] = item.heading;
+                continue;
+            }
+            const look = item.look;
+            const folders = stack.filter(Boolean);
+            //  by name and number, as a reference (library:NAME#N, its
+            //  default without one) or a file's hash
+            const ref = 'ref' in look ? /^library:(.+?)(?:#(\d+))?$/.exec(look.ref) : null;
+            const hash = 'ref' in look && look.ref.startsWith('hash:') ? look.ref.slice(5) : 'offered' in look ? look.offered : null;
+            const name = 'library' in look ? look.library : ref ? ref[1]! : null;
+            const l = name ? named.get(name) : undefined;
+            const n = 'library' in look ? look.n : ref ? (ref[2] ? Number(ref[2]) : (l?.default ?? 1)) : 0;
+            const v = l?.variants.find(x => x.n === n) ?? (hash ? library.flatMap(x => x.variants).find(x => x.sha256 === hash) : undefined);
+            if (v && 'model' === v.kind && 'reviewed' === v.status) {
+                add(folders, item.title, v.sha256, v.size, 'model');
+            } else if (hash) {
+                const o = offered.find(x => x.sha256 === hash);
+                if (o) {
+                    add(folders, item.title, o.sha256, o.size, 'model');
+                }
+            }
+        }
+    }
+    for (const l of library) {
+        for (const v of l.variants) {
+            if ('reviewed' !== v.status) {
+                continue;
+            }
+            const title = l.variants.length > 1 ? `${l.name} ${v.n}` : l.name;
+            if ('model' === v.kind) {
+                add(['Unsorted'], title, v.sha256, v.size, 'model');
+            } else {
+                add(['Surfaces', l.suits.includes('floor') ? 'Floors' : 'Walls'], `${title} (${v.words})`, v.sha256, v.size, 'image');
+            }
+        }
+    }
+    for (const o of offered) {
+        add(['Avatars'], o.title, o.sha256, o.size, 'model');
+    }
+    return out;
+}
+
+//  a library model in the hub's viewer
+export const libraryModelUrl = (sha256: string): string => `/space/library/model/${sha256}`;

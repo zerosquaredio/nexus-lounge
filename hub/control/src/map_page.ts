@@ -1988,8 +1988,9 @@ ${RoomSoundJs}
                         ds.forEach(function (d) {
                             into.appendChild(html('h4', nodeName(d)));
                             if (d.note) { into.appendChild(html('p', d.note, 'dim')); }
-                            else if (!d.files.length) { into.appendChild(html('p', d.own ? 'Nothing on it the hub can open.' : 'Nothing on it is shared with you.', 'dim')); }
-                            else { into.appendChild(folderTree(d.files, '', win.say, !d.own)); }
+                            else if (!d.files.length) { into.appendChild(html('p', d.library ? 'Nothing in it yet.' : d.own ? 'Nothing on it the hub can open.' : 'Nothing on it is shared with you.', 'dim')); }
+                            //  (the library's: nothing copied from it to a node yet)
+                            else { into.appendChild(folderTree(d.files, '', win.say, !d.own && !d.library)); }
                         });
                     });
                 } },

@@ -328,7 +328,11 @@ direction, 2026-12-06):
      lent to the tab). The window is the page's, for anything with an
      interface (decks, the node interface and programmed interfaces
      later). E finds a terminal within reach itself, as the hub's "by"
-     counts no built things. Files: using a node terminal (E, a click, or `use` in a door) opens
+     counts no built things. **The hub's library as a drive** (the
+     owner's, 2026-12-21): a terminal opening the hub's node shows the
+     library beside it, in folders from one gallery tree (a heading's
+     `level`, from the files included, makes folders within folders),
+     empty ones not shown; copying from it to a node later. Files: using a node terminal (E, a click, or `use` in a door) opens
      its panel, each of its nodes a drive, listing what that node shares
      with the one using it (their own nodes' files too); open a model or
      picture, copy one to their own node, as `/me/models` and `/copy` do.

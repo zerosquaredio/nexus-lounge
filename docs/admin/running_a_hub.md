@@ -780,6 +780,21 @@ and `hubctl library icon`. The 2D map draws them in place of shapes.
 Running `library import` again also puts right any starter model whose
 file changed (in 2026-12, 24 outdoor models that drew nothing in 3D).
 
+**The library's folders** (2026-12-21): one gallery tree sorts the whole
+library into folders, a folder each gallery file it includes (`objects/`
+holding `furniture/`, `decor/` holding `statues/`, and so on), each
+model named by reference (`library:NAME#N`, nothing copied). Its folders
+lay out `/space/library`, the build panel's Look list, `/me/deck` and
+`/me/look`, and the **hub's library** drive on any node terminal opening
+the hub's node: anyone may browse it there and open each model in the
+viewer (`/space/library/model/<sha256>`). A model no gallery lists shows
+under Unsorted, floors' and walls' pictures under Surfaces, looks to wear
+under Avatars; an empty folder doesn't show. Keep one top gallery (on the
+public hub, `/srv/hub/library-extra/gallery.hjson`, kept as `library`):
+add a model to a folder's `gallery.hjson` and run `hubctl gallery import`
+on the top file again. Galleries kept separately as well show their
+models twice.
+
 **The preview** (`/looks/preview`): builders and boards' sysops may try a
 model there before using it: the hub checks it, measures it against
 your budgets and makes its copy as above, one at a time across the hub

@@ -68,7 +68,7 @@ import {
     MaxLabelLookups,
     VgaFontPath,
 } from './chat_page.ts';
-import { NodeTerminals, type TerminalView } from './node_terminals.ts';
+import { libraryFiles, NodeTerminals, type TerminalView } from './node_terminals.ts';
 import { hearsSaid, Live, LivePath, linksOf, MaxSpoken, personId, type Entity, type PersonEntity } from './live.ts';
 import { LocalesDir, Source, Strings, unitSystemOf, type Args, type UnitSystem } from './strings.ts';
 import { WorldStore } from './world_store.ts';
@@ -175,7 +175,7 @@ import { claimsOf, type MemberAssets } from './member_assets.ts';
 import { sizeText, type BoardFiles } from './board_files.ts';
 import type { BoardManifests } from './board_manifests.ts';
 import { classOfSlot, LevelNames, modelBytes } from './levels.ts';
-import type { Deck, FileCredit, HubLooks, LibraryName, LibraryVariant, LookRef, WorldLooks } from './looks.ts';
+import type { Deck, FileCredit, HubLooks, LibraryCredit, LibraryName, LibraryVariant, LookRef, WorldLooks } from './looks.ts';
 import { DeckChooser, DeckPath, deckChoices, deckTitle } from './deck_page.ts';
 import { arrangeByGalleries, arrangeItems, galleryNameOrder, keptFromGallery, LibraryBrowser, libraryChoices, libraryKeyOf, libraryNameOf } from './gallery_pages.ts';
 import { filesSource, readGallery } from './gallery.ts';
@@ -950,6 +950,9 @@ export function createSite(deps: SiteDeps): Site {
               placeOf: did => world?.where.get(did)?.place ?? null,
               thingsIn: zone => [...(building?.entities() ?? []), ...((liveObjects?.entities() ?? []) as unknown as Entity[])].filter(e => (e as { zone?: string }).zone === zone) as unknown as Entity[],
               zone: zone => ({ id: zone, type: 'zone', stations: stationsNow().get(zone) ?? [], screens: screensNow().get(zone) ?? [] }) as unknown as Entity,
+              ...(deps.hubLooks
+                  ? { library: () => libraryFiles(deps.galleries?.list() ?? [], deps.hubLooks!.library(), deps.hubLooks!.offered(), deps.lookBlocked ?? undefined) }
+                  : {}),
           })
         : null;
     const terminalView = (did: string, thing: string): TerminalView | string => (terminals ? terminals.view(did, thing) : "Node terminals aren't on here.");
@@ -7669,6 +7672,25 @@ ${footer()}`,
             return void res.end('HEAD' === req.method ? undefined : opened.body);
         }
 
+        //  a model in the hub's viewer: |about| (HTML) over it, |back| (HTML)
+        //  under it
+        const viewerPage = (name: string, about: string, url: string, size: number, back: string, cache: string) =>
+            send(
+                res,
+                200,
+                page(
+                    name,
+                    `${about}
+<style>${ViewerStyle}</style>
+<p id="model-ask"><button type="button" id="model-load" hidden>Load 3D</button> <span class="dim">(${Math.ceil(size / 1024)} KB)</span></p>
+<div id="model-viewer" data-model="${esc(url)}" data-label="${esc(name)}"></div>
+<p id="model-stats" class="dim"></p>
+<p>${back}</p>
+<script type="module" src="/web/model_page.js"></script>`,
+                    who ?? undefined
+                ),
+                { 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl), 'Cache-Control': cache }
+            );
         //  a model from a person's own node, in the hub's viewer, for them
         //  alone (build_resource_nodes.md, decision 9)
         const nodeModel = /^\/node\/model\/([0-9a-f]{64})$/.exec(path);
@@ -7678,22 +7700,28 @@ ${footer()}`,
                 return send(res, 404, notFound(req, who ?? undefined));
             }
             const name = row.path.split('/').pop() ?? row.path;
-            return send(
-                res,
-                200,
-                page(
-                    name,
-                    `<p class="dim">From your node ${esc(row.node)}: ${esc(row.path)}. Only you see it.</p>
-<style>${ViewerStyle}</style>
-<p id="model-ask"><button type="button" id="model-load" hidden>Load 3D</button> <span class="dim">(${Math.ceil(row.size / 1024)} KB)</span></p>
-<div id="model-viewer" data-model="/node/files/${esc(nodeModel[1]!)}" data-label="${esc(name)}"></div>
-<p id="model-stats" class="dim"></p>
-<p><a href="${ModelsPath}">All the models on nodes</a> · <a href="/space">Back to the space</a></p>
-<script type="module" src="/web/model_page.js"></script>`,
-                    who ?? undefined
-                ),
-                { 'Content-Security-Policy': modelPagePolicy(config.site.publicUrl), 'Cache-Control': 'private, no-store' }
+            return viewerPage(
+                name,
+                `<p class="dim">From your node ${esc(row.node)}: ${esc(row.path)}. Only you see it.</p>`,
+                `/node/files/${nodeModel[1]!}`,
+                row.size,
+                `<a href="${ModelsPath}">All the models on nodes</a> · <a href="/space">Back to the space</a>`,
+                'private, no-store'
             );
+        }
+        //  a model in the hub's library, in its viewer (a node terminal's
+        //  library drive opens these): what it offers everyone, not blocked
+        const libModel = /^\/space\/library\/model\/([0-9a-f]{64})$/.exec(path);
+        if (deps.hubLooks && libModel) {
+            const sha = libModel[1]!;
+            const lib = deps.hubLooks.library().flatMap(l => l.variants.filter(v => 'model' === v.kind && 'reviewed' === v.status && v.sha256 === sha).map(v => ({ name: l.variants.length > 1 ? `${l.name} ${v.n}` : l.name, words: v.words, size: v.size, credit: v.credit as LibraryCredit | undefined })));
+            const off = deps.hubLooks.offered().filter(o => o.sha256 === sha).map(o => ({ name: o.title, words: 'a look people may wear', size: o.size, credit: o.credit }));
+            const found = [...lib, ...off][0];
+            if (!found || deps.lookBlocked?.(sha)) {
+                return send(res, 404, notFound(req, who ?? undefined));
+            }
+            const credit = found.credit ? ` ${esc(found.credit.text)}${found.credit.licence ? `, ${esc(found.credit.licence)}` : ''}${found.credit.url ? ` (<a href="${esc(found.credit.url)}" rel="noopener">source</a>)` : ''}.` : '';
+            return viewerPage(found.name, `<p class="dim">From the hub's library: ${esc(found.words)}.${credit}</p>`, `/assets/${sha}`, found.size, `<a href="${LibraryPath}">The whole library</a> · <a href="/space">Back to the space</a>`, 'public, max-age=300');
         }
 
         //  people's Bluesky pictures, as the hub keeps them (pictures.ts); not

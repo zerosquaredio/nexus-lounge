@@ -212,7 +212,7 @@ export function keptFromGallery(g: Gallery, name: string, hashOf: (path: string)
     const items: KeptGallery['items'] = [];
     for (const item of g.items) {
         if ('heading' === item.kind) {
-            items.push({ kind: 'heading', heading: item.heading, ...(item.about ? { about: item.about } : {}) });
+            items.push({ kind: 'heading', heading: item.heading, ...(item.about ? { about: item.about } : {}), level: item.level });
             continue;
         }
         const sha = isReference(item.model) ? (item.model.startsWith('hash:') ? item.model.slice(5) : null) : hashOf(galleryPath(g, item.model));
