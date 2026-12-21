@@ -8,7 +8,7 @@
 //      [--cut CLIP=NAME:START-END[:SECONDS] ...] [--opens near|use]
 //      [--px-per-metre N] [--opaque MATERIAL ...] [--see-through MATERIAL=ALPHA ...]
 //      [--double-sided MATERIAL ...] [--leave-out NODE ...]
-//      [--thin MATERIAL=SHARE ...] [--thin-error E]
+//      [--thin MATERIAL=SHARE ...] [--thin-error E] [--spin NODE=SECONDS]
 //
 //  --turn     degrees about the vertical, turning the model left (counter-
 //             clockwise seen from above), so that its front faces +z
@@ -49,6 +49,9 @@
 //             --thin-error: how far the shape may move, a share of each
 //             part's size (0.02 as the hub's; up to 0.2) where it can't
 //             get near the share without
+//  --spin     a part turning slowly as the model's idle clip (a globe on
+//             a stand): a root of the scene, by its node's name, turning
+//             once about the vertical every SECONDS round its middle
 //  --opens    for a door or gate with "open" and "close" clips: whether
 //             it opens as someone comes near ("near", the default) or only
 //             as someone goes through it ("use"); kept in the model
@@ -75,7 +78,7 @@ import { shrink, simplify } from '../../src/cutdown.ts';
 const args = process.argv.slice(2);
 const [input, output] = args;
 if (!input || !output) {
-    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E]');
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E] [--spin NODE=SECONDS]');
     process.exit(2);
 }
 const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
@@ -596,6 +599,49 @@ if (opens) {
     }
     scene.setExtras({ ...(scene.getExtras() ?? {}), opens });
     console.log(`opens: ${opens}`);
+}
+
+//  a part turning slowly as the model's idle clip (a globe, say): a root
+//  of the scene, by its node's name, wrapped in a node turning once about
+//  the vertical every SECONDS, round the middle of the part
+for (const given of option('--spin')) {
+    const at = given.lastIndexOf('=');
+    const seconds = Number(given.slice(at + 1));
+    const name = given.slice(0, at);
+    if (at < 1 || !(seconds >= 1 && seconds <= 3600)) {
+        console.error('--spin is NODE=SECONDS, the seconds 1 to 3600');
+        process.exit(2);
+    }
+    if (root.listAnimations().some(a => 'idle' === a.getName())) {
+        console.error('--spin: the model has an idle clip already');
+        process.exit(2);
+    }
+    const part = scene.listChildren().find(n => n.getName() === name);
+    if (!part) {
+        console.error(`--spin: no root of the scene named ${name} (${scene.listChildren().map(n => n.getName()).join(', ')})`);
+        process.exit(2);
+    }
+    const b = getBounds(part);
+    const middle = [0, 1, 2].map(i => (b.min[i]! + b.max[i]!) / 2) as [number, number, number];
+    //  spin (at the middle, turning) > offset (back from the middle) > the part
+    const spin = doc.createNode('spin').setTranslation(middle);
+    const offset = doc.createNode('spin-offset').setTranslation([-middle[0], -middle[1], -middle[2]]);
+    scene.removeChild(part);
+    offset.addChild(part);
+    spin.addChild(offset);
+    scene.addChild(spin);
+    //  a quarter turn a key, so each step between keys is the short way round
+    const quarters = [0, 1, 2, 3, 4];
+    const buffer = root.listBuffers()[0] ?? null;
+    const times = doc.createAccessor().setType('SCALAR').setArray(new Float32Array(quarters.map(q => (q * seconds) / 4))).setBuffer(buffer);
+    const turns = doc
+        .createAccessor()
+        .setType('VEC4')
+        .setArray(new Float32Array(quarters.flatMap(q => [0, Math.sin((q * Math.PI) / 4), 0, Math.cos((q * Math.PI) / 4)])))
+        .setBuffer(buffer);
+    const sampler = doc.createAnimationSampler().setInput(times).setOutput(turns).setInterpolation('LINEAR');
+    doc.createAnimation('idle').addSampler(sampler).addChannel(doc.createAnimationChannel().setTargetNode(spin).setTargetPath('rotation').setSampler(sampler));
+    console.log(`${name}: turning once every ${seconds} s, as its idle clip`);
 }
 
 //  turned and scaled: the scene's roots under one new node
