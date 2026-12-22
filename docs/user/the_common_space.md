@@ -71,7 +71,7 @@ The **Menu** holds the rest:
   **V** again to leave.
 - In 3D, the view's own buttons: first person, nearer and farther, the
   room's sound, the background, Detail, Wires.
-- On the 2D map, **Wires** and **Debug**. Wires draws the room's
+- On the 2D map, **Wires** and **Debug** (in text, `/wires` and `/debug`). Wires draws the room's
   connections on the map, as the 3D view does: a line from each thing a
   node drives to the room's node interface (a pale dot on a wall), in its
   node's colour, and a gold line from each player's chair to its game.
@@ -166,8 +166,12 @@ The same on the hub's chat page and in a board's door:
 | Type | To |
 |---|---|
 | anything else | say it in your place |
-| `/look` | see your place: what it is, the ways out, who is here and by what |
-| `/look Ana` | see where someone here stands |
+| `/look` | see your place: what it is, the ways out, who is here and by what (or sitting on what) |
+| `/look Ana` | see where someone here stands, or what they sit on |
+| `/look chair` | a thing here; for a seat, who is sitting in it |
+| `/debug` | the place's Debug view, as lines: each thing, object, creature and person here, with its id, where it stands and faces, its node, who sits in it and who made its model; then its wires |
+| `/debug chair` | the same for one of them, with its own wires |
+| `/wires`, `/wires chair` | the place's connections alone, or one thing's: what each joins, whose node it carries and how busy it has been lately (idle, a little busy, busy, very busy, streaming) |
 | `/go north`, or just `/north` | go through an exit (the start of its name is enough) |
 | `/approach Ana` | walk up to someone or something here; `/approach` alone steps back to the entrance |
 | `/who` (or `/users`) | who is in each place |

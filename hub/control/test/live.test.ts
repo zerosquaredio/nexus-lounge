@@ -417,6 +417,7 @@ class Client {
     socket: Socket;
     status = '';
     messages: unknown[] = [];
+    commands: { commands: { name: string }[] }[] = [];
     closeCode: number | null = null;
     closeReason = '';
     //  what came with a refusal
@@ -495,7 +496,13 @@ class Client {
                 //  every message the hub sends, as the space protocol's
                 //  lexicons say (build_versioned_interfaces.md decision 10)
                 checkSpace(payload.toString());
-                this.messages.push(JSON.parse(payload.toString()));
+                //  the commands one may type, sent once: kept apart
+                const m = JSON.parse(payload.toString());
+                if (/\.commands$/.test(String(m?.$type))) {
+                    this.commands.push(m);
+                } else {
+                    this.messages.push(m);
+                }
             } else if (8 === op) {
                 this.closeCode = payload.length >= 2 ? payload.readUInt16BE(0) : null;
                 this.closeReason = payload.subarray(2).toString();
@@ -682,6 +689,9 @@ describe('the live model on the site', () => {
         await until(() => c.messages.length > 0, 'the snapshot');
         assert.equal((c.messages[0] as { you: unknown }).you, `person:${Bob}`);
         assert.equal((c.messages[0] as LiveState).entities.some(e => e.id === `person:${Bob}`), false);
+        //  what one may type: /debug and /wires, with no building here
+        await until(() => c.commands.length > 0, 'the commands');
+        assert.deepEqual(c.commands[0]!.commands.map(x => x.name), ['debug', 'wires']);
         assert.equal(await report([member(Alice, 'Alice'), member(Bob, 'Bob'), member(Carol, 'Carol')]), 200);
         await until(() => c.messages.length > 1, 'a change');
         const change = c.messages[1] as { $type: string; seq: number; put: LiveState; remove: Record<string, string[]> };

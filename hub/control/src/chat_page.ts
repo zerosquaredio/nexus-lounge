@@ -727,10 +727,15 @@ export const ChatScript = String.raw`(function () {
             if (thing && 'built' === thing.type) {
                 system((thing.draft ? '(draft) ' : '') + thing.said);
                 if (thing.description) { system(thing.description); }
+                //  a seat: who sits in it
+                if ((thing.seats || []).length) {
+                    var sitting = inZone(z.id).filter(function (p) { return p.seat && 'built:' + p.seat.thing === found; }).map(function (p) { return personLabel(p.person); });
+                    system(sitting.length ? 'Sitting here: ' + sitting.join(', ') + '.' : 'Nobody is sitting here.');
+                }
                 return;
             }
             var s = inZone(z.id).filter(function (p) { return p.person === found; })[0];
-            system(personLabel(found) + (s && s.near ? ', by ' + thingName(s.near) : ', at the entrance') + '.');
+            system(personLabel(found) + (s && s.seat ? ', sitting on ' + thingName('built:' + s.seat.thing) : s && s.near ? ', by ' + thingName(s.near) : ', at the entrance') + '.');
             //  a portrait a board offers for them (build_members_assets.md): what it shows, and whose it is
             var pic = thing && thing.picture;
             if (pic && pic.credit) {
@@ -747,7 +752,7 @@ export const ChatScript = String.raw`(function () {
         var others = inZone(z.id).filter(function (p) { return p.person !== liveYou; });
         system(others.length ? 'Here: ' + others.map(function (p) {
             var pe = live.entities.get(p.person);
-            return personLabel(p.person) + (pe && pe.drafting ? ' (building)' : '') + (p.near ? ' (by ' + (p.near === liveYou ? 'you' : thingName(p.near)) + ')' : '');
+            return personLabel(p.person) + (pe && pe.drafting ? ' (building)' : '') + (p.seat ? ' (sitting on ' + thingName('built:' + p.seat.thing) + ')' : p.near ? ' (by ' + (p.near === liveYou ? 'you' : thingName(p.near)) + ')' : '');
         }).join(', ') + '.' : 'Nobody else is here.');
         //  mobs here, by their own line (build_mobs.md §4)
         mobsIn(z.id).forEach(function (e) { system(e.mob.short); });
@@ -1058,7 +1063,7 @@ export const ChatScript = String.raw`(function () {
                 system(Help);
                 //  the hub's own commands, as it explains them
                 if (hubCommands.length) {
-                    system('The hub also reads, where you may build: ' + hubCommands.map(function (c) {
+                    system('The hub also reads (the building ones where you may build): ' + hubCommands.map(function (c) {
                         return clean(String(c.usage)) + ' (' + clean(String(c.about)) + ('string' === typeof c.map ? '; on the map: ' + clean(c.map) : '') + ')';
                     }).join('; ') + '.');
                 }

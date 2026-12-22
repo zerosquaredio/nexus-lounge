@@ -29,6 +29,7 @@
 //  blocked is in nobody's, and their own stream is closed, saying so.
 
 import type { BuildingState, BuiltEntity, EditReply } from './building.ts';
+import { debugReply, DebugCommands } from './debug_text.ts';
 import { createHash } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
@@ -1150,7 +1151,8 @@ export class Live {
             })
         );
         //  the commands the hub reads, for those who may act (H36 step 3c)
-        const commands = v.actor ? this.sources.commands?.(v.accept) : undefined;
+        //  (/debug and /wires for anyone, building's where there is building)
+        const commands = v.actor ? [...(this.sources.commands?.(v.accept) ?? []), ...DebugCommands] : undefined;
         if (commands?.length) {
             peer.send(JSON.stringify({ $type: `${this.nsid}.commands`, version: LiveVersion, seq: this.seq, commands }));
         }
@@ -1319,6 +1321,15 @@ export class Live {
         if (`${this.nsid}.build` === message?.$type) {
             const m = message as { text?: unknown };
             if (!v.actor || 'string' !== typeof m.text || !m.text.trim() || m.text.length > 2000) {
+                return;
+            }
+            //  /debug and /wires (debug_text.ts): from what they see, a line
+            //  a notice, so a door's short lines keep each whole
+            const debug = debugReply(v.view, v.you, m.text);
+            if (debug) {
+                for (const line of debug) {
+                    this.notice(v, line);
+                }
                 return;
             }
             if (!this.sources.build) {
