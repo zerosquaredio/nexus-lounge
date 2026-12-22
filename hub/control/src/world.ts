@@ -210,6 +210,9 @@ export interface Place {
     //  false: no grid drawn in 3D (the floor's lines, the walls' edges, a
     //  sphere's lines of latitude and longitude); drawn where it doesn't say
     grid?: false;
+    //  false: its walls' faint see-through panes not tinted in 3D (a
+    //  sphere's shell, all round one); tinted where it doesn't say
+    tint?: false;
     //  ways into text worlds (build_places.md §5, stage 3): going through
     //  one opens its board's terminal; stood by as "portal:<name>"
     portals?: Portal[];
@@ -656,6 +659,9 @@ export function placesOf(config: HubConfig): Place[] {
         if (undefined !== p.grid && false !== p.grid) {
             throw bad(`${id}'s grid is false, or left out for one drawn`);
         }
+        if (undefined !== p.tint && false !== p.tint) {
+            throw bad(`${id}'s tint is false, or left out for its walls tinted`);
+        }
         const physics = physicsOf(p.physics, id);
         let height = DefaultHeight;
         if (undefined !== p.height) {
@@ -813,6 +819,7 @@ export function placesOf(config: HubConfig): Place[] {
             ...(walls ? { walls } : {}),
             ...(undefined !== p.sky ? { sky: p.sky as string } : {}),
             ...(false === p.grid ? { grid: false as const } : {}),
+            ...(false === p.tint ? { tint: false as const } : {}),
         });
     }
     const byId = new Map(places.map(p => [p.id, p]));

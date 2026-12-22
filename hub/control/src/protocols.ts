@@ -118,8 +118,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  zone's gates' see (the far place drawn in the opening) and pass
         //  (false: a window, seen through, never gone through); 1.38: a
         //  zone's grid (false: none drawn in 3D, surface grid with colour
-        //  on or off)
-        version: '1.38',
+        //  on or off); 1.39: a zone's tint (false: its walls' panes not
+        //  tinted, surface tint with colour on or off)
+        version: '1.39',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

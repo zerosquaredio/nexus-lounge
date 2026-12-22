@@ -79,6 +79,7 @@ export const Commands = [
     'walls',
     'sky',
     'grid',
+    'tint',
     'take',
     'drop',
     'sit',
@@ -110,7 +111,7 @@ export const Commands = [
 
 //  the commands and edits that change a place (or a draft), told to the
 //  room as a run
-const Changes = new Set(['make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'size', 'dig', 'exit', 'undo', 'set', 'keep', 'floor', 'walls', 'sky', 'grid', 'surface']);
+const Changes = new Set(['make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'size', 'dig', 'exit', 'undo', 'set', 'keep', 'floor', 'walls', 'sky', 'grid', 'tint', 'surface']);
 //  how long a run waits for another edit before the room is told of it
 export const QuietMs = 10_000;
 //  the commands about drafts themselves
@@ -333,7 +334,7 @@ export interface EditOp {
     wakes?: string;
     //  for surface: the floor or the walls (with look and variant), or
     //  the sky (with colour: a name or #rrggbb, empty or none for none),
-    //  or the grid (with colour: on or off); for
+    //  or the grid or the walls' tint (with colour: on or off); for
     //  library: the names suiting a floor, a wall or a kind (with name:
     //  one name's variants)
     surface?: string;
@@ -690,6 +691,8 @@ const Done = new Set([
     'build.sky.none',
     'build.grid.on',
     'build.grid.off',
+    'build.tint.on',
+    'build.tint.off',
     'build.library.names',
     'build.library.variants',
     'build.facts.shape',
@@ -2517,22 +2520,23 @@ export class Building {
                     await this.changePlaces(did, place, raw => ({ ...raw, sky: hex }), `sky: ${hex}`);
                     return r('build.sky.set', { place: placeName, colour: Colours[said] ? said : hex });
                 }
-                if ('grid' === which) {
-                    //  the lines drawn in 3D: on (as ever), or off
+                if ('grid' === which || 'tint' === which) {
+                    //  the lines drawn in 3D, or the walls' tint: on (as
+                    //  ever), or off
                     const said = (op.colour ?? '').trim().toLowerCase();
                     if ('on' !== said && 'off' !== said) {
-                        return r('build.usage.grid');
+                        return r(`build.usage.${which}`);
                     }
                     await this.changePlaces(did, place, raw => {
                         const next = { ...raw };
                         if ('on' === said) {
-                            delete next.grid;
+                            delete next[which];
                         } else {
-                            next.grid = false;
+                            next[which] = false;
                         }
                         return next;
-                    }, `grid ${said}`);
-                    return r(`build.grid.${said}`, { place: placeName });
+                    }, `${which} ${said}`);
+                    return r(`build.${which}.${said}`, { place: placeName });
                 }
                 if ('floor' !== which && 'walls' !== which) {
                     return r('build.usage.floor');
@@ -2918,10 +2922,12 @@ export class Building {
                 const said = unquote(rest).trim();
                 return said ? { op: 'surface', surface: 'sky', colour: said } : r('build.usage.sky', { colours: Object.keys(Colours).join(', ') });
             }
-            case 'grid': {
-                //  /grid on, /grid off: the place's lines in 3D
+            case 'grid':
+            case 'tint': {
+                //  /grid on|off: the place's lines in 3D; /tint on|off: its
+                //  walls' tint
                 const said = unquote(rest).trim().toLowerCase();
-                return 'on' === said || 'off' === said ? { op: 'surface', surface: 'grid', colour: said } : r('build.usage.grid');
+                return 'on' === said || 'off' === said ? { op: 'surface', surface: name, colour: said } : r(`build.usage.${name}`);
             }
             case 'shape': {
                 //  /shape here rectangle|octagon|round [4|8]: the place's own

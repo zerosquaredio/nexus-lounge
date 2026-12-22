@@ -670,6 +670,10 @@ place may say how things move there, how high it is, and its gates:
   (the floor's lines, the walls' edges, a sphere's lines of latitude and
   longitude); left out, it's drawn. Builders set it with `/grid off` and
   `/grid on`, or **Grid** in **Floor & walls**.
+- `tint` (since 2026-12-22): `false` leaves the walls' faint see-through
+  panes clear in 3D (in a sphere they're all round one, so they tint the
+  whole view); left out, they're tinted. `/tint off|on`, or **Wall tint**
+  in **Floor & walls**.
 - `gates`: up to 8, each on a wall the place's shape has (a rectangle's
   or a `round` place's `north`, `east`, `south` or `west`; an octagon's or
   a `round8` place's eight), `at` metres along it from its middle (towards the east, or the

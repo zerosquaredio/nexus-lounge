@@ -190,6 +190,8 @@ export interface ZoneEntity {
     sky?: string;
     //  false: no grid drawn in 3D, where its builders turned it off
     grid?: false;
+    //  false: its walls' panes not tinted in 3D
+    tint?: false;
     //  its looks by slot (looks.ts PlaceSlots): its board's over the
     //  hub's; a slot left out is the view's built-in shape
     looks?: Record<string, LookRef>;
@@ -717,6 +719,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 ...(p.walls ? { walls: p.walls } : {}),
                 ...(p.sky ? { sky: p.sky } : {}),
                 ...(false === p.grid ? { grid: false as const } : {}),
+                ...(false === p.tint ? { tint: false as const } : {}),
                 room: p.room,
                 entry: p.entry,
                 layout: world.layout(p.id)!,

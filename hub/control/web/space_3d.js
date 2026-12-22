@@ -493,6 +493,9 @@ const Tags = new Set();
 const LabelSizes = { s: { min: 13, max: 22 }, m: { min: 17, max: 30 }, l: { min: 22, max: 42 } };
 //  how near a label must be to show in the Nearby mode, in metres
 const NearLabelMetres = 10;
+//  people's names a little smaller than other labels (the owner's,
+//  2026-12-22): their least and most height on the screen scaled by this
+const PersonLabelScale = 0.8;
 //  the plate every label sits on, and its text kept readable on it
 //  whatever the page's theme and whatever is behind: measured against the
 //  plate at its lightest (over white, as it's a little see-through), at
@@ -1801,7 +1804,7 @@ class View3D {
             this.placeSky = sky;
             this.showBackdrop();
         }
-        const key =zone && zone.layout ? JSON.stringify([zone.id, zone.layout, zone.gates, zone.exits, zone.portals, zone.physics, zone.looks, zone.grid]) : '';
+        const key =zone && zone.layout ? JSON.stringify([zone.id, zone.layout, zone.gates, zone.exits, zone.portals, zone.physics, zone.looks, zone.grid, zone.tint]) : '';
         if (key !== this.roomKey) {
             this.roomKey = key;
             this.lowered.clear();
@@ -2813,7 +2816,7 @@ class View3D {
             this.detail,
             gates.map(g => {
                 const f = state.entities.get(g.to);
-                return [g.name, g.wall, g.at, g.to, g.toGate, f && f.layout ? [f.layout, f.gates, f.exits, f.portals, f.physics, f.looks, f.furniture, f.sky, f.grid] : null];
+                return [g.name, g.wall, g.at, g.to, g.toGate, f && f.layout ? [f.layout, f.gates, f.exits, f.portals, f.physics, f.looks, f.furniture, f.sky, f.grid, f.tint] : null];
             }),
         ]);
         if (key === this.portalKey) {
@@ -3006,6 +3009,8 @@ class View3D {
         const wall = Math.min(WallHeight, tall);
         //  its builders' grid off (/grid off): none of its lines drawn
         const lined = false !== zone.grid;
+        //  its builders' tint off (/tint off): the walls' panes clear
+        const tinted = false !== zone.tint;
 
         //  the floor: dark, with the grid on it, a metre a square; still
         //  there to click on where nothing is drawn
@@ -3045,7 +3050,7 @@ class View3D {
             this.placeSun(sx, sz, tall);
         }
         //  the walls: low panes one can see through, with the grid's lines
-        const pane = new MeshBasicMaterial({ color: c.accent, transparent: true, opacity: 0.06, side: DoubleSide, depthWrite: false });
+        const pane = new MeshBasicMaterial({ color: c.accent, transparent: true, opacity: tinted ? 0.06 : 0, side: DoubleSide, depthWrite: false });
         const walls = square
             ? [
                   [sx, 0, -hz, 0],
@@ -4054,8 +4059,10 @@ class View3D {
         ahead.rotation.x = Math.PI / 2;
         ahead.position.set(0, 0.03, 0.22);
         group.add(ahead);
-        const tag = label(person.label, colour, 0.26, 'person');
+        const tag = label(person.label, colour, 0.22, 'person');
         tag.name = 'nametag';
+        //  one's own name, shown only with all labels on
+        tag.userData.mine = mine;
         //  above their head, as tall as they set their look
         const setCm = person.model && Number(person.model.heightCm);
         tag.position.y = setCm >= LookHeights[0] && setCm <= LookHeights[1] ? Math.max(1.95, setCm / 100 + 0.3) : 1.95;
@@ -6176,12 +6183,19 @@ class View3D {
             if (show && !building && 'build' !== kind) {
                 show = 'all' === mode || ('people' === mode && 'person' === kind) || ('near' === mode && d <= NearLabelMetres);
             }
+            //  one's own name: only with all labels on (one knows who one is)
+            if (s.userData.mine && 'all' !== mode) {
+                show = false;
+            }
             s.visible = show;
             if (!show) {
                 continue;
             }
             const px = (base.h * tagScale.y * k) / d;
-            const f = px > size.max ? size.max / px : px < size.min ? size.min / px : 1;
+            const shrink = 'person' === kind ? PersonLabelScale : 1;
+            const most = size.max * shrink;
+            const least = size.min * shrink;
+            const f = px > most ? most / px : px < least ? least / px : 1;
             s.scale.set(base.w * f, base.h * f, 1);
         }
     }

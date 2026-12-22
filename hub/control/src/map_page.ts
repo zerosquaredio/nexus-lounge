@@ -4231,6 +4231,16 @@ ${RoomSoundJs}
                 gridWrap.appendChild(gridBox);
                 gridWrap.appendChild(document.createTextNode(' Grid'));
                 surfBox.appendChild(gridWrap);
+                //  the walls' faint see-through colour (/tint on|off)
+                var tintWrap = html('label', '', 'surface');
+                var tintBox = document.createElement('input');
+                tintBox.type = 'checkbox';
+                tintBox.checked = !zone || false !== zone.tint;
+                tintBox.title = 'The faint see-through colour of this place’s walls in 3D (a sphere’s, all round one)';
+                tintBox.addEventListener('change', function () { edit({ op: 'surface', surface: 'tint', colour: tintBox.checked ? 'on' : 'off' }); });
+                tintWrap.appendChild(tintBox);
+                tintWrap.appendChild(document.createTextNode(' Wall tint'));
+                surfBox.appendChild(tintWrap);
                 //  the place's shape: four walls, an octagon's eight, or round
                 //  with four or eight
                 var shapeWrap = html('label', 'Shape ', 'surface');
