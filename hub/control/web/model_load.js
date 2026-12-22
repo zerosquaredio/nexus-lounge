@@ -133,9 +133,10 @@ export function restingPose(vrm) {
 //  The hub's shared clips (H43 step e, model_files.ts SharedClips): each
 //  read once for the page, from the hub, then made a clip for each avatar
 //  that wears none of its own, through its normalized bones; named as a
-//  model's own are (idle, walk, run, sit_down, sit, stand_up). Those the
+//  model's own are (idle, walk, run, sit_down, sit, stand_up; jump_start,
+//  jump, jump_land, talk, sit_talk, wave, dance). Those the
 //  hub hasn't, or that fail to read, are left out.
-const SharedClipNames = ['idle', 'walk', 'run', 'sit_down', 'sit', 'stand_up'];
+const SharedClipNames = ['idle', 'walk', 'run', 'sit_down', 'sit', 'stand_up', 'jump_start', 'jump', 'jump_land', 'talk', 'sit_talk', 'wave', 'dance'];
 let sharedRead = null;
 export async function sharedClips(vrm, fetcher = globalThis.fetch.bind(globalThis)) {
     if (!sharedRead) {

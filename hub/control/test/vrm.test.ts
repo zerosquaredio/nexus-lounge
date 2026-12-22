@@ -150,7 +150,7 @@ test('a sparse accessor (shape keys as avatars come) taken where it holds, refus
 });
 
 test("the hub's shared clips (H43 step e): each served, a VRM Animation of the bones every avatar has, naming no address", () => {
-    assert.deepEqual(SharedClips, ['idle', 'walk', 'run', 'sit_down', 'sit', 'stand_up']);
+    assert.deepEqual(SharedClips, ['idle', 'walk', 'run', 'sit_down', 'sit', 'stand_up', 'jump_start', 'jump', 'jump_land', 'talk', 'sit_talk', 'wave', 'dance']);
     for (const name of SharedClips) {
         const file = viewerFile(`/web/clips/${name}.vrma`);
         assert.ok(file, name);
@@ -165,7 +165,7 @@ test("the hub's shared clips (H43 step e): each served, a VRM Animation of the b
         assert.ok(!JSON.stringify(json).includes('://'), name);
         assert.ok(!json.buffers.some((b: Json) => b.uri) && !(json.images ?? []).length, name);
     }
-    assert.equal(viewerFile('/web/clips/dance.vrma'), null);
+    assert.equal(viewerFile('/web/clips/swim.vrma'), null, 'none the hub has not');
 });
 
 test("an avatar's terms enforced (H43 step d): one only its author may wear, or not to be passed on, is never offered, a slot's or in the library; one that allows it is, its credit from its terms", () => {

@@ -108,6 +108,10 @@ other looks show it as an emoji in a bubble over the name, as an emoji
 always is. On the 2D map it's by the name. A screen reader reads it out.
 VRM avatars also blink now and then on their own.
 
+VRM avatars move with you too, in 3D: they wave as you show 👋, dance
+while 🎉 shows, talk with their hands while your voice is speaking (sat
+down too), and jump and land when you do.
+
 ## The keys
 
 Most are as VRChat and Resonite have them, where a browser allows: **W A

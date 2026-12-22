@@ -727,6 +727,18 @@ each humanoid bone from its normalized one every update.
   packages, through gltf-transform's simplify) and weld matching
   vertices first; a Low copy of such a model would use it too.
 
+## More shared clips (2026-12-21)
+
+Seven more, the owner's choice of the humanoid sources below: from the
+Universal Animation Library, a jump (off, in the air, landing), talking
+(standing and seated) and a dance; from Ultimate Modular Men, a wave
+(its own bone map, `looks/clips/modular_men.json`). The 3D view plays
+them with nothing new sent: a jump as someone rises or falls faster
+than stairs take them, talking while their voice speaks, a wave as they
+show 👋 and a dance while 🎉 is shown (the wheel's own emoji). Clips for
+combat, swimming, driving and crouching are in the library still, for
+when something calls for them.
+
 ## Animation sources weighed (2026-12-21)
 
 The owner asked for usable animations for humanoids, humanoids with

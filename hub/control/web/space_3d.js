@@ -2624,6 +2624,13 @@ class View3D {
                     return a;
                 };
                 const sit = clips.find(c => 'sit' === c.name);
+                //  and the rest where it has them (2026-12-21): a jump (off,
+                //  in the air, landing), talking while one speaks (standing
+                //  or sitting), a wave and a dance (👋 and 🎉 on the wheel)
+                const loop = name => {
+                    const c = clips.find(x => name === x.name);
+                    return c ? mixer.clipAction(c) : null;
+                };
                 if (walk) {
                     group.userData.moves = {
                         mixer,
@@ -2633,6 +2640,13 @@ class View3D {
                         sit: sit ? mixer.clipAction(sit) : null,
                         sitDown: sit ? once('sit_down') : null,
                         standUp: sit ? once('stand_up') : null,
+                        jumpStart: once('jump_start'),
+                        jump: loop('jump'),
+                        jumpLand: once('jump_land'),
+                        talk: loop('talk'),
+                        sitTalk: loop('sit_talk'),
+                        wave: once('wave'),
+                        dance: loop('dance'),
                         now: playing,
                     };
                 }
@@ -5330,21 +5344,69 @@ class View3D {
         const speed = (m.item && m.item.speed) || 0;
         const seated = !!(m.item && m.item.seat);
         const now = performance.now();
+        const id = m.group.userData.id;
+        const talking = !!(this.map.speaking && (this.map.speaking() || {})[id]);
+        const shown = this.map.expressions && this.map.expressions();
+        const said = shown && shown.get(id);
+        const showing = said && Date.now() < said.until ? said.emoji : null;
+        //  in the air: rising or falling faster than stairs or a ramp take
+        //  one (a jump, a fall), from how its height changes frame to frame
+        const y = p.y || 0;
+        const vy = undefined === moves.lastY ? 0 : (y - moves.lastY) / Math.max(0.001, (now - moves.lastAt) / 1000);
+        moves.lastY = y;
+        moves.lastAt = now;
+        const airborne = !seated && Math.abs(vy) > 1.2 && y > 0.05;
+        const ends = a => now + a.getClip().duration * 1000;
         let want;
         if (seated && moves.sit) {
-            //  sitting (H43 step c): down first, once, then sat
+            //  sitting (H43 step c): down first, once, then sat (talking,
+            //  while they speak)
             if (!moves.seated) {
                 moves.seated = true;
-                moves.until = moves.sitDown ? now + moves.sitDown.getClip().duration * 1000 : 0;
+                moves.until = moves.sitDown ? ends(moves.sitDown) : 0;
             }
-            want = moves.sitDown && now < moves.until ? moves.sitDown : moves.sit;
+            want = moves.sitDown && now < moves.until ? moves.sitDown : talking && moves.sitTalk ? moves.sitTalk : moves.sit;
+        } else if (airborne && moves.jump) {
+            //  off the ground: off once, then in the air
+            if (!moves.inAir) {
+                moves.inAir = true;
+                moves.until = moves.jumpStart && vy > 0 ? now + Math.min(400, moves.jumpStart.getClip().duration * 1000) : 0;
+            }
+            want = moves.jumpStart && now < moves.until ? moves.jumpStart : moves.jump;
         } else {
+            //  down again: landing, once, unless walking straight off
+            if (moves.inAir) {
+                moves.inAir = false;
+                moves.until = moves.jumpLand && !p.moving ? now + Math.min(600, moves.jumpLand.getClip().duration * 1000) : 0;
+                moves.landing = true;
+            }
             //  up again: standing up, once, unless walking straight off
             if (moves.seated) {
                 moves.seated = false;
-                moves.until = moves.standUp && !p.moving ? now + moves.standUp.getClip().duration * 1000 : 0;
+                moves.until = moves.standUp && !p.moving ? ends(moves.standUp) : 0;
+                moves.landing = false;
             }
-            want = p.moving ? (speed > 2.5 && moves.run ? moves.run : moves.walk) : moves.standUp && now < moves.until ? moves.standUp : moves.idle;
+            //  a wave, once, as 👋 is shown; a dance while 🎉 is
+            if ('👋' === showing && moves.wave && said.at !== moves.waved) {
+                moves.waved = said.at;
+                moves.until = ends(moves.wave);
+                moves.landing = false;
+                moves.waving = true;
+            }
+            const busy = now < moves.until;
+            if (!busy) {
+                moves.waving = false;
+            }
+            if (p.moving) {
+                want = speed > 2.5 && moves.run ? moves.run : moves.walk;
+            } else if (busy) {
+                want = moves.waving ? moves.wave : moves.landing ? moves.jumpLand : moves.standUp;
+            } else if ('🎉' === showing && moves.dance) {
+                want = moves.dance;
+            } else {
+                want = talking && moves.talk ? moves.talk : moves.idle;
+            }
+            want = want || moves.idle;
         }
         if (want === moves.now) {
             return;

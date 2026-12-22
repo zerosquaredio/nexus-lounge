@@ -78,6 +78,30 @@
     {
       "from": "Sitting_Exit",
       "as": "stand_up"
+    },
+    {
+      "from": "Jump_Start",
+      "as": "jump_start"
+    },
+    {
+      "from": "Jump_Loop",
+      "as": "jump"
+    },
+    {
+      "from": "Jump_Land",
+      "as": "jump_land"
+    },
+    {
+      "from": "Idle_Talking_Loop",
+      "as": "talk"
+    },
+    {
+      "from": "Sitting_Talking_Loop",
+      "as": "sit_talk"
+    },
+    {
+      "from": "Dance_Loop",
+      "as": "dance"
     }
   ]
 }

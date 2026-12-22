@@ -116,7 +116,8 @@ export const SkyPath = '/web/sky/sky.hdr';
 //  of its own does as it stands, walks, runs and sits. VRM Animation files
 //  in looks/clips/, made by looks/tools/make_vrma.ts from Quaternius's
 //  Universal Animation Library (CC0); served at /web/clips/<name>.vrma
-export const SharedClips = ['idle', 'walk', 'run', 'sit_down', 'sit', 'stand_up'];
+//  (2026-12-21: jumping, talking, a wave and a dance as well)
+export const SharedClips = ['idle', 'walk', 'run', 'sit_down', 'sit', 'stand_up', 'jump_start', 'jump', 'jump_land', 'talk', 'sit_talk', 'wave', 'dance'];
 
 const Files = new Map<string, string>([
     ...[...ViewerScripts, ...HostScripts].map(name => [`/web/${name}`, join(control, 'web', name)] as [string, string]),
