@@ -4,6 +4,8 @@
 //  map's (map_page.ts) both use these, so a wire is the same colour and
 //  ends at the same place in both.
 
+import { outlineOf } from './room_shape.js';
+
 //  Colours from the owner's cyberpunk palette (Color Hex's Cyberpunk, 2026-12-14):
 //  the hub's own its neon mint; boards' and other hubs' nodes its cyan,
 //  cobalt and violet; people's its magenta, and an orange beside it (the
@@ -89,20 +91,16 @@ export function wireWords(link) {
     return 'data: ' + (link.node || '?') + (link.streaming ? ', streaming' : '') + (link.busy ? ', busy ' + link.busy : '');
 }
 
+//  A spot on a zone's wall (room_shape.js): where, and which way the wall
+//  faces (the y rotation facing into the room)
+const wallAt = (zone, wall, at) => {
+    const s = outlineOf(zone.layout.size).spot(wall, at);
+    return { x: s.x, z: s.z, turn: s.turn };
+};
+
 //  A gate's middle on its wall, and which way the wall faces
 export function gateFrame(zone, g) {
-    const hx = zone.layout.size.x / 2;
-    const hz = zone.layout.size.z / 2;
-    switch (g.wall) {
-        case 'north':
-            return { x: g.at, z: -hz, turn: 0 };
-        case 'south':
-            return { x: g.at, z: hz, turn: Math.PI };
-        case 'east':
-            return { x: hx, z: g.at, turn: -Math.PI / 2 };
-        default:
-            return { x: -hx, z: g.at, turn: Math.PI / 2 };
-    }
+    return wallAt(zone, g.wall, g.at);
 }
 
 //  A room's ways through, as points on its floor: its exits, portals and gates
@@ -124,28 +122,22 @@ export const ClearOfWays = 2;
 const ClearOfThings = 1.2;
 export function ifaceSpot(zone, ways, wallHeight, things = [], others = []) {
     const wall = pick(zone, ways, things);
-    const along = 0 === wall.turn || Math.PI === wall.turn ? 'x' : 'z';
-    const half = (along === 'x' ? zone.layout.size.x : zone.layout.size.z) / 2 - 1;
+    const half = outlineOf(zone.layout.size).halfOf(wall.wall) - 1;
     for (let d = 0; d <= half; d += 0.5) {
         for (const at of d ? [d, -d] : [0]) {
-            const p = { ...wall, [along]: at };
+            const p = wallAt(zone, wall.wall, at);
             if (others.every(o => Math.hypot(o.x - p.x, o.z - p.z) >= ClearOfThings)) {
                 return { ...p, y: wallHeight / 2 };
             }
         }
     }
-    return { ...wall, y: wallHeight / 2 };
+    const { x, z, turn } = wall;
+    return { x, z, turn, y: wallHeight / 2 };
 }
 
+//  The middle of each wall the room's shape has
 function pick(zone, ways, things) {
-    const hx = zone.layout.size.x / 2;
-    const hz = zone.layout.size.z / 2;
-    const mids = [
-        { x: 0, z: -hz, turn: 0 },
-        { x: hx, z: 0, turn: -Math.PI / 2 },
-        { x: 0, z: hz, turn: Math.PI },
-        { x: -hx, z: 0, turn: Math.PI / 2 },
-    ];
+    const mids = outlineOf(zone.layout.size).walls.map(w => ({ ...wallAt(zone, w, 0), wall: w }));
     const clear = mids.filter(m => ways.every(w => Math.hypot(w.x - m.x, w.z - m.z) >= ClearOfWays));
     if (clear.length && things.length) {
         const cx = things.reduce((a, t) => a + t.x, 0) / things.length;

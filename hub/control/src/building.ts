@@ -29,7 +29,8 @@ import {
     type Feature,
     type Kind,
 } from './placement.ts';
-import { inside, layoutOf, point, type Layout, type Point } from './space.ts';
+import { inside, layoutOf, point, type Layout, type Point, type Size } from './space.ts';
+import { outlineOf, Shapes as RoomShapes, type Shape as RoomShape } from '../web/room_shape.js';
 import { furnitureOfSeat, furnitureSeatAt, type Furniture } from './board_places.ts';
 import { DefaultHeight, drifting, flight, type Physics } from './physics.ts';
 import { Protocols } from './protocols.ts';
@@ -631,6 +632,9 @@ const Done = new Set([
     'build.feature.named',
     'build.door.moved',
     'build.sized',
+    'build.shaped.rectangle',
+    'build.shaped.octagon',
+    'build.shaped.round',
     'build.tilted',
     'build.level',
     'build.facts',
@@ -738,14 +742,11 @@ const cm = (n: number) => Math.round(n * 100) / 100;
 
 //  |at| on the nearest wall of a place |size| across, inside it; |along|:
 //  on the wall |now| is on, only sliding along it
-function onWall(size: { x: number; z: number }, now: Point | { x: number; z: number }, at: { x: number; z: number }, along: boolean): Point {
-    const hx = size.x / 2;
-    const hz = size.z / 2;
-    const ref = along ? now : at;
-    const gaps = { north: Math.abs(ref.z + hz), south: Math.abs(ref.z - hz), west: Math.abs(ref.x + hx), east: Math.abs(ref.x - hx) };
-    const wall = (Object.keys(gaps) as (keyof typeof gaps)[]).sort((a, b) => gaps[a] - gaps[b])[0]!;
-    const p = 'north' === wall ? point(at.x, -hz) : 'south' === wall ? point(at.x, hz) : 'west' === wall ? point(-hx, at.z) : point(hx, at.z);
-    return inside(size, p);
+function onWall(size: Size, now: Point | { x: number; z: number }, at: { x: number; z: number }, along: boolean): Point {
+    const o = outlineOf(size);
+    const wall = o.nearest(along ? now : at).wall;
+    const s = o.spot(wall, o.nearest(at, wall).at);
+    return inside(size, point(s.x, s.z));
 }
 
 //  An edit as sent, checked field by field: the edit, or what's wrong
@@ -2505,6 +2506,29 @@ export class Building {
             }
             case 'size': {
                 const { x, z, height } = op;
+                //  the place's shape (the owner's, 2026-12-22): its gates
+                //  first moved off walls the new shape hasn't room for
+                if (undefined !== op.shape) {
+                    const shape = op.shape.trim().toLowerCase() as RoomShape;
+                    if (!RoomShapes.includes(shape)) {
+                        return r('build.usage.placeShape');
+                    }
+                    const o = outlineOf({ x: place.size.x, z: place.size.z, shape });
+                    const off = (place.gates ?? []).filter(g => !o.has(g.wall) || Math.abs(g.at) + g.width / 2 > o.halfOf(g.wall) + 1e-6);
+                    if (off.length) {
+                        return r('build.shape.gates', { gates: off.map(g => g.title).join(', ') });
+                    }
+                    await this.changePlaces(did, place, raw => {
+                        const next = { ...raw };
+                        if ('rectangle' === shape) {
+                            delete next.shape;
+                        } else {
+                            next.shape = shape;
+                        }
+                        return next;
+                    }, `shape: ${shape}`);
+                    return r(`build.shaped.${shape}`, { place: placeName });
+                }
                 if (undefined === x || undefined === z) {
                     return r('build.usage.size');
                 }
@@ -2837,6 +2861,11 @@ export class Building {
                 return said ? { op: 'surface', surface: 'sky', colour: said } : r('build.usage.sky', { colours: Object.keys(Colours).join(', ') });
             }
             case 'shape': {
+                //  /shape here rectangle|octagon|round: the place's own
+                const here = /^here\s+(\S+)$/i.exec(rest);
+                if (here) {
+                    return { op: 'size', shape: here[1]!.toLowerCase() };
+                }
                 //  /shape THING ball|box|cylinder|rod|cone|dart|none
                 const found = this.thingAndRest(did, place.id, rest);
                 return found ? { op: 'facts', thing: found.thing.id, shape: unquote(found.rest) } : r('build.usage.shape', { shapes: Shapes.join(', ') });
@@ -4670,7 +4699,8 @@ export class Building {
         const p = this.deps.world.whereNow(s);
         const f = ((s.facing ?? 0) * Math.PI) / 180;
         const box = this.deps.world.physicsIn(s.place).box;
-        return point(Math.max(-box.hx, Math.min(box.hx, p.x + Math.sin(f) * GrabAhead)), Math.max(-box.hz, Math.min(box.hz, p.z - Math.cos(f) * GrabAhead)), p.y ?? 0);
+        const q = outlineOf({ x: box.hx * 2, z: box.hz * 2, ...(box.shape ? { shape: box.shape } : {}) }).inside({ x: p.x + Math.sin(f) * GrabAhead, z: p.z - Math.cos(f) * GrabAhead });
+        return point(q.x, q.z, p.y ?? 0);
     }
 
     //  Whether |did| may change |what| (colour, size) of thing |i| in play

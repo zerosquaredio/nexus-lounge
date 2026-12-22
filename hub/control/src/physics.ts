@@ -93,17 +93,37 @@ export function physicsOf(v: unknown, where: string): Physics {
     };
 }
 
+import { outlineOf, type Shape } from '../web/room_shape.js';
+
 export interface Vec {
     x: number;
     y: number;
     z: number;
 }
 
-//  The place's box: half its size across and deep, and its height
+//  The place's box: half its size across and deep, and its height; its
+//  walls by its shape (web/room_shape.js), a rectangle when unsaid
 export interface Box {
     hx: number;
     hz: number;
     height: number;
+    shape?: Shape;
+}
+
+const outline = (box: Box) => outlineOf({ x: box.hx * 2, z: box.hz * 2, ...(box.shape ? { shape: box.shape } : {}) });
+
+//  The time (s, > 0) at which a thing from |p| at |v| meets a wall, and
+//  the walls it meets then
+function wallHit(box: Box, p: Vec, v: Vec): { t: number; met: { n: { x: number; z: number }; d: number }[] } {
+    const h = outline(box).hit(p, v);
+    return { t: h.t, met: h.met };
+}
+
+//  |p| put on the wall |e| it has just met, exactly (a rectangle's
+//  coordinate as its half-size)
+function onWall(p: Vec, e: { n: { x: number; z: number }; d: number }): Vec {
+    const off = e.n.x * p.x + e.n.z * p.z - e.d;
+    return { x: p.x - off * e.n.x, y: p.y, z: p.z - off * e.n.z };
 }
 
 //  One piece of a path, from |t| ms after the flight began: from |at|
@@ -127,18 +147,6 @@ export interface Flight {
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 const r3 = (p: Vec): Vec => ({ x: round(p.x), y: round(p.y), z: round(p.z) });
-
-//  The time (s, > 0) at which a straight coordinate from |p| at speed |v|
-//  reaches |lo| or |hi|, or Infinity
-function wallTime(p: number, v: number, lo: number, hi: number): number {
-    if (v > 0) {
-        return (hi - p) / v;
-    }
-    if (v < 0) {
-        return (lo - p) / v;
-    }
-    return Infinity;
-}
 
 //  A shaped flight (build_building.md §10.10, step 10e): a thing that
 //  falls slower (|lift|, the share of gravity it doesn't feel, 0 to 0.95)
@@ -170,18 +178,19 @@ export function drifting(physics: Physics, box: Box, from: Vec, v: Vec, lift: nu
         const disc = vel.y * vel.y + 4 * a * p.y;
         const hit = a > 0 ? (vel.y + Math.sqrt(Math.max(0, disc))) / (2 * a) : vel.y < 0 ? -p.y / vel.y : Infinity;
         //  and a wall: the step ends there
-        const tx = wallTime(p.x, vel.x, -box.hx, box.hx);
-        const tz = wallTime(p.z, vel.z, -box.hz, box.hz);
-        const step = Math.max(0.001, Math.min(dt, hit, tx, tz));
+        const wall = wallHit(box, p, vel);
+        const step = Math.max(0.001, Math.min(dt, hit, wall.t));
         let next = { x: p.x + vel.x * step, y: p.y + vel.y * step - a * step * step, z: p.z + vel.z * step };
-        //  off the walls, slower, along them
-        if (tx <= step + 1e-9) {
-            next.x = Math.sign(vel.x) * box.hx;
-            vel.x = -vel.x * 0.4;
-        }
-        if (tz <= step + 1e-9) {
-            next.z = Math.sign(vel.z) * box.hz;
-            vel.z = -vel.z * 0.4;
+        //  off the walls, slower, along them: what goes into a wall goes
+        //  back out at 0.4 of it
+        if (wall.t <= step + 1e-9) {
+            for (const e of wall.met) {
+                next = onWall(next, e);
+                const into = vel.x * e.n.x + vel.z * e.n.z;
+                //  along the wall kept, into it turned back at 0.4
+                const along = { x: vel.x - into * e.n.x, z: vel.z - into * e.n.z };
+                vel = { x: along.x - 0.4 * into * e.n.x, y: vel.y, z: along.z - 0.4 * into * e.n.z };
+            }
         }
         if (next.y > box.height) {
             next.y = box.height;
@@ -213,11 +222,8 @@ export function flight(physics: Physics, box: Box, from: Vec, v: Vec): Flight {
 }
 
 function clampTo(box: Box, p: Vec): Vec {
-    return {
-        x: Math.max(-box.hx, Math.min(box.hx, p.x)),
-        y: Math.max(0, Math.min(box.height, p.y)),
-        z: Math.max(-box.hz, Math.min(box.hz, p.z)),
-    };
+    const q = outline(box).inside(p);
+    return { x: q.x, y: Math.max(0, Math.min(box.height, p.y)), z: q.z };
 }
 
 //  Under gravity: arcs, each ended by the floor (a bounce, losing |bounce|
@@ -240,7 +246,7 @@ function arc(physics: Physics, box: Box, from: Vec, v0: Vec): Flight {
         //  the ceiling, if it rises that far
         const peak = at.y + (v.y * v.y) / (2 * g);
         const ceiling = v.y > 0 && peak > box.height ? (v.y - Math.sqrt(v.y * v.y - 2 * g * (box.height - at.y))) / g : Infinity;
-        const wall = Math.min(wallTime(at.x, v.x, -box.hx, box.hx), wallTime(at.z, v.z, -box.hz, box.hz));
+        const wall = wallHit(box, at, v).t;
         const s = Math.min(floor, ceiling, wall);
         pieces.push({ t: Math.round(t * 1000), kind: 'arc', at: r3(at), v: r3(v) });
         const next = {
@@ -287,19 +293,12 @@ function glide(physics: Physics, box: Box, from: Vec, v: Vec): Flight {
     }
     //  slower than RestSpeed after s: speed e^-ks = RestSpeed
     let s = Math.log(speed / RestSpeed) / k;
-    //  meeting a bound along one axis: p + v (1 - e^-ks)/k = b
-    const axes: [number, number, number, number][] = [
-        [from.x, v.x, -box.hx, box.hx],
-        [from.y, v.y, 0, box.height],
-        [from.z, v.z, -box.hz, box.hz],
-    ];
-    for (const [p, vv, lo, hi] of axes) {
-        if (0 === vv) {
-            continue;
-        }
-        const b = vv > 0 ? hi : lo;
-        const frac = 1 - ((b - p) * k) / vv;
-        if (frac > 0) {
+    //  meeting the floor, the top or a wall, |e| along |v| (p + v e, e =
+    //  (1 - e^-ks)/k): then 1 - e k = e^-ks
+    const up = 0 === v.y ? Infinity : ((v.y > 0 ? box.height : 0) - from.y) / v.y;
+    for (const e of [up, wallHit(box, from, v).t]) {
+        const frac = 1 - e * k;
+        if (Number.isFinite(e) && frac > 0) {
             s = Math.min(s, -Math.log(frac) / k);
         }
     }

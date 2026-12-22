@@ -105,8 +105,11 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  1.30: edit's moderators, a place's moderators named (H48 step 4);
         //  1.31: edit's houserules and agree, a place's house rules (step 7);
         //  1.32: a built thing's wakes (facts wakes: near or room), when a
-        //  thing whose model wakes wakes (build_looks_content.md §13)
-        version: '1.32',
+        //  thing whose model wakes wakes (build_looks_content.md §13); 1.33: a
+        //  place's shape (layout's size.shape: octagon or round, else a
+        //  rectangle; web/room_shape.js), its gates on any of its walls,
+        //  northeast and the rest too, and edit's size with shape
+        version: '1.33',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

@@ -554,6 +554,33 @@ ${RoomSoundJs}
     //  the wires' colours and where the room's node interface is, as the
     //  3D view has them (web/wire_plan.js): fetched when first drawn
     var wirePlan = null, wirePlanAsked = false;
+    //  a place's shape (web/room_shape.js), fetched when a place not a
+    //  rectangle is first drawn; a rectangle's walls are worked out here
+    var roomShape = null, roomShapeAsked = false;
+    function shaped(zone) {
+        var size = zone && zone.layout && zone.layout.size;
+        if (!size || !size.shape || 'rectangle' === size.shape) { return null; }
+        if (!roomShape) {
+            if (!roomShapeAsked) {
+                roomShapeAsked = true;
+                import('/web/room_shape.js').then(function (m) { roomShape = m; draw(); }).catch(function () { roomShapeAsked = false; });
+            }
+            return null;
+        }
+        return roomShape.outlineOf(size);
+    }
+    //  A spot |at| along a place's |wall| from its middle, and the wall's
+    //  outward normal |n| and its way along |t|; null until its shape is here
+    function wallSpot(zone, wall, at) {
+        var size = zone.layout.size, o = shaped(zone);
+        if (o) { return o.has(wall) ? o.spot(wall, at) : null; }
+        if (size.shape && 'rectangle' !== size.shape) { return null; }
+        var hx = size.x / 2, hz = size.z / 2;
+        var p = 'north' === wall ? { x: at, z: -hz, n: { x: 0, z: -1 } } : 'south' === wall ? { x: at, z: hz, n: { x: 0, z: 1 } }
+            : 'east' === wall ? { x: hx, z: at, n: { x: 1, z: 0 } } : 'west' === wall ? { x: -hx, z: at, n: { x: -1, z: 0 } } : null;
+        if (p) { p.t = { x: -p.n.z, z: p.n.x }; }
+        return p;
+    }
     function wiresShown() { return wires3d || 'debug' === detail3d; }
     //  A room's wires on the map (resource_node.md §1.2), under what's in
     //  it: from each wired thing (|placed|: where each was drawn, by id) to
@@ -1261,8 +1288,11 @@ ${RoomSoundJs}
         });
         //  the place's floor: where they are, a click walks them there
         if (zone && zone.layout && here) {
-            var l = zone.layout, k = scaleOf(zone);
-            var floor = el('rect', {
+            var l = zone.layout, k = scaleOf(zone), outline = shaped(zone);
+            //  an octagon's or a round place's floor by its outline
+            var floor = outline ? el('polygon', {
+                class: 'floor', points: outline.points.map(function (p) { var q = project(zone, p); return q.x + ',' + q.y; }).join(' ')
+            }) : el('rect', {
                 class: 'floor', x: W / 2 - l.size.x * k / 2, y: H / 2 - l.size.z * k / 2,
                 width: l.size.x * k, height: l.size.z * k
             });
@@ -1309,11 +1339,9 @@ ${RoomSoundJs}
         //  partner in the same place, or where it leads
         if (zone && zone.layout) {
             (zone.gates || []).forEach(function (gt) {
-                var hx = zone.layout.size.x / 2, hz = zone.layout.size.z / 2, half = gt.width / 2;
-                var ends = 'north' === gt.wall ? [[gt.at - half, -hz], [gt.at + half, -hz]]
-                    : 'south' === gt.wall ? [[gt.at - half, hz], [gt.at + half, hz]]
-                    : 'east' === gt.wall ? [[hx, gt.at - half], [hx, gt.at + half]] : [[-hx, gt.at - half], [-hx, gt.at + half]];
-                var a = project(zone, { x: ends[0][0], z: ends[0][1] }), b = project(zone, { x: ends[1][0], z: ends[1][1] });
+                var half = gt.width / 2, e0 = wallSpot(zone, gt.wall, gt.at - half), e1 = wallSpot(zone, gt.wall, gt.at + half);
+                if (!e0 || !e1) { return; }
+                var a = project(zone, e0), b = project(zone, e1);
                 var mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
                 at['gate:' + gt.name] = mid;
                 var to = state.entities.get(gt.to), same = gt.to === zone.id;
@@ -1327,9 +1355,8 @@ ${RoomSoundJs}
                 if (same) {
                     var partner = (zone.gates || []).filter(function (x) { return x.name === gt.toGate; })[0];
                     if (partner && partner.name > gt.name) {
-                        var p2 = partner.wall, h2 = partner.at;
-                        var c2 = 'north' === p2 ? { x: h2, z: -hz } : 'south' === p2 ? { x: h2, z: hz } : 'east' === p2 ? { x: hx, z: h2 } : { x: -hx, z: h2 };
-                        var q2 = project(zone, c2);
+                        var c2 = wallSpot(zone, partner.wall, partner.at);
+                        var q2 = c2 ? project(zone, c2) : mid;
                         g.appendChild(el('line', { class: 'pair', x1: mid.x, y1: mid.y, x2: q2.x, y2: q2.y }));
                     }
                 }
@@ -2760,11 +2787,13 @@ ${RoomSoundJs}
     //  metres of its wall, but higher than its opening, if any
     function aboveGate(zone, at) {
         if (!at || !zone.layout) { return null; }
-        var hx = zone.layout.size.x / 2, hz = zone.layout.size.z / 2;
         return (zone.gates || []).filter(function (gt) {
-            var off = 'north' === gt.wall ? at.z + hz : 'south' === gt.wall ? hz - at.z : 'east' === gt.wall ? hx - at.x : at.x + hx;
-            var along = 'north' === gt.wall || 'south' === gt.wall ? at.x : at.z;
-            return off >= 0 && off <= 3 && Math.abs(along - gt.at) <= gt.width / 2 + 1 && (at.y || 0) > gt.height;
+            //  in from its wall, and along it from its middle
+            var c = wallSpot(zone, gt.wall, gt.at);
+            if (!c) { return false; }
+            var off = (c.x - at.x) * c.n.x + (c.z - at.z) * c.n.z;
+            var along = (at.x - c.x) * c.t.x + (at.z - c.z) * c.t.z;
+            return off >= 0 && off <= 3 && Math.abs(along) <= gt.width / 2 + 1 && (at.y || 0) > gt.height;
         })[0] || null;
     }
     //  Under the map: what one stands by, and, for a way through, how to
@@ -4175,6 +4204,20 @@ ${RoomSoundJs}
                     skyWrap.appendChild(skyNone);
                 }
                 surfBox.appendChild(skyWrap);
+                //  the place's shape: four walls, an octagon's eight, or round
+                var shapeWrap = html('label', 'Shape ', 'surface');
+                var shapeSel = document.createElement('select');
+                shapeSel.title = 'The shape of the place’s walls: an octagon’s corners cut at 45°; a round place a circle (an oval if not square). Both have eight walls, north, northeast, east and so on round';
+                var nowShape = (zone && zone.layout && zone.layout.size.shape) || 'rectangle';
+                [['rectangle', 'a rectangle'], ['octagon', 'an octagon'], ['round', 'round']].forEach(function (s) {
+                    var op = html('option', s[1]);
+                    op.value = s[0];
+                    if (s[0] === nowShape) { op.selected = true; }
+                    shapeSel.appendChild(op);
+                });
+                shapeSel.addEventListener('change', function () { edit({ op: 'size', shape: shapeSel.value }); });
+                shapeWrap.appendChild(shapeSel);
+                surfBox.appendChild(shapeWrap);
                 var sclose = html('button', 'Close', 'small');
                 sclose.type = 'button';
                 sclose.addEventListener('click', function () { surfacesOpen = false; showBuild(); focusView(); });

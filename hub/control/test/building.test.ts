@@ -1441,7 +1441,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
             return l && v ? { name, n: v.n, words: v.words, suits: l.suits } : null;
         };
         building.deps.libraryList = () => library;
-        const raw = () => (store.rawPlaces() as { id: string; floor?: unknown; walls?: unknown; sky?: unknown }[]).find(p => 'garden' === p.id)!;
+        const raw = () => (store.rawPlaces() as { id: string; floor?: unknown; walls?: unknown; sky?: unknown; shape?: unknown }[]).find(p => 'garden' === p.id)!;
         world.enter(Ana);
         world.go(Ana, 'north');
         //  what there is, in words: anyone may ask
@@ -1484,12 +1484,23 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal(raw().sky, 'stars');
         assert.match(await building.say(Ana, '/sky none'), /The Garden's sky is each viewer's own again/);
         assert.equal(raw().sky, undefined);
+        //  the place's shape (the owner's, 2026-12-22): an octagon, round,
+        //  a rectangle again
+        assert.match(await building.say(Ana, '/shape here octagon'), /The Garden is now an octagon/);
+        assert.equal(raw().shape, 'octagon');
+        const round = await building.edit(Ana, { op: 'size', shape: 'round' });
+        assert.ok(round.ok, round.code);
+        assert.equal(raw().shape, 'round');
+        assert.match(await building.say(Ana, '/shape here star'), /\/shape here rectangle, octagon or round/);
+        assert.match(await building.say(Ben, '/shape here octagon'), /can't build/);
+        assert.match(await building.say(Ana, '/shape here rectangle'), /The Garden is a rectangle again/);
+        assert.equal(raw().shape, undefined);
     });
 
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.32', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.33', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool']);
     });

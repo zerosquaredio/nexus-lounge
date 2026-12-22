@@ -82,8 +82,9 @@ class Room {
     }
 
     all(): string[] {
-        const size = (this.zone.layout as { size?: { x: number; z: number } } | undefined)?.size;
-        const lines = [`Debug: ${String(this.zone.title)} (${this.zone.id})${size ? `, ${round(size.x)} × ${round(size.z)} m` : ''}; you${where(this.mine.at, this.mine.facing)}.`];
+        const size = (this.zone.layout as { size?: { x: number; z: number; shape?: string } } | undefined)?.size;
+        const shape = size?.shape && 'rectangle' !== size.shape ? ` ${size.shape}` : '';
+        const lines = [`Debug: ${String(this.zone.title)} (${this.zone.id})${size ? `, ${round(size.x)} × ${round(size.z)} m${shape}` : ''}; you${where(this.mine.at, this.mine.facing)}.`];
         const built = this.here.filter(e => 'built' === e.type);
         const others = this.here.filter(e => 'built' !== e.type);
         if (built.length) {

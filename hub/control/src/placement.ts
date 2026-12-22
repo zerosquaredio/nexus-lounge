@@ -9,13 +9,14 @@
 //  Coordinates as space.ts has them: the place's middle the origin, x east,
 //  z south, y up, in metres; facing in degrees clockwise from north.
 
-import { point, type Point } from './space.ts';
+import { point, type Point, type Size } from './space.ts';
+import { outlineOf, type CompassWall } from '../web/room_shape.js';
 import { facingOf } from './world.ts';
 
 export const Kinds = ['decoration', 'sign', 'seat', 'light', 'tool'] as const;
 export type Kind = (typeof Kinds)[number];
 
-export type Wall = 'north' | 'east' | 'south' | 'west';
+export type Wall = CompassWall;
 export type FeatureKind = 'wall' | 'corner' | 'middle' | 'exit' | 'board' | 'portal' | 'gate' | 'named' | 'thing';
 
 export interface Feature {
@@ -24,6 +25,8 @@ export interface Feature {
     kind: FeatureKind;
     at: Point;
     wall?: Wall;
+    //  a wall's outward normal, at its middle
+    n?: { x: number; z: number };
     //  a thing's id, for a thing
     id?: string;
 }
@@ -44,28 +47,27 @@ export const SignHeight = 1.6;
 const Grid = 0.25;
 const TurnStep = 15;
 
-const WallNormal: Record<Wall, [number, number]> = { north: [0, 1], south: [0, -1], east: [-1, 0], west: [1, 0] };
 const snap = (n: number) => Math.round(n / Grid) * Grid;
 export const snapFacing = (deg: number) => (((Math.round(deg / TurnStep) * TurnStep) % 360) + 360) % 360;
 
 //  A place's features: what text may name in it
 export function featuresOf(
-    size: { x: number; z: number },
+    size: Size,
     spots: Record<string, Point>,
     named: Record<string, Point> = {},
     things: { id: string; title: string; at: Point }[] = []
 ): Feature[] {
-    const hx = size.x / 2;
-    const hz = size.z / 2;
+    const o = outlineOf(size);
+    //  its walls, by its shape (an octagon's and a round place's eight);
+    //  a rectangle's corners, and where the others' would be
     const out: Feature[] = [
-        { name: 'the north wall', kind: 'wall', wall: 'north', at: point(0, -hz) },
-        { name: 'the south wall', kind: 'wall', wall: 'south', at: point(0, hz) },
-        { name: 'the east wall', kind: 'wall', wall: 'east', at: point(hx, 0) },
-        { name: 'the west wall', kind: 'wall', wall: 'west', at: point(-hx, 0) },
-        { name: 'the northeast corner', kind: 'corner', at: point(hx, -hz) },
-        { name: 'the northwest corner', kind: 'corner', at: point(-hx, -hz) },
-        { name: 'the southeast corner', kind: 'corner', at: point(hx, hz) },
-        { name: 'the southwest corner', kind: 'corner', at: point(-hx, hz) },
+        ...['north', 'south', 'east', 'west', 'northeast', 'northwest', 'southeast', 'southwest']
+            .filter(w => o.has(w))
+            .map(w => {
+                const s = o.spot(w, 0);
+                return { name: `the ${w} wall`, kind: 'wall' as const, wall: w as Wall, n: s.n, at: point(s.x, s.z) };
+            }),
+        ...o.corners().map(c => ({ name: `the ${c.name} corner`, kind: 'corner' as const, at: point(c.x, c.z) })),
         { name: 'the middle', kind: 'middle', at: point(0, 0) },
     ];
     for (const [key, at] of Object.entries(spots)) {
@@ -144,23 +146,24 @@ export function findFeature(features: Feature[], text: string): Feature | null {
 //  free spot, kept |Apart| from everything in |taken|, snapped to the grid
 export function placeByRule(
     kind: Kind,
-    size: { x: number; z: number },
+    size: Size,
     target: Feature | Point,
     taken: Point[],
     up = false
 ): { at: Point; facing: number } {
-    const hx = size.x / 2 - Margin;
-    const hz = size.z / 2 - Margin;
-    const clampX = (x: number) => Math.max(-hx, Math.min(hx, x));
-    const clampZ = (z: number) => Math.max(-hz, Math.min(hz, z));
+    const o = outlineOf(size);
+    const clamp = (x: number, z: number): [number, number] => {
+        const q = o.inside({ x, z }, Margin);
+        return [q.x, q.z];
+    };
     const feature = 'kind' in target ? target : null;
     const at: Point = feature ? feature.at : (target as Point);
     let base: [number, number];
     let wall: Wall | null = feature?.wall ?? null;
     if (feature && 'wall' === feature.kind) {
-        const [nx, nz] = WallNormal[feature.wall!];
+        const n = feature.n ?? o.spot(feature.wall!, 0).n;
         const off = 'sign' === kind ? OnWall : OffWall;
-        base = [at.x + nx * off, at.z + nz * off];
+        base = [at.x - n.x * off, at.z - n.z * off];
     } else if (feature && 'corner' === feature.kind) {
         base = [at.x - Math.sign(at.x) * InCorner, at.z - Math.sign(at.z) * InCorner];
     } else if (feature && 'middle' === feature.kind) {
@@ -172,43 +175,37 @@ export function placeByRule(
     }
     //  a sign hangs on the wall nearest where it's put
     if ('sign' === kind && !wall) {
-        const [x, z] = base;
-        const gaps: [Wall, number][] = [
-            ['north', z + size.z / 2],
-            ['south', size.z / 2 - z],
-            ['west', x + size.x / 2],
-            ['east', size.x / 2 - x],
-        ];
-        wall = gaps.sort((a, b) => a[1] - b[1])[0]![0];
-        base =
-            'north' === wall || 'south' === wall
-                ? [x, ('north' === wall ? -1 : 1) * (size.z / 2 - OnWall)]
-                : [('west' === wall ? -1 : 1) * (size.x / 2 - OnWall), z];
+        wall = o.nearest({ x: base[0], z: base[1] }).wall;
     }
     const onWall = 'sign' === kind;
     const fits = (x: number, z: number) => taken.every(p => Math.hypot(p.x - x, p.z - z) >= Apart);
+    //  on its wall, |along| it from the middle, a hand's breadth out
+    const wallSpot = (along: number): [number, number] => {
+        const s = o.spot(wall!, along);
+        return [s.x - s.n.x * OnWall, s.z - s.n.z * OnWall];
+    };
     //  the nearest free spot on a widening ring; a sign slides along its wall
-    let spot: [number, number] = [clampX(snap(base[0])), clampZ(snap(base[1]))];
+    let spot: [number, number] = clamp(snap(base[0]), snap(base[1]));
     if (onWall) {
-        spot = [
-            'east' === wall ? size.x / 2 - OnWall : 'west' === wall ? -(size.x / 2 - OnWall) : clampX(snap(base[0])),
-            'south' === wall ? size.z / 2 - OnWall : 'north' === wall ? -(size.z / 2 - OnWall) : clampZ(snap(base[1])),
-        ];
-    }
-    if (!fits(spot[0], spot[1])) {
+        const most = Math.max(0, o.halfOf(wall!) - Margin);
+        const along = (a: number) => Math.max(-most, Math.min(most, a));
+        const at0 = along(snap(o.nearest({ x: base[0], z: base[1] }, wall!).at));
+        spot = wallSpot(at0);
+        if (!fits(spot[0], spot[1])) {
+            for (let r = Grid; r <= 6; r += Grid) {
+                const next = [wallSpot(along(at0 + r)), wallSpot(along(at0 - r))].find(([x, z]) => fits(x, z));
+                if (next) {
+                    spot = next;
+                    break;
+                }
+            }
+        }
+    } else if (!fits(spot[0], spot[1])) {
         search: for (let r = Grid; r <= 6; r += Grid) {
             const steps = Math.max(8, Math.round((2 * Math.PI * r) / Grid));
             for (let i = 0; i < steps; i++) {
                 const a = (2 * Math.PI * i) / steps;
-                let x = clampX(snap(spot[0] + r * Math.cos(a)));
-                let z = clampZ(snap(spot[1] + r * Math.sin(a)));
-                if (onWall) {
-                    if ('north' === wall || 'south' === wall) {
-                        z = spot[1];
-                    } else {
-                        x = spot[0];
-                    }
-                }
+                const [x, z] = clamp(snap(spot[0] + r * Math.cos(a)), snap(spot[1] + r * Math.sin(a)));
                 if (fits(x, z)) {
                     spot = [x, z];
                     break search;
@@ -217,15 +214,18 @@ export function placeByRule(
         }
     }
     const [x, z] = spot;
+    //  facing into the room from its wall
+    const fromWall = (w: Wall) => {
+        const n = feature?.wall === w && feature.n ? feature.n : o.spot(w, o.nearest({ x, z }, w).at).n;
+        return facingOf(-n.x, -n.z);
+    };
     let facing: number;
     if (onWall && wall) {
-        const [nx, nz] = WallNormal[wall];
-        facing = facingOf(nx, nz);
+        facing = fromWall(wall);
     } else if (feature && ('named' === feature.kind || 'thing' === feature.kind || 'board' === feature.kind)) {
         facing = Math.hypot(at.x - x, at.z - z) > 0.01 ? facingOf(at.x - x, at.z - z) : 180;
     } else if (wall) {
-        const [nx, nz] = WallNormal[wall];
-        facing = facingOf(nx, nz);
+        facing = fromWall(wall);
     } else {
         facing = Math.hypot(x, z) > 0.01 ? facingOf(-x, -z) : 180;
     }
@@ -269,8 +269,8 @@ export function whereWords(
 ): { by: { relation: 'by' | 'against' | 'on' | 'middle' | 'in'; feature: string }; faces: { feature: string | null; way: string } } {
     const others = features.filter(f => !self || f.id !== self);
     const dist = (f: Feature) => Math.hypot(f.at.x - at.x, f.at.z - at.z);
-    const wallDist = (f: Feature) =>
-        'north' === f.wall || 'south' === f.wall ? Math.abs(f.at.z - at.z) : Math.abs(f.at.x - at.x);
+    //  how far out from a wall's line, at its middle
+    const wallDist = (f: Feature) => (f.n ? Math.abs((at.x - f.at.x) * f.n.x + (at.z - f.at.z) * f.n.z) : dist(f));
     let by: { relation: 'by' | 'against' | 'on' | 'middle' | 'in'; feature: string };
     const near = others
         .filter(f => !['wall', 'corner', 'middle'].includes(f.kind))

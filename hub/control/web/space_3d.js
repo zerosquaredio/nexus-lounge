@@ -49,6 +49,8 @@ import {
     PCFShadowMap,
     PMREMGenerator,
     ShadowMaterial,
+    Shape,
+    ShapeGeometry,
     ConeGeometry,
     OctahedronGeometry,
     Plane,
@@ -75,6 +77,7 @@ import { avatarClips, fetchGlb, fitArms, freeModel, restingPose, sharedArmFit, u
 import { Effects } from './space_fx.js';
 import { meshBox, nodeColour, Wires } from './space_wires.js';
 import { gateFrame, waysOf } from './wire_plan.js';
+import { outlineOf, turnOf as wallTurn } from './room_shape.js';
 import { Globe, StarSky } from './space_globe.js';
 import { DeckScreen, isScreenPart, RainScreen, screenParts, showOn } from './space_screens.js';
 import { ChessSet, setParts, squareAt, squareMiddle, squareWords } from './space_chess.js';
@@ -635,6 +638,63 @@ function screenTexture(lines, colours_) {
 }
 
 //  Grid lines: |segments| a flat list of [x1, y1, z1, x2, y2, z2]
+//  A place's floor (room_shape.js): a plane for a rectangle, else its
+//  outline filled; its pictures' coordinates 0 to 1 across its size either
+//  way, as a plane's are. Laid flat as a plane is, by turning it x -90°
+function floorGeometry(o) {
+    if ('rectangle' === o.shape) {
+        return new PlaneGeometry(o.x, o.z);
+    }
+    const g = new ShapeGeometry(new Shape(o.points.map(p => new Vector2(p.x, -p.z))));
+    const pos = g.attributes.position;
+    const uv = g.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+        uv.setXY(i, (pos.getX(i) + o.hx) / o.x, (pos.getY(i) + o.hz) / o.z);
+    }
+    return g;
+}
+
+//  A shape's walls as one strip, |high|, facing in: its pictures run once
+//  round the whole outline (|across| = its length), 0 to 1 up
+function wallStrip(o, high) {
+    const pos = [];
+    const uv = [];
+    const total = o.edges.reduce((s, e) => s + e.len, 0);
+    let s = 0;
+    for (const e of o.edges) {
+        const u0 = s / total;
+        const u1 = (s + e.len) / total;
+        //  a0 b0 b1, a0 b1 a1: wound to face into the room
+        pos.push(e.a.x, 0, e.a.z, e.b.x, 0, e.b.z, e.b.x, high, e.b.z, e.a.x, 0, e.a.z, e.b.x, high, e.b.z, e.a.x, high, e.a.z);
+        uv.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
+        s += e.len;
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    return { geometry: g, across: total };
+}
+
+//  Lines across a shape's floor at |y|, every |step| metres both ways,
+//  clipped to its walls
+function gridIn(o, y, step) {
+    const out = [];
+    for (let x = -o.hx; x <= o.hx + 1e-6; x += step) {
+        const c = o.chord({ x, z: -o.hz - 1 }, { x, z: o.hz + 1 });
+        if (c) {
+            out.push(c[0].x, y, c[0].z, c[1].x, y, c[1].z);
+        }
+    }
+    for (let z = -o.hz; z <= o.hz + 1e-6; z += step) {
+        const c = o.chord({ x: -o.hx - 1, z }, { x: o.hx + 1, z });
+        if (c) {
+            out.push(c[0].x, y, c[0].z, c[1].x, y, c[1].z);
+        }
+    }
+    return out;
+}
+
 function lines(segments, colour, opacity) {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(segments, 3));
@@ -2714,23 +2774,27 @@ class View3D {
         const { x: sx, z: sz } = zone.layout.size;
         const hx = sx / 2;
         const hz = sz / 2;
+        //  its shape (room_shape.js): a rectangle drawn as ever, an octagon
+        //  or a round place by its outline
+        const outline = outlineOf(zone.layout.size);
+        const square = 'rectangle' === outline.shape;
         const ph = this.map.physicsOf(zone);
         const tall = Math.max(WallHeight, ph.height || 10);
         this.ceiling = tall;
         const wall = Math.min(WallHeight, tall);
 
         //  the floor: dark, with the grid on it, a metre a square
-        const floor = new Mesh(new PlaneGeometry(sx, sz), new MeshBasicMaterial({ color: new Color(c.bg).multiplyScalar(0.6) }));
+        const floor = new Mesh(floorGeometry(outline), new MeshBasicMaterial({ color: new Color(c.bg).multiplyScalar(0.6) }));
         floor.rotation.x = -Math.PI / 2;
         floor.userData.kind = 'floor';
         room.add(floor);
         shell.push(floor);
         this.tile(floor, looks.floor, sx, sz);
-        const grid = [];
-        for (let x = -hx; x <= hx + 1e-6; x += 1) {
+        const grid = square ? [] : gridIn(outline, 0.01, 1);
+        for (let x = -hx; square && x <= hx + 1e-6; x += 1) {
             grid.push(x, 0.01, -hz, x, 0.01, hz);
         }
-        for (let z = -hz; z <= hz + 1e-6; z += 1) {
+        for (let z = -hz; square && z <= hz + 1e-6; z += 1) {
             grid.push(-hx, 0.01, z, hx, 0.01, z);
         }
         const gridLines = lines(grid, c.accent, 0.35);
@@ -2742,7 +2806,7 @@ class View3D {
         //  shadows on the floor, at Standard and Full: a catcher just above
         //  it, so a floor of any look shows them
         if (this.shadows()) {
-            const catcher = new Mesh(new PlaneGeometry(sx, sz), new ShadowMaterial({ opacity: 'high' === this.detail ? 0.35 : 0.25 }));
+            const catcher = new Mesh(floorGeometry(outline), new ShadowMaterial({ opacity: 'high' === this.detail ? 0.35 : 0.25 }));
             catcher.rotation.x = -Math.PI / 2;
             catcher.position.y = 0.004;
             catcher.receiveShadow = true;
@@ -2752,13 +2816,42 @@ class View3D {
         this.placeSun(sx, sz, tall);
         //  the walls: low panes one can see through, with the grid's lines
         const pane = new MeshBasicMaterial({ color: c.accent, transparent: true, opacity: 0.06, side: DoubleSide, depthWrite: false });
-        const walls = [
-            [sx, 0, -hz, 0],
-            [sx, 0, hz, Math.PI],
-            [sz, hx, 0, -Math.PI / 2],
-            [sz, -hx, 0, Math.PI / 2],
-        ];
+        const walls = square
+            ? [
+                  [sx, 0, -hz, 0],
+                  [sx, 0, hz, Math.PI],
+                  [sz, hx, 0, -Math.PI / 2],
+                  [sz, -hx, 0, Math.PI / 2],
+              ]
+            : [];
         const edges = [];
+        if (!square) {
+            //  one strip round the outline, its picture running round it
+            const strip = wallStrip(outline, wall);
+            const m = new Mesh(strip.geometry, isLook(looks.wall) ? pane.clone() : pane);
+            room.add(m);
+            shell.push(m);
+            this.tile(m, looks.wall, strip.across, wall, FrontSide);
+            //  its top, the joins between walls, and a line up every 2 m
+            const pts = outline.points;
+            pts.forEach((p, i) => {
+                const q = pts[(i + 1) % pts.length];
+                edges.push(p.x, wall, p.z, q.x, wall, q.z);
+            });
+            for (const j of outline.joins()) {
+                edges.push(j.x, 0, j.z, j.x, wall, j.z);
+            }
+            let s = 0;
+            for (const e of outline.edges) {
+                for (let k = Math.ceil(s / 2) * 2 - s; k < e.len - 1e-6; k += 2) {
+                    const f = k / e.len;
+                    const x = e.a.x + (e.b.x - e.a.x) * f;
+                    const z = e.a.z + (e.b.z - e.a.z) * f;
+                    edges.push(x, 0, z, x, wall, z);
+                }
+                s += e.len;
+            }
+        }
         for (const [w, x, z, turn] of walls) {
             const m = new Mesh(new PlaneGeometry(w, wall), isLook(looks.wall) ? pane.clone() : pane);
             m.position.set(x, wall / 2, z);
@@ -2770,13 +2863,13 @@ class View3D {
             //  sees through it into the room
             this.tile(m, looks.wall, w, wall, FrontSide);
         }
-        for (const y of [wall]) {
+        for (const y of square ? [wall] : []) {
             edges.push(-hx, y, -hz, hx, y, -hz, hx, y, -hz, hx, y, hz, hx, y, hz, -hx, y, hz, -hx, y, hz, -hx, y, -hz);
         }
-        for (let x = -hx; x <= hx + 1e-6; x += 2) {
+        for (let x = -hx; square && x <= hx + 1e-6; x += 2) {
             edges.push(x, 0, -hz, x, wall, -hz, x, 0, hz, x, wall, hz);
         }
-        for (let z = -hz; z <= hz + 1e-6; z += 2) {
+        for (let z = -hz; square && z <= hz + 1e-6; z += 2) {
             edges.push(-hx, 0, z, -hx, wall, z, hx, 0, z, hx, wall, z);
         }
         const edgeLines = lines(edges, c.accent, 0.5);
@@ -2803,17 +2896,11 @@ class View3D {
 
         //  where one may fly, the top of the place, faintly
         if ('weightless' === ph.mode || ph.fly) {
-            const top = [];
-            for (let x = -hx; x <= hx + 1e-6; x += 2) {
-                top.push(x, tall, -hz, x, tall, hz);
-            }
-            for (let z = -hz; z <= hz + 1e-6; z += 2) {
-                top.push(-hx, tall, z, hx, tall, z);
-            }
+            const top = gridIn(outline, tall, 2);
             room.add(lines(top, c.dim, 0.18));
             const corners = [];
-            for (const [x, z] of [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]]) {
-                corners.push(x, wall, z, x, tall, z);
+            for (const j of outline.joins()) {
+                corners.push(j.x, wall, j.z, j.x, tall, j.z);
             }
             room.add(lines(corners, c.dim, 0.25));
         }
@@ -2833,10 +2920,18 @@ class View3D {
             }
             const onX = Math.abs(s.x) / hx > Math.abs(s.z) / hz;
             const door = new Group();
-            const x = onX ? Math.sign(s.x) * hx : s.x;
-            const z = onX ? s.z : Math.sign(s.z) * hz;
-            door.position.set(x, 0, z);
-            door.rotation.y = onX ? (s.x > 0 ? -Math.PI / 2 : Math.PI / 2) : s.z > 0 ? Math.PI : 0;
+            if (square) {
+                const x = onX ? Math.sign(s.x) * hx : s.x;
+                const z = onX ? s.z : Math.sign(s.z) * hz;
+                door.position.set(x, 0, z);
+                door.rotation.y = onX ? (s.x > 0 ? -Math.PI / 2 : Math.PI / 2) : s.z > 0 ? Math.PI : 0;
+            } else {
+                //  on the nearest wall, facing in from it
+                const near = outline.nearest(s);
+                const w = outline.spot(near.wall, near.at);
+                door.position.set(w.x, 0, w.z);
+                door.rotation.y = wallTurn(w.n);
+            }
             const frame = lines([-0.7, 0, 0, -0.7, 2.3, 0, -0.7, 2.3, 0, 0.7, 2.3, 0, 0.7, 2.3, 0, 0.7, 0, 0], c.accent, 1);
             door.add(frame);
             const fill = new Mesh(new PlaneGeometry(1.4, 2.3), new MeshBasicMaterial({ color: c.accent, transparent: true, opacity: 0.18, side: DoubleSide, depthWrite: false }));
@@ -4735,13 +4830,14 @@ class View3D {
             return;
         }
         const fine = e.altKey;
-        const hx = zone.layout.size.x / 2;
-        const hz = zone.layout.size.z / 2;
+        //  kept within the walls, whatever the place's shape
+        const within = (x, z) => outlineOf(zone.layout.size).inside({ x: snapTo(x, fine), z: snapTo(z, fine) });
         if ('thing' === d.kind) {
             const at = this.onLevel(e, d.from.y);
             if (at) {
                 at.sub(d.grab);
-                d.preview = { x: Math.max(-hx, Math.min(hx, snapTo(at.x, fine))), y: d.from.y, z: Math.max(-hz, Math.min(hz, snapTo(at.z, fine))) };
+                const p = within(at.x, at.z);
+                d.preview = { x: p.x, y: d.from.y, z: p.z };
             }
         } else if ('turn' === d.kind) {
             const at = this.onLevel(e, d.from.y);
@@ -4760,17 +4856,20 @@ class View3D {
             //  along its own wall only
             const at = this.grabbed(e, d);
             if (at) {
-                const onX = Math.abs(Math.abs(d.from.x) - hx) < 0.01;
-                if (onX) {
-                    d.o.position.z = Math.max(-hz + 0.7, Math.min(hz - 0.7, snapTo(at.z, fine)));
-                } else {
-                    d.o.position.x = Math.max(-hx + 0.7, Math.min(hx - 0.7, snapTo(at.x, fine)));
-                }
+                const o = outlineOf(zone.layout.size);
+                const wall = o.nearest(d.from).wall;
+                const most = Math.max(0, o.halfOf(wall) - 0.7);
+                const along = Math.max(-most, Math.min(most, snapTo(o.nearest(at, wall).at, fine)));
+                const p = o.spot(wall, along);
+                d.o.position.x = p.x;
+                d.o.position.z = p.z;
+                d.o.rotation.y = wallTurn(p.n);
             }
         } else if ('feature' === d.kind) {
             const at = this.grabbed(e, d);
             if (at) {
-                d.o.position.set(Math.max(-hx, Math.min(hx, snapTo(at.x, fine))), 0, Math.max(-hz, Math.min(hz, snapTo(at.z, fine))));
+                const p = within(at.x, at.z);
+                d.o.position.set(p.x, 0, p.z);
             }
         } else if ('size' === d.kind) {
             //  to the half metre (Alt: the cm), about the middle, as the map
@@ -4858,9 +4957,7 @@ class View3D {
             this.map.walkTo(at);
             return;
         }
-        const hx = zone.layout.size.x / 2;
-        const hz = zone.layout.size.z / 2;
-        this.map.buildAt({ x: Math.max(-hx, Math.min(hx, snapTo(at.x, e.altKey))), z: Math.max(-hz, Math.min(hz, snapTo(at.z, e.altKey))) });
+        this.map.buildAt(outlineOf(zone.layout.size).inside({ x: snapTo(at.x, e.altKey), z: snapTo(at.z, e.altKey) }));
         this.showBuild();
     }
 
@@ -5604,9 +5701,8 @@ class View3D {
                 //  ahead of them as far as a pinch took it, inside the walls
                 const level = Math.cos(pitch);
                 let a = this.ahead || 0;
-                const hx = zone.layout.size.x / 2 - 0.3;
-                const hz = zone.layout.size.z / 2 - 0.3;
-                while (a > 0 && (Math.abs(me.x + forward.x * level * a) > hx || Math.abs(me.z + forward.z * level * a) > hz)) {
+                const o = outlineOf(zone.layout.size);
+                while (a > 0 && !o.contains({ x: me.x + forward.x * level * a, z: me.z + forward.z * level * a }, 0.3)) {
                     a = Math.max(0, a - 0.25);
                 }
                 const eye = new Vector3(me.x + forward.x * level * a, y + EyeHeight + Math.sin(pitch) * a, me.z + forward.z * level * a);
@@ -5620,10 +5716,9 @@ class View3D {
                 //  isn't room, and between the floor and the top
                 const over = Math.min(1.4, Math.max(-0.15, Over - pitch));
                 const back = Math.cos(over);
-                const hx = zone.layout.size.x / 2 - 0.4;
-                const hz = zone.layout.size.z / 2 - 0.4;
+                const o = outlineOf(zone.layout.size);
                 let d = this.behind;
-                while (d > NearBehind && (Math.abs(me.x - forward.x * d * back) > hx || Math.abs(me.z - forward.z * d * back) > hz)) {
+                while (d > NearBehind && !o.contains({ x: me.x - forward.x * d * back, z: me.z - forward.z * d * back }, 0.4)) {
                     d -= 0.25;
                 }
                 const top = this.ceiling > 0 ? this.ceiling - 0.2 : Infinity;

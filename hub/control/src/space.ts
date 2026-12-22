@@ -10,15 +10,26 @@
 //  Movement is sent as an intention (§6.1, 7): where something was, where
 //  it is going, from when, at what speed; each view animates it.
 
+import { outlineOf, type Shape } from '../web/room_shape.js';
+
+export type { Shape };
+
 export interface Point {
     x: number;
     y: number;
     z: number;
 }
 
+//  A place's size: across (x, west to east) and deep (z, north to south),
+//  in metres, and its shape (web/room_shape.js; a rectangle when unsaid)
+export interface Size {
+    x: number;
+    z: number;
+    shape?: Shape;
+}
+
 export interface Layout {
-    //  across (x, west to east) and deep (z, north to south), in metres
-    size: { x: number; z: number };
+    size: Size;
     //  "exit:<name>", "leaf:<board>": where each stands
     spots: Record<string, Point>;
 }
@@ -69,7 +80,7 @@ const Spare: [number, number][] = [
 //  boards (|boards|, by name) round the middle, as the map has always drawn
 //  them; any spot the admin set (|given|) in place of the hub's
 export function layoutOf(
-    size: { x: number; z: number },
+    size: Size,
     exits: string[],
     boards: string[],
     given: Record<string, Point> = {},
@@ -83,7 +94,7 @@ export function layoutOf(
     const used = new Set<string>();
     const take = (f: [number, number]) => {
         used.add(f.join());
-        return point(f[0] * hx, f[1] * hz);
+        return wallSpot(size, point(f[0] * hx, f[1] * hz));
     };
     const later: string[] = [];
     for (const name of exits) {
@@ -117,11 +128,24 @@ export function layoutOf(
     return { size: { ...size }, spots };
 }
 
+//  A door's spot, in a shape not a rectangle: as far in from the nearest
+//  wall as in a rectangle (a door by a rectangle's corner is by an
+//  octagon's cut corner), within the walls
+function wallSpot(size: Size, p: Point): Point {
+    if (!size.shape || 'rectangle' === size.shape) {
+        return p;
+    }
+    const o = outlineOf(size);
+    const off = Math.max(Margin, Math.min(size.x / 2 - Math.abs(p.x), size.z / 2 - Math.abs(p.z)));
+    const near = o.nearest(p);
+    const s = o.spot(near.wall, near.at);
+    return inside(size, point(s.x - s.n.x * off, s.z - s.n.z * off, p.y));
+}
+
 //  |p| kept within a place's walls
-export function inside(size: { x: number; z: number }, p: Point): Point {
-    const hx = size.x / 2 - Margin;
-    const hz = size.z / 2 - Margin;
-    return point(Math.max(-hx, Math.min(hx, p.x)), Math.max(-hz, Math.min(hz, p.z)), p.y);
+export function inside(size: Size, p: Point): Point {
+    const q = outlineOf(size).inside(p, Margin);
+    return point(q.x, q.z, p.y);
 }
 
 //  A free spot to stand by |target| (null: the middle of the place): a step
@@ -129,7 +153,7 @@ export function inside(size: { x: number; z: number }, p: Point): Point {
 //  to anyone in |taken|; in front of a board (|board|), along it
 //  |from|, where the one going there comes from: the spot nearest it,
 //  on the straight way to the target (facing.md), else round from there
-export function spotBy(size: { x: number; z: number }, target: Point | null, taken: Point[], board = false, from: Point | null = null): Point {
+export function spotBy(size: Size, target: Point | null, taken: Point[], board = false, from: Point | null = null): Point {
     const free = (p: Point) => taken.every(t => Math.hypot(t.x - p.x, t.z - p.z) >= Apart);
     const within = (p: Point) => {
         const q = inside(size, p);

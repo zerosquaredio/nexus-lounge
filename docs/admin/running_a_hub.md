@@ -652,9 +652,19 @@ place may say how things move there, how high it is, and its gates:
   for thrown things; `"fly": true` lets people rise and sink) or
   `weightless` (`damping`: a thing thrown at v glides v / damping metres).
 - `height`: the ceiling, 2 to 200 m (10 by default).
-- `gates`: up to 8, each on a wall (`north`, `east`, `south` or `west`),
-  `at` metres along it from its middle (x for north and south, z for east
-  and west), `width` (2) and `height` (2.5), joined `to` a gate of a place
+- `shape` (since 2026-12-22): `rectangle` (the default), `octagon` or
+  `round`, fitting the place's `size`. An octagon's corners are cut at
+  45° by the same amount, from the shorter side (a square place gives a
+  regular octagon); a round place's wall is a circle, or an oval if not
+  square. Both have eight walls: `north`, `northeast`, `east`,
+  `southeast`, `south`, `southwest`, `west` and `northwest` (a round
+  place's are its eight arcs of 45°).
+- `gates`: up to 8, each on a wall the place's shape has (a rectangle's
+  `north`, `east`, `south` or `west`; an octagon's or a round place's
+  eight), `at` metres along it from its middle (towards the east, or the
+  south on the east and west walls), `width` (2) and `height` (2.5), the
+  whole gate on its wall (a round place's arcs are short, each an eighth
+  of its wall), joined `to` a gate of a place
   that names it back. Going through is leaving by an exit, with its
   checks; thrown things go through too.
 

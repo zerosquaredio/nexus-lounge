@@ -221,8 +221,9 @@ describe('the viewer', () => {
     const loading = codeOf('web/model_load.js').join('\n');
 
     it('is the scripts the harness serves, no more and no fewer', () => {
-        //  and the theme editor's, which its page serves itself (step 5)
-        assert.deepEqual(filesUnder(join(control, 'web')), [...ViewerScripts, ...HostScripts, 'theme_edit.js'].sort());
+        //  and the theme editor's, which its page serves itself (step 5);
+        //  a script the hub shares has its types beside it, not served
+        assert.deepEqual(filesUnder(join(control, 'web')).filter(path => !path.endsWith('.d.ts')), [...ViewerScripts, ...HostScripts, 'theme_edit.js'].sort());
     });
 
     it('uses nothing the model page forbids', () => {

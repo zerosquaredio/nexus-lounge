@@ -21,6 +21,7 @@
 //  from the world store (world_store.ts) since H36's step 1.
 
 import type { HubConfig } from './config.ts';
+import { CompassWalls, outlineOf, Shapes, type CompassWall } from '../web/room_shape.js';
 import { houseRulesOf, MaxHouseRules } from './house_rules.ts';
 import { HubError } from './errors.ts';
 import { parseSet, settingSets } from './groups.ts';
@@ -124,6 +125,8 @@ import {
     walkMs,
     type Layout,
     type Point,
+    type Shape,
+    type Size,
 } from './space.ts';
 
 export interface Exit {
@@ -147,9 +150,10 @@ export interface Place {
     //  the mobs it takes (build_mobs.md §5): visiting mobs from none, its
     //  owner's own, or any; and how many visiting at once
     mobs: { visitors: MobVisitors; max: number };
-    //  its size in metres, across (x) and deep (z), and the spots the
-    //  admin set for its doors and boards (space.ts)
-    size: { x: number; z: number };
+    //  its size in metres, across (x) and deep (z), and its shape
+    //  (web/room_shape.js; unsaid, a rectangle), and the spots the admin
+    //  set for its doors and boards (space.ts)
+    size: Size;
     spots: Record<string, Point>;
     //  its physics and its height (build_places_physics.md): gravity and
     //  DefaultHeight where it doesn't say
@@ -389,12 +393,15 @@ export const PlaceIdRe = /^[a-z0-9](?:[a-z0-9-]{0,22}[a-z0-9])?$/;
 
 //  ── Gates (build_places_physics.md, decisions 6 and 7)
 
-export type Wall = 'north' | 'east' | 'south' | 'west';
-export const Walls: readonly Wall[] = ['north', 'east', 'south', 'west'];
+//  A wall by its compass name: a rectangle has four, an octagon and a
+//  round place eight (web/room_shape.js)
+export type Wall = CompassWall;
+export const Walls: readonly Wall[] = CompassWalls;
 
 //  An opening on a wall, joined to another gate (in this place or
-//  another); |at| is where along its wall (x for north and south, z for
-//  east and west, metres from the middle), |width| and |height| its size
+//  another); |at| is where along its wall, in metres from its middle
+//  (towards the east, or the south on the east and west walls), |width|
+//  and |height| its size
 export interface Gate {
     name: string;
     title: string;
@@ -408,39 +415,33 @@ export interface Gate {
 const GateNameRe = /^[a-z0-9][a-z0-9 -]{0,23}$/;
 const MaxGates = 8;
 
-//  A wall's frame: its outward normal |n| (out of the room) and its
-//  tangent |t| (|n| turned clockwise), in x east and z south
-export function wallFrame(wall: Wall): { n: { x: number; z: number }; t: { x: number; z: number } } {
-    const n = { north: { x: 0, z: -1 }, east: { x: 1, z: 0 }, south: { x: 0, z: 1 }, west: { x: -1, z: 0 } }[wall];
-    return { n, t: { x: -n.z, z: n.x } };
+//  A gate's frame on its wall: its outward normal |n| (out of the room)
+//  and its tangent |t| (|n| turned clockwise), in x east and z south, at
+//  the gate's middle
+export function wallFrame(size: Size, g: Pick<Gate, 'wall' | 'at'>): { n: { x: number; z: number }; t: { x: number; z: number } } {
+    const s = outlineOf(size).spot(g.wall, g.at);
+    return { n: s.n, t: s.t };
 }
 
 //  Where a gate's middle is on its wall, on the floor
-export function gateCentre(size: { x: number; z: number }, g: Pick<Gate, 'wall' | 'at'>): Point {
-    const hx = size.x / 2;
-    const hz = size.z / 2;
-    return 'north' === g.wall
-        ? point(g.at, -hz)
-        : 'south' === g.wall
-          ? point(g.at, hz)
-          : 'east' === g.wall
-            ? point(hx, g.at)
-            : point(-hx, g.at);
+export function gateCentre(size: Size, g: Pick<Gate, 'wall' | 'at'>): Point {
+    const s = outlineOf(size).spot(g.wall, g.at);
+    return point(s.x, s.z);
 }
 
 //  Through a gate: a point and a velocity at |from|'s opening come out of
 //  |to|'s, as through a doorway (across its wall the same way, into the
 //  far room). |p| is on |from|'s wall; the result just inside |to|'s
 export function throughGate(
-    fromSize: { x: number; z: number },
+    fromSize: Size,
     from: Pick<Gate, 'wall' | 'at'>,
-    toSize: { x: number; z: number },
+    toSize: Size,
     to: Pick<Gate, 'wall' | 'at'>,
     p: Point,
     v: { x: number; y: number; z: number }
 ): { p: Point; v: { x: number; y: number; z: number } } {
-    const a = wallFrame(from.wall);
-    const b = wallFrame(to.wall);
+    const a = wallFrame(fromSize, from);
+    const b = wallFrame(toSize, to);
     const ca = gateCentre(fromSize, from);
     const cb = gateCentre(toSize, to);
     //  along |from|'s wall, from its middle; and the velocity out and along
@@ -459,7 +460,7 @@ export function throughGate(
 export function gateAt(place: Pick<Place, 'size' | 'gates'>, p: Point, slack = 0.01): Gate | null {
     for (const g of place.gates ?? []) {
         const c = gateCentre(place.size, g);
-        const { n, t } = wallFrame(g.wall);
+        const { n, t } = wallFrame(place.size, g);
         const off = (p.x - c.x) * n.x + (p.z - c.z) * n.z;
         const u = (p.x - c.x) * t.x + (p.z - c.z) * t.z;
         if (Math.abs(off) <= slack && Math.abs(u) <= g.width / 2 && p.y <= g.height) {
@@ -578,13 +579,21 @@ export function placesOf(config: HubConfig): Place[] {
             mobs.visitors = visitors as MobVisitors;
             mobs.max = max as number;
         }
-        let size = { ...DefaultSize };
+        let size: Size = { ...DefaultSize };
         if (undefined !== p.size) {
             const xz = pairOf(p.size);
             if (!xz || xz.some(n => n < MinSize || n > MaxSize)) {
                 throw bad(`${id}'s size is [across, deep] in metres, each ${MinSize} to ${MaxSize}`);
             }
             size = { x: xz[0], z: xz[1] };
+        }
+        if (undefined !== p.shape) {
+            if (!Shapes.includes(p.shape as Shape)) {
+                throw bad(`${id}'s shape is ${Shapes.join(', ')}`);
+            }
+            if ('rectangle' !== p.shape) {
+                size.shape = p.shape as Shape;
+            }
         }
         const spots: Record<string, Point> = {};
         if (undefined !== p.spots) {
@@ -657,10 +666,11 @@ export function placesOf(config: HubConfig): Place[] {
                     throw bad(`${id}'s gate ${name}: a title of up to 60 characters`);
                 }
                 const wall = g.wall as Wall;
-                if (!Walls.includes(wall)) {
-                    throw bad(`${id}'s gate ${name}: its wall is north, east, south or west`);
+                const outline = outlineOf(size);
+                if (!outline.has(wall)) {
+                    throw bad(`${id}'s gate ${name}: its wall is ${outline.walls.slice(0, -1).join(', ')} or ${outline.walls.at(-1)}`);
                 }
-                const half = ('north' === wall || 'south' === wall ? size.x : size.z) / 2;
+                const half = outline.halfOf(wall);
                 const width = undefined === g.width ? 2 : g.width;
                 const tall = undefined === g.height ? 2.5 : g.height;
                 if ('number' !== typeof width || !(width >= 0.5 && width <= 10) || 'number' !== typeof tall || !(tall >= 1 && tall <= height)) {
@@ -943,7 +953,7 @@ export class World {
             }
             //  a step in front of it
             const c = gateCentre(place.size, g);
-            const { n } = wallFrame(g.wall);
+            const { n } = wallFrame(place.size, g);
             return point(c.x - n.x, c.z - n.z);
         }
         if (near.startsWith('exit:') || near.startsWith('leaf:') || near.startsWith('portal:')) {
@@ -1084,7 +1094,7 @@ export class World {
         const p = this.byId.get(placeId)!;
         return {
             physics: p.physics ?? DefaultPhysics,
-            box: { hx: p.size.x / 2, hz: p.size.z / 2, height: p.height ?? DefaultHeight },
+            box: { hx: p.size.x / 2, hz: p.size.z / 2, height: p.height ?? DefaultHeight, ...(p.size.shape ? { shape: p.size.shape } : {}) },
         };
     }
 
@@ -1205,12 +1215,11 @@ export class World {
         const speed = Math.min(this.maxSpeed, this.walkSpeed * share * (run ? 2 : 1));
         const from = this.whereNow(s);
         const { box } = this.physicsIn(s.place);
-        //  out to the bounds along u
+        //  out to the bounds along u: the floor or the top, or a wall of the
+        //  place's shape
         const until = (p: number, v: number, lo: number, hi: number) => (v > 1e-9 ? (hi - p) / v : v < -1e-9 ? (lo - p) / v : Infinity);
-        const t = Math.max(
-            0,
-            Math.min(until(from.x, u.x, -box.hx, box.hx), until(from.y, u.y, 0, box.height), until(from.z, u.z, -box.hz, box.hz))
-        );
+        const wall = Math.abs(u.x) > 1e-9 || Math.abs(u.z) > 1e-9 ? outlineOf(this.byId.get(s.place)!.size).hit(from, u).t : Infinity;
+        const t = Math.max(0, Math.min(wall, until(from.y, u.y, 0, box.height)));
         if (!Number.isFinite(t) || t < 0.01) {
             return this.stopNow(did, turn);
         }
@@ -1667,7 +1676,7 @@ export class World {
                         ? { x: prev.v.x * Math.exp(-physics.damping * s), y: prev.v.y * Math.exp(-physics.damping * s), z: prev.v.z * Math.exp(-physics.damping * s) }
                         : { x: prev.v.x, y: prev.v.y - physics.g * s, z: prev.v.z };
                 //  only going out through it, not along it
-                const { n: out } = wallFrame(gate.wall);
+                const { n: out } = wallFrame(here.size, gate);
                 if (vAt.x * out.x + vAt.z * out.z > 0.01) {
                     crossing = { i, at, v: vAt, gate };
                 }
@@ -1891,7 +1900,7 @@ export class World {
             if (!g) {
                 return;
             }
-            const { n } = wallFrame(g.wall);
+            const { n } = wallFrame(far.size, g);
             const to: Standing = {
                 ...this.standingAt(far.id, `gate:${g.name}`, `person:${did}`, null),
                 facing: facingOf(-n.x, -n.z),
