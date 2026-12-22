@@ -1771,23 +1771,46 @@ class View3D {
     //  one picked and goes on as a click. True if it was a satellite's
     satClick(e) {
         const at = this.satAt(e);
+        let dropped = false;
         for (const g of this.globes) {
             if (g.satellites && g.satellites.picked && (!at || at.globe !== g)) {
                 g.satellites.pick(null);
+                dropped = true;
             }
         }
         if (!at) {
+            if (dropped) {
+                this.showPicked();
+            }
             return false;
         }
         const s = at.globe.satellites;
         if (s.isPicked(at.hit)) {
             s.pick(null);
             this.say('Let go of the satellite.');
+            this.showPicked();
             return true;
         }
         s.pick(at.hit);
         this.say(s.pickedWords());
+        this.showPicked();
         return true;
+    }
+
+    //  The satellite picked round a globe here, on the page's world map
+    //  too (or none)
+    showPicked() {
+        if (!this.map.showSatellite) {
+            return;
+        }
+        for (const g of this.globes) {
+            const p = g.satellites && g.satellites.picked;
+            if (p) {
+                this.map.showSatellite(p.set.sats[p.i], '#' + new Color(g.satellites.colourOf(p.set, p.i)).getHexString());
+                return;
+            }
+        }
+        this.map.showSatellite(null);
     }
 
     hover(e) {
@@ -2523,8 +2546,13 @@ class View3D {
             //  a place seen through a gate turns there)
             if (o !== this.scene && !this.portals.some(p => p.scene === o)) {
                 if (g.shown) {
+                    //  (one picked round it no longer on the page's map)
+                    const picked = !!(g.satellites && g.satellites.picked);
                     g.dispose();
                     this.globes.delete(g);
+                    if (picked && this.map.showSatellite) {
+                        this.map.showSatellite(null);
+                    }
                 }
                 continue;
             }

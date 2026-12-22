@@ -727,6 +727,9 @@ export const ChatScript = String.raw`(function () {
             if (thing && 'built' === thing.type) {
                 system((thing.draft ? '(draft) ' : '') + thing.said);
                 if (thing.description) { system(thing.description); }
+                //  a globe with satellites (H50 step 3): day and night now,
+                //  and where the space stations are, in the hub's words
+                if (thing.globe && thing.orbits) { liveSend('build', { text: '/orbits' }); }
                 //  a seat: who sits in it
                 if ((thing.seats || []).length) {
                     var sitting = inZone(z.id).filter(function (p) { return p.seat && 'built:' + p.seat.thing === found; }).map(function (p) { return personLabel(p.person); });

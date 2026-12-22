@@ -14,7 +14,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { orbitWords, satFacts, SpokenNames, whereWords } from '../web/sat_facts.js';
+import { orbitWords, overWords, satFacts, SpokenNames, whereWords } from '../web/sat_facts.js';
+import { subsolar } from '../web/sky_math.js';
 import type { OMMJsonObject } from '../vendor/satellite/common-types.js';
 
 //  The groups a hub may follow, as CelesTrak names them, and in words
@@ -237,6 +238,11 @@ export class Orbits {
             const more = want ? orbitWords(f) : '';
             return `${label}: ${whereWords(f)}${more ? `; ${more}` : ''}.`;
         });
+        //  the stations' own list: day and night too, as a globe shows them
+        if (!want) {
+            const sun = subsolar(now);
+            lines.unshift(`The sun is overhead at ${overWords(sun.lat, sun.lon)}; the half of the Earth round it is in daylight.`);
+        }
         lines.push(`From CelesTrak, ${sum.count} satellites, fetched ${sum.at.slice(0, 16).replace('T', ' ')} UTC.`);
         return lines;
     }

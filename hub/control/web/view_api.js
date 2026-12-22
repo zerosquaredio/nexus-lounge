@@ -14,8 +14,9 @@
 //  onUse, E's use taken by the view, and moveHints, H49 step 3; 1.3: bound, the
 //  person's own keys for the view's acts; 1.4: onAim, E and F on what the
 //  pointer is over; 1.5: hubNow, the hub's clock, for a globe turned to
-//  the real time, H50)
-export const ViewApiVersion = '1.5';
+//  the real time, H50; 1.6: showSatellite, a satellite picked in the view
+//  shown on the page's world map too, H50 step 3)
+export const ViewApiVersion = '1.6';
 
 //  The calls, by what they're for. Each is the map page's own (map_page.ts,
 //  window.hubMap), passed through as it is; a value that isn't a function
@@ -82,7 +83,7 @@ export const ViewCalls = {
     ],
     //  asking the page to open something in its own panels (the view never
     //  navigates)
-    opening: ['openBoard', 'openObject', 'openIface', 'openDeck', 'enterPortal'],
+    opening: ['openBoard', 'openObject', 'openIface', 'openDeck', 'enterPortal', 'showSatellite'],
     //  build mode, as the page's bar and panel have it
     building: ['building', 'armed', 'selected'],
     //  the page's drawing: told when the map draws, so the view follows

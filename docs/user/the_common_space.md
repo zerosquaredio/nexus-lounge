@@ -741,7 +741,10 @@ and Starlink where the hub's admin has added it.
 Open the globe's panel (click it, or **F** by it) for the Earth laid flat:
 the night side shaded where it is now, and the ISS and Tiangong where
 they are, each with its track from half an orbit ago to one orbit ahead,
-and where each is over in words. It keeps up while the panel is open.
+and where each is over in words. It keeps up while the panel is open,
+and a satellite you've clicked in 3D is drawn there too, in its colour.
+In text, `/look the Earth` says where the sun is overhead and where the
+space stations are, as `/orbits` does.
 
 ## In a board's door
 

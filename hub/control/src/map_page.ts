@@ -1851,6 +1851,13 @@ ${RoomSoundJs}
     //  the 3D view does
     var TrackStations = { 'ISS (ZARYA)': 'ISS', 'CSS (TIANHE)': 'Tiangong' };
     var trackKit = { at: null, kit: null };
+    //  the satellite picked in a view (its elements, and its group's
+    //  colour), drawn with the stations; null for none
+    var trackPicked = null;
+    function showSatellite(sat, colour) {
+        trackPicked = sat && sat.OBJECT_NAME ? { sat: sat, colour: /^#[0-9a-f]{6}$/i.test(String(colour)) ? colour : '#ffd400' } : null;
+        if (shown && shown.redraw) { shown.redraw(); }
+    }
     function groundTrack(box, o) {
         var NS = 'http://www.w3.org/2000/svg', id = o.id;
         var el = function (name, attrs) { var e = document.createElementNS(NS, name); Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); }); return e; };
@@ -1881,14 +1888,16 @@ ${RoomSoundJs}
             });
             var draw = function () {
                 if (!shown || shown.id !== id) { clearInterval(timer); return; }
+                var drawn = sats.map(function (s) { return { sat: s, name: TrackStations[s.OBJECT_NAME], colour: '#ffffff' }; });
+                if (trackPicked && !TrackStations[trackPicked.sat.OBJECT_NAME]) { drawn.push({ sat: trackPicked.sat, name: trackPicked.sat.OBJECT_NAME, colour: trackPicked.colour }); }
                 var ms = hubNow();
                 var t = sky.terminator(ms, 2), edge = t.darkPole < 0 ? 180 : 0;
                 night.setAttribute('d', 'M0,' + edge + ' ' + t.line.map(function (p) { return 'L' + xy(p[0], p[1]).join(','); }).join(' ') + ' L360,' + edge + ' Z');
                 while (tracks.firstChild) { tracks.removeChild(tracks.firstChild); }
                 var said = [];
-                sats.forEach(function (s) {
-                    var minutes = facts.periodMinutes(s) || 92, runs = [], run = [], last = null;
-                    for (var k = -minutes / 2; k <= minutes; k += 1) {
+                drawn.forEach(function (d) {
+                    var s = d.sat, minutes = Math.min(facts.periodMinutes(s) || 92, 1440), step = Math.max(1, minutes / 150), runs = [], run = [], last = null;
+                    for (var k = -minutes / 2; k <= minutes; k += step) {
                         var w = facts.whereIs(s, ms + k * 60000);
                         if (!w) { continue; }
                         if (last && Math.abs(w.lon - last.lon) > 180) { runs.push(run); run = []; }
@@ -1896,21 +1905,21 @@ ${RoomSoundJs}
                         last = w;
                     }
                     runs.push(run);
-                    runs.forEach(function (r) { if (r.length > 1) { tracks.appendChild(el('polyline', { points: r.join(' '), fill: 'none', stroke: '#ffffff', 'stroke-opacity': 0.55, 'stroke-width': 0.8 })); } });
+                    runs.forEach(function (r) { if (r.length > 1) { tracks.appendChild(el('polyline', { points: r.join(' '), fill: 'none', stroke: d.colour, 'stroke-opacity': 0.55, 'stroke-width': 0.8 })); } });
                     var f = facts.satFacts(s, ms);
                     if (!f) { return; }
                     var at = xy(f.lon, f.lat);
-                    tracks.appendChild(el('circle', { cx: at[0], cy: at[1], r: 2.6, fill: '#ffffff', stroke: '#000', 'stroke-width': 0.6 }));
+                    tracks.appendChild(el('circle', { cx: at[0], cy: at[1], r: 2.6, fill: d.colour, stroke: '#000', 'stroke-width': 0.6 }));
                     var label = el('text', { x: Number(at[0]) + 4, y: Number(at[1]) - 3 });
-                    label.textContent = TrackStations[s.OBJECT_NAME];
+                    label.textContent = d.name;
                     tracks.appendChild(label);
-                    said.push(TrackStations[s.OBJECT_NAME] + ': ' + facts.whereWords(f) + '.');
+                    said.push(d.name + ': ' + facts.whereWords(f) + '.');
                 });
                 words.textContent = said.length ? said.join(' ') : 'No space stations shown on this globe.';
             };
             draw();
             timer = setInterval(draw, 5000);
-            if (shown && shown.id === id) { shown.stop = function () { clearInterval(timer); }; } else { clearInterval(timer); }
+            if (shown && shown.id === id) { shown.stop = function () { clearInterval(timer); }; shown.redraw = draw; } else { clearInterval(timer); }
         }).catch(function () { words.textContent = 'The world map couldn’t be drawn just now.'; });
     }
     //  A room's node interface (resource_node.md §1.2): its plain panel,
@@ -5234,6 +5243,8 @@ ${RoomSoundJs}
         here: function () { var z = state && shownZone(), m = state && standing(); return !!(z && m && m.place === z.id); },
         peopleAt: peopleAt, mobsAt: mobsAt, thingsAt: thingsAt, objectsOf: objectsOf,
         emblemOf: emblemOf, describe: describe, nameOf: nameOf, posAt: posAt, physicsOf: physicsOf,
+        //  a satellite picked in a view (H50 step 3): on the world map too
+        showSatellite: showSatellite,
         presenceOf: presenceOf, walkingHere: walkingHere, canOpen: canOpen, gridOf: gridOf,
         send: send, playMove: playMove,
         openBoard: function (leaf) { if (canOpen(leaf)) { openBoard(leaf); } },

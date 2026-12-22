@@ -133,6 +133,7 @@ describe('the orbit feed', () => {
         const { o, dir } = feed(async g => Groups[g], Date.parse('2026-12-21T00:00:00Z'));
         await o.tick();
         const lines = o.words();
+        assert.match(lines.shift()!, /^The sun is overhead at \d+°[NS]? \d+°[EW]?; the half of the Earth round it is in daylight\.$/);
         assert.match(lines[0]!, /^the ISS: over \d+°[NS] \d+°[EW], 4\d\d km up, at 7\.\d km\/s\.$/);
         assert.match(lines.at(-1)!, /From CelesTrak, 2 satellites, fetched 2026-12-21 00:00 UTC/);
         assert.match(o.words('gps')[0]!, /^GPS BIIR-2 \(PRN 13\): over .*, 20,\d{3} km up/);

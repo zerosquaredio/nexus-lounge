@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error: a browser script, plain JavaScript without types
 import { eciToRoom, raisedKm, siderealAngle, subsolar, sunDirection } from '../web/space_globe.js';
-// @ts-expect-error: a browser script, plain JavaScript without types
 import { terminator } from '../web/sky_math.js';
 
 const at = (iso: string) => Date.parse(iso);
@@ -51,13 +50,13 @@ test("satellites' raised heights (the owner's, 2026-12-22) lift low orbits most,
 test("the night side's edge on a world map: day where the sun is overhead, night opposite", async () => {
     const ms = Date.parse('2024-06-20T20:51:00Z');
     const s = subsolar(ms);
-    const t: { line: number[][]; darkPole: number } = terminator(ms, 2);
+    const t = terminator(ms, 2);
     //  the June solstice: the sun over the north, so the south pole dark
     assert.equal(t.darkPole, -1);
     assert.equal(t.line.length, 181);
     //  under the sun the line is far to the south (the day side reaches
     //  past the equator), and opposite it far to the north
-    const at = (lon: number) => t.line.reduce((a: number[], p: number[]) => (Math.abs(p[0]! - lon) < Math.abs(a[0]! - lon) ? p : a))[1]!;
+    const at = (lon: number) => t.line.reduce((a, p) => (Math.abs(p[0]! - lon) < Math.abs(a[0]! - lon) ? p : a))[1]!;
     assert.ok(at(s.lon) < -60, `under the sun: ${at(s.lon)}`);
     const opposite = s.lon > 0 ? s.lon - 180 : s.lon + 180;
     assert.ok(at(opposite) > 60, `opposite: ${at(opposite)}`);

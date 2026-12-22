@@ -388,6 +388,11 @@ export class Satellites {
         return best;
     }
 
+    //  The colour of dot |i| of |set| (its group's)
+    colourOf(set, i) {
+        return GroupColours[set.kinds[i]] ?? 0xcccccc;
+    }
+
     //  Whether |hit| is the one picked
     isPicked(hit) {
         return !!(hit && this.picked && hit.set === this.picked.set && hit.i === this.picked.i);
