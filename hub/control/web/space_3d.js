@@ -4253,7 +4253,7 @@ class View3D {
             }
             want.set(t.id, {
                 item: t,
-                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.shape, t.wakes, t.game, t.globe ? [t.globe, 'low' === this.detail || 'debug' === this.detail, t.orbits ? t.orbits.at : 0, (t.play && t.play.heights) || t.heights || 'true', t.satellites || 0] : 0]),
+                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.shape, t.wakes, t.game, t.globe ? [t.globe, 'low' === this.detail || 'debug' === this.detail, t.orbits ? t.orbits.at : 0, (t.play && t.play.heights) || t.heights || 'true', t.satellites || 0, t.epic ? t.epic.at : 0] : 0]),
                 make: () => {
                     const group = new Group();
                     //  its colour, as play changed it (10d)
@@ -4355,7 +4355,7 @@ class View3D {
                         //  in its middle, turned as the Earth is now
                         //  its satellites' heights as switched in play, else as set
                         const raised = 'raised' === ((t.play && t.play.heights) || t.heights);
-                        const globe = new Globe(t.globe, Math.min(box.x, box.y, box.z), this.detail, t.orbits ? t.orbits.at : null, raised, Array.isArray(t.satellites) ? t.satellites : null);
+                        const globe = new Globe(t.globe, Math.min(box.x, box.y, box.z), this.detail, t.orbits ? t.orbits.at : null, raised, Array.isArray(t.satellites) ? t.satellites : null, t.epic ? t.epic.at : null);
                         globe.group.position.y = box.y / 2;
                         globe.group.userData = { kind: 'built', id: t.id };
                         group.add(globe.group);

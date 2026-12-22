@@ -720,8 +720,32 @@ is **off** until you turn it on in `hub.json`:
   `/orbits` in text says where the space stations are; `/orbits NAME`,
   a satellite by name. A globe showing them is wired to the hub's node
   in Wires and Debug.
+- A globe shows them only once its **data input** is connected to the
+  hub (since 2026-12-22): `/connect THING to hub`, or Wiring, Data input
+  in its build panel. A globe made before then, or from a kit, isn't
+  connected until someone does.
 
-Turning it on needs a restart (`sudo systemctl restart hub-control`).
+**The Earth's real clouds** (since 2026-12-22): NASA's EPIC camera, on
+DSCOVR between the Earth and the sun, photographs the whole sunlit side
+about every two hours, public domain. With this on, the hub keeps four
+of the newest day's pictures, spread over it, and a globe connected to
+the hub lays them over its day side, so its clouds and weather are real,
+a day or two old (NASA posts them a day or two after they're taken). It's
+an outside service too, so **off** until you turn it on:
+
+```json
+"space": { "epic": { "enabled": true, "everyHours": 3 } }
+```
+
+- `everyHours`: how often the hub reads NASA's list, 1 to 24 (3 by
+  default); it fetches only pictures it doesn't have, each once (a JPEG
+  of about 260 KB; four kept, about 1 MB, in `epic/` beside the
+  database, older ones deleted).
+- The hub asks `epic.gsfc.nasa.gov` as a plain client, naming no one.
+  Views read `/space/epic.json` and `/space/epic/<name>.jpg` from the hub,
+  never NASA. Its log says each day's pictures fetched.
+
+Turning either on needs a restart (`sudo systemctl restart hub-control`).
 
 The common space can be several places joined by exits, each with its own
 chat room, so what is said is heard only in the place it's said in; and

@@ -749,6 +749,14 @@ and a kit made of it (`/kit earth from the Earth`) keeps them, with its
 settings: whoever makes one from the kit just makes it, connects its
 data input, and changes its settings only if they want to.
 
+Where the hub's admin has turned it on, a globe connected to the hub
+also shows the Earth's real clouds and weather on its day side: NASA's
+EPIC camera photographs the whole sunlit side of the Earth from a million
+and a half kilometres out, about every two hours, and the globe lays four
+of the newest day's pictures over the Blue Marble, each on the side it
+was taken from. NASA posts them a day or two after they're taken, so the
+clouds are that old; the day and night are now's.
+
 Open the globe's panel (click it, or **F** by it) for the Earth laid flat:
 the night side shaded where it is now, and the ISS and Tiangong where
 they are, each with its track from half an orbit ago to one orbit ahead,

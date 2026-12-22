@@ -8,6 +8,7 @@ import { HubError } from './errors.ts';
 import { BuiltIn } from './groups.ts';
 import { DefaultBudgets, DefaultRules, isLevel, Levels, type HubLevelRules, type LevelBudgets, type LevelRules } from './levels.ts';
 import { DefaultOrbitGroups, MinEveryHours, OrbitGroups } from './orbits.ts';
+import { MinEveryHours as EpicMinHours } from './epic.ts';
 
 //  The kinds of file a board serves for the hub to keep, each with its own
 //  largest size (build_board_manifest.md §2)
@@ -358,6 +359,14 @@ export interface HubConfig {
             groups: string[];
             everyHours: number;
         };
+        //  the Earth's sunlit side as NASA's EPIC camera saw it (H50,
+        //  epic.ts), laid on globes connected to the hub: an outside
+        //  service, so off unless the admin turns it on; how many hours
+        //  apart its list is read
+        epic: {
+            enabled: boolean;
+            everyHours: number;
+        };
         //  voice in places (build_voice.md §2a): the hub's LiveKit server,
         //  where browsers reach it (wss://), one room a place; needs
         //  HUB_VOICE_KEY and HUB_VOICE_SECRET, the server's own
@@ -514,6 +523,7 @@ export const Defaults: HubConfig = {
         },
         live: { enabled: false, maxConnections: 5 },
         orbits: { enabled: false, groups: [...DefaultOrbitGroups], everyHours: 6 },
+        epic: { enabled: false, everyHours: 3 },
         voice: { enabled: false, url: '', port: 7880 },
     },
     edge: { tls: 'internal', bindAddr: '127.0.0.1', httpPort: 7081, httpsPort: 7443 },
@@ -631,6 +641,10 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
             orbits: {
                 ...Defaults.space.orbits,
                 ...((overrides.space as { orbits?: object } | undefined)?.orbits ?? {}),
+            },
+            epic: {
+                ...Defaults.space.epic,
+                ...((overrides.space as { epic?: object } | undefined)?.epic ?? {}),
             },
             boardPlaceLimits: {
                 ...Defaults.space.boardPlaceLimits,
@@ -865,6 +879,13 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
     }
     if ('number' !== typeof orbits.everyHours || !(orbits.everyHours >= MinEveryHours && orbits.everyHours <= 72)) {
         throw new HubError('config', `space.orbits.everyHours is ${MinEveryHours} to 72`);
+    }
+    const epic = config.space.epic;
+    if ('boolean' !== typeof epic.enabled) {
+        throw new HubError('config', 'space.epic.enabled is true or false');
+    }
+    if ('number' !== typeof epic.everyHours || !(epic.everyHours >= EpicMinHours && epic.everyHours <= 24)) {
+        throw new HubError('config', `space.epic.everyHours is ${EpicMinHours} to 24`);
     }
     const live = config.space.live;
     if ('boolean' !== typeof live.enabled) {

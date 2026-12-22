@@ -1034,6 +1034,9 @@ export interface BuiltEntity {
     //  the hub follows them (step 2): when fetched, and how many
     globe?: string;
     orbits?: { at: string; count: number };
+    //  the Earth's pictures from EPIC it lays on its day side, where connected
+    //  to a source of them: when the newest was taken, and how many
+    epic?: { at: string; count: number };
     //  its satellites drawn at raised heights, as its builders set (else true)
     heights?: 'raised';
     //  the satellite groups it shows, as its builders chose (else all the

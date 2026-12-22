@@ -11,9 +11,9 @@
 //  turns it on (space.orbits.enabled); its terms are kept: a group asked
 //  for at most once every two hours, as a plain client naming no one.
 
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fetchCapped, keepFile, Poller, served } from './feed.ts';
 import { orbitWords, overPlace, satFacts, SpokenNames, whereWords, type Places } from '../web/sat_facts.js';
 import { subsolar } from '../web/sky_math.js';
 import type { OMMJsonObject } from '../vendor/satellite/common-types.js';
@@ -83,19 +83,8 @@ export function elementsOf(raw: unknown): Elements | null {
 
 //  A group's elements from CelesTrak
 async function fetchGroup(group: string): Promise<unknown> {
-    const res = await fetch(`${Source}?GROUP=${encodeURIComponent(group)}&FORMAT=json`, {
-        headers: { 'user-agent': 'cyberspace-hub orbit feed', accept: 'application/json' },
-        signal: AbortSignal.timeout(TimeoutMs),
-        redirect: 'error',
-    });
-    if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-    }
-    const text = await res.text();
-    if (text.length > MaxBytes) {
-        throw new Error('too big');
-    }
-    return JSON.parse(text);
+    const body = await fetchCapped(`${Source}?GROUP=${encodeURIComponent(group)}&FORMAT=json`, 'application/json', MaxBytes, TimeoutMs, 'cyberspace-hub orbit feed');
+    return JSON.parse(body.toString('utf8'));
 }
 
 //  where a satellite is, and the rest, in words: shared with the 3D view
@@ -116,7 +105,7 @@ export function places(): Places | null {
     return placesRead;
 }
 
-export class Orbits {
+export class Orbits extends Poller {
     onChange: (() => void) | null = null;
     private readonly dir: string;
     private readonly wanted: string[];
@@ -127,8 +116,6 @@ export class Orbits {
     private readonly groups = new Map<string, OrbitGroup>();
     private readonly tried = new Map<string, number>();
     private served: { body: Buffer; etag: string } | null = null;
-    private timer: ReturnType<typeof setInterval> | null = null;
-    private busy = false;
 
     constructor(
         dir: string,
@@ -138,6 +125,7 @@ export class Orbits {
         now: () => number = Date.now,
         get: (group: string) => Promise<unknown> = fetchGroup
     ) {
+        super(LookMs);
         this.dir = dir;
         this.wanted = wanted.filter(g => g in OrbitGroups);
         this.everyMs = Math.max(MinEveryHours, everyHours) * 3600_000;
@@ -152,56 +140,35 @@ export class Orbits {
         }
     }
 
-    //  Fetching what's due now, and every so often after
-    start(): void {
-        void this.tick();
-        this.timer = setInterval(() => void this.tick(), LookMs);
-        this.timer.unref?.();
-    }
-
-    stop(): void {
-        if (this.timer) {
-            clearInterval(this.timer);
-        }
-    }
-
     //  Each group that's due, one at a time: older than the admin's hours,
     //  and not asked for in the last two
-    async tick(): Promise<void> {
-        if (this.busy) {
-            return;
-        }
-        this.busy = true;
-        try {
-            for (const g of this.wanted) {
-                const have = this.groups.get(g);
-                const age = have ? this.now() - Date.parse(have.at) : Infinity;
-                const last = this.tried.get(g) ?? -Infinity;
-                if (age < this.everyMs || this.now() - last < MinEveryHours * 3600_000) {
-                    continue;
-                }
-                this.tried.set(g, this.now());
-                try {
-                    const raw = await this.get(g);
-                    if (!Array.isArray(raw)) {
-                        throw new Error('not a list');
-                    }
-                    const sats = raw.slice(0, MaxSats).map(elementsOf).filter((x): x is Elements => !!x);
-                    if (!sats.length) {
-                        throw new Error('no satellites in it');
-                    }
-                    const got: OrbitGroup = { group: g, at: new Date(this.now()).toISOString(), sats };
-                    this.groups.set(g, got);
-                    this.write(got);
-                    this.served = null;
-                    this.log(`orbits: ${g}, ${sats.length} satellites`);
-                    this.onChange?.();
-                } catch (e) {
-                    this.log(`orbits: ${g} not fetched (${(e as Error).message}); kept what was had`);
-                }
+    protected async poll(): Promise<void> {
+        for (const g of this.wanted) {
+            const have = this.groups.get(g);
+            const age = have ? this.now() - Date.parse(have.at) : Infinity;
+            const last = this.tried.get(g) ?? -Infinity;
+            if (age < this.everyMs || this.now() - last < MinEveryHours * 3600_000) {
+                continue;
             }
-        } finally {
-            this.busy = false;
+            this.tried.set(g, this.now());
+            try {
+                const raw = await this.get(g);
+                if (!Array.isArray(raw)) {
+                    throw new Error('not a list');
+                }
+                const sats = raw.slice(0, MaxSats).map(elementsOf).filter((x): x is Elements => !!x);
+                if (!sats.length) {
+                    throw new Error('no satellites in it');
+                }
+                const got: OrbitGroup = { group: g, at: new Date(this.now()).toISOString(), sats };
+                this.groups.set(g, got);
+                this.write(got);
+                this.served = null;
+                this.log(`orbits: ${g}, ${sats.length} satellites`);
+                this.onChange?.();
+            } catch (e) {
+                this.log(`orbits: ${g} not fetched (${(e as Error).message}); kept what was had`);
+            }
         }
     }
 
@@ -220,8 +187,7 @@ export class Orbits {
             const groups = this.wanted
                 .filter(g => this.groups.has(g))
                 .map(g => ({ group: g, title: OrbitGroups[g], at: this.groups.get(g)!.at, sats: this.groups.get(g)!.sats }));
-            const body = Buffer.from(JSON.stringify({ source: 'CelesTrak', groups }));
-            this.served = { body, etag: `"${createHash('sha256').update(body).digest('hex').slice(0, 32)}"` };
+            this.served = served(Buffer.from(JSON.stringify({ source: 'CelesTrak', groups })));
         }
         return this.served;
     }
@@ -280,10 +246,7 @@ export class Orbits {
 
     private write(g: OrbitGroup): void {
         try {
-            mkdirSync(this.dir, { recursive: true });
-            const tmp = `${this.path(g.group)}.tmp`;
-            writeFileSync(tmp, JSON.stringify({ at: g.at, sats: g.sats }));
-            renameSync(tmp, this.path(g.group));
+            keepFile(this.dir, `${g.group}.json`, JSON.stringify({ at: g.at, sats: g.sats }));
         } catch (e) {
             this.log(`orbits: couldn't keep ${g.group} (${(e as Error).message})`);
         }

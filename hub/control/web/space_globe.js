@@ -16,6 +16,7 @@ import {
     AdditiveBlending,
     BufferGeometry,
     Color,
+    DataTexture,
     FileLoader,
     Float32BufferAttribute,
     Group,
@@ -67,8 +68,10 @@ const GlobeVertex = `
 varying vec2 vUv;
 varying vec3 vNormal;
 varying vec3 vToEye;
+varying vec3 vLocal;
 void main() {
     vUv = uv;
+    vLocal = normalize(position);
     vec4 world = modelMatrix * vec4(position, 1.0);
     vNormal = normalize(mat3(modelMatrix) * normal);
     vToEye = cameraPosition - world.xyz;
@@ -82,14 +85,43 @@ const GlobeFragment = `
 uniform sampler2D day;
 uniform sampler2D night;
 uniform vec3 sun;
+uniform sampler2D epic0;
+uniform sampler2D epic1;
+uniform sampler2D epic2;
+uniform sampler2D epic3;
+uniform vec3 epicDir[4];
+uniform float epicScale[4];
+uniform float epicGain;
 varying vec2 vUv;
 varying vec3 vNormal;
 varying vec3 vToEye;
+varying vec3 vLocal;
+//  an EPIC picture (H50) on the side it was taken from: the point's place
+//  on the disc, as seen from |d| (the globe's own frame), north up; faded
+//  out towards the disc's edge, where the picture is stretched
+vec4 epicAt(sampler2D map, vec3 d, float scale, vec3 p) {
+    float c = dot(p, d);
+    if (scale <= 0.0 || c <= 0.0) {
+        return vec4(0.0);
+    }
+    vec3 up = normalize(vec3(0.0, 1.0, 0.0) - d * d.y);
+    vec3 right = cross(up, d);
+    vec2 at = 0.5 + 0.5 * scale * vec2(dot(p, right), dot(p, up));
+    float w = smoothstep(0.2, 0.55, c);
+    return vec4(texture2D(map, at).rgb * w, w);
+}
 void main() {
     vec3 n = normalize(vNormal);
     float lit = dot(n, sun);
     float daylight = smoothstep(-0.1, 0.15, lit);
-    vec3 dayColour = texture2D(day, vUv).rgb * (0.06 + 1.1 * max(lit, 0.0));
+    vec3 p = normalize(vLocal);
+    vec4 seen = epicAt(epic0, epicDir[0], epicScale[0], p) + epicAt(epic1, epicDir[1], epicScale[1], p)
+        + epicAt(epic2, epicDir[2], epicScale[2], p) + epicAt(epic3, epicDir[3], epicScale[3], p);
+    vec3 ground = texture2D(day, vUv).rgb;
+    if (seen.a > 0.0) {
+        ground = mix(ground, min(seen.rgb / seen.a * epicGain, vec3(1.0)), clamp(seen.a, 0.0, 1.0));
+    }
+    vec3 dayColour = ground * (0.06 + 1.1 * max(lit, 0.0));
     vec3 nightColour = texture2D(night, vUv).rgb * 1.4;
     vec3 colour = mix(nightColour, dayColour, daylight);
     float edge = pow(1.0 - max(dot(n, normalize(vToEye)), 0.0), 3.0);
@@ -107,15 +139,32 @@ export class Globe {
     //  |orbits|: when the hub last fetched satellites' orbits (step 2), to
     //  draw them round it; null for none. |raised|: their heights raised.
     //  |groups|: those of the hub's groups it shows (null for all)
-    constructor(name, size, detail, orbits = null, raised = false, groups = null) {
+    //  |epic|: when the newest of EPIC's pictures the hub keeps was taken,
+    //  to lay them on its day side; null for none
+    constructor(name, size, detail, orbits = null, raised = false, groups = null, epic = null) {
         const p = Pictures[name] || Pictures.earth;
         const n = 'low' === detail || 'debug' === detail ? '2k' : '4k';
         this.sun = new Vector3(1, 0, 0);
         this.material = new ShaderMaterial({
-            uniforms: { day: { value: picture(p.day(n)) }, night: { value: picture(p.night(n)) }, sun: { value: this.sun } },
+            uniforms: {
+                day: { value: picture(p.day(n)) },
+                night: { value: picture(p.night(n)) },
+                sun: { value: this.sun },
+                epic0: { value: blank() },
+                epic1: { value: blank() },
+                epic2: { value: blank() },
+                epic3: { value: blank() },
+                epicDir: { value: [new Vector3(), new Vector3(), new Vector3(), new Vector3()] },
+                epicScale: { value: [0, 0, 0, 0] },
+                epicGain: { value: EpicGain },
+            },
             vertexShader: GlobeVertex,
             fragmentShader: GlobeFragment,
         });
+        this.epicTextures = [];
+        if (epic) {
+            this.layEpic(epic);
+        }
         this.mesh = new Mesh(new SphereGeometry(size / 2, 96, 64), this.material);
         this.group = new Group();
         this.group.add(this.mesh);
@@ -124,6 +173,34 @@ export class Globe {
         if (this.satellites) {
             this.group.add(this.satellites.group);
         }
+    }
+
+    //  EPIC's pictures (H50) as the hub keeps them, each on the side it was
+    //  taken from: the point under the disc's middle, as NASA gives it, in
+    //  the globe's own frame (so its clouds sit on the right ground), and
+    //  how much of the picture the disc fills from as far as DSCOVR was
+    layEpic(at) {
+        epicPictures(at).then(list => {
+            if (this.gone) {
+                return;
+            }
+            const u = this.material.uniforms;
+            list.slice(0, 4).forEach((e, i) => {
+                const d = e.dscovr;
+                const far = Math.hypot(d.x, d.y, d.z);
+                //  (latitude and longitude to the globe's axes: longitude 0
+                //  at +x, 90° east at -z, north up)
+                const lat = rad(e.centre.lat);
+                const lon = rad(e.centre.lon);
+                u.epicDir.value[i].set(Math.cos(lat) * Math.cos(lon), Math.sin(lat), -Math.cos(lat) * Math.sin(lon));
+                //  (its own, not shared: they change each day)
+                const t = loader.load(e.url);
+                t.colorSpace = SRGBColorSpace;
+                this.epicTextures.push(t);
+                u[`epic${i}`].value = t;
+                u.epicScale.value[i] = Math.tan(Math.asin(EarthKm / far)) / Math.tan(rad(EpicHalfView));
+            });
+        });
     }
 
     //  turned and lit for |ms| (the hub's clock)
@@ -147,10 +224,48 @@ export class Globe {
     }
 
     dispose() {
+        this.gone = true;
         this.mesh.geometry.dispose();
         this.material.dispose();
+        for (const t of this.epicTextures) {
+            t.dispose();
+        }
         this.satellites?.dispose();
     }
+}
+
+//  ---- EPIC's pictures ----
+
+//  EPIC's field of view, half of it, degrees: measured on its pictures
+//  (the disc 0.85 of the width at 0.264 degrees across, half)
+const EpicHalfView = 0.311;
+//  its pictures are a little darker than the Blue Marble's
+const EpicGain = 1.15;
+//  the list the hub serves (epic.ts), read once for each newest picture
+const EpicUrl = '/space/epic.json';
+let epicRead = { at: null, list: null };
+function epicPictures(at) {
+    if (epicRead.at !== at) {
+        epicRead = {
+            at,
+            list: new FileLoader()
+                .setResponseType('json')
+                .loadAsync(EpicUrl)
+                .then(d => (Array.isArray(d?.pictures) ? d.pictures.filter(p => p && p.dscovr && p.centre && /^\/space\/epic\/epic_1b_\d{14}\.jpg$/.test(p.url)) : []))
+                .catch(() => []),
+        };
+    }
+    return epicRead.list;
+}
+
+//  a black pixel, for a picture not there
+let blankPicture = null;
+function blank() {
+    if (!blankPicture) {
+        blankPicture = new DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+        blankPicture.needsUpdate = true;
+    }
+    return blankPicture;
 }
 
 //  ---- satellites (step 2) ----

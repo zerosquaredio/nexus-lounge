@@ -17,6 +17,7 @@ import { loadWebTerm } from './webterm.ts';
 import { AssetBlocks } from './asset_blocks.ts';
 import { Pictures } from './pictures.ts';
 import { Orbits } from './orbits.ts';
+import { Epic } from './epic.ts';
 import { MemberAssets } from './member_assets.ts';
 import { AssetLibrary } from './assets.ts';
 import { BoardArt } from './board_art.ts';
@@ -496,6 +497,13 @@ const orbits =
         ? new Orbits(join(dirname(config.database), 'orbits'), config.space.orbits.groups, config.space.orbits.everyHours, log)
         : null;
 orbits?.start();
+//  the Earth's pictures from NASA's EPIC (H50, epic.ts): the same, only
+//  when the admin turns them on
+const epic =
+    config.space.enabled && config.space.live.enabled && config.space.epic.enabled
+        ? new Epic(join(dirname(config.database), 'epic'), config.space.epic.everyHours, log)
+        : null;
+epic?.start();
 //  portraits boards offer for their members (member_assets.ts): only when
 //  turned on, from the boards the hub takes art from; kept beside the
 //  database, fetched as reports name them and checked again each minute
@@ -566,6 +574,7 @@ const site = createSite({
     nodeFiles,
     pictures,
     orbits,
+    epic,
     memberAssets,
     boardFiles,
     boardManifests,

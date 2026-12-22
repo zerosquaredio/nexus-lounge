@@ -494,6 +494,10 @@ export interface LiveSources {
     //  them on: what the hub has (a globe carries it, wired to the hub's
     //  node), and where satellites are now in words (/orbits)
     orbits?: { summary: () => { at: string; count: number } | null; words: (name: string) => string[] };
+    //  the Earth's pictures from NASA's EPIC (H50, epic.ts), where the
+    //  admin turned them on: when the newest was taken, and how many (a
+    //  globe connected to the hub carries it)
+    epic?: { summary: () => { at: string; count: number } | null };
     //  things builders made (building.ts, H36 step 3), and a building
     //  command as typed, by someone in the world: what it did, in their
     //  language (|accept|: their browser's Accept-Language)
@@ -879,6 +883,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 //  (the owner's, 2026-12-22: a globe made from a kit shows
                 //  none till it's connected)
                 .map(b => (b.globe && 'hub' === b.node && s.orbits?.summary() ? { ...b, orbits: s.orbits.summary()! } : b))
+                .map(b => (b.globe && 'hub' === b.node && s.epic?.summary() ? { ...b, epic: s.epic.summary()! } : b))
                 .map(b => {
                     //  its own look from the library, by name and number (step
                     //  c), else the hub's for its kind; none for a shape of its own

@@ -172,6 +172,7 @@ import { BoardThemePath, boardThemeSection, ThemeDeletePath, themeEditor, ThemeP
 import type { AssetLibrary, PublicItem } from './assets.ts';
 import type { Pictures } from './pictures.ts';
 import type { Orbits } from './orbits.ts';
+import type { Epic } from './epic.ts';
 import { claimsOf, type MemberAssets } from './member_assets.ts';
 import { sizeText, type BoardFiles } from './board_files.ts';
 import type { BoardManifests } from './board_manifests.ts';
@@ -316,6 +317,8 @@ export interface SiteDeps {
     pictures?: Pictures | null;
     //  satellites' orbits (H50 step 2), where the admin turned them on
     orbits?: Orbits | null;
+    //  the Earth's pictures from NASA's EPIC (H50), the same
+    epic?: Epic | null;
     //  portraits boards offer for their members (member_assets.ts)
     memberAssets?: MemberAssets | null;
     //  the files boards serve for the hub to keep (board_files.ts)
@@ -1365,6 +1368,7 @@ export function createSite(deps: SiteDeps): Site {
                       screens: screensNow,
                       built: () => building?.entities() ?? [],
                       orbits: deps.orbits ? { summary: () => deps.orbits!.summary(), words: (name: string) => deps.orbits!.words(name) } : undefined,
+                      epic: deps.epic ? { summary: () => deps.epic!.summary() } : undefined,
                       build: building
                           ? (did, text, accept) => {
                                 const first = accept?.split(',')[0]?.split(';')[0]?.trim();
@@ -1451,6 +1455,9 @@ export function createSite(deps: SiteDeps): Site {
     }
     if (deps.orbits && live) {
         deps.orbits.onChange = () => live.poke();
+    }
+    if (deps.epic && live) {
+        deps.epic.onChange = () => live.poke();
     }
     if (deps.memberAssets && live) {
         deps.memberAssets.onChange = () => live.poke();
@@ -7467,6 +7474,31 @@ ${footer()}`,
             }
             res.writeHead(200, { ...headers, 'Content-Type': 'application/json', 'Content-Length': String(f.body.length) });
             return void res.end('HEAD' === req.method ? undefined : f.body);
+        }
+
+        //  the Earth's pictures from NASA's EPIC (H50, epic.ts), where the
+        //  admin turned them on: the list, with where each was taken from,
+        //  and each picture kept, by name
+        if (deps.epic && live && '/space/epic.json' === path && ('GET' === req.method || 'HEAD' === req.method)) {
+            const f = deps.epic.file();
+            const headers = { 'Cache-Control': 'no-cache', ETag: f.etag, 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin' };
+            if (req.headers['if-none-match'] === f.etag) {
+                res.writeHead(304, headers);
+                return void res.end();
+            }
+            res.writeHead(200, { ...headers, 'Content-Type': 'application/json', 'Content-Length': String(f.body.length) });
+            return void res.end('HEAD' === req.method ? undefined : f.body);
+        }
+        const epicPicture = deps.epic && live && ('GET' === req.method || 'HEAD' === req.method) ? /^\/space\/epic\/(epic_1b_\d{14})\.jpg$/.exec(path) : null;
+        if (epicPicture) {
+            const body = deps.epic!.picture(epicPicture[1]!);
+            if (!body) {
+                res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+                return void res.end('Not found');
+            }
+            //  a picture never changes once taken
+            res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': String(body.length), 'Cache-Control': 'public, max-age=604800, immutable', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin' });
+            return void res.end('HEAD' === req.method ? undefined : body);
         }
 
         //  the model page's scripts, and the 3D view's (build_3d_view.md):
