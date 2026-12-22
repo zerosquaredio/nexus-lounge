@@ -726,3 +726,39 @@ each humanoid bone from its normalized one every update.
   take a `--simplify RATIO` (meshoptimizer, already among the hub's
   packages, through gltf-transform's simplify) and weld matching
   vertices first; a Low copy of such a model would use it too.
+
+## Animation sources weighed (2026-12-21)
+
+The owner asked for usable animations for humanoids, humanoids with
+tails and four-legged creatures. Nothing taken yet; the choices wait
+for the owner.
+
+- **Humanoids, usable:** Quaternius's Universal Animation Library (CC0,
+  45 free clips; the 6 shared clips come from it, so about 39 more are
+  there to take: jumps, crouching, swimming, more sitting, falls);
+  Universal Animation Library 2 (CC0, GLB, 130+ clips of which a
+  portion is free: combat, parkour, farming, fishing, more locomotion;
+  the same "universal humanoid rig", to be confirmed on the files);
+  Quaternius's Ultimate Modular Men and Women (CC0, 24 clips, a wave
+  among them); Carnegie Mellon's motion capture (free, raw, for motions
+  none of these have, a dance say).
+- **Humanoids, not usable here:** Mixamo (its files may not be handed
+  out, which a hub serving clips does), the Bandai Namco Research
+  Motiondataset (CC BY-NC 4.0: gallery only, by the NC rule), AMASS
+  (research only), MoCap Online's free packs (no raw files out).
+  VRoid's free VRM Animation set: terms unread (its pages refused an
+  automatic fetch); the owner to look.
+- **Tails:** no clips needed. A tailed avatar walks with the humanoid
+  clips through its humanoid bones, and a VRM's tail moves by its own
+  spring bones, as the Revali's does; a figure (not VRM) with a tail
+  would want a small sway of its own in the view (a spring-damper chain
+  on its tail's bones), code rather than files.
+- **Four-legged creatures:** there is no shared four-legged skeleton as
+  VRM is for people, so each creature brings its own clips, which the
+  hub already plays by name (idle, walk, run) for mobs and objects
+  (`fit_model.ts --clip`). Candidates: Quaternius's Ultimate Animated
+  Animal Pack (CC0, glTF, 12 animals, 12+ clips each: walk, gallop,
+  jump, attack, death and more), Farm Animal Pack and Animated Dinosaur
+  Pack (CC0, FBX and Blend, made glTF by Blender), Ultimate Monsters (50)
+  and Cute Animated Monsters (21) (CC0); Kenney's Cube Pets (CC0, in the
+  library). Truebones' Zoo is paid now ($100, royalty free).
