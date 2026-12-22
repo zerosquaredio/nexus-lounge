@@ -241,6 +241,42 @@ function fitAvatar(vrm, model) {
 //  the heights an avatar is drawn at as made
 const AvatarMetres = [0.3, 2.5];
 
+//  Someone's look turned about the ground between its feet (the owner's,
+//  2026-12-21), not its model's origin or its box's middle, which a tail
+//  or a shield pulls aside, so it turns on the spot: its avatar's feet,
+//  else its hips (a figure's by name); as it was where it names neither
+function centreOnFeet(model, vrm) {
+    model.updateWorldMatrix(true, true);
+    const bone = n => (vrm && vrm.humanoid && vrm.humanoid.getRawBoneNode(n)) || null;
+    let marks = ['leftFoot', 'rightFoot'].map(bone).filter(Boolean);
+    if (!marks.length) {
+        const hips = bone('hips') || model.getObjectByProperty('name', 'hips');
+        let found = hips;
+        if (!found) {
+            model.traverse(o => {
+                if (!found && !o.isMesh && /(^|[:_.\s-])(hips|pelvis)$/i.test(String(o.name || ''))) {
+                    found = o;
+                }
+            });
+        }
+        marks = found ? [found] : [];
+    }
+    if (!marks.length) {
+        return;
+    }
+    const at = new Vector3();
+    for (const m of marks) {
+        at.add(m.getWorldPosition(new Vector3()));
+    }
+    at.divideScalar(marks.length);
+    //  into the frame the model's position is in
+    if (model.parent) {
+        model.parent.worldToLocal(at);
+    }
+    model.position.x -= at.x;
+    model.position.z -= at.z;
+}
+
 //  how far the camera sits behind someone, in metres: from the start, and
 //  as near or as far as the wheel and - + take it
 const Behind = 3.5;
@@ -269,6 +305,10 @@ const DeckSize = 0.18;
 const PersonDeckColour = 0xd600ff;
 //  a deck worn at the hip: as wide, tall and deep as it may be drawn
 const HipDeckSize = [0.14, 0.22, 0.04];
+//  straight down, which a hip deck hangs along until laid on a thigh
+const Down = new Vector3(0, -1, 0);
+//  a figure's right upper leg, by the names figures give it
+const RightLegName = /^(?:.*[:_.\s-])?(?:upper_?leg[._\s-]?r|upleg[._\s-]?r|thigh[._\s-]?r|leg[._\s-]?right|right_?up(?:per)?_?leg|right_?thigh)$/i;
 //  what a block deck brightens toward as it works
 const White = new Color(0xffffff);
 //  How bright a deck's lights are at a moment (resource_node.md §1.2), 1 as
@@ -1938,8 +1978,40 @@ class View3D {
                     at.add(m.group.worldToLocal(h.getWorldPosition(v)));
                 }
                 at.divideScalar(hips.length);
-                //  out past the right hip: as wide as the legs are set apart
+                //  laid on the right thigh (the owner's, 2026-12-21): from the
+                //  hip joint toward the knee, tilted with it, out by the
+                //  thigh's thickness (a share of its length), so it sits flush
+                //  on a small figure, a person or a bird alike
                 const leg = this.rightLeg(m);
+                const knee = leg && this.kneeOf(m, leg);
+                if (knee) {
+                    const top = m.group.worldToLocal(leg.getWorldPosition(new Vector3()));
+                    const along = m.group.worldToLocal(knee.getWorldPosition(new Vector3())).sub(top);
+                    const len = along.length();
+                    if (len > 0.03) {
+                        const side = Math.sign(top.x - at.x) || -1;
+                        //  how far out the leg's own surface is, measured once
+                        //  for this look (its parts at the thigh's height)
+                        if (undefined === deck.userData.thigh) {
+                            deck.userData.thigh = this.thighReach(m, deck, top, top.clone().add(along), side);
+                        }
+                        along.divideScalar(len);
+                        //  no longer than the thigh, a small figure's a small deck
+                        const s = Math.min(1, Math.max(0.4, (len * 1.3) / HipDeckSize[1]));
+                        deck.scale.setScalar(s);
+                        const out = Math.min(0.25, Math.max(0.03, deck.userData.thigh ?? len * 0.2)) + (HipDeckSize[2] * s) / 2 + 0.005;
+                        //  its top a little below the joint, its middle half its
+                        //  length on down the thigh
+                        deck.position.copy(top).addScaledVector(along, len * 0.05 + (HipDeckSize[1] * s) / 2);
+                        deck.position.x += side * out;
+                        deck.position.y = Math.max(deck.position.y, (HipDeckSize[1] * s) / 2 + 0.02);
+                        deck.quaternion.setFromUnitVectors(Down, along);
+                        continue;
+                    }
+                }
+                deck.quaternion.identity();
+                deck.scale.setScalar(1);
+                //  else out past the right hip: as wide as the legs are set apart
                 const out = leg
                     ? Math.min(0.32, Math.max(0.12, Math.abs(m.group.worldToLocal(leg.getWorldPosition(v)).x - at.x) * 2 + 0.04))
                     : Math.min(0.6, (deck.userData.side || 0.2) * 0.85 + 0.03);
@@ -1959,10 +2031,96 @@ class View3D {
         return bone ? [bone] : this.hipsOf(m.group);
     }
 
-    //  Their right upper leg, where their avatar names one
+    //  How far out from the hip joint (|top|, to |knee|, in |m|'s frame)
+    //  the look's surface reaches on |side| (-1 or 1) at the thigh's height
+    //  and near it front to back: its parts' points as posed at rest, not
+    //  the deck's; null where none are there
+    thighReach(m, deck, top, knee, side) {
+        const lo = Math.min(top.y, knee.y);
+        const hi = Math.max(top.y, knee.y);
+        const near = Math.max(0.08, (hi - lo) * 0.8);
+        //  no farther than a thigh may be thick (not a hand hung beside it)
+        const most = Math.max(0.12, (hi - lo) * 0.8);
+        const inv = m.group.matrixWorld.clone().invert();
+        const p = new Vector3();
+        let far = null;
+        m.group.updateWorldMatrix(true, true);
+        m.group.traverse(o => {
+            const pos = o.isMesh && o.geometry && o.geometry.attributes.position;
+            if (!pos || isAncestor(deck, o)) {
+                return;
+            }
+            const to = o.matrixWorld.clone().premultiply(inv);
+            //  every point on a small part, a sample of a large one
+            const step = Math.max(1, Math.floor(pos.count / 20000));
+            for (let i = 0; i < pos.count; i += step) {
+                p.fromBufferAttribute(pos, i).applyMatrix4(to);
+                if (p.y < lo || p.y > hi || Math.abs(p.z - top.z) > near) {
+                    continue;
+                }
+                const d = (p.x - top.x) * side;
+                if (d > 0 && d <= most && (null === far || d > far)) {
+                    far = d;
+                }
+            }
+        });
+        return far;
+    }
+
+    //  The knee below |leg|: their avatar's, or a figure's by its name (or
+    //  the leg's first joint), none for a leg in one part
+    kneeOf(m, leg) {
+        const vrm = m.group.userData.vrm;
+        if (vrm && this.vrms.has(vrm) && vrm.humanoid) {
+            return vrm.humanoid.getRawBoneNode('rightLowerLeg') || null;
+        }
+        let knee = null;
+        let first = null;
+        leg.traverse(o => {
+            if (o === leg || o.isMesh) {
+                return;
+            }
+            if (!knee && /lower_?leg|shin|calf|knee|leg_?low/i.test(String(o.name || ''))) {
+                knee = o;
+            }
+            if (!first && o.isBone && o.parent === leg) {
+                first = o;
+            }
+        });
+        return knee || first;
+    }
+
+    //  Their right upper leg: their avatar's, or a figure's by its name
+    //  (upperleg.r, leg-right, RightUpLeg, thigh_R...), kept with its hips
     rightLeg(m) {
         const vrm = m.group.userData.vrm;
-        return (vrm && this.vrms.has(vrm) && vrm.humanoid && vrm.humanoid.getRawBoneNode('rightUpperLeg')) || null;
+        if (vrm && this.vrms.has(vrm) && vrm.humanoid) {
+            return vrm.humanoid.getRawBoneNode('rightUpperLeg') || null;
+        }
+        const key = m.group.children.map(o => o.uuid).join();
+        const kept = m.group.userData.rightLeg;
+        if (kept && kept.key === key) {
+            return kept.node;
+        }
+        //  a joint first; else another node, else a part named so (a figure
+        //  made of parts)
+        let bone = null;
+        let node = null;
+        let part = null;
+        m.group.traverse(o => {
+            if (RightLegName.test(String(o.name || ''))) {
+                if (o.isBone) {
+                    bone ??= o;
+                } else if (!o.isMesh) {
+                    node ??= o;
+                } else {
+                    part ??= o;
+                }
+            }
+        });
+        node = bone ?? node ?? part;
+        m.group.userData.rightLeg = { key, node };
+        return node;
     }
 
     //  What each person's deck carries now, from the wires that end at it:
@@ -2322,6 +2480,9 @@ class View3D {
                 heightTo(model, cm / 100);
             } else if ('person' === group.userData.kind && !vrm) {
                 heightTo(model, FigureMetres);
+            }
+            if ('person' === group.userData.kind) {
+                centreOnFeet(model, vrm);
             } else if ('object' === group.userData.kind && cm >= ModelHeights[0] && cm <= ModelHeights[1]) {
                 //  a mob or an object as tall as it's said to be, whatever
                 //  its file (things keep the size their builders gave them)
@@ -2355,6 +2516,14 @@ class View3D {
             }
             for (const h of hide) {
                 h.visible = false;
+            }
+            //  someone's look come: their deck again, at the hip now it has
+            //  hips (it hovered while the look was on its way)
+            if ('person' === group.userData.kind && !this.stopped) {
+                const z = this.map.zone();
+                if (z && z.layout) {
+                    this.syncDecks(z);
+                }
             }
             for (const book of flipbooksOf(model)) {
                 this.flipbooks.add(book);
