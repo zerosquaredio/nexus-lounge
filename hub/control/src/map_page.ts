@@ -269,6 +269,10 @@ ${WorldCss}
 .map circle.speaking { fill: none; stroke: var(--accent); stroke-width: 2; opacity: .8; }
 .voice-bar button[aria-pressed="true"] { font-weight: bold; }
 .map line.link { stroke: var(--accent); stroke-opacity: .35; stroke-dasharray: 3 4; }
+.map .wires line { stroke-width: 2; stroke-opacity: .85; stroke-linecap: round; }
+.map .wires line.seat { stroke-dasharray: 6 3; }
+.map .wires .iface { fill: #c8f0ff; fill-opacity: .7; stroke: #fff; stroke-width: 1.5; }
+.map .near .wires text { font-size: calc(10px * var(--mt, 1)); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
 .map image.emblem { image-rendering: pixelated; }
 .map .place.off image.emblem { opacity: .5; }
 .map .badge rect { fill: var(--bg); stroke: var(--accent); stroke-width: 1; }
@@ -390,6 +394,8 @@ body > .screen-view { position: fixed; z-index: 60; }
 <label for="label-size">Label size</label> <select id="label-size"><option value="s">Small</option><option value="m" selected>Medium</option><option value="l">Large</option></select></p>
 <p><button type="button" id="world-full" aria-pressed="false" title="Full screen (V)">Full screen</button>
 <button type="button" id="face-open" title="Faces and emoji (R)">Faces and emoji</button></p>
+<div id="menu-2d"><h3>The map</h3><div class="menu-tools"><button type="button" id="map-wires" aria-pressed="false" title="Show the room's connections: each thing a node drives wired to the room's node interface, in its node's colour, and players' chairs to their game in gold (always shown at Debug)">Wires</button>
+<button type="button" id="map-debug" aria-pressed="false" title="The Debug view: the wires, each named, and who made each model (the 3D view's Detail: Debug)">Debug</button></div></div>
 <div id="menu-3d" hidden><h3>The 3D view</h3><div id="menu-tools" class="menu-tools"></div></div>
 <details id="room-sound" class="room-sound" hidden><summary>Room sound</summary>
 <div id="room-sound-ctl"></div></details>
@@ -522,6 +528,78 @@ ${RoomSoundJs}
     //  and its Wires switch (resource_node.md §1.2)
     var wires3d = false;
     try { wires3d = '1' === localStorage.getItem('hub-wires-3d'); } catch (e) { /* none kept */ }
+    //  kept for both views: the map beside the 3D view draws them too
+    function setWires(on) {
+        wires3d = !!on;
+        try { localStorage.setItem('hub-wires-3d', on ? '1' : '0'); } catch (e) { /* this page only */ }
+        mapTools();
+        if (state) { draw(); }
+    }
+    function setDetail(d) {
+        var was = detail3d;
+        detail3d = d;
+        try { if (d) { localStorage.setItem('hub-detail-3d', d); } else { localStorage.removeItem('hub-detail-3d'); } } catch (e) { /* this page only */ }
+        mapTools();
+        if (state && ('debug' === was) !== ('debug' === d)) { draw(); }
+    }
+    //  the map's own Wires and Debug (the 3D view's Detail: Debug); Debug
+    //  off puts back the detail chosen before it, else none (the 3D view's
+    //  own choice)
+    var detailBefore = null;
+    function mapTools() {
+        var w = byId('map-wires'), d = byId('map-debug');
+        if (w) { w.setAttribute('aria-pressed', wires3d ? 'true' : 'false'); }
+        if (d) { d.setAttribute('aria-pressed', 'debug' === detail3d ? 'true' : 'false'); }
+    }
+    //  the wires' colours and where the room's node interface is, as the
+    //  3D view has them (web/wire_plan.js): fetched when first drawn
+    var wirePlan = null, wirePlanAsked = false;
+    function wiresShown() { return wires3d || 'debug' === detail3d; }
+    //  A room's wires on the map (resource_node.md §1.2), under what's in
+    //  it: from each wired thing (|placed|: where each was drawn, by id) to
+    //  the room's node interface, a mark on its wall, or to what it's wired
+    //  to (a person's deck, a game's table); named at Debug
+    function drawWires(g, zone, placed) {
+        if (!wiresShown() || !state.links) { return; }
+        if (!wirePlan) {
+            if (!wirePlanAsked) {
+                wirePlanAsked = true;
+                import('/web/wire_plan.js').then(function (m) { wirePlan = m; draw(); }).catch(function () { wirePlanAsked = false; });
+            }
+            return;
+        }
+        var P = wirePlan, debug = 'debug' === detail3d, here = [];
+        state.links.forEach(function (l) { if (l.zone === zone.id) { here.push(l); } });
+        if (!here.length) { return; }
+        //  the interface's place, worked out as the 3D view does: by all
+        //  that's wired to it, clear of the ways through and what's built
+        var others = [];
+        state.entities.forEach(function (t) { if ('built' === t.type && t.zone === zone.id && t.at) { others.push(t.at); } });
+        var things = here.map(function (l) { return placed[l.from]; }).filter(Boolean).map(function (p) { return p.m; });
+        //  (kept inside the map: a wall may be its very edge)
+        var iq = project(zone, P.ifaceSpot(zone, P.waysOf(zone), 0, things, others));
+        iq = { x: Math.max(8, Math.min(W - 8, iq.x)), y: Math.max(8, Math.min(H - 8, iq.y)) };
+        var layer = el('g', { class: 'wires' }), toIface = false;
+        here.forEach(function (l) {
+            var a = placed[l.from], iface = /^iface:/.test(l.to), b = iface ? { q: iq } : placed[l.to];
+            if (!a || !b) { return; }
+            toIface = toIface || iface;
+            var colour = P.cssColour(P.wireHex(l)), words = P.wireWords(l);
+            var line = el('line', { class: l.kind || 'data', x1: a.q.x, y1: a.q.y, x2: b.q.x, y2: b.q.y, style: 'stroke:' + colour });
+            line.appendChild(el('title', {}, nearName(zone, l.from) + ' to ' + (iface ? 'the room’s node interface' : nearName(zone, l.to)) + ': ' + words));
+            layer.appendChild(line);
+            if (debug) {
+                //  left of the wire, clear of the names to the right of things
+                layer.appendChild(el('text', { x: (a.q.x + b.q.x) / 2 - 8, y: (a.q.y + b.q.y) / 2 + 4, 'text-anchor': 'end', style: 'fill:' + colour }, words));
+            }
+        });
+        if (toIface) {
+            var mark = el('circle', { class: 'iface', cx: iq.x, cy: iq.y, r: 6 });
+            mark.appendChild(el('title', {}, 'The room’s node interface: every node with something here meets the room here'));
+            layer.appendChild(mark);
+        }
+        g.insertBefore(layer, g.firstChild);
+    }
     //  the 3D view's background: 'light' or 'dark', or '' for the page's own
     var backdrop3d = '';
     try { backdrop3d = localStorage.getItem('hub-backdrop-3d') || ''; } catch (e) { /* none kept */ }
@@ -2874,7 +2952,7 @@ ${RoomSoundJs}
             }
             return inside(x, y);
         };
-        var heights = [];
+        var heights = [], placed = {};
         var where = function (item, label, mineToo) {
             var m = posAt(item, zone), q = project(zone, m);
             moving = moving || m.moving;
@@ -2891,6 +2969,7 @@ ${RoomSoundJs}
         mobsAt(zone.id).forEach(function (o) {
             if (!o.at) { return; }
             var q = where(o, o.title), m = el('g', { class: 'mob' });
+            placed[o.id] = { q: q, m: posAt(o, zone) };
             var big = lift(m, q, q.y3, zone);
             m.appendChild(el('title', {}, o.note ? describe(o) : o.title + ': ' + o.mob.short));
             var mobIcon = iconOf(o);
@@ -2918,6 +2997,7 @@ ${RoomSoundJs}
             if (!item || !item.at) { return; }
             var you_ = person.id === you ? ' you' : '';
             var q = where(item, person.label, !!you_);
+            placed[person.id] = { q: q, m: posAt(item, zone) };
             var big = lift(g, q, q.y3, zone);
             var boards = boardsOf(person.id, zone);
             boards.forEach(function (b) {
@@ -2977,6 +3057,9 @@ ${RoomSoundJs}
             if (dragging && 'thing' === dragging.kind && dragging.id === t.id && dragging.moved) { b.setAttribute('transform', 'translate(' + dragging.dx + ' ' + dragging.dy + ')'); }
             //  its footprint, where its size is set (5b), turned as it faces
             if (by && !t.grabbed) { q = { x: q.x + 7, y: q.y - 7 }; }
+            placed[t.id] = { q: q, m: byAt || flown || t.at };
+            //  a game it holds (a chessboard on a table) is where it is
+            if (t.game && !placed[t.game]) { placed[t.game] = placed[t.id]; }
             //  its colour, and its size as play changed it (10d)
             var tint = (t.play && t.play.colour) || t.colour, scale = (t.play && t.play.scale) || 1;
             //  lit or dark (10e): a light lit unless play put it out
@@ -3074,6 +3157,7 @@ ${RoomSoundJs}
             b.appendChild(ball);
             g.appendChild(b);
         });
+        drawWires(g, zone, placed);
         drawAltimeter(g, zone, heights, mine);
         if (nearLayer && nearLayer.parentNode) { nearLayer.parentNode.removeChild(nearLayer); }
         svg.appendChild(g);
@@ -5007,8 +5091,8 @@ ${RoomSoundJs}
         //  their mouths' shapes now (build_voice.md step 6), by DID: a Map
         mouths: function () { return voice && voice.mouths ? voice.mouths() : null; },
         setBackdrop: function (b) { backdrop3d = b; try { localStorage.setItem('hub-backdrop-3d', b); } catch (e) { /* this page only */ } },
-        setWires: function (on) { wires3d = !!on; try { localStorage.setItem('hub-wires-3d', on ? '1' : '0'); } catch (e) { /* this page only */ } },
-        setDetail: function (d) { var was = detail3d; detail3d = d; try { localStorage.setItem('hub-detail-3d', d); } catch (e) { /* this page only */ } if (('debug' === was) !== ('debug' === d)) { draw(); } },
+        setWires: setWires,
+        setDetail: setDetail,
         throwAim: function () { return throwAim; },
         throwAt: throwAt,
         useAim: function () { return useAim; },
@@ -5045,6 +5129,7 @@ ${RoomSoundJs}
         placeMap();
         showBuild();
         box3d.hidden = false;
+        byId('menu-2d').hidden = true;
         try { localStorage.setItem('hub-world-view', '3d'); } catch (err) { /* this page only */ }
         //  the 3D view given the view API alone (web/view_api.js, H42 step
         //  1), not the whole of window.hubMap
@@ -5077,6 +5162,7 @@ ${RoomSoundJs}
         byId('menu-tools').textContent = '';
         byId('menu-help-3d').textContent = '';
         byId('menu-3d').hidden = true;
+        byId('menu-2d').hidden = false;
         threeD = false;
         placeMap();
         viewYaw = null;
@@ -5472,6 +5558,11 @@ ${RoomSoundJs}
         wheelFrom = null;
     }
     document.addEventListener('click', function (e) { if (!wheel.hidden && !wheel.contains(e.target) && e.target !== byId('face-open')) { closeWheel(); } });
+    byId('map-wires').addEventListener('click', function () { setWires(!wires3d); });
+    byId('map-debug').addEventListener('click', function () {
+        if ('debug' === detail3d) { setDetail(detailBefore); } else { detailBefore = detail3d; setDetail('debug'); }
+    });
+    mapTools();
     byId('face-open').addEventListener('click', function () { byId('world-menu').open = false; openWheel(threeD ? document.querySelector('#space-3d canvas') : svg); });
 
     var comingsAt = null, comingsWho = new Map(), comings = byId('space-news');

@@ -71,6 +71,14 @@ The **Menu** holds the rest:
   **V** again to leave.
 - In 3D, the view's own buttons: first person, nearer and farther, the
   room's sound, the background, Detail, Wires.
+- On the 2D map, **Wires** and **Debug**. Wires draws the room's
+  connections on the map, as the 3D view does: a line from each thing a
+  node drives to the room's node interface (a pale dot on a wall), in its
+  node's colour, and a gold line from each player's chair to its game.
+  Debug names each line, and adds who made each model to the list beside
+  the map. Both are the 3D view's own settings too (Debug is its Detail:
+  Debug), so turning one on in either view turns it on in both, and the
+  map beside the 3D view follows them.
 - **Room sound**, for those who may set it, and **How to move**.
 - **The chat in its own window**; closing that window brings it back.
 
@@ -671,8 +679,8 @@ build panel's **Seats and hand holds**, **A player's seat at** the game,
 that side's seat at the game, as if you'd chosen Sit; stand up before the
 first move and the seat is free again. Once the game is going the
 players stay put as always. Two people sitting down in the two chairs
-are the game's players. In 3D, with **Wires** on (or at Debug), a gold
-line joins each chair to its game; a chair's window (F) says who is
+are the game's players. With **Wires** on (or at Debug), in 3D or on
+the map, a gold line joins each chair to its game; a chair's window (F) says who is
 sitting in it.
 
 ## In a board's door

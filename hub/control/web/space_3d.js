@@ -74,6 +74,7 @@ import { HDRLoader } from '../vendor/three/examples/jsm/loaders/HDRLoader.js';
 import { avatarClips, fetchGlb, fitArms, freeModel, restingPose, sharedArmFit, useRenderer } from './model_load.js';
 import { Effects } from './space_fx.js';
 import { meshBox, nodeColour, Wires } from './space_wires.js';
+import { gateFrame, waysOf } from './wire_plan.js';
 import { DeckScreen, isScreenPart, RainScreen, screenParts, showOn } from './space_screens.js';
 import { ChessSet, setParts, squareAt, squareMiddle, squareWords } from './space_chess.js';
 import { movesFrom } from './chess_moves.js';
@@ -689,22 +690,6 @@ function faceTexture(url, colour, onReady) {
     }
     faces.set(key, texture);
     return texture;
-}
-
-//  Where a gate's middle is on its wall, and which way the wall faces
-function gateFrame(zone, g) {
-    const hx = zone.layout.size.x / 2;
-    const hz = zone.layout.size.z / 2;
-    switch (g.wall) {
-        case 'north':
-            return { x: g.at, z: -hz, turn: 0 };
-        case 'south':
-            return { x: g.at, z: hz, turn: Math.PI };
-        case 'east':
-            return { x: hx, z: g.at, turn: -Math.PI / 2 };
-        default:
-            return { x: -hx, z: g.at, turn: Math.PI / 2 };
-    }
 }
 
 class View3D {
@@ -2259,12 +2244,7 @@ class View3D {
             return m ? m.group.getObjectByName('deck') || m.group : objects.get(id) || null;
         };
         //  its ways through, for the wall the node interface goes on
-        const spots = zone.layout.spots || {};
-        const ways = [
-            ...(zone.exits || []).map(x => spots['exit:' + x.name]),
-            ...(zone.portals || []).map(p => spots['portal:' + p.name]),
-            ...(zone.gates || []).map(g => gateFrame(zone, g)),
-        ].filter(Boolean);
+        const ways = waysOf(zone);
         //  what stands or hangs in the room, for a clear place on the wall
         const built = [...this.movers.entries()].filter(([id]) => id.startsWith('built:'));
         const others = built.map(([, m]) => m.group.position);

@@ -8,6 +8,7 @@
 //  for the things traced alone.
 
 import { floorWay } from './floor_way.js';
+import { ifaceSpot, linkNodes, nodeHex, wireHex } from './wire_plan.js';
 import {
     AdditiveBlending,
     Box3,
@@ -24,14 +25,8 @@ import {
     Vector3,
 } from '../vendor/three/build/three.module.js';
 
-//  Colours from the owner's cyberpunk palette (Color Hex's Cyberpunk, 2026-12-14):
-//  the hub's own its neon mint; boards' and other hubs' nodes its cyan,
-//  cobalt and violet; people's its magenta, and an orange beside it (the
-//  palette has none). Reds are kept for trouble (a broken link, say), so
-//  no node is one
-const Boards = [0x00b8ff, 0x001eff, 0xbd00ff];
-const People = [0xd600ff, 0xff9f00];
-export const HubColour = 0x00ff9f;
+//  each node's colour, each wire's, and where the room's node interface
+//  is: the map's wires too (wire_plan.js)
 const White = 0xffffff;
 const PulseWhite = new Color(0xffffff);
 const IfaceRadius = 0.25;
@@ -39,86 +34,11 @@ const PacketSpeed = 1.2;
 
 //  A node's colour, from its id and whose it is (|of|: hub, board or
 //  person): the same in every room and every view
-export function nodeColour(id, of) {
-    if (!id || 'hub' === id) {
-        return new Color(HubColour);
-    }
-    let h = 7;
-    for (let i = 0; i < id.length; i++) {
-        h = (h * 31 + id.charCodeAt(i)) >>> 0;
-    }
-    //  one of its kind's, lighter or darker by the id, so nodes of a kind
-    //  differ (cobalt lifted, to be seen against a dark room)
-    const list = 'hub' === of ? [HubColour] : 'person' === of || id.startsWith('person:') ? People : Boards;
-    const c = new Color(list[h % list.length]);
-    const hsl = c.getHSL({});
-    const light = Math.max(0.4, hsl.l) + (((h >>> 8) % 5) - 2) * 0.05;
-    return c.setHSL(hsl.h, hsl.s, Math.min(0.7, Math.max(0.38, light)));
-}
+export const nodeColour = (id, of) => new Color(nodeHex(id, of));
 
-//  A link's nodes: a node terminal's, or the one driving a thing
-export const linkNodes = link => link.nodes || (link.node ? [link.node] : []);
-
-//  A wire's colour: its node's; a node terminal's opening several, white
-//  a seat's link to its game (no node's): a soft gold
-const SeatLink = 0xe8c547;
-export const wireColour = link => {
-    if ('seat' === link.kind) {
-        return new Color(SeatLink);
-    }
-    const nodes = linkNodes(link);
-    return 1 === nodes.length ? nodeColour(nodes[0], link.of) : new Color(White);
-};
-
-//  Where a room's node interface is: the middle of a wall clear of its ways
-//  through (|ways|, points on the floor), the one nearest the things wired
-//  to it (|things|), else the wall farthest from the ways; at half the
-//  walls' height, and which way that wall faces; moved along the wall to
-//  the nearest place clear of what's on it (|others|: a sign, say)
-export const ClearOfWays = 2;
-const ClearOfThings = 1.2;
-export function ifaceSpot(zone, ways, wallHeight, things = [], others = []) {
-    const wall = pick(zone, ways, things);
-    const along = 0 === wall.turn || Math.PI === wall.turn ? 'x' : 'z';
-    const half = (along === 'x' ? zone.layout.size.x : zone.layout.size.z) / 2 - 1;
-    for (let d = 0; d <= half; d += 0.5) {
-        for (const at of d ? [d, -d] : [0]) {
-            const p = { ...wall, [along]: at };
-            if (others.every(o => Math.hypot(o.x - p.x, o.z - p.z) >= ClearOfThings)) {
-                return { ...p, y: wallHeight / 2 };
-            }
-        }
-    }
-    return { ...wall, y: wallHeight / 2 };
-}
-
-function pick(zone, ways, things) {
-    const hx = zone.layout.size.x / 2;
-    const hz = zone.layout.size.z / 2;
-    const mids = [
-        { x: 0, z: -hz, turn: 0 },
-        { x: hx, z: 0, turn: -Math.PI / 2 },
-        { x: 0, z: hz, turn: Math.PI },
-        { x: -hx, z: 0, turn: Math.PI / 2 },
-    ];
-    const clear = mids.filter(m => ways.every(w => Math.hypot(w.x - m.x, w.z - m.z) >= ClearOfWays));
-    if (clear.length && things.length) {
-        const cx = things.reduce((a, t) => a + t.x, 0) / things.length;
-        const cz = things.reduce((a, t) => a + t.z, 0) / things.length;
-        const by = m => Math.hypot(cx - m.x, cz - m.z);
-        return clear.reduce((a, m) => (by(m) < by(a) ? m : a));
-    }
-    let best = mids[0];
-    let far = -1;
-    for (const m of mids) {
-        const near = ways.length ? Math.min(...ways.map(w => Math.hypot(w.x - m.x, w.z - m.z))) : Infinity;
-        if (near > far + 0.01) {
-            far = near;
-            best = m;
-        }
-    }
-    return best;
-}
+//  A wire's colour: its node's; a node terminal's opening several, white;
+//  a seat's link to its game (no node's), a soft gold
+export const wireColour = link => new Color(wireHex(link));
 
 //  The box round a group's meshes alone (not its sprites: a name tag)
 export function meshBox(group) {
