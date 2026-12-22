@@ -3220,8 +3220,9 @@ ${RoomSoundJs}
                 b.setAttribute('role', 'button');
                 b.setAttribute('aria-label', t.title + ' (a node terminal)');
                 pressable(b, function () { openTerminal(t.id, 'files'); }, function () { openTerminal(t.id, 'storage'); });
-            } else if (here && (t.carry || t.away || 'light' === t.kind || (t.reacts || []).some(function (x) { return 'used' === x.on; }))) {
-                //  one that may be carried (10a): its panel, with Pick up
+            } else if (here && (t.carry || t.away || 'light' === t.kind || t.globe || (t.reacts || []).some(function (x) { return 'used' === x.on; }))) {
+                //  one that may be carried (10a): its panel, with Pick up;
+                //  a globe (H50): its panel, with the Earth laid flat
                 b.setAttribute('tabindex', '0');
                 b.setAttribute('role', 'button');
                 b.setAttribute('aria-label', t.title);

@@ -84,6 +84,8 @@ import { meshBox, nodeColour, Wires } from './space_wires.js';
 import { gateFrame, waysOf } from './wire_plan.js';
 import { isSphere, lowOf, outlineOf, turnOf as wallTurn } from './room_shape.js';
 import { Globe, PickPixels, StarSky } from './space_globe.js';
+//  how near a dot over the globe's face must be to be picked, pixels
+const FacePickPixels = 4;
 import { DeckScreen, isScreenPart, RainScreen, screenParts, showOn } from './space_screens.js';
 import { ChessSet, setParts, squareAt, squareMiddle, squareWords } from './space_chess.js';
 import { movesFrom } from './chess_moves.js';
@@ -1737,7 +1739,8 @@ class View3D {
     //  finger reaches further than a mouse
     satAt(e) {
         const r = this.canvas.getBoundingClientRect();
-        const within = 'touch' === e.pointerType ? 2 * PickPixels : PickPixels;
+        const finger = 'touch' === e.pointerType ? 2 : 1;
+        this.raycaster.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
         let best = null;
         for (const g of this.globes) {
             if (!g.satellites || !g.shown) {
@@ -1750,7 +1753,12 @@ class View3D {
             if (o !== this.scene) {
                 continue;
             }
-            const hit = g.satellites.near(this.camera, e.clientX - r.left, e.clientY - r.top, r.width, r.height, within);
+            //  over the globe's face: the globe itself is what's clicked
+            //  (its panel) unless the pointer is right on a dot, and those
+            //  behind it are hidden
+            const face = this.raycaster.intersectObject(g.mesh, false)[0];
+            const within = (face ? FacePickPixels : PickPixels) * finger;
+            const hit = g.satellites.near(this.camera, e.clientX - r.left, e.clientY - r.top, r.width, r.height, within, face ? face.distance : Infinity);
             if (hit && (!best || hit.d < best.hit.d)) {
                 best = { globe: g, hit };
             }

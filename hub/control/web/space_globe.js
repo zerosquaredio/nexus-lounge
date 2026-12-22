@@ -360,15 +360,22 @@ export class Satellites {
     }
 
     //  The dot nearest |x|, |y| (pixels in a view |w| by |h| seen by
-    //  |camera|), within |within| pixels: { set, i, d } or null
-    near(camera, x, y, w, h, within = PickPixels) {
+    //  |camera|), within |within| pixels and no further from the camera
+    //  than |before| metres (where the globe is in the way, those behind
+    //  it can't be seen, so aren't picked): { set, i, d } or null
+    near(camera, x, y, w, h, within = PickPixels, before = Infinity) {
         const v = new Vector3();
+        const eye = camera.getWorldPosition(new Vector3());
         let best = null;
         for (const set of this.sets) {
             const pos = set.points.geometry.attributes.position;
             const m = set.points.matrixWorld;
             for (let i = 0; i < pos.count; i++) {
-                v.fromBufferAttribute(pos, i).applyMatrix4(m).project(camera);
+                v.fromBufferAttribute(pos, i).applyMatrix4(m);
+                if (v.distanceTo(eye) > before) {
+                    continue;
+                }
+                v.project(camera);
                 if (v.z < -1 || v.z > 1) {
                     continue;
                 }
