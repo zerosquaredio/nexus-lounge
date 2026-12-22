@@ -30,9 +30,9 @@ import {
     type Kind,
 } from './placement.ts';
 import { inside, layoutOf, point, type Layout, type Point, type Size } from './space.ts';
-import { outlineOf, Shapes as RoomShapes, type Shape as RoomShape } from '../web/room_shape.js';
+import { isSphere, lowOf, outlineOf, Shapes as RoomShapes, type Shape as RoomShape } from '../web/room_shape.js';
 import { furnitureOfSeat, furnitureSeatAt, type Furniture } from './board_places.ts';
-import { DefaultHeight, drifting, flight, type Physics } from './physics.ts';
+import { DefaultHeight, DefaultPhysics, drifting, flight, type Physics } from './physics.ts';
 import { Protocols } from './protocols.ts';
 import type { Strings, UnitSystem } from './strings.ts';
 import { BoardItems, DefaultItems, facingOf, FeatureNameRe, HandHeight, placesOf, TextRules, ThrowMaxSpeed, turningOf, type Turning, type Move, type OwnExit, type Place, type TextRule, type World } from './world.ts';
@@ -636,6 +636,8 @@ const Done = new Set([
     'build.shaped.octagon',
     'build.shaped.round',
     'build.shaped.round8',
+    'build.shaped.sphere',
+    'build.shaped.sphere8',
     'build.tilted',
     'build.level',
     'build.facts',
@@ -2514,6 +2516,10 @@ export class Building {
                     if (!RoomShapes.includes(shape)) {
                         return r('build.usage.placeShape');
                     }
+                    //  a sphere is as wide as it is deep
+                    if (isSphere(shape) && place.size.x !== place.size.z) {
+                        return r('build.shape.sphere', { x: place.size.x, z: place.size.z });
+                    }
                     const o = outlineOf({ x: place.size.x, z: place.size.z, shape });
                     const off = (place.gates ?? []).filter(g => !o.has(g.wall) || Math.abs(g.at) + g.width / 2 > o.halfOf(g.wall) + 1e-6);
                     if (off.length) {
@@ -2532,6 +2538,9 @@ export class Building {
                 }
                 if (undefined === x || undefined === z) {
                     return r('build.usage.size');
+                }
+                if (isSphere(place.size.shape) && round(x) !== round(z)) {
+                    return r('build.size.sphere');
                 }
                 await this.changePlaces(did, place, raw => ({ ...raw, size: [round(x), round(z)], ...(undefined !== height ? { height: round(height) } : {}) }), 'resized');
                 return r('build.sized', { place: placeName, x, z });
@@ -2766,7 +2775,9 @@ export class Building {
     //  |at| in |place|: inside its walls, on or above its floor, to the cm
     private exactly(place: Place, at: { x: number; y?: number; z: number }): Point {
         const top = place.height ?? DefaultHeight;
-        return inside(place.size, point(at.x, at.z, Math.min(Math.max(at.y ?? 0, 0), top)));
+        //  down to a weightless sphere's bottom, else the floor
+        const low = lowOf(place.size, (place.physics ?? DefaultPhysics).mode);
+        return inside(place.size, point(at.x, at.z, Math.min(Math.max(at.y ?? 0, low), top)));
     }
 
     //  ---- reading what's typed into edits (§8.7: the text commands are a
@@ -2868,10 +2879,10 @@ export class Building {
                 if (here) {
                     const said = here[1]!.toLowerCase();
                     const walls = here[2];
-                    if (walls && !('round' === said && ['4', '8'].includes(walls))) {
+                    if (walls && !(['round', 'sphere'].includes(said) && ['4', '8'].includes(walls))) {
                         return r('build.usage.placeShape');
                     }
-                    return { op: 'size', shape: '8' === walls ? 'round8' : said };
+                    return { op: 'size', shape: '8' === walls ? `${said}8` : said };
                 }
                 //  /shape THING ball|box|cylinder|rod|cone|dart|none
                 const found = this.thingAndRest(did, place.id, rest);

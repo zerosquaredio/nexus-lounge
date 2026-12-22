@@ -21,7 +21,7 @@
 //  from the world store (world_store.ts) since H36's step 1.
 
 import type { HubConfig } from './config.ts';
-import { CompassWalls, outlineOf, Shapes, type CompassWall } from '../web/room_shape.js';
+import { ballHit, CompassWalls, isSphere, lowOf, outlineOf, Shapes, type CompassWall } from '../web/room_shape.js';
 import { houseRulesOf, MaxHouseRules } from './house_rules.ts';
 import { HubError } from './errors.ts';
 import { parseSet, settingSets } from './groups.ts';
@@ -650,6 +650,14 @@ export function placesOf(config: HubConfig): Place[] {
             }
             height = p.height;
         }
+        //  a sphere: as wide as deep, as high above its floor's level as
+        //  its middle is from its wall (its height its radius)
+        if (isSphere(size.shape)) {
+            if (size.x !== size.z || size.x / 2 < MinHeight || size.x / 2 > MaxHeight) {
+                throw bad(`${id} is a sphere: its size the same across and deep, ${MinHeight * 2} to ${MaxHeight * 2} m`);
+            }
+            height = size.x / 2;
+        }
         const gates: Gate[] = [];
         if (undefined !== p.gates) {
             if (!Array.isArray(p.gates) || p.gates.length > MaxGates) {
@@ -1094,7 +1102,13 @@ export class World {
         const p = this.byId.get(placeId)!;
         return {
             physics: p.physics ?? DefaultPhysics,
-            box: { hx: p.size.x / 2, hz: p.size.z / 2, height: p.height ?? DefaultHeight, ...(p.size.shape ? { shape: p.size.shape } : {}) },
+            box: {
+                hx: p.size.x / 2,
+                hz: p.size.z / 2,
+                height: p.height ?? DefaultHeight,
+                ...(p.size.shape ? { shape: p.size.shape } : {}),
+                ...(lowOf(p.size, (p.physics ?? DefaultPhysics).mode) < 0 ? { low: lowOf(p.size, (p.physics ?? DefaultPhysics).mode) } : {}),
+            },
         };
     }
 
@@ -1218,8 +1232,15 @@ export class World {
         //  out to the bounds along u: the floor or the top, or a wall of the
         //  place's shape
         const until = (p: number, v: number, lo: number, hi: number) => (v > 1e-9 ? (hi - p) / v : v < -1e-9 ? (lo - p) / v : Infinity);
-        const wall = Math.abs(u.x) > 1e-9 || Math.abs(u.z) > 1e-9 ? outlineOf(this.byId.get(s.place)!.size).hit(from, u).t : Infinity;
-        const t = Math.max(0, Math.min(wall, until(from.y, u.y, 0, box.height)));
+        const size = this.byId.get(s.place)!.size;
+        const low = box.low ?? 0;
+        //  a sphere's wall is all round, up and down too
+        const wall = isSphere(size.shape)
+            ? ballHit(box.hx, from, u).t
+            : Math.abs(u.x) > 1e-9 || Math.abs(u.z) > 1e-9
+              ? outlineOf(size).hit(from, u).t
+              : Infinity;
+        const t = Math.max(0, Math.min(wall, until(from.y, u.y, low, box.height)));
         if (!Number.isFinite(t) || t < 0.01) {
             return this.stopNow(did, turn);
         }

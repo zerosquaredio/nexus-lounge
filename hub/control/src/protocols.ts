@@ -106,10 +106,12 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  1.31: edit's houserules and agree, a place's house rules (step 7);
         //  1.32: a built thing's wakes (facts wakes: near or room), when a
         //  thing whose model wakes wakes (build_looks_content.md §13); 1.33: a
-        //  place's shape (layout's size.shape: octagon or round, else a
-        //  rectangle; web/room_shape.js), its gates on any of its walls,
-        //  northeast and the rest too, and edit's size with shape
-        version: '1.33',
+        //  place's shape (layout's size.shape: octagon, round or round8, else
+        //  a rectangle; web/room_shape.js), its gates on any of its walls,
+        //  northeast and the rest too, and edit's size with shape; 1.34: a
+        //  sphere (sphere, sphere8), a weightless one's heights below its
+        //  floor's level
+        version: '1.34',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

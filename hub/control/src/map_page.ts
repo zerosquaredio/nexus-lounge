@@ -2923,14 +2923,18 @@ ${RoomSoundJs}
     //  while anyone is off the floor
     function drawAltimeter(g, zone, heights, mine) {
         var ph = physicsOf(zone), top = 24, bottom = H - 24, x = W - 10;
-        var up = heights.some(function (h) { return h.y > 0.05; });
+        var up = heights.some(function (h) { return Math.abs(h.y) > 0.05; });
         if (!('weightless' === ph.mode || ph.fly || up)) { return; }
         var tall = Math.max(2, ph.height || 10);
-        var yOf = function (m) { return bottom - (bottom - top) * Math.max(0, Math.min(1, m / tall)); };
+        //  a weightless sphere has no floor: down to its bottom, as far
+        //  below its middle as its top is above
+        var size = zone.layout && zone.layout.size;
+        var low = size && /^sphere/.test(size.shape || '') && 'weightless' === ph.mode ? -size.x / 2 : 0;
+        var yOf = function (m) { return bottom - (bottom - top) * Math.max(0, Math.min(1, (m - low) / (tall - low))); };
         var a = el('g', { class: 'altimeter', role: 'img', 'aria-label': 'Heights in this place, up to ' + tall + ' m' });
         a.appendChild(el('line', { x1: x, y1: top, x2: x, y2: bottom }));
         a.appendChild(el('text', { x: x - 4, y: top - 6, 'text-anchor': 'end' }, tall + ' m'));
-        a.appendChild(el('text', { x: x - 4, y: bottom + 14, 'text-anchor': 'end' }, 'floor'));
+        a.appendChild(el('text', { x: x - 4, y: bottom + 14, 'text-anchor': 'end' }, low ? low + ' m' : 'floor'));
         //  each gate's opening, from the floor to its top: the map, seen
         //  from above, can't show how high one has to be to go through
         (zone.gates || []).forEach(function (gt, i) {
@@ -4210,7 +4214,7 @@ ${RoomSoundJs}
                 var shapeSel = document.createElement('select');
                 shapeSel.title = 'The shape of the place’s walls: an octagon’s corners cut at 45°, eight walls, north, northeast, east and so on round; a round place a circle (an oval if not square), its wall in four arcs as a rectangle’s or eight as an octagon’s';
                 var nowShape = (zone && zone.layout && zone.layout.size.shape) || 'rectangle';
-                [['rectangle', 'a rectangle'], ['octagon', 'an octagon'], ['round', 'round, four walls'], ['round8', 'round, eight walls']].forEach(function (s) {
+                [['rectangle', 'a rectangle'], ['octagon', 'an octagon'], ['round', 'round, four walls'], ['round8', 'round, eight walls'], ['sphere', 'a sphere, four walls'], ['sphere8', 'a sphere, eight walls']].forEach(function (s) {
                     var op = html('option', s[1]);
                     op.value = s[0];
                     if (s[0] === nowShape) { op.selected = true; }

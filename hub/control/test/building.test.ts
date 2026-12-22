@@ -1495,9 +1495,15 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal(raw().shape, 'round8');
         assert.match(await building.say(Ana, '/shape here round 4'), /The Garden is now round .*four arcs/);
         assert.equal(raw().shape, 'round');
-        assert.match(await building.say(Ana, '/shape here round 6'), /\/shape here rectangle, octagon, round or round 8/);
-        assert.match(await building.say(Ana, '/shape here star'), /\/shape here rectangle, octagon, round or round 8/);
+        assert.match(await building.say(Ana, '/shape here round 6'), /\/shape here rectangle, octagon, round, round 8, sphere or sphere 8/);
+        assert.match(await building.say(Ana, '/shape here star'), /\/shape here rectangle, octagon, round, round 8, sphere or sphere 8/);
         assert.match(await building.say(Ben, '/shape here octagon'), /can't build/);
+        //  a sphere wants a square place
+        assert.match(await building.say(Ana, '/shape here sphere'), /make it square first/);
+        assert.match(await building.say(Ana, '/size here 12 by 12'), /The Garden is now 39.4 ft by 39.4 ft/);
+        assert.match(await building.say(Ana, '/shape here sphere 8'), /The Garden is now a sphere/);
+        assert.equal(raw().shape, 'sphere8');
+        assert.match(await building.say(Ana, '/size here 12 by 10'), /same size both ways/);
         assert.match(await building.say(Ana, '/shape here rectangle'), /The Garden is a rectangle again/);
         assert.equal(raw().shape, undefined);
     });
@@ -1505,7 +1511,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.33', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.34', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool']);
     });

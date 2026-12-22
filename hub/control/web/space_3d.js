@@ -22,6 +22,7 @@ import {
     AnimationMixer,
     LoopOnce,
     Box3,
+    BackSide,
     BoxGeometry,
     BufferGeometry,
     CanvasTexture,
@@ -77,7 +78,7 @@ import { avatarClips, fetchGlb, fitArms, freeModel, restingPose, sharedArmFit, u
 import { Effects } from './space_fx.js';
 import { meshBox, nodeColour, Wires } from './space_wires.js';
 import { gateFrame, waysOf } from './wire_plan.js';
-import { outlineOf, turnOf as wallTurn } from './room_shape.js';
+import { isSphere, lowOf, outlineOf, turnOf as wallTurn } from './room_shape.js';
 import { Globe, StarSky } from './space_globe.js';
 import { DeckScreen, isScreenPart, RainScreen, screenParts, showOn } from './space_screens.js';
 import { ChessSet, setParts, squareAt, squareMiddle, squareWords } from './space_chess.js';
@@ -2738,6 +2739,18 @@ class View3D {
 
     //  |look|'s picture tiled over |mesh|, |across| by |up| tiles (a metre
     //  a tile)
+    //  In a sphere, |v| (a Vector3) kept |margin| inside its ball
+    inBall(v, margin) {
+        if (!this.ball) {
+            return;
+        }
+        const room = Math.max(0, this.ball - margin);
+        const d = v.length();
+        if (d > room) {
+            v.multiplyScalar(room / d);
+        }
+    }
+
     tile(mesh, look, across, up, side = DoubleSide) {
         const url = 'debug' === this.detail ? null : lookUrl(look);
         if (!url) {
@@ -2779,12 +2792,24 @@ class View3D {
         const outline = outlineOf(zone.layout.size);
         const square = 'rectangle' === outline.shape;
         const ph = this.map.physicsOf(zone);
-        const tall = Math.max(WallHeight, ph.height || 10);
+        //  a sphere (room_shape.js): a ball round its middle on the floor's
+        //  level; weightless, no floor (one sees the sky below too), under
+        //  gravity a glass one
+        const sphere = isSphere(outline.shape);
+        const r = hx;
+        this.ball = sphere ? r : 0;
+        this.low = lowOf(zone.layout.size, ph.mode);
+        const glass = sphere && this.low >= 0;
+        const tall = sphere ? r : Math.max(WallHeight, ph.height || 10);
         this.ceiling = tall;
         const wall = Math.min(WallHeight, tall);
 
-        //  the floor: dark, with the grid on it, a metre a square
-        const floor = new Mesh(floorGeometry(outline), new MeshBasicMaterial({ color: new Color(c.bg).multiplyScalar(0.6) }));
+        //  the floor: dark, with the grid on it, a metre a square; still
+        //  there to click on where nothing is drawn
+        const floorMaterial = sphere
+            ? new MeshBasicMaterial({ color: c.accent, transparent: true, opacity: glass ? 0.08 : 0, side: DoubleSide, depthWrite: false })
+            : new MeshBasicMaterial({ color: new Color(c.bg).multiplyScalar(0.6) });
+        const floor = new Mesh(floorGeometry(outline), floorMaterial);
         floor.rotation.x = -Math.PI / 2;
         floor.userData.kind = 'floor';
         room.add(floor);
@@ -2797,15 +2822,15 @@ class View3D {
         for (let z = -hz; square && z <= hz + 1e-6; z += 1) {
             grid.push(-hx, 0.01, z, hx, 0.01, z);
         }
-        const gridLines = lines(grid, c.accent, 0.35);
-        //  a floor of its own has no grid drawn over it
-        gridLines.visible = !isLook(looks.floor);
+        const gridLines = lines(grid, c.accent, glass ? 0.2 : 0.35);
+        //  a floor of its own has no grid drawn over it, nor a sphere with none
+        gridLines.visible = !isLook(looks.floor) && (!sphere || glass);
         room.add(gridLines);
         shell.push(gridLines);
 
         //  shadows on the floor, at Standard and Full: a catcher just above
         //  it, so a floor of any look shows them
-        if (this.shadows()) {
+        if (this.shadows() && !sphere) {
             const catcher = new Mesh(floorGeometry(outline), new ShadowMaterial({ opacity: 'high' === this.detail ? 0.35 : 0.25 }));
             catcher.rotation.x = -Math.PI / 2;
             catcher.position.y = 0.004;
@@ -2825,7 +2850,33 @@ class View3D {
               ]
             : [];
         const edges = [];
-        if (!square) {
+        if (sphere) {
+            //  a see-through ball, seen from inside, with lines of latitude
+            //  every 15 degrees and of longitude every 30
+            const m = new Mesh(new SphereGeometry(r, 64, 32), isLook(looks.wall) ? pane.clone() : pane);
+            room.add(m);
+            shell.push(m);
+            this.tile(m, looks.wall, 2 * Math.PI * r, Math.PI * r, BackSide);
+            const ring = (y, rr) => {
+                for (let i = 0; i < 96; i++) {
+                    const a = (i / 96) * Math.PI * 2;
+                    const b = ((i + 1) / 96) * Math.PI * 2;
+                    edges.push(rr * Math.cos(a), y, rr * Math.sin(a), rr * Math.cos(b), y, rr * Math.sin(b));
+                }
+            };
+            for (let lat = -75; lat <= 75; lat += 15) {
+                const f = (lat * Math.PI) / 180;
+                ring(r * Math.sin(f), r * Math.cos(f));
+            }
+            for (let lon = 0; lon < 360; lon += 30) {
+                const f = (lon * Math.PI) / 180;
+                for (let i = 0; i < 48; i++) {
+                    const a = -Math.PI / 2 + (i / 48) * Math.PI;
+                    const b = -Math.PI / 2 + ((i + 1) / 48) * Math.PI;
+                    edges.push(r * Math.cos(a) * Math.cos(f), r * Math.sin(a), r * Math.cos(a) * Math.sin(f), r * Math.cos(b) * Math.cos(f), r * Math.sin(b), r * Math.cos(b) * Math.sin(f));
+                }
+            }
+        } else if (!square) {
             //  one strip round the outline, its picture running round it
             const strip = wallStrip(outline, wall);
             const m = new Mesh(strip.geometry, isLook(looks.wall) ? pane.clone() : pane);
@@ -2894,8 +2945,9 @@ class View3D {
         this.lampLights = [];
         this.wear(room, looks.room, null, shell, null, false, true, room);
 
-        //  where one may fly, the top of the place, faintly
-        if ('weightless' === ph.mode || ph.fly) {
+        //  where one may fly, the top of the place, faintly (a sphere's is
+        //  its ball)
+        if (('weightless' === ph.mode || ph.fly) && !sphere) {
             const top = gridIn(outline, tall, 2);
             room.add(lines(top, c.dim, 0.18));
             const corners = [];
@@ -4850,7 +4902,7 @@ class View3D {
             //  up the screen is up, about as fast as the arrow seems to go
             //  at this distance
             const k = this.camera.position.distanceTo(d.from) / (this.h || 500);
-            const y = Math.max(0, Math.min(this.ceiling || WallHeight, d.from.y + (d.y0 - e.clientY) * k * 1.2));
+            const y = Math.max(this.low || 0, Math.min(this.ceiling || WallHeight, d.from.y + (d.y0 - e.clientY) * k * 1.2));
             d.preview = { x: d.from.x, y: snapTo(y, fine), z: d.from.z };
         } else if ('door' === d.kind) {
             //  along its own wall only
@@ -5707,7 +5759,8 @@ class View3D {
                 }
                 const eye = new Vector3(me.x + forward.x * level * a, y + EyeHeight + Math.sin(pitch) * a, me.z + forward.z * level * a);
                 const top = this.ceiling > 0 ? this.ceiling - 0.2 : Infinity;
-                eye.y = Math.min(top, Math.max(0.2, eye.y));
+                eye.y = Math.min(top, Math.max((this.low || 0) + 0.2, eye.y));
+                this.inBall(eye, 0.3);
                 this.camera.position.copy(eye);
                 this.camera.lookAt(eye.x + forward.x * level, eye.y + Math.sin(pitch), eye.z + forward.z * level);
             } else {
@@ -5722,8 +5775,9 @@ class View3D {
                     d -= 0.25;
                 }
                 const top = this.ceiling > 0 ? this.ceiling - 0.2 : Infinity;
-                const cy = Math.min(top, Math.max(0.2, y + 1.2 + Math.sin(over) * d));
+                const cy = Math.min(top, Math.max((this.low || 0) + 0.2, y + 1.2 + Math.sin(over) * d));
                 this.camera.position.set(me.x - forward.x * d * back, cy, me.z - forward.z * d * back);
+                this.inBall(this.camera.position, 0.4);
                 //  looking up past level, the camera looks over one's head
                 const ahead = Math.max(0, pitch - Over) * 4;
                 this.camera.lookAt(me.x + forward.x * ahead, y + 1.2 + ahead * 0.5, me.z + forward.z * ahead);

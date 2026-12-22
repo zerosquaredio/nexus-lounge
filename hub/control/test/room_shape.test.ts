@@ -191,3 +191,41 @@ describe('a place of a shape in the settings', () => {
         bad([Hall, { ...Dome, gates: [{ ...Dome.gates[0], width: 8 }] }], /on the wall/);
     });
 });
+
+describe('a sphere', () => {
+    it('is a ball round its middle on the floor\'s level: weightless, no floor; under gravity, a glass one', async () => {
+        const { makeConfig } = await import('../src/config.ts');
+        const { World, placesOf } = await import('../src/world.ts');
+        const Ball = { id: 'ball', title: 'The Ball', size: [20, 20], shape: 'sphere', physics: { mode: 'weightless' }, exits: [{ name: 'down', to: 'dome' }] };
+        const Dome = { id: 'dome', title: 'The Dome', size: [20, 20], shape: 'sphere8' };
+        const config = makeConfig({ space: { enabled: true, places: [Ball, Dome] } });
+        const [ball, dome] = placesOf(config);
+        //  as high above its middle as it is wide to its wall
+        assert.equal(ball!.height, 10);
+        assert.equal(dome!.size.shape, 'sphere8');
+        assert.throws(() => makeConfig({ space: { enabled: true, places: [{ ...Ball, size: [20, 12] }] } }), /sphere: its size the same across and deep/);
+        const w = new World(config, () => Date.UTC(2026, 11, 22));
+        assert.equal(w.physicsIn('ball').box.low, -10, 'weightless: down to its bottom');
+        assert.equal(w.physicsIn('dome').box.low, undefined, 'under gravity: the glass floor');
+    });
+
+    it('stops a glide at the ball, up and down too, and keeps one inside it', () => {
+        const box = { hx: 10, hz: 10, height: 10, shape: 'sphere' as const, low: -10 };
+        const physics = { ...DefaultPhysics, mode: 'weightless' as const, damping: 0.1 };
+        //  straight down and out: it meets the ball below the floor's level
+        const f = flight(physics, box, { x: 0, y: 0, z: 0 }, { x: 6, y: -6, z: 0 });
+        near(Math.hypot(f.rest.x, f.rest.y, f.rest.z), 10, 0.01);
+        assert.ok(f.rest.y < -5);
+        //  near the top, the ball is narrower than at its middle
+        const q = inside({ x: 20, z: 20, shape: 'sphere' }, { x: 9, y: 8, z: 0 });
+        assert.ok(Math.hypot(q.x, q.y, q.z) <= 9.51);
+        //  under gravity, thrown up and across, it comes down on the glass
+        //  floor, inside the dome
+        const g = flight({ ...DefaultPhysics, bounces: 0 }, { hx: 10, hz: 10, height: 10, shape: 'sphere8' }, { x: 0, y: 1, z: 0 }, { x: 12, y: 8, z: 0 });
+        assert.equal(g.rest.y, 0);
+        assert.ok(Math.hypot(g.rest.x, g.rest.z) <= 10.01);
+        for (const p of g.pieces) {
+            assert.ok(Math.hypot(p.at.x, p.at.y, p.at.z) <= 10.02, 'never outside the dome');
+        }
+    });
+});

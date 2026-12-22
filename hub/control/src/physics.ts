@@ -93,7 +93,7 @@ export function physicsOf(v: unknown, where: string): Physics {
     };
 }
 
-import { outlineOf, type Shape } from '../web/room_shape.js';
+import { ballHit, inBall, isSphere, outlineOf, type Shape } from '../web/room_shape.js';
 
 export interface Vec {
     x: number;
@@ -108,22 +108,66 @@ export interface Box {
     hz: number;
     height: number;
     shape?: Shape;
+    //  how low one may go: the floor (0, unsaid), or a weightless
+    //  sphere's bottom
+    low?: number;
 }
 
 const outline = (box: Box) => outlineOf({ x: box.hx * 2, z: box.hz * 2, ...(box.shape ? { shape: box.shape } : {}) });
+const ball = (box: Box) => isSphere(box.shape);
 
-//  The time (s, > 0) at which a thing from |p| at |v| meets a wall, and
-//  the walls it meets then
-function wallHit(box: Box, p: Vec, v: Vec): { t: number; met: { n: { x: number; z: number }; d: number }[] } {
+//  A wall met: its outward normal (a sphere's has its up and down too) and
+//  where it is along that
+interface Met {
+    n: { x: number; y?: number; z: number };
+    d: number;
+}
+
+//  The time (s, > 0) at which a thing from |p| at |v|, going straight,
+//  meets a wall, and the walls it meets then
+function wallHit(box: Box, p: Vec, v: Vec): { t: number; met: Met[] } {
+    if (ball(box)) {
+        const h = ballHit(box.hx, p, v);
+        return { t: h.t, met: h.n ? [{ n: h.n, d: box.hx }] : [] };
+    }
     const h = outline(box).hit(p, v);
     return { t: h.t, met: h.met };
 }
 
 //  |p| put on the wall |e| it has just met, exactly (a rectangle's
 //  coordinate as its half-size)
-function onWall(p: Vec, e: { n: { x: number; z: number }; d: number }): Vec {
-    const off = e.n.x * p.x + e.n.z * p.z - e.d;
-    return { x: p.x - off * e.n.x, y: p.y, z: p.z - off * e.n.z };
+function onWall(p: Vec, e: Met): Vec {
+    const ny = e.n.y ?? 0;
+    const off = e.n.x * p.x + e.n.z * p.z + ny * p.y - e.d;
+    return { x: p.x - off * e.n.x, y: ny ? p.y - off * ny : p.y, z: p.z - off * e.n.z };
+}
+
+//  Under gravity in a sphere: the time (s) along the arc from |at| at |v|
+//  when it first meets the ball, within |until|, else Infinity
+function ballArcHit(r: number, at: Vec, v: Vec, g: number, until: number): number {
+    const out = (s: number) => Math.hypot(at.x + v.x * s, at.y + v.y * s - (g * s * s) / 2, at.z + v.z * s) > r + 1e-6;
+    const step = 0.01;
+    const end = Math.min(until, MaxFlightMs / 1000);
+    for (let s = step; s <= end + step; s += step) {
+        const k = Math.min(s, end);
+        if (out(k)) {
+            let lo = k - step;
+            let hi = k;
+            for (let i = 0; i < 30; i++) {
+                const mid = (lo + hi) / 2;
+                if (out(mid)) {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            return Math.max(0, lo);
+        }
+        if (k >= end) {
+            break;
+        }
+    }
+    return Infinity;
 }
 
 //  One piece of a path, from |t| ms after the flight began: from |at|
@@ -186,10 +230,11 @@ export function drifting(physics: Physics, box: Box, from: Vec, v: Vec, lift: nu
         if (wall.t <= step + 1e-9) {
             for (const e of wall.met) {
                 next = onWall(next, e);
-                const into = vel.x * e.n.x + vel.z * e.n.z;
+                const ny = e.n.y ?? 0;
+                const into = vel.x * e.n.x + vel.z * e.n.z + (ny ? vel.y * ny : 0);
                 //  along the wall kept, into it turned back at 0.4
                 const along = { x: vel.x - into * e.n.x, z: vel.z - into * e.n.z };
-                vel = { x: along.x - 0.4 * into * e.n.x, y: vel.y, z: along.z - 0.4 * into * e.n.z };
+                vel = { x: along.x - 0.4 * into * e.n.x, y: ny ? vel.y - 1.4 * into * ny : vel.y, z: along.z - 0.4 * into * e.n.z };
             }
         }
         if (next.y > box.height) {
@@ -222,8 +267,13 @@ export function flight(physics: Physics, box: Box, from: Vec, v: Vec): Flight {
 }
 
 function clampTo(box: Box, p: Vec): Vec {
+    const low = box.low ?? 0;
+    if (ball(box)) {
+        const q = inBall(box.hx, p, 0, low);
+        return { x: q.x, y: Math.min(box.height, q.y), z: q.z };
+    }
     const q = outline(box).inside(p);
-    return { x: q.x, y: Math.max(0, Math.min(box.height, p.y)), z: q.z };
+    return { x: q.x, y: Math.max(low, Math.min(box.height, p.y)), z: q.z };
 }
 
 //  Under gravity: arcs, each ended by the floor (a bounce, losing |bounce|
@@ -246,7 +296,7 @@ function arc(physics: Physics, box: Box, from: Vec, v0: Vec): Flight {
         //  the ceiling, if it rises that far
         const peak = at.y + (v.y * v.y) / (2 * g);
         const ceiling = v.y > 0 && peak > box.height ? (v.y - Math.sqrt(v.y * v.y - 2 * g * (box.height - at.y))) / g : Infinity;
-        const wall = wallHit(box, at, v).t;
+        const wall = ball(box) ? ballArcHit(box.hx, at, v, g, Math.min(floor, ceiling)) : wallHit(box, at, v).t;
         const s = Math.min(floor, ceiling, wall);
         pieces.push({ t: Math.round(t * 1000), kind: 'arc', at: r3(at), v: r3(v) });
         const next = {
@@ -258,8 +308,9 @@ function arc(physics: Physics, box: Box, from: Vec, v0: Vec): Flight {
         t += s;
         at = clampTo(box, next);
         if (s === wall && wall < floor) {
-            //  against a wall: across stops, down goes on
-            v = { x: 0, y: vy, z: 0 };
+            //  against a wall: across stops, down goes on (up a sphere's
+            //  dome, no further)
+            v = { x: 0, y: ball(box) ? Math.min(0, vy) : vy, z: 0 };
             continue;
         }
         if (s === ceiling) {
@@ -295,7 +346,7 @@ function glide(physics: Physics, box: Box, from: Vec, v: Vec): Flight {
     let s = Math.log(speed / RestSpeed) / k;
     //  meeting the floor, the top or a wall, |e| along |v| (p + v e, e =
     //  (1 - e^-ks)/k): then 1 - e k = e^-ks
-    const up = 0 === v.y ? Infinity : ((v.y > 0 ? box.height : 0) - from.y) / v.y;
+    const up = 0 === v.y ? Infinity : ((v.y > 0 ? box.height : (box.low ?? 0)) - from.y) / v.y;
     for (const e of [up, wallHit(box, from, v).t]) {
         const frac = 1 - e * k;
         if (Number.isFinite(e) && frac > 0) {

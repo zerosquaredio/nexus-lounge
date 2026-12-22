@@ -555,7 +555,7 @@ commands work in a board's door.
 | `/undig north` | the place that way, and the way to it, taken away: only when it's empty of people and things, with no other way in or out (it stays in the history, so an admin can bring it back) |
 | `/floor wood 2`, `/walls plaster`, `/sky white` | the floor and walls from the hub's library (`/floor ?` lists them; `none` for the hub's own again), and the colour seen behind the place in 3D, above its walls (a colour's name or `#rrggbb`; `/sky stars` for the night sky's real stars; `/sky none` for each viewer's own background). Also **Floor & walls** in build mode's bar |
 | `/size here 12 by 8` | the place's size; `30 ft by 20 ft` works too, and a bare number is in your own units |
-| `/shape here octagon` | the place's shape: `rectangle` (four walls), `octagon` (its corners cut at 45°: eight walls, north, northeast, east and so on round), `round` (a circle, or an oval if the place isn't square, its wall in four arcs named as a rectangle's) or `round 8` (in eight arcs, named as an octagon's). Gates and signs go on any wall. Also **Shape** in build mode's **Floor & walls** |
+| `/shape here octagon` | the place's shape: `rectangle` (four walls), `octagon` (its corners cut at 45°: eight walls, north, northeast, east and so on round), `round` (a circle, or an oval if the place isn't square, its wall in four arcs named as a rectangle's) `round 8` (in eight arcs, named as an octagon's), or `sphere` / `sphere 8` (a ball as wide as the place, for square places: weightless, no floor, float anywhere in it; under gravity, a glass floor across its middle). Gates and signs go on any wall. Also **Shape** in build mode's **Floor & walls** |
 | `/exit add east to The Lane`, `/exit remove east` | exits between places you may build in |
 | `/builders @ana.example group:keepers` | (owners) who may build here |
 | `/undo`, `/history` | take back your last change here; this place's last changes |
@@ -697,8 +697,10 @@ It turns with the real time and is lit by the real sun, so the day side
 is where it's day now, with a soft dusk line and the cities' lights on
 the night side. The stars and the Earth share one frame, the north pole
 straight up, so the Earth turns under the stars as it does. Make the
-place weightless and the thing raised, and it floats. A round place
-(`/shape here round`) suits it. Satellites and space stations in their
+place weightless and the thing raised, and it floats. A weightless sphere
+(`/shape here sphere`) suits it: no floor, the stars all round, and the
+Earth in the middle (a thing's height can go below the floor's level
+there, as far down as the ball goes). Satellites and space stations in their
 real orbits come next.
 
 ## In a board's door

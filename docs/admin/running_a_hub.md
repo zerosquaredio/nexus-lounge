@@ -660,7 +660,12 @@ place may say how things move there, how high it is, and its gates:
   `northwest`. A round place's wall is a circle, or an oval if not
   square: `round` in four arcs of 90°, named as a rectangle's walls (so a
   rectangle made round keeps its gates), `round8` in eight of 45°, named
-  as an octagon's.
+  as an octagon's. `sphere` and `sphere8`: a ball as wide as the place
+  (its size the same across and deep, 4 to 400 m), its middle at the
+  floor's level, where its outline is a round place's (four walls or
+  eight, for gates and doors); its height is set to its radius. Weightless,
+  it has no floor and people float anywhere in it, down to its bottom;
+  under gravity, a glass floor crosses its middle.
 - `gates`: up to 8, each on a wall the place's shape has (a rectangle's
   or a `round` place's `north`, `east`, `south` or `west`; an octagon's or
   a `round8` place's eight), `at` metres along it from its middle (towards the east, or the

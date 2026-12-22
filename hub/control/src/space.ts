@@ -10,7 +10,7 @@
 //  Movement is sent as an intention (§6.1, 7): where something was, where
 //  it is going, from when, at what speed; each view animates it.
 
-import { outlineOf, type Shape } from '../web/room_shape.js';
+import { inBall, isSphere, outlineOf, type Shape } from '../web/room_shape.js';
 
 export type { Shape };
 
@@ -144,6 +144,11 @@ function wallSpot(size: Size, p: Point): Point {
 
 //  |p| kept within a place's walls
 export function inside(size: Size, p: Point): Point {
+    //  a sphere's: within the ball, closer in above and below its middle
+    if (isSphere(size.shape)) {
+        const b = inBall(size.x / 2, p, Margin);
+        return point(b.x, b.z, b.y);
+    }
     const q = outlineOf(size).inside(p, Margin);
     return point(q.x, q.z, p.y);
 }

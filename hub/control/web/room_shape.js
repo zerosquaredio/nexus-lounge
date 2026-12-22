@@ -17,10 +17,17 @@
 //  on a wall running north to south (the east and west walls), as gates
 //  have always had it.
 //
+//  A sphere (sphere, sphere8) is a ball as wide as the place (its size the
+//  same across and deep), its middle at the floor's height: on the floor's
+//  level its outline is a round place's, four walls or eight (gates and
+//  doors on them), and above and below that the ball closes in. Weightless,
+//  it has no floor: one floats anywhere in it, down to its bottom; under
+//  gravity a glass floor crosses its middle (the owner's, 2026-12-22).
+//
 //  An outline is a convex polygon, its corners clockwise as the map shows
 //  it (north up): what keeps people in, stops a flight, and is drawn.
 
-export const Shapes = ['rectangle', 'octagon', 'round', 'round8'];
+export const Shapes = ['rectangle', 'octagon', 'round', 'round8', 'sphere', 'sphere8'];
 export const CompassWalls = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
 const SquareWalls = ['north', 'east', 'south', 'west'];
 //  pieces round a round place's whole wall
@@ -28,9 +35,52 @@ const RoundPieces = 64;
 const Eps = 1e-9;
 
 //  The walls a shape has
-export const wallsOf = shape => (['rectangle', 'round'].includes(shape || 'rectangle') ? SquareWalls : CompassWalls);
-//  Whether a shape's wall is a curve
-export const isRound = shape => 'round' === shape || 'round8' === shape;
+export const wallsOf = shape => (['rectangle', 'round', 'sphere'].includes(shape || 'rectangle') ? SquareWalls : CompassWalls);
+//  Whether a shape is a ball, and whether its wall (on the floor) is a curve
+export const isSphere = shape => 'sphere' === shape || 'sphere8' === shape;
+export const isRound = shape => 'round' === shape || 'round8' === shape || isSphere(shape);
+
+//  How low one may go in a place of |size| under physics |mode|: the floor
+//  (0), or a weightless sphere's bottom
+export const lowOf = (size, mode) => (isSphere(size && size.shape) && 'weightless' === mode ? -size.x / 2 : 0);
+
+//  A ball's: |p| kept |margin| inside it (and at or above |low|); and how
+//  long along |v| from |p| until it meets the ball, with the ball's outward
+//  normal there
+export function inBall(r, p, margin = 0, low = -Infinity) {
+    const y = Math.max(low, p.y);
+    const room = Math.max(0, r - margin);
+    const d = Math.hypot(p.x, y, p.z);
+    if (d <= room) {
+        return { x: p.x, y, z: p.z };
+    }
+    //  along the floor's level when at it (a glass floor), else straight in
+    if (low > -Infinity && y <= low + 1e-9) {
+        const rr = Math.sqrt(Math.max(0, room * room - y * y));
+        const h = Math.hypot(p.x, p.z) || 1;
+        const k = Math.min(1, rr / h);
+        return { x: p.x * k, y, z: p.z * k };
+    }
+    const k = room / d;
+    return { x: p.x * k, y: y * k, z: p.z * k };
+}
+export function ballHit(r, p, v, margin = 0) {
+    const R = r - margin;
+    const a = v.x * v.x + v.y * v.y + v.z * v.z;
+    if (a < 1e-18) {
+        return { t: Infinity, n: null };
+    }
+    const b = 2 * (p.x * v.x + p.y * v.y + p.z * v.z);
+    const c = p.x * p.x + p.y * p.y + p.z * p.z - R * R;
+    const disc = b * b - 4 * a * c;
+    if (disc < 0) {
+        return { t: Infinity, n: null };
+    }
+    const t = Math.max(0, (-b + Math.sqrt(disc)) / (2 * a));
+    const q = { x: p.x + v.x * t, y: p.y + v.y * t, z: p.z + v.z * t };
+    const m = Math.hypot(q.x, q.y, q.z) || 1;
+    return { t, n: { x: q.x / m, y: q.y / m, z: q.z / m } };
+}
 
 export class Outline {
     //  |shape|: one of Shapes; |x|, |z|: its size in metres
