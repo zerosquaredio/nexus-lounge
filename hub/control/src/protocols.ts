@@ -112,8 +112,10 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  sphere (sphere, sphere8), a weightless one's heights below its
         //  floor's level; 1.35: a built globe's orbits (when the hub
         //  fetched satellites' orbits, and how many: /space/orbits.json
-        //  has them), wired to the hub's node (H50 step 2)
-        version: '1.35',
+        //  has them), wired to the hub's node (H50 step 2); 1.36: a globe's
+        //  heights (raised, as its builders set) and play's heights (true or
+        //  raised, as anyone there switched them by using it)
+        version: '1.36',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

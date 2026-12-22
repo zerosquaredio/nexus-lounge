@@ -1072,6 +1072,40 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal((await building.edit(Ana, { op: 'facts', thing: 'i1', reacts: [{ on: 'thrown', do: 'colour', value: 'plaid' }] })).code, 'edit.bad');
     });
 
+    it("switches a globe's satellites' heights for everyone there when anyone uses it; its builders set where they start (H50)", async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        world.enter(Ben);
+        world.go(Ben, 'north');
+        const me = world.whereNow(world.where.get(Ana)!);
+        await building.edit(Ana, { op: 'make', kind: 'decoration', title: 'globe', at: { x: me.x + 4, z: me.z } });
+        const id = store.instances('garden').find(i => 'globe' === i.data.title)!.id;
+        await building.edit(Ana, { op: 'facts', thing: id, size: { x: 6, y: 6, z: 6 }, globe: 'earth' });
+        const e = () => building.entities('en').find(x => `built:${id}` === x.id)!;
+        assert.equal(e().heights, undefined, 'true heights unless set');
+        //  anyone near its surface switches them, for everyone
+        const raised = await building.edit(Ben, { op: 'touch', thing: id });
+        assert.deepEqual(pick(raised), [true, 'react.heights.raised']);
+        assert.match(raised.said, /The globe's satellites are raised now, for everyone here/);
+        assert.equal(e().play?.heights, 'raised');
+        assert.equal(store.byId(id)!.data.heights, undefined, 'its builders\' choice untouched');
+        assert.match(await building.say(Ana, '/touch globe'), /true heights now, for everyone here/);
+        assert.equal(e().play?.heights, undefined, 'back where it starts: nothing kept in play');
+        //  its builders set where they start; others can't
+        assert.match(await building.say(Ben, '/heights globe raised'), /can't build/);
+        const setIt = await building.say(Ana, '/heights globe raised');
+        assert.equal(store.byId(id)!.data.heights, 'raised', setIt);
+        assert.equal(e().heights, 'raised');
+        await building.say(Ben, '/touch globe');
+        assert.equal(e().play?.heights, 'true', 'switched from raised to true');
+        assert.match(await building.say(Ana, '/heights globe sideways'), /isn't how a globe draws its satellites' heights/);
+        //  out of reach of its surface
+        await building.edit(Ana, { op: 'facts', thing: id, size: { x: 1, y: 1, z: 1 } });
+        await building.edit(Ana, { op: 'move', thing: id, at: { x: me.x + 9, z: me.z } });
+        assert.match(await building.say(Ana, '/touch globe'), /too far|reach|closer/i);
+    });
+
     it('flies a lifted, drifting thing (10e) as a paper plane: slower down, wandering, the same path from the same seed', async () => {
         const { building, world, store, quiet } = made();
         world.enter(Ana);
@@ -1511,7 +1545,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.35', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.36', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool']);
     });
@@ -1523,7 +1557,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'wakes', 'floor', 'walls', 'sky', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'wakes', 'heights', 'floor', 'walls', 'sky', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });

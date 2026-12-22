@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error: a browser script, plain JavaScript without types
-import { eciToRoom, siderealAngle, subsolar, sunDirection } from '../web/space_globe.js';
+import { eciToRoom, raisedKm, siderealAngle, subsolar, sunDirection } from '../web/space_globe.js';
 
 const at = (iso: string) => Date.parse(iso);
 const near = (a: number, b: number, within: number, what: string) => assert.ok(Math.abs(a - b) <= within, `${what}: ${a}, not ${b} ± ${within}`);
@@ -37,4 +37,11 @@ test("a space room's sky and Earth, from the hub's clock (H50)", async t => {
         const east = eciToRoom(0, 1, 0);
         assert.deepEqual([east.x, east.y, east.z], [0, 0, -1]);
     });
+});
+
+test("satellites' raised heights (the owner's, 2026-12-22) lift low orbits most, high ones barely, and leave geostationary where it is", () => {
+    assert.ok(Math.abs(raisedKm(420) - 3877) < 5, String(raisedKm(420)));
+    assert.ok(Math.abs(raisedKm(35786) - 35786) < 1e-6);
+    assert.ok(raisedKm(20200) < 35786 && raisedKm(20200) > 20200);
+    assert.equal(raisedKm(0), 0);
 });

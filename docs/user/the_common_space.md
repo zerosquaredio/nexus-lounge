@@ -704,8 +704,14 @@ there, as far down as the ball goes). Where the hub's admin has turned
 them on, the satellites are there too, each where it really is now, at
 true scale: the space stations a hair above the surface, GPS satellites
 further out, and the geostationary ring round the equator, each group its
-own colour. `/orbits` says where the space stations are over the Earth and
-how high; `/orbits hubble`, a satellite by name. In Wires and Debug the
+own colour. At true scale the low ones hug the surface, so anyone there
+can raise them for everyone: use the globe (`/touch the Earth`, or click
+it and **Raise satellites**), and low orbits are lifted so they show while
+geostationary stays where it is; use it again for true heights. Its
+builders choose which it starts as (`/heights the Earth raised`, or
+**Satellite heights** in its panel's Look). `/orbits` says where the space
+stations are over the Earth and how high, always their true heights;
+`/orbits hubble`, a satellite by name. In Wires and Debug the
 globe is wired to the hub's node, which fetches the orbits a few times a
 day.
 

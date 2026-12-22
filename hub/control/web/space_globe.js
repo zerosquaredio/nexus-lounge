@@ -127,8 +127,8 @@ void main() {
 //  faces
 export class Globe {
     //  |orbits|: when the hub last fetched satellites' orbits (step 2), to
-    //  draw them round it; null for none
-    constructor(name, size, detail, orbits = null) {
+    //  draw them round it; null for none. |raised|: their heights raised
+    constructor(name, size, detail, orbits = null, raised = false) {
         const p = Pictures[name] || Pictures.earth;
         const n = 'low' === detail || 'debug' === detail ? '2k' : '4k';
         this.sun = new Vector3(1, 0, 0);
@@ -141,7 +141,7 @@ export class Globe {
         this.group = new Group();
         this.group.add(this.mesh);
         this.parentTurn = new Vector3();
-        this.satellites = orbits ? new Satellites(size / 2, orbits) : null;
+        this.satellites = orbits ? new Satellites(size / 2, orbits, raised) : null;
         if (this.satellites) {
             this.group.add(this.satellites.group);
         }
@@ -200,13 +200,22 @@ const GroupColours = { stations: 0xffffff, 'gps-ops': 0x00b8ff, weather: 0x00ff9
 const EarthKm = 6378.137;
 //  how often the dots move on (at true scale, far less than a pixel)
 const SatStepMs = 1000;
+//  geostationary height, km: raised heights keep it where it is
+const GeoKm = 35786;
+
+//  A height above the Earth (km) as drawn raised (the owner's, 2026-12-22):
+//  geostationary's height times the square root of its share of it, so
+//  low orbits rise most (the ISS's 420 km as about 3,900), high ones
+//  barely, and geostationary not at all
+export const raisedKm = km => (km > 0 ? GeoKm * Math.sqrt(km / GeoKm) : km);
 
 //  The satellites round a globe of |radius| metres, at true scale: a dot
 //  for each, where SGP4 puts it at the hub's now, in the frame the stars
 //  are in (ECI: SGP4's TEME, close enough to it for a room)
 export class Satellites {
-    constructor(radius, at) {
+    constructor(radius, at, raised = false) {
         this.scale = radius / EarthKm;
+        this.raised = raised;
         this.group = new Group();
         this.recs = [];
         this.last = -Infinity;
@@ -265,8 +274,14 @@ export class Satellites {
                     p = null;
                 }
                 const e = p && p.position && 'object' === typeof p.position ? p.position : null;
+                //  raised: out along the same line, to its raised height
+                let k = this.scale;
+                if (e && this.raised) {
+                    const d = Math.hypot(e.x, e.y, e.z);
+                    k *= d > 0 ? (EarthKm + raisedKm(d - EarthKm)) / d : 1;
+                }
                 //  one SGP4 can't place now hides inside the Earth
-                const r = e ? eciToRoom(e.x * this.scale, e.y * this.scale, e.z * this.scale) : new Vector3();
+                const r = e ? eciToRoom(e.x * k, e.y * k, e.z * k) : new Vector3();
                 pos.setXYZ(i, r.x, r.y, r.z);
             });
             pos.needsUpdate = true;

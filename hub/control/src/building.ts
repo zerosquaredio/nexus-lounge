@@ -74,6 +74,7 @@ export const Commands = [
     'model',
     'shape',
     'wakes',
+    'heights',
     'floor',
     'walls',
     'sky',
@@ -315,6 +316,10 @@ export interface EditOp {
     //  for facts: the globe it is (H50): the views draw it as that body,
     //  turning with the real time and lit by the real sun; none for none
     globe?: string;
+    //  for facts: how a globe draws its satellites' heights (the owner's,
+    //  2026-12-22): true, or raised so low orbits show; its builders set
+    //  it for everyone, and each viewer may draw it their own way
+    heights?: string;
     //  for facts: the game a seat is a player's place at (the owner's,
     //  2026-12-21): sitting in it before the game starts takes that side's
     //  seat (its program's sit), standing up gives it back; a game's object
@@ -700,6 +705,8 @@ const Done = new Set([
     'build.facts.reacts',
     'build.facts.flight',
     'react.used',
+    'react.heights.raised',
+    'react.heights.true',
     'build.dug',
     'build.exit.added',
     'build.exit.removed',
@@ -798,6 +805,7 @@ export function checkOp(raw: unknown): EditOp | string {
         ['plays', 760],
         ['playsAs', 16],
         ['wakes', 8],
+        ['heights', 8],
         ['file', 600],
         ['surface', 8],
         ['suits', 16],
@@ -980,7 +988,7 @@ export interface BuiltEntity {
     colour?: string;
     changes?: { colour?: CarryBy; size?: CarryBy };
     tool?: string;
-    play?: { colour?: string; scale?: number; glow?: boolean };
+    play?: { colour?: string; scale?: number; glow?: boolean; heights?: 'true' | 'raised' };
     grabbed?: boolean;
     //  the look it wears (looks' LookRef): the hub's for its kind, for now
     model?: unknown;
@@ -1005,6 +1013,8 @@ export interface BuiltEntity {
     //  the hub follows them (step 2): when fetched, and how many
     globe?: string;
     orbits?: { at: string; count: number };
+    //  its satellites drawn at raised heights, as its builders set (else true)
+    heights?: 'raised';
     //  a seat that's a player's place at a game, and the side
     plays?: { game: string; side: string };
     //  a thing that wakes: while anyone is in the room, not as someone
@@ -1392,8 +1402,10 @@ export class Building {
                 const pc = l.play?.attrs?.colour;
                 const ps = l.play?.attrs?.scale;
                 const pg = l.play?.attrs?.glow;
-                if ('string' === typeof pc || 'number' === typeof ps || 'boolean' === typeof pg) {
-                    e.play = { ...('string' === typeof pc ? { colour: pc } : {}), ...('number' === typeof ps ? { scale: ps } : {}), ...('boolean' === typeof pg ? { glow: pg } : {}) };
+                const ph = l.play?.attrs?.heights;
+                const heights = 'raised' === ph || 'true' === ph ? ph : undefined;
+                if ('string' === typeof pc || 'number' === typeof ps || 'boolean' === typeof pg || heights) {
+                    e.play = { ...('string' === typeof pc ? { colour: pc } : {}), ...('number' === typeof ps ? { scale: ps } : {}), ...('boolean' === typeof pg ? { glow: pg } : {}), ...(heights ? { heights } : {}) };
                     if ('string' === typeof pc && !l.held) {
                         e.said = this.sentence(lang, { ...i, place: place.id, data: { ...this.resolve(now!.i).data, colour: pc } }, place, true);
                     }
@@ -1475,6 +1487,7 @@ export class Building {
             ...((Screens as readonly string[]).includes(String(i.data.screen)) ? { screen: i.data.screen as 'rain' | 'node' } : {}),
             ...('string' === typeof i.data.game ? { game: i.data.game } : {}),
             ...('string' === typeof i.data.globe && (Globes as readonly string[]).includes(i.data.globe) ? { globe: i.data.globe } : {}),
+            ...('raised' === i.data.heights ? { heights: 'raised' as const } : {}),
             ...(playsOf(i.data) ? { plays: playsOf(i.data)! } : {}),
             ...('room' === wakesOf(i.data) ? { wakes: 'room' as const } : {}),
             ...(draft ? { draft: true } : {}),
@@ -2064,7 +2077,7 @@ export class Building {
                 }
                 const physical = undefined !== op.weight || undefined !== op.bounce || undefined !== op.drag;
                 const flies = undefined !== op.lift || undefined !== op.drift;
-                const looks = undefined !== op.look || undefined !== op.shape || undefined !== op.globe;
+                const looks = undefined !== op.look || undefined !== op.shape || undefined !== op.globe || undefined !== op.heights;
                 const wired = undefined !== op.node || undefined !== op.terminal || undefined !== op.player || undefined !== op.screen || undefined !== op.game || undefined !== op.plays || undefined !== op.playsAs;
                 const wakes = undefined !== op.wakes;
                 if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes) {
@@ -2227,6 +2240,16 @@ export class Building {
                         data.globe = gl;
                     }
                 }
+                if (undefined !== op.heights) {
+                    const h = op.heights.trim().toLowerCase();
+                    if (!h || 'none' === h || 'true' === h) {
+                        delete data.heights;
+                    } else if ('raised' === h) {
+                        data.heights = 'raised';
+                    } else {
+                        return r('build.heights.unknown', { heights: op.heights });
+                    }
+                }
                 if (undefined !== op.game) {
                     const g = op.game.trim();
                     if (!g || 'none' === g.toLowerCase()) {
@@ -2291,7 +2314,7 @@ export class Building {
                     }
                     data.changes = next;
                 }
-                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.game && 'game', undefined !== op.globe && 'globe', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes'].filter(Boolean) as string[];
+                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes'].filter(Boolean) as string[];
                 const after = this.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
                 if (1 === given.length && sz && op.size) {
@@ -2889,6 +2912,11 @@ export class Building {
                 //  /shape THING ball|box|cylinder|rod|cone|dart|none
                 const found = this.thingAndRest(did, place.id, rest);
                 return found ? { op: 'facts', thing: found.thing.id, shape: unquote(found.rest) } : r('build.usage.shape', { shapes: Shapes.join(', ') });
+            }
+            case 'heights': {
+                //  /heights THING true|raised: a globe's satellites' heights
+                const found = this.thingAndRest(did, place.id, rest);
+                return found ? { op: 'facts', thing: found.thing.id, heights: unquote(found.rest) } : r('build.usage.heights');
             }
             case 'wakes': {
                 //  /wakes THING near|room: when a thing that wakes wakes
@@ -4218,6 +4246,22 @@ export class Building {
             const s = this.deps.world.where.get(did)!;
             const me = this.deps.world.whereNow(s);
             const at = thing.data.at as Point;
+            //  a globe (H50): its satellites' heights switched, true or
+            //  raised, for everyone there (the owner's, 2026-12-22); its
+            //  builders' choice is where it starts. Within reach of its
+            //  surface, however big it is
+            if ('string' === typeof thing.data.globe) {
+                const box = thing.data.size as { x: number; y: number; z: number } | undefined;
+                const radius = box ? Math.min(box.x, box.y, box.z) / 2 : 0;
+                if (Math.hypot(me.x - at.x, me.z - at.z) > TouchReach + radius) {
+                    return r('react.far', { thing: the(thing) });
+                }
+                const set = 'raised' === thing.data.heights ? 'raised' : 'true';
+                const was = String(this.loose.get(thing.id)?.play?.attrs?.heights ?? set);
+                const next = 'raised' === was ? 'true' : 'raised';
+                this.imposeOn(did, thing, { heights: next === set ? undefined : next });
+                return r(`react.heights.${next}`, { thing: cap(the(thing)) });
+            }
             const reacts = ((thing.data.reacts as Reaction[] | undefined) ?? []).some(x => 'used' === x.on) || 'light' === thing.data.kind;
             if (!reacts) {
                 return r('react.nothing', { thing: cap(the(thing)) });

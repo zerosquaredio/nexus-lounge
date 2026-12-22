@@ -2553,17 +2553,23 @@ ${RoomSoundJs}
         //  the chat open), as the hub's rules say; others only look
         var inWorld = canAct();
         var tuning = 'radio' === o.player ? stationOf(o) : null;
-        var said = JSON.stringify([o.actions || [], inWorld, o.carry || null, o.heldBy || null, !!o.away, o.reacts || null, o.tool || null, tuning && [o.on, o.tuned, o.playingSince, tuning.here, radio.on, Object.keys(radio.sites).join(','), o.on && tuning.station && !tuning.station.url && trackNow(o, tuning.station) ? trackNow(o, tuning.station).n : null]]);
+        var said = JSON.stringify([o.actions || [], inWorld, o.globe && o.orbits ? satHeightsOf(o) : 0, o.carry || null, o.heldBy || null, !!o.away, o.reacts || null, o.tool || null, tuning && [o.on, o.tuned, o.playingSince, tuning.here, radio.on, Object.keys(radio.sites).join(','), o.on && tuning.station && !tuning.station.url && trackNow(o, tuning.station) ? trackNow(o, tuning.station).n : null]]);
         if (said !== shown.actions) {
             shown.actions = said;
             while (shown.forms.firstChild) { shown.forms.removeChild(shown.forms.firstChild); }
             //  a built thing that may be carried (10a): picked up, put down,
             //  or sent home by its keepers (the hub says who may)
-            var usable = 'built' === o.type && ('light' === o.kind || (o.reacts || []).some(function (x) { return 'used' === x.on; }));
+            //  a globe with satellites (H50): their heights switched for
+            //  everyone there, true or raised
+            var orbiting = 'built' === o.type && !!o.globe && !!o.orbits;
+            var usable = 'built' === o.type && ('light' === o.kind || orbiting || (o.reacts || []).some(function (x) { return 'used' === x.on; }));
             if (inWorld && usable) {
-                var urow = html('div', undefined, 'row'), ub0 = html('button', 'light' === o.kind ? 'Switch' : 'Use');
+                var raisedNow = orbiting && 'raised' === satHeightsOf(o);
+                var urow = html('div', undefined, 'row'), ub0 = html('button', 'light' === o.kind ? 'Switch' : orbiting ? (raisedNow ? 'True heights' : 'Raise satellites') : 'Use');
                 ub0.type = 'button';
-                ub0.title = 'Use it by hand (you must be near it)';
+                ub0.title = orbiting
+                    ? (raisedNow ? 'Put the satellites back at their true heights, for everyone here (you must be near it)' : 'Raise the satellites so low orbits show, for everyone here; geostationary stays where it is (you must be near it)')
+                    : 'Use it by hand (you must be near it)';
                 ub0.addEventListener('click', function () {
                     edit({ op: 'touch', thing: o.id.replace(/^built:/, '') }, function (r) { if (shown) { shown.said.textContent = String(r.said || ''); } });
                 });
@@ -2826,6 +2832,9 @@ ${RoomSoundJs}
     //  board's window may open), a right-click, or Enter **uses** it: opens
     //  its panel, its board, goes through it, or faces someone
     var HoldMs = 450;
+    //  how a globe draws its satellites' heights now: as switched in play,
+    //  else as its builders set
+    function satHeightsOf(o) { return (o.play && o.play.heights) || o.heights || 'true'; }
     function touchy(e) { return !!e && ('touch' === e.pointerType || 'pen' === e.pointerType); }
     function pressable(node, go, use) {
         var at = 0, used = false;
@@ -4820,6 +4829,9 @@ ${RoomSoundJs}
         //  a globe (H50): drawn as the Earth, turning with the real time
         //  and lit by the real sun, in the thing's size
         var globeSel = choice('A globe', t.globe || '', [['', 'none'], ['earth', 'the Earth, as it is now']]);
+        //  how its satellites' heights are drawn when nobody has switched
+        //  them (anyone may, by using it, for everyone there)
+        var heightsSel = choice('Satellite heights', t.heights || 'true', [['true', 'true to scale'], ['raised', 'raised, so low orbits show']]);
         //  a seat as a player's place at a game, and its side (2026-12-21):
         //  sitting in it before the game starts takes that side's seat
         var plays0 = t.plays || null;
@@ -4866,7 +4878,7 @@ ${RoomSoundJs}
         };
         var placeRow = html('div', undefined, 'row'), seatRow = html('div', undefined, 'row'), kitRow = html('div', undefined, 'row');
         section('Name and words', [labelOf(title), labelOf(about), labelOf(text)]);
-        section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), labelOf(wakesSel), labelOf(gameSel), labelOf(globeSel)]);
+        section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), labelOf(wakesSel), labelOf(gameSel), labelOf(globeSel), labelOf(heightsSel)]);
         section('Size and place', [hl, lineOf(sizes), lineOf(leans), lineOf(fronts), placeRow]);
         section('Physics and flight', [lineOf(phys), lineOf(fly)]);
         section('Seats and hand holds', [lineOf(seatTurns), counts, seatRow, labelOf(playsSel), labelOf(playsSide)]);
@@ -4907,6 +4919,7 @@ ${RoomSoundJs}
             if (wakesSel.value !== (t.wakes || 'near')) { edit({ op: 'facts', thing: id, wakes: wakesSel.value }); }
             if (gameSel && gameSel.value !== (t.game || '')) { edit({ op: 'facts', thing: id, game: gameSel.value || 'none' }); }
             if (globeSel.value !== (t.globe || '')) { edit({ op: 'facts', thing: id, globe: globeSel.value || 'none' }); }
+            if (heightsSel.value !== (t.heights || 'true')) { edit({ op: 'facts', thing: id, heights: heightsSel.value }); }
             if (playsSel && (playsSel.value !== (plays0 ? plays0.game : '') || (playsSel.value && playsSide.value !== (plays0 ? plays0.side : '')))) {
                 edit(playsSel.value ? { op: 'facts', thing: id, plays: playsSel.value, playsAs: playsSide.value } : { op: 'facts', thing: id, plays: 'none' });
             }
