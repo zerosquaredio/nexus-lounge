@@ -27,3 +27,5 @@
 hub/control/vendor/three/examples/jsm/libs/basis/basis_transcoder.js -text
 # LiveKit's client has CR LF inside its code: kept as published (its hash in vendor/livekit/README.md).
 hub/control/vendor/livekit/livekit-client.esm.mjs -text
+# satellite.js's licence is published with CR LF: kept as published (its hash in vendor/satellite/README.md).
+hub/control/vendor/satellite/LICENSE -text
