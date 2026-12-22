@@ -12,7 +12,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { EditedModels, VendoredScripts, ViewerPolicy, ViewerScripts, routes } from './viewer_harness.ts';
-import { HostScripts } from '../src/model_files.ts';
+import { HostScripts, SatelliteScripts } from '../src/model_files.ts';
 import { editGlb, hostile, packGlb } from './glb.ts';
 
 const control = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -51,8 +51,8 @@ function filesUnder(dir: string, prefix = ''): string[] {
 }
 
 //  the README's table of files: a path in backticks, then its SHA-256
-function recordedHashes(): Map<string, string> {
-    const readme = readFileSync(join(vendorDir, 'README.md'), 'utf8');
+function recordedHashes(dir = vendorDir): Map<string, string> {
+    const readme = readFileSync(join(dir, 'README.md'), 'utf8');
     const recorded = new Map<string, string>();
     for (const line of readme.split('\n')) {
         const match = /^\| `([^`]+)` \|.*\| `([0-9a-f]{64})` \|\s*$/.exec(line);
@@ -130,7 +130,34 @@ function importsOf(code: string[], script: string): string[] {
 }
 
 //  the scripts a browser is given: where each is, from hub/control
-const scripts = [...viewerPaths, ...VendoredScripts.filter(path => path.endsWith('.js')).map(path => `vendor/three/${path}`)];
+const scripts = [
+    ...viewerPaths,
+    ...VendoredScripts.filter(path => path.endsWith('.js')).map(path => `vendor/three/${path}`),
+    ...SatelliteScripts.map(path => `vendor/satellite/${path}`),
+];
+
+//  satellite.js's SGP4 (H50 step 2), as copied: what the README records,
+//  the scripts the hub serves, and nothing that makes code or fetches
+describe('the copy of satellite.js', () => {
+    const dir = join(control, 'vendor', 'satellite');
+    it('is exactly the files its README lists, each with the SHA-256 recorded, beside the types', () => {
+        const recorded = recordedHashes(dir);
+        const present = filesUnder(dir).filter(path => 'README.md' !== path && !path.endsWith('.d.ts'));
+        assert.deepEqual(present, [...recorded.keys()].sort());
+        for (const path of present) {
+            const hash = createHash('sha256').update(readFileSync(join(dir, ...path.split('/')))).digest('hex');
+            assert.equal(hash, recorded.get(path), `${path} is not the file the README records`);
+        }
+        assert.deepEqual(present.filter(p => p.endsWith('.js')), [...SatelliteScripts].sort());
+    });
+
+    it('makes no code from strings, and fetches nothing', () => {
+        for (const path of SatelliteScripts) {
+            const code = codeOf(`vendor/satellite/${path}`).join('\n');
+            assert.doesNotMatch(code, /\beval\s*\(|new\s+Function\b|\bfetch\s*\(|WebAssembly|XMLHttpRequest|import\s*\(/, path);
+        }
+    });
+});
 
 describe('the copy of three.js', () => {
     it('is exactly the files its README lists, each with the SHA-256 recorded', () => {

@@ -679,6 +679,35 @@ People move with keys and game controllers on the map (their bindings on
 **Controls**, `/me/controls`, kept on their profile), jump (`/jump`), and
 fly where a place lets them; the map shows heights on an altimeter.
 
+**Satellites in their real orbits** (since 2026-12-22, H50 step 2): a
+built thing that is a globe of the Earth (`globe: earth`) can show the
+satellites round it, where they really are, at true scale. Their orbits
+come from [CelesTrak](https://celestrak.org), an outside service, so this
+is **off** until you turn it on in `hub.json`:
+
+```json
+"space": { "orbits": { "enabled": true, "groups": ["stations", "gps-ops", "weather", "geo"], "everyHours": 6 } }
+```
+
+- `groups`: which to follow, of `stations` (the ISS, Tiangong and
+  others), `gps-ops`, `weather`, `geo` (geostationary) and `starlink`
+  (about 9,000: a big file for every viewer). The four shown are the
+  default.
+- `everyHours`: how often each group is fetched again, 2 to 72 (6 by
+  default). CelesTrak asks that a group be fetched no more than once
+  every two hours, and the hub never does, whatever this says.
+- The hub asks `celestrak.org` for each group as a plain client, naming
+  no one and sending nothing about the hub's people; it keeps what it got
+  in `orbits/` beside the database, so a restart doesn't ask again, and
+  keeps the last it had when a fetch fails. Its log says each fetch.
+- Views read them from `/space/orbits.json` and work each satellite's
+  place out themselves, so nothing more goes to anyone as they move.
+  `/orbits` in text says where the space stations are; `/orbits NAME`,
+  a satellite by name. A globe showing them is wired to the hub's node
+  in Wires and Debug.
+
+Turning it on needs a restart (`sudo systemctl restart hub-control`).
+
 The common space can be several places joined by exits, each with its own
 chat room, so what is said is heard only in the place it's said in; and
 global channels, heard from anywhere ([build_places.md](../development/build_places.md)).

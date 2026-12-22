@@ -16,6 +16,7 @@ import { createSite } from './site.ts';
 import { loadWebTerm } from './webterm.ts';
 import { AssetBlocks } from './asset_blocks.ts';
 import { Pictures } from './pictures.ts';
+import { Orbits } from './orbits.ts';
 import { MemberAssets } from './member_assets.ts';
 import { AssetLibrary } from './assets.ts';
 import { BoardArt } from './board_art.ts';
@@ -488,6 +489,13 @@ const pictures =
 if (pictures) {
     setInterval(() => pictures.prune(), 60 * 60_000).unref();
 }
+//  satellites' orbits (H50 step 2, orbits.ts): only when the admin turns
+//  them on, CelesTrak being an outside service; kept beside the database
+const orbits =
+    config.space.enabled && config.space.live.enabled && config.space.orbits.enabled
+        ? new Orbits(join(dirname(config.database), 'orbits'), config.space.orbits.groups, config.space.orbits.everyHours, log)
+        : null;
+orbits?.start();
 //  portraits boards offer for their members (member_assets.ts): only when
 //  turned on, from the boards the hub takes art from; kept beside the
 //  database, fetched as reports name them and checked again each minute
@@ -557,6 +565,7 @@ const site = createSite({
     mudKeys,
     nodeFiles,
     pictures,
+    orbits,
     memberAssets,
     boardFiles,
     boardManifests,

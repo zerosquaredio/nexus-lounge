@@ -7,6 +7,7 @@ import { checkHubWide, type HubWideEntry } from './hub_powers.ts';
 import { HubError } from './errors.ts';
 import { BuiltIn } from './groups.ts';
 import { DefaultBudgets, DefaultRules, isLevel, Levels, type HubLevelRules, type LevelBudgets, type LevelRules } from './levels.ts';
+import { DefaultOrbitGroups, MinEveryHours, OrbitGroups } from './orbits.ts';
 
 //  The kinds of file a board serves for the hub to keep, each with its own
 //  largest size (build_board_manifest.md §2)
@@ -348,6 +349,15 @@ export interface HubConfig {
             //  streams one person may have open at once
             maxConnections: number;
         };
+        //  satellites in their real orbits (H50 step 2, orbits.ts): their
+        //  elements fetched from CelesTrak, an outside service, so off
+        //  unless the admin turns it on; the groups followed, and how many
+        //  hours apart each is fetched again (2 at least, CelesTrak's ask)
+        orbits: {
+            enabled: boolean;
+            groups: string[];
+            everyHours: number;
+        };
         //  voice in places (build_voice.md §2a): the hub's LiveKit server,
         //  where browsers reach it (wss://), one room a place; needs
         //  HUB_VOICE_KEY and HUB_VOICE_SECRET, the server's own
@@ -503,6 +513,7 @@ export const Defaults: HubConfig = {
             reportMinutes: 5,
         },
         live: { enabled: false, maxConnections: 5 },
+        orbits: { enabled: false, groups: [...DefaultOrbitGroups], everyHours: 6 },
         voice: { enabled: false, url: '', port: 7880 },
     },
     edge: { tls: 'internal', bindAddr: '127.0.0.1', httpPort: 7081, httpsPort: 7443 },
@@ -616,6 +627,10 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
             voice: {
                 ...Defaults.space.voice,
                 ...((overrides.space as { voice?: object } | undefined)?.voice ?? {}),
+            },
+            orbits: {
+                ...Defaults.space.orbits,
+                ...((overrides.space as { orbits?: object } | undefined)?.orbits ?? {}),
             },
             boardPlaceLimits: {
                 ...Defaults.space.boardPlaceLimits,
@@ -841,6 +856,16 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
         throw new HubError('config', 'space.chat.reportMinutes is 1 to 60');
     }
     checkWorld(config);
+    const orbits = config.space.orbits;
+    if ('boolean' !== typeof orbits.enabled) {
+        throw new HubError('config', 'space.orbits.enabled is true or false');
+    }
+    if (!Array.isArray(orbits.groups) || !orbits.groups.length || orbits.groups.some(g => !(g in OrbitGroups))) {
+        throw new HubError('config', `space.orbits.groups is a list of ${Object.keys(OrbitGroups).join(', ')}`);
+    }
+    if ('number' !== typeof orbits.everyHours || !(orbits.everyHours >= MinEveryHours && orbits.everyHours <= 72)) {
+        throw new HubError('config', `space.orbits.everyHours is ${MinEveryHours} to 72`);
+    }
     const live = config.space.live;
     if ('boolean' !== typeof live.enabled) {
         throw new HubError('config', 'space.live.enabled is true or false');

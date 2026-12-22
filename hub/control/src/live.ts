@@ -30,6 +30,9 @@
 
 import type { BuildingState, BuiltEntity, EditReply } from './building.ts';
 import { debugReply, DebugCommands } from './debug_text.ts';
+
+//  /orbits (H50 step 2), where the hub follows satellites
+const OrbitsCommand = { name: 'orbits', usage: '/orbits [name]', about: 'where the space stations are now, over which part of the Earth and how high; or a satellite by name' };
 import { createHash } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
@@ -391,6 +394,10 @@ export function linksOf(entities: Entity[]): Link[] {
             }
         } else if ('built' === x.type && x.terminal) {
             terminals.push({ id: x.id, zone: x.zone, terminal: x.terminal });
+        } else if ('built' === x.type && (x as { orbits?: unknown }).orbits && !x.node) {
+            //  a globe with satellites' orbits (H50 step 2): the hub fetches
+            //  them, so wired to the hub's node
+            add(x.id, x.zone, 'hub');
         } else if ('built' === x.type && x.node) {
             add(x.id, x.zone, x.node);
         }
@@ -481,6 +488,10 @@ export interface LiveSources {
     personDeckOf?: (did: string) => PersonDeck | null | undefined;
     //  a place's own sound (place_sound.ts), where it isn't as it is
     soundOf?: (place: string) => { volume: number; off: boolean; by: string; until: string | null } | null;
+    //  satellites' orbits (H50 step 2, orbits.ts), where the admin turned
+    //  them on: what the hub has (a globe carries it, wired to the hub's
+    //  node), and where satellites are now in words (/orbits)
+    orbits?: { summary: () => { at: string; count: number } | null; words: (name: string) => string[] };
     //  things builders made (building.ts, H36 step 3), and a building
     //  command as typed, by someone in the world: what it did, in their
     //  language (|accept|: their browser's Accept-Language)
@@ -856,6 +867,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
             //  built things, each wearing the hub's look for its kind
             //  (build_looks_content.md decision 3), where it has one
             ...(s.built?.() ?? [])
+                .map(b => (b.globe && s.orbits?.summary() ? { ...b, orbits: s.orbits.summary()! } : b))
                 .map(b => {
                     //  its own look from the library, by name and number (step
                     //  c), else the hub's for its kind; none for a shape of its own
@@ -1152,7 +1164,7 @@ export class Live {
         );
         //  the commands the hub reads, for those who may act (H36 step 3c)
         //  (/debug and /wires for anyone, building's where there is building)
-        const commands = v.actor ? [...(this.sources.commands?.(v.accept) ?? []), ...DebugCommands] : undefined;
+        const commands = v.actor ? [...(this.sources.commands?.(v.accept) ?? []), ...DebugCommands, ...(this.sources.orbits ? [OrbitsCommand] : [])] : undefined;
         if (commands?.length) {
             peer.send(JSON.stringify({ $type: `${this.nsid}.commands`, version: LiveVersion, seq: this.seq, commands }));
         }
@@ -1325,6 +1337,13 @@ export class Live {
             }
             //  /debug and /wires (debug_text.ts): from what they see, a line
             //  a notice, so a door's short lines keep each whole
+            const orbitsAsked = /^\/orbits(?:\s+(.*))?$/i.exec(m.text.trim());
+            if (orbitsAsked && this.sources.orbits) {
+                for (const line of this.sources.orbits.words(orbitsAsked[1] ?? '')) {
+                    this.notice(v, line);
+                }
+                return;
+            }
             const debug = debugReply(v.view, v.you, m.text);
             if (debug) {
                 for (const line of debug) {

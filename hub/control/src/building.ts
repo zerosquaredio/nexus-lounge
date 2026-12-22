@@ -1001,8 +1001,10 @@ export interface BuiltEntity {
     screen?: 'rain' | 'node';
     //  the game it holds: a board's chessboard, by its object id (H49)
     game?: string;
-    //  the globe it is (H50)
+    //  the globe it is (H50), and the satellites' orbits it shows, where
+    //  the hub follows them (step 2): when fetched, and how many
     globe?: string;
+    orbits?: { at: string; count: number };
     //  a seat that's a player's place at a game, and the side
     plays?: { game: string; side: string };
     //  a thing that wakes: while anyone is in the room, not as someone

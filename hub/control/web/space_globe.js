@@ -21,12 +21,15 @@ import {
     Group,
     Mesh,
     Points,
+    PointsMaterial,
     ShaderMaterial,
     SphereGeometry,
     SRGBColorSpace,
     TextureLoader,
     Vector3,
 } from '../vendor/three/build/three.module.js';
+import { json2satrec } from '../vendor/satellite/io.js';
+import { propagate } from '../vendor/satellite/propagation.js';
 
 const DayMs = 86400000;
 const J2000 = 2451545.0;
@@ -123,7 +126,9 @@ void main() {
 //  frame turns it to that moment, in the room's frame whatever its holder
 //  faces
 export class Globe {
-    constructor(name, size, detail) {
+    //  |orbits|: when the hub last fetched satellites' orbits (step 2), to
+    //  draw them round it; null for none
+    constructor(name, size, detail, orbits = null) {
         const p = Pictures[name] || Pictures.earth;
         const n = 'low' === detail || 'debug' === detail ? '2k' : '4k';
         this.sun = new Vector3(1, 0, 0);
@@ -136,6 +141,10 @@ export class Globe {
         this.group = new Group();
         this.group.add(this.mesh);
         this.parentTurn = new Vector3();
+        this.satellites = orbits ? new Satellites(size / 2, orbits) : null;
+        if (this.satellites) {
+            this.group.add(this.satellites.group);
+        }
     }
 
     //  turned and lit for |ms| (the hub's clock)
@@ -151,11 +160,125 @@ export class Globe {
             held = Math.atan2(-e.z, e.x);
         }
         this.mesh.rotation.set(0, siderealAngle(ms) - held, 0);
+        //  the satellites in the stars' frame, which doesn't turn
+        if (this.satellites) {
+            this.satellites.group.rotation.set(0, -held, 0);
+            this.satellites.update(ms);
+        }
     }
 
     dispose() {
         this.mesh.geometry.dispose();
         this.material.dispose();
+        this.satellites?.dispose();
+    }
+}
+
+//  ---- satellites (step 2) ----
+
+//  the hub's orbits (orbits.ts), read once for each time it fetched them
+const OrbitsUrl = '/space/orbits.json';
+let orbitsRead = { at: null, groups: null };
+function orbitGroups(at) {
+    if (orbitsRead.at !== at) {
+        orbitsRead = {
+            at,
+            groups: new FileLoader()
+                .setResponseType('json')
+                .loadAsync(OrbitsUrl)
+                .then(d => (Array.isArray(d?.groups) ? d.groups : []))
+                .catch(() => []),
+        };
+    }
+    return orbitsRead.groups;
+}
+
+//  each group's colour, from the owner's palette (wire_plan.js); the
+//  stations brighter and bigger
+const GroupColours = { stations: 0xffffff, 'gps-ops': 0x00b8ff, weather: 0x00ff9f, geo: 0xbd00ff, starlink: 0x5a6cff };
+//  SGP4's Earth radius, km
+const EarthKm = 6378.137;
+//  how often the dots move on (at true scale, far less than a pixel)
+const SatStepMs = 1000;
+
+//  The satellites round a globe of |radius| metres, at true scale: a dot
+//  for each, where SGP4 puts it at the hub's now, in the frame the stars
+//  are in (ECI: SGP4's TEME, close enough to it for a room)
+export class Satellites {
+    constructor(radius, at) {
+        this.scale = radius / EarthKm;
+        this.group = new Group();
+        this.recs = [];
+        this.last = -Infinity;
+        this.sets = [];
+        orbitGroups(at).then(groups => {
+            if (this.gone) {
+                return;
+            }
+            for (const big of [true, false]) {
+                const recs = [];
+                const colours = [];
+                for (const g of groups) {
+                    if (('stations' === g.group) !== big || !Array.isArray(g.sats)) {
+                        continue;
+                    }
+                    const c = new Color(GroupColours[g.group] ?? 0xcccccc);
+                    for (const s of g.sats) {
+                        try {
+                            recs.push(json2satrec(s));
+                            colours.push(c.r, c.g, c.b);
+                        } catch {
+                            //  elements SGP4 can't read: left out
+                        }
+                    }
+                }
+                if (!recs.length) {
+                    continue;
+                }
+                const geometry = new BufferGeometry();
+                geometry.setAttribute('position', new Float32BufferAttribute(new Float32Array(recs.length * 3), 3));
+                geometry.setAttribute('color', new Float32BufferAttribute(colours, 3));
+                const points = new Points(geometry, new PointsMaterial({ size: big ? 7 : 4, sizeAttenuation: false, vertexColors: true }));
+                points.raycast = () => {};
+                points.frustumCulled = false;
+                this.group.add(points);
+                this.sets.push({ recs, points });
+            }
+            this.last = -Infinity;
+        });
+    }
+
+    //  where each is at |ms|, once a second
+    update(ms) {
+        if (ms - this.last < SatStepMs) {
+            return;
+        }
+        this.last = ms;
+        const when = new Date(ms);
+        for (const { recs, points } of this.sets) {
+            const pos = points.geometry.attributes.position;
+            recs.forEach((rec, i) => {
+                let p = null;
+                try {
+                    p = propagate(rec, when);
+                } catch {
+                    p = null;
+                }
+                const e = p && p.position && 'object' === typeof p.position ? p.position : null;
+                //  one SGP4 can't place now hides inside the Earth
+                const r = e ? eciToRoom(e.x * this.scale, e.y * this.scale, e.z * this.scale) : new Vector3();
+                pos.setXYZ(i, r.x, r.y, r.z);
+            });
+            pos.needsUpdate = true;
+        }
+    }
+
+    dispose() {
+        this.gone = true;
+        for (const { points } of this.sets) {
+            points.geometry.dispose();
+            points.material.dispose();
+        }
     }
 }
 

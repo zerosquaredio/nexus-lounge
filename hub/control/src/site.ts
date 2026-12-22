@@ -171,6 +171,7 @@ import { MaxThemeName, Themes, themeFromForm, asPageTheme, pageThemeIdOf, values
 import { BoardThemePath, boardThemeSection, ThemeDeletePath, themeEditor, ThemePath, themesPage, ThemeScriptPath } from './theme_page.ts';
 import type { AssetLibrary, PublicItem } from './assets.ts';
 import type { Pictures } from './pictures.ts';
+import type { Orbits } from './orbits.ts';
 import { claimsOf, type MemberAssets } from './member_assets.ts';
 import { sizeText, type BoardFiles } from './board_files.ts';
 import type { BoardManifests } from './board_manifests.ts';
@@ -313,6 +314,8 @@ export interface SiteDeps {
     nodeFiles?: NodeFiles | null;
     //  people's Bluesky pictures, for the map (pictures.ts)
     pictures?: Pictures | null;
+    //  satellites' orbits (H50 step 2), where the admin turned them on
+    orbits?: Orbits | null;
     //  portraits boards offer for their members (member_assets.ts)
     memberAssets?: MemberAssets | null;
     //  the files boards serve for the hub to keep (board_files.ts)
@@ -1361,6 +1364,7 @@ export function createSite(deps: SiteDeps): Site {
                       stations: stationsNow,
                       screens: screensNow,
                       built: () => building?.entities() ?? [],
+                      orbits: deps.orbits ? { summary: () => deps.orbits!.summary(), words: (name: string) => deps.orbits!.words(name) } : undefined,
                       build: building
                           ? (did, text, accept) => {
                                 const first = accept?.split(',')[0]?.split(';')[0]?.trim();
@@ -1444,6 +1448,9 @@ export function createSite(deps: SiteDeps): Site {
     }
     if (deps.pictures && live) {
         deps.pictures.onChange = () => live.poke();
+    }
+    if (deps.orbits && live) {
+        deps.orbits.onChange = () => live.poke();
     }
     if (deps.memberAssets && live) {
         deps.memberAssets.onChange = () => live.poke();
@@ -7448,10 +7455,24 @@ ${footer()}`,
             return void stream.pipe(res);
         }
 
+        //  satellites' orbits (H50 step 2, orbits.ts), where the admin turned
+        //  them on: the elements the hub fetched, for each view to work out
+        //  where each satellite is
+        if (deps.orbits && live && '/space/orbits.json' === path && ('GET' === req.method || 'HEAD' === req.method)) {
+            const f = deps.orbits.file();
+            const headers = { 'Cache-Control': 'no-cache', ETag: f.etag, 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin' };
+            if (req.headers['if-none-match'] === f.etag) {
+                res.writeHead(304, headers);
+                return void res.end();
+            }
+            res.writeHead(200, { ...headers, 'Content-Type': 'application/json', 'Content-Length': String(f.body.length) });
+            return void res.end('HEAD' === req.method ? undefined : f.body);
+        }
+
         //  the model page's scripts, and the 3D view's (build_3d_view.md):
-        //  the hub's own and its copy of three.js
+        //  the hub's own and its copies of three.js and satellite.js
         if (
-            ((boardModels || deps.nodeFiles || live || deps.lookPreviews) && (path.startsWith('/web/') || path.startsWith('/vendor/three/'))) ||
+            ((boardModels || deps.nodeFiles || live || deps.lookPreviews) && (path.startsWith('/web/') || path.startsWith('/vendor/three/') || path.startsWith('/vendor/satellite/'))) ||
             //  voice's, where it's on (voice.ts)
             (deps.voice && (path.startsWith('/voice/') || path.startsWith('/vendor/livekit/')))
         ) {

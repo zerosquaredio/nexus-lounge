@@ -700,8 +700,14 @@ straight up, so the Earth turns under the stars as it does. Make the
 place weightless and the thing raised, and it floats. A weightless sphere
 (`/shape here sphere`) suits it: no floor, the stars all round, and the
 Earth in the middle (a thing's height can go below the floor's level
-there, as far down as the ball goes). Satellites and space stations in their
-real orbits come next.
+there, as far down as the ball goes). Where the hub's admin has turned
+them on, the satellites are there too, each where it really is now, at
+true scale: the space stations a hair above the surface, GPS satellites
+further out, and the geostationary ring round the equator, each group its
+own colour. `/orbits` says where the space stations are over the Earth and
+how high; `/orbits hubble`, a satellite by name. In Wires and Debug the
+globe is wired to the hub's node, which fetches the orbits a few times a
+day.
 
 ## In a board's door
 

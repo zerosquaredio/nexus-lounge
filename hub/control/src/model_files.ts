@@ -77,6 +77,27 @@ export const VendoredScripts = [
     'examples/jsm/loaders/HDRLoader.js',
 ];
 
+//  satellite.js's SGP4 (H50 step 2; vendor/satellite/README.md): the part
+//  the 3D view uses to work out where each satellite is, as copied
+export const SatelliteScripts = [
+    'constants.js',
+    'ext.js',
+    'io.js',
+    'propagation.js',
+    'transforms.js',
+    'propagation/check-for-decay.js',
+    'propagation/dpper.js',
+    'propagation/dscom.js',
+    'propagation/dsinit.js',
+    'propagation/dspace.js',
+    'propagation/gstime.js',
+    'propagation/initl.js',
+    'propagation/propagate.js',
+    'propagation/SatRec.js',
+    'propagation/sgp4.js',
+    'propagation/sgp4init.js',
+];
+
 //  Voice in places (build_voice.md §2a), for the map's page alone: its
 //  script, held to rules of its own (test/voice_files.test.ts) as it
 //  talks to the voice server and plays sound, and LiveKit's client, which
@@ -129,6 +150,9 @@ const Files = new Map<string, string>([
     ...[...ViewerScripts, ...HostScripts].map(name => [`/web/${name}`, join(control, 'web', name)] as [string, string]),
     ...VendoredScripts.map(
         path => [`/vendor/three/${path}`, join(control, 'vendor', 'three', ...path.split('/'))] as [string, string]
+    ),
+    ...SatelliteScripts.map(
+        path => [`/vendor/satellite/${path}`, join(control, 'vendor', 'satellite', ...path.split('/'))] as [string, string]
     ),
     ...SharedClips.map(name => [`/web/clips/${name}.vrma`, join(control, 'looks', 'clips', `${name}.vrma`)] as [string, string]),
     [SkyPath, join(control, 'looks', 'sky', 'sky.hdr')],
