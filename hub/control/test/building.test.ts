@@ -1330,6 +1330,29 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.doesNotMatch(await building.say(Ana, '/use lamp'), /drive/);
     });
 
+    it("makes a seat a player's place at a game, and its side, or not (2026-12-21)", async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.say(Ana, '/make seat red chair');
+        await building.edit(Ana, { op: 'mode', on: true });
+        const game = 'object:did:plc:cool/chess';
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i1', plays: game, playsAs: 'White' })).ok);
+        assert.deepEqual(store.byId('i1')!.data.plays, { game, side: 'white' });
+        assert.deepEqual(building.entities('en').find(e => 'built:i1' === e.id)!.plays, { game, side: 'white' });
+        //  the side alone, changed
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i1', playsAs: 'black' })).ok);
+        assert.deepEqual(store.byId('i1')!.data.plays, { game, side: 'black' });
+        //  not a game, not a side
+        assert.ok(!(await building.edit(Ana, { op: 'facts', thing: 'i1', plays: 'chess' })).ok);
+        assert.ok(!(await building.edit(Ana, { op: 'facts', thing: 'i1', playsAs: 'red team!' })).ok);
+        assert.deepEqual(store.byId('i1')!.data.plays, { game, side: 'black' });
+        //  none
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i1', plays: 'none' })).ok);
+        assert.equal(store.byId('i1')!.data.plays, undefined);
+        assert.equal(building.entities('en').find(e => 'built:i1' === e.id)!.plays, undefined);
+    });
+
     it("wires a thing to a node, and makes one a node terminal (resource_node.md §1.2)", async () => {
         const { building, world, store } = made();
         world.enter(Ana);

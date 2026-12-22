@@ -635,6 +635,25 @@ describe('who may act on an object', () => {
         assert.equal(acted.length, 2);
     });
 
+    it("takes sitting in a player's seat at the game as being near it (2026-12-21)", async () => {
+        const game = `object:${Did}/visitors`;
+        const pad = { id: 'built:pad', zone: 'zone:garden', game };
+        const chair = { id: 'built:chair', zone: 'zone:garden', seats: [{ at: { x: 0, y: 0.45, z: 0 } }], plays: { game, side: 'white' } };
+        const other = { id: 'built:stool', zone: 'zone:garden', seats: [{ at: { x: 0, y: 0.45, z: 0 } }] };
+        const { live, world, acted } = setup({}, [pad, chair, other]);
+        const ben = OtherSysopDid;
+        const use = (name: string) => live.use(ben, live.actorOf(ben), game, name, {});
+        world.enter(ben);
+        world.go(ben, 'north');
+        //  on another seat: not near it
+        assert.equal(world.sit(ben, { thing: 'stool', index: 0 }, { x: 3, y: 0.45, z: 3 } as never, 0), null);
+        assert.match((await use('add'))!, /^Only someone near/);
+        //  in the game's chair: near it
+        assert.equal(world.sit(ben, { thing: 'chair', index: 0 }, { x: 1, y: 0.45, z: 1 } as never, 0), null);
+        assert.equal(await use('add'), null);
+        assert.equal(acted.length, 1);
+    });
+
     it('takes a use message on the live stream, answering a refusal with a notice', async () => {
         const { live, world, acted, entity } = setup();
         world.enter(OtherSysopDid);

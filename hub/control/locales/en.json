@@ -250,6 +250,7 @@
         "tune.full": "{max, plural, =0 {No radio may play here.} =1 {One radio is playing here already, the most this room allows.} other {# radios are playing here already, the most this room allows.}}",
         "tune.none": "{thing} is on, but no node offers a station here.",
         "build.screen.unknown": "\"{screen}\" isn't something a screen shows: {screens}, or none.",
+        "build.plays.side": "\"{side}\" isn't a side: give one as its game names it (white or black, for chess).",
         "build.game.unknown": "\"{game}\" isn't a board's game: give a chessboard's object id (object:did:…/…), or none.",
         "build.player.unknown": "\"{player}\" isn't a player: radio, or none.",
         "sit.usage": "Sit where? /sit THING, or /sit THING 2 for its second seat.",

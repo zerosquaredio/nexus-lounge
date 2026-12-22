@@ -2071,7 +2071,8 @@ ${RoomSoundJs}
         var into = shown.words, byNode = new Map();
         while (into.firstChild) { into.removeChild(into.firstChild); }
         state.links.forEach(function (l) {
-            if (l.zone !== shown.iface) { return; }
+            //  (a seat's link to its game is no node's)
+            if (l.zone !== shown.iface || 'seat' === l.kind) { return; }
             var thing = state.entities.get(l.from);
             var name = thing ? (thing.title || nameOf(thing)) : l.from;
             var line = 'terminal' === l.kind ? name + ' (a node terminal)' : name + ': ' + Busy[l.busy || 0];
@@ -2388,6 +2389,15 @@ ${RoomSoundJs}
     }
     setInterval(showClocks, 1000);
     //  The panel brought up to date with its object; closed if it's gone
+    //  A seat's sitters, and the game it's a player's place at (2026-12-21)
+    function seatWords(o) {
+        if (!(o.seats || []).length) { return ''; }
+        var inst = o.id.replace(/^built:/, ''), who = [];
+        state.presence.forEach(function (x) { if (x.seat && x.seat.thing === inst) { var p = state.entities.get(x.person); who.push(p ? (nameOf(p) || p.label) : 'someone'); } });
+        var game = o.plays && state.entities.get(o.plays.game);
+        return (who.length ? 'Sitting here: ' + who.join(', ') + '.' : 'No one is sitting here.') +
+            (o.plays ? ' A player\u2019s seat at ' + (game ? game.title : 'a game') + ', as ' + o.plays.side + ': sitting here before the game starts takes that seat.' : '');
+    }
     function updateObject() {
         if (!shown) { return; }
         if (shown.iface) { if (state) { updateIface(); } return; }
@@ -2395,7 +2405,7 @@ ${RoomSoundJs}
         var o = state && state.entities.get(shown.id);
         if (!o) { closeObject(); return; }
         //  a built thing: where it is (or who holds it), and what it is
-        shown.words.textContent = 'built' === o.type ? [o.said, o.description || ''].join(' ').trim() : describe(o);
+        shown.words.textContent = 'built' === o.type ? [o.said, o.description || '', seatWords(o)].join(' ').trim() : describe(o);
         var squares = gridSquares(o), board = shown.board;
         if (board && squares) {
             var v = o.values || {};
@@ -4667,6 +4677,13 @@ ${RoomSoundJs}
         });
         if (t.game && !games.some(function (g) { return g[0] === t.game; })) { games.push([t.game, 'a game not shown here now']); }
         var gameSel = games.length || t.game ? choice('Holds a game', t.game || '', [['', 'none']].concat(games)) : null;
+        //  a seat as a player's place at a game, and its side (2026-12-21):
+        //  sitting in it before the game starts takes that side's seat
+        var plays0 = t.plays || null;
+        var playsGames = games.slice();
+        if (plays0 && !playsGames.some(function (g) { return g[0] === plays0.game; })) { playsGames.push([plays0.game, 'a game not shown here now']); }
+        var playsSel = (t.seats || []).length && (playsGames.length || plays0) ? choice('A player\u2019s seat at', plays0 ? plays0.game : '', [['', 'no game']].concat(playsGames)) : null;
+        var playsSide = playsSel ? choice('As', plays0 ? plays0.side : 'white', [['white', 'white'], ['black', 'black']]) : null;
         var shapeSel = choice('Shape', t.shape || '', [['', 'its kind’s'], ['ball', 'ball'], ['box', 'box'], ['cylinder', 'cylinder'], ['rod', 'rod (lying)'], ['cone', 'cone'], ['dart', 'dart']]);
         //  its own colour, and what play may change of it (10d)
         var colour0 = '';
@@ -4709,7 +4726,7 @@ ${RoomSoundJs}
         section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), labelOf(wakesSel), labelOf(gameSel)]);
         section('Size and place', [hl, lineOf(sizes), lineOf(leans), lineOf(fronts), placeRow]);
         section('Physics and flight', [lineOf(phys), lineOf(fly)]);
-        section('Seats and hand holds', [lineOf(seatTurns), counts, seatRow]);
+        section('Seats and hand holds', [lineOf(seatTurns), counts, seatRow, labelOf(playsSel), labelOf(playsSide)]);
         section('Reactions', [rbox]);
         section('Who may change it', [labelOf(paintBy), labelOf(sizeBy), labelOf(carryBy), labelOf(carryTo)]);
         section('Kit', [kitRow]);
@@ -4746,6 +4763,9 @@ ${RoomSoundJs}
             }
             if (wakesSel.value !== (t.wakes || 'near')) { edit({ op: 'facts', thing: id, wakes: wakesSel.value }); }
             if (gameSel && gameSel.value !== (t.game || '')) { edit({ op: 'facts', thing: id, game: gameSel.value || 'none' }); }
+            if (playsSel && (playsSel.value !== (plays0 ? plays0.game : '') || (playsSel.value && playsSide.value !== (plays0 ? plays0.side : '')))) {
+                edit(playsSel.value ? { op: 'facts', thing: id, plays: playsSel.value, playsAs: playsSide.value } : { op: 'facts', thing: id, plays: 'none' });
+            }
             if ('custom' !== ownColour.value && ownColour.value !== colour0) { edit({ op: 'facts', thing: id, colour: ownColour.value }); }
             //  its look or shape (looks step c)
             var vn = parseInt(variantSel.value, 10);

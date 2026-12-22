@@ -291,6 +291,8 @@ export interface Link {
     //  computes
     compute?: number;
     rate?: number;
+    //  a seat's link to its game (kind seat): the side it's a player's place for
+    side?: string;
 }
 
 //  A room's node interface, by its zone's id
@@ -390,6 +392,21 @@ export function linksOf(entities: Entity[]): Link[] {
             terminals.push({ id: x.id, zone: x.zone, terminal: x.terminal });
         } else if ('built' === x.type && x.node) {
             add(x.id, x.zone, x.node);
+        }
+    }
+    //  a player's seat at a game (the owner's, 2026-12-21): wired to what
+    //  holds the game in its room, a table, else the game's own object; no
+    //  node's, a link of things, not data
+    for (const e of entities) {
+        const x = e as { id: string; type: string; zone?: string | null; plays?: { game: string; side: string } };
+        if ('built' !== x.type || !x.plays || !x.zone) {
+            continue;
+        }
+        const holder = entities.find(h => 'built' === h.type && (h as { zone?: string | null }).zone === x.zone && (h as { game?: string }).game === x.plays!.game);
+        const object = entities.find(o => 'object' === o.type && o.id === x.plays!.game && (o as { zone?: string | null }).zone === x.zone);
+        const to = holder?.id ?? object?.id;
+        if (to) {
+            links.push({ id: `link:${x.id}:plays`, from: x.id, to, kind: 'seat', zone: x.zone, side: x.plays.side });
         }
     }
     for (const t of terminals) {
@@ -1617,7 +1634,9 @@ export class Live {
         if ('here' === who) {
             return here ? null : `Only someone in the same place as ${object.title} can do that.`;
         }
-        const near = !!at && (at.near === object.id || holders.some(b => b.id === at.near));
+        //  (and sitting in a player's seat at it, its chair, 2026-12-21)
+        const seated = !!at?.seat && (this.sources.built?.() ?? []).some(b => b.plays?.game === object.id && b.id === `built:${at.seat!.thing}`);
+        const near = !!at && (at.near === object.id || holders.some(b => b.id === at.near) || seated);
         return here && near ? null : `Only someone near ${object.title} can do that: approach it first.`;
     }
 

@@ -73,7 +73,7 @@ import { hearsSaid, Live, LivePath, linksOf, MaxSpoken, personId, type Entity, t
 import { LocalesDir, Source, Strings, unitSystemOf, type Args, type UnitSystem } from './strings.ts';
 import { WorldStore } from './world_store.ts';
 import { BuildRights, setsFromText } from './build_rights.ts';
-import { Building } from './building.ts';
+import { Building, playsOf } from './building.ts';
 import { LooseThings, resetIn, ResetTimes } from './carrying.ts';
 import { Drafts } from './drafts.ts';
 type LivePicture = PersonEntity['picture'];
@@ -1450,6 +1450,37 @@ export function createSite(deps: SiteDeps): Site {
     }
     if (liveObjects && live) {
         liveObjects.onChange = () => live.poke();
+    }
+    //  A player's seat at a game (the owner's, 2026-12-21): sitting in one
+    //  takes its side's seat at the game (its program's sit, checked as if
+    //  asked for: before the game starts, and while the seat is free),
+    //  standing up gives it back (its stand: not once the game is going).
+    //  What the game refuses on sitting is told to the one who sat
+    if (live && world && worldStore) {
+        const playsAt = (thing: string | undefined) => (thing && !thing.startsWith('furniture:') ? playsOf((worldStore.byId(thing)?.data ?? {}) as Record<string, unknown>) : null);
+        world.onMove(m => {
+            const was = m.from?.seat?.thing;
+            const is = m.to?.seat?.thing;
+            if (was === is) {
+                return;
+            }
+            const left = playsAt(was);
+            const took = playsAt(is);
+            const did = m.did;
+            if (left && left.game !== took?.game) {
+                void live.use(did, live.actorOf(did), left.game, 'stand', {}).catch(() => null);
+            }
+            if (took) {
+                void live
+                    .use(did, live.actorOf(did), took.game, 'sit', { side: took.side })
+                    .then(refused => {
+                        if (refused) {
+                            live.tellEach(did, () => refused);
+                        }
+                    })
+                    .catch(() => null);
+            }
+        });
     }
     const moderation = presence?.moderation ?? null;
     //  reports, and mutes, one person may make in an hour

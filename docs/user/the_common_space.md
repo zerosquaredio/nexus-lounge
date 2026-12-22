@@ -662,7 +662,18 @@ a chessboard: choose it in the build panel's **Look** section, **Holds a
 game**. The set sits on the thing's top at its size: on a table, real
 size; on a floor pad a few metres across, giant, with pieces knee-high to
 walk among. Standing by that thing counts as standing by the chessboard,
-so players play from there, and F there opens the game's window.
+so players play from there, and F there opens the game's window. Its
+stand shows just a sign then, so there's one board.
+
+**Players' chairs.** A seat can be a player's place at a game: in the
+build panel's **Seats and hand holds**, **A player's seat at** the game,
+**As** white or black. Sit in one before the game starts and you take
+that side's seat at the game, as if you'd chosen Sit; stand up before the
+first move and the seat is free again. Once the game is going the
+players stay put as always. Two people sitting down in the two chairs
+are the game's players. In 3D, with **Wires** on (or at Debug), a gold
+line joins each chair to its game; a chair's window (F) says who is
+sitting in it.
 
 ## In a board's door
 

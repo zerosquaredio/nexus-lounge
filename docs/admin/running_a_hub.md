@@ -1086,6 +1086,12 @@ Builders may also put a chessboard on a thing of their own (its "Holds a
 game", the `game` fact: the object's id, `object:did:…/rkey`), drawn at the
 thing's size, a giant board on a floor pad; standing by the thing counts as
 standing by the chessboard for its actions.
+A seat may also be a player's place at a game (its `plays` fact: the
+game's object id, and `playsAs`, the side): sitting in it before the
+game starts calls the game's `sit` with that side for the one sitting,
+standing up its `stand`, each checked as if they'd asked; such a seat
+counts as near its game, and the live model wires it to what holds the
+game (a `seat` link, drawn gold).
 
 They are **off** until you turn them on, and then the hub runs only:
 

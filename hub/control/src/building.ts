@@ -311,6 +311,12 @@ export interface EditOp {
     //  chessboard object by its id, drawn on its top at its size, played
     //  by those standing by it (or none)
     game?: string;
+    //  for facts: the game a seat is a player's place at (the owner's,
+    //  2026-12-21): sitting in it before the game starts takes that side's
+    //  seat (its program's sit), standing up gives it back; a game's object
+    //  id (or none), and the side (playsAs: white, black, ...)
+    plays?: string;
+    playsAs?: string;
     //  for facts: when a thing that wakes (its model has wake, awake and
     //  sleep clips) wakes: near (as someone comes near) or
     //  room (while anyone is in the room)
@@ -438,6 +444,13 @@ export const NodeIds = /^hub$/;
 export const Screens = ['rain', 'node'] as const;
 //  a game a thing may hold: a board's object, by its id
 export const GameIds = /^object:did:[a-z0-9]+:[A-Za-z0-9._:%-]{1,200}\/[A-Za-z0-9._:~-]{1,512}$/;
+//  a side of a game a seat may be a player's place for (white, black...)
+export const Sides = /^[a-z][a-z0-9-]{0,15}$/;
+//  A seat's game and side, where it's a player's place at one
+export function playsOf(data: Record<string, unknown>): { game: string; side: string } | null {
+    const p = data.plays as { game?: unknown; side?: unknown } | undefined;
+    return p && 'string' === typeof p.game && 'string' === typeof p.side && GameIds.test(p.game) && Sides.test(p.side) ? { game: p.game, side: p.side } : null;
+}
 //  when a thing that wakes wakes (model_wake.js): as someone comes near,
 //  or while anyone is in the room
 export const Wakes = ['near', 'room'] as const;
@@ -772,6 +785,8 @@ export function checkOp(raw: unknown): EditOp | string {
         ['player', 16],
         ['screen', 16],
         ['game', 760],
+        ['plays', 760],
+        ['playsAs', 16],
         ['wakes', 8],
         ['file', 600],
         ['surface', 8],
@@ -976,6 +991,8 @@ export interface BuiltEntity {
     screen?: 'rain' | 'node';
     //  the game it holds: a board's chessboard, by its object id (H49)
     game?: string;
+    //  a seat that's a player's place at a game, and the side
+    plays?: { game: string; side: string };
     //  a thing that wakes: while anyone is in the room, not as someone
     //  comes near (wakesOf: its builder's say, else by what it does)
     wakes?: 'room';
@@ -1443,6 +1460,7 @@ export class Building {
             ...('radio' === i.data.player ? this.playerOf(i.id) : {}),
             ...((Screens as readonly string[]).includes(String(i.data.screen)) ? { screen: i.data.screen as 'rain' | 'node' } : {}),
             ...('string' === typeof i.data.game ? { game: i.data.game } : {}),
+            ...(playsOf(i.data) ? { plays: playsOf(i.data)! } : {}),
             ...('room' === wakesOf(i.data) ? { wakes: 'room' as const } : {}),
             ...(draft ? { draft: true } : {}),
             said: this.sentence(lang, i, place, true),
@@ -2032,7 +2050,7 @@ export class Building {
                 const physical = undefined !== op.weight || undefined !== op.bounce || undefined !== op.drag;
                 const flies = undefined !== op.lift || undefined !== op.drift;
                 const looks = undefined !== op.look || undefined !== op.shape;
-                const wired = undefined !== op.node || undefined !== op.terminal || undefined !== op.player || undefined !== op.screen || undefined !== op.game;
+                const wired = undefined !== op.node || undefined !== op.terminal || undefined !== op.player || undefined !== op.screen || undefined !== op.game || undefined !== op.plays || undefined !== op.playsAs;
                 const wakes = undefined !== op.wakes;
                 if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes) {
                     return r('build.usage.facts');
@@ -2194,6 +2212,20 @@ export class Building {
                         data.game = g;
                     }
                 }
+                //  a player's seat at a game, and its side (none: not one)
+                if (undefined !== op.plays || undefined !== op.playsAs) {
+                    const g = (op.plays ?? playsOf(data)?.game ?? '').trim();
+                    const side = (op.playsAs ?? playsOf(data)?.side ?? '').trim().toLowerCase();
+                    if (!g || 'none' === g.toLowerCase()) {
+                        delete data.plays;
+                    } else if (!GameIds.test(g)) {
+                        return r('build.game.unknown', { game: g });
+                    } else if (!Sides.test(side)) {
+                        return r('build.plays.side', { side: op.playsAs ?? '' });
+                    } else {
+                        data.plays = { game: g, side };
+                    }
+                }
                 //  when it wakes, if its model wakes: kept as said, as what
                 //  it does may change (wakesOf)
                 if (undefined !== op.wakes) {
@@ -2234,7 +2266,7 @@ export class Building {
                     }
                     data.changes = next;
                 }
-                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.game && 'game', wakes && 'wakes'].filter(Boolean) as string[];
+                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.game && 'game', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes'].filter(Boolean) as string[];
                 const after = this.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
                 if (1 === given.length && sz && op.size) {

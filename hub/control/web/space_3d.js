@@ -2923,7 +2923,7 @@ class View3D {
                 lookUrl(leaf.model),
                 people.map(p => [p.id, p.picture && p.picture.url, p.label, lookUrl(p.model)]),
                 //  (a chessboard's set and words follow its moves themselves)
-                objects.map(o => [this.isChess(o) ? o.title : this.map.describe(o), lookUrl(o.model)]),
+                objects.map(o => [this.isChess(o) ? o.title : this.map.describe(o), lookUrl(o.model), this.heldHere(o)]),
             ]);
             const had = this.boards.get(leaf.id);
             if (had && had.key === key) {
@@ -2990,7 +2990,10 @@ class View3D {
                 screen.position.y = 1.45;
                 screen.userData = { kind: 'object', id: o.id };
                 post.add(screen);
-                if (this.isChess(o)) {
+                if (this.isChess(o) && this.heldHere(o)) {
+                    //  a table here holds it (2026-12-21): the set is drawn
+                    //  there alone, the post a sign
+                } else if (this.isChess(o)) {
                     //  (no sign: whose move in a label, the rest in its
                     //  window, F; the sign again if its look isn't a set)
                     stick.visible = false;
@@ -3020,6 +3023,17 @@ class View3D {
     //  isn't is worn as any object's is
     isChess(o) {
         return !!(this.map.gridOf && this.map.gridOf(o.id) && lookUrl(o.model));
+    }
+
+    //  Whether a thing built in this room holds game |o| (its "Holds a game")
+    heldHere(o) {
+        const zone = this.map.zone();
+        for (const e of this.map.state()?.entities?.values() || []) {
+            if ('built' === e.type && e.game === o.id && zone && e.zone === zone.id) {
+                return true;
+            }
+        }
+        return false;
     }
 
     //  The set for chessboard |id|, made from its look, into |into| once

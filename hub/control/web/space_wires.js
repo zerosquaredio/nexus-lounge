@@ -60,7 +60,12 @@ export function nodeColour(id, of) {
 export const linkNodes = link => link.nodes || (link.node ? [link.node] : []);
 
 //  A wire's colour: its node's; a node terminal's opening several, white
+//  a seat's link to its game (no node's): a soft gold
+const SeatLink = 0xe8c547;
 export const wireColour = link => {
+    if ('seat' === link.kind) {
+        return new Color(SeatLink);
+    }
     const nodes = linkNodes(link);
     return 1 === nodes.length ? nodeColour(nodes[0], link.of) : new Color(White);
 };

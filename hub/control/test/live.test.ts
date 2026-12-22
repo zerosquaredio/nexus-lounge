@@ -70,6 +70,17 @@ describe('links to node interfaces (resource_node.md §1.2)', () => {
         ]);
     });
 
+    it("wires a player's seat at a game to what holds the game in its room, else the game itself (2026-12-21)", () => {
+        const game = 'object:did:plc:x/chess';
+        const seat = (id: string, zone: string) => ({ id, type: 'built', zone, plays: { game, side: 'white' } });
+        const withTable = [{ id: game, type: 'object', owner: 'leaf:a', zone: 'zone:lobby' }, { id: 'built:t', type: 'built', zone: 'zone:den', game }, seat('built:c1', 'zone:den')] as unknown as Entity[];
+        assert.deepEqual(linksOf(withTable).filter(l => 'seat' === l.kind), [{ id: 'link:built:c1:plays', from: 'built:c1', to: 'built:t', kind: 'seat', zone: 'zone:den', side: 'white' }]);
+        const byPost = [{ id: game, type: 'object', owner: 'leaf:a', zone: 'zone:lobby' }, seat('built:c2', 'zone:lobby')] as unknown as Entity[];
+        assert.deepEqual(linksOf(byPost).filter(l => 'seat' === l.kind).map(l => l.to), [game]);
+        //  neither in its room: no wire
+        assert.deepEqual(linksOf([seat('built:c3', 'zone:yard')] as unknown as Entity[]), []);
+    });
+
     it('says how busy a link is from how often its thing changed lately', () => {
         assert.deepEqual([0, 1, 3, 4, 15, 16, 60, 61].map(busyOf), [0, 1, 1, 2, 2, 3, 3, 4]);
     });
