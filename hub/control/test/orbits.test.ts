@@ -168,10 +168,10 @@ describe('the orbit feed in the settings', () => {
 });
 
 describe("a globe's wire", () => {
-    it("runs to the room's node interface from the hub's node when it shows orbits, and not before", () => {
+    it("runs to the room's node interface from the hub's node once its data input is connected, and not before", () => {
         const globe = { id: 'built:i1', type: 'built', zone: 'zone:orbit', globe: 'earth' };
         assert.deepEqual(linksOf([globe] as never), []);
-        const links = linksOf([{ ...globe, orbits: { at: '2026-12-22T10:00:00.000Z', count: 2 } }] as never);
+        const links = linksOf([{ ...globe, node: 'hub', orbits: { at: '2026-12-22T10:00:00.000Z', count: 2 } }] as never);
         assert.equal(links.length, 1);
         assert.deepEqual([links[0]!.kind, links[0]!.node, links[0]!.of, links[0]!.to], ['data', 'hub', 'hub', 'iface:zone:orbit']);
         //  wired to a node of its builder's choosing, that node's

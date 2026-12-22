@@ -1100,6 +1100,17 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         await building.say(Ben, '/touch globe');
         assert.equal(e().play?.heights, 'true', 'switched from raised to true');
         assert.match(await building.say(Ana, '/heights globe sideways'), /isn't how a globe draws its satellites' heights/);
+        //  its data input (the owner's, 2026-12-22): not connected when
+        //  made; connected to the hub, the one source of orbits for now
+        assert.equal(store.byId(id)!.data.node, undefined);
+        assert.match(await building.say(Ben, '/connect globe to hub'), /can't build/);
+        await building.say(Ana, '/connect globe to the hub');
+        assert.equal(store.byId(id)!.data.node, 'hub');
+        assert.match(await building.say(Ana, '/connect globe to my laptop'), /only the hub, for now/);
+        await building.say(Ana, '/disconnect globe');
+        assert.equal(store.byId(id)!.data.node, undefined);
+        assert.match(await building.say(Ana, '/connect globe'), /\/connect THING to hub/);
+        await building.say(Ana, '/connect globe to hub');
         //  which satellites it shows (H50 step 3): all unless chosen
         assert.equal(e().satellites, undefined);
         assert.match(await building.say(Ben, '/satellites globe stations'), /can't build/);
@@ -1112,6 +1123,27 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         await building.say(Ana, '/satellites globe all');
         assert.equal(e().satellites, undefined);
         assert.match(await building.say(Ana, '/satellites globe'), /\/satellites THING GROUPS/);
+        //  its files, as its own parts (the owner's, 2026-12-22): the
+        //  pictures and the place names, with their hashes and credits
+        const names = (e().files ?? []).map(f => f.path);
+        assert.ok(names.includes('/web/globe/places.json') && names.includes('/web/globe/earth-day-2k.jpg'), names.join(' '));
+        assert.ok((e().files ?? []).every(f => /^[0-9a-f]{64}$/.test(f.sha256) && f.bytes > 0 && /public domain/.test(f.credit)));
+        //  a kit made of it is a globe too, its settings and files with it
+        await building.say(Ana, '/satellites globe stations');
+        assert.match(await building.say(Ana, '/kit earth from globe'), /now the kit "earth"/);
+        const kit = store.kits().find(k => 'earth' === k.name)!;
+        assert.equal(kit.data.globe, 'earth');
+        assert.equal(kit.data.heights, 'raised');
+        assert.deepEqual(kit.data.satellites, ['stations']);
+        assert.deepEqual(kit.data.files!.map(f => f.path), names);
+        assert.match(await building.say(Ana, '/kit earth'), /Its files \(5\), which go with it: earth-day-2k\.jpg \(\d[\d,]* KB, NASA's Blue Marble/);
+        await building.say(Ana, '/make earth');
+        const copy = building.entities('en').filter(x => 'built' === x.type && x.globe && x.id !== `built:${id}`);
+        assert.equal(copy.length, 1, 'made from the kit, a globe');
+        assert.deepEqual(copy[0]!.satellites, ['stations']);
+        assert.deepEqual(copy[0]!.files!.map(f => f.path), names);
+        //  its wire is its own, not the kit's: the copy starts unconnected
+        assert.equal(copy[0]!.node, undefined);
         //  out of reach of its surface
         await building.edit(Ana, { op: 'facts', thing: id, size: { x: 1, y: 1, z: 1 } });
         await building.edit(Ana, { op: 'move', thing: id, at: { x: me.x + 9, z: me.z } });
@@ -1581,7 +1613,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'wakes', 'heights', 'satellites', 'floor', 'walls', 'sky', 'grid', 'tint', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'wakes', 'heights', 'satellites', 'connect', 'disconnect', 'floor', 'walls', 'sky', 'grid', 'tint', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });

@@ -1831,6 +1831,26 @@ ${RoomSoundJs}
         //  a globe with satellites (H50 step 3): the Earth flat, the
         //  stations over it
         if ('built' === o.type && o.globe && o.orbits) { groundTrack(panel, o); }
+        //  one not connected: what it needs
+        if ('built' === o.type && o.globe && !o.orbits) {
+            panel.insertBefore(html('p', o.node ? 'Its data input is connected, but no satellites have come yet.' : 'Its data input isn\u2019t connected, so it shows no satellites. Its builders connect it to a source of orbits: in build mode, Wiring, Data input (or /connect ' + o.title + ' to hub).', 'dim'), shown.forms);
+        }
+        //  the files it's made of (a globe's), which go with it into a kit
+        if ('built' === o.type && Array.isArray(o.files) && o.files.length) {
+            var parts = html('details', undefined, 'parts');
+            parts.appendChild(html('summary', 'Its files (' + o.files.length + ')'));
+            var plist = html('ul');
+            o.files.forEach(function (f) {
+                var li = html('li'), a = html('a', String(f.path).split('/').pop());
+                a.href = f.path;
+                li.appendChild(a);
+                li.appendChild(document.createTextNode(', ' + Math.round(f.bytes / 1024).toLocaleString('en') + ' KB: ' + f.credit));
+                li.title = 'SHA-256 ' + f.sha256;
+                plist.appendChild(li);
+            });
+            parts.appendChild(plist);
+            panel.insertBefore(parts, shown.forms);
+        }
         var page = pageOf(o);
         if (page) {
             var more = html('p'), a = html('a', 'Its page: what it is, who made it, its program');
@@ -4965,6 +4985,8 @@ ${RoomSoundJs}
             return box;
         });
         satBox.title = 'Which satellites this globe shows, of those the hub follows';
+        var inputSel = choice('Data input', t.node || '', [['', 'not connected'], ['hub', 'the hub (its orbit feed)']]);
+        inputSel.title = 'Where its satellites come from: connect it to a source that offers them (for now the hub)';
         //  a seat as a player's place at a game, and its side (2026-12-21):
         //  sitting in it before the game starts takes that side's seat
         var plays0 = t.plays || null;
@@ -5012,6 +5034,10 @@ ${RoomSoundJs}
         var placeRow = html('div', undefined, 'row'), seatRow = html('div', undefined, 'row'), kitRow = html('div', undefined, 'row');
         section('Name and words', [labelOf(title), labelOf(about), labelOf(text)]);
         section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), labelOf(wakesSel), labelOf(gameSel), labelOf(globeSel), labelOf(heightsSel), satBox]);
+        //  a globe's data input (H50): where its satellites come from, not
+        //  connected till someone connects it (the hub alone offers them
+        //  for now)
+        if (t.globe) { section('Wiring', [labelOf(inputSel)]); }
         section('Size and place', [hl, lineOf(sizes), lineOf(leans), lineOf(fronts), placeRow]);
         section('Physics and flight', [lineOf(phys), lineOf(fly)]);
         section('Seats and hand holds', [lineOf(seatTurns), counts, seatRow, labelOf(playsSel), labelOf(playsSide)]);
@@ -5053,6 +5079,7 @@ ${RoomSoundJs}
             if (gameSel && gameSel.value !== (t.game || '')) { edit({ op: 'facts', thing: id, game: gameSel.value || 'none' }); }
             if (globeSel.value !== (t.globe || '')) { edit({ op: 'facts', thing: id, globe: globeSel.value || 'none' }); }
             if (heightsSel.value !== (t.heights || 'true')) { edit({ op: 'facts', thing: id, heights: heightsSel.value }); }
+            if (t.globe && inputSel.value !== (t.node || '')) { edit({ op: 'facts', thing: id, node: inputSel.value || 'none' }); }
             var satNow = satTicks.filter(function (b) { return b.checked; }).map(function (b) { return b.value; });
             var satWas = satGroups.map(function (g) { return g[0]; }).filter(function (g) { return !satShown || satShown.indexOf(g) >= 0; });
             if (satNow.join(' ') !== satWas.join(' ')) {

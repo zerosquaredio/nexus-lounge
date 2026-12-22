@@ -398,11 +398,9 @@ export function linksOf(entities: Entity[]): Link[] {
             }
         } else if ('built' === x.type && x.terminal) {
             terminals.push({ id: x.id, zone: x.zone, terminal: x.terminal });
-        } else if ('built' === x.type && (x as { orbits?: unknown }).orbits && !x.node) {
-            //  a globe with satellites' orbits (H50 step 2): the hub fetches
-            //  them, so wired to the hub's node
-            add(x.id, x.zone, 'hub');
         } else if ('built' === x.type && x.node) {
+            //  (a globe's data input among them, H50: connected to the hub,
+            //  which fetches the orbits)
             add(x.id, x.zone, x.node);
         }
     }
@@ -876,7 +874,11 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
             //  built things, each wearing the hub's look for its kind
             //  (build_looks_content.md decision 3), where it has one
             ...(s.built?.() ?? [])
-                .map(b => (b.globe && s.orbits?.summary() ? { ...b, orbits: s.orbits.summary()! } : b))
+                //  a globe's satellites (H50): where its data input is
+                //  connected to a source of orbits, the hub alone for now
+                //  (the owner's, 2026-12-22: a globe made from a kit shows
+                //  none till it's connected)
+                .map(b => (b.globe && 'hub' === b.node && s.orbits?.summary() ? { ...b, orbits: s.orbits.summary()! } : b))
                 .map(b => {
                     //  its own look from the library, by name and number (step
                     //  c), else the hub's for its kind; none for a shape of its own

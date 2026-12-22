@@ -738,6 +738,17 @@ gps`, or `all`, or `none`; or the **Satellites** boxes in its panel's
 Look), of those the hub follows: stations, GPS, weather, geostationary,
 and Starlink where the hub's admin has added it.
 
+A globe's satellites come in through its **data input**: a new globe's
+isn't connected, so it shows none until its builders connect it to a
+source of orbits (`/connect the Earth to hub`, or **Wiring**, **Data
+input** in its build panel; `/disconnect the Earth` to undo). The hub is
+the one source for now; nodes and boards offering orbits are planned. A
+globe is made of its own files, listed in its panel under **Its files**
+(the day and night pictures and the place names, each with its credit),
+and a kit made of it (`/kit earth from the Earth`) keeps them, with its
+settings: whoever makes one from the kit just makes it, connects its
+data input, and changes its settings only if they want to.
+
 Open the globe's panel (click it, or **F** by it) for the Earth laid flat:
 the night side shaded where it is now, and the ISS and Tiangong where
 they are, each with its track from half an orbit ago to one orbit ahead,

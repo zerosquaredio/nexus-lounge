@@ -44,6 +44,7 @@ import { afterPublish, DraftSpace, mergeDraft, withSetting, type Clash, type Dra
 import { houseRulesOf } from './house_rules.ts';
 import { parseSet } from './groups.ts';
 import { OrbitGroups } from './orbits.ts';
+import { globeParts, type Part } from './model_files.ts';
 import type { LiveState } from './live.ts';
 
 //  the building commands, as typed after the slash
@@ -77,6 +78,8 @@ export const Commands = [
     'wakes',
     'heights',
     'satellites',
+    'connect',
+    'disconnect',
     'floor',
     'walls',
     'sky',
@@ -1036,6 +1039,8 @@ export interface BuiltEntity {
     //  the satellite groups it shows, as its builders chose (else all the
     //  hub follows; none for none)
     satellites?: string[];
+    //  the files it's made of (a globe's: model_files.ts globeParts)
+    files?: Part[];
     //  a seat that's a player's place at a game, and the side
     plays?: { game: string; side: string };
     //  a thing that wakes: while anyone is in the room, not as someone
@@ -1509,6 +1514,9 @@ export class Building {
             ...('string' === typeof i.data.game ? { game: i.data.game } : {}),
             ...('string' === typeof i.data.globe && (Globes as readonly string[]).includes(i.data.globe) ? { globe: i.data.globe } : {}),
             ...('raised' === i.data.heights ? { heights: 'raised' as const } : {}),
+            //  the files a globe is made of, as its own parts (each served
+            //  by the hub; listed with their hashes and credits)
+            ...('string' === typeof i.data.globe && (Globes as readonly string[]).includes(i.data.globe) && globeParts(i.data.globe).length ? { files: globeParts(i.data.globe) } : {}),
             ...(Array.isArray(i.data.satellites) ? { satellites: (i.data.satellites as unknown[]).filter((g): g is string => 'string' === typeof g && g in OrbitGroups) } : {}),
             ...(playsOf(i.data) ? { plays: playsOf(i.data)! } : {}),
             ...('room' === wakesOf(i.data) ? { wakes: 'room' as const } : {}),
@@ -2985,6 +2993,25 @@ export class Building {
                 const found = this.thingAndRest(did, place.id, rest);
                 return found ? { op: 'facts', thing: found.thing.id, heights: unquote(found.rest) } : r('build.usage.heights');
             }
+            case 'connect': {
+                //  /connect THING to SOURCE: its data input (a globe's
+                //  orbits, H50), the hub's for now
+                const m = /^(.+?)\s+to\s+(.+)$/i.exec(rest);
+                const thing = m ? this.findThing(did, place.id, m[1]!) : null;
+                if (!m) {
+                    return r('build.usage.connect');
+                }
+                if (!thing) {
+                    return r('build.thing.unknown', { name: unquote(m[1]!) });
+                }
+                const to = unquote(m[2]!).trim().toLowerCase().replace(/^the\s+/, '');
+                return { op: 'facts', thing: thing.id, node: to };
+            }
+            case 'disconnect': {
+                //  /disconnect THING: its data input left unconnected
+                const thing = rest ? this.findThing(did, place.id, rest) : null;
+                return thing ? { op: 'facts', thing: thing.id, node: 'none' } : rest ? r('build.thing.unknown', { name: unquote(rest) }) : r('build.usage.connect');
+            }
             case 'satellites': {
                 //  /satellites THING stations gps ...|all|none: the groups a
                 //  globe shows
@@ -3966,7 +3993,7 @@ export class Building {
     private kitFields(kit: Kit, sized?: unknown): Record<string, unknown> {
         const d = kit.data;
         const out: Record<string, unknown> = { kind: d.kind, title: d.title };
-        for (const k of ['description', 'text', 'front', 'tilt', 'seats', 'holds', 'carry', 'weight', 'bounce', 'drag', 'colour', 'changes', 'tool', 'reacts', 'lift', 'drift', 'look', 'shape'] as const) {
+        for (const k of ['description', 'text', 'front', 'tilt', 'seats', 'holds', 'carry', 'weight', 'bounce', 'drag', 'colour', 'changes', 'tool', 'reacts', 'lift', 'drift', 'look', 'shape', 'globe', 'heights', 'satellites'] as const) {
             if (undefined !== d[k]) {
                 out[k] = d[k];
             }
@@ -4024,16 +4051,19 @@ export class Building {
             }
             const count = this.store.instances().filter(i => i.type === `kit:${kit.id}`).length;
             const sizes = Object.entries(kit.data.sizes ?? {}).map(([n, s]) => `${n} (${s.x} × ${s.y} × ${s.z} m)`);
-            return {
-                ...r('build.kit.about', {
-                    kit: kit.name,
-                    kind: kit.data.kind,
-                    who: this.nameOf(kit.data.by),
-                    count,
-                    sizes: sizes.join(', ') || t('build.none'),
-                }),
-                kits: info.filter(k => k.id === kit.id),
-            };
+            const about = r('build.kit.about', {
+                kit: kit.name,
+                kind: kit.data.kind,
+                who: this.nameOf(kit.data.by),
+                count,
+                sizes: sizes.join(', ') || t('build.none'),
+            });
+            //  the files it's made of (a globe's), each with its credit
+            const files = kit.data.files ?? [];
+            const listed = files.length
+                ? ` ${t('build.kit.files', { count: files.length, list: files.map(f => `${f.path.split('/').pop()} (${Math.round(f.bytes / 1024).toLocaleString('en')} KB, ${f.credit})`).join('; ') })}`
+                : '';
+            return { ...about, said: about.said + listed, kits: info.filter(k => k.id === kit.id) };
         }
         if (!kits.length) {
             return r('build.kits.none');
@@ -4141,6 +4171,10 @@ export class Building {
             ...('number' === typeof d.drift ? { drift: d.drift } : {}),
             ...(d.look ? { look: d.look as KitData['look'] } : {}),
             ...('string' === typeof d.shape ? { shape: d.shape } : {}),
+            //  a globe (H50), with the files it's made of
+            ...('string' === typeof d.globe && (Globes as readonly string[]).includes(d.globe) ? { globe: d.globe, files: globeParts(d.globe) } : {}),
+            ...('raised' === d.heights ? { heights: 'raised' } : {}),
+            ...(Array.isArray(d.satellites) ? { satellites: d.satellites as string[] } : {}),
             ...(kit?.data.sizes ? { sizes: kit.data.sizes } : {}),
             by: kit ? kit.data.by : did,
             from: { thing: thing.id, place: root, version: this.store.versionOf(root) },

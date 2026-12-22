@@ -96,6 +96,13 @@ export interface KitData {
     //  a built-in shape
     look?: { name: string; n: number };
     shape?: string;
+    //  H50: the globe it is, how its satellites' heights start, the groups
+    //  it shows; and the files it's made of (the hub wrote them: each
+    //  one's path, SHA-256, size and credit), so a copy is whole
+    globe?: string;
+    heights?: string;
+    satellites?: string[];
+    files?: { path: string; sha256: string; bytes: number; credit: string }[];
     //  named sizes (small, large), each a size box
     sizes?: Record<string, { x: number; y: number; z: number }>;
     //  who made it, credited; and what it was made from, witnessed (the hub

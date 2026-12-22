@@ -141,6 +141,45 @@ export const SkyPath = '/web/sky/sky.hdr';
 //  domain), for where a satellite is over
 export const GlobeFiles = ['earth-day-2k.jpg', 'earth-day-4k.jpg', 'earth-night-2k.jpg', 'earth-night-4k.jpg', 'stars.json', 'places.json'];
 
+//  A file a thing is made of, as its own part (the owner's, 2026-12-22: a
+//  globe's place names go with it when it's copied): where the hub serves
+//  it, its SHA-256 and size, and whose it is
+export interface Part {
+    path: string;
+    sha256: string;
+    bytes: number;
+    credit: string;
+}
+
+//  Each globe's parts (H50): its day and night pictures and what lies
+//  under each place, with their credits (the stars are the sky's, not a
+//  globe's). Read once, when first asked for
+const GlobePartsOf: Record<string, [string, string][]> = {
+    earth: [
+        ['earth-day-2k.jpg', "NASA's Blue Marble (2002), public domain"],
+        ['earth-day-4k.jpg', "NASA's Blue Marble (2002), public domain"],
+        ['earth-night-2k.jpg', "NASA's Earth at night (Suomi NPP, 2012), public domain"],
+        ['earth-night-4k.jpg', "NASA's Earth at night (Suomi NPP, 2012), public domain"],
+        ['places.json', "Natural Earth's countries and seas, public domain"],
+    ],
+};
+const partsRead = new Map<string, Part[]>();
+export function globeParts(globe: string): Part[] {
+    let parts = partsRead.get(globe);
+    if (!parts) {
+        parts = (GlobePartsOf[globe] ?? []).flatMap(([name, credit]) => {
+            try {
+                const body = readFileSync(join(control, 'looks', 'globe', name));
+                return [{ path: `/web/globe/${name}`, sha256: createHash('sha256').update(body).digest('hex'), bytes: body.length, credit }];
+            } catch {
+                return [];
+            }
+        });
+        partsRead.set(globe, parts);
+    }
+    return parts;
+}
+
 //  The hub's shared clips (H43 step e): what any VRM avatar without clips
 //  of its own does as it stands, walks, runs and sits. VRM Animation files
 //  in looks/clips/, made by looks/tools/make_vrma.ts from Quaternius's
