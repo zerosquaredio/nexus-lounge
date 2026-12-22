@@ -25,5 +25,12 @@ export function whereIs(sat: OMMJsonObject, ms: number): Where | null;
 export function launchYear(sat: OMMJsonObject): number | null;
 export function periodMinutes(sat: OMMJsonObject): number | null;
 export function satFacts(sat: OMMJsonObject, ms: number, rec?: unknown): SatFacts | null;
-export function whereWords(f: SatFacts): string;
+export interface Places {
+    perDegree?: number;
+    names: string[];
+    rows: string[];
+}
+export function placeAt(places: Places | null, lat: number, lon: number): string | null;
+export function overPlace(lat: number, lon: number, places?: Places | null): string;
+export function whereWords(f: SatFacts, places?: Places | null): string;
 export function orbitWords(f: SatFacts): string;

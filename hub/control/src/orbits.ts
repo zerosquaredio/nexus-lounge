@@ -14,7 +14,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { orbitWords, overWords, satFacts, SpokenNames, whereWords } from '../web/sat_facts.js';
+import { orbitWords, overPlace, satFacts, SpokenNames, whereWords, type Places } from '../web/sat_facts.js';
 import { subsolar } from '../web/sky_math.js';
 import type { OMMJsonObject } from '../vendor/satellite/common-types.js';
 
@@ -101,6 +101,20 @@ async function fetchGroup(group: string): Promise<unknown> {
 //  where a satellite is, and the rest, in words: shared with the 3D view
 //  (web/sat_facts.js)
 export { overWords, whereIs } from '../web/sat_facts.js';
+
+//  What lies under each half degree (looks/globe/places.json, from
+//  Natural Earth), read once; null if it can't be
+let placesRead: Places | null | undefined;
+export function places(): Places | null {
+    if (undefined === placesRead) {
+        try {
+            placesRead = JSON.parse(readFileSync(new URL('../looks/globe/places.json', import.meta.url), 'utf8')) as Places;
+        } catch {
+            placesRead = null;
+        }
+    }
+    return placesRead;
+}
 
 export class Orbits {
     onChange: (() => void) | null = null;
@@ -236,12 +250,12 @@ export class Orbits {
             }
             //  one asked for by name: its orbit and ids too
             const more = want ? orbitWords(f) : '';
-            return `${label}: ${whereWords(f)}${more ? `; ${more}` : ''}.`;
+            return `${label}: ${whereWords(f, places())}${more ? `; ${more}` : ''}.`;
         });
         //  the stations' own list: day and night too, as a globe shows them
         if (!want) {
             const sun = subsolar(now);
-            lines.unshift(`The sun is overhead at ${overWords(sun.lat, sun.lon)}; the half of the Earth round it is in daylight.`);
+            lines.unshift(`The sun is overhead above ${overPlace(sun.lat, sun.lon, places())}; the half of the Earth round it is in daylight.`);
         }
         lines.push(`From CelesTrak, ${sum.count} satellites, fetched ${sum.at.slice(0, 16).replace('T', ' ')} UTC.`);
         return lines;

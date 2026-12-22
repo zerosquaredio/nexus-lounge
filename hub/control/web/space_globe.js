@@ -172,6 +172,25 @@ function orbitGroups(at) {
     return orbitsRead.groups;
 }
 
+//  what lies under each half degree (looks/globe/places.json, from
+//  Natural Earth), read once, for a picked satellite's words; null till
+//  then, or if it can't be
+const PlacesUrl = '/web/globe/places.json';
+let placesGrid = null;
+let placesAsked = false;
+function readPlaces() {
+    if (!placesAsked) {
+        placesAsked = true;
+        new FileLoader()
+            .setResponseType('json')
+            .loadAsync(PlacesUrl)
+            .then(d => {
+                placesGrid = d && Array.isArray(d.rows) ? d : null;
+            })
+            .catch(() => {});
+    }
+}
+
 //  each group's colour, from the owner's palette (wire_plan.js); the
 //  stations brighter and bigger
 const GroupColours = { stations: 0xffffff, 'gps-ops': 0x00b8ff, weather: 0x00ff9f, geo: 0xbd00ff, starlink: 0x5a6cff };
@@ -216,6 +235,7 @@ export class Satellites {
         this.anchors = [];
         this.picked = null;
         this.ms = 0;
+        readPlaces();
         orbitGroups(at).then(groups => {
             if (this.gone) {
                 return;
@@ -457,7 +477,7 @@ export class Satellites {
             return `${set.sats[i].OBJECT_NAME}, ${kind}: its orbit can't be worked out now.`;
         }
         const more = orbitWords(f);
-        return `${f.name}, ${kind}: ${whereWords(f)}${more ? `; ${more}` : ''}.`;
+        return `${f.name}, ${kind}: ${whereWords(f, placesGrid)}${more ? `; ${more}` : ''}.`;
     }
 
     dispose() {

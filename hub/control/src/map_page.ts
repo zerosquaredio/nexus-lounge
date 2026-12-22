@@ -1873,13 +1873,17 @@ ${RoomSoundJs}
         if (trackKit.at !== o.orbits.at) {
             trackKit = {
                 at: o.orbits.at,
-                kit: Promise.all([import('/web/sat_facts.js'), import('/web/sky_math.js'), fetch('/space/orbits.json').then(function (r) { return r.json(); })])
+                kit: Promise.all([
+                    import('/web/sat_facts.js'), import('/web/sky_math.js'), fetch('/space/orbits.json').then(function (r) { return r.json(); }),
+                    //  what lies under each place, for the words (none if it can't be read)
+                    fetch('/web/globe/places.json').then(function (r) { return r.json(); }).catch(function () { return null; })
+                ])
             };
         }
         var timer = null;
         var xy = function (lon, lat) { return [(lon + 180).toFixed(1), (90 - lat).toFixed(1)]; };
         trackKit.kit.then(function (got) {
-            var facts = got[0], sky = got[1], groups = (got[2] && got[2].groups) || [];
+            var facts = got[0], sky = got[1], groups = (got[2] && got[2].groups) || [], placeGrid = got[3];
             var shows = !Array.isArray(o.satellites) || o.satellites.indexOf('stations') >= 0;
             var sats = [];
             groups.forEach(function (g) {
@@ -1913,7 +1917,7 @@ ${RoomSoundJs}
                     var label = el('text', { x: Number(at[0]) + 4, y: Number(at[1]) - 3 });
                     label.textContent = d.name;
                     tracks.appendChild(label);
-                    said.push(d.name + ': ' + facts.whereWords(f) + '.');
+                    said.push(d.name + ': ' + facts.whereWords(f, placeGrid) + '.');
                 });
                 words.textContent = said.length ? said.join(' ') : 'No space stations shown on this globe.';
             };

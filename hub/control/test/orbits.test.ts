@@ -9,8 +9,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { elementsOf, Orbits, overWords, whereIs } from '../src/orbits.ts';
-import { launchYear, periodMinutes } from '../web/sat_facts.js';
+import { elementsOf, Orbits, overWords, places, whereIs } from '../src/orbits.ts';
+import { launchYear, overPlace, periodMinutes, placeAt } from '../web/sat_facts.js';
 import { makeConfig } from '../src/config.ts';
 import { linksOf } from '../src/live.ts';
 
@@ -55,6 +55,18 @@ describe("a satellite's elements", () => {
         assert.equal(overWords(-12.3, -160.4), '12°S 160°W');
         assert.equal(overWords(5, 190), '5°N 170°W');
         assert.equal(overWords(-0.3, 0.2), '0° 0°');
+        //  what lies under a place (looks/globe/places.json, Natural Earth)
+        const p = places()!;
+        assert.equal(placeAt(p, 51.5, -0.1), 'the United Kingdom');
+        assert.equal(placeAt(p, 35.7, 139.7), 'Japan');
+        assert.equal(placeAt(p, -12, -160), 'the South Pacific');
+        assert.equal(placeAt(p, 30, -150), 'the North Pacific');
+        assert.equal(placeAt(p, 25, -90), 'the Gulf of Mexico');
+        assert.equal(placeAt(p, -80, 0), 'Antarctica');
+        assert.equal(placeAt(p, 15, 88), 'the Bay of Bengal');
+        assert.equal(placeAt(p, 89.9, 179.9) !== null && placeAt(p, -89.9, -180) !== null, true, 'the edges');
+        assert.equal(overPlace(-12.3, -160.4, p), 'the South Pacific (12°S 160°W)');
+        assert.equal(overPlace(-12.3, -160.4, null), '12°S 160°W');
         assert.equal(launchYear(elementsOf(Iss)!), 1998);
         assert.equal(launchYear({ ...elementsOf(Iss)!, OBJECT_ID: 'UNKNOWN' }), null);
         assert.equal(Math.round(periodMinutes(elementsOf(Iss)!)!), 93);
@@ -133,8 +145,8 @@ describe('the orbit feed', () => {
         const { o, dir } = feed(async g => Groups[g], Date.parse('2026-12-21T00:00:00Z'));
         await o.tick();
         const lines = o.words();
-        assert.match(lines.shift()!, /^The sun is overhead at \d+°[NS]? \d+°[EW]?; the half of the Earth round it is in daylight\.$/);
-        assert.match(lines[0]!, /^the ISS: over \d+°[NS] \d+°[EW], 4\d\d km up, at 7\.\d km\/s\.$/);
+        assert.match(lines.shift()!, /^The sun is overhead above [A-Z\w][^(]* \(\d+°[NS]? \d+°[EW]?\); the half of the Earth round it is in daylight\.$/);
+        assert.match(lines[0]!, /^the ISS: over [^(]+ \(\d+°[NS]? \d+°[EW]?\), 4\d\d km up, at 7\.\d km\/s\.$/);
         assert.match(lines.at(-1)!, /From CelesTrak, 2 satellites, fetched 2026-12-21 00:00 UTC/);
         assert.match(o.words('gps')[0]!, /^GPS BIIR-2 \(PRN 13\): over .*, 20,\d{3} km up/);
         assert.match(o.words('nothing like it')[0]!, /No satellite here is called that/);

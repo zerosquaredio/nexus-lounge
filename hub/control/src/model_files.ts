@@ -136,8 +136,10 @@ export const SkyPath = '/web/sky/sky.hdr';
 //  A globe's pictures and the stars (H50), in looks/globe/, served at
 //  /web/globe/<name>: NASA's Blue Marble (day, 2002) and the Earth at
 //  night (Suomi NPP, 2012), both public domain, at 2k (Low) and 4k; and
-//  the Yale Bright Star Catalogue's stars to magnitude 6 (public domain)
-export const GlobeFiles = ['earth-day-2k.jpg', 'earth-day-4k.jpg', 'earth-night-2k.jpg', 'earth-night-4k.jpg', 'stars.json'];
+//  the Yale Bright Star Catalogue's stars to magnitude 6 (public domain);
+//  and what lies under each half degree, from Natural Earth (public
+//  domain), for where a satellite is over
+export const GlobeFiles = ['earth-day-2k.jpg', 'earth-day-4k.jpg', 'earth-night-2k.jpg', 'earth-night-4k.jpg', 'stars.json', 'places.json'];
 
 //  The hub's shared clips (H43 step e): what any VRM avatar without clips
 //  of its own does as it stands, walks, runs and sits. VRM Animation files

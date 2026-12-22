@@ -86,9 +86,43 @@ export function satFacts(sat, ms, rec = null) {
     };
 }
 
-//  "over 12°S 160°W, 418 km up, at 7.7 km/s"
-export function whereWords(f) {
-    return `over ${overWords(f.lat, f.lon)}, ${Math.round(f.km).toLocaleString('en')} km up, at ${f.speed.toFixed(1)} km/s`;
+//  What lies under |lat|, |lon| ("the North Pacific", "Japan"), from the
+//  place grid (looks/globe/places.json, from Natural Earth: |places| as
+//  read); null without it
+export function placeAt(places, lat, lon) {
+    if (!places || !Array.isArray(places.rows) || !Array.isArray(places.names)) {
+        return null;
+    }
+    const k = Number(places.perDegree) || 1;
+    //  each row's runs read out once, as it's first asked for
+    places.read ??= [];
+    const r = Math.max(0, Math.min(places.rows.length - 1, Math.floor((90 - lat) * k)));
+    let row = places.read[r];
+    if (!row) {
+        row = [];
+        for (const run of String(places.rows[r]).split(' ')) {
+            const [i, n] = run.split(':').map(Number);
+            for (let j = 0; j < n; j++) {
+                row.push(i);
+            }
+        }
+        places.read[r] = row;
+    }
+    const c = Math.floor((((((lon + 180) % 360) + 360) % 360) * k)) % row.length;
+    const name = places.names[row[c]];
+    return 'string' === typeof name ? name : null;
+}
+
+//  "the North Pacific (12°S 160°W)", or the latitude and longitude alone
+//  without the place grid
+export function overPlace(lat, lon, places = null) {
+    const name = placeAt(places, lat, lon);
+    return name ? `${name} (${overWords(lat, lon)})` : overWords(lat, lon);
+}
+
+//  "over the South Pacific (12°S 160°W), 418 km up, at 7.7 km/s"
+export function whereWords(f, places = null) {
+    return `over ${overPlace(f.lat, f.lon, places)}, ${Math.round(f.km).toLocaleString('en')} km up, at ${f.speed.toFixed(1)} km/s`;
 }
 
 //  "once round in 93 minutes, 51.6° to the equator; no. 25544, up since 1998"

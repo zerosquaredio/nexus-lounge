@@ -52,5 +52,9 @@ Earth at night (Suomi NPP, 2012, Commons' "The earth at night"), each at
 2048 and 4096 pixels across; and `stars.json`, the Yale Bright Star
 Catalogue's 5,080 stars to magnitude 6 (Hoffleit and Warren, 1991). All
 public domain, NASA's credited anyway. Served at `/web/globe/<name>`.
-`tools/make_globe.py` and `tools/make_stars.py` make them again from the
-downloads.
+`places.json` says what lies under each half degree of latitude and
+longitude ("the North Pacific", "Japan"), for where a satellite or the
+sun is over: made by `tools/make_places.py` from Natural Earth's
+countries (1:110m) and seas (1:50m), public domain, Natural Earth
+credited anyway. `tools/make_globe.py`, `tools/make_stars.py` and
+`tools/make_places.py` make them again from the downloads.

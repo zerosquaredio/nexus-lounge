@@ -744,7 +744,10 @@ they are, each with its track from half an orbit ago to one orbit ahead,
 and where each is over in words. It keeps up while the panel is open,
 and a satellite you've clicked in 3D is drawn there too, in its colour.
 In text, `/look the Earth` says where the sun is overhead and where the
-space stations are, as `/orbits` does.
+space stations are, as `/orbits` does. Everywhere a satellite's place is
+given it's named as well ("over the South Pacific (12°S 160°W)"), from
+Natural Earth's public-domain maps, right to about half a degree at the
+coasts.
 
 ## In a board's door
 
