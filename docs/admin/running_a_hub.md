@@ -674,6 +674,13 @@ place may say how things move there, how high it is, and its gates:
   of its wall), joined `to` a gate of a place
   that names it back. Going through is leaving by an exit, with its
   checks; thrown things go through too.
+- A gate's `see` (since 2026-12-22): `true` makes it an opening one sees
+  through, an archway or an open door: the 3D view draws the place it's
+  joined to in it, with its people and things, as from where one stands
+  (a place shut to someone shows them a frosted pane). `"pass": false`
+  with it makes a window: seen through, never gone through, by people,
+  mobs or thrown things, and no way between places for reaching them.
+  Both gates of a pair say the same.
 
 People move with keys and game controllers on the map (their bindings on
 **Controls**, `/me/controls`, kept on their profile), jump (`/jump`), and

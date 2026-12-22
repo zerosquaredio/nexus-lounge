@@ -762,10 +762,17 @@ export const ChatScript = String.raw`(function () {
         live.entities.forEach(function (e) { if ('leaf' === e.type && e.zone === z.id) { boards.push((e.title || e.name) + (e.online ? '' : ' (offline)')); } });
         if (boards.length) { system('Systems: ' + boards.join(', ') + '. /enter SYSTEM to go in.'); }
         //  gates (build_places_physics.md): "A shimmering ring on the west wall, through to the Garden"
+        //  one seen through (an archway, an open door, a window: the
+        //  owner's, 2026-12-22) says who and what is there too
         (z.gates || []).forEach(function (g) {
-            var to = zoneOf(g.to);
-            system(g.title.charAt(0).toUpperCase() + g.title.slice(1) + ' on the ' + g.wall + ' wall; through it you can see ' +
-                (to ? to.title : 'somewhere else') + '. /go ' + g.name + ' to go through.');
+            var to = zoneOf(g.to), window = false === g.pass;
+            var line = g.title.charAt(0).toUpperCase() + g.title.slice(1) + ' on the ' + g.wall + ' wall' + (window ? ', a window' : '') + '; through it you can see ' + (to ? to.title : 'somewhere else');
+            if (g.see && to) {
+                var there = inZone(to.id).map(function (p) { return personLabel(p.person); });
+                live.entities.forEach(function (e) { if ('built' === e.type && e.zone === to.id && !e.draft) { there.push(e.title); } });
+                line += there.length ? ': ' + there.slice(0, 8).join(', ') + (there.length > 8 ? ' and ' + (there.length - 8) + ' more' : '') : ', nobody there';
+            }
+            system(line + '.' + (window ? '' : ' /go ' + g.name + ' to go through.'));
         });
         //  how high people are, where it matters
         var me = inZone(z.id).filter(function (p) { return p.person === liveYou; })[0], mine = me && me.at ? me.at.y || 0 : 0;

@@ -409,6 +409,29 @@ describe('gates', () => {
         assert.equal(w.go(Ana, 'a shimmering ring'), null, 'by its title too');
     });
 
+    it('may be seen through, or be windows one sees through but never goes through (the owner\'s, 2026-12-22)', async () => {
+        const { makeConfig } = await import('../src/config.ts');
+        const { placesOf } = await import('../src/world.ts');
+        const seen = (g: Record<string, unknown>) => [{ ...Garden, exits: [{ name: 'north', to: 'void' }], gates: [{ ...Garden.gates[0], ...g }] }, { ...Void, gates: [{ ...Void.gates[0], ...g }] }];
+        const places = placesOf(makeConfig({ space: { enabled: true, places: seen({ see: true }) } }));
+        assert.equal(places[0]!.gates![0]!.see, true);
+        assert.equal(places[0]!.gates![0]!.pass, undefined, 'gone through, unless it says');
+        const bad = (ps: unknown[], why: RegExp) => assert.throws(() => makeConfig({ space: { enabled: true, places: ps } }), why);
+        bad(seen({ see: 'yes' }), /"see" is true or false/);
+        bad(seen({ pass: false }), /a window, seen through: "see": true/);
+        bad([{ ...Garden, gates: [{ ...Garden.gates[0], see: true }] }, Void], /are one opening: both seen through or neither/);
+        //  a window is no way between places: the void, reached only by one, can't be reached
+        bad([Garden, { ...Void, gates: [{ ...Void.gates[0], see: true, pass: false }] }].map((p, i) => (0 === i ? { ...p, gates: [{ ...Garden.gates[0], see: true, pass: false }] } : p)), /void can't be reached/);
+        //  one can't go through a window: not by name, not by walking into it
+        const { w, tick } = await world(seen({ see: true, pass: false }));
+        w.enter(Ana);
+        assert.match(w.go(Ana, 'ring') ?? '', /A shimmering ring is a window: you can see through it, but not go through/);
+        const a = w.anchor('garden', 'gate:ring')!;
+        w.walk(Ana, a.x - 3, a.z);
+        tick(10_000);
+        assert.equal(w.where.get(Ana)!.place, 'garden', 'stopped by it, as by the wall');
+    });
+
     it('are what one stands by on stopping in front of one, so the use button finds it', async () => {
         const { w, tick } = await world();
         w.enter(Ana);

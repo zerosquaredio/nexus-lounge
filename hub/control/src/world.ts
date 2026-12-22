@@ -410,7 +410,15 @@ export interface Gate {
     width: number;
     height: number;
     to: { place: string; gate: string };
+    //  seen through: the far place drawn in the opening (an archway, an
+    //  open door; the owner's, 2026-12-22); and walked through (false: a
+    //  window, seen through only). Unsaid: a ring one walks through
+    see?: boolean;
+    pass?: boolean;
 }
+
+//  Whether one may go through |g| (a window one may not)
+export const passable = (g: Pick<Gate, 'pass'>) => false !== g.pass;
 
 const GateNameRe = /^[a-z0-9][a-z0-9 -]{0,23}$/;
 const MaxGates = 8;
@@ -697,7 +705,25 @@ export function placesOf(config: HubConfig): Place[] {
                 if (gates.some(x => x.name === name) || exits.some(e => e.name.toLowerCase() === name)) {
                     throw bad(`${id}'s gate ${name}: a name no other gate or exit there has`);
                 }
-                gates.push({ name, title, wall, at, width, height: tall, to: { place: toPlace, gate: toGate } });
+                for (const k of ['see', 'pass'] as const) {
+                    if (undefined !== g[k] && 'boolean' !== typeof g[k]) {
+                        throw bad(`${id}'s gate ${name}: "${k}" is true or false`);
+                    }
+                }
+                if (false === g.pass && true !== g.see) {
+                    throw bad(`${id}'s gate ${name}: one that can't be gone through is a window, seen through: "see": true`);
+                }
+                gates.push({
+                    name,
+                    title,
+                    wall,
+                    at,
+                    width,
+                    height: tall,
+                    to: { place: toPlace, gate: toGate },
+                    ...(true === g.see ? { see: true } : {}),
+                    ...(false === g.pass ? { pass: false } : {}),
+                });
             }
         }
         const owners = undefined === p.owners ? [] : buildSets(p.owners, `space.places: ${id}'s owners`);
@@ -820,6 +846,10 @@ export function placesOf(config: HubConfig): Place[] {
             if (far === g) {
                 throw bad(`${p.id}'s gate ${g.name} is joined to itself`);
             }
+            //  an opening is the same from both sides
+            if (!!far.see !== !!g.see || passable(far) !== passable(g)) {
+                throw bad(`${p.id}'s gate ${g.name} and ${g.to.place}'s gate ${g.to.gate} are one opening: both seen through or neither, both windows or neither`);
+            }
         }
     }
     const reached = new Set([places[0]!.id]);
@@ -827,7 +857,7 @@ export function placesOf(config: HubConfig): Place[] {
         grew = false;
         for (const p of places) {
             if (reached.has(p.id)) {
-                for (const to of [...p.exits.map(e => e.to), ...(p.gates ?? []).map(g => g.to.place)]) {
+                for (const to of [...p.exits.map(e => e.to), ...(p.gates ?? []).filter(passable).map(g => g.to.place)]) {
                     if (!reached.has(to)) {
                         reached.add(to);
                         grew = true;
@@ -1262,7 +1292,7 @@ export class World {
         this.resettle(`person:${did}`, s.place);
         //  walking into a gate or a door takes them through it, once there
         const gate = gateAt(this.byId.get(s.place)!, at);
-        if (gate) {
+        if (gate && passable(gate)) {
             this.later(Math.max(0, this.arrivesAt(to) - this.now()), () => {
                 if (this.where.get(did) === to) {
                     this.goGate(did, gate);
@@ -1688,7 +1718,7 @@ export class World {
                 const at = point(piece.at.x, piece.at.z, piece.at.y);
                 const gate = gateAt(here, at, 0.02);
                 const across = Math.abs(prev.v.x) + Math.abs(prev.v.z) > 1e-9;
-                if (!gate || !across || !passes(place, gate.to.place)) {
+                if (!gate || !passable(gate) || !across || !passes(place, gate.to.place)) {
                     continue;
                 }
                 const s = (piece.t - prev.t) / 1000;
@@ -1898,6 +1928,9 @@ export class World {
     //  joined to, a step in front of it, facing into the room. Who may enter
     //  the far place holds, as for an exit
     goGate(did: string, gate: Gate): string | null {
+        if (!passable(gate)) {
+            return `${gate.title.charAt(0).toUpperCase()}${gate.title.slice(1)} is a window: you can see through it, but not go through.`;
+        }
         const s = this.where.get(did)!;
         const shut = gate.to.place !== s.place ? this.mayEnter(did, gate.to.place) : null;
         if (shut) {

@@ -114,8 +114,10 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  fetched satellites' orbits, and how many: /space/orbits.json
         //  has them), wired to the hub's node (H50 step 2); 1.36: a globe's
         //  heights (raised, as its builders set) and play's heights (true or
-        //  raised, as anyone there switched them by using it)
-        version: '1.36',
+        //  raised, as anyone there switched them by using it); 1.37: a
+        //  zone's gates' see (the far place drawn in the opening) and pass
+        //  (false: a window, seen through, never gone through)
+        version: '1.37',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

@@ -202,7 +202,7 @@ export interface ZoneEntity {
     physics?: ZonePhysics;
     //  walk-through openings joined in pairs (build_places_physics.md): on
     //  a wall, |at| along it, to a gate of the zone |to|
-    gates?: { name: string; title: string; wall: string; at: number; width: number; height: number; to: string; toGate: string }[];
+    gates?: { name: string; title: string; wall: string; at: number; width: number; height: number; to: string; toGate: string; see?: true; pass?: false }[];
     //  ways into text worlds (build_places.md §5, stage 3): going through
     //  one opens its board's terminal, null while the board is offline;
     //  stood by as "portal:<name>"
@@ -730,6 +730,9 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                               height: g.height,
                               to: zoneId(g.to.place),
                               toGate: g.to.gate,
+                              //  seen through, and a window (the owner's, 2026-12-22)
+                              ...(g.see ? { see: true as const } : {}),
+                              ...(false === g.pass ? { pass: false as const } : {}),
                           })),
                       }
                     : {}),

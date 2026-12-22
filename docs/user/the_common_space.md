@@ -688,6 +688,14 @@ are the game's players. With **Wires** on (or at Debug), in 3D or on
 the map, a gold line joins each chair to its game; a chair's window (F) says who is
 sitting in it.
 
+**Seeing from room to room.** Some gates are openings you see through:
+an archway or an open door shows the place beyond, its people and things,
+as they are from where you stand, and you walk through it as through any
+gate. A window shows the place beyond too, but you can't go through it
+(the map draws it dashed). Sound and chat stay each place's own. A place
+closed to you shows a frosted pane; at Low detail, an opening is a soft
+haze. `/look` lists who and what you can see through each one.
+
 **A space room.** A place's sky can be the real stars (`/sky stars`, or
 **stars** beside the sky's colour in **Floor & walls**): about 5,000 of
 them, each where it is in the sky, as bright and as coloured as it is.

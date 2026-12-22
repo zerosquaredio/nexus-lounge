@@ -20,7 +20,7 @@ import type { HubConfig } from './config.ts';
 import { parseSet } from './groups.ts';
 import { plainText } from './object_actions.ts';
 import { inside, pairOf, point, type Point } from './space.ts';
-import { facingOf, findExit, findGate, HandHeight, roundFacing, PlaceIdRe, type Gate, type Place, type Standing, type World } from './world.ts';
+import { facingOf, findExit, findGate, HandHeight, passable, roundFacing, PlaceIdRe, type Gate, type Place, type Standing, type World } from './world.ts';
 import { obj } from './input.ts';
 
 export const MaxShort = 100;
@@ -679,6 +679,9 @@ export class Mobs {
         const id = mobId(o);
         const at = this.standing(o)!;
         const world = this.deps.world;
+        if (!passable(gate)) {
+            return `${gate.name} is a window, seen through only`;
+        }
         const there = world.place(gate.to.place);
         const refused = there ? this.whyNot(o, there, null) : `there's no place called ${gate.to.place}`;
         if (refused) {

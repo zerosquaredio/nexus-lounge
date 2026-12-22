@@ -253,6 +253,7 @@ ${WorldCss}
 .map .built text { fill: var(--dim); font-size: calc(11px * var(--mt, 1)); }
 .map .built polygon.facing { fill: var(--dim); }
 .map .gate line { stroke: var(--accent); stroke-width: 6; stroke-linecap: round; cursor: pointer; }
+.map .gate.window line { stroke-width: 3; stroke-dasharray: 6 4; }
 .map .gate line.pair { stroke-width: 1.5; stroke-dasharray: 2 5; }
 .map .gate text { font-size: calc(11px * var(--mt, 1)); fill: var(--accent); }
 .map .thing circle { fill: var(--accent); stroke: var(--fg); stroke-width: 1; }
@@ -1345,9 +1346,11 @@ ${RoomSoundJs}
                 var mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
                 at['gate:' + gt.name] = mid;
                 var to = state.entities.get(gt.to), same = gt.to === zone.id;
-                var says = gt.title + (same ? '' : ', to ' + (to ? nameOf(to) : 'elsewhere')) + ' (its opening from the floor to ' + gt.height + ' m up)';
-                var g = el('g', { class: 'gate', tabindex: 0, role: 'button' });
-                g.setAttribute('aria-label', (here ? 'Go through ' : 'Look at ') + says);
+                //  a window (the owner's, 2026-12-22): seen through, not gone through
+                var window3 = false === gt.pass;
+                var says = gt.title + (same ? '' : ', to ' + (to ? nameOf(to) : 'elsewhere')) + (window3 ? ', a window: seen through, not gone through' : gt.see ? ', seen through' : '') + ' (its opening from the floor to ' + gt.height + ' m up)';
+                var g = el('g', { class: 'gate' + (window3 ? ' window' : ''), tabindex: 0, role: 'button' });
+                g.setAttribute('aria-label', (here && !window3 ? 'Go through ' : 'Look at ') + says);
                 g.appendChild(el('title', {}, says));
                 g.appendChild(el('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
                 var lx = Math.max(40, Math.min(W - 60, mid.x)), ly = Math.max(14, Math.min(H - 8, mid.y + ('north' === gt.wall ? 16 : -8)));

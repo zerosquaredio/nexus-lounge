@@ -59,6 +59,10 @@ import {
     PerspectiveCamera,
     PlaneGeometry,
     PointLight,
+    ShaderMaterial,
+    WebGLRenderTarget,
+    Matrix4,
+    Frustum,
     Raycaster,
     RepeatWrapping,
     Scene,
@@ -696,6 +700,52 @@ function gridIn(o, y, step) {
     return out;
 }
 
+//  A see-through gate's pane (the owner's, 2026-12-22): the far place, as
+//  drawn into a picture the size of the view by a camera carried through
+//  the gate, shown where the opening is on the screen; until then, or
+//  where the far place is shut to one, frosted in |frost|
+const PortalVertex = `
+void main() {
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const PortalFragment = `
+uniform sampler2D map;
+uniform vec2 size;
+uniform vec3 frost;
+uniform float shown;
+uniform float frostAlpha;
+void main() {
+    if (shown > 0.5) {
+        gl_FragColor = vec4(texture2D(map, gl_FragCoord.xy / size).rgb, 1.0);
+        #include <tonemapping_fragment>
+    } else {
+        gl_FragColor = vec4(frost, frostAlpha);
+    }
+    #include <colorspace_fragment>
+}`;
+//  The matrix carrying a point in |zone| through its gate |g| into |far|,
+//  out of the gate |fg| it's joined to, as the hub carries one through
+//  (world.ts throughGate): along the wall turned back, out of it turned in
+function gateMatrix(zone, g, far, fg) {
+    const a = outlineOf(zone.layout.size).spot(g.wall, g.at);
+    const b = outlineOf(far.layout.size).spot(fg.wall, fg.at);
+    const l00 = -(b.t.x * a.t.x + b.n.x * a.n.x);
+    const l01 = -(b.t.x * a.t.z + b.n.x * a.n.z);
+    const l10 = -(b.t.z * a.t.x + b.n.z * a.n.x);
+    const l11 = -(b.t.z * a.t.z + b.n.z * a.n.z);
+    return new Matrix4().set(l00, 0, l01, b.x - (l00 * a.x + l01 * a.z), 0, 1, 0, 0, l10, 0, l11, b.z - (l10 * a.x + l11 * a.z), 0, 0, 0, 1);
+}
+
+function portalMaterial(frost) {
+    return new ShaderMaterial({
+        uniforms: { map: { value: null }, size: { value: new Vector2(1, 1) }, frost: { value: frost }, shown: { value: 0 }, frostAlpha: { value: 0.55 } },
+        vertexShader: PortalVertex,
+        fragmentShader: PortalFragment,
+        transparent: true,
+        side: DoubleSide,
+    });
+}
+
 function lines(segments, colour, opacity) {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(segments, 3));
@@ -792,6 +842,8 @@ class View3D {
         //  globes drawn now (H50), each turned every frame
         this.globes = new Set();
         this.movers = new Map();
+        //  the places seen through see-through gates (syncPortals)
+        this.portals = [];
         this.boards = new Map();
         //  chessboards drawn as sets (H49), by object id; the one played over
         this.chess = new Map();
@@ -1776,6 +1828,7 @@ class View3D {
             this.showBuild(true);
             this.syncBuild(zone);
             this.syncBoards(zone);
+            this.syncPortals(zone);
             this.syncMovers();
             this.syncDecks(zone);
         }
@@ -2395,8 +2448,9 @@ class View3D {
             while (o.parent) {
                 o = o.parent;
             }
-            //  (one made but not yet placed waits; one gone is let go)
-            if (o !== this.scene) {
+            //  (one made but not yet placed waits; one gone is let go; one in
+            //  a place seen through a gate turns there)
+            if (o !== this.scene && !this.portals.some(p => p.scene === o)) {
                 if (g.shown) {
                     g.dispose();
                     this.globes.delete(g);
@@ -2739,6 +2793,142 @@ class View3D {
 
     //  |look|'s picture tiled over |mesh|, |across| by |up| tiles (a metre
     //  a tile)
+    //  ── See-through gates (the owner's, 2026-12-22) ──────────────────
+    //  Each gate seen through shows the place it's joined to: that place's
+    //  room, people and things built into a scene of its own, in its own
+    //  coordinates, and drawn each frame (while the opening is in view) by
+    //  a camera carried through the gate pair, into a picture its pane
+    //  shows. One level deep: the far place's own openings show nothing.
+    //  A place shut to one shows a frosted pane; at Low, a haze
+
+    //  The far places wanted for |zone|'s see-through gates, built again
+    //  when they or the far places change
+    syncPortals(zone) {
+        const state = this.map.state();
+        const gates = (zone.gates || []).filter(g => g.see);
+        const key = JSON.stringify([
+            zone.id,
+            this.detail,
+            gates.map(g => {
+                const f = state.entities.get(g.to);
+                return [g.name, g.wall, g.at, g.to, g.toGate, f && f.layout ? [f.layout, f.gates, f.exits, f.portals, f.physics, f.looks, f.furniture, f.sky] : null];
+            }),
+        ]);
+        if (key === this.portalKey) {
+            return;
+        }
+        this.portalKey = key;
+        this.dropPortals();
+        for (const g of gates) {
+            const far = state.entities.get(g.to);
+            const farGate = far && far.layout ? (far.gates || []).find(x => x.name === g.toGate) : null;
+            if (!farGate) {
+                this.portals.push({ gate: g, far: null, movers: new Map() });
+                continue;
+            }
+            const scene = new Scene();
+            scene.add(new HemisphereLight(0xffffff, 0x404060, 2.2));
+            const sun = new DirectionalLight(0xffffff, 1.4);
+            sun.position.set(6, 12, 4);
+            scene.add(sun);
+            const room = this.buildRoom(far, true);
+            scene.add(room);
+            //  its own sky: the real stars, or its builders' colour (else
+            //  the view's own background, as here)
+            const stars = 'stars' === far.sky ? new StarSky(300) : null;
+            if (stars) {
+                scene.add(stars.group);
+            }
+            const sky = stars ? new Color(0x000004) : far.sky ? new Color(far.sky) : null;
+            const camera = new PerspectiveCamera();
+            camera.matrixAutoUpdate = false;
+            camera.matrixWorldAutoUpdate = false;
+            this.portals.push({ gate: g, far, scene, room, camera, stars, sky, movers: new Map(), map: gateMatrix(zone, g, far, farGate), target: null });
+        }
+    }
+
+    dropPortals() {
+        for (const p of this.portals || []) {
+            p.target?.dispose();
+            p.stars?.dispose();
+            if (p.room) {
+                this.dispose(p.room);
+            }
+            for (const m of p.movers.values()) {
+                this.dispose(m.group);
+            }
+        }
+        this.portals = [];
+    }
+
+    //  Each frame: the far places' people and things where they are now
+    portalMovers(dt) {
+        for (const p of this.portals) {
+            if (!p.far) {
+                continue;
+            }
+            for (const [, m] of p.movers) {
+                let at = this.map.posAt(m.item, p.far);
+                this.face(m, at, dt, false);
+                if (m.item.seat) {
+                    at = this.seatedAt(m, at);
+                }
+                m.group.position.set(at.x, at.y || 0, at.z);
+                this.moveLook(m, at);
+                m.shadow.visible = (at.y || 0) > 0.05;
+                m.shadow.position.set(at.x, 0.02, at.z);
+            }
+        }
+    }
+
+    //  Each frame, before the view itself: each opening in view drawn
+    drawPortals() {
+        if (!this.portals.length || !this.portalPanes) {
+            return;
+        }
+        const size = this.renderer.getDrawingBufferSize(new Vector2());
+        const scale = 'high' === this.detail ? 1 : 0.5;
+        this.camera.updateMatrixWorld();
+        const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+        for (const p of this.portals) {
+            const pane = this.portalPanes.get(p.gate.name);
+            if (!pane) {
+                continue;
+            }
+            const u = pane.material.uniforms;
+            //  shut to one: frosted; at Low: a haze, the far place not drawn
+            if (!p.far || 'low' === this.detail) {
+                u.shown.value = 0;
+                u.frost.value = new Color(p.far ? this.colours.accent : this.colours.dim);
+                u.frostAlpha.value = p.far ? 0.25 : 0.6;
+                continue;
+            }
+            if (!frustum.intersectsObject(pane)) {
+                continue;
+            }
+            const w = Math.max(1, Math.floor(size.x * scale));
+            const h = Math.max(1, Math.floor(size.y * scale));
+            if (!p.target || p.target.width !== w || p.target.height !== h) {
+                p.target?.dispose();
+                p.target = new WebGLRenderTarget(w, h);
+            }
+            p.camera.projectionMatrix.copy(this.camera.projectionMatrix);
+            p.camera.projectionMatrixInverse.copy(this.camera.projectionMatrixInverse);
+            p.camera.matrixWorld.multiplyMatrices(p.map, this.camera.matrixWorld);
+            p.camera.matrixWorldInverse.copy(p.camera.matrixWorld).invert();
+            p.scene.background = p.sky ?? this.scene.background;
+            p.scene.environment = this.scene.environment;
+            p.stars?.follow(p.camera);
+            const was = this.renderer.getRenderTarget();
+            this.renderer.setRenderTarget(p.target);
+            this.renderer.render(p.scene, p.camera);
+            this.renderer.setRenderTarget(was);
+            u.map.value = p.target.texture;
+            u.size.value.set(size.x, size.y);
+            u.shown.value = 1;
+        }
+    }
+
     //  In a sphere, |v| (a Vector3) kept |margin| inside its ball
     inBall(v, margin) {
         if (!this.ball) {
@@ -2778,8 +2968,14 @@ class View3D {
         });
     }
 
-    buildRoom(zone) {
+    //  |far|: a place seen through a see-through gate, built for its own
+    //  scene: none of the view's own settings (the ceiling, the light, the
+    //  lamps) taken from it
+    buildRoom(zone, far = false) {
         const c = this.colours;
+        if (!far) {
+            this.portalPanes = new Map();
+        }
         const looks = zone.looks || {};
         //  the built-in floor and walls: hidden under a room's own model
         const shell = [];
@@ -2797,11 +2993,14 @@ class View3D {
         //  gravity a glass one
         const sphere = isSphere(outline.shape);
         const r = hx;
-        this.ball = sphere ? r : 0;
-        this.low = lowOf(zone.layout.size, ph.mode);
-        const glass = sphere && this.low >= 0;
+        const low = lowOf(zone.layout.size, ph.mode);
+        const glass = sphere && low >= 0;
         const tall = sphere ? r : Math.max(WallHeight, ph.height || 10);
-        this.ceiling = tall;
+        if (!far) {
+            this.ball = sphere ? r : 0;
+            this.low = low;
+            this.ceiling = tall;
+        }
         const wall = Math.min(WallHeight, tall);
 
         //  the floor: dark, with the grid on it, a metre a square; still
@@ -2830,7 +3029,7 @@ class View3D {
 
         //  shadows on the floor, at Standard and Full: a catcher just above
         //  it, so a floor of any look shows them
-        if (this.shadows() && !sphere) {
+        if (this.shadows() && !sphere && !far) {
             const catcher = new Mesh(floorGeometry(outline), new ShadowMaterial({ opacity: 'high' === this.detail ? 0.35 : 0.25 }));
             catcher.rotation.x = -Math.PI / 2;
             catcher.position.y = 0.004;
@@ -2838,7 +3037,9 @@ class View3D {
             catcher.raycast = () => {};
             room.add(catcher);
         }
-        this.placeSun(sx, sz, tall);
+        if (!far) {
+            this.placeSun(sx, sz, tall);
+        }
         //  the walls: low panes one can see through, with the grid's lines
         const pane = new MeshBasicMaterial({ color: c.accent, transparent: true, opacity: 0.06, side: DoubleSide, depthWrite: false });
         const walls = square
@@ -2929,21 +3130,23 @@ class View3D {
         //  a room's own shell, at its own size, in place of all of that
         //  (the floor, hidden, is still where one clicks to walk)
         //  (a room with its own shell is indoors: the sun from above lit less)
-        this.indoors = !!looks.room;
-        if (this.sun) {
-            this.sun.intensity = this.indoors ? IndoorSun : OutdoorSun;
+        if (!far) {
+            this.indoors = !!looks.room;
+            if (this.sun) {
+                this.sun.intensity = this.indoors ? IndoorSun : OutdoorSun;
+            }
+            if (this.hemi && this.shadows()) {
+                this.hemi.intensity = this.indoors ? IndoorSky : OutdoorSky;
+            }
+            this.scene.environmentIntensity = this.indoors ? IndoorReflections : 1;
+            if (this.shadows()) {
+                this.scene.environment = this.environmentHere();
+            }
+            //  its lamps, found again as its models come
+            this.lampsWanted = [];
+            this.lampLights = [];
         }
-        if (this.hemi && this.shadows()) {
-            this.hemi.intensity = this.indoors ? IndoorSky : OutdoorSky;
-        }
-        this.scene.environmentIntensity = this.indoors ? IndoorReflections : 1;
-        if (this.shadows()) {
-            this.scene.environment = this.environmentHere();
-        }
-        //  its lamps, found again as its models come
-        this.lampsWanted = [];
-        this.lampLights = [];
-        this.wear(room, looks.room, null, shell, null, false, true, room);
+        this.wear(room, looks.room, null, shell, null, false, true, far ? null : room);
 
         //  where one may fly, the top of the place, faintly (a sphere's is
         //  its ball)
@@ -3007,7 +3210,7 @@ class View3D {
             piece.rotation.y = ((f.turn || 0) * Math.PI) / 180;
             piece.userData = { kind: 'furniture', name: f.name, seats: (f.seats || []).length };
             room.add(piece);
-            this.wear(piece, f.model, SlotBoxes.object, [], piece.userData, false, false, room);
+            this.wear(piece, f.model, SlotBoxes.object, [], piece.userData, false, false, far ? null : room);
         }
 
         //  gates: a glowing ring, as wide and as high as the opening
@@ -3029,6 +3232,20 @@ class View3D {
             const disc = new Mesh(new CircleGeometry(0.5, 40), new MeshBasicMaterial({ color: c.accent, transparent: true, opacity: 0.22, side: DoubleSide, depthWrite: false }));
             disc.scale.set(g.width, g.height, 1);
             disc.position.y = g.height / 2;
+            if (g.see) {
+                //  seen through (the owner's, 2026-12-22): the opening shows
+                //  the far place, drawn by drawPortals into its pane; from
+                //  the far side (a place seen through) nothing in it, so
+                //  one sees straight in
+                disc.visible = false;
+                if (!far) {
+                    const pane = new Mesh(new PlaneGeometry(g.width, g.height), portalMaterial(new Color(c.bg)));
+                    pane.position.set(0, g.height / 2, 0.03);
+                    pane.userData = { kind: 'gate', name: g.name };
+                    gate.add(pane);
+                    this.portalPanes.set(g.name, pane);
+                }
+            }
             gate.add(disc);
             const to = g.to !== zone.id ? nameOfId(g.to) : '';
             const tag = label(`${g.title}${to ? ` to ${to}` : ''}`, c.fg, 0.3, 'place');
@@ -3852,6 +4069,17 @@ class View3D {
         if (!zone || !zone.layout) {
             return;
         }
+        this.settleMovers(this.wantedIn(zone), this.movers, this.scene);
+        //  and those in the places seen through see-through gates
+        for (const p of this.portals) {
+            if (p.far && p.far.id !== zone.id) {
+                this.settleMovers(this.wantedIn(p.far), p.movers, p.scene);
+            }
+        }
+    }
+
+    //  Who and what is in |zone|, each with how to make it
+    wantedIn(zone) {
         const c = this.colours;
         const state = this.map.state();
         const want = new Map();
@@ -4083,16 +4311,22 @@ class View3D {
                 },
             });
         });
-        for (const [id, m] of this.movers) {
+        return want;
+    }
+
+    //  |movers| (a scene's people and things, by id) made to be |want|,
+    //  each made, changed or let go, in |into|
+    settleMovers(want, movers, into) {
+        for (const [id, m] of movers) {
             const w = want.get(id);
             if (!w || w.key !== m.key) {
-                this.scene.remove(m.group);
+                into.remove(m.group, m.shadow);
                 this.dispose(m.group);
-                this.movers.delete(id);
+                movers.delete(id);
             }
         }
         for (const [id, w] of want) {
-            const had = this.movers.get(id);
+            const had = movers.get(id);
             if (had) {
                 had.item = w.item;
                 continue;
@@ -4110,9 +4344,9 @@ class View3D {
             const shadow = new Mesh(new CircleGeometry(0.3, 20), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
             shadow.rotation.x = -Math.PI / 2;
             shadow.position.y = 0.02;
-            this.scene.add(shadow);
-            this.scene.add(group);
-            this.movers.set(id, { key: w.key, item: w.item, group, shadow });
+            into.add(shadow);
+            into.add(group);
+            movers.set(id, { key: w.key, item: w.item, group, shadow });
         }
     }
 
@@ -5511,12 +5745,14 @@ class View3D {
         }
         this.wires.tick(now / 1000);
         this.globesTick();
+        this.portalMovers(dt);
         this.screensTick(now);
         this.chessTick();
         this.chessMoves(now);
         this.bobDecks(now / 1000);
         this.showSpeakers(now / 1000);
         this.placeCamera(zone, me, dt);
+        this.drawPortals();
         this.drawFrame();
         if (this.bench && this.bench.sampling) {
             this.bench.calls += this.renderer.info.render.calls;
@@ -6073,6 +6309,7 @@ class View3D {
             g.dispose();
         }
         this.globes.clear();
+        this.dropPortals();
         clearTimeout(this.toldTimer);
         this.effects(false);
         if (this.audio) {
