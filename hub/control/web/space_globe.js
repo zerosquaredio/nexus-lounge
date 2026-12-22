@@ -36,38 +36,11 @@ import { json2satrec } from '../vendor/satellite/io.js';
 import { propagate } from '../vendor/satellite/propagation.js';
 import { GroupWords, orbitWords, satFacts, whereWords } from './sat_facts.js';
 
-const DayMs = 86400000;
-const J2000 = 2451545.0;
-const rad = d => (d * Math.PI) / 180;
-//  days since J2000.0, from milliseconds since the epoch
-const days = ms => ms / DayMs + 2440587.5 - J2000;
+import { rad, siderealAngle, subsolar, sunDirection } from './sky_math.js';
+export { siderealAngle, subsolar, sunDirection };
 
 //  ECI to the room's frame
 export const eciToRoom = (x, y, z) => new Vector3(x, z, -y);
-
-//  Greenwich mean sidereal time, radians: how far the Earth has turned
-//  from the equinox (the T² term, a tenth of a second a century, left out)
-export function siderealAngle(ms) {
-    const deg = 280.46061837 + 360.98564736629 * days(ms);
-    return rad(((deg % 360) + 360) % 360);
-}
-
-//  Where the sun is, a unit vector in ECI (the Astronomical Almanac's low
-//  precision sums, good to a hundredth of a degree for centuries)
-export function sunDirection(ms) {
-    const n = days(ms);
-    const g = rad(357.528 + 0.9856003 * n);
-    const lambda = rad(280.46 + 0.9856474 * n + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g));
-    const e = rad(23.439 - 0.0000004 * n);
-    return { x: Math.cos(lambda), y: Math.cos(e) * Math.sin(lambda), z: Math.sin(e) * Math.sin(lambda) };
-}
-
-//  Where on the Earth the sun is overhead: latitude and longitude, degrees
-export function subsolar(ms) {
-    const s = sunDirection(ms);
-    const lon = Math.atan2(s.y, s.x) - siderealAngle(ms);
-    return { lat: (Math.asin(s.z) * 180) / Math.PI, lon: ((((lon * 180) / Math.PI + 540) % 360) + 360) % 360 - 180 };
-}
 
 //  ---- the globe ----
 

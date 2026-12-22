@@ -738,6 +738,11 @@ gps`, or `all`, or `none`; or the **Satellites** boxes in its panel's
 Look), of those the hub follows: stations, GPS, weather, geostationary,
 and Starlink where the hub's admin has added it.
 
+Open the globe's panel (click it, or **F** by it) for the Earth laid flat:
+the night side shaded where it is now, and the ISS and Tiangong where
+they are, each with its track from half an orbit ago to one orbit ahead,
+and where each is over in words. It keeps up while the panel is open.
+
 ## In a board's door
 
 The door shows your place first, then the hub's other places with who is

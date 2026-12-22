@@ -323,6 +323,8 @@ ${WorldCss}
 .space-node .node-sites ul { padding-left: 1.1rem; margin: .2rem 0; }
 .space-node .node-sites img { max-width: 100%; max-height: 240px; border: 1px solid var(--line); margin-top: .2rem; }
 .space-object h3 { margin: .2rem 0; font-size: 1rem; }
+.ground-track { display: block; width: 100%; height: auto; border-radius: 4px; background: #000; margin: .3rem 0; }
+.ground-track text { font: 9px system-ui, sans-serif; fill: #fff; paint-order: stroke; stroke: #000; stroke-width: 2px; }
 .space-object h3 button { margin-left: .5rem; padding: .1rem .6rem; font-size: .85rem; }
 .space-object form { margin: .3rem 0; }
 .space-object form label { margin-right: .5rem; }
@@ -1810,6 +1812,7 @@ ${RoomSoundJs}
         //  'configure': F, a right-click)
         if ('built' === o.type && o.terminal && true !== settings) { openTerminal(id, 'configure' === settings ? 'storage' : 'files'); return; }
         while (panel.firstChild) { panel.removeChild(panel.firstChild); }
+        if (shown && shown.stop) { shown.stop(); }
         shown = { id: id, picked: null, from: null, turned: null, promote: 'q', actions: '' };
         var h = html('h3', o.title);
         var close = html('button', 'Close');
@@ -1825,6 +1828,9 @@ ${RoomSoundJs}
         panel.appendChild(shown.said);
         shown.forms = html('div');
         panel.appendChild(shown.forms);
+        //  a globe with satellites (H50 step 3): the Earth flat, the
+        //  stations over it
+        if ('built' === o.type && o.globe && o.orbits) { groundTrack(panel, o); }
         var page = pageOf(o);
         if (page) {
             var more = html('p'), a = html('a', 'Its page: what it is, who made it, its program');
@@ -1836,6 +1842,76 @@ ${RoomSoundJs}
         updateObject();
         h.setAttribute('tabindex', '-1');
         h.focus();
+    }
+    //  A globe's world map (H50 step 3): the Earth laid flat, the night
+    //  side shaded where it is now, and the space stations where they are,
+    //  each with its track from half an orbit ago to one orbit ahead; kept
+    //  up to date while its panel is open. Worked out here from the orbits
+    //  the hub serves and its clock (web/sat_facts.js, web/sky_math.js), as
+    //  the 3D view does
+    var TrackStations = { 'ISS (ZARYA)': 'ISS', 'CSS (TIANHE)': 'Tiangong' };
+    var trackKit = { at: null, kit: null };
+    function groundTrack(box, o) {
+        var NS = 'http://www.w3.org/2000/svg', id = o.id;
+        var el = function (name, attrs) { var e = document.createElementNS(NS, name); Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); }); return e; };
+        var svg = el('svg', { viewBox: '0 0 360 180', 'class': 'ground-track', role: 'img', 'aria-label': 'The Earth laid flat: where the space stations are, and night' });
+        svg.appendChild(el('image', { href: '/web/globe/earth-day-2k.jpg', x: 0, y: 0, width: 360, height: 180, preserveAspectRatio: 'none' }));
+        var night = el('path', { fill: 'rgba(0, 0, 25, 0.55)' });
+        var tracks = el('g', {});
+        svg.appendChild(night);
+        svg.appendChild(tracks);
+        var words = html('p', '', 'dim');
+        box.insertBefore(words, shown.forms);
+        box.insertBefore(svg, words);
+        if (trackKit.at !== o.orbits.at) {
+            trackKit = {
+                at: o.orbits.at,
+                kit: Promise.all([import('/web/sat_facts.js'), import('/web/sky_math.js'), fetch('/space/orbits.json').then(function (r) { return r.json(); })])
+            };
+        }
+        var timer = null;
+        var xy = function (lon, lat) { return [(lon + 180).toFixed(1), (90 - lat).toFixed(1)]; };
+        trackKit.kit.then(function (got) {
+            var facts = got[0], sky = got[1], groups = (got[2] && got[2].groups) || [];
+            var shows = !Array.isArray(o.satellites) || o.satellites.indexOf('stations') >= 0;
+            var sats = [];
+            groups.forEach(function (g) {
+                if ('stations' !== g.group || !shows || !Array.isArray(g.sats)) { return; }
+                g.sats.forEach(function (s) { if (TrackStations[s.OBJECT_NAME]) { sats.push(s); } });
+            });
+            var draw = function () {
+                if (!shown || shown.id !== id) { clearInterval(timer); return; }
+                var ms = hubNow();
+                var t = sky.terminator(ms, 2), edge = t.darkPole < 0 ? 180 : 0;
+                night.setAttribute('d', 'M0,' + edge + ' ' + t.line.map(function (p) { return 'L' + xy(p[0], p[1]).join(','); }).join(' ') + ' L360,' + edge + ' Z');
+                while (tracks.firstChild) { tracks.removeChild(tracks.firstChild); }
+                var said = [];
+                sats.forEach(function (s) {
+                    var minutes = facts.periodMinutes(s) || 92, runs = [], run = [], last = null;
+                    for (var k = -minutes / 2; k <= minutes; k += 1) {
+                        var w = facts.whereIs(s, ms + k * 60000);
+                        if (!w) { continue; }
+                        if (last && Math.abs(w.lon - last.lon) > 180) { runs.push(run); run = []; }
+                        run.push(xy(w.lon, w.lat).join(','));
+                        last = w;
+                    }
+                    runs.push(run);
+                    runs.forEach(function (r) { if (r.length > 1) { tracks.appendChild(el('polyline', { points: r.join(' '), fill: 'none', stroke: '#ffffff', 'stroke-opacity': 0.55, 'stroke-width': 0.8 })); } });
+                    var f = facts.satFacts(s, ms);
+                    if (!f) { return; }
+                    var at = xy(f.lon, f.lat);
+                    tracks.appendChild(el('circle', { cx: at[0], cy: at[1], r: 2.6, fill: '#ffffff', stroke: '#000', 'stroke-width': 0.6 }));
+                    var label = el('text', { x: Number(at[0]) + 4, y: Number(at[1]) - 3 });
+                    label.textContent = TrackStations[s.OBJECT_NAME];
+                    tracks.appendChild(label);
+                    said.push(TrackStations[s.OBJECT_NAME] + ': ' + facts.whereWords(f) + '.');
+                });
+                words.textContent = said.length ? said.join(' ') : 'No space stations shown on this globe.';
+            };
+            draw();
+            timer = setInterval(draw, 5000);
+            if (shown && shown.id === id) { shown.stop = function () { clearInterval(timer); }; } else { clearInterval(timer); }
+        }).catch(function () { words.textContent = 'The world map couldn’t be drawn just now.'; });
     }
     //  A room's node interface (resource_node.md §1.2): its plain panel,
     //  the nodes merged into it and what each drives here, kept up to date
@@ -2287,6 +2363,7 @@ ${RoomSoundJs}
         edit({ op: 'throw', at: { x: at.x, z: at.z } }, function (r) { if (shown) { shown.said.textContent = String(r.said || ''); } });
     }
     function closeObject() {
+        if (shown && shown.stop) { shown.stop(); }
         shown = null;
         if (panel) { panel.hidden = true; while (panel.firstChild) { panel.removeChild(panel.firstChild); } }
     }
