@@ -10,6 +10,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { elementsOf, Orbits, overWords, whereIs } from '../src/orbits.ts';
+import { launchYear, periodMinutes } from '../web/sat_facts.js';
 import { makeConfig } from '../src/config.ts';
 import { linksOf } from '../src/live.ts';
 
@@ -53,6 +54,10 @@ describe("a satellite's elements", () => {
         assert.ok(Math.abs(w.lat) <= 52);
         assert.equal(overWords(-12.3, -160.4), '12°S 160°W');
         assert.equal(overWords(5, 190), '5°N 170°W');
+        assert.equal(overWords(-0.3, 0.2), '0° 0°');
+        assert.equal(launchYear(elementsOf(Iss)!), 1998);
+        assert.equal(launchYear({ ...elementsOf(Iss)!, OBJECT_ID: 'UNKNOWN' }), null);
+        assert.equal(Math.round(periodMinutes(elementsOf(Iss)!)!), 93);
     });
 });
 
@@ -132,6 +137,9 @@ describe('the orbit feed', () => {
         assert.match(lines.at(-1)!, /From CelesTrak, 2 satellites, fetched 2026-12-21 00:00 UTC/);
         assert.match(o.words('gps')[0]!, /^GPS BIIR-2 \(PRN 13\): over .*, 20,\d{3} km up/);
         assert.match(o.words('nothing like it')[0]!, /No satellite here is called that/);
+        //  one asked for by name: its orbit and ids too (as a click on it
+        //  in 3D says: web/sat_facts.js)
+        assert.match(o.words('zarya')[0]!, /^the ISS: over .*, 4\d\d km up, at 7\.\d km\/s; once round in 93 minutes, 51\.6° to the equator; no\. 25544, up since 1998\.$/);
         rmSync(dir, { recursive: true, force: true });
     });
 });

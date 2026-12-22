@@ -723,9 +723,20 @@ geostationary stays where it is; use it again for true heights. Its
 builders choose which it starts as (`/heights the Earth raised`, or
 **Satellite heights** in its panel's Look). `/orbits` says where the space
 stations are over the Earth and how high, always their true heights;
-`/orbits hubble`, a satellite by name. In Wires and Debug the
-globe is wired to the hub's node, which fetches the orbits a few times a
-day.
+`/orbits hubble`, a satellite by name, with how long it takes to go
+round, how steep its orbit is, its catalogue number and the year it went
+up. In Wires and Debug the globe is wired to the hub's node, which
+fetches the orbits a few times a day.
+
+The ISS and Tiangong are named over their dots, each with a fading trail
+of the last ten minutes. Click near any satellite (or point at it and
+press **E**) to see what it is: its name over it, its whole orbit drawn
+round the Earth, and the same details as `/orbits NAME` at the foot of
+the view. Click it again, or anywhere else, to let go. A globe's
+builders choose which groups it shows (`/satellites the Earth stations
+gps`, or `all`, or `none`; or the **Satellites** boxes in its panel's
+Look), of those the hub follows: stations, GPS, weather, geostationary,
+and Starlink where the hub's admin has added it.
 
 ## In a board's door
 

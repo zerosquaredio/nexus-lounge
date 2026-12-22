@@ -19,7 +19,11 @@ import {
     FileLoader,
     Float32BufferAttribute,
     Group,
+    LineBasicMaterial,
+    LineLoop,
+    LineSegments,
     Mesh,
+    Object3D,
     Points,
     PointsMaterial,
     ShaderMaterial,
@@ -30,6 +34,7 @@ import {
 } from '../vendor/three/build/three.module.js';
 import { json2satrec } from '../vendor/satellite/io.js';
 import { propagate } from '../vendor/satellite/propagation.js';
+import { GroupWords, orbitWords, satFacts, whereWords } from './sat_facts.js';
 
 const DayMs = 86400000;
 const J2000 = 2451545.0;
@@ -127,8 +132,9 @@ void main() {
 //  faces
 export class Globe {
     //  |orbits|: when the hub last fetched satellites' orbits (step 2), to
-    //  draw them round it; null for none. |raised|: their heights raised
-    constructor(name, size, detail, orbits = null, raised = false) {
+    //  draw them round it; null for none. |raised|: their heights raised.
+    //  |groups|: those of the hub's groups it shows (null for all)
+    constructor(name, size, detail, orbits = null, raised = false, groups = null) {
         const p = Pictures[name] || Pictures.earth;
         const n = 'low' === detail || 'debug' === detail ? '2k' : '4k';
         this.sun = new Vector3(1, 0, 0);
@@ -141,7 +147,7 @@ export class Globe {
         this.group = new Group();
         this.group.add(this.mesh);
         this.parentTurn = new Vector3();
-        this.satellites = orbits ? new Satellites(size / 2, orbits, raised) : null;
+        this.satellites = orbits && (!groups || groups.length) ? new Satellites(size / 2, orbits, raised, groups) : null;
         if (this.satellites) {
             this.group.add(this.satellites.group);
         }
@@ -209,32 +215,53 @@ const GeoKm = 35786;
 //  barely, and geostationary not at all
 export const raisedKm = km => (km > 0 ? GeoKm * Math.sqrt(km / GeoKm) : km);
 
+//  a trail behind each station (step 3): where it was over the last ten
+//  minutes, fading
+const TrailPoints = 40;
+const TrailStepMs = 15000;
+//  a picked satellite's whole orbit, in this many pieces
+const RingPoints = 240;
+//  the stations named over their dots, and the names shown
+const ShownNames = { 'ISS (ZARYA)': 'ISS', 'CSS (TIANHE)': 'Tiangong' };
+//  how near the pointer (pixels) a dot must be to be picked
+export const PickPixels = 12;
+
 //  The satellites round a globe of |radius| metres, at true scale: a dot
 //  for each, where SGP4 puts it at the hub's now, in the frame the stars
-//  are in (ECI: SGP4's TEME, close enough to it for a room)
+//  are in (ECI: SGP4's TEME, close enough to it for a room). The space
+//  stations are named and trail where they've been; one picked (a click
+//  near it) is named, its whole orbit drawn
 export class Satellites {
-    constructor(radius, at, raised = false) {
+    constructor(radius, at, raised = false, shown = null) {
         this.scale = radius / EarthKm;
         this.raised = raised;
         this.group = new Group();
-        this.recs = [];
         this.last = -Infinity;
         this.sets = [];
+        //  names to hang over dots (the 3D view hangs a label on each
+        //  anchor's obj): the stations', and the picked one's
+        this.anchors = [];
+        this.picked = null;
+        this.ms = 0;
         orbitGroups(at).then(groups => {
             if (this.gone) {
                 return;
             }
             for (const big of [true, false]) {
                 const recs = [];
+                const sats = [];
+                const kinds = [];
                 const colours = [];
                 for (const g of groups) {
-                    if (('stations' === g.group) !== big || !Array.isArray(g.sats)) {
+                    if (('stations' === g.group) !== big || !Array.isArray(g.sats) || (shown && !shown.includes(g.group))) {
                         continue;
                     }
                     const c = new Color(GroupColours[g.group] ?? 0xcccccc);
                     for (const s of g.sats) {
                         try {
                             recs.push(json2satrec(s));
+                            sats.push(s);
+                            kinds.push(g.group);
                             colours.push(c.r, c.g, c.b);
                         } catch {
                             //  elements SGP4 can't read: left out
@@ -251,48 +278,217 @@ export class Satellites {
                 points.raycast = () => {};
                 points.frustumCulled = false;
                 this.group.add(points);
-                this.sets.push({ recs, points });
+                const set = { recs, sats, kinds, points, trails: null };
+                if (big) {
+                    set.trails = this.trailsFor(recs.length, colours);
+                    //  the stations people know named (the craft docked at
+                    //  them are in the group too, so not every one)
+                    sats.forEach((s, i) => {
+                        if (ShownNames[s.OBJECT_NAME]) {
+                            this.anchors.push(this.anchor(ShownNames[s.OBJECT_NAME], GroupColours.stations, set, i));
+                        }
+                    });
+                }
+                this.sets.push(set);
             }
             this.last = -Infinity;
         });
     }
 
+    //  a place to hang a name over dot |i| of |set|
+    anchor(name, colour, set, i) {
+        const obj = new Object3D();
+        this.group.add(obj);
+        return { obj, name: String(name || ''), colour, set, i };
+    }
+
+    //  the trails of |n| satellites, each TrailPoints long, fading from
+    //  their |colours|
+    trailsFor(n, colours) {
+        const geometry = new BufferGeometry();
+        const pos = new Float32Array(n * (TrailPoints - 1) * 2 * 3);
+        const col = new Float32Array(pos.length);
+        for (let i = 0; i < n; i++) {
+            for (let k = 0; k < TrailPoints - 1; k++) {
+                for (let e = 0; e < 2; e++) {
+                    const f = 0.8 * (1 - (k + e) / (TrailPoints - 1));
+                    const o = ((i * (TrailPoints - 1) + k) * 2 + e) * 3;
+                    col[o] = colours[i * 3] * f;
+                    col[o + 1] = colours[i * 3 + 1] * f;
+                    col[o + 2] = colours[i * 3 + 2] * f;
+                }
+            }
+        }
+        geometry.setAttribute('position', new Float32BufferAttribute(pos, 3));
+        geometry.setAttribute('color', new Float32BufferAttribute(col, 3));
+        const lines = new LineSegments(geometry, new LineBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false }));
+        lines.raycast = () => {};
+        lines.frustumCulled = false;
+        this.group.add(lines);
+        return lines;
+    }
+
+    //  where |rec| is at |when| in the room (its group's frame), or null
+    at(rec, when) {
+        let p = null;
+        try {
+            p = propagate(rec, when);
+        } catch {
+            p = null;
+        }
+        const e = p && p.position && 'object' === typeof p.position ? p.position : null;
+        if (!e) {
+            return null;
+        }
+        //  raised: out along the same line, to its raised height
+        let k = this.scale;
+        if (this.raised) {
+            const d = Math.hypot(e.x, e.y, e.z);
+            k *= d > 0 ? (EarthKm + raisedKm(d - EarthKm)) / d : 1;
+        }
+        return eciToRoom(e.x * k, e.y * k, e.z * k);
+    }
+
     //  where each is at |ms|, once a second
     update(ms) {
+        this.ms = ms;
         if (ms - this.last < SatStepMs) {
             return;
         }
         this.last = ms;
         const when = new Date(ms);
-        for (const { recs, points } of this.sets) {
+        for (const { recs, points, trails } of this.sets) {
             const pos = points.geometry.attributes.position;
             recs.forEach((rec, i) => {
-                let p = null;
-                try {
-                    p = propagate(rec, when);
-                } catch {
-                    p = null;
-                }
-                const e = p && p.position && 'object' === typeof p.position ? p.position : null;
-                //  raised: out along the same line, to its raised height
-                let k = this.scale;
-                if (e && this.raised) {
-                    const d = Math.hypot(e.x, e.y, e.z);
-                    k *= d > 0 ? (EarthKm + raisedKm(d - EarthKm)) / d : 1;
-                }
                 //  one SGP4 can't place now hides inside the Earth
-                const r = e ? eciToRoom(e.x * k, e.y * k, e.z * k) : new Vector3();
+                const r = this.at(rec, when) || new Vector3();
                 pos.setXYZ(i, r.x, r.y, r.z);
             });
             pos.needsUpdate = true;
+            if (trails) {
+                const tp = trails.geometry.attributes.position;
+                recs.forEach((rec, i) => {
+                    let prev = new Vector3(pos.getX(i), pos.getY(i), pos.getZ(i));
+                    for (let k = 1; k < TrailPoints; k++) {
+                        const p = this.at(rec, new Date(ms - k * TrailStepMs)) || prev;
+                        const o = (i * (TrailPoints - 1) + k - 1) * 2;
+                        tp.setXYZ(o, prev.x, prev.y, prev.z);
+                        tp.setXYZ(o + 1, p.x, p.y, p.z);
+                        prev = p;
+                    }
+                });
+                tp.needsUpdate = true;
+            }
         }
+        for (const a of this.anchors) {
+            const p = a.set.points.geometry.attributes.position;
+            a.obj.position.set(p.getX(a.i), p.getY(a.i), p.getZ(a.i));
+        }
+    }
+
+    //  The dot nearest |x|, |y| (pixels in a view |w| by |h| seen by
+    //  |camera|), within |within| pixels: { set, i, d } or null
+    near(camera, x, y, w, h, within = PickPixels) {
+        const v = new Vector3();
+        let best = null;
+        for (const set of this.sets) {
+            const pos = set.points.geometry.attributes.position;
+            const m = set.points.matrixWorld;
+            for (let i = 0; i < pos.count; i++) {
+                v.fromBufferAttribute(pos, i).applyMatrix4(m).project(camera);
+                if (v.z < -1 || v.z > 1) {
+                    continue;
+                }
+                const d = Math.hypot(((v.x + 1) / 2) * w - x, ((1 - v.y) / 2) * h - y);
+                if (d <= within && (!best || d < best.d)) {
+                    best = { set, i, d };
+                }
+            }
+        }
+        return best;
+    }
+
+    //  Whether |hit| is the one picked
+    isPicked(hit) {
+        return !!(hit && this.picked && hit.set === this.picked.set && hit.i === this.picked.i);
+    }
+
+    //  Pick |hit| (from near): its name over it, its whole orbit drawn;
+    //  null lets go of the one picked
+    pick(hit) {
+        if (this.picked) {
+            const was = this.picked;
+            this.group.remove(was.ring);
+            was.ring.geometry.dispose();
+            was.ring.material.dispose();
+            if (was.anchor) {
+                //  (its name let go by whoever hung it)
+                was.anchor.obj.userData.release?.();
+                this.group.remove(was.anchor.obj);
+                this.anchors = this.anchors.filter(a => a !== was.anchor);
+            }
+            this.picked = null;
+        }
+        if (!hit) {
+            return;
+        }
+        const { set, i } = hit;
+        const sat = set.sats[i];
+        const colour = GroupColours[set.kinds[i]] ?? 0xcccccc;
+        //  once round, from now
+        const minutes = Number(sat.MEAN_MOTION) > 0 ? 1440 / Number(sat.MEAN_MOTION) : 90;
+        const pts = [];
+        for (let k = 0; k < RingPoints; k++) {
+            const p = this.at(set.recs[i], new Date(this.ms + (k / RingPoints) * minutes * 60000));
+            if (p) {
+                pts.push(p.x, p.y, p.z);
+            }
+        }
+        const geometry = new BufferGeometry();
+        geometry.setAttribute('position', new Float32BufferAttribute(pts, 3));
+        const ring = new LineLoop(geometry, new LineBasicMaterial({ color: colour, transparent: true, opacity: 0.6, depthWrite: false }));
+        ring.raycast = () => {};
+        ring.frustumCulled = false;
+        this.group.add(ring);
+        //  named over its dot (unless it is already)
+        const named = this.anchors.some(a => a.set === set && a.i === i);
+        const anchor = named ? null : this.anchor(sat.OBJECT_NAME, colour, set, i);
+        if (anchor) {
+            this.anchors.push(anchor);
+        }
+        this.picked = { set, i, ring, anchor };
+        this.last = -Infinity;
+    }
+
+    //  What the picked one is, in words, now
+    pickedWords() {
+        if (!this.picked) {
+            return '';
+        }
+        const { set, i } = this.picked;
+        const f = satFacts(set.sats[i], this.ms, set.recs[i]);
+        const kind = GroupWords[set.kinds[i]] || 'a satellite';
+        if (!f) {
+            return `${set.sats[i].OBJECT_NAME}, ${kind}: its orbit can't be worked out now.`;
+        }
+        const more = orbitWords(f);
+        return `${f.name}, ${kind}: ${whereWords(f)}${more ? `; ${more}` : ''}.`;
     }
 
     dispose() {
         this.gone = true;
-        for (const { points } of this.sets) {
+        this.pick(null);
+        for (const a of this.anchors) {
+            a.obj.userData.release?.();
+        }
+        this.anchors = [];
+        for (const { points, trails } of this.sets) {
             points.geometry.dispose();
             points.material.dispose();
+            if (trails) {
+                trails.geometry.dispose();
+                trails.material.dispose();
+            }
         }
     }
 }

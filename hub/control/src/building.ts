@@ -43,6 +43,7 @@ import type { Instance, Kit, KitData, WorldStore } from './world_store.ts';
 import { afterPublish, DraftSpace, mergeDraft, withSetting, type Clash, type DraftData, type Drafts, type Space } from './drafts.ts';
 import { houseRulesOf } from './house_rules.ts';
 import { parseSet } from './groups.ts';
+import { OrbitGroups } from './orbits.ts';
 import type { LiveState } from './live.ts';
 
 //  the building commands, as typed after the slash
@@ -75,6 +76,7 @@ export const Commands = [
     'shape',
     'wakes',
     'heights',
+    'satellites',
     'floor',
     'walls',
     'sky',
@@ -322,6 +324,10 @@ export interface EditOp {
     //  2026-12-22): true, or raised so low orbits show; its builders set
     //  it for everyone, and each viewer may draw it their own way
     heights?: string;
+    //  for facts: which of the hub's satellite groups a globe shows (H50
+    //  step 3): stations, gps, weather, geo, starlink, separated by spaces
+    //  or commas; all (the default) or none
+    satellites?: string;
     //  for facts: the game a seat is a player's place at (the owner's,
     //  2026-12-21): sitting in it before the game starts takes that side's
     //  seat (its program's sit), standing up gives it back; a game's object
@@ -622,6 +628,10 @@ export interface EditReply {
 }
 
 //  the codes that mean done (or answered); every other one refuses
+//  The satellite groups by the words builders use (/satellites), to
+//  CelesTrak's names (orbits.ts OrbitGroups)
+const SatelliteWords: Record<string, string> = { stations: 'stations', gps: 'gps-ops', weather: 'weather', geo: 'geo', starlink: 'starlink' };
+
 const Done = new Set([
     'build.status.owner',
     'build.status.builder',
@@ -813,6 +823,7 @@ export function checkOp(raw: unknown): EditOp | string {
         ['playsAs', 16],
         ['wakes', 8],
         ['heights', 8],
+        ['satellites', 80],
         ['file', 600],
         ['surface', 8],
         ['suits', 16],
@@ -1022,6 +1033,9 @@ export interface BuiltEntity {
     orbits?: { at: string; count: number };
     //  its satellites drawn at raised heights, as its builders set (else true)
     heights?: 'raised';
+    //  the satellite groups it shows, as its builders chose (else all the
+    //  hub follows; none for none)
+    satellites?: string[];
     //  a seat that's a player's place at a game, and the side
     plays?: { game: string; side: string };
     //  a thing that wakes: while anyone is in the room, not as someone
@@ -1495,6 +1509,7 @@ export class Building {
             ...('string' === typeof i.data.game ? { game: i.data.game } : {}),
             ...('string' === typeof i.data.globe && (Globes as readonly string[]).includes(i.data.globe) ? { globe: i.data.globe } : {}),
             ...('raised' === i.data.heights ? { heights: 'raised' as const } : {}),
+            ...(Array.isArray(i.data.satellites) ? { satellites: (i.data.satellites as unknown[]).filter((g): g is string => 'string' === typeof g && g in OrbitGroups) } : {}),
             ...(playsOf(i.data) ? { plays: playsOf(i.data)! } : {}),
             ...('room' === wakesOf(i.data) ? { wakes: 'room' as const } : {}),
             ...(draft ? { draft: true } : {}),
@@ -2084,7 +2099,7 @@ export class Building {
                 }
                 const physical = undefined !== op.weight || undefined !== op.bounce || undefined !== op.drag;
                 const flies = undefined !== op.lift || undefined !== op.drift;
-                const looks = undefined !== op.look || undefined !== op.shape || undefined !== op.globe || undefined !== op.heights;
+                const looks = undefined !== op.look || undefined !== op.shape || undefined !== op.globe || undefined !== op.heights || undefined !== op.satellites;
                 const wired = undefined !== op.node || undefined !== op.terminal || undefined !== op.player || undefined !== op.screen || undefined !== op.game || undefined !== op.plays || undefined !== op.playsAs;
                 const wakes = undefined !== op.wakes;
                 if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes) {
@@ -2257,6 +2272,26 @@ export class Building {
                         return r('build.heights.unknown', { heights: op.heights });
                     }
                 }
+                if (undefined !== op.satellites) {
+                    const said = op.satellites.trim().toLowerCase();
+                    if (!said || 'all' === said) {
+                        delete data.satellites;
+                    } else if ('none' === said) {
+                        data.satellites = [];
+                    } else {
+                        const picked: string[] = [];
+                        for (const w of said.split(/[\s,]+/).filter(Boolean)) {
+                            const g = SatelliteWords[w] ?? (w in OrbitGroups ? w : null);
+                            if (!g) {
+                                return r('build.satellites.unknown', { group: w, groups: Object.keys(SatelliteWords).join(', ') });
+                            }
+                            if (!picked.includes(g)) {
+                                picked.push(g);
+                            }
+                        }
+                        data.satellites = picked;
+                    }
+                }
                 if (undefined !== op.game) {
                     const g = op.game.trim();
                     if (!g || 'none' === g.toLowerCase()) {
@@ -2321,7 +2356,7 @@ export class Building {
                     }
                     data.changes = next;
                 }
-                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes'].filter(Boolean) as string[];
+                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', undefined !== op.satellites && 'satellites', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes'].filter(Boolean) as string[];
                 const after = this.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
                 if (1 === given.length && sz && op.size) {
@@ -2949,6 +2984,12 @@ export class Building {
                 //  /heights THING true|raised: a globe's satellites' heights
                 const found = this.thingAndRest(did, place.id, rest);
                 return found ? { op: 'facts', thing: found.thing.id, heights: unquote(found.rest) } : r('build.usage.heights');
+            }
+            case 'satellites': {
+                //  /satellites THING stations gps ...|all|none: the groups a
+                //  globe shows
+                const found = this.thingAndRest(did, place.id, rest);
+                return found && unquote(found.rest).trim() ? { op: 'facts', thing: found.thing.id, satellites: unquote(found.rest) } : r('build.usage.satellites', { groups: Object.keys(SatelliteWords).join(', ') });
             }
             case 'wakes': {
                 //  /wakes THING near|room: when a thing that wakes wakes

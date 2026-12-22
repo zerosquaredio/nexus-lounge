@@ -4856,6 +4856,24 @@ ${RoomSoundJs}
         //  how its satellites' heights are drawn when nobody has switched
         //  them (anyone may, by using it, for everyone there)
         var heightsSel = choice('Satellite heights', t.heights || 'true', [['true', 'true to scale'], ['raised', 'raised, so low orbits show']]);
+        //  which of the hub's satellite groups it shows (H50 step 3): all
+        //  when none are ticked off
+        var satGroups = [['stations', 'stations'], ['gps-ops', 'GPS'], ['weather', 'weather'], ['geo', 'geostationary'], ['starlink', 'Starlink']];
+        var satShown = Array.isArray(t.satellites) ? t.satellites : null;
+        var satBox = html('div', undefined, 'row');
+        satBox.appendChild(document.createTextNode('Satellites '));
+        var satTicks = satGroups.map(function (g) {
+            var l = html('label', '');
+            var box = document.createElement('input');
+            box.type = 'checkbox';
+            box.value = g[0];
+            box.checked = !satShown || satShown.indexOf(g[0]) >= 0;
+            l.appendChild(box);
+            l.appendChild(document.createTextNode(' ' + g[1] + ' '));
+            satBox.appendChild(l);
+            return box;
+        });
+        satBox.title = 'Which satellites this globe shows, of those the hub follows';
         //  a seat as a player's place at a game, and its side (2026-12-21):
         //  sitting in it before the game starts takes that side's seat
         var plays0 = t.plays || null;
@@ -4902,7 +4920,7 @@ ${RoomSoundJs}
         };
         var placeRow = html('div', undefined, 'row'), seatRow = html('div', undefined, 'row'), kitRow = html('div', undefined, 'row');
         section('Name and words', [labelOf(title), labelOf(about), labelOf(text)]);
-        section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), labelOf(wakesSel), labelOf(gameSel), labelOf(globeSel), labelOf(heightsSel)]);
+        section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), labelOf(wakesSel), labelOf(gameSel), labelOf(globeSel), labelOf(heightsSel), satBox]);
         section('Size and place', [hl, lineOf(sizes), lineOf(leans), lineOf(fronts), placeRow]);
         section('Physics and flight', [lineOf(phys), lineOf(fly)]);
         section('Seats and hand holds', [lineOf(seatTurns), counts, seatRow, labelOf(playsSel), labelOf(playsSide)]);
@@ -4944,6 +4962,12 @@ ${RoomSoundJs}
             if (gameSel && gameSel.value !== (t.game || '')) { edit({ op: 'facts', thing: id, game: gameSel.value || 'none' }); }
             if (globeSel.value !== (t.globe || '')) { edit({ op: 'facts', thing: id, globe: globeSel.value || 'none' }); }
             if (heightsSel.value !== (t.heights || 'true')) { edit({ op: 'facts', thing: id, heights: heightsSel.value }); }
+            var satNow = satTicks.filter(function (b) { return b.checked; }).map(function (b) { return b.value; });
+            var satWas = satGroups.map(function (g) { return g[0]; }).filter(function (g) { return !satShown || satShown.indexOf(g) >= 0; });
+            if (satNow.join(' ') !== satWas.join(' ')) {
+                var satWords = { 'gps-ops': 'gps' };
+                edit({ op: 'facts', thing: id, satellites: satNow.length === satGroups.length ? 'all' : satNow.length ? satNow.map(function (g) { return satWords[g] || g; }).join(' ') : 'none' });
+            }
             if (playsSel && (playsSel.value !== (plays0 ? plays0.game : '') || (playsSel.value && playsSide.value !== (plays0 ? plays0.side : '')))) {
                 edit(playsSel.value ? { op: 'facts', thing: id, plays: playsSel.value, playsAs: playsSide.value } : { op: 'facts', thing: id, plays: 'none' });
             }

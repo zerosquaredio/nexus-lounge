@@ -1100,6 +1100,18 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         await building.say(Ben, '/touch globe');
         assert.equal(e().play?.heights, 'true', 'switched from raised to true');
         assert.match(await building.say(Ana, '/heights globe sideways'), /isn't how a globe draws its satellites' heights/);
+        //  which satellites it shows (H50 step 3): all unless chosen
+        assert.equal(e().satellites, undefined);
+        assert.match(await building.say(Ben, '/satellites globe stations'), /can't build/);
+        await building.say(Ana, '/satellites globe stations, gps stations');
+        assert.deepEqual(e().satellites, ['stations', 'gps-ops']);
+        await building.say(Ana, '/satellites globe none');
+        assert.deepEqual(e().satellites, []);
+        assert.match(await building.say(Ana, '/satellites globe moons'), /"moons" isn't a group of satellites/);
+        assert.deepEqual(e().satellites, [], 'unchanged by a group it can\'t show');
+        await building.say(Ana, '/satellites globe all');
+        assert.equal(e().satellites, undefined);
+        assert.match(await building.say(Ana, '/satellites globe'), /\/satellites THING GROUPS/);
         //  out of reach of its surface
         await building.edit(Ana, { op: 'facts', thing: id, size: { x: 1, y: 1, z: 1 } });
         await building.edit(Ana, { op: 'move', thing: id, at: { x: me.x + 9, z: me.z } });
@@ -1569,7 +1581,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'wakes', 'heights', 'floor', 'walls', 'sky', 'grid', 'tint', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'wakes', 'heights', 'satellites', 'floor', 'walls', 'sky', 'grid', 'tint', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });

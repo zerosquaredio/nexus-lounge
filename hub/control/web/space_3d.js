@@ -83,7 +83,7 @@ import { Effects } from './space_fx.js';
 import { meshBox, nodeColour, Wires } from './space_wires.js';
 import { gateFrame, waysOf } from './wire_plan.js';
 import { isSphere, lowOf, outlineOf, turnOf as wallTurn } from './room_shape.js';
-import { Globe, StarSky } from './space_globe.js';
+import { Globe, PickPixels, StarSky } from './space_globe.js';
 import { DeckScreen, isScreenPart, RainScreen, screenParts, showOn } from './space_screens.js';
 import { ChessSet, setParts, squareAt, squareMiddle, squareWords } from './space_chess.js';
 import { movesFrom } from './chess_moves.js';
@@ -1559,6 +1559,10 @@ class View3D {
     //  through a door) or 'use' (open it, enter it, or face someone)
     click(e, how) {
         const playing = this.overBoard && this.overBoard.key;
+        //  a satellite round a globe (H50 step 3): what it is, its orbit
+        if (!playing && 'configure' !== how && this.satClick(e)) {
+            return;
+        }
         const r = this.canvas.getBoundingClientRect();
         const at = new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
         this.raycaster.setFromCamera(at, this.camera);
@@ -1728,6 +1732,56 @@ class View3D {
 
     //  The thing under the pointer, for its name (thingTags), a few times a
     //  second at most
+    //  The satellite dot nearest the pointer at |e| (round a globe in this
+    //  place, not one seen through a gate): { globe, hit } or null; a
+    //  finger reaches further than a mouse
+    satAt(e) {
+        const r = this.canvas.getBoundingClientRect();
+        const within = 'touch' === e.pointerType ? 2 * PickPixels : PickPixels;
+        let best = null;
+        for (const g of this.globes) {
+            if (!g.satellites || !g.shown) {
+                continue;
+            }
+            let o = g.group;
+            while (o.parent) {
+                o = o.parent;
+            }
+            if (o !== this.scene) {
+                continue;
+            }
+            const hit = g.satellites.near(this.camera, e.clientX - r.left, e.clientY - r.top, r.width, r.height, within);
+            if (hit && (!best || hit.d < best.hit.d)) {
+                best = { globe: g, hit };
+            }
+        }
+        return best;
+    }
+
+    //  A click near a satellite: picked (its name over it, its orbit drawn,
+    //  what it is said), or let go if it was; a click elsewhere lets go of
+    //  one picked and goes on as a click. True if it was a satellite's
+    satClick(e) {
+        const at = this.satAt(e);
+        for (const g of this.globes) {
+            if (g.satellites && g.satellites.picked && (!at || at.globe !== g)) {
+                g.satellites.pick(null);
+            }
+        }
+        if (!at) {
+            return false;
+        }
+        const s = at.globe.satellites;
+        if (s.isPicked(at.hit)) {
+            s.pick(null);
+            this.say('Let go of the satellite.');
+            return true;
+        }
+        s.pick(at.hit);
+        this.say(s.pickedWords());
+        return true;
+    }
+
     hover(e) {
         //  a chess piece held follows the pointer at once
         if (this.chessHover(e)) {
@@ -1738,6 +1792,10 @@ class View3D {
             return;
         }
         this.hoverAt = now;
+        //  a satellite under the pointer: a hand, to say it can be clicked
+        if (this.globes.size) {
+            this.canvas.style.cursor = this.satAt(e) ? 'pointer' : '';
+        }
         const r = this.canvas.getBoundingClientRect();
         this.raycaster.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
         this.hovered = null;
@@ -2464,6 +2522,21 @@ class View3D {
             }
             g.shown = true;
             g.turn(ms);
+            //  the satellites' names (the stations', the one picked), hung
+            //  once each on its anchor
+            for (const a of g.satellites ? g.satellites.anchors : []) {
+                if (a.obj.userData.release) {
+                    continue;
+                }
+                const tag = label(a.name, '#' + new Color(a.colour).getHexString(), 0.2, 'thing');
+                tag.position.y = 0.12;
+                a.obj.add(tag);
+                a.obj.userData.release = () => {
+                    a.obj.remove(tag);
+                    tag.material.map.dispose();
+                    tag.material.dispose();
+                };
+            }
         }
         if (this.starSky) {
             this.starSky.follow(this.camera);
@@ -4144,7 +4217,7 @@ class View3D {
             }
             want.set(t.id, {
                 item: t,
-                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.shape, t.wakes, t.game, t.globe ? [t.globe, 'low' === this.detail || 'debug' === this.detail, t.orbits ? t.orbits.at : 0, (t.play && t.play.heights) || t.heights || 'true'] : 0]),
+                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.shape, t.wakes, t.game, t.globe ? [t.globe, 'low' === this.detail || 'debug' === this.detail, t.orbits ? t.orbits.at : 0, (t.play && t.play.heights) || t.heights || 'true', t.satellites || 0] : 0]),
                 make: () => {
                     const group = new Group();
                     //  its colour, as play changed it (10d)
@@ -4246,7 +4319,7 @@ class View3D {
                         //  in its middle, turned as the Earth is now
                         //  its satellites' heights as switched in play, else as set
                         const raised = 'raised' === ((t.play && t.play.heights) || t.heights);
-                        const globe = new Globe(t.globe, Math.min(box.x, box.y, box.z), this.detail, t.orbits ? t.orbits.at : null, raised);
+                        const globe = new Globe(t.globe, Math.min(box.x, box.y, box.z), this.detail, t.orbits ? t.orbits.at : null, raised, Array.isArray(t.satellites) ? t.satellites : null);
                         globe.group.position.y = box.y / 2;
                         globe.group.userData = { kind: 'built', id: t.id };
                         group.add(globe.group);

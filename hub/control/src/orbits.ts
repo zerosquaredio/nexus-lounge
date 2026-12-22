@@ -14,9 +14,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { json2satrec } from '../vendor/satellite/io.js';
-import { gstime, propagate } from '../vendor/satellite/propagation.js';
-import { eciToGeodetic } from '../vendor/satellite/transforms.js';
+import { orbitWords, satFacts, SpokenNames, whereWords } from '../web/sat_facts.js';
 import type { OMMJsonObject } from '../vendor/satellite/common-types.js';
 
 //  The groups a hub may follow, as CelesTrak names them, and in words
@@ -99,36 +97,9 @@ async function fetchGroup(group: string): Promise<unknown> {
     return JSON.parse(text);
 }
 
-//  Where a satellite is at |ms|: over which latitude and longitude
-//  (degrees), how high (km) and how fast (km/s); null if SGP4 can't say
-export function whereIs(sat: Elements, ms: number): { lat: number; lon: number; km: number; speed: number } | null {
-    try {
-        const rec = json2satrec(sat);
-        const pv = propagate(rec, new Date(ms));
-        if (!pv || 'object' !== typeof pv.position || !pv.position) {
-            return null;
-        }
-        const g = eciToGeodetic(pv.position, gstime(new Date(ms)));
-        const v = pv.velocity;
-        return {
-            lat: (g.latitude * 180) / Math.PI,
-            lon: (g.longitude * 180) / Math.PI,
-            km: g.height,
-            speed: v ? Math.hypot(v.x, v.y, v.z) : 0,
-        };
-    } catch {
-        return null;
-    }
-}
-
-//  the stations by the names people know them by
-const SpokenNames: Record<string, string> = { 'ISS (ZARYA)': 'the ISS', 'CSS (TIANHE)': 'Tiangong' };
-
-//  "12°S 160°W"
-export function overWords(lat: number, lon: number): string {
-    const l = ((((lon + 180) % 360) + 360) % 360) - 180;
-    return `${Math.round(Math.abs(lat))}°${lat < 0 ? 'S' : 'N'} ${Math.round(Math.abs(l))}°${l < 0 ? 'W' : 'E'}`;
-}
+//  where a satellite is, and the rest, in words: shared with the 3D view
+//  (web/sat_facts.js)
+export { overWords, whereIs } from '../web/sat_facts.js';
 
 export class Orbits {
     onChange: (() => void) | null = null;
@@ -257,9 +228,14 @@ export class Orbits {
         }
         const now = this.now();
         const lines = picked.map(({ s }) => {
-            const w = whereIs(s, now);
+            const f = satFacts(s, now);
             const label = SpokenNames[String(s.OBJECT_NAME)] ?? String(s.OBJECT_NAME);
-            return w ? `${label}: over ${overWords(w.lat, w.lon)}, ${Math.round(w.km).toLocaleString('en')} km up, at ${w.speed.toFixed(1)} km/s.` : `${label}: its orbit can't be worked out now.`;
+            if (!f) {
+                return `${label}: its orbit can't be worked out now.`;
+            }
+            //  one asked for by name: its orbit and ids too
+            const more = want ? orbitWords(f) : '';
+            return `${label}: ${whereWords(f)}${more ? `; ${more}` : ''}.`;
         });
         lines.push(`From CelesTrak, ${sum.count} satellites, fetched ${sum.at.slice(0, 16).replace('T', ' ')} UTC.`);
         return lines;
