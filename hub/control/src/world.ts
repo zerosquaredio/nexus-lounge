@@ -630,8 +630,8 @@ export function placesOf(config: HubConfig): Place[] {
         };
         const floor = surface(p.floor, 'floor');
         const walls = surface(p.walls, 'walls');
-        if (undefined !== p.sky && ('string' !== typeof p.sky || !/^#[0-9a-f]{6}$/.test(p.sky))) {
-            throw bad(`${id}'s sky is a colour, "#rrggbb" in lower case`);
+        if (undefined !== p.sky && ('string' !== typeof p.sky || !/^(#[0-9a-f]{6}|stars)$/.test(p.sky))) {
+            throw bad(`${id}'s sky is a colour, "#rrggbb" in lower case, or "stars"`);
         }
         const physics = physicsOf(p.physics, id);
         let height = DefaultHeight;

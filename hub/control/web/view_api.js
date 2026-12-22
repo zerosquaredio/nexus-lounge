@@ -13,8 +13,9 @@
 //  (1.1: gridOf and playMove, a chessboard drawn and played, H49; 1.2:
 //  onUse, E's use taken by the view, and moveHints, H49 step 3; 1.3: bound, the
 //  person's own keys for the view's acts; 1.4: onAim, E and F on what the
-//  pointer is over)
-export const ViewApiVersion = '1.4';
+//  pointer is over; 1.5: hubNow, the hub's clock, for a globe turned to
+//  the real time, H50)
+export const ViewApiVersion = '1.5';
 
 //  The calls, by what they're for. Each is the map page's own (map_page.ts,
 //  window.hubMap), passed through as it is; a value that isn't a function
@@ -36,6 +37,7 @@ export const ViewCalls = {
         'emblemOf', //  a board's emblem picture
         'gridOf', //  a chessboard's squares, last move, turn and clocks
         'posAt', //  where an entity is at a time (walks, flights), as the map agrees
+        'hubNow', //  the hub's clock now, ms: a globe and the sky turned to it
         'physicsOf', //  a place's physics (gravity and the rest)
         'walkingHere', //  whether a person is walking into the place
         'speaking', //  who is talking now (voice), for rings and mouths

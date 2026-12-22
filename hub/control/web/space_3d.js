@@ -75,6 +75,7 @@ import { avatarClips, fetchGlb, fitArms, freeModel, restingPose, sharedArmFit, u
 import { Effects } from './space_fx.js';
 import { meshBox, nodeColour, Wires } from './space_wires.js';
 import { gateFrame, waysOf } from './wire_plan.js';
+import { Globe, StarSky } from './space_globe.js';
 import { DeckScreen, isScreenPart, RainScreen, screenParts, showOn } from './space_screens.js';
 import { ChessSet, setParts, squareAt, squareMiddle, squareWords } from './space_chess.js';
 import { movesFrom } from './chess_moves.js';
@@ -722,8 +723,13 @@ class View3D {
         this.turning = { left: false, right: false, up: false, down: false };
         this.room = null;
         this.roomKey = '';
-        //  the place's own sky (#rrggbb), where its builders chose one
-        this.sky = '';
+        //  the place's own sky (#rrggbb, or stars: H50), where its builders
+        //  chose one (not this.sky, the outdoor light's picture)
+        this.placeSky = '';
+        //  the real stars, in a place whose sky they are (H50)
+        this.starSky = null;
+        //  globes drawn now (H50), each turned every frame
+        this.globes = new Set();
         this.movers = new Map();
         this.boards = new Map();
         //  chessboards drawn as sets (H49), by object id; the one played over
@@ -1676,8 +1682,8 @@ class View3D {
         const zone = this.map.zone();
         //  the place's own sky, where its builders chose one
         const sky = (zone && zone.sky) || '';
-        if (sky !== this.sky) {
-            this.sky = sky;
+        if (sky !== this.placeSky) {
+            this.placeSky = sky;
             this.showBackdrop();
         }
         const key =zone && zone.layout ? JSON.stringify([zone.id, zone.layout, zone.gates, zone.exits, zone.portals, zone.physics, zone.looks]) : '';
@@ -2319,13 +2325,48 @@ class View3D {
         }
     }
 
+    //  Each globe turned to the hub's now (H50), and the stars kept round
+    //  the camera; a globe no longer in the scene let go
+    globesTick() {
+        const ms = this.map.hubNow ? this.map.hubNow() : Date.now();
+        for (const g of this.globes) {
+            let o = g.group;
+            while (o.parent) {
+                o = o.parent;
+            }
+            //  (one made but not yet placed waits; one gone is let go)
+            if (o !== this.scene) {
+                if (g.shown) {
+                    g.dispose();
+                    this.globes.delete(g);
+                }
+                continue;
+            }
+            g.shown = true;
+            g.turn(ms);
+        }
+        if (this.starSky) {
+            this.starSky.follow(this.camera);
+        }
+    }
+
     //  The background: the place's own sky where its builders chose one
     //  (the switch set aside there), else as switched (the stage's light or
     //  dark), else the page's own colour; the button pressed while it's light
     showBackdrop() {
         const chose = (this.map.backdrop && this.map.backdrop()) || '';
         const page = new Color(this.colours.bg);
-        const own = this.sky ? new Color(this.sky) : null;
+        //  the real stars (H50): a black sky, the stars drawn in it
+        const starry = 'stars' === this.placeSky;
+        const own = starry ? new Color(0x000004) : this.placeSky ? new Color(this.placeSky) : null;
+        if (starry && !this.starSky) {
+            this.starSky = new StarSky(300);
+            this.scene.add(this.starSky.group);
+        } else if (!starry && this.starSky) {
+            this.scene.remove(this.starSky.group);
+            this.starSky.dispose();
+            this.starSky = null;
+        }
         this.scene.background = own ?? ('light' === chose ? new Color(StageColours.light) : 'dark' === chose ? new Color(StageColours.dark) : page);
         const light = own ? own.getHSL({ h: 0, s: 0, l: 0 }).l > 0.5 : 'light' === chose || ('' === chose && page.getHSL({ h: 0, s: 0, l: 0 }).l > 0.5);
         this.backdropButton.setAttribute('aria-pressed', light ? 'true' : 'false');
@@ -3716,7 +3757,7 @@ class View3D {
             }
             want.set(t.id, {
                 item: t,
-                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.shape, t.wakes, t.game]),
+                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.shape, t.wakes, t.game, t.globe ? [t.globe, 'low' === this.detail || 'debug' === this.detail] : 0]),
                 make: () => {
                     const group = new Group();
                     //  its colour, as play changed it (10d)
@@ -3727,7 +3768,9 @@ class View3D {
                     //  in a draft (step 3b): see-through, as it isn't real yet
                     const stuff = this.stuff(t.draft ? { color: tint, transparent: true, opacity: 0.45 } : { color: tint, ...(glows ? { emissive: tint, emissiveIntensity: 0.8 } : {}) });
                     const parts = [];
-                    if ('seat' === t.kind) {
+                    if (t.globe) {
+                        //  a globe (H50): drawn below, in place of a shape or look
+                    } else if ('seat' === t.kind) {
                         const seat = new Mesh(new BoxGeometry(0.5, 0.45, 0.5), stuff);
                         seat.position.y = 0.225;
                         //  its back away from where it faces: a figure's front is
@@ -3811,7 +3854,17 @@ class View3D {
                     const worn = new Group();
                     worn.rotation.y = -turn;
                     lean.add(worn);
-                    this.wear(worn, t.model, [cw * box.x + sw * box.z, box.y, sw * box.x + cw * box.z], parts, { kind: 'built', id: t.id, ...(t.wakes ? { wakes: t.wakes } : {}) });
+                    if (t.globe) {
+                        //  a globe (H50): as wide as its size box's least side,
+                        //  in its middle, turned as the Earth is now
+                        const globe = new Globe(t.globe, Math.min(box.x, box.y, box.z), this.detail);
+                        globe.group.position.y = box.y / 2;
+                        globe.group.userData = { kind: 'built', id: t.id };
+                        group.add(globe.group);
+                        this.globes.add(globe);
+                    } else {
+                        this.wear(worn, t.model, [cw * box.x + sw * box.z, box.y, sw * box.x + cw * box.z], parts, { kind: 'built', id: t.id, ...(t.wakes ? { wakes: t.wakes } : {}) });
+                    }
                     //  a game it holds (H49): the set on its top
                     if (t.game) {
                         this.chessOnThing(lean, t, box);
@@ -5306,6 +5359,7 @@ class View3D {
             vrm.update(dt);
         }
         this.wires.tick(now / 1000);
+        this.globesTick();
         this.screensTick(now);
         this.chessTick();
         this.chessMoves(now);
@@ -5863,6 +5917,11 @@ class View3D {
     stop() {
         this.stopped = true;
         cancelAnimationFrame(this.frame);
+        this.starSky?.dispose();
+        for (const g of this.globes) {
+            g.dispose();
+        }
+        this.globes.clear();
         clearTimeout(this.toldTimer);
         this.effects(false);
         if (this.audio) {

@@ -27,7 +27,7 @@ ${StageStyle}
 .model-viewer-buttons [aria-pressed="true"] { font-weight: bold; }`;
 
 //  the hub's own, in web/
-export const ViewerScripts = ['model_page.js', 'model_viewer.js', 'model_file.js', 'model_load.js', 'space_3d.js', 'space_fx.js', 'space_wires.js', 'space_screens.js', 'space_chess.js', 'chess_moves.js', 'floor_way.js', 'wire_plan.js', 'model_stage.js', 'look_preview.js', 'chooser.js', 'look_options.js', 'mouth_shapes.js', 'model_wake.js', 'view_api.js'];
+export const ViewerScripts = ['model_page.js', 'model_viewer.js', 'model_file.js', 'model_load.js', 'space_3d.js', 'space_fx.js', 'space_wires.js', 'space_screens.js', 'space_chess.js', 'chess_moves.js', 'floor_way.js', 'wire_plan.js', 'model_stage.js', 'look_preview.js', 'chooser.js', 'look_options.js', 'mouth_shapes.js', 'model_wake.js', 'view_api.js', 'space_globe.js'];
 //  The map page's own scripts that host others' views (H42 step 2): not held
 //  to the model viewer's rules (they make a frame, fetch the hub's files for
 //  a view, keep its settings), but to their own (view_api.test.ts)
@@ -112,6 +112,12 @@ export const VoiceWorkers = ['/voice/words_worker.js', '/voice/speak_worker.js']
 //  /web/sky/sky.hdr
 export const SkyPath = '/web/sky/sky.hdr';
 
+//  A globe's pictures and the stars (H50), in looks/globe/, served at
+//  /web/globe/<name>: NASA's Blue Marble (day, 2002) and the Earth at
+//  night (Suomi NPP, 2012), both public domain, at 2k (Low) and 4k; and
+//  the Yale Bright Star Catalogue's stars to magnitude 6 (public domain)
+export const GlobeFiles = ['earth-day-2k.jpg', 'earth-day-4k.jpg', 'earth-night-2k.jpg', 'earth-night-4k.jpg', 'stars.json'];
+
 //  The hub's shared clips (H43 step e): what any VRM avatar without clips
 //  of its own does as it stands, walks, runs and sits. VRM Animation files
 //  in looks/clips/, made by looks/tools/make_vrma.ts from Quaternius's
@@ -126,6 +132,7 @@ const Files = new Map<string, string>([
     ),
     ...SharedClips.map(name => [`/web/clips/${name}.vrma`, join(control, 'looks', 'clips', `${name}.vrma`)] as [string, string]),
     [SkyPath, join(control, 'looks', 'sky', 'sky.hdr')],
+    ...GlobeFiles.map(name => [`/web/globe/${name}`, join(control, 'looks', 'globe', name)] as [string, string]),
     ...VoiceScripts.map(path => [`/${path}`, join(control, ...path.split('/'))] as [string, string]),
 ]);
 
@@ -149,7 +156,7 @@ export function viewerFile(path: string): ViewerFile | null {
         file = {
             body,
             etag: `"${createHash('sha256').update(body).digest('hex').slice(0, 32)}"`,
-            type: path.endsWith('.wasm') ? 'application/wasm' : path.endsWith('.vrma') ? 'model/gltf-binary' : path.endsWith('.hdr') ? 'image/vnd.radiance' : 'text/javascript; charset=utf-8',
+            type: path.endsWith('.wasm') ? 'application/wasm' : path.endsWith('.vrma') ? 'model/gltf-binary' : path.endsWith('.hdr') ? 'image/vnd.radiance' : path.endsWith('.jpg') ? 'image/jpeg' : path.endsWith('.json') ? 'application/json' : 'text/javascript; charset=utf-8',
         };
         read.set(path, file);
     }

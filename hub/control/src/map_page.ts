@@ -4156,9 +4156,17 @@ ${RoomSoundJs}
                 var skyPick = document.createElement('input');
                 skyPick.type = 'color';
                 skyPick.title = 'The colour behind this place in 3D, seen above its walls';
-                skyPick.value = (zone && zone.sky) || '#000000';
+                skyPick.value = zone && zone.sky && '#' === zone.sky.charAt(0) ? zone.sky : '#000000';
                 skyPick.addEventListener('change', function () { edit({ op: 'surface', surface: 'sky', colour: skyPick.value }); });
                 skyWrap.appendChild(skyPick);
+                //  the real stars (H50)
+                if (!zone || 'stars' !== zone.sky) {
+                    var skyStars = html('button', 'stars');
+                    skyStars.type = 'button';
+                    skyStars.title = 'The night sky’s real stars, as they stand round the Earth';
+                    skyStars.addEventListener('click', function () { edit({ op: 'surface', surface: 'sky', colour: 'stars' }); });
+                    skyWrap.appendChild(skyStars);
+                }
                 if (zone && zone.sky) {
                     var skyNone = html('button', 'none');
                     skyNone.type = 'button';
@@ -4761,6 +4769,9 @@ ${RoomSoundJs}
         });
         if (t.game && !games.some(function (g) { return g[0] === t.game; })) { games.push([t.game, 'a game not shown here now']); }
         var gameSel = games.length || t.game ? choice('Holds a game', t.game || '', [['', 'none']].concat(games)) : null;
+        //  a globe (H50): drawn as the Earth, turning with the real time
+        //  and lit by the real sun, in the thing's size
+        var globeSel = choice('A globe', t.globe || '', [['', 'none'], ['earth', 'the Earth, as it is now']]);
         //  a seat as a player's place at a game, and its side (2026-12-21):
         //  sitting in it before the game starts takes that side's seat
         var plays0 = t.plays || null;
@@ -4807,7 +4818,7 @@ ${RoomSoundJs}
         };
         var placeRow = html('div', undefined, 'row'), seatRow = html('div', undefined, 'row'), kitRow = html('div', undefined, 'row');
         section('Name and words', [labelOf(title), labelOf(about), labelOf(text)]);
-        section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), labelOf(wakesSel), labelOf(gameSel)]);
+        section('Look', [labelOf(lookSel), labelOf(shapeSel), labelOf(ownColour), labelOf(wakesSel), labelOf(gameSel), labelOf(globeSel)]);
         section('Size and place', [hl, lineOf(sizes), lineOf(leans), lineOf(fronts), placeRow]);
         section('Physics and flight', [lineOf(phys), lineOf(fly)]);
         section('Seats and hand holds', [lineOf(seatTurns), counts, seatRow, labelOf(playsSel), labelOf(playsSide)]);
@@ -4847,6 +4858,7 @@ ${RoomSoundJs}
             }
             if (wakesSel.value !== (t.wakes || 'near')) { edit({ op: 'facts', thing: id, wakes: wakesSel.value }); }
             if (gameSel && gameSel.value !== (t.game || '')) { edit({ op: 'facts', thing: id, game: gameSel.value || 'none' }); }
+            if (globeSel.value !== (t.globe || '')) { edit({ op: 'facts', thing: id, globe: globeSel.value || 'none' }); }
             if (playsSel && (playsSel.value !== (plays0 ? plays0.game : '') || (playsSel.value && playsSide.value !== (plays0 ? plays0.side : '')))) {
                 edit(playsSel.value ? { op: 'facts', thing: id, plays: playsSel.value, playsAs: playsSide.value } : { op: 'facts', thing: id, plays: 'none' });
             }
@@ -5093,6 +5105,8 @@ ${RoomSoundJs}
         setBackdrop: function (b) { backdrop3d = b; try { localStorage.setItem('hub-backdrop-3d', b); } catch (e) { /* this page only */ } },
         setWires: setWires,
         setDetail: setDetail,
+        //  the hub's clock now, ms (decision 5): a globe turned to it (H50)
+        hubNow: hubNow,
         throwAim: function () { return throwAim; },
         throwAt: throwAt,
         useAim: function () { return useAim; },

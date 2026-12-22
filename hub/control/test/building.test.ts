@@ -1353,6 +1353,23 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal(building.entities('en').find(e => 'built:i1' === e.id)!.plays, undefined);
     });
 
+    it('makes a thing a globe of the Earth, or not (H50)', async () => {
+        const { building, world, store } = made();
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        await building.say(Ana, '/make decoration earth');
+        await building.edit(Ana, { op: 'mode', on: true });
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i1', globe: 'Earth' })).ok);
+        assert.equal(store.byId('i1')!.data.globe, 'earth');
+        assert.equal(building.entities('en').find(e => 'built:i1' === e.id)!.globe, 'earth');
+        const mars = await building.edit(Ana, { op: 'facts', thing: 'i1', globe: 'mars' });
+        assert.ok(!mars.ok);
+        assert.match(mars.said, /isn't a globe the views draw: earth, or none/);
+        assert.ok((await building.edit(Ana, { op: 'facts', thing: 'i1', globe: 'none' })).ok);
+        assert.equal(store.byId('i1')!.data.globe, undefined);
+        assert.equal(building.entities('en').find(e => 'built:i1' === e.id)!.globe, undefined);
+    });
+
     it("wires a thing to a node, and makes one a node terminal (resource_node.md §1.2)", async () => {
         const { building, world, store } = made();
         world.enter(Ana);
@@ -1462,6 +1479,9 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         const sky = await building.edit(Ana, { op: 'surface', surface: 'sky', colour: '#ffffff' });
         assert.ok(sky.ok, sky.code);
         assert.equal(raw().sky, '#ffffff');
+        //  the real stars (H50)
+        assert.match(await building.say(Ana, '/sky stars'), /The Garden's sky is now stars/);
+        assert.equal(raw().sky, 'stars');
         assert.match(await building.say(Ana, '/sky none'), /The Garden's sky is each viewer's own again/);
         assert.equal(raw().sky, undefined);
     });

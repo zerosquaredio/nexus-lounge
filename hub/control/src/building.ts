@@ -311,6 +311,9 @@ export interface EditOp {
     //  chessboard object by its id, drawn on its top at its size, played
     //  by those standing by it (or none)
     game?: string;
+    //  for facts: the globe it is (H50): the views draw it as that body,
+    //  turning with the real time and lit by the real sun; none for none
+    globe?: string;
     //  for facts: the game a seat is a player's place at (the owner's,
     //  2026-12-21): sitting in it before the game starts takes that side's
     //  seat (its program's sit), standing up gives it back; a game's object
@@ -442,6 +445,8 @@ export const NodeIds = /^hub$/;
 //  what a built thing's screen may show (the views draw it)
 //  (node: the screen a node offers in its room, as the zone says)
 export const Screens = ['rain', 'node'] as const;
+//  what a built thing may be a globe of (H50): the views draw it
+export const Globes = ['earth'] as const;
 //  a game a thing may hold: a board's object, by its id
 export const GameIds = /^object:did:[a-z0-9]+:[A-Za-z0-9._:%-]{1,200}\/[A-Za-z0-9._:~-]{1,512}$/;
 //  a side of a game a seat may be a player's place for (white, black...)
@@ -785,6 +790,7 @@ export function checkOp(raw: unknown): EditOp | string {
         ['player', 16],
         ['screen', 16],
         ['game', 760],
+        ['globe', 16],
         ['plays', 760],
         ['playsAs', 16],
         ['wakes', 8],
@@ -991,6 +997,8 @@ export interface BuiltEntity {
     screen?: 'rain' | 'node';
     //  the game it holds: a board's chessboard, by its object id (H49)
     game?: string;
+    //  the globe it is (H50)
+    globe?: string;
     //  a seat that's a player's place at a game, and the side
     plays?: { game: string; side: string };
     //  a thing that wakes: while anyone is in the room, not as someone
@@ -1460,6 +1468,7 @@ export class Building {
             ...('radio' === i.data.player ? this.playerOf(i.id) : {}),
             ...((Screens as readonly string[]).includes(String(i.data.screen)) ? { screen: i.data.screen as 'rain' | 'node' } : {}),
             ...('string' === typeof i.data.game ? { game: i.data.game } : {}),
+            ...('string' === typeof i.data.globe && (Globes as readonly string[]).includes(i.data.globe) ? { globe: i.data.globe } : {}),
             ...(playsOf(i.data) ? { plays: playsOf(i.data)! } : {}),
             ...('room' === wakesOf(i.data) ? { wakes: 'room' as const } : {}),
             ...(draft ? { draft: true } : {}),
@@ -2049,7 +2058,7 @@ export class Building {
                 }
                 const physical = undefined !== op.weight || undefined !== op.bounce || undefined !== op.drag;
                 const flies = undefined !== op.lift || undefined !== op.drift;
-                const looks = undefined !== op.look || undefined !== op.shape;
+                const looks = undefined !== op.look || undefined !== op.shape || undefined !== op.globe;
                 const wired = undefined !== op.node || undefined !== op.terminal || undefined !== op.player || undefined !== op.screen || undefined !== op.game || undefined !== op.plays || undefined !== op.playsAs;
                 const wakes = undefined !== op.wakes;
                 if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes) {
@@ -2202,6 +2211,16 @@ export class Building {
                         data.screen = sc;
                     }
                 }
+                if (undefined !== op.globe) {
+                    const gl = op.globe.trim().toLowerCase();
+                    if (!gl || 'none' === gl) {
+                        delete data.globe;
+                    } else if (!(Globes as readonly string[]).includes(gl)) {
+                        return r('build.globe.unknown', { globe: op.globe, globes: Globes.join(', ') });
+                    } else {
+                        data.globe = gl;
+                    }
+                }
                 if (undefined !== op.game) {
                     const g = op.game.trim();
                     if (!g || 'none' === g.toLowerCase()) {
@@ -2266,7 +2285,7 @@ export class Building {
                     }
                     data.changes = next;
                 }
-                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.game && 'game', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes'].filter(Boolean) as string[];
+                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.game && 'game', undefined !== op.globe && 'globe', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes'].filter(Boolean) as string[];
                 const after = this.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
                 if (1 === given.length && sz && op.size) {
@@ -2457,7 +2476,8 @@ export class Building {
                         }, 'sky as the viewer\'s');
                         return r('build.sky.none', { place: placeName });
                     }
-                    const hex = colourOf(said);
+                    //  the real stars (H50): the sky the Earth turns under
+                    const hex = 'stars' === said ? 'stars' : colourOf(said);
                     if (!hex) {
                         return r('build.usage.sky', { colours: Object.keys(Colours).join(', ') });
                     }

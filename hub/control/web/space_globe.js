@@ -1,0 +1,251 @@
+//  A space room (H50): a globe of the Earth turning as it does now, lit by
+//  the real sun, and the real stars round it. The room's frame is the
+//  Earth's inertial one (ECI): its axis up (+y), the vernal equinox +x, so
+//  the stars stay put while the Earth turns beneath them by sidereal time,
+//  and (step 2) satellites' positions, worked out in that frame, need no
+//  turning. Everything comes from one time, the hub's clock, so every view
+//  shows the same sky, as walks and flights do.
+//
+//  ECI (x to the equinox, y 90° east of it, z north) to the room: (x, z, -y),
+//  right-handed both. A sphere's picture (three.js's SphereGeometry, an
+//  equirectangular map, 180° W at its left edge) has longitude 0 at +x and
+//  90° E at -z: the Earth-fixed frame under the same map, so the globe
+//  turned by sidereal time about +y is the Earth as it is.
+
+import {
+    AdditiveBlending,
+    BufferGeometry,
+    Color,
+    FileLoader,
+    Float32BufferAttribute,
+    Group,
+    Mesh,
+    Points,
+    ShaderMaterial,
+    SphereGeometry,
+    SRGBColorSpace,
+    TextureLoader,
+    Vector3,
+} from '../vendor/three/build/three.module.js';
+
+const DayMs = 86400000;
+const J2000 = 2451545.0;
+const rad = d => (d * Math.PI) / 180;
+//  days since J2000.0, from milliseconds since the epoch
+const days = ms => ms / DayMs + 2440587.5 - J2000;
+
+//  ECI to the room's frame
+export const eciToRoom = (x, y, z) => new Vector3(x, z, -y);
+
+//  Greenwich mean sidereal time, radians: how far the Earth has turned
+//  from the equinox (the T² term, a tenth of a second a century, left out)
+export function siderealAngle(ms) {
+    const deg = 280.46061837 + 360.98564736629 * days(ms);
+    return rad(((deg % 360) + 360) % 360);
+}
+
+//  Where the sun is, a unit vector in ECI (the Astronomical Almanac's low
+//  precision sums, good to a hundredth of a degree for centuries)
+export function sunDirection(ms) {
+    const n = days(ms);
+    const g = rad(357.528 + 0.9856003 * n);
+    const lambda = rad(280.46 + 0.9856474 * n + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g));
+    const e = rad(23.439 - 0.0000004 * n);
+    return { x: Math.cos(lambda), y: Math.cos(e) * Math.sin(lambda), z: Math.sin(e) * Math.sin(lambda) };
+}
+
+//  Where on the Earth the sun is overhead: latitude and longitude, degrees
+export function subsolar(ms) {
+    const s = sunDirection(ms);
+    const lon = Math.atan2(s.y, s.x) - siderealAngle(ms);
+    return { lat: (Math.asin(s.z) * 180) / Math.PI, lon: ((((lon * 180) / Math.PI + 540) % 360) + 360) % 360 - 180 };
+}
+
+//  ---- the globe ----
+
+const Pictures = {
+    earth: { day: n => `/web/globe/earth-day-${n}.jpg`, night: n => `/web/globe/earth-night-${n}.jpg` },
+};
+export const GlobeNames = Object.keys(Pictures);
+
+//  each picture once, whatever number of globes show it
+const loader = new TextureLoader();
+const loaded = new Map();
+function picture(url) {
+    let t = loaded.get(url);
+    if (!t) {
+        t = loader.load(url);
+        t.colorSpace = SRGBColorSpace;
+        t.anisotropy = 4;
+        loaded.set(url, t);
+    }
+    return t;
+}
+
+const GlobeVertex = `
+varying vec2 vUv;
+varying vec3 vNormal;
+varying vec3 vToEye;
+void main() {
+    vUv = uv;
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vNormal = normalize(mat3(modelMatrix) * normal);
+    vToEye = cameraPosition - world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+}`;
+
+//  the day side lit by the sun, a soft dusk, the night side's city lights,
+//  and a thin blue air at the edge, brighter by day; its own light, not
+//  the room's
+const GlobeFragment = `
+uniform sampler2D day;
+uniform sampler2D night;
+uniform vec3 sun;
+varying vec2 vUv;
+varying vec3 vNormal;
+varying vec3 vToEye;
+void main() {
+    vec3 n = normalize(vNormal);
+    float lit = dot(n, sun);
+    float daylight = smoothstep(-0.1, 0.15, lit);
+    vec3 dayColour = texture2D(day, vUv).rgb * (0.06 + 1.1 * max(lit, 0.0));
+    vec3 nightColour = texture2D(night, vUv).rgb * 1.4;
+    vec3 colour = mix(nightColour, dayColour, daylight);
+    float edge = pow(1.0 - max(dot(n, normalize(vToEye)), 0.0), 3.0);
+    colour += vec3(0.3, 0.55, 1.0) * edge * (0.08 + 0.6 * daylight);
+    gl_FragColor = vec4(colour, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+}`;
+
+//  A globe of |name|, |size| metres across; its pictures as |detail| asks
+//  (Low and Debug the smaller). Placed by its holder; |turn(ms)| each
+//  frame turns it to that moment, in the room's frame whatever its holder
+//  faces
+export class Globe {
+    constructor(name, size, detail) {
+        const p = Pictures[name] || Pictures.earth;
+        const n = 'low' === detail || 'debug' === detail ? '2k' : '4k';
+        this.sun = new Vector3(1, 0, 0);
+        this.material = new ShaderMaterial({
+            uniforms: { day: { value: picture(p.day(n)) }, night: { value: picture(p.night(n)) }, sun: { value: this.sun } },
+            vertexShader: GlobeVertex,
+            fragmentShader: GlobeFragment,
+        });
+        this.mesh = new Mesh(new SphereGeometry(size / 2, 96, 64), this.material);
+        this.group = new Group();
+        this.group.add(this.mesh);
+        this.parentTurn = new Vector3();
+    }
+
+    //  turned and lit for |ms| (the hub's clock)
+    turn(ms) {
+        const s = sunDirection(ms);
+        this.sun.copy(eciToRoom(s.x, s.y, s.z)).normalize();
+        //  the sidereal angle about the room's up, less whatever its
+        //  holder is turned by
+        const parent = this.group.parent;
+        let held = 0;
+        if (parent) {
+            const e = new Vector3(1, 0, 0).applyQuaternion(parent.getWorldQuaternion(this.mesh.quaternion.clone()));
+            held = Math.atan2(-e.z, e.x);
+        }
+        this.mesh.rotation.set(0, siderealAngle(ms) - held, 0);
+    }
+
+    dispose() {
+        this.mesh.geometry.dispose();
+        this.material.dispose();
+    }
+}
+
+//  ---- the stars ----
+
+const StarsUrl = '/web/globe/stars.json';
+let starList = null;
+function stars() {
+    if (!starList) {
+        //  read as the sky's picture is, by three.js's loader, from the
+        //  hub's own address
+        starList = new FileLoader()
+            .setResponseType('json')
+            .loadAsync(StarsUrl)
+            .then(d => (Array.isArray(d?.stars) ? d.stars : []))
+            .catch(() => []);
+    }
+    return starList;
+}
+
+//  a star's colour from its B-V index: blue-white to orange-red
+function starColour(bv) {
+    const t = Math.max(-0.4, Math.min(2, bv));
+    const c = new Color();
+    return t < 0.4 ? c.setRGB(0.75 + 0.6 * t, 0.85 + 0.35 * t, 1) : c.setRGB(1, 1 - 0.28 * (t - 0.4), 1 - 0.55 * (t - 0.4));
+}
+
+const StarVertex = `
+attribute float size;
+varying vec3 vColour;
+void main() {
+    vColour = color;
+    gl_PointSize = size;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const StarFragment = `
+varying vec3 vColour;
+void main() {
+    float d = length(gl_PointCoord - vec2(0.5));
+    float a = smoothstep(0.5, 0.0, d);
+    gl_FragColor = vec4(vColour * a, a);
+}`;
+
+//  The night sky: each star at its right ascension and declination, as
+//  bright and as coloured as it is, on a sphere |radius| round the camera
+//  (moved with it, so the stars never shift as one walks)
+export class StarSky {
+    constructor(radius) {
+        this.group = new Group();
+        this.group.renderOrder = -1;
+        stars().then(list => {
+            if (this.gone) {
+                return;
+            }
+            const positions = [];
+            const colours = [];
+            const sizes = [];
+            for (let i = 0; i + 3 < list.length; i += 4) {
+                const [ra, dec, mag, bv] = [rad(list[i]), rad(list[i + 1]), list[i + 2], list[i + 3]];
+                const p = eciToRoom(Math.cos(dec) * Math.cos(ra), Math.cos(dec) * Math.sin(ra), Math.sin(dec)).multiplyScalar(radius);
+                positions.push(p.x, p.y, p.z);
+                //  brighter, bigger and fuller: magnitude -1.5 to 6
+                const k = Math.max(0, Math.min(1, (6.2 - mag) / 7.7));
+                const c = starColour(bv).multiplyScalar(0.35 + 0.65 * k);
+                colours.push(c.r, c.g, c.b);
+                sizes.push(1.6 + 5.4 * k * k);
+            }
+            const geometry = new BufferGeometry();
+            geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+            geometry.setAttribute('color', new Float32BufferAttribute(colours, 3));
+            geometry.setAttribute('size', new Float32BufferAttribute(sizes, 1));
+            this.points = new Points(
+                geometry,
+                new ShaderMaterial({ vertexShader: StarVertex, fragmentShader: StarFragment, vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending })
+            );
+            this.points.frustumCulled = false;
+            this.group.add(this.points);
+        });
+    }
+
+    //  kept round the camera
+    follow(camera) {
+        camera.getWorldPosition(this.group.position);
+    }
+
+    dispose() {
+        this.gone = true;
+        if (this.points) {
+            this.points.geometry.dispose();
+            this.points.material.dispose();
+        }
+    }
+}

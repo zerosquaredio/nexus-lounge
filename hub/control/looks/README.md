@@ -42,3 +42,15 @@ ambientCG's downloads as they come (`ID_1K-JPG.zip`, from
 512 pixels a side, and its entry in `library.json` (the names it makes
 replaced, the rest kept). The textures it takes, their words and their
 metres are listed at its top.
+
+## The globe and the stars
+
+`globe/` holds what the 3D view draws a globe (H50) and a place's
+`/sky stars` with: the Earth by day, NASA's Blue Marble (2002, from
+Wikimedia Commons' "Whole world - land and oceans"), and at night, NASA's
+Earth at night (Suomi NPP, 2012, Commons' "The earth at night"), each at
+2048 and 4096 pixels across; and `stars.json`, the Yale Bright Star
+Catalogue's 5,080 stars to magnitude 6 (Hoffleit and Warren, 1991). All
+public domain, NASA's credited anyway. Served at `/web/globe/<name>`.
+`tools/make_globe.py` and `tools/make_stars.py` make them again from the
+downloads.
