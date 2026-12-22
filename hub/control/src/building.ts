@@ -635,6 +635,7 @@ const Done = new Set([
     'build.shaped.rectangle',
     'build.shaped.octagon',
     'build.shaped.round',
+    'build.shaped.round8',
     'build.tilted',
     'build.level',
     'build.facts',
@@ -2861,10 +2862,16 @@ export class Building {
                 return said ? { op: 'surface', surface: 'sky', colour: said } : r('build.usage.sky', { colours: Object.keys(Colours).join(', ') });
             }
             case 'shape': {
-                //  /shape here rectangle|octagon|round: the place's own
-                const here = /^here\s+(\S+)$/i.exec(rest);
+                //  /shape here rectangle|octagon|round [4|8]: the place's own
+                //  (round with four walls, or eight)
+                const here = /^here\s+(\S+)(?:\s+(\d+)(?:\s+walls?)?)?$/i.exec(rest);
                 if (here) {
-                    return { op: 'size', shape: here[1]!.toLowerCase() };
+                    const said = here[1]!.toLowerCase();
+                    const walls = here[2];
+                    if (walls && !('round' === said && ['4', '8'].includes(walls))) {
+                        return r('build.usage.placeShape');
+                    }
+                    return { op: 'size', shape: '8' === walls ? 'round8' : said };
                 }
                 //  /shape THING ball|box|cylinder|rod|cone|dart|none
                 const found = this.thingAndRest(did, place.id, rest);

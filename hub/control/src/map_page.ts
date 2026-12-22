@@ -4205,11 +4205,12 @@ ${RoomSoundJs}
                 }
                 surfBox.appendChild(skyWrap);
                 //  the place's shape: four walls, an octagon's eight, or round
+                //  with four or eight
                 var shapeWrap = html('label', 'Shape ', 'surface');
                 var shapeSel = document.createElement('select');
-                shapeSel.title = 'The shape of the place’s walls: an octagon’s corners cut at 45°; a round place a circle (an oval if not square). Both have eight walls, north, northeast, east and so on round';
+                shapeSel.title = 'The shape of the place’s walls: an octagon’s corners cut at 45°, eight walls, north, northeast, east and so on round; a round place a circle (an oval if not square), its wall in four arcs as a rectangle’s or eight as an octagon’s';
                 var nowShape = (zone && zone.layout && zone.layout.size.shape) || 'rectangle';
-                [['rectangle', 'a rectangle'], ['octagon', 'an octagon'], ['round', 'round']].forEach(function (s) {
+                [['rectangle', 'a rectangle'], ['octagon', 'an octagon'], ['round', 'round, four walls'], ['round8', 'round, eight walls']].forEach(function (s) {
                     var op = html('option', s[1]);
                     op.value = s[0];
                     if (s[0] === nowShape) { op.selected = true; }

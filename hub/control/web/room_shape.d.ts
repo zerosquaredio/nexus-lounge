@@ -1,6 +1,6 @@
 //  Types for room_shape.js, a browser script the hub shares
 
-export type Shape = 'rectangle' | 'octagon' | 'round';
+export type Shape = 'rectangle' | 'octagon' | 'round' | 'round8';
 export type CompassWall = 'north' | 'northeast' | 'east' | 'southeast' | 'south' | 'southwest' | 'west' | 'northwest';
 
 export interface Flat {
@@ -27,6 +27,7 @@ export interface WallSpot extends Flat {
 export const Shapes: readonly Shape[];
 export const CompassWalls: readonly CompassWall[];
 export function wallsOf(shape: Shape | undefined): readonly CompassWall[];
+export function isRound(shape: Shape | undefined): boolean;
 
 export class Outline {
     constructor(shape: Shape, x: number, z: number);

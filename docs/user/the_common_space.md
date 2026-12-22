@@ -555,7 +555,7 @@ commands work in a board's door.
 | `/undig north` | the place that way, and the way to it, taken away: only when it's empty of people and things, with no other way in or out (it stays in the history, so an admin can bring it back) |
 | `/floor wood 2`, `/walls plaster`, `/sky white` | the floor and walls from the hub's library (`/floor ?` lists them; `none` for the hub's own again), and the colour seen behind the place in 3D, above its walls (a colour's name or `#rrggbb`; `/sky stars` for the night sky's real stars; `/sky none` for each viewer's own background). Also **Floor & walls** in build mode's bar |
 | `/size here 12 by 8` | the place's size; `30 ft by 20 ft` works too, and a bare number is in your own units |
-| `/shape here octagon` | the place's shape: `rectangle` (four walls), `octagon` (its corners cut at 45°) or `round` (a circle, or an oval if the place isn't square). An octagon and a round place have eight walls, north, northeast, east and so on round; gates and signs go on any of them. Also **Shape** in build mode's **Floor & walls** |
+| `/shape here octagon` | the place's shape: `rectangle` (four walls), `octagon` (its corners cut at 45°: eight walls, north, northeast, east and so on round), `round` (a circle, or an oval if the place isn't square, its wall in four arcs named as a rectangle's) or `round 8` (in eight arcs, named as an octagon's). Gates and signs go on any wall. Also **Shape** in build mode's **Floor & walls** |
 | `/exit add east to The Lane`, `/exit remove east` | exits between places you may build in |
 | `/builders @ana.example group:keepers` | (owners) who may build here |
 | `/undo`, `/history` | take back your last change here; this place's last changes |

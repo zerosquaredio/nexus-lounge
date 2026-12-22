@@ -652,16 +652,18 @@ place may say how things move there, how high it is, and its gates:
   for thrown things; `"fly": true` lets people rise and sink) or
   `weightless` (`damping`: a thing thrown at v glides v / damping metres).
 - `height`: the ceiling, 2 to 200 m (10 by default).
-- `shape` (since 2026-12-22): `rectangle` (the default), `octagon` or
-  `round`, fitting the place's `size`. An octagon's corners are cut at
-  45° by the same amount, from the shorter side (a square place gives a
-  regular octagon); a round place's wall is a circle, or an oval if not
-  square. Both have eight walls: `north`, `northeast`, `east`,
-  `southeast`, `south`, `southwest`, `west` and `northwest` (a round
-  place's are its eight arcs of 45°).
+- `shape` (since 2026-12-22): `rectangle` (the default), `octagon`,
+  `round` or `round8`, fitting the place's `size`. An octagon's corners
+  are cut at 45° by the same amount, from the shorter side (a square
+  place gives a regular octagon), giving it eight walls: `north`,
+  `northeast`, `east`, `southeast`, `south`, `southwest`, `west` and
+  `northwest`. A round place's wall is a circle, or an oval if not
+  square: `round` in four arcs of 90°, named as a rectangle's walls (so a
+  rectangle made round keeps its gates), `round8` in eight of 45°, named
+  as an octagon's.
 - `gates`: up to 8, each on a wall the place's shape has (a rectangle's
-  `north`, `east`, `south` or `west`; an octagon's or a round place's
-  eight), `at` metres along it from its middle (towards the east, or the
+  or a `round` place's `north`, `east`, `south` or `west`; an octagon's or
+  a `round8` place's eight), `at` metres along it from its middle (towards the east, or the
   south on the east and west walls), `width` (2) and `height` (2.5), the
   whole gate on its wall (a round place's arcs are short, each an eighth
   of its wall), joined `to` a gate of a place

@@ -1491,7 +1491,12 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         const round = await building.edit(Ana, { op: 'size', shape: 'round' });
         assert.ok(round.ok, round.code);
         assert.equal(raw().shape, 'round');
-        assert.match(await building.say(Ana, '/shape here star'), /\/shape here rectangle, octagon or round/);
+        assert.match(await building.say(Ana, '/shape here round 8'), /The Garden is now round .*eight arcs/);
+        assert.equal(raw().shape, 'round8');
+        assert.match(await building.say(Ana, '/shape here round 4'), /The Garden is now round .*four arcs/);
+        assert.equal(raw().shape, 'round');
+        assert.match(await building.say(Ana, '/shape here round 6'), /\/shape here rectangle, octagon, round or round 8/);
+        assert.match(await building.say(Ana, '/shape here star'), /\/shape here rectangle, octagon, round or round 8/);
         assert.match(await building.say(Ben, '/shape here octagon'), /can't build/);
         assert.match(await building.say(Ana, '/shape here rectangle'), /The Garden is a rectangle again/);
         assert.equal(raw().shape, undefined);

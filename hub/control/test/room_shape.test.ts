@@ -58,8 +58,14 @@ describe('a room shape', () => {
         assert.ok(long.lengthOf('north') > long.lengthOf('east'));
     });
 
-    it('is round: a circle (or an oval) in eight arcs named as an octagon has', () => {
-        const o = new Outline('round', 10, 10);
+    it('is round: a circle (or an oval) in four arcs named as a rectangle has, or eight as an octagon has', () => {
+        const four = new Outline('round', 10, 10);
+        assert.deepEqual(four.walls, ['north', 'east', 'south', 'west']);
+        near(four.lengthOf('north'), (2 * Math.PI * 5) / 4, 0.02);
+        near(four.spot('west', 0).x, -5);
+        near(four.spot('west', 0).z, 0);
+        assert.equal(four.has('northeast'), false);
+        const o = new Outline('round8', 10, 10);
         assert.equal(o.walls.length, 8);
         //  every corner on the circle, and the whole as long as it is, near enough
         for (const p of o.points) {
@@ -79,7 +85,7 @@ describe('a room shape', () => {
         const q = o.inside({ x: 10, z: 10 }, 0.5);
         assert.ok(Math.hypot(q.x, q.z) <= 4.5 + 1e-6);
         //  an oval when not square
-        const oval = new Outline('round', 20, 10);
+        const oval = new Outline('round8', 20, 10);
         near(oval.spot('east', 0).x, 10);
         near(oval.spot('north', 0).z, -5);
     });
@@ -169,16 +175,18 @@ describe('a place of a shape in the settings', () => {
             shape: 'octagon',
             gates: [{ name: 'arch', title: 'an arch', wall: 'northeast', at: 0, to: { place: 'dome', gate: 'arch' } }],
         };
-        const Dome = { id: 'dome', title: 'The Dome', size: [16, 16], shape: 'round', gates: [{ name: 'arch', title: 'an arch', wall: 'southwest', at: 0, to: { place: 'hall', gate: 'arch' } }] };
+        const Dome = { id: 'dome', title: 'The Dome', size: [16, 16], shape: 'round8', gates: [{ name: 'arch', title: 'an arch', wall: 'southwest', at: 0, to: { place: 'hall', gate: 'arch' } }] };
         const places = placesOf(makeConfig({ space: { enabled: true, places: [Hall, Dome] } }));
         assert.equal(places[0]!.size.shape, 'octagon');
-        assert.equal(places[1]!.size.shape, 'round');
+        assert.equal(places[1]!.size.shape, 'round8');
         const c = gateCentre(places[0]!.size, places[0]!.gates![0]!);
         near(Math.hypot(c.x, c.z), 6, 0.01);
         assert.ok(c.x > 0 && c.z < 0);
         const bad = (ps: unknown[], why: RegExp) => assert.throws(() => makeConfig({ space: { enabled: true, places: ps } }), why);
         bad([{ ...Hall, shape: 'star' }, Dome], /shape is rectangle, octagon, round/);
         bad([{ ...Hall, shape: undefined }, Dome], /north, east, south or west/);
+        //  round with four walls has no southwest
+        bad([Hall, { ...Dome, shape: 'round' }], /north, east, south or west/);
         //  a round place's arc is short: a wide gate doesn't fit on it
         bad([Hall, { ...Dome, gates: [{ ...Dome.gates[0], width: 8 }] }], /on the wall/);
     });

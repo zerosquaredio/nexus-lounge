@@ -1,5 +1,6 @@
 //  Room shapes (hub_development_plan.md, "Room shapes"): a place is a
-//  rectangle (the default), an octagon or round, each fitting its size
+//  rectangle (the default), an octagon or round (four walls or eight),
+//  each fitting its size
 //  across (x, west to east) and deep (z, north to south), its middle the
 //  origin. Shared by the hub and the views, so all of them agree where a
 //  wall is, and plain JavaScript without three.js.
@@ -8,8 +9,10 @@
 //  an octagon those and northeast, southeast, southwest and northwest, its
 //  corners cut at 45 degrees by the same amount, from the shorter side (a
 //  square place gives a regular octagon); a round place's wall is a circle
-//  (an ellipse when not square), drawn as many short pieces, in eight
-//  named arcs of 45 degrees each. A spot on a wall is its name and |at|,
+//  (an ellipse when not square), drawn as many short pieces, in four
+//  named arcs of 90 degrees each (round: north, east, south and west, as
+//  a rectangle's, so a rectangle made round keeps its gates' walls), or
+//  eight of 45 degrees (round8: an octagon's eight). A spot on a wall is its name and |at|,
 //  metres from the wall's middle along it: towards the east, or the south
 //  on a wall running north to south (the east and west walls), as gates
 //  have always had it.
@@ -17,15 +20,17 @@
 //  An outline is a convex polygon, its corners clockwise as the map shows
 //  it (north up): what keeps people in, stops a flight, and is drawn.
 
-export const Shapes = ['rectangle', 'octagon', 'round'];
+export const Shapes = ['rectangle', 'octagon', 'round', 'round8'];
 export const CompassWalls = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
 const SquareWalls = ['north', 'east', 'south', 'west'];
-//  pieces to each of a round place's eight arcs
-const ArcPieces = 8;
+//  pieces round a round place's whole wall
+const RoundPieces = 64;
 const Eps = 1e-9;
 
 //  The walls a shape has
-export const wallsOf = shape => ('rectangle' === (shape || 'rectangle') ? SquareWalls : CompassWalls);
+export const wallsOf = shape => (['rectangle', 'round'].includes(shape || 'rectangle') ? SquareWalls : CompassWalls);
+//  Whether a shape's wall is a curve
+export const isRound = shape => 'round' === shape || 'round8' === shape;
 
 export class Outline {
     //  |shape|: one of Shapes; |x|, |z|: its size in metres
@@ -75,17 +80,19 @@ export class Outline {
             const v = [p(-hx + c, -hz), p(hx - c, -hz), p(hx, -hz + c), p(hx, hz - c), p(hx - c, hz), p(-hx + c, hz), p(-hx, hz - c), p(-hx, -hz + c)];
             return CompassWalls.map((name, i) => [name, [v[i], v[(i + 1) % 8]]]);
         }
-        if ('round' === this.shape) {
+        if (isRound(this.shape)) {
             //  by bearing, clockwise from north: x = hx sin, z = -hz cos; each
             //  arc's middle on its bearing
             const at = deg => {
                 const r = (deg * Math.PI) / 180;
                 return p(hx * Math.sin(r), -hz * Math.cos(r));
             };
-            return CompassWalls.map((name, i) => {
+            const span = 360 / this.walls.length;
+            const pieces = RoundPieces / this.walls.length;
+            return this.walls.map((name, i) => {
                 const pts = [];
-                for (let k = 0; k <= ArcPieces; k++) {
-                    pts.push(at(i * 45 - 22.5 + (45 * k) / ArcPieces));
+                for (let k = 0; k <= pieces; k++) {
+                    pts.push(at(i * span - span / 2 + (span * k) / pieces));
                 }
                 return [name, pts];
             });
@@ -131,7 +138,7 @@ export class Outline {
         const z = e.a.z + (e.b.z - e.a.z) * k;
         //  a round wall faces out from the curve itself, not its piece
         let n = e.n;
-        if ('round' === this.shape) {
+        if (isRound(this.shape)) {
             const gx = x / (this.hx * this.hx);
             const gz = z / (this.hz * this.hz);
             const g = Math.hypot(gx, gz) || 1;
