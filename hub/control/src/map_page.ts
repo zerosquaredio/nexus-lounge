@@ -4220,6 +4220,17 @@ ${RoomSoundJs}
                     skyWrap.appendChild(skyNone);
                 }
                 surfBox.appendChild(skyWrap);
+                //  the place's grid in 3D: the floor's lines, the walls'
+                //  edges, a sphere's lines (/grid on|off)
+                var gridWrap = html('label', '', 'surface');
+                var gridBox = document.createElement('input');
+                gridBox.type = 'checkbox';
+                gridBox.checked = !zone || false !== zone.grid;
+                gridBox.title = 'The lines drawn in this place in 3D: the floor’s grid, the walls’ edges, a sphere’s lines';
+                gridBox.addEventListener('change', function () { edit({ op: 'surface', surface: 'grid', colour: gridBox.checked ? 'on' : 'off' }); });
+                gridWrap.appendChild(gridBox);
+                gridWrap.appendChild(document.createTextNode(' Grid'));
+                surfBox.appendChild(gridWrap);
                 //  the place's shape: four walls, an octagon's eight, or round
                 //  with four or eight
                 var shapeWrap = html('label', 'Shape ', 'surface');

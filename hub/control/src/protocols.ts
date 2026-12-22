@@ -116,8 +116,10 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  heights (raised, as its builders set) and play's heights (true or
         //  raised, as anyone there switched them by using it); 1.37: a
         //  zone's gates' see (the far place drawn in the opening) and pass
-        //  (false: a window, seen through, never gone through)
-        version: '1.37',
+        //  (false: a window, seen through, never gone through); 1.38: a
+        //  zone's grid (false: none drawn in 3D, surface grid with colour
+        //  on or off)
+        version: '1.38',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

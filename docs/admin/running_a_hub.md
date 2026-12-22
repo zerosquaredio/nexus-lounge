@@ -666,6 +666,10 @@ place may say how things move there, how high it is, and its gates:
   eight, for gates and doors); its height is set to its radius. Weightless,
   it has no floor and people float anywhere in it, down to its bottom;
   under gravity, a glass floor crosses its middle.
+- `grid` (since 2026-12-22): `false` draws no grid in the place in 3D
+  (the floor's lines, the walls' edges, a sphere's lines of latitude and
+  longitude); left out, it's drawn. Builders set it with `/grid off` and
+  `/grid on`, or **Grid** in **Floor & walls**.
 - `gates`: up to 8, each on a wall the place's shape has (a rectangle's
   or a `round` place's `north`, `east`, `south` or `west`; an octagon's or
   a `round8` place's eight), `at` metres along it from its middle (towards the east, or the

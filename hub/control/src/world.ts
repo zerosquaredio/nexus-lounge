@@ -207,6 +207,9 @@ export interface Place {
     //  chose one (a white room's white, above its walls): the viewer's own
     //  background where it doesn't say
     sky?: string;
+    //  false: no grid drawn in 3D (the floor's lines, the walls' edges, a
+    //  sphere's lines of latitude and longitude); drawn where it doesn't say
+    grid?: false;
     //  ways into text worlds (build_places.md §5, stage 3): going through
     //  one opens its board's terminal; stood by as "portal:<name>"
     portals?: Portal[];
@@ -650,6 +653,9 @@ export function placesOf(config: HubConfig): Place[] {
         if (undefined !== p.sky && ('string' !== typeof p.sky || !/^(#[0-9a-f]{6}|stars)$/.test(p.sky))) {
             throw bad(`${id}'s sky is a colour, "#rrggbb" in lower case, or "stars"`);
         }
+        if (undefined !== p.grid && false !== p.grid) {
+            throw bad(`${id}'s grid is false, or left out for one drawn`);
+        }
         const physics = physicsOf(p.physics, id);
         let height = DefaultHeight;
         if (undefined !== p.height) {
@@ -806,6 +812,7 @@ export function placesOf(config: HubConfig): Place[] {
             ...(floor ? { floor } : {}),
             ...(walls ? { walls } : {}),
             ...(undefined !== p.sky ? { sky: p.sky as string } : {}),
+            ...(false === p.grid ? { grid: false as const } : {}),
         });
     }
     const byId = new Map(places.map(p => [p.id, p]));

@@ -1801,7 +1801,7 @@ class View3D {
             this.placeSky = sky;
             this.showBackdrop();
         }
-        const key =zone && zone.layout ? JSON.stringify([zone.id, zone.layout, zone.gates, zone.exits, zone.portals, zone.physics, zone.looks]) : '';
+        const key =zone && zone.layout ? JSON.stringify([zone.id, zone.layout, zone.gates, zone.exits, zone.portals, zone.physics, zone.looks, zone.grid]) : '';
         if (key !== this.roomKey) {
             this.roomKey = key;
             this.lowered.clear();
@@ -2813,7 +2813,7 @@ class View3D {
             this.detail,
             gates.map(g => {
                 const f = state.entities.get(g.to);
-                return [g.name, g.wall, g.at, g.to, g.toGate, f && f.layout ? [f.layout, f.gates, f.exits, f.portals, f.physics, f.looks, f.furniture, f.sky] : null];
+                return [g.name, g.wall, g.at, g.to, g.toGate, f && f.layout ? [f.layout, f.gates, f.exits, f.portals, f.physics, f.looks, f.furniture, f.sky, f.grid] : null];
             }),
         ]);
         if (key === this.portalKey) {
@@ -2877,7 +2877,7 @@ class View3D {
                 }
                 m.group.position.set(at.x, at.y || 0, at.z);
                 this.moveLook(m, at);
-                m.shadow.visible = (at.y || 0) > 0.05;
+                m.shadow.visible = (at.y || 0) > 0.05 && lowOf(p.far.layout.size, this.map.physicsOf(p.far).mode) >= 0;
                 m.shadow.position.set(at.x, 0.02, at.z);
             }
         }
@@ -3004,6 +3004,8 @@ class View3D {
             this.ceiling = tall;
         }
         const wall = Math.min(WallHeight, tall);
+        //  its builders' grid off (/grid off): none of its lines drawn
+        const lined = false !== zone.grid;
 
         //  the floor: dark, with the grid on it, a metre a square; still
         //  there to click on where nothing is drawn
@@ -3025,7 +3027,7 @@ class View3D {
         }
         const gridLines = lines(grid, c.accent, glass ? 0.2 : 0.35);
         //  a floor of its own has no grid drawn over it, nor a sphere with none
-        gridLines.visible = !isLook(looks.floor) && (!sphere || glass);
+        gridLines.visible = lined && !isLook(looks.floor) && (!sphere || glass);
         room.add(gridLines);
         shell.push(gridLines);
 
@@ -3127,6 +3129,7 @@ class View3D {
             edges.push(-hx, 0, z, -hx, wall, z, hx, 0, z, hx, wall, z);
         }
         const edgeLines = lines(edges, c.accent, 0.5);
+        edgeLines.visible = lined;
         room.add(edgeLines);
         shell.push(edgeLines);
         //  a room's own shell, at its own size, in place of all of that
@@ -3152,7 +3155,7 @@ class View3D {
 
         //  where one may fly, the top of the place, faintly (a sphere's is
         //  its ball)
-        if (('weightless' === ph.mode || ph.fly) && !sphere) {
+        if (('weightless' === ph.mode || ph.fly) && !sphere && lined) {
             const top = gridIn(outline, tall, 2);
             room.add(lines(top, c.dim, 0.18));
             const corners = [];
@@ -5709,7 +5712,8 @@ class View3D {
                 }
                 m.group.position.set(p.x, p.y || 0, p.z);
                 this.moveLook(m, p);
-                m.shadow.visible = (p.y || 0) > 0.05;
+                //  (none where there's no floor: a weightless sphere's)
+                m.shadow.visible = (p.y || 0) > 0.05 && (this.low || 0) >= 0;
                 m.shadow.position.set(p.x, 0.02, p.z);
                 if (id === this.map.you()) {
                     me = p;

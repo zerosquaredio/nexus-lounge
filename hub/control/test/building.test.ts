@@ -1475,7 +1475,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
             return l && v ? { name, n: v.n, words: v.words, suits: l.suits } : null;
         };
         building.deps.libraryList = () => library;
-        const raw = () => (store.rawPlaces() as { id: string; floor?: unknown; walls?: unknown; sky?: unknown; shape?: unknown }[]).find(p => 'garden' === p.id)!;
+        const raw = () => (store.rawPlaces() as { id: string; floor?: unknown; walls?: unknown; sky?: unknown; grid?: unknown; shape?: unknown }[]).find(p => 'garden' === p.id)!;
         world.enter(Ana);
         world.go(Ana, 'north');
         //  what there is, in words: anyone may ask
@@ -1518,6 +1518,13 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         assert.equal(raw().sky, 'stars');
         assert.match(await building.say(Ana, '/sky none'), /The Garden's sky is each viewer's own again/);
         assert.equal(raw().sky, undefined);
+        //  the grid in 3D: off, and on again (left out)
+        assert.match(await building.say(Ana, '/grid off'), /The Garden's grid is off/);
+        assert.equal(raw().grid, false);
+        assert.match(await building.say(Ana, '/grid maybe'), /\/grid off/);
+        assert.match(await building.say(Ben, '/grid on'), /can't build/);
+        assert.match(await building.say(Ana, '/grid on'), /The Garden's grid is drawn again/);
+        assert.equal(raw().grid, undefined);
         //  the place's shape (the owner's, 2026-12-22): an octagon, round,
         //  a rectangle again
         assert.match(await building.say(Ana, '/shape here octagon'), /The Garden is now an octagon/);
@@ -1545,7 +1552,7 @@ describe('the edit API (space.edit v1, step 4a)', () => {
     it('names its version, its ops and the kinds, for tools and help', () => {
         const { building } = made();
         const caps = building.capabilities();
-        assert.equal(caps.space, '1.37', "the space protocol's version, which the edit API is part of");
+        assert.equal(caps.space, '1.38', "the space protocol's version, which the edit API is part of");
         assert.ok(caps.ops.includes('make') && caps.ops.includes('publish') && caps.ops.includes('facts') && caps.ops.includes('kit') && caps.ops.includes('rules'));
         assert.deepEqual(caps.kinds, ['decoration', 'sign', 'seat', 'light', 'tool']);
     });
@@ -1557,7 +1564,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'wakes', 'heights', 'floor', 'walls', 'sky', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'wakes', 'heights', 'floor', 'walls', 'sky', 'grid', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });
