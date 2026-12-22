@@ -430,7 +430,7 @@ const onTop = (color, opacity = 1) => new MeshBasicMaterial({ color, transparent
 const HandleKinds = /^(turn|lift|corner|anchor|front|leanF|leanS|sizeX|sizeY|sizeZ)$/;
 
 const WalkHelp =
-    'Drag, or ← → and Page Up / Page Down, to look around; hold the middle button and drag to look round yourself without turning; the wheel, - + or two fingers to come nearer (in first person, to look further ahead); P first person; V full screen; < > or the arrows to turn; click or tap to turn and walk to a spot, someone or something; hold, right-click or E to use it (open it, go through, face someone).';
+    'Drag, or ← → and Page Up / Page Down, to look around; hold the middle button and drag to look round yourself without turning (it stays there till you move); the wheel, - + or two fingers to come nearer (in first person, to look further ahead); P first person; V full screen; < > or the arrows to turn; click or tap to turn and walk to a spot, someone or something; hold, right-click or E to use it (open it, go through, face someone).';
 const BuildHelp =
     'Building: drag empty space, or < > and Page Up / Page Down, to go round the room; the wheel, - + or two fingers to come nearer; right-drag, Shift-drag or two fingers to slide; C circles yourself or the room. Click a thing to choose it, drag it to move it, its ring to turn it, its arrow to raise it (Alt: finer). Hold or right-click the floor to walk there; keys walk too.';
 const BuildHelpTouch =
@@ -1429,8 +1429,10 @@ class View3D {
             const was = down;
             down = null;
             if (was && was.free) {
-                //  let go: the camera goes back behind
+                //  let go: the camera stays where it was looked (the owner's,
+                //  2026-12-22), till one moves; then it goes back behind
                 this.look.held = false;
+                this.look.kept = this.me ? { x: this.me.x, y: this.me.y || 0, z: this.me.z } : null;
                 return;
             }
             if (was && !was.moved && !was.used) {
@@ -5963,9 +5965,13 @@ class View3D {
             return;
         }
         //  the free look (the middle button held): the camera's way, over
-        //  the way one faces; let go, it eases back the short way round
+        //  the way one faces; let go, it stays there till one moves, then
+        //  eases back the short way round
         const look = this.look;
-        if (!look.held && (look.yaw || look.pitch)) {
+        if (look.kept && (!me || Math.hypot(me.x - look.kept.x, (me.y || 0) - look.kept.y, me.z - look.kept.z) > 0.05)) {
+            look.kept = null;
+        }
+        if (!look.held && !look.kept && (look.yaw || look.pitch)) {
             look.yaw = Math.atan2(Math.sin(look.yaw), Math.cos(look.yaw));
             const k = this.still ? 0 : Math.exp(-dt * 8);
             look.yaw = Math.abs(look.yaw * k) < 0.002 ? 0 : look.yaw * k;
