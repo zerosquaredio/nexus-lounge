@@ -27,7 +27,8 @@
 //  --max-side its pictures made no larger than this a side (each side a
 //             multiple of four), PNG kept PNG and JPEG kept JPEG: for a
 //             file over a board's limit, or pictures larger than wanted
-//  --cut      a clip made from part of another, its seconds START to END,
+//  --cut      a clip made from part of another, its seconds START to END
+//             (END before START: played backwards, a close from an open),
 //             played in SECONDS if given (faster or slower): "Door
 //             Animation=open:0-8.33:2". The clip cut from is left out
 //             (linear keys only)
@@ -236,12 +237,16 @@ const cuts = option('--cut').map(c => {
 const cutFrom = new Set<string>();
 for (const cut of cuts) {
     const source = root.listAnimations().find(a => a.getName() === cut.from);
-    if (!source || !(cut.end > cut.start)) {
-        console.error(`--cut: no clip named ${cut.from}, or its end not after its start`);
+    if (!source || cut.end === cut.start) {
+        console.error(`--cut: no clip named ${cut.from}, or its start and end the same`);
         process.exit(2);
     }
     cutFrom.add(source.getName());
-    const scale = cut.seconds ? cut.seconds / (cut.end - cut.start) : 1;
+    //  backwards when END is before START: keys taken from the span, timed
+    //  from its END-most second
+    const [lo, hi] = [Math.min(cut.start, cut.end), Math.max(cut.start, cut.end)];
+    const backwards = cut.end < cut.start;
+    const scale = cut.seconds ? cut.seconds / (hi - lo) : 1;
     const clip = doc.createAnimation(cut.name);
     for (const channel of source.listChannels()) {
         const sampler = channel.getSampler()!;
@@ -275,8 +280,9 @@ for (const cut of cuts) {
             }
             return v;
         };
-        const keys = [cut.start, ...times.filter(t => t > cut.start && t < cut.end), cut.end];
-        const newTimes = new Float32Array(keys.map(t => (t - cut.start) * scale));
+        const span = [lo, ...times.filter(t => t > lo && t < hi), hi];
+        const keys = backwards ? span.reverse() : span;
+        const newTimes = new Float32Array(keys.map(t => Math.abs(t - cut.start) * scale));
         const newValues = new Float32Array(keys.flatMap(t => at(t)));
         const buffer = root.listBuffers()[0];
         const inAcc = doc.createAccessor().setType('SCALAR').setArray(newTimes).setBuffer(buffer ?? null);
@@ -284,7 +290,7 @@ for (const cut of cuts) {
         const newSampler = doc.createAnimationSampler().setInput(inAcc).setOutput(outAcc).setInterpolation(sampler.getInterpolation());
         clip.addSampler(newSampler).addChannel(doc.createAnimationChannel().setTargetNode(channel.getTargetNode()).setTargetPath(channel.getTargetPath()).setSampler(newSampler));
     }
-    console.log(`clip ${cut.name}: ${cut.from} from ${cut.start} s to ${cut.end} s, in ${((cut.end - cut.start) * scale).toFixed(2)} s`);
+    console.log(`clip ${cut.name}: ${cut.from} from ${cut.start} s to ${cut.end} s, in ${((hi - lo) * scale).toFixed(2)} s${backwards ? ', backwards' : ''}`);
 }
 for (const a of root.listAnimations()) {
     if (cutFrom.has(a.getName())) {

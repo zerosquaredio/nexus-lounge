@@ -389,6 +389,8 @@ shut, opens as someone comes, and shuts again after.
   "CLIP=close:8.33-16.67:2"` cuts a maker's one opening-and-closing clip
   in two, sped up. The first: "Cyberpunk Japanese Doors Opening
   Animation" by angeliqueshelley (CC BY 4.0), for test's door.
+  A maker's clip that only opens gives its close played backwards: END
+  before START (`--cut "Take 001=close:2.71-0"`, the Free Airlock Door).
 - **A slot's look's credit** (for the door, CC BY): a board's `looks` may
   give a `credit` beside its levels, listed with each file in its
   manifest (`leaf.manifest#file` `credit`), carried with the look; said
