@@ -139,3 +139,6 @@ derelict or post-apocalyptic town or neighbourhood. A first search for CC BY
 models (rockets, buildings, playground, street) is shortlisted with pictures
 outside the repo, in `art-drafts/lot-picks`; nothing downloaded or chosen
 yet. To be built on a local hub first.
+
+The rocket: the owner likes R2 (riveted steel) or R4 (the A5) best; both to be
+tried on the local hub at full size.
