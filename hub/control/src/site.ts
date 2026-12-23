@@ -1037,7 +1037,9 @@ export function createSite(deps: SiteDeps): Site {
         //  an object runs while anyone is in its room: a board's, where
         //  its board stands (live.ts); a mob always runs
         if (world) {
-            liveObjects.watched = o => world.anyoneIn(world.standsIn(o.bbs));
+            //  (or in a room with a thing that holds it: a chess table elsewhere)
+            liveObjects.watched = o =>
+                world.anyoneIn(world.standsIn(o.bbs)) || !!worldStore?.instances().some(i => i.data.game === mobId(o) && world.anyoneIn(i.place));
             world.onMove(m => {
                 if (m.to?.place !== m.from?.place) {
                     liveObjects.roomsChanged();
