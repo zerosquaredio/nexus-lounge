@@ -24,6 +24,7 @@ import {
     Kinds,
     placeByRule,
     plainName,
+    wayOf,
     whereWords,
     withArticle,
     type Feature,
@@ -60,6 +61,7 @@ export const Commands = [
     'write',
     'remove',
     'feature',
+    'start',
     'features',
     'dig',
     'size',
@@ -123,7 +125,7 @@ export const Commands = [
 
 //  the commands and edits that change a place (or a draft), told to the
 //  room as a run
-const Changes = new Set(['make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'size', 'dig', 'exit', 'gate', 'undo', 'set', 'keep', 'floor', 'walls', 'sky', 'grid', 'tint', 'surface']);
+const Changes = new Set(['make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'size', 'dig', 'exit', 'gate', 'undo', 'set', 'keep', 'floor', 'walls', 'sky', 'grid', 'tint', 'surface']);
 //  how long a run waits for another edit before the room is told of it
 export const QuietMs = 10_000;
 //  the commands about drafts themselves
@@ -147,6 +149,7 @@ export const EditOps = [
     'set',
     'remove',
     'feature',
+    'start',
     'size',
     'dig',
     'exit',
@@ -708,6 +711,8 @@ const Done = new Set([
     'build.written',
     'build.removed',
     'build.feature.gone',
+    'build.start.set',
+    'build.start.none',
     'build.feature.named',
     'build.door.moved',
     'build.sized',
@@ -2637,6 +2642,22 @@ export class Building {
                 }), `feature ${fname}`);
                 return r('build.feature.named', { name: fname });
             }
+            case 'start': {
+                //  where people come in who come by no door or gate, and
+                //  the way they face: where one stands and faces, unless said
+                if (op.remove) {
+                    await this.changePlaces(did, place, raw => {
+                        const next = { ...raw };
+                        delete next.start;
+                        return next;
+                    }, 'start as the hub\'s');
+                    return r('build.start.none', { place: placeName });
+                }
+                const at = op.at ? this.exactly(place, op.at) : here;
+                const facing = (((Math.round(op.facing ?? standing.facing ?? 0) % 360) + 360) % 360);
+                await this.changePlaces(did, place, raw => ({ ...raw, start: { at: [round(at.x), round(at.z)], facing } }), `start, facing ${wayOf(facing)}`);
+                return r('build.start.set', { place: placeName, way: wayOf(facing) });
+            }
             case 'door': {
                 //  a door slid along its own wall (decision 6), kept in the
                 //  place's spots; the room on its other side keeps its own
@@ -3818,6 +3839,15 @@ export class Building {
                     return rest ? r('build.thing.unknown', { name: unquote(rest) }) : r('build.usage.remove');
                 }
                 return { op: 'remove', thing: thing.id };
+            }
+            case 'start': {
+                //  /start here [facing WAY], /start none
+                const m = /^(?:(none)|here(?:\s+facing\s+(\S+))?)$/i.exec(rest.trim());
+                const facing = m?.[2] ? facingFrom(m[2]) : undefined;
+                if (!m || null === facing) {
+                    return r('build.usage.start');
+                }
+                return m[1] ? { op: 'start', remove: true } : { op: 'start', ...(undefined !== facing ? { facing } : {}) };
             }
             case 'feature': {
                 const m = /^(.*?)(?:\s+(remove))?$/i.exec(rest);

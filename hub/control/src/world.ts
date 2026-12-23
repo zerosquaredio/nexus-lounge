@@ -141,6 +141,13 @@ export interface Exit {
 //  a node's name, as the registry keeps them
 export const NodeNameRe = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
+//  Where people come into a place, and the way they face (degrees clockwise
+//  from north)
+export interface Start {
+    at: Point;
+    facing: number;
+}
+
 export interface Place {
     id: string;
     title: string;
@@ -214,6 +221,10 @@ export interface Place {
     //  false: its walls' faint see-through panes not tinted in 3D (a
     //  sphere's shell, all round one); tinted where it doesn't say
     tint?: false;
+    //  where people come in who come by no door or gate (into the world, or
+    //  sent there), and the way they face; near its middle where it
+    //  doesn't say
+    start?: Start;
     //  ways into text worlds (build_places.md §5, stage 3): going through
     //  one opens its board's terminal; stood by as "portal:<name>"
     portals?: Portal[];
@@ -714,6 +725,15 @@ export function placesOf(config: HubConfig): Place[] {
         if (undefined !== p.tint && false !== p.tint) {
             throw bad(`${id}'s tint is false, or left out for its walls tinted`);
         }
+        let start: Start | undefined;
+        if (undefined !== p.start) {
+            const s = (p.start && 'object' === typeof p.start ? p.start : {}) as Record<string, unknown>;
+            const xz = pairOf(s.at);
+            if (!xz || 'number' !== typeof s.facing || !(s.facing >= 0 && s.facing < 360)) {
+                throw bad(`${id}'s start is { "at": [x, z], "facing": degrees }, 0 (north) to under 360`);
+            }
+            start = { at: point(xz[0], xz[1]), facing: s.facing };
+        }
         const physics = physicsOf(p.physics, id);
         let height = DefaultHeight;
         if (undefined !== p.height) {
@@ -884,6 +904,7 @@ export function placesOf(config: HubConfig): Place[] {
             ...(undefined !== p.sky ? { sky: p.sky as string } : {}),
             ...(false === p.grid ? { grid: false as const } : {}),
             ...(false === p.tint ? { tint: false as const } : {}),
+            ...(start ? { start } : {}),
         });
     }
     const byId = new Map(places.map(p => [p.id, p]));
@@ -1103,10 +1124,34 @@ export class World {
         return spotBy(place.size, this.anchor(placeId, near), taken, !!near?.startsWith('leaf:'), from);
     }
 
+    //  The place's start, or the free spot nearest it: beside it first, then
+    //  in rows behind, so nobody comes in standing in another's view
+    private startSpot(placeId: string, start: Start, self: string): Point {
+        const size = this.byId.get(placeId)!.size;
+        const taken = [...this.where].filter(([did, s]) => s.place === placeId && `person:${did}` !== self).map(([, s]) => this.whereNow(s));
+        const rad = (start.facing * Math.PI) / 180;
+        const [ahead, right] = [{ x: Math.sin(rad), z: -Math.cos(rad) }, { x: Math.cos(rad), z: Math.sin(rad) }];
+        for (let row = 0; row < 4; row++) {
+            for (let k = 0; k < 7; k++) {
+                const across = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.1;
+                const p = point(start.at.x + right.x * across - ahead.x * row, start.at.z + right.z * across - ahead.z * row);
+                const q = inside(size, p);
+                if (Math.hypot(q.x - p.x, q.z - p.z) < 0.01 && taken.every(t => Math.hypot(t.x - p.x, t.z - p.z) >= 0.9)) {
+                    return q;
+                }
+            }
+        }
+        return inside(size, start.at);
+    }
+
     //  Standing in |placeId| by |near|, at a free spot; walked from |was|
     //  when that is in the same place
     standingAt(placeId: string, near: string | null, self: string, was: Standing | null, speed = this.walkSpeed): Standing {
         const from = was && was.place === placeId ? this.whereNow(was) : null;
+        const start = near || from || !self.startsWith('person:') ? undefined : this.byId.get(placeId)!.start;
+        if (start) {
+            return { place: placeId, near: null, since: this.stamp(), at: this.startSpot(placeId, start, self), from: null, speed, facing: start.facing };
+        }
         const at = this.spotFor(placeId, near, self, from);
         const facing = this.facingFor(placeId, at, from, near, was);
         return {

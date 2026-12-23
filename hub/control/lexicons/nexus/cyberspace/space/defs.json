@@ -298,6 +298,10 @@
           "maxLength": 7,
           "description": "The colour behind it in 3D, seen above its walls, #rrggbb, where its builders chose one; the viewer's own background where left out (1.25)."
         },
+        "start": {
+          "type": "unknown",
+          "description": "Where people come in who come by no door or gate, where its builders set it (1.42): at, a point {x, y, z} in metres from the place's middle, and facing, degrees clockwise from north; near its middle where left out."
+        },
         "stations": {
           "type": "array",
           "maxLength": 100,

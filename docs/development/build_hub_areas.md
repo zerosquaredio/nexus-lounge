@@ -1,6 +1,7 @@
 # The hub's own areas: a design
 
-Status: the owner's vision (2026-12-23), under discussion; nothing built.
+Status: the owner's vision (2026-12-23). The entryway tried on a local hub
+(§6), not on the live one; the rest not built.
 The parts it stands on (a sphere room, gates with frames, see-through
 gates, Earth Orbit) are live.
 
@@ -35,9 +36,9 @@ Entryway -- white door -- The 50s lot -+- rocket -- (space room) -- Earth Orbit
 
 | Part | Have | Need |
 |---|---|---|
-| White sphere | `/shape here sphere` (under gravity, a glass floor across its middle), `/sky white`, `/tint off`, `/grid off` | tried together; a soft shadow under things, so they don't seem to float |
-| Facing the TV on arrival | through a gate one faces into the room | a place's start: a spot and a facing for people who come in by no gate |
-| White door | doors on the owner's node; a gate's `frame` | one in the hub's library (CC0 or CC BY) |
+| White sphere | `/shape here sphere` (under gravity, a glass floor across its middle), `/sky white`, `/tint off`, `/grid off` | **built** (§6): shadows on a glass floor |
+| Facing the TV on arrival | through a gate one faces into the room | **built** (§6): `/start here` |
+| White door | doors on the owner's node; a gate's `frame` | to add to the live library: Karan Sahu's Sci Fi Gate, CC BY 4.0, ready in `art-drafts/gate-frames/white-door.glb` |
 | Half-rendered look | Nothing in the world view | an effect by place: past a line, things are drawn as green wire, with a ragged, slowly moving edge |
 | 50s buildings, playground, rocket | None gathered | a search (CC0, CC BY; nothing of Fallout's own) |
 | Portal up a ramp | gates sit in a place's walls | a gate that stands free, on a thing or at a height; walking up a ramp |
@@ -83,3 +84,29 @@ Entryway -- white door -- The 50s lot -+- rocket -- (space room) -- Earth Orbit
 3. The half-rendered effect.
 4. The rocket and its portal.
 5. The city, one street first; then its rooms one at a time.
+
+## 6. The entryway, tried (2026-12-23)
+
+On a local hub, at Medium and Low: a sphere 24 m across, `/sky white`,
+`/grid off`, `/tint off`, and **no floor or wall picture** (a picture is lit
+as a surface is, so it shaded to grey and showed a horizon). The radiola and
+its two chairs in the middle, people arriving 5 m south facing them, the
+white door behind them on the south wall. Built for it (space 1.42):
+
+- **A place's start** (`start`: a spot and a facing; `/start here`, `/start
+  none`, **People arrive here** in Floor & walls), used by whoever comes in
+  by no door or gate; several side by side, then in rows behind.
+- **A sphere's glass floor** shows shadows (Medium and High), and
+  `/tint off` clears it too.
+- **`fit_model.ts --glow`** on a material with no picture: the white door
+  stays white in the shade.
+
+**For the live hub:**
+
+- The chess table and its two chairs go to the Workshop for now (the
+  owner's), and the Garden's and the Cellar's ways are to leave the
+  entryway.
+- **Boards and their live objects always stand in the entryway today**
+  (`live.ts`), whatever place their doors are in: a setting for where they
+  stand is needed before the white room can be empty.
+- Not yet: a soft shadow under things at Low; the door's leaves opening.

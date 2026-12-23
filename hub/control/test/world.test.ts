@@ -241,3 +241,30 @@ describe('talk by place', () => {
         assert.equal(new ClientFrames(Ana, () => rooms).push(lines('PRIVMSG #space :hi')), null);
     });
 });
+
+describe("a place's start", () => {
+    const at = (start: unknown) => makeConfig({ space: { enabled: true, places: [{ ...Places[0], size: [20, 20], shape: 'sphere', start }, ...Places.slice(1)] } });
+
+    it('people come in there, facing its way, each on a spot of their own; back by a door, at the door', () => {
+        const world = new World(at({ at: [0, 6], facing: 0 }));
+        world.later = (_ms, fn) => fn();
+        const standing = (did: string) => world.remembered().find(r => did === r.did)!.standing;
+        const ana = world.enter(Ana);
+        assert.deepEqual([ana.at.x, ana.at.z, ana.facing, ana.near], [0, 6, 0, null]);
+        const ben = world.enter(Ben);
+        assert.equal(ben.facing, 0);
+        assert.ok(Math.hypot(ben.at.x - ana.at.x, ben.at.z - ana.at.z) >= 0.9, 'not on top of her');
+        assert.ok(ben.at.z >= 6, 'nor in her view');
+        world.go(Ana, 'north');
+        world.go(Ana, 'south');
+        assert.equal(standing(Ana).near, 'exit:north');
+        world.respawn(Ana, 'test');
+        assert.equal(standing(Ana).at.z, 6);
+    });
+
+    it('is refused where it says no spot or way', () => {
+        for (const start of [{ at: [0, 6] }, { facing: 0 }, { at: [0, 6], facing: 360 }, { at: 'here', facing: 0 }]) {
+            assert.throws(() => at(start), /start is/, JSON.stringify(start));
+        }
+    });
+});

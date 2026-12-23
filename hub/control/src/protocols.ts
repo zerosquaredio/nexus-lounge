@@ -124,8 +124,10 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  (doorways and windows: facts' openings), which stop walking but
         //  where one may walk through; 1.41: gates made and dressed (gate,
         //  gates and their asks), a zone's gates' frame, model, inset and
-        //  fill (a colour, a picture or an effect in the opening)
-        version: '1.41',
+        //  fill (a colour, a picture or an effect in the opening); 1.42: a
+        //  zone's start (where people come in who come by no door or gate,
+        //  and the way they face: start, with at and facing, or remove)
+        version: '1.42',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

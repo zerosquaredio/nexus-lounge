@@ -26,7 +26,9 @@
 //             see-through kept): another colouring of the same model
 //  --glow     what's painted near this hue in a material's colour picture
 //             (a neon stripe, a lit eye) made to give its own light, GAIN
-//             times as bright as painted (1)
+//             times as bright as painted (1); a plain material with no
+//             picture glows all over in the colour given (a white door
+//             kept white in the shade)
 //  --max-side its pictures made no larger than this a side (each side a
 //             multiple of four), PNG kept PNG and JPEG kept JPEG: for a
 //             file over a board's limit, or pictures larger than wanted
@@ -421,9 +423,19 @@ for (const given of option('--glow')) {
     const gain = Number(parts?.[3] ?? 1);
     const m = parts && root.listMaterials().find(x => x.getName() === parts[1]);
     const picture = m?.getBaseColorTexture();
-    if (!parts || !(gain > 0 && gain <= 8) || !m || !picture?.getImage()) {
-        console.error(`--glow ${given}: MATERIAL=#RRGGBB[:GAIN], a material with a colour picture, the gain above 0, at most 8`);
+    if (!parts || !(gain > 0 && gain <= 8) || !m) {
+        console.error(`--glow ${given}: MATERIAL=#RRGGBB[:GAIN], the gain above 0, at most 8`);
         process.exit(2);
+    }
+    //  a plain material, with no picture: all of it, in that colour
+    if (!picture?.getImage()) {
+        const linear = (k: number) => {
+            const v = parseInt(parts[2]!.slice(k * 2, k * 2 + 2), 16) / 255;
+            return Math.min(1, gain * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+        };
+        m.setEmissiveFactor([linear(0), linear(1), linear(2)]);
+        console.log(`material ${parts[1]}: glows all over`);
+        continue;
     }
     if (m.getEmissiveTexture()) {
         console.error(`--glow: ${parts[1]} has a glow of its own`);

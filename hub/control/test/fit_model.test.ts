@@ -54,3 +54,18 @@ test('a skinned body is fitted by where its bones hold it, and reads that tall a
         rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('a plain material, with no picture, glows all over in the colour given', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fit-'));
+    try {
+        const doc = await new NodeIO().readBinary(await body());
+        doc.getRoot().listTextures()[0]!.dispose();
+        writeFileSync(join(dir, 'in.glb'), await new NodeIO().writeBinary(doc));
+        execFileSync(process.execPath, [Tool.pathname.replace(/^\/([A-Z]:)/i, '$1'), join(dir, 'in.glb'), join(dir, 'out.glb'), '--height', '1.8', '--glow', 'suit=#FFFFFF:0.35'], { encoding: 'utf8' });
+        const m = (await new NodeIO().readBinary(readFileSync(join(dir, 'out.glb')))).getRoot().listMaterials()[0]!;
+        assert.equal(m.getEmissiveTexture(), null);
+        assert.ok(m.getEmissiveFactor().every(v => Math.abs(v - 0.35) < 1e-6), `${m.getEmissiveFactor()}`);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});

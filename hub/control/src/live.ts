@@ -192,6 +192,9 @@ export interface ZoneEntity {
     grid?: false;
     //  false: its walls' panes not tinted in 3D
     tint?: false;
+    //  where people come in who come by no door or gate, and the way they
+    //  face (degrees clockwise from north), where its builders set it
+    start?: { at: Point; facing: number };
     //  its looks by slot (looks.ts PlaceSlots): its board's over the
     //  hub's; a slot left out is the view's built-in shape
     looks?: Record<string, LookRef>;
@@ -732,6 +735,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 ...(p.sky ? { sky: p.sky } : {}),
                 ...(false === p.grid ? { grid: false as const } : {}),
                 ...(false === p.tint ? { tint: false as const } : {}),
+                ...(p.start ? { start: p.start } : {}),
                 room: p.room,
                 entry: p.entry,
                 layout: world.layout(p.id)!,

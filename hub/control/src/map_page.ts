@@ -4406,6 +4406,21 @@ ${RoomSoundJs}
                 shapeSel.addEventListener('change', function () { edit({ op: 'size', shape: shapeSel.value }); });
                 shapeWrap.appendChild(shapeSel);
                 surfBox.appendChild(shapeWrap);
+                //  where people come in, and the way they face (/start here)
+                var startWrap = html('span', '', 'surface');
+                var startHere = html('button', 'People arrive here');
+                startHere.type = 'button';
+                startHere.title = 'People who come into this place by no door or gate appear where you stand, facing the way you face';
+                startHere.addEventListener('click', function () { edit({ op: 'start' }); });
+                startWrap.appendChild(startHere);
+                if (zone && zone.start) {
+                    var startNone = html('button', 'near the middle');
+                    startNone.type = 'button';
+                    startNone.title = 'No arrival spot of its own: people appear near the middle';
+                    startNone.addEventListener('click', function () { edit({ op: 'start', remove: true }); });
+                    startWrap.appendChild(startNone);
+                }
+                surfBox.appendChild(startWrap);
                 var sclose = html('button', 'Close', 'small');
                 sclose.type = 'button';
                 sclose.addEventListener('click', function () { surfacesOpen = false; showBuild(); focusView(); });

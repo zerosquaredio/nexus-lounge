@@ -3258,13 +3258,14 @@ class View3D {
         const wall = Math.min(WallHeight, tall);
         //  its builders' grid off (/grid off): none of its lines drawn
         const lined = false !== zone.grid;
-        //  its builders' tint off (/tint off): the walls' panes clear
+        //  its builders' tint off (/tint off): the walls' panes clear, and a
+        //  sphere's glass floor
         const tinted = false !== zone.tint;
 
         //  the floor: dark, with the grid on it, a metre a square; still
         //  there to click on where nothing is drawn
         const floorMaterial = sphere
-            ? new MeshBasicMaterial({ color: c.accent, transparent: true, opacity: glass ? 0.08 : 0, side: DoubleSide, depthWrite: false })
+            ? new MeshBasicMaterial({ color: c.accent, transparent: true, opacity: glass && tinted ? 0.08 : 0, side: DoubleSide, depthWrite: false })
             : new MeshBasicMaterial({ color: new Color(c.bg).multiplyScalar(0.6) });
         const floor = new Mesh(floorGeometry(outline), floorMaterial);
         floor.rotation.x = -Math.PI / 2;
@@ -3286,8 +3287,9 @@ class View3D {
         shell.push(gridLines);
 
         //  shadows on the floor, at Standard and Full: a catcher just above
-        //  it, so a floor of any look shows them
-        if (this.shadows() && !sphere && !far) {
+        //  it, so a floor of any look shows them (a sphere's glass one too: what
+        //  stands on it would seem to float)
+        if (this.shadows() && (!sphere || glass) && !far) {
             const catcher = new Mesh(floorGeometry(outline), new ShadowMaterial({ opacity: 'high' === this.detail ? 0.35 : 0.25 }));
             catcher.rotation.x = -Math.PI / 2;
             catcher.position.y = 0.004;
