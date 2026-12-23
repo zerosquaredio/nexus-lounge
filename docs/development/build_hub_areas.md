@@ -1,7 +1,7 @@
 # The hub's own areas: a design
 
-Status: the owner's vision (2026-12-23). The entryway tried on a local hub
-(§6), and dynamic places (§7) built; neither on the live hub yet.
+Status: the owner's vision (2026-12-23). The white entryway (§6) and dynamic
+places (§7) are live (2116a848); no place on the live hub is dynamic yet.
 The parts it stands on (a sphere room, gates with frames, see-through
 gates, Earth Orbit) are live.
 
@@ -101,11 +101,11 @@ white door behind them on the south wall. Built for it (space 1.42):
 - **`fit_model.ts --glow`** on a material with no picture: the white door
   stays white in the shade.
 
-**For the live hub:**
+**On the live hub (2026-12-23):** the white door leads to the Garden until
+the outdoor space exists, and the Cellar is down from the Garden.
 
-- The chess table and its two chairs go to the Workshop for now (the
-  owner's), and the Garden's and the Cellar's ways are to leave the
-  entryway.
+- The chess table and its two chairs are in the Workshop for now (the
+  owner's).
 - The boards stay in the white room for now (the owner's, 2026-12-23), to
   the left and right of the chairs, each fixed there (§7).
 - Not yet: a soft shadow under things at Low; the door's leaves opening.
