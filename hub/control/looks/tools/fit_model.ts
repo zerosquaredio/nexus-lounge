@@ -129,6 +129,25 @@ const colours = new Map(
 );
 
 const io = new NodeIO().setLogger(new Logger(Logger.Verbosity.ERROR)).registerExtensions(ALL_EXTENSIONS);
+//  the scene's box for its size and its place on the floor: its unskinned
+//  parts where it has any, as a skinned part's points are in its bones'
+//  space, not its node's (a corgi's tongue, the rest rigid parts), which
+//  the plain box would read at its node's scale
+function sceneBounds(s: Parameters<typeof getBounds>[0]): ReturnType<typeof getBounds> {
+    const plain: Node[] = [];
+    let skinned = false;
+    s.traverse(n => {
+        if (n.getMesh() && n.getSkin()) skinned = true;
+        else if (n.getMesh()) plain.push(n);
+    });
+    if (!skinned || 0 === plain.length) return getBounds(s);
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (const n of plain) {
+        const b = getBounds(n);
+        for (let i = 0; i < 3; i++) { min[i] = Math.min(min[i]!, b.min[i]!); max[i] = Math.max(max[i]!, b.max[i]!); }
+    }
+    return { min, max } as ReturnType<typeof getBounds>;
+}
 const doc = await io.read(input);
 const root = doc.getRoot();
 const scene = root.getDefaultScene() ?? root.listScenes()[0]!;
@@ -510,7 +529,7 @@ if (null !== perMetre) {
     //  sets, below (the turn can't change a height; a length it may a
     //  little, the longest side along the floor taken before turning; a
     //  tip swaps height and depth, as the box tipped has them)
-    const was = getBounds(scene);
+    const was = sceneBounds(scene);
     const box = was.max.map((v, i) => v - was.min[i]!);
     const [c, s] = [Math.abs(Math.cos((tip * Math.PI) / 180)), Math.abs(Math.sin((tip * Math.PI) / 180))];
     const extent = [box[0]!, c * box[1]! + s * box[2]!, s * box[1]! + c * box[2]!];
@@ -787,14 +806,14 @@ scene.addChild(holder);
 const [sy, cy] = [Math.sin((turn * Math.PI) / 360), Math.cos((turn * Math.PI) / 360)];
 const [sx, cx] = [Math.sin((tip * Math.PI) / 360), Math.cos((tip * Math.PI) / 360)];
 holder.setRotation([cy * sx, cx * sy, -sy * sx, cy * cx]);
-const before = getBounds(scene);
+const before = sceneBounds(scene);
 const size = before.max.map((v, i) => v - before.min[i]!);
 const scale = height ? Number(height) / (size[1] || 1) : length ? Number(length) / (Math.max(size[0]!, size[2]!) || 1) : 1;
 holder.setScale([scale, scale, scale]);
 //  standing on the floor, in the middle
-const after = getBounds(scene);
+const after = sceneBounds(scene);
 holder.setTranslation([-(after.min[0]! + after.max[0]!) / 2, -after.min[1]!, -(after.min[2]! + after.max[2]!) / 2]);
-const done = getBounds(scene);
+const done = sceneBounds(scene);
 console.log(`size ${done.max.map((v, i) => (v - done.min[i]!).toFixed(3)).join(' by ')} m (x, y, z)`);
 
 //  --strap-behind Z: a worn thing's strap (over or round the head, which
