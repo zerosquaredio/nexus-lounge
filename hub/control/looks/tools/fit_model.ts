@@ -4,7 +4,7 @@
 //
 //    node fit_model.ts IN.(glb|gltf) OUT.glb [--turn DEGREES] [--tip DEGREES] [--height M |
 //      --length M] [--clip FROM=TO ...] [--drop CLIP ...]
-//      [--colour MATERIAL=#RRGGBB ...] [--max-side PIXELS] [--jpeg]
+//      [--colour MATERIAL=#RRGGBB ...] [--glow MATERIAL=#RRGGBB[:GAIN] ...] [--max-side PIXELS] [--jpeg]
 //      [--cut CLIP=NAME:START-END[:SECONDS] ...] [--opens near|use]
 //      [--px-per-metre N] [--opaque MATERIAL ...] [--see-through MATERIAL=ALPHA ...]
 //      [--double-sided MATERIAL ...] [--leave-out NODE ...]
@@ -24,6 +24,9 @@
 //  --drop     a clip left out (a single pose, say)
 //  --colour   a material's colour, by its name, as a web colour (sRGB; its
 //             see-through kept): another colouring of the same model
+//  --glow     what's painted near this hue in a material's colour picture
+//             (a neon stripe, a lit eye) made to give its own light, GAIN
+//             times as bright as painted (1)
 //  --max-side its pictures made no larger than this a side (each side a
 //             multiple of four), PNG kept PNG and JPEG kept JPEG: for a
 //             file over a board's limit, or pictures larger than wanted
@@ -98,17 +101,18 @@
 //  it stands (a scale of 1 throughout): the hub takes at most 256 a clip.
 //  The model is otherwise as it was; check it after with the preview page.
 
-import { Logger, NodeIO, Primitive, getBounds, type Node } from '@gltf-transform/core';
+import { Logger, NodeIO, Primitive, getBounds, type Node, type Skin } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import jpeg from 'jpeg-js';
 import { PNG } from 'pngjs';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { shrink, simplify } from '../../src/cutdown.ts';
+import { apply, blend, multiply } from '../../src/cutdown_vrm.ts';
 
 const args = process.argv.slice(2);
 const [input, output] = args;
 if (!input || !output) {
-    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--tip DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E] [--spin NODE=SECONDS] [--opening X,UP,WIDTH,HEIGHT[,Z][,round]] [--viewer-still] [--pad-pictures MATERIAL] [--strap-behind Z] [--strap-above Y]');
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--tip DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--glow MATERIAL=#RRGGBB[:GAIN]] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E] [--spin NODE=SECONDS] [--opening X,UP,WIDTH,HEIGHT[,Z][,round]] [--viewer-still] [--pad-pictures MATERIAL] [--strap-behind Z] [--strap-above Y]');
     process.exit(2);
 }
 const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
@@ -134,6 +138,29 @@ const colours = new Map(
 );
 
 const io = new NodeIO().setLogger(new Logger(Logger.Verbosity.ERROR)).registerExtensions(ALL_EXTENSIONS);
+//  where each joint of a skin carries what's bound to it, at rest
+function carries(skin: Skin): number[][] | null {
+    const binds = skin.getInverseBindMatrices();
+    return binds ? skin.listJoints().map((j, i) => multiply(j.getWorldMatrix(), binds.getElement(i, []))) : null;
+}
+//  the box of skinned parts where their bones stand them at rest: their
+//  own node's place and scale count for nothing (a skeleton in
+//  centimetres, its mesh in metres, reads a hundredth of its size there)
+function skinnedBounds(s: Parameters<typeof getBounds>[0]): ReturnType<typeof getBounds> | null {
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    s.traverse(n => {
+        const by = n.getSkin() && carries(n.getSkin()!);
+        for (const p of by ? n.getMesh()!.listPrimitives() : []) {
+            const [at, joints, weights] = ['POSITION', 'JOINTS_0', 'WEIGHTS_0'].map(k => p.getAttribute(k));
+            if (!at || !joints || !weights) continue;
+            for (let i = 0; i < at.getCount(); i++) {
+                const v = apply(blend(joints.getElement(i, []).map(j => by![j]!), weights.getElement(i, [])), at.getElement(i, []), 1);
+                for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k]!, v[k]!); max[k] = Math.max(max[k]!, v[k]!); }
+            }
+        }
+    });
+    return Number.isFinite(min[0]!) ? ({ min, max } as ReturnType<typeof getBounds>) : null;
+}
 //  the scene's box for its size and its place on the floor: its unskinned
 //  parts where it has any, as a skinned part's points are in its bones'
 //  space, not its node's (a corgi's tongue, the rest rigid parts), which
@@ -145,6 +172,10 @@ function sceneBounds(s: Parameters<typeof getBounds>[0]): ReturnType<typeof getB
         if (n.getMesh() && n.getSkin()) skinned = true;
         else if (n.getMesh()) plain.push(n);
     });
+    if (skinned && 0 === plain.length) {
+        const held = skinnedBounds(s);
+        if (held) return held;
+    }
     if (!skinned || 0 === plain.length) return getBounds(s);
     const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
     for (const n of plain) {
@@ -381,6 +412,50 @@ for (const [name, hex] of colours) {
     const rgb = [0, 2, 4].map(i => linear(parseInt(hex.slice(i, i + 2), 16) / 255));
     m.setBaseColorFactor([rgb[0]!, rgb[1]!, rgb[2]!, m.getBaseColorFactor()[3]!]);
     console.log(`material ${name}: #${hex}`);
+}
+
+//  parts painted in a colour made to glow: a picture of only those
+//  pixels, black elsewhere, as the material's own light
+for (const given of option('--glow')) {
+    const parts = /^(.+)=#([0-9a-fA-F]{6})(?::([\d.]+))?$/.exec(given);
+    const gain = Number(parts?.[3] ?? 1);
+    const m = parts && root.listMaterials().find(x => x.getName() === parts[1]);
+    const picture = m?.getBaseColorTexture();
+    if (!parts || !(gain > 0 && gain <= 8) || !m || !picture?.getImage()) {
+        console.error(`--glow ${given}: MATERIAL=#RRGGBB[:GAIN], a material with a colour picture, the gain above 0, at most 8`);
+        process.exit(2);
+    }
+    if (m.getEmissiveTexture()) {
+        console.error(`--glow: ${parts[1]} has a glow of its own`);
+        process.exit(2);
+    }
+    //  hue in degrees, how far from grey, and how bright, 0 to 1
+    const hsv = (r: number, g: number, b: number): [number, number, number] => {
+        const [hi, lo] = [Math.max(r, g, b), Math.min(r, g, b)];
+        const d = hi - lo;
+        const h = !d ? 0 : hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
+        return [h * 60, hi ? d / hi : 0, hi / 255];
+    };
+    const ramp = (v: number, from: number, to: number) => Math.max(0, Math.min(1, (v - from) / (to - from)));
+    const [hue] = hsv(...([0, 2, 4].map(i => parseInt(parts[2]!.slice(i, i + 2), 16)) as [number, number, number]));
+    const image = Buffer.from(picture.getImage()!);
+    const { width, height: tall, data } = 'image/png' === picture.getMimeType() ? PNG.sync.read(image) : jpeg.decode(image, { maxMemoryUsageInMB: 2048 });
+    const lit = Buffer.alloc(data.length);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+        const [h, s, v] = hsv(data[i]!, data[i + 1]!, data[i + 2]!);
+        const off = Math.abs(((h - hue + 540) % 360) - 180);
+        const share = ramp(off, 28, 14) * ramp(s, 0.3, 0.5) * ramp(v, 0.16, 0.3);
+        for (let k = 0; k < 3; k++) {
+            lit[i + k] = Math.min(255, Math.round(data[i + k]! * share * gain));
+        }
+        lit[i + 3] = 255;
+        count += share > 0.5 ? 1 : 0;
+    }
+    const glow = doc.createTexture(`${parts[1]}_glow`).setImage(new Uint8Array(jpeg.encode({ width, height: tall, data: lit }, 92).data)).setMimeType('image/jpeg');
+    m.setEmissiveTexture(glow).setEmissiveFactor([1, 1, 1]);
+    m.getEmissiveTextureInfo()!.setTexCoord(m.getBaseColorTextureInfo()!.getTexCoord());
+    console.log(`material ${parts[1]}: ${((100 * count) / (width * tall)).toFixed(2)}% of its picture glows`);
 }
 
 //  JPEGs without their colour profiles
@@ -912,6 +987,17 @@ if (undefined !== strapAt || undefined !== strapAbove) {
     const options = [{ name: 'Strap', choices: [{ label: 'Off', shapes: [], show: [], hide: [] }, { label: 'On', shapes: [], show: straps, hide: [] }] }];
     root.setExtras({ ...(root.getExtras() ?? {}), hubLookOptions: options });
     console.log(`strap: ${moved} triangles behind ${z0} m or above ${y0} m made ${straps.join(', ')}, an option off at first`);
+}
+
+//  a skinned part's node stood at the scene's root where its bones hold the
+//  part at rest: drawn the same (skinning leaves the node's place out), and
+//  measured right by what reads only nodes (the hub's model_bounds.ts)
+for (const n of root.listNodes()) {
+    const by = n.getMesh() && n.getSkin() && !n.listChildren().length ? carries(n.getSkin()!) : null;
+    if (!by?.length || !by.every(m => m.every((v, i) => Math.abs(v - by[0]![i]!) < 0.002))) continue;
+    n.getParentNode()?.removeChild(n);
+    scene.addChild(n);
+    n.setMatrix(by[0]! as Parameters<Node['setMatrix']>[0]);
 }
 
 //  what the dropped clips and tracks used, let go
