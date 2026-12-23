@@ -46,19 +46,40 @@ Entryway -- white door -- The 50s lot -+- rocket -- (space room) -- Earth Orbit
 
 ## 3. To decide
 
-- **Where the boards' doors go** (test, test2, shadow), and the live
-  objects and the greeter: all stand in the entryway today, and new boards'
-  doors appear there. With one exit they need another home. Proposed: the
-  50s lot, a street where each board is a building or a door.
+- **Where the live objects and the greeter go:** they stand in the
+  entryway today. Proposed: the greeter stays, the objects move to the lot.
 - **A quick way on** for people who come back often.
-- **The Cellar and the Void:** where they hang, or whether they go.
 - **Names** for the outdoor space and the city ("Night City" is the name
   used in Cyberpunk's games).
 
-## 4. Order proposed
+## 4. Decided (the owner, 2026-12-23)
+
+- **The boards' doors move to the 50s lot,** new boards' too. Each is a
+  door or a portal **dressed in the board's own ANSI art** (or art like
+  it), the art seeming to **bleed out onto the wall around it**; when it
+  opens, an ANSI portal picture shows inside. The hub already draws ANSI
+  as pictures (`ansi_image.ts`) and a gate's fill takes a picture. Needed:
+  the bleed (the art's characters thinning and scattering outwards over
+  the wall, perhaps dripping slowly), the open picture (a swirl in block
+  characters, moving), and a stand-in for a board that offers no art.
+- **The Cellar and the Void stay.**
+  - **The Void is reached by a thing, not a door:** a swirling crystal
+    ball with a glimpse of the Void in it; used, it takes one there (after
+    SteamVR's spheres with a scene inside, put over one's head to go). A
+    new ability any builder's thing could have: *takes you to* a place.
+    Needed: the setting, the same rules as a gate (who may enter), a way
+    back (a twin ball in the Void), the move itself (the ball growing round
+    one's view; a plain fade for those who want less motion), and words for
+    text and the map. In VR later, by lifting it to one's face.
+  - **The Cellar is reached by a way down:** a metal hatch or stairs in
+    the ground of the lot. The same *takes you to*, on a hatch model that
+    opens; stairs one walks down would need floors at more than one height.
+
+## 5. Order proposed
 
 1. The entryway, with a start spot and facing, and the white door.
-2. The outdoor space, plain: its models, its doors, the boards' doors.
+2. The outdoor space, plain: its models, its doors, the boards' doors in
+   their ANSI art; the crystal ball and the hatch.
 3. The half-rendered effect.
 4. The rocket and its portal.
 5. The city, one street first; then its rooms one at a time.
