@@ -2,7 +2,7 @@
 //  drawn as made (world.object#model): turned to face +z, scaled to metres,
 //  its clips named as the hub plays them, and written as one .glb.
 //
-//    node fit_model.ts IN.(glb|gltf) OUT.glb [--turn DEGREES] [--height M |
+//    node fit_model.ts IN.(glb|gltf) OUT.glb [--turn DEGREES] [--tip DEGREES] [--height M |
 //      --length M] [--clip FROM=TO ...] [--drop CLIP ...]
 //      [--colour MATERIAL=#RRGGBB ...] [--max-side PIXELS] [--jpeg]
 //      [--cut CLIP=NAME:START-END[:SECONDS] ...] [--opens near|use]
@@ -14,6 +14,9 @@
 //
 //  --turn     degrees about the vertical, turning the model left (counter-
 //             clockwise seen from above), so that its front faces +z
+//  --tip      degrees about the side-to-side axis, before --turn: a model
+//             lying down stood up (90: what faced up faces the front, +z;
+//             -90: the back)
 //  --height   its height in metres; or --length, its longest side along
 //             the floor, for a creature longer than it is tall
 //  --clip     a clip renamed: "Cat|Chilling=idle" (the hub plays idle, walk
@@ -99,11 +102,16 @@ import { shrink, simplify } from '../../src/cutdown.ts';
 const args = process.argv.slice(2);
 const [input, output] = args;
 if (!input || !output) {
-    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E] [--spin NODE=SECONDS] [--viewer-still] [--pad-pictures MATERIAL] [--strap-behind Z] [--strap-above Y]');
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--tip DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E] [--spin NODE=SECONDS] [--viewer-still] [--pad-pictures MATERIAL] [--strap-behind Z] [--strap-above Y]');
     process.exit(2);
 }
 const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
 const turn = Number(option('--turn')[0] ?? 0);
+const tip = Number(option('--tip')[0] ?? 0);
+if (Number.isNaN(turn) || Number.isNaN(tip)) {
+    console.error('--turn and --tip are degrees');
+    process.exit(2);
+}
 const height = option('--height')[0];
 const length = option('--length')[0];
 const renames = new Map(option('--clip').map(c => c.split('=') as [string, string]));
@@ -494,9 +502,12 @@ const wanted = new Map<object, number>();
 if (null !== perMetre) {
     //  measured at the size it will be: the scale --height or --length
     //  sets, below (the turn can't change a height; a length it may a
-    //  little, the longest side along the floor taken before turning)
+    //  little, the longest side along the floor taken before turning; a
+    //  tip swaps height and depth, as the box tipped has them)
     const was = getBounds(scene);
-    const extent = was.max.map((v, i) => v - was.min[i]!);
+    const box = was.max.map((v, i) => v - was.min[i]!);
+    const [c, s] = [Math.abs(Math.cos((tip * Math.PI) / 180)), Math.abs(Math.sin((tip * Math.PI) / 180))];
+    const extent = [box[0]!, c * box[1]! + s * box[2]!, s * box[1]! + c * box[2]!];
     const fit = height ? Number(height) / (extent[1] || 1) : length ? Number(length) / (Math.max(extent[0]!, extent[2]!) || 1) : 1;
     const areas = new Map<object, { world: number; uv: number }>();
     const v = (a: number[], b: number[]) => [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!];
@@ -766,8 +777,10 @@ for (const child of scene.listChildren()) {
     holder.addChild(child);
 }
 scene.addChild(holder);
-const half = (turn * Math.PI) / 360;
-holder.setRotation([0, Math.sin(half), 0, Math.cos(half)]);
+//  the tip about x first, then the turn about y: qy * qx
+const [sy, cy] = [Math.sin((turn * Math.PI) / 360), Math.cos((turn * Math.PI) / 360)];
+const [sx, cx] = [Math.sin((tip * Math.PI) / 360), Math.cos((tip * Math.PI) / 360)];
+holder.setRotation([cy * sx, cx * sy, -sy * sx, cy * cx]);
 const before = getBounds(scene);
 const size = before.max.map((v, i) => v - before.min[i]!);
 const scale = height ? Number(height) / (size[1] || 1) : length ? Number(length) / (Math.max(size[0]!, size[2]!) || 1) : 1;
