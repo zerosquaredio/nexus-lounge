@@ -55,6 +55,15 @@
           "type": "ref",
           "ref": "#build"
         },
+        "asks": {
+          "type": "array",
+          "maxLength": 200,
+          "items": {
+            "type": "ref",
+            "ref": "#ask"
+          },
+          "description": "To gates: those waiting for one's yes, and one's own (1.41)."
+        },
         "clashes": {
           "type": "array",
           "maxLength": 500,
@@ -96,6 +105,48 @@
           "type": "string",
           "maxLength": 1000,
           "description": "For full: why, in the builder's language."
+        }
+      }
+    },
+    "ask": {
+      "type": "object",
+      "description": "A gate asked for, waiting for the owners of the place it would lead to.",
+      "required": [
+        "id",
+        "who",
+        "from",
+        "to",
+        "title"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "As gates takes it (thing): g3."
+        },
+        "who": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Who asked, as they are named."
+        },
+        "from": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "The place it would lead from, by title."
+        },
+        "to": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "The place it would lead to, by title."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "The gate in words."
+        },
+        "mine": {
+          "type": "boolean",
+          "description": "One's own, to take back; else one's to accept or refuse."
         }
       }
     },

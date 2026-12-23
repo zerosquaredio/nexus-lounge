@@ -269,7 +269,7 @@
           "type": "array",
           "items": {
             "type": "unknown",
-            "description": "A walk-through opening joined to another: its wall, its place along it, width and height in metres."
+            "description": "A walk-through opening joined to another: its wall, its place along it, width and height in metres. This side's own look (1.41): frame, a library name and variant (n), its model as model; inset, metres its frame is set back into the wall; round, its opening an oval or not; fill, what fills the opening: colour (#rrggbb), opacity (0 to 1), and picture (a library name and n, its file as image) which moves (drift or spin), or effect (swirl, ripple, mist or stars)."
           }
         },
         "portals": {

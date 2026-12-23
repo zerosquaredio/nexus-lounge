@@ -232,6 +232,8 @@ ${WorldCss}
 .build-panel .foot .danger { margin-left: auto; }
 .build-panel label { display: block; margin: .2rem 0; }
 .build-panel input, .build-panel textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.build-panel .gate input[type=number], .build-panel .gate input[type=color] { width: 6em; }
+.build-panel .gate input[type=range] { width: 14em; }
 .build-panel .row { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .3rem; }
 .build-panel .trio { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: center; margin: .2rem 0; }
 .build-panel .trio label { display: inline-flex; gap: .3rem; align-items: center; margin: 0; }
@@ -257,6 +259,8 @@ ${WorldCss}
 .map .gate line { stroke: var(--accent); stroke-width: 6; stroke-linecap: round; cursor: pointer; }
 .map .gate.window line { stroke-width: 3; stroke-dasharray: 6 4; }
 .map .gate line.pair { stroke-width: 1.5; stroke-dasharray: 2 5; }
+.map .gate.selected line { stroke: var(--build); }
+.map-stage.building .map .gate { cursor: grab; }
 .map .gate text { font-size: calc(11px * var(--mt, 1)); fill: var(--accent); }
 .map .thing circle { fill: var(--accent); stroke: var(--fg); stroke-width: 1; }
 .map .altimeter line { stroke: var(--dim); stroke-width: 3; stroke-linecap: round; }
@@ -1353,7 +1357,7 @@ ${RoomSoundJs}
                 //  a window (the owner's, 2026-12-22): seen through, not gone through
                 var window3 = false === gt.pass;
                 var says = gt.title + (same ? '' : ', to ' + (to ? nameOf(to) : 'elsewhere')) + (window3 ? ', a window: seen through, not gone through' : gt.see ? ', seen through' : '') + ' (its opening from the floor to ' + gt.height + ' m up)';
-                var g = el('g', { class: 'gate' + (window3 ? ' window' : ''), tabindex: 0, role: 'button' });
+                var g = el('g', { class: 'gate' + (window3 ? ' window' : '') + (building.on && selected === 'gate:' + gt.name ? ' selected' : ''), tabindex: 0, role: 'button' });
                 g.setAttribute('aria-label', (here && !window3 ? 'Go through ' : 'Look at ') + says);
                 g.appendChild(el('title', {}, says));
                 g.appendChild(el('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
@@ -1368,7 +1372,17 @@ ${RoomSoundJs}
                     }
                 }
                 var go = function () { if (here) { send('go', { exit: gt.name }); } };
-                pressable(g, go, go);
+                //  while building where one may: dragged along the walls, or
+                //  chosen for its panel (held, gone through)
+                if (here && building.on && mayGate()) {
+                    buildDrag(g, 'gate', gt.name, zone);
+                    g.addEventListener('keydown', function (e) {
+                        if ('Enter' !== e.key && ' ' !== e.key) { return; }
+                        e.preventDefault();
+                        e.stopPropagation();
+                        select('gate:' + gt.name);
+                    });
+                } else { pressable(g, go, go); }
                 svg.appendChild(g);
             });
         }
@@ -4082,7 +4096,7 @@ ${RoomSoundJs}
     var buildBtn = byId('build-btn'), buildBar = byId('build-bar'), buildPanel = byId('build-panel');
     //  the thing panel's sections open, by name, kept as it is redrawn
     var buildOpen = { 'Name and words': true, Look: true };
-    var buildShownOn = false, building = { on: false }, buildAvail = null, statusZone = null, kinds = [], armed = null, selected = null, surfacesOpen = false, uploadOpen = false, uploadBox = null;
+    var buildShownOn = false, building = { on: false }, buildAvail = null, statusZone = null, kinds = [], armed = null, selected = null, surfacesOpen = false, uploadOpen = false, uploadBox = null, gatesOpen = false, gatesBox = null, gateTo = '';
     //  a builder's own look, uploaded (looks step d): a form made once, kept
     //  while the bar is redrawn
     function makeUploadBox() {
@@ -4209,6 +4223,8 @@ ${RoomSoundJs}
             armed = null; selected = null; buildPanel.hidden = true; surfacesOpen = false; uploadOpen = false;
             if (surfBox) { surfBox.hidden = true; }
             if (uploadBox) { uploadBox.hidden = true; }
+            gatesOpen = false;
+            if (gatesBox) { gatesBox.hidden = true; }
             if (asking) { endAsk(); }
             return;
         }
@@ -4395,6 +4411,7 @@ ${RoomSoundJs}
                 sclose.addEventListener('click', function () { surfacesOpen = false; showBuild(); focusView(); });
                 surfBox.appendChild(sclose);
             }
+            showGatesBox(tools);
             //  the brush's colour (10d)
             if ('paint' === armed) {
                 var pick = document.createElement('select');
@@ -4449,6 +4466,192 @@ ${RoomSoundJs}
                 if (0 === x[0].indexOf('tool:')) { gear.appendChild(b); byId('build-gear-group').hidden = false; } else { box.appendChild(b); }
             });
         }
+    }
+    //  Gates (gates.ts): whether one may make and change them here (they
+    //  join two places for everyone, so never in a draft alone)
+    function mayGate() { return 'live' === building.mode || !!building.mayPublish; }
+    //  the bar's Gates: those here, one to another place, and those waiting
+    //  for a yes
+    function showGatesBox(tools) {
+        var zone = shownZone(), asks = building.asks || [], waiting = asks.filter(function (a) { return !a.mine; }).length;
+        if (!gatesBox) {
+            gatesBox = html('section', undefined, 'build-room');
+            gatesBox.setAttribute('aria-label', 'Gates');
+        }
+        underView(gatesBox);
+        while (gatesBox.firstChild) { gatesBox.removeChild(gatesBox.firstChild); }
+        gatesBox.hidden = true;
+        if (!zone || (!mayGate() && !asks.length)) { return; }
+        var gb = html('button', 'Gates' + (waiting ? ' (' + waiting + ' waiting)' : ''));
+        gb.type = 'button';
+        gb.title = 'Openings to other places: make one, choose one to change, and say yes or no to those asked for';
+        gb.setAttribute('aria-pressed', gatesOpen ? 'true' : 'false');
+        gb.addEventListener('click', function () { gatesOpen = !gatesOpen; showBuild(); });
+        tools.appendChild(gb);
+        gatesBox.hidden = !gatesOpen;
+        if (!gatesOpen) { return; }
+        var press = function (words, title, fn, into) {
+            var b = html('button', words, 'small');
+            b.type = 'button';
+            b.title = title;
+            b.addEventListener('click', fn);
+            into.appendChild(b);
+        };
+        gatesBox.appendChild(html('h3', 'Gates'));
+        asks.forEach(function (a) {
+            var line = html('p', (a.mine ? 'You asked for ' : a.who + ' asks for ') + a.title + ' from ' + a.from + ' to ' + a.to + (a.mine ? ': waiting for its owners. ' : '. '));
+            if (a.mine) {
+                press('Take it back', 'Stop asking for it', function () { edit({ op: 'gates', which: 'refuse', thing: a.id }); }, line);
+            } else {
+                press('Accept', 'Make it: its side in ' + a.to + ' is then yours to move and change', function () { edit({ op: 'gates', which: 'accept', thing: a.id }); }, line);
+                line.appendChild(document.createTextNode(' '));
+                press('Refuse', 'Say no: nothing is made', function () { edit({ op: 'gates', which: 'refuse', thing: a.id }); }, line);
+            }
+            gatesBox.appendChild(line);
+        });
+        if (mayGate()) {
+            var here = html('p', (zone.gates || []).length ? 'Here: ' : 'None here yet.');
+            (zone.gates || []).forEach(function (g) {
+                var to = state.entities.get(g.to);
+                press(g.title + ' to ' + (to ? nameOf(to) : g.name), 'Choose it, to move, size or change', function () { select('gate:' + g.name); }, here);
+                here.appendChild(document.createTextNode(' '));
+            });
+            gatesBox.appendChild(here);
+            var wrap = html('label', 'A new one to ', 'surface'), sel = document.createElement('select'), places = [];
+            state.entities.forEach(function (e) { if ('zone' === e.type && !e.owner && e.id !== zone.id) { places.push(e); } });
+            places.sort(function (a, b) { return nameOf(a).localeCompare(nameOf(b)); }).forEach(function (e) {
+                var op = html('option', nameOf(e));
+                op.value = e.id;
+                if (e.id === gateTo) { op.selected = true; }
+                sel.appendChild(op);
+            });
+            sel.addEventListener('change', function () { gateTo = sel.value; });
+            wrap.appendChild(sel);
+            press('Make', 'On the wall nearest you, with its other side there. Where you don’t build in that place, its owners are asked first', function () {
+                if (!sel.value) { return; }
+                gateTo = sel.value;
+                var had = (zone.gates || []).map(function (g) { return g.name; });
+                edit({ op: 'gate', to: sel.value.replace(/^zone:/, '') }, function (r) {
+                    //  the one just made, chosen
+                    if (!r.ok || 'build.gate.asked' === r.code) { return; }
+                    setTimeout(function () {
+                        var z = state && shownZone(), made = ((z && z.gates) || []).filter(function (g) { return had.indexOf(g.name) < 0; })[0];
+                        if (made) { select('gate:' + made.name); }
+                    }, 300);
+                });
+            }, wrap);
+            if (places.length) { gatesBox.appendChild(wrap); }
+        }
+        press('Close', 'Close this', function () { gatesOpen = false; showBuild(); focusView(); }, gatesBox);
+    }
+    //  The panel of a gate chosen: this side of it, each change made at once
+    function gatePanel(name) {
+        var zone = state && shownZone(), g = ((zone && zone.gates) || []).filter(function (x) { return x.name === name; })[0];
+        if (!g || !mayGate()) { buildPanel.hidden = true; return; }
+        buildPanel.hidden = false;
+        var to = state.entities.get(g.to), fill = g.fill || {}, there = to ? nameOf(to) : 'elsewhere';
+        var change = function (fields) {
+            var m = { op: 'gate', name: name };
+            for (var k in fields) { m[k] = fields[k]; }
+            edit(m);
+        };
+        var put = function (words, node, title) {
+            var l = html('label', words + ' ', 'surface gate');
+            node.title = title;
+            l.appendChild(node);
+            buildPanel.appendChild(l);
+            return node;
+        };
+        var pick = function (options, now) {
+            var s = document.createElement('select');
+            options.forEach(function (o) {
+                var op = html('option', o[1]);
+                op.value = o[0];
+                if (o[0] === now) { op.selected = true; }
+                s.appendChild(op);
+            });
+            return s;
+        };
+        var number = function (value, step, min, max) {
+            var i = document.createElement('input');
+            i.type = 'number';
+            i.step = String(step);
+            i.min = String(min);
+            i.max = String(max);
+            i.value = String(value);
+            return i;
+        };
+        //  a library name, then its variant
+        var fromLibrary = function (words, first, kind, now, title, send) {
+            var lib = (building.library || []).filter(function (l) { return kind === l.kind; });
+            var names = pick(first.concat(lib.map(function (l) { return [l.name, l.name]; })), now ? now.name || now : first[0][0]);
+            var ns = document.createElement('select');
+            ns.title = 'Which one';
+            var refill = function () {
+                while (ns.firstChild) { ns.removeChild(ns.firstChild); }
+                var l = lib.filter(function (e) { return e.name === names.value; })[0];
+                ns.hidden = !l || l.variants.length < 2;
+                (l ? l.variants : []).forEach(function (v) {
+                    var op = html('option', v.n + ': ' + v.words);
+                    op.value = String(v.n);
+                    if (now && now.name === l.name ? now.n === v.n : l.default === v.n) { op.selected = true; }
+                    ns.appendChild(op);
+                });
+            };
+            refill();
+            names.addEventListener('change', function () { refill(); send(names.value, ns.value); });
+            ns.addEventListener('change', function () { send(names.value, ns.value); });
+            put(words, names, title).parentNode.appendChild(ns);
+        };
+        buildPanel.appendChild(html('h3', g.title + ' to ' + there));
+        buildPanel.appendChild(html('p', 'This side of it: its other side, in ' + there + ', has a look and a place of its own. Drag it along the walls to move it.'));
+        var title = document.createElement('input');
+        title.maxLength = 60;
+        title.value = g.title;
+        put('In words', title, 'What people read it is: a neon arch').addEventListener('change', function () { if (title.value.trim()) { change({ title: title.value.trim() }); } });
+        var wide = put('Wide, in metres', number(g.width, 0.1, 0.5, 10), 'How wide its opening is');
+        var high = put('High, in metres', number(g.height, 0.1, 1, 200), 'How high its opening is');
+        [wide, high].forEach(function (i) { i.addEventListener('change', function () { if (Number(wide.value) > 0 && Number(high.value) > 0) { change({ width: Number(wide.value), height: Number(high.value) }); } }); });
+        fromLibrary('Frame', [['none', 'none: a plain ring']], 'model', g.frame, 'A model round the opening: a door, an arch, a portal', function (n, v) {
+            change('none' === n ? { look: 'none' } : { look: n, variant: Number(v) });
+        });
+        if (g.frame) {
+            var inset = put('Set back into the wall, in metres', number(undefined === g.inset ? '' : g.inset, 0.1, 0, 20), 'How far the frame goes back into its wall: what is behind the wall is seen through the opening, as through a hole. Empty: as the frame was made');
+            inset.placeholder = 'its own';
+            inset.addEventListener('change', function () { if ('' !== inset.value) { change({ inset: Math.max(0, Number(inset.value) || 0) }); } });
+        }
+        var round = put('Shape', pick((undefined === g.round ? [['', g.frame ? 'as its frame is' : 'as usual']] : []).concat([['on', 'round'], ['off', 'square']]), undefined === g.round ? '' : g.round ? 'on' : 'off'), 'The opening’s shape');
+        round.addEventListener('change', function () { if (round.value) { change({ round: 'on' === round.value }); } });
+        var filled = fill.picture || fill.effect || (0 === fill.opacity && !fill.colour ? 'none' : Object.keys(fill).length ? 'plain' : 'usual');
+        fromLibrary('In the opening', [['usual', 'as usual'], ['none', 'nothing'], ['plain', 'a plain colour'], ['swirl', 'a swirl'], ['ripple', 'ripples'], ['mist', 'mist'], ['stars', 'stars rushing by']], 'picture', filled, 'What fills the opening, over the wall or the place seen through it', function (n, v) {
+            change(v ? { fill: n, variant: Number(v) } : { fill: n });
+        });
+        var colour = document.createElement('input');
+        colour.type = 'color';
+        colour.value = fill.colour || '#40c0ff';
+        put('Its colour', colour, 'The colour of what fills it; a picture is tinted').addEventListener('change', function () { change({ colour: colour.value }); });
+        var solid = document.createElement('input');
+        solid.type = 'range';
+        solid.min = '0';
+        solid.max = '100';
+        solid.step = '5';
+        solid.value = String('number' === typeof fill.opacity ? Math.round(fill.opacity * 100) : fill.picture || fill.effect ? (g.see ? 50 : 90) : fill.colour ? (g.see ? 25 : 50) : g.see ? 0 : 20);
+        put('Clear to solid', solid, 'How solid what fills it is').addEventListener('change', function () { change({ opacity: Number(solid.value) }); });
+        if (fill.picture) {
+            var moves = put('The picture', pick([['still', 'stays still'], ['drift', 'drifts by'], ['spin', 'turns round']], fill.moves || 'still'), 'How the picture moves');
+            moves.addEventListener('change', function () { change({ moves: moves.value }); });
+        }
+        var seen = put('Beyond it', pick([['shut', 'not seen until one goes through'], ['see', 'seen through it'], ['window', 'seen, but not gone through (a window)']], false === g.pass ? 'window' : g.see ? 'see' : 'shut'), 'The same from both sides, so it’s for someone who builds in both places');
+        seen.addEventListener('change', function () { change({ see: 'shut' !== seen.value, pass: 'window' !== seen.value }); });
+        var row = html('div', undefined, 'row');
+        [['Remove', 'Take away both sides of it (Undo brings them back)', function () { change({ remove: true }); select(null); }], ['Close', 'Close this panel', function () { select(null); }]].forEach(function (x) {
+            var b = html('button', x[0]);
+            b.type = 'button';
+            b.title = x[1];
+            b.addEventListener('click', x[2]);
+            row.appendChild(b);
+        });
+        buildPanel.appendChild(row);
     }
     //  what's picked to place, as people say it: a kind, or a kit (at a size)
     function armedName() {
@@ -4646,7 +4849,7 @@ ${RoomSoundJs}
         });
         node.addEventListener('click', function (e) { e.stopPropagation(); });
         //  a door held (or right-clicked) is gone through, as outside build mode
-        if ('door' === kind) {
+        if ('door' === kind || 'gate' === kind) {
             node.addEventListener('contextmenu', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -4705,6 +4908,12 @@ ${RoomSoundJs}
             //  held without moving: through it
             if (Date.now() - d.t0 >= HoldMs) { send('go', { exit: d.name }); return; }
             draw();
+            return;
+        }
+        if ('gate' === d.kind) {
+            if (where) { select('gate:' + d.name); edit({ op: 'gate', name: d.name, at: { x: where.x, z: where.z } }, function (r) { if (!r.ok) { draw(); } }); return; }
+            if (Date.now() - d.t0 >= HoldMs) { send('go', { exit: d.name }); return; }
+            select('gate:' + d.name);
             return;
         }
         if ('feature' === d.kind) {
@@ -4828,6 +5037,7 @@ ${RoomSoundJs}
             buildPanel.appendChild(frow);
             return;
         }
+        if (selected && 0 === selected.indexOf('gate:') && building.on) { gatePanel(selected.slice(5)); return; }
         if (!t || !building.on) { buildPanel.hidden = true; return; }
         buildPanel.hidden = false;
         var id = t.id.replace(/^built:/, '');
@@ -5446,6 +5656,7 @@ ${RoomSoundJs}
             stage.insertBefore(buildBar, stage.firstChild);
             stage.appendChild(buildPanel);
             if (surfBox) { underView(surfBox); }
+            if (gatesBox) { underView(gatesBox); }
             if (uploadBox) { underView(uploadBox); }
             view3d.stop();
             view3d = null;

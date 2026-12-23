@@ -262,6 +262,46 @@ Make one as any thing (**Build**, **partition** in the bar, then click the floor
 
 An opening on the floor and 1.8 m tall or more is a doorway; anything else is a window. A doorway needs to be wider than 0.6 m to walk through. Lengths are in your own units unless you type them (`at 3 ft`, `wide 1 m`).
 
+### Gates: doors to other places
+
+A **gate** is an opening in a place's wall that leads to another place:
+a door, an arch, a portal. Make one from a place you build in: **Build**,
+**Gates** in the bar, choose where **A new one to** goes, and **Make**.
+It appears on the wall nearest you, and its other side appears in the
+other place at the same time.
+
+- **If you build in both places**, it's made at once.
+- **If you don't build in the other place**, its owners are asked. They
+  see your request when they're next in the world, and in **Gates**,
+  where they **Accept** or **Refuse** it; so can the hub's admins. Until
+  then nothing appears. **Take it back** stops asking. A request lasts 30
+  days, and you can have five waiting.
+
+The other side starts out looking like yours, on the wall across from it.
+Where that doesn't fit, it's a small plain one. After that each side is
+its own: whoever builds in a place moves and dresses the side that's
+there, so a neon portal in one place can come out of a wooden door in the
+other. Either side's builders can remove the gate, both sides at once.
+Changes to gates are live at once, even while you have a draft.
+
+Click a gate in build mode to choose it, and drag it along the walls to
+move it. Its panel has:
+
+- **Frame**: a model round the opening, from the hub's library. A door
+  that opens does so when someone comes near either side.
+- **In the opening**: nothing, a plain colour, a picture (still, drifting
+  by or turning round), or a moving effect: a swirl, ripples, mist or
+  stars rushing by. **Its colour** and **Clear to solid** set how it
+  looks; over a place seen through the gate, a half-clear one tints it.
+- **Set back into the wall**: some portals have a part that reaches back
+  behind their opening, a tunnel say. It's seen through the opening, as
+  through a hole in the wall. A frame made for it sets itself back; give
+  a depth to choose your own.
+- **Shape**, round or square, and its size.
+- **Beyond it**: whether you see the other place through it, or only
+  see and can't go through (a window). This is the same from both sides,
+  so it's for someone who builds in both places.
+
 ### How tall you are
 
 The world is in metres: a door is 2.3 m tall, a chair's seat about
@@ -570,6 +610,10 @@ commands work in a board's door.
 | `/undig north` | the place that way, and the way to it, taken away: only when it's empty of people and things, with no other way in or out (it stays in the history, so an admin can bring it back) |
 | `/floor wood 2`, `/walls plaster`, `/sky white` | the floor and walls from the hub's library (`/floor ?` lists them; `none` for the hub's own again), and the colour seen behind the place in 3D, above its walls (a colour's name or `#rrggbb`; `/sky stars` for the night sky's real stars; `/sky none` for each viewer's own background). Also **Floor & walls** in build mode's bar |
 | `/tint off`, `/tint on` | the faint see-through colour of the place's walls in 3D: off for clear walls (in a sphere, the colour all round you), or on again. Also **Wall tint** in **Floor & walls** |
+| `/gate to the garden`, `/gate arch to the garden` | a gate to another place, on the wall nearest you (see **Gates: doors to other places**) |
+| `/gate arch frame NAME`, `fill swirl`, `colour red`, `opacity 40`, `moves drift`, `inset 2`, `round on`, `see on`, `window on` | how this side of it looks: a library model for its frame (`none` for a plain ring); what fills it (`none`, `plain`, `swirl`, `ripple`, `mist`, `stars` or a library picture; `usual` as it began); how solid, in percent; how a picture moves (`still`, `drift`, `spin`); how far it's set back into the wall |
+| `/gate arch size 2 by 2.5`, `wall north at 1`, `title "a neon arch"`, `remove` | its size, where it is on the walls, its name as people read it, or take both sides away |
+| `/gates`, `/gates accept 1`, `/gates refuse 1` | gates asked for and waiting for a yes: yours, and those to places you own |
 | `/grid off`, `/grid on` | the place's grid in 3D: the floor's lines, the walls' edges, and a sphere's lines of latitude and longitude, all off (a space room with nothing between you and the stars) or drawn again. Also **Grid** in **Floor & walls** |
 | `/size here 12 by 8` | the place's size; `30 ft by 20 ft` works too, and a bare number is in your own units |
 | `/shape here octagon` | the place's shape: `rectangle` (four walls), `octagon` (its corners cut at 45°: eight walls, north, northeast, east and so on round), `round` (a circle, or an oval if the place isn't square, its wall in four arcs named as a rectangle's) `round 8` (in eight arcs, named as an octagon's), or `sphere` / `sphere 8` (a ball as wide as the place, for square places: weightless, no floor, float anywhere in it; under gravity, a glass floor across its middle). Gates and signs go on any wall. Also **Shape** in build mode's **Floor & walls** |

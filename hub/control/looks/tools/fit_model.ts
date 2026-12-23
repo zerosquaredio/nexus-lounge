@@ -9,7 +9,7 @@
 //      [--px-per-metre N] [--opaque MATERIAL ...] [--see-through MATERIAL=ALPHA ...]
 //      [--double-sided MATERIAL ...] [--leave-out NODE ...]
 //      [--thin MATERIAL=SHARE ...] [--thin-error E] [--thin-keep-seams MATERIAL ...]
-//      [--spin NODE=SECONDS]
+//      [--spin NODE=SECONDS] [--opening X,UP,WIDTH,HEIGHT[,Z][,round]]
 //      [--viewer-still] [--pad-pictures MATERIAL ...] [--strap-behind Z] [--strap-above Y]
 //
 //  --turn     degrees about the vertical, turning the model left (counter-
@@ -77,6 +77,11 @@
 //  --viewer-still  shown still at first on the models pages' stage, where
 //             others turn (viewerSpin: false in the scene's extras): a
 //             projector whose own globe turns
+//  --opening  for a gate's frame (web/space_gates.js): where its opening
+//             is, in metres as fitted: X its middle, UP its bottom above
+//             the floor, WIDTH and HEIGHT; Z the depth that belongs at
+//             the wall, if some of it goes behind, seen through the
+//             opening as through a hole; "round" for a ring's
 //  --opens    for a door or gate with "open" and "close" clips: whether
 //             it opens as someone comes near ("near", the default) or only
 //             as someone goes through it ("use"); kept in the model
@@ -103,7 +108,7 @@ import { shrink, simplify } from '../../src/cutdown.ts';
 const args = process.argv.slice(2);
 const [input, output] = args;
 if (!input || !output) {
-    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--tip DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E] [--spin NODE=SECONDS] [--viewer-still] [--pad-pictures MATERIAL] [--strap-behind Z] [--strap-above Y]');
+    console.error('node fit_model.ts IN OUT.glb [--turn DEG] [--tip DEG] [--height M | --length M] [--clip FROM=TO] [--drop CLIP] [--colour MATERIAL=#RRGGBB] [--max-side PIXELS] [--jpeg] [--cut CLIP=NAME:START-END[:SECONDS]] [--opens near|use] [--px-per-metre N] [--opaque MATERIAL] [--see-through MATERIAL=ALPHA] [--double-sided MATERIAL] [--leave-out NODE] [--thin MATERIAL=SHARE] [--thin-error E] [--spin NODE=SECONDS] [--opening X,UP,WIDTH,HEIGHT[,Z][,round]] [--viewer-still] [--pad-pictures MATERIAL] [--strap-behind Z] [--strap-above Y]');
     process.exit(2);
 }
 const option = (name: string): string[] => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]!] : []));
@@ -731,6 +736,21 @@ if (opens) {
     }
     scene.setExtras({ ...(scene.getExtras() ?? {}), opens });
     console.log(`opens: ${opens}`);
+}
+
+//  where a gate's frame is open, kept in the scene's extras
+const opening = option('--opening')[0];
+if (opening) {
+    const parts = opening.split(',').map(s => s.trim());
+    const round = 'round' === parts.at(-1);
+    const [x, up, width, height, z, ...more] = (round ? parts.slice(0, -1) : parts).map(Number);
+    const all = [x, up, width, height, z ?? 0] as number[];
+    if (more.length || !all.every(Number.isFinite) || up! < 0 || !(width! > 0) || !(height! > 0)) {
+        console.error('--opening is X,UP,WIDTH,HEIGHT[,Z][,round], in metres');
+        process.exit(2);
+    }
+    scene.setExtras({ ...(scene.getExtras() ?? {}), opening: { width, height, x, up, ...(undefined === z ? {} : { z }), ...(round ? { round } : {}) } });
+    console.log(`opening: ${width} by ${height} m${round ? ', round' : ''}${undefined === z ? '' : `, at the wall from ${z}`}`);
 }
 
 //  shown still at first where viewers would turn it (the models pages'

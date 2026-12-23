@@ -422,13 +422,61 @@ export interface Gate {
     //  window, seen through only). Unsaid: a ring one walks through
     see?: boolean;
     pass?: boolean;
+    //  this side's own look (the owner's, 2026-12-23): a model from the
+    //  library round the opening, how far back into the wall it's set (a
+    //  portal whose glow or tunnel runs on behind it), and what fills it
+    frame?: SurfacePick;
+    inset?: number;
+    //  its opening round (an oval) or not; unsaid, as its frame's is
+    round?: boolean;
+    fill?: GateFill;
+}
+
+//  What fills a gate's opening, before the wall or the far place: a colour
+//  (the view's own where it says none), how solid (0 clear to 1), and a
+//  picture from the library, still or moving, or an effect the views draw
+export interface GateFill {
+    colour?: string;
+    opacity?: number;
+    picture?: SurfacePick;
+    moves?: (typeof FillMoves)[number];
+    effect?: (typeof FillEffects)[number];
+}
+export const FillMoves = ['drift', 'spin'] as const;
+export const FillEffects = ['swirl', 'ripple', 'mist', 'stars'] as const;
+export const MaxInset = 20;
+
+//  |raw| as a gate's fill, checked (|pick| a library name and number);
+//  null where it isn't one
+function fillOf(raw: unknown, pick: (v: unknown) => SurfacePick | undefined): GateFill | null {
+    const f = raw as Record<string, unknown> | null;
+    if (!f || 'object' !== typeof f || Array.isArray(f)) {
+        return null;
+    }
+    const ok =
+        (undefined === f.colour || ('string' === typeof f.colour && /^#[0-9a-f]{6}$/.test(f.colour))) &&
+        (undefined === f.opacity || ('number' === typeof f.opacity && f.opacity >= 0 && f.opacity <= 1)) &&
+        (undefined === f.moves || (FillMoves as readonly unknown[]).includes(f.moves)) &&
+        (undefined === f.effect || (FillEffects as readonly unknown[]).includes(f.effect)) &&
+        !(f.effect && f.picture);
+    if (!ok) {
+        return null;
+    }
+    const picture = pick(f.picture);
+    return {
+        ...(undefined !== f.colour ? { colour: f.colour as string } : {}),
+        ...(undefined !== f.opacity ? { opacity: f.opacity as number } : {}),
+        ...(picture ? { picture } : {}),
+        ...(f.moves ? { moves: f.moves as GateFill['moves'] } : {}),
+        ...(f.effect ? { effect: f.effect as GateFill['effect'] } : {}),
+    };
 }
 
 //  Whether one may go through |g| (a window one may not)
 export const passable = (g: Pick<Gate, 'pass'>) => false !== g.pass;
 
 const GateNameRe = /^[a-z0-9][a-z0-9 -]{0,23}$/;
-const MaxGates = 8;
+export const MaxGates = 8;
 
 //  A gate's frame on its wall: its outward normal |n| (out of the room)
 //  and its tangent |t| (|n| turned clockwise), in x east and z south, at
@@ -451,7 +499,7 @@ export function throughGate(
     fromSize: Size,
     from: Pick<Gate, 'wall' | 'at'>,
     toSize: Size,
-    to: Pick<Gate, 'wall' | 'at'>,
+    to: Pick<Gate, 'wall' | 'at'> & Partial<Pick<Gate, 'width' | 'height'>>,
     p: Point,
     v: { x: number; y: number; z: number }
 ): { p: Point; v: { x: number; y: number; z: number } } {
@@ -460,13 +508,16 @@ export function throughGate(
     const ca = gateCentre(fromSize, from);
     const cb = gateCentre(toSize, to);
     //  along |from|'s wall, from its middle; and the velocity out and along
-    const u = (p.x - ca.x) * a.t.x + (p.z - ca.z) * a.t.z;
+    //  (kept within a narrower or lower far side)
+    const half = undefined === to.width ? Infinity : Math.max(0, to.width / 2 - 0.1);
+    const u = Math.max(-half, Math.min(half, (p.x - ca.x) * a.t.x + (p.z - ca.z) * a.t.z));
+    const y = undefined === to.height ? p.y : Math.min(p.y, Math.max(0, to.height - 0.1));
     const out = v.x * a.n.x + v.z * a.n.z;
     const along = v.x * a.t.x + v.z * a.t.z;
     //  into |to|'s room: -n out, -t along
     const inside = 0.05;
     return {
-        p: point(cb.x - u * b.t.x - inside * b.n.x, cb.z - u * b.t.z - inside * b.n.z, p.y),
+        p: point(cb.x - u * b.t.x - inside * b.n.x, cb.z - u * b.t.z - inside * b.n.z, y),
         v: { x: -out * b.n.x - along * b.t.x, y: v.y, z: -out * b.n.z - along * b.t.z },
     };
 }
@@ -718,13 +769,21 @@ export function placesOf(config: HubConfig): Place[] {
                 if (gates.some(x => x.name === name) || exits.some(e => e.name.toLowerCase() === name)) {
                     throw bad(`${id}'s gate ${name}: a name no other gate or exit there has`);
                 }
-                for (const k of ['see', 'pass'] as const) {
+                for (const k of ['see', 'pass', 'round'] as const) {
                     if (undefined !== g[k] && 'boolean' !== typeof g[k]) {
                         throw bad(`${id}'s gate ${name}: "${k}" is true or false`);
                     }
                 }
                 if (false === g.pass && true !== g.see) {
                     throw bad(`${id}'s gate ${name}: one that can't be gone through is a window, seen through: "see": true`);
+                }
+                const frame = surface(g.frame, `gate ${name}'s frame`);
+                const fill = undefined === g.fill ? null : fillOf(g.fill, v => surface(v, `gate ${name}'s picture`));
+                if (undefined !== g.fill && !fill) {
+                    throw bad(`${id}'s gate ${name}: its fill is a colour "#rrggbb", an opacity 0 to 1, and a picture (which may ${FillMoves.join(' or ')}) or an effect (${FillEffects.join(', ')})`);
+                }
+                if (undefined !== g.inset && ('number' !== typeof g.inset || !(g.inset >= 0 && g.inset <= MaxInset))) {
+                    throw bad(`${id}'s gate ${name}: its frame is set back 0 to ${MaxInset} m`);
                 }
                 gates.push({
                     name,
@@ -736,6 +795,10 @@ export function placesOf(config: HubConfig): Place[] {
                     to: { place: toPlace, gate: toGate },
                     ...(true === g.see ? { see: true } : {}),
                     ...(false === g.pass ? { pass: false } : {}),
+                    ...(frame ? { frame } : {}),
+                    ...(undefined !== g.inset ? { inset: g.inset as number } : {}),
+                    ...(undefined !== g.round ? { round: g.round as boolean } : {}),
+                    ...(fill ? { fill } : {}),
                 });
             }
         }

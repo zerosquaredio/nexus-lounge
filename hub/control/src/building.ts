@@ -36,12 +36,13 @@ import { furnitureOfSeat, furnitureSeatAt, type Furniture } from './board_places
 import { DefaultHeight, DefaultPhysics, drifting, flight, type Physics } from './physics.ts';
 import { Protocols } from './protocols.ts';
 import type { Strings, UnitSystem } from './strings.ts';
-import { BoardItems, DefaultItems, facingOf, FeatureNameRe, HandHeight, placesOf, TextRules, ThrowMaxSpeed, turningOf, type Turning, type Move, type OwnExit, type Place, type TextRule, type World } from './world.ts';
+import { BoardItems, DefaultItems, facingOf, FeatureNameRe, FillEffects, FillMoves, findGate, HandHeight, MaxInset, passable, placesOf, TextRules, ThrowMaxSpeed, turningOf, type Gate, type GateFill, type Turning, type Move, type OwnExit, type Place, type TextRule, type World } from './world.ts';
 import { stepStation } from './stations.ts';
 import { AwayMs, legAt, LooseThings, ReachM, resetIn, ResetTimes, type Loose, type PlayLeg } from './carrying.ts';
 import type { Piece } from './physics.ts';
 import type { Instance, Kit, KitData, WorldStore } from './world_store.ts';
 import { afterPublish, DraftSpace, mergeDraft, withSetting, type Clash, type DraftData, type Drafts, type Space } from './drafts.ts';
+import { farSide, fitGate, GateAsks, GateSize, MaxAsks, type GateAsk } from './gates.ts';
 import { houseRulesOf } from './house_rules.ts';
 import { parseSet } from './groups.ts';
 import { OrbitGroups } from './orbits.ts';
@@ -102,6 +103,8 @@ export const Commands = [
     'touch',
     'home',
     'exit',
+    'gate',
+    'gates',
     'builders',
     'moderators',
     'houserules',
@@ -120,7 +123,7 @@ export const Commands = [
 
 //  the commands and edits that change a place (or a draft), told to the
 //  room as a run
-const Changes = new Set(['make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'size', 'dig', 'exit', 'undo', 'set', 'keep', 'floor', 'walls', 'sky', 'grid', 'tint', 'surface']);
+const Changes = new Set(['make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'size', 'dig', 'exit', 'gate', 'undo', 'set', 'keep', 'floor', 'walls', 'sky', 'grid', 'tint', 'surface']);
 //  how long a run waits for another edit before the room is told of it
 export const QuietMs = 10_000;
 //  the commands about drafts themselves
@@ -147,6 +150,8 @@ export const EditOps = [
     'size',
     'dig',
     'exit',
+    'gate',
+    'gates',
     'builders',
     'moderators',
     'houserules',
@@ -355,6 +360,33 @@ export interface EditOp {
     //  one name's variants)
     surface?: string;
     suits?: string;
+    //  for gate (gates.ts): made to another place (to), or one here
+    //  changed: its spot (at, the nearest wall to it), width and height,
+    //  whether it's seen and gone through; and this side's look: a frame
+    //  (look and variant, none), how far back it's set (inset, metres), and
+    //  what fills the opening: fill (usual, none, plain, an effect, or a
+    //  library picture with its variant), colour, opacity (0 to 100) and
+    //  how a picture moves
+    //  for gates: those waiting; which: accept or refuse one (thing, g3)
+    width?: number;
+    see?: boolean;
+    pass?: boolean;
+    inset?: number;
+    round?: boolean;
+    fill?: string;
+    opacity?: number;
+    moves?: string;
+}
+
+//  A gate waiting for a yes, as its asker and those who may say it see it
+export interface AskInfo {
+    id: string;
+    who: string;
+    from: string;
+    to: string;
+    title: string;
+    //  one's own, to take back; else one's to accept or refuse
+    mine?: true;
 }
 
 //  Who may carry a thing (none, its place's builders, anyone in the
@@ -638,6 +670,8 @@ export interface EditReply {
     clashes?: { name: string; thing: boolean; mine: string; theirs: string }[];
     //  to kits: the kits one may make here
     kits?: KitInfo[];
+    //  to gates: those waiting for one's yes, or one's own
+    asks?: AskInfo[];
 }
 
 //  the codes that mean done (or answered); every other one refuses
@@ -646,6 +680,18 @@ export interface EditReply {
 const SatelliteWords: Record<string, string> = { stations: 'stations', gps: 'gps-ops', weather: 'weather', geo: 'geo', starlink: 'starlink' };
 
 const Done = new Set([
+    'build.gate.made',
+    'build.gate.made.small',
+    'build.gate.asked',
+    'build.gate.moved',
+    'build.gate.changed',
+    'build.gate.removed',
+    'build.gates',
+    'build.gates.none',
+    'build.gates.accepted',
+    'build.gates.accepted.small',
+    'build.gates.refused',
+    'build.gates.withdrawn',
     'build.facts.openings',
     'build.facts.openings.none',
     'build.status.owner',
@@ -842,6 +888,8 @@ export function checkOp(raw: unknown): EditOp | string {
         ['file', 600],
         ['surface', 8],
         ['suits', 16],
+        ['fill', 40],
+        ['moves', 8],
     ];
     for (const [k, max] of strings) {
         const v = m[k];
@@ -853,7 +901,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         (op as unknown as Record<string, unknown>)[k] = v;
     }
-    for (const k of ['facing', 'x', 'z', 'height', 'front', 'pitch', 'strength', 'weight', 'bounce', 'drag', 'every', 'empty', 'lift', 'drift', 'variant', 'seat', 'step'] as const) {
+    for (const k of ['facing', 'x', 'z', 'height', 'front', 'pitch', 'strength', 'weight', 'bounce', 'drag', 'every', 'empty', 'lift', 'drift', 'variant', 'seat', 'step', 'width', 'inset', 'opacity'] as const) {
         const v = m[k];
         if (undefined === v) {
             continue;
@@ -863,7 +911,7 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         op[k] = v;
     }
-    for (const k of ['up', 'here', 'remove', 'on', 'now', 'grow'] as const) {
+    for (const k of ['up', 'here', 'remove', 'on', 'now', 'grow', 'see', 'pass', 'round'] as const) {
         const v = m[k];
         if (undefined === v) {
             continue;
@@ -1162,6 +1210,8 @@ export interface BuildingState {
     library?: LibraryEntry[];
     //  what they may upload (decision 5), where uploads are on
     uploads?: UploadRoom;
+    //  the gates waiting for their yes, and their own waiting for another's
+    asks?: AskInfo[];
 }
 
 interface Undo {
@@ -1354,13 +1404,13 @@ export class Building {
         const found = this.draftFor(did, root.id);
         if (found) {
             const clashes = mergeDraft(this.store, found.data).clashes.length;
-            const more = { ...(clashes ? { clashes } : {}), shared: [...found.data.shared], mayPublish: this.deps.rights.mayBuild({ did }, root.id), ...this.kitsField(did), ...this.libraryField(did) };
+            const more = { ...(clashes ? { clashes } : {}), shared: [...found.data.shared], mayPublish: this.deps.rights.mayBuild({ did }, root.id), ...this.kitsField(did), ...this.libraryField(did), ...this.asksField(did) };
             return found.owner === did
                 ? { on: true, mode: 'draft', place, drafting: true, ...more, said: t('build.mode.draft', { place: root.title }) }
                 : { on: true, mode: 'draft', place, drafting: true, lead: found.owner, ...more, said: t('build.mode.team', { place: root.title, lead: this.nameOf(found.owner) }) };
         }
         if (this.deps.rights.mayBuild({ did }, root.id)) {
-            return { on: true, mode: 'live', place, ...this.kitsField(did), ...this.libraryField(did), said: t('build.mode.live', { place: root.title }) };
+            return { on: true, mode: 'live', place, ...this.kitsField(did), ...this.libraryField(did), ...this.asksField(did), said: t('build.mode.live', { place: root.title }) };
         }
         if (!this.deps.drafts) {
             return none;
@@ -1368,7 +1418,7 @@ export class Building {
         const full = this.draftsFull(did, t);
         return full
             ? { on: true, mode: 'full', place, why: full.said, said: full.said }
-            : { on: true, mode: 'draft', place, drafting: false, ...this.kitsField(did), ...this.libraryField(did), said: t('build.mode.newDraft', { place: root.title }) };
+            : { on: true, mode: 'draft', place, drafting: false, ...this.kitsField(did), ...this.libraryField(did), ...this.asksField(did), said: t('build.mode.newDraft', { place: root.title }) };
     }
 
     //  Build mode on or off, by the mode edit
@@ -1769,6 +1819,10 @@ export class Building {
         if ('reset' === name) {
             return this.resetEdit(did, rest, input, real, t);
         }
+        //  gates waiting for a yes: from anywhere, to those they wait for
+        if ('gates' === name) {
+            return this.gatesEdit(did, 'line' in input ? rest : `${input.op.which ?? ''} ${input.op.thing ?? ''}`.trim(), t);
+        }
         //  in a place dug in a draft: only its builder and their team build,
         //  in that draft
         const root = real.draftOf ? world.place(real.draftOf.place) : real;
@@ -1779,6 +1833,11 @@ export class Building {
         }
         if (real.draftOf && (!root || this.draftFor(did, root.id)?.owner !== real.draftOf.owner)) {
             return 'history' === name || 'features' === name ? this.apply(did, name, rest, input, real, lang, units, t, true) : r('draft.notYours', { place: real.title });
+        }
+        //  a gate joins two places, so it's never a draft's: made for
+        //  everyone, by whoever builds here
+        if ('gate' === name) {
+            return real.draftOf ? r('build.gate.draft') : this.apply(did, name, rest, input, real, lang, units, t, false);
         }
         if (DraftCommands.includes(name)) {
             const op = 'line' in input ? await this.parseDraft(name, rest, t) : input.op;
@@ -2901,6 +2960,8 @@ export class Building {
                 );
                 return r('build.exit.removed', { name: exitName });
             }
+            case 'gate':
+                return this.gateEdit(did, op, place, here, t);
             case 'builders': {
                 if (!op.sets) {
                     const now = this.deps.rights.hubPlace(place.id)?.build ?? [];
@@ -2920,6 +2981,391 @@ export class Building {
             }
         }
         return r('build.unknown', { name });
+    }
+
+    //  ---- gates (gates.ts)
+
+    private get asks(): GateAsks {
+        return new GateAsks(this.store.db, this.now);
+    }
+
+    //  |gate|'s look as |op| changes it: its frame, how far back it's set,
+    //  what fills it; or why not
+    private dressed<G extends Pick<Gate, 'frame' | 'inset' | 'round' | 'fill'>>(did: string, gate: G, op: EditOp, t: T): G | EditReply {
+        const r = replier(t);
+        const next: G = { ...gate };
+        if (undefined !== op.look) {
+            const name = op.look.trim().toLowerCase();
+            delete next.frame;
+            if (name && 'none' !== name) {
+                const picked = this.deps.library?.(name, op.variant, 'model', did) ?? null;
+                if (!picked) {
+                    return r('build.look.unknown', { name, n: op.variant ?? 0 });
+                }
+                next.frame = { name: picked.name, n: picked.n };
+            }
+            //  how far back it's set and its shape went with the one before
+            if (next.frame?.name !== gate.frame?.name) {
+                delete next.inset;
+                delete next.round;
+            }
+        }
+        if (undefined !== op.inset) {
+            if (op.inset < 0 || op.inset > MaxInset) {
+                return r('build.gate.inset', { max: MaxInset });
+            }
+            next.inset = round(op.inset);
+        }
+        if (undefined !== op.round) {
+            next.round = op.round;
+        }
+        const fill: GateFill = { ...(gate.fill ?? {}) };
+        if (undefined !== op.fill) {
+            const word = op.fill.trim().toLowerCase();
+            delete fill.picture;
+            delete fill.effect;
+            delete fill.moves;
+            if ('usual' === word || !word) {
+                delete fill.colour;
+                delete fill.opacity;
+            } else if ('none' === word) {
+                delete fill.colour;
+                fill.opacity = 0;
+            } else {
+                //  (one filled again after none: seen again)
+                if (0 === fill.opacity) {
+                    delete fill.opacity;
+                }
+                if ((FillEffects as readonly string[]).includes(word)) {
+                    fill.effect = word as GateFill['effect'];
+                } else if ('plain' !== word) {
+                    const picked = this.deps.library?.(word, undefined === op.look ? op.variant : undefined, 'picture', did) ?? null;
+                    if (!picked) {
+                        return r('build.gate.fill.unknown', { name: word, effects: FillEffects.join(', ') });
+                    }
+                    fill.picture = { name: picked.name, n: picked.n };
+                }
+            }
+        }
+        if (undefined !== op.colour) {
+            const said = op.colour.trim().toLowerCase();
+            const hex = said && 'none' !== said ? colourOf(said) : null;
+            if (said && 'none' !== said && !hex) {
+                return r('tool.colour.unknown', { colour: op.colour, colours: Object.keys(Colours).join(', ') });
+            }
+            delete fill.colour;
+            if (hex) {
+                fill.colour = hex;
+            }
+        }
+        if (undefined !== op.opacity) {
+            if (op.opacity < 0 || op.opacity > 100) {
+                return r('build.gate.opacity');
+            }
+            fill.opacity = round(op.opacity / 100);
+        }
+        if (undefined !== op.moves) {
+            const how = op.moves.trim().toLowerCase();
+            delete fill.moves;
+            if ((FillMoves as readonly string[]).includes(how)) {
+                fill.moves = how as GateFill['moves'];
+            } else if (how && 'still' !== how) {
+                return r('build.gate.moves', { ways: ['still', ...FillMoves].join(', ') });
+            }
+        }
+        delete next.fill;
+        if (Object.keys(fill).length) {
+            next.fill = fill;
+        }
+        return next;
+    }
+
+    //  /gate, the gate edit: one made from here to another place (asked of
+    //  its owners where |did| doesn't build there), or one here changed
+    private async gateEdit(did: string, op: EditOp, place: Place, here: Point, t: T): Promise<EditReply> {
+        const r = replier(t);
+        const name = (op.name ?? '').trim().toLowerCase();
+        const outline = outlineOf(place.size);
+        const spots = this.layoutFor(place).spots;
+        if (op.to) {
+            const far = this.placeNamed(op.to);
+            if (!far) {
+                return r('build.place.unknown', { name: op.to });
+            }
+            const size = { width: round(op.width ?? GateSize.width), height: round(op.height ?? Math.min(GateSize.height, place.height ?? DefaultHeight)) };
+            const want = outline.nearest(op.at ?? here);
+            const spot = fitGate(place, spots, size, [want.wall], want.at);
+            if (!spot) {
+                return r('build.gate.noRoom', { place: place.title });
+            }
+            const dressed = this.dressed(did, {} as Pick<Gate, 'frame' | 'inset' | 'round' | 'fill'>, op, t);
+            if ('said' in dressed) {
+                return dressed;
+            }
+            const see = !!op.see || false === op.pass;
+            const near: GateAsk['gate'] = {
+                name: name || gateName(place, far.id),
+                title: (op.title ?? '').trim() || (dressed.frame ? withArticle(dressed.frame.name, 'a') : t('build.gate.title')),
+                ...spot,
+                ...size,
+                ...(see ? { see: true } : {}),
+                ...(false === op.pass ? { pass: false } : {}),
+                ...dressed,
+            };
+            if (this.deps.rights.mayBuild({ did }, far.id)) {
+                return this.joinGate(did, place, far, near, null, t);
+            }
+            //  asked: checked as it would be made now, then kept waiting
+            const trial = this.gatePair(place, far, near);
+            if (!trial) {
+                return r('build.gate.noRoom', { place: far.title });
+            }
+            const config = { ...this.deps.config, space: { ...this.deps.config.space, places: trial.raws } } as HubConfig;
+            placesOf(config);
+            const asks = this.asks;
+            if (asks.list().filter(a => a.by === did && !(a.from === place.id && a.to === far.id)).length >= MaxAsks) {
+                return r('build.gate.asks', { max: MaxAsks });
+            }
+            const ask = asks.add(did, place.id, far.id, near);
+            for (const who of this.deps.world.where.keys()) {
+                if (who !== did && this.deps.rights.owns({ did: who }, far.id)) {
+                    this.tellAsk(who, ask);
+                }
+            }
+            return r('build.gate.asked', { place: far.title });
+        }
+        const gate = name ? findGate(place, name) : null;
+        if (!gate) {
+            return name ? r('build.gate.unknown', { name }) : r('build.usage.gate');
+        }
+        const far = this.deps.world.place(gate.to.place);
+        const isFar = (g: Record<string, unknown>, id: unknown) => id === gate.to.place && g.name === gate.to.gate;
+        const isThis = (g: Record<string, unknown>, id: unknown) => id === place.id && g.name === gate.name;
+        const farTitle = far?.title ?? gate.to.place;
+        const touched = [...new Set([place.id, gate.to.place])];
+        const raws = this.sp.rawPlaces() as Record<string, unknown>[];
+        if (op.remove) {
+            //  both sides of it: either place's builders may close it
+            await this.setPlaces(
+                did,
+                place.id,
+                raws.map(x => {
+                    const was = (x.gates ?? []) as Record<string, unknown>[];
+                    const kept = was.filter(g => !isThis(g, x.id) && !isFar(g, x.id));
+                    if (kept.length === was.length) {
+                        return x;
+                    }
+                    const { gates: _, ...without } = x;
+                    return kept.length ? { ...x, gates: kept } : without;
+                }),
+                `gate ${gate.name} to ${gate.to.place} removed`,
+                touched
+            );
+            return r('build.gate.removed', { title: cap(withArticle(gate.title, 'the')), place: farTitle });
+        }
+        const { to: _, ...own } = gate;
+        const dressed = this.dressed(did, own, op, t);
+        if ('said' in dressed) {
+            return dressed;
+        }
+        const next = dressed;
+        if (undefined !== op.title) {
+            const said = op.title.trim();
+            if (!said || said.length > MaxTitle) {
+                return r('build.name.long', { max: MaxTitle });
+            }
+            next.title = said;
+        }
+        //  seen or gone through is the same from both sides, so it's for
+        //  whoever builds on both
+        const through = undefined !== op.see || undefined !== op.pass;
+        if (through) {
+            if (!this.deps.rights.mayBuild({ did }, gate.to.place)) {
+                return r('build.gate.both', { place: farTitle });
+            }
+            const pass = op.pass ?? passable(gate);
+            const see = !pass || (op.see ?? !!gate.see);
+            delete next.see;
+            delete next.pass;
+            Object.assign(next, see ? { see: true } : {}, pass ? {} : { pass: false });
+        }
+        const sized = undefined !== op.width || undefined !== op.height;
+        if (op.at || sized) {
+            next.width = round(op.width ?? gate.width);
+            next.height = round(op.height ?? gate.height);
+            const want = op.at ? outline.nearest(op.at) : { wall: gate.wall, at: gate.at };
+            const spot = fitGate(place, spots, next, [want.wall], want.at, gate.name);
+            if (!spot) {
+                return r('build.gate.noRoom', { place: place.title });
+            }
+            Object.assign(next, spot);
+        }
+        if (JSON.stringify(next) === JSON.stringify(own)) {
+            return r('build.usage.gate');
+        }
+        await this.setPlaces(
+            did,
+            place.id,
+            raws.map(x => {
+                if (!Array.isArray(x.gates) || !touched.includes(String(x.id))) {
+                    return x;
+                }
+                return {
+                    ...x,
+                    gates: (x.gates as Record<string, unknown>[]).map(g => {
+                        if (isThis(g, x.id)) {
+                            return { ...next, to: gate.to };
+                        }
+                        if (through && isFar(g, x.id)) {
+                            const { see: _s, pass: _p, ...rest } = g;
+                            return { ...rest, ...(next.see ? { see: true } : {}), ...(false === next.pass ? { pass: false } : {}) };
+                        }
+                        return g;
+                    }),
+                };
+            }),
+            `gate ${gate.name} ${op.at ? 'moved' : 'changed'}`,
+            through ? touched : [place.id]
+        );
+        const the = cap(withArticle(next.title, 'the'));
+        return op.at ? r('build.gate.moved', { title: the, wall: next.wall }) : r('build.gate.changed', { title: the });
+    }
+
+    //  The hub's places with |near| made in |place| and its other side in
+    //  |far|, a twin or small; null where that has no room for it
+    private gatePair(place: Place, far: Place, near: GateAsk['gate']): { raws: unknown[]; small: boolean } | null {
+        //  (one from a place to itself: the near side already on its wall)
+        const same = far.id === place.id;
+        const there = same ? { ...far, gates: [...(far.gates ?? []), { ...near, to: { place: far.id, gate: '' } }] } : far;
+        const spot = farSide(there, this.layoutFor(far).spots, near);
+        if (!spot) {
+            return null;
+        }
+        const small = spot.width !== near.width || spot.height !== near.height;
+        const farName = gateName(there, place.id);
+        const other = {
+            name: farName,
+            title: near.title,
+            ...spot,
+            ...(near.see ? { see: true } : {}),
+            ...(false === near.pass ? { pass: false } : {}),
+            //  a twin looks as this one does; a small one is plain
+            ...(small ? {} : { ...(undefined !== near.inset ? { inset: near.inset } : {}), ...(undefined !== near.round ? { round: near.round } : {}), ...(near.fill ? { fill: near.fill } : {}) }),
+            to: { place: place.id, gate: near.name },
+        };
+        const mine = { ...near, to: { place: far.id, gate: farName } };
+        const raws = (this.store.rawPlaces() as Record<string, unknown>[]).map(x => {
+            const more = [...(x.id === place.id ? [mine] : []), ...(x.id === far.id ? [other] : [])];
+            return more.length ? { ...x, gates: [...((x.gates ?? []) as unknown[]), ...more] } : x;
+        });
+        return { raws, small };
+    }
+
+    //  |near| made, both sides, by |did|: at once, or as |ask| was accepted
+    private async joinGate(did: string, place: Place, far: Place, near: GateAsk['gate'], ask: GateAsk | null, t: T): Promise<EditReply> {
+        const r = replier(t);
+        const pair = this.gatePair(place, far, near);
+        if (!pair) {
+            return r('build.gate.noRoom', { place: far.title });
+        }
+        await this.setPlaces(did, ask ? far.id : place.id, pair.raws, `gate ${near.name} from ${place.id} to ${far.id}${ask ? `, asked by ${ask.by}` : ''}`, [...new Set([place.id, far.id])]);
+        const code = ask ? 'build.gates.accepted' : 'build.gate.made';
+        return r(pair.small ? `${code}.small` : code, { from: place.title, place: far.title, name: near.name });
+    }
+
+    //  /gates: those waiting for |did|'s yes, and their own; /gates accept
+    //  3, refuse 3 (or their own taken back)
+    private async gatesEdit(did: string, rest: string, t: T): Promise<EditReply> {
+        const r = replier(t);
+        const m = /^(accept|refuse)\s+(\S+)$/i.exec(rest.trim());
+        if (rest.trim() && !m) {
+            return r('build.usage.gates');
+        }
+        if (!m) {
+            const asks = this.asksFor(did);
+            if (!asks.length) {
+                return { ...r('build.gates.none'), asks };
+            }
+            const lines = asks.map(a => t(a.mine ? 'build.gates.line.mine' : 'build.gates.line', { id: a.id.slice(1), who: a.who, title: a.title, from: a.from, to: a.to }));
+            return { ...said('build.gates', [...lines, t('build.usage.gates')].join('\n')), asks };
+        }
+        const ask = this.asks.get(m[2]!);
+        const owns = !!ask && this.deps.rights.owns({ did }, ask.to);
+        if (!ask || (!owns && ask.by !== did)) {
+            return r('build.gates.unknown', { id: m[2]! });
+        }
+        const from = this.deps.world.place(ask.from);
+        const to = this.deps.world.place(ask.to);
+        const names = { title: ask.gate.title, from: from?.title ?? ask.from, place: to?.title ?? ask.to };
+        const tellAsker = (key: string) => this.deps.tell?.(ask.by, accept => this.deps.strings.t(this.deps.strings.choose([], accept), key, names));
+        if ('refuse' === m[1]!.toLowerCase()) {
+            this.asks.remove(ask.id);
+            if (ask.by === did) {
+                return r('build.gates.withdrawn', names);
+            }
+            tellAsker('build.gates.told.refused');
+            return r('build.gates.refused', names);
+        }
+        if (!owns) {
+            return r('build.mayNot', { place: names.place });
+        }
+        //  still theirs to make, on their side, with its places still there
+        if (!from || !to || !this.deps.rights.mayBuild({ did: ask.by }, from.id)) {
+            this.asks.remove(ask.id);
+            return r('build.gates.gone', names);
+        }
+        //  where it was asked for, or as near as there's room now; its name
+        //  another's if that was taken meanwhile
+        const spot = fitGate(from, this.layoutFor(from).spots, ask.gate, [ask.gate.wall], ask.gate.at);
+        if (!spot) {
+            return r('build.gate.noRoom', { place: from.title });
+        }
+        const near = { ...ask.gate, ...spot, name: nameFree(from, ask.gate.name) ? ask.gate.name : gateName(from, to.id) };
+        const done = await this.joinGate(did, from, to, near, ask, t);
+        if (done.ok) {
+            this.asks.remove(ask.id);
+            tellAsker('build.gates.told.accepted');
+        }
+        return done;
+    }
+
+    //  The gates waiting for |did|: as an owner of where they'd lead, or
+    //  their own
+    asksFor(did: string): AskInfo[] {
+        const title = (id: string) => this.deps.world.place(id)?.title ?? id;
+        return this.asks
+            .list()
+            .filter(a => a.by === did || this.deps.rights.owns({ did }, a.to))
+            .map(a => ({ id: a.id, who: this.nameOf(a.by), from: title(a.from), to: title(a.to), title: a.gate.title, ...(a.by === did ? { mine: true as const } : {}) }));
+    }
+
+    private asksField(did: string): { asks?: AskInfo[] } {
+        const asks = this.asksFor(did);
+        return asks.length ? { asks } : {};
+    }
+
+    //  An owner told of |ask|, once
+    private askTold = new Set<string>();
+    private tellAsk(who: string, ask: GateAsk): void {
+        const key = `${who} ${ask.id}`;
+        if (!this.deps.tell || this.askTold.has(key)) {
+            return;
+        }
+        this.askTold.add(key);
+        const title = (id: string) => this.deps.world.place(id)?.title ?? id;
+        this.deps.tell(who, accept =>
+            this.deps.strings.t(this.deps.strings.choose([], accept), 'build.gates.told', { id: ask.id.slice(1), who: this.nameOf(ask.by), title: ask.gate.title, from: title(ask.from), to: title(ask.to) })
+        );
+    }
+
+    //  |did| came into the world: told of any gate waiting for their yes
+    //  (once their stream is up)
+    arrived(did: string): void {
+        const waiting = this.asks.list().filter(a => a.by !== did && this.deps.rights.owns({ did }, a.to));
+        if (waiting.length) {
+            const later = this.deps.later ?? ((ms: number, fn: () => void) => void setTimeout(fn, ms).unref?.());
+            later(3000, () => waiting.forEach(a => this.tellAsk(did, a)));
+        }
     }
 
     //  |at| in |place|: inside its walls, on or above its floor, to the cm
@@ -3422,6 +3868,8 @@ export class Building {
                 }
                 return { op: 'dig', exit: m[1]!.toLowerCase(), title: titleText, x, z };
             }
+            case 'gate':
+                return this.parseGate(rest, place, units, t);
             case 'exit': {
                 const add = /^add\s+(.+?)\s+to\s+(.+?)(?:\s+back\s+(.+))?$/i.exec(rest);
                 const remove = /^remove\s+(.+)$/i.exec(rest);
@@ -3465,6 +3913,69 @@ export class Building {
     }
 
     //  A draft command's line, as its edit
+    //  /gate [NAME] to PLACE, or /gate NAME and what to change of it
+    private parseGate(rest: string, place: Place, units: UnitSystem | undefined, t: T): EditOp | EditReply {
+        const r = replier(t);
+        const usage = r('build.usage.gate');
+        const make = /^(?:(.+?)\s+)?to\s+(.+)$/i.exec(rest);
+        const change = /^(.+?)\s+(remove|size|wall|frame|fill|colour|color|opacity|moves|inset|round|see|window|title)\b\s*(.*)$/i.exec(rest);
+        if (!change) {
+            return make ? { op: 'gate', to: unquote(make[2]!), ...(make[1] ? { name: unquote(make[1]) } : {}) } : usage;
+        }
+        const op: EditOp = { op: 'gate', name: unquote(change[1]!).toLowerCase() };
+        const what = change[2]!.toLowerCase();
+        const value = change[3]!.trim();
+        //  a library name, then perhaps its number: neon torii 2
+        const numbered = /^(.+?)\s+(\d{1,2})$/.exec(value);
+        const named = { name: unquote(numbered ? numbered[1]! : value), ...(numbered ? { variant: Number(numbered[2]) } : {}) };
+        const onOff = /^(on|off)$/i.test(value) ? 'on' === value.toLowerCase() : null;
+        switch (what) {
+            case 'remove':
+                return value ? usage : { ...op, remove: true };
+            case 'size': {
+                const [w, h] = value.split(/\s+(?:by|x)\s+/i).map(v => lengthOf(v, units));
+                return w && h ? { ...op, width: w, height: h } : usage;
+            }
+            case 'wall': {
+                const m = /^(\S+)(?:\s+at\s+(-?)\s*(.+))?$/i.exec(value);
+                const o = outlineOf(place.size);
+                const wall = (m?.[1] ?? '').toLowerCase();
+                const along = m?.[3] ? lengthOf(m[3], units) : 0;
+                if (!m || !o.has(wall) || null === along) {
+                    return usage;
+                }
+                const half = o.halfOf(wall);
+                const s = o.spot(wall, Math.max(-half, Math.min(half, m[2] ? -along : along)));
+                return { ...op, at: { x: s.x, z: s.z } };
+            }
+            case 'frame':
+                return named.name ? { ...op, look: named.name, ...(named.variant ? { variant: named.variant } : {}) } : usage;
+            case 'fill':
+                return named.name ? { ...op, fill: named.name, ...(named.variant ? { variant: named.variant } : {}) } : usage;
+            case 'colour':
+            case 'color':
+                return value ? { ...op, colour: value } : usage;
+            case 'opacity': {
+                const n = Number(value.replace(/%$/, ''));
+                return value && Number.isFinite(n) ? { ...op, opacity: n } : usage;
+            }
+            case 'moves':
+                return value ? { ...op, moves: value } : usage;
+            case 'inset': {
+                const m = lengthOf(value, units);
+                return null === m ? usage : { ...op, inset: m };
+            }
+            case 'round':
+                return null === onOff ? usage : { ...op, round: onOff };
+            case 'see':
+                return null === onOff ? usage : { ...op, see: onOff };
+            case 'window':
+                return null === onOff ? usage : { ...op, pass: !onOff };
+            default:
+                return value ? { ...op, title: unquote(value) } : usage;
+        }
+    }
+
     private async parseDraft(name: string, rest: string, t: T): Promise<EditOp | EditReply> {
         if ('share' === name || 'team' === name) {
             const sets = await this.setsFrom(rest, t, true);
@@ -5819,6 +6330,21 @@ export function lengthOf(text: string, system: UnitSystem = 'metric'): number | 
     const feet = unit ? /^(ft|feet|foot|')$/.test(unit) : 'imperial' === system;
     const metres = /^(cm|centi)/.test(unit) ? n / 100 : /^(in|inch|inches|")$/.test(unit) ? n * 0.0254 : feet ? n * 0.3048 : n;
     return metres > 0 && metres <= 500 ? metres : null;
+}
+
+//  Whether |place| has no gate nor way out called |name|
+const nameFree = (place: Pick<Place, 'gates' | 'exits'>, name: string) => !(place.gates ?? []).some(g => g.name === name) && !place.exits.some(e => e.name.toLowerCase() === name);
+
+//  A name for a gate in |place| leading to |to|: that place's id, or with a
+//  number after it
+export function gateName(place: Pick<Place, 'gates' | 'exits'>, to: string): string {
+    const base = to.toLowerCase().replace(/[^a-z0-9 -]/g, '').slice(0, 20).replace(/^[^a-z0-9]+/, '') || 'gate';
+    for (let n = 1; ; n++) {
+        const name = 1 === n ? base : `${base} ${n}`;
+        if (nameFree(place, name)) {
+            return name;
+        }
+    }
 }
 
 //  A place id from a title, not one of |taken|

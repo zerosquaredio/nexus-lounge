@@ -66,6 +66,15 @@
           "type": "boolean",
           "description": "For a draft: whether this person may publish it here (else share it with someone who may)."
         },
+        "asks": {
+          "type": "array",
+          "maxLength": 200,
+          "items": {
+            "type": "ref",
+            "ref": "nexus.cyberspace.space.edited#ask"
+          },
+          "description": "The gates waiting for their yes, and their own waiting for others' (1.41)."
+        },
         "why": {
           "type": "string",
           "maxLength": 1000,

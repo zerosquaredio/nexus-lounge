@@ -708,7 +708,10 @@ export function createSite(deps: SiteDeps): Site {
         roomsFor: did => world?.roomsFor(did) ?? [config.space.chat.room],
         arrivalRoom: did =>
             world ? (world.roomOf(did) ?? world.place(world.arrival(did).place)!.room) : config.space.chat.room,
-        entered: did => world?.enter(did),
+        entered: did => {
+            world?.enter(did);
+            building?.arrived(did);
+        },
         left: did => world?.leave(did),
     });
     //  mobs (build_mobs.md): live objects that move, in the places

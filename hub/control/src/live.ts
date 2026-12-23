@@ -51,7 +51,7 @@ import { mudPlayPath, WebTermPath } from './webterm.ts';
 import { acceptWebSocket, isUpgrade, type WsPeer } from './websocket.ts';
 import type { Layout, Point } from './space.ts';
 import { furnitureSeatAt } from './board_places.ts';
-import type { Move, Place, Seat, World } from './world.ts';
+import type { GateFill, Move, Place, Seat, World } from './world.ts';
 import type { NodeOf, RoomScreen, RoomStation } from './stations.ts';
 import { DefaultHeight, DefaultPhysics, type Physics, type Piece } from './physics.ts';
 import type { MobMove, Mobs } from './mobs.ts';
@@ -206,7 +206,11 @@ export interface ZoneEntity {
     physics?: ZonePhysics;
     //  walk-through openings joined in pairs (build_places_physics.md): on
     //  a wall, |at| along it, to a gate of the zone |to|
-    gates?: { name: string; title: string; wall: string; at: number; width: number; height: number; to: string; toGate: string; see?: true; pass?: false }[];
+    gates?: { name: string; title: string; wall: string; at: number; width: number; height: number; to: string; toGate: string; see?: true; pass?: false;
+        //  this side's frame (its library name, and its model), how far back
+        //  it's set, and what fills its opening (its picture's file as image)
+        frame?: { name: string; n: number }; model?: LookRef; inset?: number; round?: boolean;
+        fill?: GateFill & { image?: LookRef } }[];
     //  ways into text worlds (build_places.md §5, stage 3): going through
     //  one opens its board's terminal, null while the board is offline;
     //  stood by as "portal:<name>"
@@ -546,6 +550,12 @@ export const zoneId = (place: string) => `zone:${place}`;
 const modelOf = (m: LookRef | null | undefined): { model?: LookRef } => (m ? { model: m } : {});
 const deckOf = (d: PersonDeck | null | undefined): { deck?: PersonDeck | null } => (undefined === d ? {} : { deck: d });
 
+//  What fills a gate, its picture's file with it
+function filledWith(s: Pick<LiveSources, 'looks'>, fill: GateFill): GateFill & { image?: LookRef } {
+    const image = fill.picture ? s.looks?.libraryLook(fill.picture.name, fill.picture.n, 'picture') : null;
+    return { ...fill, ...(image ? { image } : {}) };
+}
+
 //  A board's room's furniture, each piece in its own model (checked as a
 //  board's look: looks.ts ownLook), drawn as made; a piece whose model
 //  isn't kept yet, or failed, left out
@@ -741,6 +751,10 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                               //  seen through, and a window (the owner's, 2026-12-22)
                               ...(g.see ? { see: true as const } : {}),
                               ...(false === g.pass ? { pass: false as const } : {}),
+                              ...(g.frame ? { frame: g.frame, ...modelOf(s.looks?.libraryLook(g.frame.name, g.frame.n)) } : {}),
+                              ...(undefined !== g.inset ? { inset: g.inset } : {}),
+                              ...(undefined !== g.round ? { round: g.round } : {}),
+                              ...(g.fill ? { fill: filledWith(s, g.fill) } : {}),
                           })),
                       }
                     : {}),

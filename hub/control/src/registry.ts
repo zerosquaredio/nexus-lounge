@@ -80,7 +80,7 @@ interface BbsRow {
     open_proxies: number;
 }
 
-const SchemaVersion = 53;
+const SchemaVersion = 54;
 
 const Schema = `
 CREATE TABLE IF NOT EXISTS bbs (
@@ -393,6 +393,16 @@ CREATE TABLE IF NOT EXISTS sound_ban (
     lifted_at  TEXT
 );
 CREATE INDEX IF NOT EXISTS sound_ban_subject ON sound_ban (subject);
+--  gates asked for (schema 54; gates.ts): one side as it will be made,
+--  waiting for the far place's owners to say yes
+CREATE TABLE IF NOT EXISTS gate_ask (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    by_did     TEXT NOT NULL,
+    from_place TEXT NOT NULL,
+    to_place   TEXT NOT NULL,
+    gate       TEXT NOT NULL,
+    asked_at   TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS house_rules_agreed (
     did        TEXT NOT NULL,
     place      TEXT NOT NULL,

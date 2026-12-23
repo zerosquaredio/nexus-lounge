@@ -26,7 +26,6 @@ import {
     BoxGeometry,
     BufferGeometry,
     CanvasTexture,
-    CircleGeometry,
     Color,
     CylinderGeometry,
     DoubleSide,
@@ -52,6 +51,7 @@ import {
     ShadowMaterial,
     Shape,
     ShapeGeometry,
+    CircleGeometry,
     ConeGeometry,
     OctahedronGeometry,
     Plane,
@@ -84,6 +84,7 @@ import { meshBox, nodeColour, Wires } from './space_wires.js';
 import { gateFrame, waysOf } from './wire_plan.js';
 import { isSphere, lowOf, outlineOf, turnOf as wallTurn } from './room_shape.js';
 import { piecesOf } from './partition.js';
+import { fitFrame, GateFill, openingOf, openingShape, PaneAt } from './space_gates.js';
 import { Globe, PickPixels, StarSky } from './space_globe.js';
 //  how near a dot over the globe's face must be to be picked, pixels
 const FacePickPixels = 4;
@@ -371,6 +372,11 @@ const MaxLamps = 6;
 const LampPower = 7;
 //  how near someone comes for a door that opens "near" to open (doorsAt)
 const DoorNear = 2.2;
+//  what of a gate's frame is behind its wall, drawn again through the
+//  gate's opening by a camera that sees this layer alone (drawPortals); and
+//  what's behind that
+const BehindLayer = 3;
+const BehindWall = new Color(0x04040a);
 //  turning, radians a second, by the arrows or a controller's right stick
 const TurnSpeed = 2.2;
 //  at Debug, the names of things this near one are shown (thingTags_)
@@ -860,6 +866,10 @@ class View3D {
         this.mixers = new Set();
         //  flipbook screens (H45), stepped each frame
         this.flipbooks = new Set();
+        //  what fills gates' openings, moved each frame (space_gates.js), and
+        //  the gates whose frames reach behind their walls, by name
+        this.fills = new Set();
+        this.pockets = new Map();
         //  doors and gates whose looks open and close (their "open" and
         //  "close" clips), checked each frame (doorsAt)
         this.doors = new Set();
@@ -1011,6 +1021,8 @@ class View3D {
 
         try {
             this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: true });
+            //  a gate's frame cut at its wall (framed)
+            this.renderer.localClippingEnabled = true;
         } catch (e) {
             box.textContent = 'This browser could not draw the 3D view.';
             this.stopped = true;
@@ -2717,8 +2729,11 @@ class View3D {
             if (vrm && !(gltf.animations || []).length) {
                 restingPose(vrm);
             }
+            let frame = null;
             if (vrm) {
                 fitAvatar(vrm, model);
+            } else if (look && look.gate) {
+                frame = fitFrame(model, look.gate, extras);
             } else if (size && look && look.asMade) {
                 fitAsMade(model, size);
             } else if (size) {
@@ -2767,6 +2782,9 @@ class View3D {
             }
             for (const h of hide) {
                 h.visible = false;
+            }
+            if (frame) {
+                this.framed(group, model, look.gate, frame, openingOf(extras));
             }
             //  someone's look come: their deck again, at the hip now it has
             //  hips (it hovered while the look was on its way)
@@ -2946,7 +2964,7 @@ class View3D {
             const sun = new DirectionalLight(0xffffff, 1.4);
             sun.position.set(6, 12, 4);
             scene.add(sun);
-            const room = this.buildRoom(far, true);
+            const room = this.buildRoom(far, g.toGate);
             scene.add(room);
             //  its own sky: the real stars, or its builders' colour (else
             //  the view's own background, as here)
@@ -2996,26 +3014,137 @@ class View3D {
         }
     }
 
+    //  A gate's frame on it (wear): its opening cut to the model's, its
+    //  name over it, and where it reaches behind the wall, a hole there
+    framed(group, model, g, frame, opening) {
+        const { tag, fill, far } = group.userData;
+        if (tag) {
+            tag.position.y = Math.max(g.height, frame.top) + 0.3;
+        }
+        const round = undefined === g.round ? !!(opening && opening.round) : g.round;
+        const cut = mesh => {
+            mesh.geometry.dispose();
+            mesh.geometry = openingShape(frame.hole, round);
+            mesh.position.y = frame.hole.y;
+        };
+        cut(fill.mesh);
+        let pane = far ? null : this.portalPanes.get(g.name);
+        if (pane) {
+            cut(pane);
+        }
+        if (far || frame.behind < 0.02) {
+            return;
+        }
+        fill.overHole();
+        if (!pane) {
+            pane = this.gatePane(group, g, round);
+            cut(pane);
+        }
+        //  in the room, only what stands out of the wall; the rest through
+        //  the opening alone
+        const out = new Vector3(Math.sin(group.rotation.y), 0, Math.cos(group.rotation.y));
+        const plane = new Plane().setFromNormalAndCoplanarPoint(out, group.position);
+        const made = new Map();
+        model.traverse(o => {
+            o.layers.enable(BehindLayer);
+            if (o.isMesh) {
+                const own = m => {
+                    if (!made.has(m)) {
+                        const c = m.clone();
+                        c.clippingPlanes = [plane];
+                        made.set(m, c);
+                    }
+                    return made.get(m);
+                };
+                o.material = Array.isArray(o.material) ? o.material.map(own) : own(o.material);
+                o.userData.ownMaterial = !Array.isArray(o.material);
+            }
+        });
+        this.scene.traverse(o => {
+            if (o.isLight) {
+                o.layers.enable(BehindLayer);
+            }
+        });
+        this.pockets.set(g.name, { model, plane, target: null });
+    }
+
+    //  The pane a gate's opening shows a picture in: the far place, or what
+    //  of its frame is behind the wall
+    gatePane(group, g, round) {
+        const pane = new Mesh(openingShape(g, round), portalMaterial(new Color(this.colours.bg)));
+        pane.position.set(0, g.height / 2, PaneAt);
+        pane.userData = { kind: 'gate', name: g.name };
+        group.add(pane);
+        this.portalPanes.set(g.name, pane);
+        return pane;
+    }
+
+    dropPockets() {
+        for (const p of this.pockets.values()) {
+            p.target?.dispose();
+        }
+        this.pockets.clear();
+    }
+
+    //  What of |pocket|'s frame is behind its wall, into the target set:
+    //  over the far place drawn there (|over|), else over the dark
+    drawBehind(pocket, over) {
+        const c = (this.behindCamera ||= new PerspectiveCamera());
+        c.matrixAutoUpdate = false;
+        c.matrixWorldAutoUpdate = false;
+        c.layers.set(BehindLayer);
+        c.projectionMatrix.copy(this.camera.projectionMatrix);
+        c.projectionMatrixInverse.copy(this.camera.projectionMatrixInverse);
+        c.matrixWorld.copy(this.camera.matrixWorld);
+        c.matrixWorldInverse.copy(this.camera.matrixWorldInverse);
+        const { background } = this.scene;
+        const { autoClear } = this.renderer;
+        const shadows = this.renderer.shadowMap.autoUpdate;
+        const others = [...this.pockets.values()].filter(x => x !== pocket && x.model.visible);
+        const wall = pocket.plane.constant;
+        this.scene.background = over ? null : BehindWall;
+        this.renderer.autoClear = !over;
+        this.renderer.shadowMap.autoUpdate = false;
+        others.forEach(x => (x.model.visible = false));
+        //  the wall out of the way (the plane past everything)
+        pocket.plane.constant = 1e6;
+        try {
+            //  in front of all of the far place, not among its things
+            if (over) {
+                this.renderer.clearDepth();
+            }
+            this.renderer.render(this.scene, c);
+        } finally {
+            pocket.plane.constant = wall;
+            others.forEach(x => (x.model.visible = true));
+            this.renderer.shadowMap.autoUpdate = shadows;
+            this.renderer.autoClear = autoClear;
+            this.scene.background = background;
+        }
+    }
+
     //  Each frame, before the view itself: each opening in view drawn
     drawPortals() {
-        if (!this.portals.length || !this.portalPanes) {
+        if (!this.portalPanes || !this.portalPanes.size) {
             return;
         }
         const size = this.renderer.getDrawingBufferSize(new Vector2());
         const scale = 'high' === this.detail ? 1 : 0.5;
         this.camera.updateMatrixWorld();
         const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
-        for (const p of this.portals) {
-            const pane = this.portalPanes.get(p.gate.name);
-            if (!pane) {
+        for (const [name, pane] of this.portalPanes) {
+            const p = this.portals.find(x => x.gate.name === name) || null;
+            const pocket = (!p || p.far) && this.pockets.get(name);
+            if (!p && !pocket) {
                 continue;
             }
             const u = pane.material.uniforms;
-            //  shut to one: frosted; at Low: a haze, the far place not drawn
-            if (!p.far || 'low' === this.detail) {
+            //  shut to one: frosted; at Low: a haze, the far place not
+            //  drawn (a hole in the wall, dark)
+            if ((p && !p.far) || 'low' === this.detail) {
                 u.shown.value = 0;
-                u.frost.value = new Color(p.far ? this.colours.accent : this.colours.dim);
-                u.frostAlpha.value = p.far ? 0.25 : 0.6;
+                u.frost.value = p ? new Color(p.far ? this.colours.accent : this.colours.dim) : BehindWall;
+                u.frostAlpha.value = !p ? 0.9 : p.far ? 0.25 : 0.6;
                 continue;
             }
             if (!frustum.intersectsObject(pane)) {
@@ -3023,9 +3152,20 @@ class View3D {
             }
             const w = Math.max(1, Math.floor(size.x * scale));
             const h = Math.max(1, Math.floor(size.y * scale));
-            if (!p.target || p.target.width !== w || p.target.height !== h) {
-                p.target?.dispose();
-                p.target = new WebGLRenderTarget(w, h);
+            const own = p || pocket;
+            if (!own.target || own.target.width !== w || own.target.height !== h) {
+                own.target?.dispose();
+                own.target = new WebGLRenderTarget(w, h);
+            }
+            u.map.value = own.target.texture;
+            u.size.value.set(size.x, size.y);
+            u.shown.value = 1;
+            const was = this.renderer.getRenderTarget();
+            this.renderer.setRenderTarget(own.target);
+            if (!p) {
+                this.drawBehind(pocket, false);
+                this.renderer.setRenderTarget(was);
+                continue;
             }
             p.camera.projectionMatrix.copy(this.camera.projectionMatrix);
             p.camera.projectionMatrixInverse.copy(this.camera.projectionMatrixInverse);
@@ -3034,13 +3174,11 @@ class View3D {
             p.scene.background = p.sky ?? this.scene.background;
             p.scene.environment = this.scene.environment;
             p.stars?.follow(p.camera);
-            const was = this.renderer.getRenderTarget();
-            this.renderer.setRenderTarget(p.target);
             this.renderer.render(p.scene, p.camera);
+            if (pocket) {
+                this.drawBehind(pocket, true);
+            }
             this.renderer.setRenderTarget(was);
-            u.map.value = p.target.texture;
-            u.size.value.set(size.x, size.y);
-            u.shown.value = 1;
         }
     }
 
@@ -3084,12 +3222,13 @@ class View3D {
     }
 
     //  |far|: a place seen through a see-through gate, built for its own
-    //  scene: none of the view's own settings (the ceiling, the light, the
+    //  scene (|far| the name of its gate one looks out of): none of the view's own settings (the ceiling, the light, the
     //  lamps) taken from it
     buildRoom(zone, far = false) {
         const c = this.colours;
         if (!far) {
             this.portalPanes = new Map();
+            this.dropPockets();
         }
         const looks = zone.looks || {};
         //  the built-in floor and walls: hidden under a room's own model
@@ -3349,31 +3488,55 @@ class View3D {
             geometry.setAttribute('position', new Float32BufferAttribute(ring, 3));
             const loop = new LineLoop(geometry, new LineBasicMaterial({ color: c.accent }));
             gate.add(loop);
-            const disc = new Mesh(new CircleGeometry(0.5, 40), new MeshBasicMaterial({ color: c.accent, transparent: true, opacity: 0.22, side: DoubleSide, depthWrite: false }));
-            disc.scale.set(g.width, g.height, 1);
-            disc.position.y = g.height / 2;
-            if (g.see) {
-                //  seen through (the owner's, 2026-12-22): the opening shows
-                //  the far place, drawn by drawPortals into its pane; from
-                //  the far side (a place seen through) nothing in it, so
-                //  one sees straight in
-                disc.visible = false;
-                if (!far) {
-                    const pane = new Mesh(new PlaneGeometry(g.width, g.height), portalMaterial(new Color(c.bg)));
-                    pane.position.set(0, g.height / 2, 0.03);
-                    pane.userData = { kind: 'gate', name: g.name };
-                    gate.add(pane);
-                    this.portalPanes.set(g.name, pane);
-                }
+            //  its own frame and what fills it (space_gates.js); none on
+            //  the one looked out of, so one sees straight in
+            const looking = far === g.name;
+            const framed = !looking && 'debug' !== this.detail && !!lookUrl(g.model);
+            const round = undefined === g.round ? !framed && !g.see : g.round;
+            const picture = !looking && 'debug' !== this.detail && g.fill && lookUrl(g.fill.image);
+            const fill = new GateFill(looking ? { ...g, see: true, fill: { opacity: 0 } } : g, {
+                usual: c.accent,
+                round,
+                url: picture || null,
+                load: (url, then) =>
+                    this.textures.load(url, t => {
+                        t.colorSpace = SRGBColorSpace;
+                        t.wrapS = RepeatWrapping;
+                        t.wrapT = RepeatWrapping;
+                        then(t);
+                    }),
+            });
+            if (!looking) {
+                this.fills.add(fill);
             }
-            gate.add(disc);
+            if (g.see && !far) {
+                //  seen through (the owner's, 2026-12-22): the opening shows
+                //  the far place, drawn by drawPortals into its pane
+                this.gatePane(gate, g, round);
+            }
+            gate.add(fill.mesh);
             const to = g.to !== zone.id ? nameOfId(g.to) : '';
             const tag = label(`${g.title}${to ? ` to ${to}` : ''}`, c.fg, 0.3, 'place');
             tag.position.set(0, g.height + 0.55, 0.05);
             gate.add(tag);
             gate.userData = { kind: 'gate', name: g.name };
             room.add(gate);
-            this.wear(gate, looks.gate, [g.width, g.height, 0.4], [loop, disc], gate.userData);
+            const click = { ...gate.userData };
+            //  whoever comes near on either side opens it (doorsAt)
+            Object.assign(gate.userData, {
+                tag,
+                fill,
+                far: !!far,
+                sides: [
+                    [zone.id, g.name],
+                    [g.to, g.toGate],
+                ],
+            });
+            if (framed) {
+                this.wear(gate, { ...g.model, gate: g }, null, [loop], click);
+            } else if (!looking) {
+                this.wear(gate, looks.gate, [g.width, g.height, 0.4], g.fill ? [loop] : [loop, fill.mesh], click);
+            }
         }
 
         //  portals: a pillar of light, its title above
@@ -3989,6 +4152,29 @@ class View3D {
         return true;
     }
 
+    //  Whether anyone, or a creature, is at gate |name| of place |id|:
+    //  going through it, or (|near|) within DoorNear of it
+    someoneAt(id, name, near) {
+        const state = this.map.state();
+        const zone = state.entities.get(id);
+        const g = zone && zone.layout && (zone.gates || []).find(x => x.name === name);
+        if (!g) {
+            return false;
+        }
+        const f = gateFrame(zone, g);
+        const here = item => {
+            if (!item.at) {
+                return false;
+            }
+            if (item.near === 'gate:' + name) {
+                return true;
+            }
+            const p = near ? this.map.posAt(item, zone) : null;
+            return !!p && Math.hypot(p.x - f.x, p.z - f.z) < DoorNear;
+        };
+        return [...state.presence.values()].some(p => 'world' === p.source && p.place === id && here(p)) || this.map.mobsAt(id).some(here);
+    }
+
     //  Doors and gates that open (wear): open while someone is going
     //  through (their spot "exit:NAME", walking up to it or come through
     //  it) or, for a door that opens "near" (the default), stands within
@@ -4009,7 +4195,9 @@ class View3D {
             }
             const d = g.userData.opening;
             let wanted = false;
-            if (zone) {
+            if (zone && g.userData.sides && !(d instanceof Waker)) {
+                wanted = g.userData.sides.some(([id, name]) => this.someoneAt(id, name, 'near' === d.opens));
+            } else if (zone) {
                 g.getWorldPosition(at);
                 for (const [, m] of this.movers) {
                     //  people and creatures, not things: a thing standing
@@ -5119,7 +5307,11 @@ class View3D {
                 continue;
             }
             const k = o.userData.kind;
-            if (/^(turn|lift|corner|feature|door|built|anchor|front|leanF|leanS|sizeX|sizeY|sizeZ)$/.test(k)) {
+            if (/^(turn|lift|corner|feature|door|gate|built|anchor|front|leanF|leanS|sizeX|sizeY|sizeZ)$/.test(k)) {
+                //  (a part of a door's or gate's look: the whole of it)
+                while (('door' === k || 'gate' === k) && o.parent && o.parent.userData.kind === k) {
+                    o = o.parent;
+                }
                 return { kind: k, o, point: hit.point };
             }
             if ('floor' === k) {
@@ -5176,7 +5368,7 @@ class View3D {
             this.drag = { kind: 'turn', id: t.id, from: mover.group.position.clone(), facing: t.facing || 0, moved: false };
         } else if ('lift' === hit.kind && mover) {
             this.drag = { kind: 'lift', id: t.id, from: mover.group.position.clone(), y0: e.clientY, moved: false };
-        } else if ('door' === hit.kind || 'feature' === hit.kind || 'corner' === hit.kind) {
+        } else if ('door' === hit.kind || 'gate' === hit.kind || 'feature' === hit.kind || 'corner' === hit.kind) {
             //  held where it was taken, at the height it was taken (the
             //  pointer measured there, not on the floor below)
             const level = hit.point ? hit.point.y : 0;
@@ -5278,6 +5470,18 @@ class View3D {
             const k = this.camera.position.distanceTo(d.from) / (this.h || 500);
             const y = Math.max(this.low || 0, Math.min(this.ceiling || WallHeight, d.from.y + (d.y0 - e.clientY) * k * 1.2));
             d.preview = { x: d.from.x, y: snapTo(y, fine), z: d.from.z };
+        } else if ('gate' === d.kind) {
+            //  along any wall
+            const at = this.grabbed(e, d);
+            const g = (zone.gates || []).find(x => x.name === d.name);
+            if (at && g) {
+                const o = outlineOf(zone.layout.size);
+                const near = o.nearest(at);
+                const most = Math.max(0, o.halfOf(near.wall) - g.width / 2);
+                const p = o.spot(near.wall, Math.max(-most, Math.min(most, snapTo(near.at, fine))));
+                d.o.position.set(p.x, 0, p.z);
+                d.o.rotation.y = wallTurn(p.n);
+            }
         } else if ('door' === d.kind) {
             //  along its own wall only
             const at = this.grabbed(e, d);
@@ -5352,7 +5556,11 @@ class View3D {
         }
         //  not dragged: a tap
         const hit = p.hit || { kind: null };
-        if ('door' === hit.kind) {
+        if ('gate' === hit.kind && !held) {
+            this.map.select('gate:' + hit.o.userData.name);
+            return;
+        }
+        if ('door' === hit.kind || 'gate' === hit.kind) {
             //  held: through it, as outside build mode
             if (held) {
                 this.map.send('go', { exit: hit.o.userData.name });
@@ -5409,6 +5617,9 @@ class View3D {
             this.map.edit({ op: 'move', thing: id, at: { x: d.from.x, y: d.preview.y, z: d.from.z } }, r => this.answered(r));
         } else if ('door' === d.kind) {
             this.map.edit({ op: 'door', name: d.name, at: { x: d.o.position.x, z: d.o.position.z } }, r => this.answered(r, true));
+        } else if ('gate' === d.kind) {
+            this.map.select('gate:' + d.name);
+            this.map.edit({ op: 'gate', name: d.name, at: { x: d.o.position.x, z: d.o.position.z } }, r => this.answered(r, true));
         } else if ('feature' === d.kind) {
             this.map.edit({ op: 'feature', name: d.name, at: { x: d.o.position.x, z: d.o.position.z } }, r => this.answered(r, true));
         } else if ('size' === d.kind && d.x) {
@@ -5439,7 +5650,7 @@ class View3D {
     //  a drag given up: what it moved put back
     cancelDrag(d = this.drag) {
         this.drag = null;
-        if (d && d.moved && ('door' === d.kind || 'feature' === d.kind || 'size' === d.kind)) {
+        if (d && d.moved && ('door' === d.kind || 'gate' === d.kind || 'feature' === d.kind || 'size' === d.kind)) {
             this.redrawRoom();
         }
     }
@@ -5864,6 +6075,13 @@ class View3D {
         this.doorsAt(zone);
         for (const mixer of this.mixers) {
             mixer.update(dt);
+        }
+        for (const f of this.fills) {
+            if (f.mesh.userData.gone) {
+                this.fills.delete(f);
+            } else if (!this.still) {
+                f.tick(performance.now() / 1000);
+            }
         }
         if (this.flipbooks.size) {
             const seconds = performance.now() / 1000;
@@ -6460,6 +6678,7 @@ class View3D {
         }
         this.globes.clear();
         this.dropPortals();
+        this.dropPockets();
         clearTimeout(this.toldTimer);
         this.effects(false);
         if (this.audio) {

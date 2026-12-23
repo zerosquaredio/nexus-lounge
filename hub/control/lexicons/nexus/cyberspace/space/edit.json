@@ -203,6 +203,28 @@
           },
           "description": "For facts (1.2): where a hand holds it, each {at}: a point {x, y, z} in metres in the thing's own frame (x to its right, y up from where it stands, z ahead), and facing, degrees round from the thing's. An empty list takes them all away."
         },
+        "see": {
+          "type": "boolean",
+          "description": "For gate (1.41): the far place seen through it, from both sides. For gate also: name, to (the place it leads to: made, or asked of its owners), at (the nearest wall to it), look and variant (this side's frame, none), colour, title and remove; and width, height, inset (metres) and opacity (0 to 100), numbers Lexicon has no type for."
+        },
+        "pass": {
+          "type": "boolean",
+          "description": "For gate (1.41): gone through; false, a window."
+        },
+        "round": {
+          "type": "boolean",
+          "description": "For gate (1.41): this side's opening an oval; unsaid, as its frame's is."
+        },
+        "fill": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "For gate (1.41): what fills this side's opening: usual, none, plain, swirl, ripple, mist, stars, or a library picture's name (with variant)."
+        },
+        "moves": {
+          "type": "string",
+          "maxLength": 8,
+          "description": "For gate (1.41): how its picture moves: still, drift or spin."
+        },
         "openings": {
           "type": "array",
           "maxLength": 8,
