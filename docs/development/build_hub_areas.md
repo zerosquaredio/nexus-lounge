@@ -131,3 +131,11 @@ chance to move and fix them somewhere." **Built** (space 1.42):
   hasn't been fixed yet; other new things (gates, members' objects) turning
   up there; the ANSI doors (§4); a newcomer drawn as wire frame until its
   sysop finishes it.
+
+## 8. The outdoor space's look (2026-12-23)
+
+The owner's: **realistic, not cartoony**; it could be a small run-down,
+derelict or post-apocalyptic town or neighbourhood. A first search for CC BY
+models (rockets, buildings, playground, street) is shortlisted with pictures
+outside the repo, in `art-drafts/lot-picks`; nothing downloaded or chosen
+yet. To be built on a local hub first.
