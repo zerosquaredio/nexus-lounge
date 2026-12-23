@@ -1,7 +1,7 @@
 # The hub's own areas: a design
 
 Status: the owner's vision (2026-12-23). The entryway tried on a local hub
-(§6), not on the live one; the rest not built.
+(§6), and dynamic places (§7) built; neither on the live hub yet.
 The parts it stands on (a sphere room, gates with frames, see-through
 gates, Earth Orbit) are live.
 
@@ -106,7 +106,28 @@ white door behind them on the south wall. Built for it (space 1.42):
 - The chess table and its two chairs go to the Workshop for now (the
   owner's), and the Garden's and the Cellar's ways are to leave the
   entryway.
-- **Boards and their live objects always stand in the entryway today**
-  (`live.ts`), whatever place their doors are in: a setting for where they
-  stand is needed before the white room can be empty.
+- The boards stay in the white room for now (the owner's, 2026-12-23), to
+  the left and right of the chairs, each fixed there (§7).
 - Not yet: a soft shadow under things at Low; the door's leaves opening.
+
+## 7. Dynamic places, and where boards stand (2026-12-23)
+
+The owner's: "a way to designate rooms as dynamic, where things like BBS
+and board doors could appear and be randomly placed until an admin has a
+chance to move and fix them somewhere." **Built** (space 1.42):
+
+- **A place's `dynamic`** (`/dynamic on`, **New boards appear here** in
+  Floor & walls; the hub's admins). A board with no spot of its own stands
+  there, scattered clear of doors, gates, built things, the arrival spot and
+  the other boards. The spot is by chance but comes from the board's name,
+  so it stays put until something is stood on it. With several dynamic
+  places each board keeps to one; with none, the entryway, as ever.
+- **A board fixed** (`/board NAME here`; `loose` lets it go): the place's
+  `spots`, as `leaf:NAME`, in one place at a time (`World.standsIn`).
+- **What goes with it:** its live objects. **The doors to a board's rooms
+  and a MUD's entrance:** a new one opens on a wall of the place its board
+  stands in, and then stays; `hubctl world door` moves it, as before.
+- *Not yet:* dragging a board in build mode; a list for admins of what
+  hasn't been fixed yet; other new things (gates, members' objects) turning
+  up there; the ANSI doors (§4); a newcomer drawn as wire frame until its
+  sysop finishes it.

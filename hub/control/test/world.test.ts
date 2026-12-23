@@ -268,3 +268,46 @@ describe("a place's start", () => {
         }
     });
 });
+
+describe('dynamic places', () => {
+    const Boards = ['alpha', 'beta', 'gamma', 'delta'];
+    const made = (garden: Record<string, unknown> = {}, entry: Record<string, unknown> = {}) => {
+        const world = new World(
+            makeConfig({
+                space: {
+                    enabled: true,
+                    places: [{ ...Places[0], ...entry }, { ...Places[1], size: [30, 24], ...garden }, Places[2]],
+                },
+            })
+        );
+        world.boards = () => Boards;
+        world.boardsIn = place => Boards.filter(b => place === world.standsIn(b));
+        return world;
+    };
+
+    it('boards stand in the entryway where there is none, and in a dynamic one where there is, scattered clear of what is there', () => {
+        assert.deepEqual(made().boardsIn('entry'), Boards);
+        const world = made({ dynamic: true, start: { at: [0, 0], facing: 0 } });
+        world.madeIn = () => [{ at: { x: 8, y: 0, z: 6 }, r: 2 }];
+        assert.deepEqual(world.boardsIn('garden'), Boards);
+        assert.deepEqual(world.boardsIn('entry'), []);
+        const { spots } = world.layout('garden')!;
+        const at = Boards.map(b => spots[`leaf:${b}`]!);
+        const apart = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+        at.forEach((a, i) => {
+            assert.ok(Math.abs(a.x) < 15 && Math.abs(a.z) < 12, 'inside');
+            assert.ok(apart(a, { x: 8, z: 6 }) >= 4, 'clear of the furniture');
+            assert.ok(apart(a, { x: 0, z: 0 }) >= 3.5, 'and of where people come in');
+            at.slice(i + 1).forEach(b => assert.ok(apart(a, b) >= 4, 'and of each other'));
+        });
+        assert.deepEqual(world.layout('garden')!.spots, spots, 'the same each time');
+    });
+
+    it('one with a spot of its own stands there, dynamic place or not', () => {
+        const world = made({ dynamic: true }, { spots: { 'leaf:beta': [-4, 0] } });
+        assert.equal(world.standsIn('beta'), 'entry');
+        assert.deepEqual([world.layout('entry')!.spots['leaf:beta']!.x, world.layout('entry')!.spots['leaf:beta']!.z], [-4, 0]);
+        assert.equal(world.standsIn('alpha'), 'garden');
+        assert.throws(() => made({ dynamic: 'yes' }), /dynamic is true/);
+    });
+});

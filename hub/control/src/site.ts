@@ -736,16 +736,13 @@ export function createSite(deps: SiteDeps): Site {
                   still: () => liveObjects.deps.objects.resting().map(r => r.object),
                   labelOf: shownAs,
                   things: place => {
-                      if (place !== world.entry.id) {
-                          return [];
-                      }
                       const leaves = registry
                           .list()
-                          .filter(b => 'active' === b.state)
+                          .filter(b => 'active' === b.state && place === world.standsIn(b.name))
                           .map(b => ({ id: `leaf:${b.name}`, kind: 'leaf' as const, name: b.name }));
                       const objects = liveObjects.deps.objects
                           .objects()
-                          .filter(o => !o.mob)
+                          .filter(o => !o.mob && place === world.standsIn(o.bbs))
                           .map(o => ({ id: mobId(o), kind: 'object' as const, name: o.title }));
                       return [...leaves, ...objects];
                   },
@@ -758,7 +755,7 @@ export function createSite(deps: SiteDeps): Site {
               })
             : null;
     //  Each board object and mob an instance in the world store (H36 step 1):
-    //  a mob at its home, anything else in the entryway where it stands now,
+    //  a mob at its home, anything else where its board stands,
     //  each with an id that lasts. One gone for an hour, once the hub has
     //  been up that long (so objects still loading after a start don't go),
     //  is taken away
@@ -769,7 +766,7 @@ export function createSite(deps: SiteDeps): Site {
             try {
                 for (const o of liveObjects.entities()) {
                     const home = o.mob?.home;
-                    const place = home && world.place(home) ? home : world.entry.id;
+                    const place = home && world.place(home) ? home : o.owner.startsWith('leaf:') ? world.standsIn(o.owner.slice(5)) : world.entry.id;
                     worldStore.ensure(o.id, o.record, place, { kind: o.mob ? 'mob' : 'object' }, 'hub');
                     seen.set(o.id, now());
                 }
@@ -1037,10 +1034,10 @@ export function createSite(deps: SiteDeps): Site {
     }
     if (liveObjects) {
         liveObjects.mobs = mobs;
-        //  an object runs while anyone is in its room: a board's, the
-        //  entryway, where its board stands (live.ts); a mob always runs
+        //  an object runs while anyone is in its room: a board's, where
+        //  its board stands (live.ts); a mob always runs
         if (world) {
-            liveObjects.watched = () => world.anyoneIn(world.entry.id);
+            liveObjects.watched = o => world.anyoneIn(world.standsIn(o.bbs));
             world.onMove(m => {
                 if (m.to?.place !== m.from?.place) {
                     liveObjects.roomsChanged();
@@ -1048,16 +1045,15 @@ export function createSite(deps: SiteDeps): Site {
             });
         }
     }
-    //  where things stand (space.ts): the boards in the entryway, as the
+    //  where things stand (space.ts): each board in its place, as the
     //  live model shows them; a mob where it is; an object by its board
     if (world) {
-        world.boardsIn = place =>
-            place === world.entry.id
-                ? registry
-                      .list()
-                      .filter(b => 'active' === b.state && !!presence?.ratingAllowed(b))
-                      .map(b => b.name)
-                : [];
+        world.boards = () =>
+            registry
+                .list()
+                .filter(b => 'active' === b.state && !!presence?.ratingAllowed(b))
+                .map(b => b.name);
+        world.boardsIn = place => (world.place(place)?.owner ? [] : world.boards()).filter(b => place === world.standsIn(b));
         world.thingAt = (id, place) => {
             //  a thing builders made (building.ts)
             if (id.startsWith('built:')) {
@@ -1215,7 +1211,7 @@ export function createSite(deps: SiteDeps): Site {
             }
             //  each as last let open while a change to it waits
             const rooms = boardPlaces.shownOf(bbs).filter(r => 'refused' !== boardPlaces.statusOf(placeIdOf(bbs, r.id)));
-            const host = boardPlaces.doorOf(bbs) ?? world.entry.id;
+            const host = boardPlaces.doorOf(bbs) ?? world.standsIn(bbs);
             //  its door, an instance in the world store, where it opens from
             if (rooms.length) {
                 worldStore?.ensure(`door:${bbs}`, `board:${bbs}`, host, { kind: 'door' }, 'hub');
@@ -1237,7 +1233,7 @@ export function createSite(deps: SiteDeps): Site {
             for (const m of registry.systems().filter(b => 'mud' === b.kind && 'active' === b.state)) {
                 const e = registry.entrance(m.name);
                 if (e) {
-                    const host = boardPlaces.doorOf(m.name) ?? world.entry.id;
+                    const host = boardPlaces.doorOf(m.name) ?? world.standsIn(m.name);
                     now.set(m.name, { place: entrancePlace(e, host), host });
                 }
             }

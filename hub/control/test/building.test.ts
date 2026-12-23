@@ -1620,7 +1620,7 @@ describe("the hub's command list (step 3c)", () => {
     it("names every command, with how it is typed and what it does, in the reader's language", () => {
         const { building } = made();
         const list = building.commands('en');
-        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'wakes', 'heights', 'satellites', 'doorway', 'window', 'openings', 'connect', 'disconnect', 'floor', 'walls', 'sky', 'grid', 'tint', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'gate', 'gates', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
+        assert.deepEqual(list.map(c => c.name), ['build', 'make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'dynamic', 'board', 'features', 'dig', 'size', 'tilt', 'undig', 'carry', 'kit', 'kits', 'physics', 'paint', 'inflate', 'deflate', 'changes', 'react', 'flight', 'model', 'shape', 'wakes', 'heights', 'satellites', 'doorway', 'window', 'openings', 'connect', 'disconnect', 'floor', 'walls', 'sky', 'grid', 'tint', 'take', 'drop', 'sit', 'stand', 'tune', 'interface', 'files', 'copy', 'throw', 'grab', 'touch', 'home', 'exit', 'gate', 'gates', 'builders', 'moderators', 'houserules', 'agree', 'undo', 'history', 'draft', 'publish', 'conflicts', 'keep', 'discard', 'share', 'team', 'drafts']);
         assert.deepEqual(list[1], { name: 'make', usage: '/make KIND "NAME" [by FEATURE]', about: 'make a seat, sign, light, partition or decoration', map: 'Build, a kind in the bar, then click the floor' });
         assert.ok(list.every(c => c.usage.startsWith(`/${c.name}`) && c.about && !c.about.startsWith('command.')));
     });
@@ -1850,5 +1850,32 @@ describe('drafts (step 3b)', () => {
         assert.equal(building.drafting(Ben), false);
         assert.match(await building.say(Ben, '/make seat stool'), /can't build in The Garden/);
         assert.deepEqual(Object.keys(drafts.get(Ana, 'garden')!.things), []);
+    });
+});
+
+describe('where boards stand (build_hub_areas.md §7)', () => {
+    it("an admin makes a place dynamic, fixes a board where they stand, and lets it go; a place's owner may not", async () => {
+        const { building, world, store } = made();
+        world.boards = () => ['coolbbs'];
+        world.enter(Ana);
+        world.go(Ana, 'north');
+        assert.match(await building.say(Ana, '/dynamic on'), /Only the hub's admins/);
+        assert.match(await building.say(Ana, '/board coolbbs here'), /Only the hub's admins/);
+        building.deps.rights.deps.isAdmin = did => did === Ana;
+        const raw = (id: string) => (store.rawPlaces() as { id: string; dynamic?: true; spots?: Record<string, unknown> }[]).find(p => id === p.id)!;
+        assert.equal(world.standsIn('coolbbs'), 'entry');
+        assert.match(await building.say(Ana, '/dynamic on'), /The Garden is dynamic now/);
+        assert.equal(world.standsIn('coolbbs'), 'garden');
+        assert.match(await building.say(Ana, '/dynamic off'), /isn't dynamic now/);
+        assert.equal(raw('garden').dynamic, undefined);
+        assert.match(await building.say(Ana, '/board coolbbs here'), /coolbbs stands here in The Garden now/);
+        assert.equal(world.standsIn('coolbbs'), 'garden');
+        assert.match(await building.say(Ana, '/board nosuch here'), /no board called nosuch/);
+        //  to another place: out of the one it was in
+        world.go(Ana, 'south');
+        assert.ok((await building.edit(Ana, { op: 'board', name: 'coolbbs', at: { x: -3, z: 1 } })).ok);
+        assert.deepEqual([raw('entry').spots, raw('garden').spots], [{ 'leaf:coolbbs': [-3, 1] }, undefined]);
+        assert.match(await building.say(Ana, '/board coolbbs loose'), /no spot of its own now/);
+        assert.equal(raw('entry').spots, undefined);
     });
 });

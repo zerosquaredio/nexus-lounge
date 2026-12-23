@@ -195,6 +195,8 @@ export interface ZoneEntity {
     //  where people come in who come by no door or gate, and the way they
     //  face (degrees clockwise from north), where its builders set it
     start?: { at: Point; facing: number };
+    //  boards with no spot of their own stand here, scattered
+    dynamic?: true;
     //  its looks by slot (looks.ts PlaceSlots): its board's over the
     //  hub's; a slot left out is the view's built-in shape
     looks?: Record<string, LookRef>;
@@ -644,7 +646,6 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
     };
 
     const world = s.chat && s.config.space.chat.enabled ? (s.world ?? null) : null;
-    const entryZone = world ? zoneId(world.entry.id) : null;
     for (const bbs of s.registry.list()) {
         if ('active' !== bbs.state || !s.presence.ratingAllowed(bbs)) {
             continue;
@@ -660,7 +661,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
             online: bbs.connected,
             terminal: terminalOf(s, bbs.name),
             emblem: s.emblemOf?.(bbs) ?? null,
-            ...(entryZone ? { zone: entryZone } : {}),
+            ...(world ? { zone: zoneId(world.standsIn(bbs.name)) } : {}),
             ...modelOf(s.looks?.pick(bbs.name, ['board'])),
         });
     }
@@ -736,6 +737,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 ...(false === p.grid ? { grid: false as const } : {}),
                 ...(false === p.tint ? { tint: false as const } : {}),
                 ...(p.start ? { start: p.start } : {}),
+                ...(p.dynamic ? { dynamic: true as const } : {}),
                 room: p.room,
                 entry: p.entry,
                 layout: world.layout(p.id)!,
@@ -851,7 +853,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
     const objects = (s.objects?.() ?? [])
         .filter(o => shown.has(o.owner) || 'hub' === o.owner)
         //  a mob is in its own place; other objects where their boards are
-        .map(o => (entryZone && !o.mob ? { ...o, zone: entryZone } : o))
+        .map(o => (world && !o.mob ? { ...o, zone: zoneId(o.owner.startsWith('leaf:') ? world.standsIn(o.owner.slice(5)) : world.entry.id) } : o))
         //  its look: its board's, else the hub's, for a mob or its type
         //  (its record's own model over those, a mob's own look)
         .map(({ ownModel, ...o }) => {

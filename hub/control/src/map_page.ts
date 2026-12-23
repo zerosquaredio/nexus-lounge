@@ -4421,6 +4421,16 @@ ${RoomSoundJs}
                     startWrap.appendChild(startNone);
                 }
                 surfBox.appendChild(startWrap);
+                //  boards with no spot of their own stand here (/dynamic on|off)
+                var dynWrap = html('label', '', 'surface');
+                var dynBox = document.createElement('input');
+                dynBox.type = 'checkbox';
+                dynBox.checked = !!(zone && zone.dynamic);
+                dynBox.title = 'Dynamic: boards with no spot of their own stand here, scattered, till an admin fixes each somewhere (admins only)';
+                dynBox.addEventListener('change', function () { edit({ op: 'dynamic', on: dynBox.checked }); });
+                dynWrap.appendChild(dynBox);
+                dynWrap.appendChild(document.createTextNode(' New boards appear here'));
+                surfBox.appendChild(dynWrap);
                 var sclose = html('button', 'Close', 'small');
                 sclose.type = 'button';
                 sclose.addEventListener('click', function () { surfacesOpen = false; showBuild(); focusView(); });

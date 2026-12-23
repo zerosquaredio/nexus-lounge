@@ -62,6 +62,8 @@ export const Commands = [
     'remove',
     'feature',
     'start',
+    'dynamic',
+    'board',
     'features',
     'dig',
     'size',
@@ -125,7 +127,7 @@ export const Commands = [
 
 //  the commands and edits that change a place (or a draft), told to the
 //  room as a run
-const Changes = new Set(['make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'size', 'dig', 'exit', 'gate', 'undo', 'set', 'keep', 'floor', 'walls', 'sky', 'grid', 'tint', 'surface']);
+const Changes = new Set(['make', 'move', 'turn', 'describe', 'rename', 'write', 'remove', 'feature', 'start', 'dynamic', 'board', 'size', 'dig', 'exit', 'gate', 'undo', 'set', 'keep', 'floor', 'walls', 'sky', 'grid', 'tint', 'surface']);
 //  how long a run waits for another edit before the room is told of it
 export const QuietMs = 10_000;
 //  the commands about drafts themselves
@@ -150,6 +152,8 @@ export const EditOps = [
     'remove',
     'feature',
     'start',
+    'dynamic',
+    'board',
     'size',
     'dig',
     'exit',
@@ -713,6 +717,10 @@ const Done = new Set([
     'build.feature.gone',
     'build.start.set',
     'build.start.none',
+    'build.dynamic.on',
+    'build.dynamic.off',
+    'build.board.fixed',
+    'build.board.loose',
     'build.feature.named',
     'build.door.moved',
     'build.sized',
@@ -1361,6 +1369,15 @@ export class Building {
         this.resets = new ResetTimes(deps.store.db);
         //  its partitions stop walking (web/partition.js)
         deps.world.blocksIn = place => this.blocksIn(place);
+        deps.world.madeIn = place =>
+            this.store
+                .instances(place)
+                .filter(i => isBuilt(i) && !i.data.heldBy)
+                .flatMap(i => {
+                    const at = this.pointOf(i.id);
+                    const size = (this.resolve(i).data.size as { x: number; y: number; z: number } | undefined) ?? KindSizes[String(i.data.kind)] ?? KindSizes.decoration!;
+                    return at ? [{ at, r: Math.hypot(size.x, size.z) / 2 }] : [];
+                });
         //  what someone holds goes with them, where it may (step 10a)
         deps.world.onMove?.(m => {
             try {
@@ -2658,6 +2675,53 @@ export class Building {
                 await this.changePlaces(did, place, raw => ({ ...raw, start: { at: [round(at.x), round(at.z)], facing } }), `start, facing ${wayOf(facing)}`);
                 return r('build.start.set', { place: placeName, way: wayOf(facing) });
             }
+            case 'dynamic': {
+                //  where boards with no spot of their own stand: the hub's
+                //  to say, as they are its boards
+                if (HubActor !== did && !this.deps.rights.deps.isAdmin(did)) {
+                    return r('build.board.admins');
+                }
+                if (undefined === op.on) {
+                    return r('build.usage.dynamic');
+                }
+                await this.changePlaces(did, place, raw => {
+                    const next = { ...raw };
+                    delete next.dynamic;
+                    return op.on ? { ...next, dynamic: true } : next;
+                }, `dynamic ${op.on ? 'on' : 'off'}`);
+                return r(`build.dynamic.${op.on ? 'on' : 'off'}`, { place: placeName });
+            }
+            case 'board': {
+                //  a board fixed at a spot here, wherever it stood; or let
+                //  go again (remove), to a dynamic place or the entryway
+                if (HubActor !== did && !this.deps.rights.deps.isAdmin(did)) {
+                    return r('build.board.admins');
+                }
+                const name = (op.name ?? '').trim().toLowerCase();
+                if (!/^[a-z0-9-]{1,40}$/.test(name)) {
+                    return r('build.usage.board');
+                }
+                if (HubActor !== did && !world.boards().includes(name)) {
+                    return r('build.board.unknown', { name });
+                }
+                const key = `leaf:${name}`;
+                const at = op.at ? this.exactly(place, op.at) : here;
+                const raws = this.sp.rawPlaces() as Record<string, unknown>[];
+                const had = raws.filter(p => key in ((p.spots ?? {}) as object)).map(p => String(p.id));
+                await this.setPlaces(
+                    did,
+                    place.id,
+                    raws.map(p => {
+                        const { [key]: _, ...others } = (p.spots ?? {}) as Record<string, unknown>;
+                        const { spots: __, ...without } = p;
+                        const spots = !op.remove && p.id === place.id ? { ...others, [key]: [round(at.x), round(at.z)] } : others;
+                        return Object.keys(spots).length ? { ...without, spots } : without;
+                    }),
+                    op.remove ? `board ${name} let go` : `board ${name} fixed`,
+                    [...new Set([place.id, ...had])]
+                );
+                return op.remove ? r('build.board.loose', { name }) : r('build.board.fixed', { name, place: placeName });
+            }
             case 'door': {
                 //  a door slid along its own wall (decision 6), kept in the
                 //  place's spots; the room on its other side keeps its own
@@ -3839,6 +3903,15 @@ export class Building {
                     return rest ? r('build.thing.unknown', { name: unquote(rest) }) : r('build.usage.remove');
                 }
                 return { op: 'remove', thing: thing.id };
+            }
+            case 'dynamic': {
+                const said = rest.trim().toLowerCase();
+                return 'on' === said || 'off' === said ? { op: 'dynamic', on: 'on' === said } : r('build.usage.dynamic');
+            }
+            case 'board': {
+                //  /board NAME here, /board NAME loose
+                const m = /^(\S+)\s+(here|loose)$/i.exec(unquote(rest).trim());
+                return m ? { op: 'board', name: m[1]!, ...('loose' === m[2]!.toLowerCase() ? { remove: true } : {}) } : r('build.usage.board');
             }
             case 'start': {
                 //  /start here [facing WAY], /start none

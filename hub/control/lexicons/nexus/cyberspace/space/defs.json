@@ -302,6 +302,10 @@
           "type": "unknown",
           "description": "Where people come in who come by no door or gate, where its builders set it (1.42): at, a point {x, y, z} in metres from the place's middle, and facing, degrees clockwise from north; near its middle where left out."
         },
+        "dynamic": {
+          "type": "boolean",
+          "description": "True: boards with no spot of their own stand here, scattered, till an admin fixes each somewhere (1.42)."
+        },
         "stations": {
           "type": "array",
           "maxLength": 100,

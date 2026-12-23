@@ -128,6 +128,7 @@ import {
     type Point,
     type Shape,
     type Size,
+    type Stands,
 } from './space.ts';
 
 export interface Exit {
@@ -225,6 +226,9 @@ export interface Place {
     //  sent there), and the way they face; near its middle where it
     //  doesn't say
     start?: Start;
+    //  boards with no spot of their own stand here, scattered, till an
+    //  admin fixes each somewhere (build_hub_areas.md §7)
+    dynamic?: true;
     //  ways into text worlds (build_places.md §5, stage 3): going through
     //  one opens its board's terminal; stood by as "portal:<name>"
     portals?: Portal[];
@@ -725,6 +729,9 @@ export function placesOf(config: HubConfig): Place[] {
         if (undefined !== p.tint && false !== p.tint) {
             throw bad(`${id}'s tint is false, or left out for its walls tinted`);
         }
+        if (undefined !== p.dynamic && true !== p.dynamic) {
+            throw bad(`${id}'s dynamic is true, or left out`);
+        }
         let start: Start | undefined;
         if (undefined !== p.start) {
             const s = (p.start && 'object' === typeof p.start ? p.start : {}) as Record<string, unknown>;
@@ -905,6 +912,7 @@ export function placesOf(config: HubConfig): Place[] {
             ...(false === p.grid ? { grid: false as const } : {}),
             ...(false === p.tint ? { tint: false as const } : {}),
             ...(start ? { start } : {}),
+            ...(true === p.dynamic ? { dynamic: true as const } : {}),
         });
     }
     const byId = new Map(places.map(p => [p.id, p]));
@@ -1043,6 +1051,10 @@ export class World {
     //  person stands (a mob; an object, by its board), and the other things
     //  standing in a place (mobs), so nobody is put on top of them
     boardsIn: (place: string) => string[] = () => [];
+    //  every board there is; and what builders made in a place, and how far
+    //  round each is its own, for boards scattered there to keep clear of
+    boards: () => string[] = () => [];
+    madeIn: (place: string) => Stands[] = () => [];
     thingAt: (id: string, place: string) => Point | null = () => null;
     othersIn: (place: string) => { id: string; at: Point }[] = () => [];
     //  boards' rooms (build_board_places.md): whether one is open to
@@ -1070,12 +1082,40 @@ export class World {
 
     maxSpeed: number;
 
+    //  The hub's place a board stands in: the one with a spot of its own for
+    //  it; else a dynamic one (of several, by its name, so it stays); else
+    //  the entryway
+    standsIn(board: string): string {
+        const hubs = this.places.filter(p => !p.owner && !p.draftOf);
+        const fixed = hubs.find(p => p.spots?.[`leaf:${board}`]);
+        if (fixed) {
+            return fixed.id;
+        }
+        const open = hubs.filter(p => p.dynamic);
+        if (!open.length) {
+            return this.entry.id;
+        }
+        let n = 0;
+        for (const c of board) {
+            n = (n * 31 + c.charCodeAt(0)) >>> 0;
+        }
+        return open[n % open.length]!.id;
+    }
+
     //  A place's layout: its size, and where its doors and boards are
     layout(placeId: string): Layout | null {
         const p = this.byId.get(placeId);
-        return p
-            ? layoutOf(p.size, p.exits.map(e => e.name), this.boardsIn(p.id), p.spots, (p.portals ?? []).map(x => x.name))
+        if (!p) {
+            return null;
+        }
+        const scatter = p.dynamic
+            ? [
+                  ...this.madeIn(p.id),
+                  ...(p.gates ?? []).map(g => ({ at: gateCentre(p.size, g), r: 1.5 })),
+                  ...(p.start ? [{ at: p.start.at, r: 1.5 }] : []),
+              ]
             : null;
+        return layoutOf(p.size, p.exits.map(e => e.name), this.boardsIn(p.id), p.spots, (p.portals ?? []).map(x => x.name), scatter);
     }
 
     //  Where |near| stands in |placeId|: an exit or a board, by the layout;

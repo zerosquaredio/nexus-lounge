@@ -86,7 +86,10 @@ export function layoutOf(
     given: Record<string, Point> = {},
     //  portals into text worlds (build_places.md §5, stage 3), by name:
     //  in the spare spots after the doors
-    portals: string[] = []
+    portals: string[] = [],
+    //  a dynamic place's (build_hub_areas.md §7): its boards with no spot
+    //  of their own scattered in it, clear of what stands there
+    scatter: Stands[] | null = null
 ): Layout {
     const hx = size.x / 2;
     const hz = size.z / 2;
@@ -125,7 +128,55 @@ export function layoutOf(
             spots[k] = inside(size, p);
         }
     }
+    if (scatter) {
+        const stand: Stands[] = [
+            ...scatter,
+            ...Object.entries(spots).filter(([k]) => !k.startsWith('leaf:') || k in given).map(([, at]) => ({ at, r: 1 })),
+        ];
+        for (const name of sorted) {
+            const key = `leaf:${name}`;
+            if (key in given) {
+                continue;
+            }
+            spots[key] = scattered(size, name, stand) ?? spots[key]!;
+            stand.push({ at: spots[key]!, r: BoardRoom });
+        }
+    }
     return { size: { ...size }, spots };
+}
+
+//  What stands in a place, and how far round it is its own
+export interface Stands {
+    at: Point;
+    r: number;
+}
+
+//  A board's stand and the posts beside it (space_3d.js syncBoards)
+const BoardRoom = 2;
+
+//  A spot for |name| anywhere in a place that is clear of |stand|: by
+//  chance, but the same each time it's asked for the same name, so it stays
+//  put until something is stood on it; null where there's no room
+function scattered(size: Size, name: string, stand: Stands[]): Point | null {
+    let seed = 2166136261;
+    for (const c of name) {
+        seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
+    }
+    //  (mulberry32)
+    const chance = () => {
+        seed = (seed + 0x6d2b79f5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    for (let i = 0; i < 200; i++) {
+        const p = point((chance() - 0.5) * size.x * 0.8, (chance() - 0.5) * size.z * 0.8);
+        const q = inside(size, p);
+        if (Math.hypot(q.x - p.x, q.z - p.z) < 0.01 && stand.every(s => Math.hypot(s.at.x - p.x, s.at.z - p.z) >= s.r + BoardRoom)) {
+            return p;
+        }
+    }
+    return null;
 }
 
 //  A door's spot, in a shape not a rectangle: as far in from the nearest

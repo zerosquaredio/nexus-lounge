@@ -126,7 +126,9 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  gates and their asks), a zone's gates' frame, model, inset and
         //  fill (a colour, a picture or an effect in the opening); 1.42: a
         //  zone's start (where people come in who come by no door or gate,
-        //  and the way they face: start, with at and facing, or remove)
+        //  and the way they face: start, with at and facing, or remove), and
+        //  its dynamic (boards with no spot of their own stand there:
+        //  dynamic, with on; board, with name and at, or remove, fixes one)
         version: '1.42',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
