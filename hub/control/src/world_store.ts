@@ -76,6 +76,8 @@ export interface KitData {
     tilt?: { forward: number; side: number };
     seats?: { at: { x: number; y: number; z: number }; facing?: number }[];
     holds?: { at: { x: number; y: number; z: number }; facing?: number }[];
+    //  a partition's doorways and windows (web/partition.js)
+    openings?: { at: number; width: number; height: number; sill?: number }[];
     //  who may carry it and where it may go (build_building.md §10)
     carry?: { by: string; leaves: string | string[] };
     //  its own physics (§10.9): kilograms, the share of its speed kept at

@@ -250,6 +250,18 @@ time. Anyone else can build too, in a draft that only they see until a
 builder of the place publishes it. A board's own rooms are built by its
 sysop, from the board.
 
+### Walls within a place
+
+A **partition** is a wall you build inside a place, to split one space into rooms: a hall with a back room, a flat with a bedroom off the living room, all one place, with no doors to walk through. It stops anyone walking into it, people and the hub's mobs alike, and it has openings you cut in it: a **doorway** you walk through, or a **window** you see through but can't climb through. On the map it's a dark bar with gaps for its doorways and a lighter stretch for its windows; in 3D, a wall of its own.
+
+Make one as any thing (**Build**, **partition** in the bar, then click the floor; or `/make partition "screen"`), then move, turn and size it: its width is its length, its height how tall it stands (2.6 m to start), its depth how thick. Its doorways and windows are in its panel under **Openings** (**Add a doorway**, **Add a window**, then where along it and how big, and **Save**), or typed:
+
+- `/doorway screen at -1.2` (a doorway 1 m wide and 2.1 m high, so far along it from its middle, towards its right: east when it faces north; `wide` and `high` to change its size)
+- `/window screen at 1.3 wide 1.4` (a window 1.2 m square, its sill 0.9 m up unless you say `sill`)
+- `/openings screen none` (all its openings taken away)
+
+An opening on the floor and 1.8 m tall or more is a doorway; anything else is a window. A doorway needs to be wider than 0.6 m to walk through. Lengths are in your own units unless you type them (`at 3 ft`, `wide 1 m`).
+
 ### How tall you are
 
 The world is in metres: a door is 2.3 m tall, a chair's seat about
@@ -542,7 +554,8 @@ commands work in a board's door.
 
 | Type | To |
 |---|---|
-| `/make seat "armchair" by the east wall` | make a thing: a `seat`, `sign`, `light` or `decoration`; near you if you don't say where |
+| `/make seat "armchair" by the east wall` | make a thing: a `seat`, `sign`, `light`, `partition` or `decoration`; near you if you don't say where |
+| `/make partition "screen"`, `/doorway screen at -1.2`, `/window screen at 1.3`, `/openings screen none` | a wall within the place, and the doorways and windows in it (see **Walls within a place**) |
 | `/move armchair to the fireplace` | move it; it goes where things of its kind go (a seat with its back to a wall, a sign on a wall) |
 | `/move lamp up 2m` | how high it is above the floor |
 | `/turn armchair north`, `/turn armchair to the window` | turn it |

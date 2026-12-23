@@ -193,6 +193,8 @@ ${WorldCss}
 .map .built rect { fill: var(--bg); stroke: var(--dim); stroke-width: 1.5; }
 .map .built.rough rect { stroke-dasharray: 3 2; }
 .map .built polygon.footprint { fill: none; stroke: var(--dim); stroke-width: 1; stroke-dasharray: 4 3; }
+.map .built polygon.partition { fill: var(--fg); fill-opacity: .55; stroke: var(--fg); stroke-width: 1; }
+.map .built polygon.partition.window { fill-opacity: .15; stroke-dasharray: 3 2; }
 .map .built.glow rect { stroke: var(--warn); stroke-width: 3; filter: drop-shadow(0 0 4px var(--warn)); }
 .map .built.dark rect { opacity: .55; }
 .map .built.draft { opacity: 0.5; }
@@ -3221,7 +3223,28 @@ ${RoomSoundJs}
             var lit = t.play && 'boolean' === typeof t.play.glow ? t.play.glow : 'light' === t.kind;
             if (lit) { b.classList.add('glow'); } else if ('light' === t.kind) { b.classList.add('dark'); }
             if (flown) { lift(b, q, flown.y, zone); }
-            if (t.size && !by) {
+            if ('partition' === t.kind && !by) {
+                //  a partition (a wall within the place, web/partition.js): a
+                //  bar along its length, gaps at its doorways, its windows
+                //  drawn lighter (the wall is there below the sill)
+                var ps = t.size || KindSizes.partition, psc = scaleOf(zone), pf = (t.facing || 0) * Math.PI / 180;
+                var prx = Math.cos(pf), pry = Math.sin(pf), pax = Math.sin(pf), pay = -Math.cos(pf), pd = Math.max(2, ps.z / 2 * psc);
+                var bar = function (a, c, cls) {
+                    var pt = function (s, n) { return (q.x + s * psc * prx + n * pd * pax) + ',' + (q.y + s * psc * pry + n * pd * pay); };
+                    b.appendChild(el('polygon', { class: cls, points: [pt(a, -1), pt(c, -1), pt(c, 1), pt(a, 1)].join(' ') }));
+                };
+                var cuts = (t.openings || []).map(function (o) {
+                    var sill = o.sill || 0;
+                    return [o.at - o.width / 2, o.at + o.width / 2, sill > 0.3 || sill + o.height < 1.8];
+                }).sort(function (u, v) { return u[0] - v[0]; });
+                var ps0 = -ps.x / 2;
+                cuts.forEach(function (c) {
+                    if (c[0] > ps0) { bar(ps0, c[0], 'partition'); }
+                    if (c[2]) { bar(c[0], c[1], 'partition window'); }
+                    ps0 = Math.max(ps0, c[1]);
+                });
+                if (ps0 < ps.x / 2) { bar(ps0, ps.x / 2, 'partition'); }
+            } else if (t.size && !by) {
                 var sc = scaleOf(zone) * scale, fa = (t.facing || 0) * Math.PI / 180, w2 = t.size.x / 2 * sc, d2 = t.size.z / 2 * sc;
                 var rx = Math.cos(fa), ry = Math.sin(fa), ax = Math.sin(fa), ay = -Math.cos(fa);
                 var corner = function (i, j) { return (q.x + i * w2 * rx + j * d2 * ax) + ',' + (q.y + i * w2 * ry + j * d2 * ay); };
@@ -5039,6 +5062,26 @@ ${RoomSoundJs}
         //  for now)
         if (t.globe) { section('Wiring', [labelOf(inputSel)]); }
         section('Size and place', [hl, lineOf(sizes), lineOf(leans), lineOf(fronts), placeRow]);
+        //  a partition's doorways and windows (web/partition.js): each its
+        //  place along it (metres from its middle, + to its right), width,
+        //  height and sill; added and taken away at once, changed on Save
+        var openRows = [];
+        if ('partition' === t.kind) {
+            var opens0 = t.openings || [], obox = html('div', undefined, 'reacts'), oadd = html('div', undefined, 'row');
+            obox.appendChild(html('p', opens0.length ? 'Along it from its middle, + towards its right (east when it faces north). A doorway is on the floor and 1.8 m tall or more; anything else is a window.' : 'No doorways or windows yet.', 'dim'));
+            var opensWith = function (list) { edit({ op: 'facts', thing: id, openings: list }); };
+            opens0.forEach(function (o, n) {
+                var door = (o.sill || 0) <= 0.3 && (o.sill || 0) + o.height >= 1.8;
+                var fs = numbers((door ? 'Doorway ' : 'Window ') + (n + 1) + ':', [['at', o.at, 0.1], ['wide', o.width, 0.1], ['high', o.height, 0.1], ['sill', o.sill || 0, 0.1]]);
+                openRows.push(fs);
+                var line = lineOf(fs);
+                button('Take away', 'Take this one away', function () { opensWith(opens0.filter(function (_, k) { return k !== n; })); }, line);
+                obox.appendChild(line);
+            });
+            button('Add a doorway', 'A doorway in its middle, 1 m wide and 2.1 m high: then set where and how big', function () { opensWith(opens0.concat([{ at: 0, width: 1, height: 2.1, sill: 0 }])); }, oadd);
+            button('Add a window', 'A window in its middle, 1.2 m square, its sill 0.9 m up', function () { opensWith(opens0.concat([{ at: 0, width: 1.2, height: 1.2, sill: 0.9 }])); }, oadd);
+            section('Openings', [obox, oadd]);
+        }
         section('Physics and flight', [lineOf(phys), lineOf(fly)]);
         section('Seats and hand holds', [lineOf(seatTurns), counts, seatRow, labelOf(playsSel), labelOf(playsSide)]);
         section('Reactions', [rbox]);
@@ -5076,6 +5119,11 @@ ${RoomSoundJs}
                 if (!allSame) { edit({ op: 'facts', thing: id, seats: (t.seats || []).map(function (a) { var b = {}; Object.keys(a).forEach(function (k) { b[k] = a[k]; }); b.turning = [tn[0] ? -tn[0] : 0, tn[1]]; return b; }) }); }
             }
             if (wakesSel.value !== (t.wakes || 'near')) { edit({ op: 'facts', thing: id, wakes: wakesSel.value }); }
+            //  a partition's openings as their rows now say
+            if (openRows.length) {
+                var opensNow = openRows.map(function (fs) { return { at: +fs[0].value || 0, width: +fs[1].value || 1, height: +fs[2].value || 2.1, sill: +fs[3].value || 0 }; });
+                if (JSON.stringify(opensNow) !== JSON.stringify((t.openings || []).map(function (o) { return { at: o.at, width: o.width, height: o.height, sill: o.sill || 0 }; }))) { edit({ op: 'facts', thing: id, openings: opensNow }); }
+            }
             if (gameSel && gameSel.value !== (t.game || '')) { edit({ op: 'facts', thing: id, game: gameSel.value || 'none' }); }
             if (globeSel.value !== (t.globe || '')) { edit({ op: 'facts', thing: id, globe: globeSel.value || 'none' }); }
             if (heightsSel.value !== (t.heights || 'true')) { edit({ op: 'facts', thing: id, heights: heightsSel.value }); }

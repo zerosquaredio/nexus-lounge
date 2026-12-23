@@ -31,6 +31,7 @@ import {
 } from './placement.ts';
 import { inside, layoutOf, point, type Layout, type Point, type Size } from './space.ts';
 import { isSphere, lowOf, outlineOf, Shapes as RoomShapes, type Shape as RoomShape } from '../web/room_shape.js';
+import { blocksOf, MaxOpenings, openingsOf, openingWords, type Block, type Opening } from '../web/partition.js';
 import { furnitureOfSeat, furnitureSeatAt, type Furniture } from './board_places.ts';
 import { DefaultHeight, DefaultPhysics, drifting, flight, type Physics } from './physics.ts';
 import { Protocols } from './protocols.ts';
@@ -78,6 +79,9 @@ export const Commands = [
     'wakes',
     'heights',
     'satellites',
+    'doorway',
+    'window',
+    'openings',
     'connect',
     'disconnect',
     'floor',
@@ -258,6 +262,9 @@ export interface EditOp {
     front?: number;
     seats?: Anchor[];
     holds?: Anchor[];
+    //  for facts: a partition's openings, doorways and windows (in its own
+    //  frame: at, metres along it from its middle; web/partition.js)
+    openings?: Opening[];
     //  step 5c: for make, a kit (by name or id, k3) and one of its named
     //  sizes; for kit, the kit's name (name), and a named size (sized) to
     //  set (size) or take away (remove); for rules, what typing may do
@@ -380,6 +387,9 @@ export const KindSizes: Record<string, { x: number; y: number; z: number }> = {
     seat: { x: 0.5, y: 0.95, z: 0.5 },
     light: { x: 0.3, y: 1.6, z: 0.3 },
     tool: { x: 0.15, y: 0.2, z: 0.4 },
+    //  a wall within a place (web/partition.js): long, up to the ceiling
+    //  of most rooms, a hand thick
+    partition: { x: 3, y: 2.6, z: 0.15 },
 };
 
 //  The hub building itself (hubctl world apply, step 10f): an admin, not
@@ -599,7 +609,7 @@ export const MaxKits = 500;
 export const MaxKitSizes = 8;
 const SizeNameRe = /^[a-z][a-z0-9-]{0,23}$/;
 //  what an instance of a kit says to have none of what its kit has
-const Neutral: Record<string, unknown> = { description: '', text: '', front: 0, tilt: { forward: 0, side: 0 }, seats: [], holds: [], carry: { by: 'none', leaves: 'home' }, changes: {}, reacts: [] };
+const Neutral: Record<string, unknown> = { description: '', text: '', front: 0, tilt: { forward: 0, side: 0 }, seats: [], holds: [], openings: [], carry: { by: 'none', leaves: 'home' }, changes: {}, reacts: [] };
 const isBuilt = (i: Instance) => i.type.startsWith('kind:') || i.type.startsWith('kit:');
 
 //  A kit as views are told of it (space.building's kits)
@@ -636,6 +646,8 @@ export interface EditReply {
 const SatelliteWords: Record<string, string> = { stations: 'stations', gps: 'gps-ops', weather: 'weather', geo: 'geo', starlink: 'starlink' };
 
 const Done = new Set([
+    'build.facts.openings',
+    'build.facts.openings.none',
     'build.status.owner',
     'build.status.builder',
     'build.status.not',
@@ -911,6 +923,21 @@ export function checkOp(raw: unknown): EditOp | string {
         }
         op[k] = list;
     }
+    if (undefined !== m.openings) {
+        const v = m.openings;
+        if (!Array.isArray(v) || v.length > MaxOpenings) {
+            return 'openings';
+        }
+        const list: Opening[] = [];
+        for (const one of v as unknown[]) {
+            const o = one as Record<string, unknown> | null;
+            if (!o || 'object' !== typeof o || !num(o.at, 1000) || !num(o.width, 1000) || !num(o.height, 1000) || (undefined !== o.sill && !num(o.sill, 1000))) {
+                return 'openings';
+            }
+            list.push({ at: o.at as number, width: o.width as number, height: o.height as number, sill: undefined === o.sill ? 0 : (o.sill as number) });
+        }
+        op.openings = list;
+    }
     if (undefined !== m.sets) {
         if (!Array.isArray(m.sets) || m.sets.length > 50 || m.sets.some(s => 'string' !== typeof s || !s || s.length > 300)) {
             return 'sets';
@@ -987,6 +1014,8 @@ export interface BuiltEntity {
     tilt?: Tilt;
     seats?: Anchor[];
     holds?: Anchor[];
+    //  a partition's doorways and windows (web/partition.js)
+    openings?: Opening[];
     //  the kit it follows, by name, and its named size (step 5c)
     kit?: string;
     sized?: string;
@@ -1275,6 +1304,8 @@ export class Building {
         this.sp = deps.store;
         this.loose = new LooseThings(deps.store.db);
         this.resets = new ResetTimes(deps.store.db);
+        //  its partitions stop walking (web/partition.js)
+        deps.world.blocksIn = place => this.blocksIn(place);
         //  what someone holds goes with them, where it may (step 10a)
         deps.world.onMove?.(m => {
             try {
@@ -1479,6 +1510,7 @@ export class Building {
             tilt?: Tilt;
             seats?: Anchor[];
             holds?: Anchor[];
+            openings?: Opening[];
         };
         return {
             id: `built:${i.id}`,
@@ -1496,6 +1528,7 @@ export class Building {
             ...(d.tilt && (d.tilt.forward || d.tilt.side) ? { tilt: d.tilt } : {}),
             ...(d.seats?.length ? { seats: d.seats } : {}),
             ...(d.holds?.length ? { holds: d.holds } : {}),
+            ...('partition' === kind && d.openings?.length ? { openings: d.openings } : {}),
             ...(kit ? { kit: kit.name } : {}),
             ...(kit && 'string' === typeof i.data.sized ? { sized: i.data.sized } : {}),
             ...((i.data.carry as Carry | undefined) && 'none' !== (i.data.carry as Carry).by ? { carry: i.data.carry as Carry } : {}),
@@ -2113,7 +2146,7 @@ export class Building {
                 const looks = undefined !== op.look || undefined !== op.shape || undefined !== op.globe || undefined !== op.heights || undefined !== op.satellites;
                 const wired = undefined !== op.node || undefined !== op.terminal || undefined !== op.player || undefined !== op.screen || undefined !== op.game || undefined !== op.plays || undefined !== op.playsAs;
                 const wakes = undefined !== op.wakes;
-                if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes) {
+                if (!op.size && undefined === op.front && !op.seats && !op.holds && !op.openings && !op.carry && !physical && undefined === op.colour && !op.changes && !op.reacts && !flies && !looks && !wired && !wakes) {
                     return r('build.usage.facts');
                 }
                 const data: Record<string, unknown> = { ...thing.data };
@@ -2155,6 +2188,23 @@ export class Building {
                         data[k] = list.map(inBox);
                     } else {
                         delete data[k];
+                    }
+                }
+                //  a partition's doorways and windows, kept within it
+                if (op.openings) {
+                    if ('partition' !== thing.data.kind) {
+                        return r('build.facts.openings.only', { thing: the(thing) });
+                    }
+                    const list = openingsOf({ size: (data.size as { x: number; y: number; z: number } | undefined) ?? KindSizes.partition!, openings: op.openings }).map(o => ({
+                        at: cm(o.at),
+                        width: cm(o.width),
+                        height: cm(o.height),
+                        ...(o.sill ? { sill: cm(o.sill) } : {}),
+                    }));
+                    if (list.length) {
+                        data.openings = list;
+                    } else {
+                        delete data.openings;
                     }
                 }
                 //  who may carry it, and where it may go (step 10a)
@@ -2367,7 +2417,7 @@ export class Building {
                     }
                     data.changes = next;
                 }
-                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', undefined !== op.satellites && 'satellites', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes'].filter(Boolean) as string[];
+                const given = [op.size && 'size', undefined !== op.front && 'front', op.seats && 'seats', op.holds && 'holds', op.openings && 'openings', op.carry && 'carry', physical && 'physics', undefined !== op.colour && 'colour', op.changes && 'changes', op.reacts && 'reactions', flies && 'flight', undefined !== op.look && 'look', undefined !== op.shape && 'shape', undefined !== op.node && 'node', undefined !== op.terminal && 'terminal', undefined !== op.player && 'player', undefined !== op.screen && 'screen', undefined !== op.game && 'game', undefined !== op.globe && 'globe', undefined !== op.heights && 'heights', undefined !== op.satellites && 'satellites', (undefined !== op.plays || undefined !== op.playsAs) && 'plays', wakes && 'wakes'].filter(Boolean) as string[];
                 const after = this.change(did, place.id, thing, data, `set ${given.join(', ')} of ${title(thing)}`);
                 const sz = after.data.size as { x: number; y: number; z: number } | undefined;
                 if (1 === given.length && sz && op.size) {
@@ -2378,6 +2428,10 @@ export class Building {
                 }
                 if (1 === given.length && op.seats) {
                     return r('build.facts.seats', { thing: the(after), count: ((after.data.seats as unknown[]) ?? []).length });
+                }
+                if (1 === given.length && op.openings) {
+                    const words = openingWords(after.data as { size?: { x: number; y: number; z: number }; openings?: Opening[] });
+                    return words ? r('build.facts.openings', { thing: the(after), words }) : r('build.facts.openings.none', { thing: the(after) });
                 }
                 if (1 === given.length && op.holds) {
                     return r('build.facts.holds', { thing: the(after), count: ((after.data.holds as unknown[]) ?? []).length });
@@ -2990,6 +3044,43 @@ export class Building {
                 //  /shape THING ball|box|cylinder|rod|cone|dart|none
                 const found = this.thingAndRest(did, place.id, rest);
                 return found ? { op: 'facts', thing: found.thing.id, shape: unquote(found.rest) } : r('build.usage.shape', { shapes: Shapes.join(', ') });
+            }
+            case 'doorway':
+            case 'window': {
+                //  /doorway PARTITION [at M] [wide M] [high M], /window the
+                //  same with [sill M]: an opening added to a partition, at so
+                //  far along it from its middle (east when it faces north)
+                const unit = String.raw`\s*(?:m|metres?|meters?|cm|ft|feet|foot|'|in|inch|inches|")?`;
+                const opts = new RegExp(String.raw`\s+((?:(?:at|wide|high|sill)\s+-?\d+(?:\.\d+)?` + unit + String.raw`\s*)+)$`, 'i').exec(' ' + rest);
+                const named = (opts ? (' ' + rest).slice(0, opts.index) : rest).trim();
+                if (!named) {
+                    return r('build.usage.doorway');
+                }
+                const thing = this.findThing(did, place.id, named, 'partition');
+                if (!thing) {
+                    return r('build.thing.unknown', { name: unquote(named) });
+                }
+                //  each in the builder's units unless one is typed (as /size)
+                const get = (k: string) => {
+                    const m = new RegExp(String.raw`\b${k}\s+(-?)(\d+(?:\.\d+)?` + unit + ')', 'i').exec(opts?.[1] ?? '');
+                    if (!m) {
+                        return undefined;
+                    }
+                    const n = 0 === Number.parseFloat(m[2]!) ? 0 : lengthOf(m[2]!, units ?? 'metric');
+                    return null === n ? undefined : (m[1] ? -n : n);
+                };
+                const win = 'window' === name;
+                const added: Opening = { at: get('at') ?? 0, width: get('wide') ?? (win ? 1.2 : 1), height: get('high') ?? (win ? 1.2 : 2.1), sill: get('sill') ?? (win ? 0.9 : 0) };
+                return { op: 'facts', thing: thing.id, openings: [...((thing.data.openings as Opening[] | undefined) ?? []), added] };
+            }
+            case 'openings': {
+                //  /openings PARTITION none: its doorways and windows taken away
+                const m = /^(.+?)\s+none$/i.exec(rest.trim());
+                if (!m) {
+                    return r('build.usage.doorway');
+                }
+                const thing = this.findThing(did, place.id, m[1]!, 'partition');
+                return thing ? { op: 'facts', thing: thing.id, openings: [] } : r('build.thing.unknown', { name: unquote(m[1]!) });
             }
             case 'heights': {
                 //  /heights THING true|raised: a globe's satellites' heights
@@ -3996,7 +4087,7 @@ export class Building {
     private kitFields(kit: Kit, sized?: unknown): Record<string, unknown> {
         const d = kit.data;
         const out: Record<string, unknown> = { kind: d.kind, title: d.title };
-        for (const k of ['description', 'text', 'front', 'tilt', 'seats', 'holds', 'carry', 'weight', 'bounce', 'drag', 'colour', 'changes', 'tool', 'reacts', 'lift', 'drift', 'look', 'shape', 'globe', 'heights', 'satellites'] as const) {
+        for (const k of ['description', 'text', 'front', 'tilt', 'seats', 'holds', 'openings', 'carry', 'weight', 'bounce', 'drag', 'colour', 'changes', 'tool', 'reacts', 'lift', 'drift', 'look', 'shape', 'globe', 'heights', 'satellites'] as const) {
             if (undefined !== d[k]) {
                 out[k] = d[k];
             }
@@ -4162,6 +4253,7 @@ export class Building {
             ...(tilt && (tilt.forward || tilt.side) ? { tilt } : {}),
             ...((d.seats as Anchor[] | undefined)?.length ? { seats: d.seats as Anchor[] } : {}),
             ...((d.holds as Anchor[] | undefined)?.length ? { holds: d.holds as Anchor[] } : {}),
+            ...((d.openings as Opening[] | undefined)?.length ? { openings: d.openings as Opening[] } : {}),
             ...((d.carry as Carry | undefined) && 'none' !== (d.carry as Carry).by ? { carry: d.carry as Carry } : {}),
             ...('number' === typeof d.weight ? { weight: d.weight } : {}),
             ...('number' === typeof d.bounce ? { bounce: d.bounce } : {}),
@@ -5598,6 +5690,24 @@ export class Building {
         return list.length;
     }
 
+    //  The solid stretches of a place's partitions, which stop walking
+    //  (World.blocksIn): each partition as it stands, its doorways open
+    blocksIn(placeId: string): Block[] {
+        return this.sp
+            .instances(placeId)
+            .filter(isBuilt)
+            .map(i => this.resolve(i))
+            .filter(i => 'partition' === i.data.kind && !i.data.heldBy)
+            .flatMap(i =>
+                blocksOf({
+                    at: i.data.at as Point,
+                    facing: Number(i.data.facing ?? 0),
+                    size: (i.data.size as { x: number; y: number; z: number } | undefined) ?? KindSizes.partition!,
+                    openings: (i.data.openings as Opening[] | undefined) ?? [],
+                }),
+            );
+    }
+
     //  ---- words
 
     //  "stands by the fireplace, facing the window"
@@ -5622,7 +5732,8 @@ export class Building {
         const name = String(i.data.title ?? i.data.kind);
         const colour = 'string' === typeof i.data.colour ? colourName(i.data.colour) : '';
         const thing = cap(withArticle(colour && !name.toLowerCase().includes(colour) ? `${colour} ${name}` : name, 'a'));
-        const line = `${thing} ${this.whereIn(lang, i, place, t)}.`;
+        const holes = 'partition' === i.data.kind ? openingWords(i.data as { size?: { x: number; y: number; z: number }; openings?: Opening[] }) : '';
+        const line = `${thing} ${this.whereIn(lang, i, place, t)}${holes ? `, ${t('place.partition.openings', { words: holes })}` : ''}.`;
         const text = withText && i.data.text ? ` ${t('place.reads', { text: String(i.data.text) })}` : '';
         return line + text;
     }

@@ -1027,9 +1027,10 @@
             "decoration",
             "sign",
             "seat",
-            "light"
+            "light",
+            "partition"
           ],
-          "description": " (1.7: tool)"
+          "description": " (1.7: tool; 1.40: partition, a wall within a place)"
         },
         "title": {
           "type": "string",
@@ -1096,6 +1097,14 @@
             "type": "unknown"
           },
           "description": "Where a hand holds it (1.2), as space.edit has them."
+        },
+        "openings": {
+          "type": "array",
+          "maxLength": 8,
+          "items": {
+            "type": "unknown"
+          },
+          "description": "A partition's doorways and windows (1.40), each {at, width, height, sill}: at, metres along it from its middle towards its right (east when it faces north); sill, how high its bottom is (0 a doorway). One walks through an opening on the floor at least 1.8 m tall; the partition's other stretches stop one."
         },
         "kit": {
           "type": "string",

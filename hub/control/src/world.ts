@@ -22,6 +22,7 @@
 
 import type { HubConfig } from './config.ts';
 import { ballHit, CompassWalls, isSphere, lowOf, outlineOf, Shapes, type CompassWall } from '../web/room_shape.js';
+import { blockHit, type Block } from '../web/partition.js';
 import { houseRulesOf, MaxHouseRules } from './house_rules.ts';
 import { HubError } from './errors.ts';
 import { parseSet, settingSets } from './groups.ts';
@@ -966,6 +967,9 @@ export class World {
     mayEnter: (did: string, place: string) => string | null = () => null;
     //  ways out of |place| only |did| has: into places dug in their draft
     ownExits: (did: string, place: string) => OwnExit[] = () => [];
+    //  what stops walking within a place besides its walls: its partitions'
+    //  solid stretches (web/partition.js), from the place's built things
+    blocksIn: (place: string) => Block[] = () => [];
     private placeListeners: (() => void)[] = [];
 
     constructor(config: HubConfig, now: () => number = Date.now) {
@@ -1056,8 +1060,8 @@ export class World {
     //  Standing at |p| in |placeId| (kept inside its walls), by whatever
     //  is nearest there, if anything is near; walked from |was|
     standingOn(placeId: string, p: Point, self: string, was: Standing | null, speed = this.walkSpeed): Standing {
-        const at = inside(this.byId.get(placeId)!.size, p);
         const from = was && was.place === placeId ? this.whereNow(was) : null;
+        const at = this.unblocked(placeId, from, inside(this.byId.get(placeId)!.size, p));
         const facing = this.facingFor(placeId, at, from, null, was);
         return {
             place: placeId,
@@ -1068,6 +1072,17 @@ export class World {
             speed,
             ...(undefined !== facing ? { facing } : {}),
         };
+    }
+
+    //  |to|, or as far towards it from |from| as one gets before a
+    //  partition stops one (a straight walk; through its doorways)
+    unblocked(placeId: string, from: Point | null, to: Point): Point {
+        if (!from) {
+            return to;
+        }
+        const v = { x: to.x - from.x, z: to.z - from.z };
+        const t = blockHit(this.blocksIn(placeId), from, v);
+        return t < 1 ? point(from.x + v.x * t, from.z + v.z * t, to.y) : to;
     }
 
     //  When a walk from |from| to |at| starts (facing.md): once one has
@@ -1284,7 +1299,10 @@ export class World {
             : Math.abs(u.x) > 1e-9 || Math.abs(u.z) > 1e-9
               ? outlineOf(size).hit(from, u).t
               : Infinity;
-        const t = Math.max(0, Math.min(wall, until(from.y, u.y, low, box.height)));
+        //  and a partition in the way (its doorways let one through)
+        const across2 = Math.abs(u.x) > 1e-9 || Math.abs(u.z) > 1e-9;
+        const part = across2 ? blockHit(this.blocksIn(s.place), from, { x: u.x, z: u.z }) : Infinity;
+        const t = Math.max(0, Math.min(wall, part, until(from.y, u.y, low, box.height)));
         if (!Number.isFinite(t) || t < 0.01) {
             return this.stopNow(did, turn);
         }

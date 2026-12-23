@@ -203,6 +203,14 @@
           },
           "description": "For facts (1.2): where a hand holds it, each {at}: a point {x, y, z} in metres in the thing's own frame (x to its right, y up from where it stands, z ahead), and facing, degrees round from the thing's. An empty list takes them all away."
         },
+        "openings": {
+          "type": "array",
+          "maxLength": 8,
+          "items": {
+            "type": "unknown"
+          },
+          "description": "For facts (1.40): a partition's doorways and windows, each {at, width, height, sill} in metres: at, along it from its middle towards its right; sill, how high its bottom is (0 a doorway). Its whole list: an empty one takes them all away. Only a partition has them."
+        },
         "kit": {
           "type": "string",
           "maxLength": 60,

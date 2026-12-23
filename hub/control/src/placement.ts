@@ -13,7 +13,7 @@ import { point, type Point, type Size } from './space.ts';
 import { outlineOf, type CompassWall } from '../web/room_shape.js';
 import { facingOf } from './world.ts';
 
-export const Kinds = ['decoration', 'sign', 'seat', 'light', 'tool'] as const;
+export const Kinds = ['decoration', 'sign', 'seat', 'light', 'tool', 'partition'] as const;
 export type Kind = (typeof Kinds)[number];
 
 export type Wall = CompassWall;

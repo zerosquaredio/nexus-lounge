@@ -83,6 +83,7 @@ import { Effects } from './space_fx.js';
 import { meshBox, nodeColour, Wires } from './space_wires.js';
 import { gateFrame, waysOf } from './wire_plan.js';
 import { isSphere, lowOf, outlineOf, turnOf as wallTurn } from './room_shape.js';
+import { piecesOf } from './partition.js';
 import { Globe, PickPixels, StarSky } from './space_globe.js';
 //  how near a dot over the globe's face must be to be picked, pixels
 const FacePickPixels = 4;
@@ -4253,7 +4254,7 @@ class View3D {
             }
             want.set(t.id, {
                 item: t,
-                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.shape, t.wakes, t.game, t.globe ? [t.globe, 'low' === this.detail || 'debug' === this.detail, t.orbits ? t.orbits.at : 0, (t.play && t.play.heights) || t.heights || 'true', t.satellites || 0, t.epic ? t.epic.at : 0] : 0]),
+                key: JSON.stringify(['built', t.kind, t.title, !!t.draft, !!(t.rough && this.build.on), t.size, t.front, t.tilt, t.openings, this.build.on ? [t.seats, t.holds] : 0, t.colour, t.play, t.tool, 'debug' === this.detail ? [t.since, t.heldBy] : 0, t.model && t.model.url, t.shape, t.wakes, t.game, t.globe ? [t.globe, 'low' === this.detail || 'debug' === this.detail, t.orbits ? t.orbits.at : 0, (t.play && t.play.heights) || t.heights || 'true', t.satellites || 0, t.epic ? t.epic.at : 0] : 0]),
                 make: () => {
                     const group = new Group();
                     //  its colour, as play changed it (10d)
@@ -4264,8 +4265,19 @@ class View3D {
                     //  in a draft (step 3b): see-through, as it isn't real yet
                     const stuff = this.stuff(t.draft ? { color: tint, transparent: true, opacity: 0.45 } : { color: tint, ...(glows ? { emissive: tint, emissiveIntensity: 0.8 } : {}) });
                     const parts = [];
+                    //  a partition (a wall within the place): its pieces at their
+                    //  own size, whole but for its doorways and windows, along
+                    //  its right (-x here)
+                    const partition = 'partition' === t.kind;
                     if (t.globe) {
                         //  a globe (H50): drawn below, in place of a shape or look
+                    } else if (partition) {
+                        const own = t.size || this.kindSize('partition');
+                        for (const p of piecesOf({ size: own, openings: t.openings })) {
+                            const piece = new Mesh(new BoxGeometry(p.to - p.from, p.high - p.low, own.z), stuff);
+                            piece.position.set(-(p.from + p.to) / 2, (p.low + p.high) / 2, 0);
+                            parts.push(piece);
+                        }
                     } else if ('seat' === t.kind) {
                         const seat = new Mesh(new BoxGeometry(0.5, 0.45, 0.5), stuff);
                         seat.position.y = 0.225;
@@ -4334,7 +4346,9 @@ class View3D {
                     const cw = Math.abs(Math.cos(turn));
                     const sw = Math.abs(Math.sin(turn));
                     const fit = new Group();
-                    fit.scale.set(box.x / (cw * def.x + sw * def.z), box.y / def.y, box.z / (sw * def.x + cw * def.z));
+                    if (!partition) {
+                        fit.scale.set(box.x / (cw * def.x + sw * def.z), box.y / def.y, box.z / (sw * def.x + cw * def.z));
+                    }
                     const body = new Group();
                     body.rotation.y = -turn;
                     for (const p of parts) {
@@ -4360,6 +4374,9 @@ class View3D {
                         globe.group.userData = { kind: 'built', id: t.id };
                         group.add(globe.group);
                         this.globes.add(globe);
+                    } else if (partition) {
+                        //  drawn as its pieces, not worn
+                        parts.forEach(p => (p.userData = { kind: 'built', id: t.id }));
                     } else {
                         this.wear(worn, t.model, [cw * box.x + sw * box.z, box.y, sw * box.x + cw * box.z], parts, { kind: 'built', id: t.id, ...(t.wakes ? { wakes: t.wakes } : {}) });
                     }

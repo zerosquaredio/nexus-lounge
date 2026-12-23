@@ -119,8 +119,11 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  (false: a window, seen through, never gone through); 1.38: a
         //  zone's grid (false: none drawn in 3D, surface grid with colour
         //  on or off); 1.39: a zone's tint (false: its walls' panes not
-        //  tinted, surface tint with colour on or off)
-        version: '1.39',
+        //  tinted, surface tint with colour on or off); 1.40: a built
+        //  thing's kind partition (a wall within a place) and its openings
+        //  (doorways and windows: facts' openings), which stop walking but
+        //  where one may walk through
+        version: '1.40',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },
