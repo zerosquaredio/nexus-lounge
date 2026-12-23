@@ -215,6 +215,42 @@ const ColourWeight = 1;
 //  lean may so stay over its share (the room as a whole sees to that: §7)
 const MaxShapeError = 0.02;
 
+//  An avatar's head, which is what people look at: how many times its size
+//  it counts for as triangles are given up, so they go from its clothes
+//  before its face, and how much more of its own than of the rest a part
+//  that's all head (a face of its own) keeps
+const HeadSize = 4;
+const HeadShare = 2;
+
+//  how much of each of |prim|'s vertices the |head|'s bones hold, 0 to 1,
+//  vertices at one spot alike (a seam's two sides must stay together); or
+//  null where they hold none
+function headHold(doc: Document, prim: Primitive, head: ReadonlySet<Node>): Float32Array | null {
+    const at = prim.getAttribute('POSITION');
+    const joints = prim.getAttribute('JOINTS_0');
+    const weights = prim.getAttribute('WEIGHTS_0');
+    const skin = doc.getRoot().listNodes().find(n => n.getSkin() && n.getMesh()?.listPrimitives().includes(prim))?.getSkin();
+    if (!at || !joints || !weights || !skin) {
+        return null;
+    }
+    const theirs = skin.listJoints().map(j => head.has(j));
+    if (!theirs.includes(true)) {
+        return null;
+    }
+    const hold = new Float32Array(at.getCount());
+    const spots = new Map<string, number>();
+    let any = false;
+    for (let i = 0; i < hold.length; i++) {
+        const spot = at.getElement(i, []).join();
+        const w = weights.getElement(i, []);
+        const h = spots.get(spot) ?? Math.min(1, joints.getElement(i, []).reduce((n, j, k) => n + (theirs[j] ? w[k]! : 0), 0));
+        spots.set(spot, h);
+        hold[i] = h;
+        any ||= h > 0;
+    }
+    return any ? hold : null;
+}
+
 //  a primitive's triangles (lists only: strips and fans are left as they are)
 function trianglesOf(prim: Primitive): number {
     if (Triangles !== prim.getMode()) {
@@ -267,7 +303,7 @@ function letGo(a: Accessor | null): void {
 //  for a part whose picture has dark gaps between its pieces (baked
 //  light), where a corner dragged over a seam shows as a dark speck.
 //  MeshoptSimplifier.ready first
-export function simplify(doc: Document, prim: Primitive, ratio: number, maxError = MaxShapeError, keepSeams = false): void {
+export function simplify(doc: Document, prim: Primitive, ratio: number, maxError = MaxShapeError, keepSeams = false, hold: Float32Array | null = null): void {
     const position = prim.getAttribute('POSITION');
     if (!position || Triangles !== prim.getMode()) {
         return;
@@ -286,6 +322,18 @@ export function simplify(doc: Document, prim: Primitive, ratio: number, maxError
     const el: number[] = [];
     for (let i = 0; i < vertices; i++) {
         positions.set(position.getElement(i, el).slice(0, 3), i * 3);
+    }
+    //  the head as if it were larger, about its own middle, easing off down
+    //  the neck: for the simplifier's reckoning alone, as the vertices it
+    //  keeps are the model's own
+    if (hold) {
+        const middle = [0, 0, 0];
+        let sum = 0;
+        hold.forEach((h, i) => {
+            sum += h;
+            middle.forEach((_, k) => (middle[k]! += h * positions[i * 3 + k]!));
+        });
+        hold.forEach((h, i) => middle.forEach((m, k) => (positions[i * 3 + k]! += h * (HeadSize - 1) * (positions[i * 3 + k]! - m / sum))));
     }
     //  Texture coordinates and normals weigh in each collapse: many models
     //  colour their faces from small cells of one picture (an atlas), and
@@ -723,10 +771,19 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
         await MeshoptSimplifier.ready;
         //  a little under, as each primitive lands near its own share
         const ratio = (target.triangles * 0.95) / trianglesBefore;
-        for (const mesh of doc.getRoot().listMeshes()) {
-            for (const prim of mesh.listPrimitives()) {
-                simplify(doc, prim, ratio);
-            }
+        const head = new Set((vrm?.plan.head ?? []).map(i => nodes[i]!));
+        const parts = doc.getRoot().listMeshes().flatMap(mesh => {
+            const shown = doc.getRoot().listNodes().filter(n => n.getMesh() === mesh).length;
+            return mesh.listPrimitives().map(prim => {
+                const hold = head.size ? headHold(doc, prim, head) : null;
+                const held = hold ? hold.reduce((n, h) => n + h, 0) / hold.length : 0;
+                return { prim, hold, triangles: shown * trianglesOf(prim), keen: 1 + (HeadShare - 1) * held };
+            });
+        });
+        //  the keener parts' extra taken from all alike, the whole as before
+        const even = parts.reduce((n, p) => n + p.triangles, 0) / (parts.reduce((n, p) => n + p.triangles * p.keen, 0) || 1);
+        for (const p of parts) {
+            simplify(doc, p.prim, ratio * p.keen * even, MaxShapeError, false, p.hold);
         }
     }
 

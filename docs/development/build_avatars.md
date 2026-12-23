@@ -538,6 +538,17 @@ at Low is an avatar still (`src/cutdown_vrm.ts`, used by `cutdown.ts`).
 - **Pictures held to Low's total** (8 million pixels): where many pictures
   at 1,024 a side would be more, the largest are halved until they aren't
   (Seed-san's 14).
+- **The head keeps more** (2026-12-23, the owner's: faces came out lumpy):
+  what the head's bones hold (the eyes' and jaw's too, and hair on the
+  head) counts for four times its size as triangles are given up, easing
+  off down the neck, and a part that is all head keeps up to twice the
+  share of the rest. The total is as before, so clothes and limbs give a
+  little more. Compared on six avatars, old beside new: astra-lumen's
+  visor and Chrome Arm's skull, jaw and mouth no longer torn, Revali
+  without the red marks its thinned cheeks showed; at full height the
+  bodies look much the same. On Robert, the shirt's hem is a little
+  ragged, slivers of neck show through the
+  collar and a faint patch on one shoulder.
 - **Tried again after a deploy:** the copier has a version; a copy an
   older one failed at, or an avatar's plain copy, is made again the next
   time it's wanted.

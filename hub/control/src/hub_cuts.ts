@@ -38,8 +38,9 @@ type Entry = { at: number; v?: number } & (
 
 //  The copier's version: raised when it learns what it couldn't do before,
 //  so what it failed at is tried again (2: avatars, H43, their bones folded
-//  and their VRM parts kept; their plain copies made again too)
-export const CopierVersion = 2;
+//  and their VRM parts kept; their plain copies made again too; 3: an
+//  avatar's head keeps more of its triangles, so avatars are made again)
+export const CopierVersion = 3;
 
 //  a model with VRM's parts (a glance at its JSON's start)
 function isVrm(body: Buffer | null): boolean {

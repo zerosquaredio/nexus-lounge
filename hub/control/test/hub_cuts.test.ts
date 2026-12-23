@@ -481,6 +481,53 @@ test("an avatar whose clip moves 95 bones (2026-12-18): Low's copy folds the mov
     assert.deepEqual(after.map(key).sort(), before.map(key).sort());
 });
 
+//  two alike balls in one mesh, one on the hips' bone and one on the head's
+function twoBalls(vrm: boolean): Buffer {
+    const human = ['hips', 'spine', 'head', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'leftUpperArm', 'leftLowerArm', 'leftHand', 'rightUpperArm', 'rightLowerArm', 'rightHand'];
+    const ball = sphere(0.3, 48, 32);
+    const count = ball.positions.length / 3;
+    const each = <T>(of: (joint: number) => T[]) => [0, 2].flatMap(of);
+    const glb = buildGlb({
+        meshes: [{ primitives: [{
+            positions: each(j => ball.positions.map((v, i) => (1 === i % 3 ? v + (j ? 1.6 : 0.6) : v))),
+            normals: each(() => ball.normals!),
+            indices: each(j => ball.indices!.map(i => i + (j ? count : 0))),
+            joints: each(j => Array.from({ length: count }, () => [j, 0, 0, 0]).flat()),
+            weights: each(() => Array.from({ length: count }, () => [1, 0, 0, 0]).flat()),
+            material: 0,
+        }] }],
+        materials: [{ colour: [1, 1, 1, 1] }],
+        nodes: [{ name: 'hips', children: human.slice(1).map((_, i) => i + 1) }, ...human.slice(1).map(name => ({ name })), { name: 'body', mesh: 0, skin: 0 }],
+        skins: [{ joints: human.map((_, i) => i), inverseBindMatrices: human.flatMap(() => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]) }],
+    });
+    return vrm ? editGlb(glb, json => {
+        json.extensionsUsed = ['VRMC_vrm'];
+        json.extensions = { VRMC_vrm: {
+            specVersion: '1.0',
+            meta: { name: 'Balls', authors: ['Ana'], licenseUrl: 'https://vrm.dev/licenses/1.0/' },
+            humanoid: { humanBones: Object.fromEntries(human.map((b, i) => [b, { node: i }])) },
+        } };
+    }) : glb;
+}
+
+test("an avatar's head keeps more of its triangles than its body does, the whole no more than before; a model with no VRM is cut evenly", async () => {
+    const cut = async (vrm: boolean) => {
+        const made = await cutDown(twoBalls(vrm), { triangles: 1500, textureSide: 256 });
+        assert.ok(made && 'glb' in made);
+        const places = await restPlaces(made.glb);
+        for (const [x, y, z] of places) {
+            const r = Math.hypot(x!, y! - (y! > 1.1 ? 1.6 : 0.6), z!);
+            assert.ok(Math.abs(r - 0.3) < 0.002, `each kept vertex is where it was (${r})`);
+        }
+        const head = places.filter(p => p[1]! > 1.1).length;
+        return { head, body: places.length - head, all: made.figures.trianglesAfter };
+    };
+    const [avatar, plain] = [await cut(true), await cut(false)];
+    assert.ok(avatar.head > 1.5 * avatar.body, JSON.stringify(avatar));
+    assert.ok(plain.head < 1.2 * plain.body && plain.body < 1.2 * plain.head, JSON.stringify(plain));
+    assert.ok(avatar.all <= 1500 && Math.abs(avatar.all - plain.all) < 100, `${avatar.all}, ${plain.all}`);
+});
+
 test("an older copier's failure is tried again, and an avatar's plain copy made again; others' copies kept", async () => {
     const s = setup({ cut: body => (body.equals(Body) ? { error: 'too many bones' } : { glb: checkGlb(buildGlb({ meshes: [{ primitives: [box(0.5, 0.5, 0.5)] }], nodes: [{ mesh: 0 }] }), hubCopyBudget('3d-low', 8 * MB)).cleaned, figures: { trianglesBefore: 50, trianglesAfter: 12, drawCallsBefore: 1, drawCallsAfter: 1, textures: 0 } }) });
     try {

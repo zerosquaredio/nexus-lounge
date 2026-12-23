@@ -63,6 +63,7 @@ export function glbOf(json: Json, bin: Buffer | null): Buffer {
 export interface VrmPlan {
     json: Json; //  the original's JSON, as it was
     humanoid: Set<number>; //  nodes
+    head: number[]; //  the head's nodes, with its eyes and jaw
     fingers: number[]; //  the humanoid's finger nodes, the first to fold first
     springs: number[][]; //  each spring's joints, root first
 }
@@ -103,6 +104,7 @@ export function planVrm(bytes: Uint8Array): { bytes: Buffer; plan: VrmPlan } | n
         .filter(name => /(Thumb|Index|Middle|Ring|Little)(Metacarpal|Proximal|Intermediate|Distal)$/.test(name))
         .sort((a, b) => fingerOrder(a) - fingerOrder(b))
         .map(name => bones[name]!.node);
+    const head = ['head', 'leftEye', 'rightEye', 'jaw'].flatMap(name => (bones[name] ? [bones[name].node] : []));
     const springs = ((json.extensions?.VRMC_springBone?.springs ?? []) as Json[]).map(s => ((s.joints ?? []) as Json[]).map(j => j.node as number));
 
     (json.nodes ?? []).forEach((n: Json, i: number) => tag(n, NodeTag, i));
@@ -132,7 +134,7 @@ export function planVrm(bytes: Uint8Array): { bytes: Buffer; plan: VrmPlan } | n
             tag(json.materials[i], MaterialTag, i);
         }
     }
-    return { bytes: glbOf(json, bin), plan: { json: original, humanoid, fingers, springs } };
+    return { bytes: glbOf(json, bin), plan: { json: original, humanoid, head, fingers, springs } };
 }
 
 //  how a picture MToon uses is used, as marked; null for any other
