@@ -191,6 +191,10 @@ Sketchfab's API (28 searches: pedestals, hologram projectors, podiums, showcases
 
 Sketchfab's API (30 searches: visors, VR headsets and goggles, AR and smart glasses, neural interfaces, cyberpunk masks; downloadable, CC BY or CC0): 487 found, **36 shortlisted** (sheet and list in `art-drafts/headgear/`), all CC BY, most under 10k faces: glowing smart glasses and visors, VR headsets and helmets, a neural link, glowing masks. Left out: brand products (DJI, Razer, Meta, Xreal, Naver, an Apple Vision Pro lookalike) and fan pieces (Cyberpunk 2077's Braindance headset, Cyclops' visor, Halo-based props). For worn items and jacking in (hub_development_plan.md, ideas). Downloads need a Sketchfab account, so the owner fetches the ones picked.
 
+### 3.1d Portals, doors, arches and gates (searched 2026-12-22)
+
+Sketchfab's API (48 queries, each for CC0 and CC BY, downloadable): 1,702 found, 907 after removing fan art, models over 300k faces and unrelated hits, 408 looked at, **132 shortlisted** (four sheets and a list in `art-drafts/portals/`): 29 portals and teleporters (glowing rings, a neon triangle, a wormhole, energy gates, a linked pair), 30 sci-fi and cyberpunk doors and doorways (a neon cyberpunk torii, airlocks, a CC0 set of five), 32 ordinary doors (houses, offices, industrial, medieval; several packs), 41 arches, archways and gates (stone and classical arches, torii, iron and garden gates; Avramania's CC0 low-poly medieval set). Almost all CC BY; 14 CC0. Left out: fan art (Portal, TF2, Half-Life, Skibidi Toilet, Jurassic Park), copies of another's concept or illustration, a re-upload with parts removed, a lidar scan of a real shopfront, museum scans. Also CC0 and not on Sketchfab: Quaternius's Modular Sci-Fi Megakit and Medieval Village MegaKit (doors among their parts, free in part, glTF); Kenney's kits unchecked (kenney.nl refuses automated reads). For a gate's look (hub plan, ideas). Downloads need a Sketchfab account, so the owner fetches the ones picked.
+
 ### 3.2 Figures and avatars
 
 | Source | Licence | What | Status |
