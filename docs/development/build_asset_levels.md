@@ -325,6 +325,20 @@ card's model and memory; WebGL doesn't give the memory, and browsers
 increasingly hide the card's name. So the viewer starts from a guess and
 adjusts by frame rate.
 
+**A better first guess** (proposed 2026-12-23, after the owner asked; the Old
+Street is about 70 MB at Medium). Today every device starts at Medium, steps
+down only after the full files have come, and forgets that by the next visit.
+Proposed, all worked out in the page, nothing sent to the hub:
+
+- *Start at Low* where the browser asks to save data, reports a slow
+  connection or 4 GB of memory or less, or has a largest texture under 4096.
+  Safari and Firefox report little of this, so silence means Medium.
+- *Time the first files* as they come, which works in every browser: if the
+  room would take too long, take the Low copies of what's left.
+- *Remember* what the device settled on, apart from what the person chose.
+- *Low first, then better*: every look's Low copy at once, the full one after
+  for what's near.
+
 **The room as a whole** (later): per-look budgets can't stop a room from
 simply being crowded. The viewer may add up what's in view and, when a
 room is over its Detail's total, draw the heaviest looks a step lower
