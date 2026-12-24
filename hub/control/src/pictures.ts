@@ -14,8 +14,9 @@
 //  labels Bluesky accounts put on themselves) gets none either.
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { keepWhole } from './kept_files.ts';
 import type { AtClient } from './atproto.ts';
 
 //  Bluesky takes avatars up to 1 MB
@@ -345,7 +346,7 @@ export class Pictures {
         if (this.rules.blocked?.(sha256)) {
             throw new Error('its picture is blocked on this hub');
         }
-        writeFileSync(join(this.dir, 'files', sha256), body);
+        keepWhole(join(this.dir, 'files', sha256), body);
         this.kept.set(did, {
             cid: avatar.cid,
             sha256,
@@ -370,7 +371,6 @@ export class Pictures {
 
     private save(): void {
         const path = join(this.dir, 'index.json');
-        writeFileSync(`${path}.new`, JSON.stringify(Object.fromEntries(this.kept)) + '\n');
-        renameSync(`${path}.new`, path);
+        keepWhole(path, JSON.stringify(Object.fromEntries(this.kept)) + '\n');
     }
 }

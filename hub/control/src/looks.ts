@@ -12,8 +12,9 @@
 //  whose cleaned copy is what's kept).
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { keepWhole } from './kept_files.ts';
 import { HubError } from './errors.ts';
 import { budgetForLevel, checkGlb, LightBudget, type ModelFigures } from './gltf.ts';
 import { modelSize } from './model_bounds.ts';
@@ -396,10 +397,7 @@ export class HubLooks {
     }
 
     private save(): void {
-        mkdirSync(this.dir, { recursive: true });
-        const tmp = `${this.indexPath}.tmp`;
-        writeFileSync(tmp, `${JSON.stringify(this.state, null, 2)}\n`);
-        renameSync(tmp, this.indexPath);
+        keepWhole(this.indexPath, `${JSON.stringify(this.state, null, 2)}\n`);
         this.load(true);
         this.prune();
     }
@@ -414,8 +412,7 @@ export class HubLooks {
         } catch {
             //  not there yet
         }
-        writeFileSync(`${p}.tmp`, checked.body);
-        renameSync(`${p}.tmp`, p);
+        keepWhole(p, checked.body);
     }
 
     //  files no slot or offer names any more
@@ -1246,8 +1243,7 @@ export class WorldLooks {
                     mkdirSync(this.dir, { recursive: true });
                     path = join(this.dir, look.sha256);
                     if (!existsSync(path)) {
-                        writeFileSync(`${path}.tmp`, look.body);
-                        renameSync(`${path}.tmp`, path);
+                        keepWhole(path, look.body);
                     }
                 }
                 c = { sha256: look.sha256, mediaType: look.mediaType, path };

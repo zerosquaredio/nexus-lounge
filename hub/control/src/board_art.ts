@@ -13,8 +13,9 @@
 import { wholeWithin } from './net.ts';
 import { request } from 'node:http';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { keepWhole, readKept } from './kept_files.ts';
 import { MaxAnsiBytes } from './ansi.ts';
 import { readPsf, type Font } from './ansi_image.ts';
 import { AssetLibrary, type PublicItem } from './assets.ts';
@@ -146,16 +147,13 @@ export class BoardArt {
         this.follow = new BoardFollower({ name: 'board art', list: () => this.deps.list(), now: () => this.now(), log: line => this.log(line) });
         mkdirSync(join(dir, 'files'), { recursive: true });
         const index = join(dir, 'boards.json');
-        if (existsSync(index)) {
-            for (const [key, kept] of Object.entries(JSON.parse(readFileSync(index, 'utf8')) as Record<string, Kept>)) {
-                this.kept.set(key.includes(':') ? key : keyOf('splash', key), kept);
-            }
+        const none = () => [];
+        for (const [key, kept] of readKept(index, v => Object.entries(v as Record<string, Kept>), none, this.log)) {
+            this.kept.set(key.includes(':') ? key : keyOf('splash', key), kept);
         }
         const published = join(dir, 'pieces.json');
-        if (existsSync(published)) {
-            for (const [name, ids] of Object.entries(JSON.parse(readFileSync(published, 'utf8')) as Record<string, string[]>)) {
-                this.pieces.set(name, ids);
-            }
+        for (const [name, ids] of readKept(published, v => Object.entries(v as Record<string, string[]>), none, this.log)) {
+            this.pieces.set(name, ids);
         }
         this.load();
     }
@@ -387,7 +385,7 @@ export class BoardArt {
     //  the library's own checks refuse it
     keep(files: Map<string, Buffer>, item: LibraryItem, key: string, raw: string): void {
         for (const [hash, bytes] of files) {
-            writeFileSync(join(this.dir, 'files', hash), bytes);
+            keepWhole(join(this.dir, 'files', hash), bytes);
         }
         const library = this.readLibrary();
         const same = library.items.findIndex(i => i.id === item.id);
@@ -471,21 +469,23 @@ export class BoardArt {
 
     readLibrary(): Library {
         const path = join(this.dir, 'library.json');
-        return existsSync(path)
-            ? (JSON.parse(readFileSync(path, 'utf8')) as Library)
-            : {
-                  $type: `${Prefix}.asset.catalogue`,
-                  name: "BBSes' splash screens and emblems",
-                  description: 'Splash screens and emblems BBSes on this hub offer, with their consent.',
-                  createdAt: new Date().toISOString(),
-                  items: [] as LibraryItem[],
-              };
+        return readKept(
+            path,
+            v => v as Library,
+            () => ({
+                $type: `${Prefix}.asset.catalogue`,
+                name: "BBSes' splash screens and emblems",
+                description: 'Splash screens and emblems BBSes on this hub offer, with their consent.',
+                createdAt: new Date().toISOString(),
+                items: [] as LibraryItem[],
+            }),
+            this.log
+        );
     }
 
     //  written whole, then put in place
     save(path: string, value: unknown): void {
-        writeFileSync(`${path}.new`, JSON.stringify(value, null, 2) + '\n');
-        renameSync(`${path}.new`, path);
+        keepWhole(path, JSON.stringify(value, null, 2) + '\n');
     }
 
     load(): void {

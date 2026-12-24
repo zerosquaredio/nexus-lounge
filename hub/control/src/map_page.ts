@@ -945,7 +945,8 @@ ${RoomSoundJs}
         if (/\.said$/.test(message.$type)) { voiceLine(message); return; }
         //  a face or emoji shown here (build_avatars.md, faces and the wheel)
         if (/\.expressed$/.test(message.$type)) { expressed(message); return; }
-        if (/\.snapshot$/.test(message.$type)) {
+        var fresh = /\.snapshot$/.test(message.$type);
+        if (fresh) {
             base = message.$type.replace(/\.snapshot$/, '');
             you = message.you;
             state = {};
@@ -976,6 +977,12 @@ ${RoomSoundJs}
         }
         if (ownWalk) { ownWalk.heard(standing(), hubNow()); }
         draw();
+        //  after a dropped line: a key let go of meanwhile was never told,
+        //  nor one pressed. (Standing still before and now: nothing to say)
+        if (fresh) {
+            if ('stop' !== sentKey) { sentKey = null; }
+            steer();
+        }
     }
 
     //  Moving (H23), for someone in the world
@@ -2544,7 +2551,6 @@ ${RoomSoundJs}
             if (null === from || n < 0) { return; }
             if (at(n) === from) { pick(from); } else { shown.picked = null; play(from, at(n)); }
         });
-        document.addEventListener('pointerup', function () { if (shown) { shown.from = null; } });
         var tools = html('p', '', 'grid-tools'), turn = html('button', 'Turn the board');
         turn.type = 'button';
         turn.addEventListener('click', function () { shown.turned = !shown.turned; updateObject(); });
@@ -4037,14 +4043,14 @@ ${RoomSoundJs}
         byId('show-hud').checked = layout.hud;
         byId('show-labels').value = labelsMode;
         byId('label-size').value = labelSize;
-        byId('show-labels').addEventListener('change', function () { setLabels(this.value, false); });
-        byId('label-size').addEventListener('change', function () {
-            labelSize = this.value;
-            try { localStorage.setItem('hub-label-size', labelSize); } catch (e) { /* this page only */ }
-        });
         byId('show-hud').disabled = !layout.text;
         placeMap();
     }
+    byId('show-labels').addEventListener('change', function () { setLabels(this.value, false); });
+    byId('label-size').addEventListener('change', function () {
+        labelSize = this.value;
+        try { localStorage.setItem('hub-label-size', labelSize); } catch (e) { /* this page only */ }
+    });
     //  in 3D, the map in the text panel, where one wants it
     function placeMap() {
         //  the map beside the 3D view, or a view someone made (H42), as it is
@@ -5035,6 +5041,8 @@ ${RoomSoundJs}
     svg.addEventListener('pointerdown', function (e) {
         floorDown = building.on && onFloor(e.target) && 0 === e.button ? { x: e.clientX, y: e.clientY, t: Date.now() } : null;
     });
+    //  a piece let go of anywhere but on its board
+    document.addEventListener('pointerup', function () { if (shown) { shown.from = null; } });
     svg.addEventListener('pointerup', function (e) {
         var d = floorDown;
         floorDown = null;
@@ -5634,7 +5642,10 @@ ${RoomSoundJs}
             var z = shownZone(), x = z && (z.portals || []).filter(function (p) { return p.name === name; })[0];
             if (x) { enterPortal(x, window.hubMap.here()); }
         },
-        onDraw: function (fn) { drawn.push(fn); },
+        onDraw: function (fn) {
+            drawn.push(fn);
+            return function () { drawn = drawn.filter(function (x) { return x !== fn; }); };
+        },
         //  the view's own use of what one stands by (E): |fn|(id) says
         //  whether it took it
         onUse: function (fn) { viewUse = fn; },
@@ -5752,6 +5763,9 @@ ${RoomSoundJs}
             if (uploadBox) { underView(uploadBox); }
             view3d.stop();
             view3d = null;
+            //  what it does with E goes with it
+            viewUse = null;
+            viewAim = null;
         }
         byId('menu-tools').textContent = '';
         byId('menu-help-3d').textContent = '';

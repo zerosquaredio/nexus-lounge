@@ -19,11 +19,12 @@
 //  pictures show first on a face. Each copy is also kept packed (gzip), as
 //  it's sent: what a model weighs is mostly its shapes, which pack well.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import { Worker } from 'node:worker_threads';
+import { keepWhole } from './kept_files.ts';
 import type { CutFigures, CutTarget } from './cutdown.ts';
 import { budgetForLevel, checkGlb, FullBudget, hubCopyBudget } from './gltf.ts';
 import type { LevelBudgets, LookClass } from './levels.ts';
@@ -169,8 +170,7 @@ export class HubCuts {
     private writeIndex(): void {
         mkdirSync(this.dir, { recursive: true });
         const path = join(this.dir, 'index.json');
-        writeFileSync(`${path}.tmp`, JSON.stringify(Object.fromEntries(this.index)));
-        renameSync(`${path}.tmp`, path);
+        keepWhole(path, JSON.stringify(Object.fromEntries(this.index)));
     }
 
     //  |level|'s share for a look of class |cls|
@@ -275,8 +275,7 @@ export class HubCuts {
     private keep(name: string, body: Buffer): void {
         mkdirSync(this.dir, { recursive: true });
         const path = join(this.dir, name);
-        writeFileSync(`${path}.tmp`, body);
-        renameSync(`${path}.tmp`, path);
+        keepWhole(path, body);
     }
 
     //  how it went for |source|, for the preview and the technical view

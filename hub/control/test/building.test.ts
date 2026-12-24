@@ -724,6 +724,14 @@ describe('the edit API (space.edit v1, step 4a)', () => {
         //  too far: one walks over, and takes it on arriving
         const going = await building.edit(Ben, { op: 'take', thing: 'i1' });
         assert.deepEqual(pick(going), [true, 'carry.going']);
+        //  gone another way instead: they've changed their mind
+        const walked = world.where.get(Ben)!.since;
+        await new Promise(r => setTimeout(r, 5));
+        assert.equal(world.walk(Ben, -4, 3), null);
+        assert.notEqual(world.where.get(Ben)!.since, walked);
+        quiet();
+        assert.equal(building.loose.heldBy(Ben), null);
+        assert.deepEqual(pick(await building.edit(Ben, { op: 'take', thing: 'i1' })), [true, 'carry.going']);
         quiet();
         assert.equal(building.loose.heldBy(Ben)?.id, 'i1');
         assert.ok(told.some(([who, line]) => Ana === who && /@ben picks up the bone/.test(line)));

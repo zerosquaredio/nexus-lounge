@@ -14,8 +14,9 @@
 //  and all of them together a number of bytes (assets.models.totalBytes).
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { keepWhole, readKept } from './kept_files.ts';
 import { ShortIdLength } from './assets.ts';
 import type { AtClient } from './atproto.ts';
 import { keptFile, NotKeptYet, type BoardFiles } from './board_files.ts';
@@ -182,10 +183,8 @@ export class BoardModels {
         this.follow = new BoardFollower({ name: 'board models', list: () => this.deps.list(), now: () => this.now(), log: line => this.log(line) });
         mkdirSync(join(dir, 'files'), { recursive: true });
         const index = join(dir, 'models.json');
-        if (existsSync(index)) {
-            for (const kept of JSON.parse(readFileSync(index, 'utf8')) as KeptModel[]) {
-                this.kept.set(keyOf(kept.bbs, kept.raw), kept);
-            }
+        for (const [key, kept] of readKept(index, v => (v as KeptModel[]).map(k => [keyOf(k.bbs, k.raw), k] as const), () => [], this.log)) {
+            this.kept.set(key, kept);
         }
     }
 
@@ -509,14 +508,12 @@ export class BoardModels {
 
     private write(sha256: string, body: Buffer): void {
         const path = join(this.dir, 'files', sha256);
-        writeFileSync(`${path}.new`, body);
-        renameSync(`${path}.new`, path);
+        keepWhole(path, body);
     }
 
     private save(): void {
         const path = join(this.dir, 'models.json');
-        writeFileSync(`${path}.new`, JSON.stringify([...this.kept.values()], null, 2) + '\n');
-        renameSync(`${path}.new`, path);
+        keepWhole(path, JSON.stringify([...this.kept.values()], null, 2) + '\n');
     }
 }
 

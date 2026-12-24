@@ -5231,7 +5231,8 @@ export class Building {
             const later = this.deps.later ?? ((ms: number, fn: () => void) => void setTimeout(fn, ms).unref?.());
             later(Math.max(0, world.arrivesAt(walking) - this.now()), () => {
                 const now = world.where.get(did);
-                if (!now || now.place !== place.id || !this.takeNow(did, thing.id, place.id)) {
+                //  only if they're where the walk took them (as sitting is)
+                if (now && now.place === place.id && now.since === walking.since && !this.takeNow(did, thing.id, place.id)) {
                     this.deps.tell?.(did, accept => this.deps.strings.t(this.deps.strings.choose([], accept), 'carry.missed', { thing: the(thing) }));
                 }
             });
@@ -5423,8 +5424,7 @@ export class Building {
             });
             return r('sit.going', { thing: the(thing) });
         }
-        this.sitNow(did, thing.id, index, place.id);
-        return r('sit.sat', { thing: the(thing) });
+        return this.sitNow(did, thing.id, index, place.id) ? r('sit.sat', { thing: the(thing) }) : r('sit.missed', { thing: the(thing) });
     }
 
     //  The piece of |place|'s furniture |text| names ("furniture:sofa" as a
@@ -5504,7 +5504,7 @@ export class Building {
             });
             return r('sit.going', { thing: name });
         }
-        return sitNow() ? r('sit.sat', { thing: name }) : r('sit.taken', { who: name });
+        return sitNow() ? r('sit.sat', { thing: name }) : r('sit.missed', { thing: name });
     }
 
     //  |did| sits on |id|'s seat |index| in |placeId|, if it's still free

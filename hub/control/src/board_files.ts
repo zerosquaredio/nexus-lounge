@@ -18,8 +18,9 @@
 //  read are the readers' (step 4); this keeps them and keeps count.
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { keepWhole, readKept } from './kept_files.ts';
 import { FileKinds, type FileKind, type HubConfig } from './config.ts';
 import { isSha256 } from './input.ts';
 import type { AtClient } from './atproto.ts';
@@ -90,16 +91,18 @@ export class BoardFiles {
     now: () => number;
     private index: Index = { boards: {}, kept: {} };
 
-    constructor(dir: string, settings: () => BoardFilesSettings, now: () => number = Date.now) {
+    constructor(dir: string, settings: () => BoardFilesSettings, now: () => number = Date.now, log: (line: string) => void = console.error) {
         this.dir = dir;
         this.settings = settings;
         this.now = now;
         mkdirSync(join(dir, 'files'), { recursive: true });
         const path = this.indexPath();
-        if (existsSync(path)) {
-            const read = JSON.parse(readFileSync(path, 'utf8')) as Partial<Index>;
-            this.index = { boards: read.boards ?? {}, kept: read.kept ?? {}, ...(read.toldMeasures ? { toldMeasures: read.toldMeasures } : {}) };
-        }
+        this.index = readKept(
+            path,
+            (read: Partial<Index>) => ({ boards: read.boards ?? {}, kept: read.kept ?? {}, ...(read.toldMeasures ? { toldMeasures: read.toldMeasures } : {}) }),
+            () => this.index,
+            log
+        );
         //  a file on the index whose bytes went missing is fetched again
         for (const sha256 of Object.keys(this.index.kept)) {
             if (!existsSync(this.filePath(sha256))) {
@@ -118,8 +121,7 @@ export class BoardFiles {
 
     private save(): void {
         const path = this.indexPath();
-        writeFileSync(`${path}.tmp`, JSON.stringify(this.index));
-        renameSync(`${path}.tmp`, path);
+        keepWhole(path, JSON.stringify(this.index));
     }
 
     //  Set what |board| names, replacing what it named before; what fits
@@ -255,8 +257,7 @@ export class BoardFiles {
             throw new Error(`${sha256.slice(0, 12)}: its bytes have another hash (${actual.slice(0, 12)})`);
         }
         const path = this.filePath(sha256);
-        writeFileSync(`${path}.tmp`, body);
-        renameSync(`${path}.tmp`, path);
+        keepWhole(path, body);
         this.index.kept[sha256] = { kind: named.kind, size: named.size, keptAt: this.now() };
         this.save();
     }

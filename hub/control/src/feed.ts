@@ -6,8 +6,8 @@
 //  once. Each feed is off unless the hub's admin turns it on.
 
 import { createHash } from 'node:crypto';
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { keepWhole } from './kept_files.ts';
 
 //  |url|'s body, at most |maxBytes|, within |timeoutMs|; no redirects (a
 //  feed's address is its own), and a plain client naming no one
@@ -34,10 +34,7 @@ export async function fetchCapped(url: string, accept: string, maxBytes: number,
 //  |body| kept as |dir|/|name|: written beside it, then moved over it, so a
 //  reader finds the old file or the new, never half of one
 export function keepFile(dir: string, name: string, body: Buffer | string): void {
-    mkdirSync(dir, { recursive: true });
-    const tmp = join(dir, `${name}.tmp`);
-    writeFileSync(tmp, body);
-    renameSync(tmp, join(dir, name));
+    keepWhole(join(dir, name), body);
 }
 
 //  A body as served, with a tag of its contents

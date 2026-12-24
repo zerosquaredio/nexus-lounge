@@ -3,7 +3,7 @@
 //  Only the running hub knows where people stand; the command line reads
 //  what it last wrote. Written when it changes, at most every few seconds.
 
-import { renameSync, writeFileSync } from 'node:fs';
+import { keepWhole } from './kept_files.ts';
 
 export const SpaceNowFile = 'space-now.json';
 
@@ -28,8 +28,7 @@ export class SpaceNowWriter {
             return;
         }
         const body: SpaceNow = { at: at.toISOString(), people: sorted };
-        writeFileSync(`${this.path}.tmp`, `${JSON.stringify(body, null, 1)}\n`, { mode: 0o640 });
-        renameSync(`${this.path}.tmp`, this.path);
+        keepWhole(this.path, `${JSON.stringify(body, null, 1)}\n`, 0o640);
         this.last = key;
     }
 }

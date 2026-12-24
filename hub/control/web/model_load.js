@@ -44,8 +44,9 @@ function useImageElements(parser) {
     return { name: 'HUB_image_elements' };
 }
 
-function freeMaterial(material) {
-    for (const value of Object.values(material)) {
+//  (an avatar's own kind of material keeps its pictures in its uniforms)
+export function freeMaterial(material) {
+    for (const value of [...Object.values(material), ...Object.values(material.uniforms || {}).map(u => u && u.value)]) {
         if (value && value.isTexture) {
             const image = value.image;
             value.dispose();

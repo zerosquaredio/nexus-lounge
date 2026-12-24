@@ -17,9 +17,10 @@
 //  choose that BBS's portrait on /me.
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { keepWhole } from './kept_files.ts';
 import type { Granted } from './access.ts';
 import { MaxAnsiBytes } from './ansi.ts';
 import { readPsf, type Font } from './ansi_image.ts';
@@ -455,7 +456,7 @@ export class MemberAssets {
             if (!thumb || !bytes) {
                 throw new Error("its art couldn't be drawn");
             }
-            writeFileSync(join(this.dir, 'files', thumb.file.sha256), bytes);
+            keepWhole(join(this.dir, 'files', thumb.file.sha256), bytes);
             kept = {
                 served: thumb.file.sha256,
                 width: thumb.size?.width ?? 0,
@@ -472,7 +473,7 @@ export class MemberAssets {
             if (!size.width || !size.height || size.width > MaxPortraitSide || size.height > MaxPortraitSide) {
                 throw new Error(`${size.width} by ${size.height}, larger than ${MaxPortraitSide} by ${MaxPortraitSide}`);
             }
-            writeFileSync(join(this.dir, 'files', c.sha256), body);
+            keepWhole(join(this.dir, 'files', c.sha256), body);
             kept = { served: c.sha256, width: size.width, height: size.height, author: null, group: null, takenAt: this.now() };
         }
         this.kept.set(c.sha256, kept);
@@ -563,8 +564,7 @@ export class MemberAssets {
 
     private save(): void {
         const path = join(this.dir, 'index.json');
-        writeFileSync(`${path}.new`, JSON.stringify(Object.fromEntries(this.kept)) + '\n');
-        renameSync(`${path}.new`, path);
+        keepWhole(path, JSON.stringify(Object.fromEntries(this.kept)) + '\n');
     }
 }
 

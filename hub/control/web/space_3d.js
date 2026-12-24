@@ -78,7 +78,7 @@ import {
 import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/SkeletonUtils.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
 import { HDRLoader } from '../vendor/three/examples/jsm/loaders/HDRLoader.js';
-import { avatarClips, fetchGlb, fitArms, freeModel, restingPose, sharedArmFit, useRenderer } from './model_load.js';
+import { avatarClips, fetchGlb, fitArms, freeMaterial, freeModel, restingPose, sharedArmFit, useRenderer } from './model_load.js';
 import { firstDetail, lightFirst, Meter, seenSize, tooSlow, WorthSeeing } from './detail_guess.js';
 import { Effects } from './space_fx.js';
 import { meshBox, nodeColour, Wires } from './space_wires.js';
@@ -141,6 +141,8 @@ function triangles(model) {
 //  round. Each such material taken once (copies of a model share it), its
 //  pictures set to show one cell; returned for flipFrame to step
 const MaxFlipbookCells = 1024;
+//  how long a look that couldn't be read is left before it's tried again
+const ReadAgainMs = 15_000;
 function flipbooksOf(model) {
     const out = [];
     model.traverse(o => {
@@ -1906,7 +1908,7 @@ class View3D {
     thingTags_() {
         const near = 'debug' === this.detail && this.me ? this.me : null;
         for (const [id, tag] of this.thingTags) {
-            if (!tag.parent) {
+            if (!tag.parent || tag.userData.gone) {
                 this.thingTags.delete(id);
                 continue;
             }
@@ -1962,11 +1964,7 @@ class View3D {
             if (this.room) {
                 this.scene.add(this.room);
             }
-            for (const m of this.movers.values()) {
-                this.scene.remove(m.group);
-                this.dispose(m.group);
-            }
-            this.movers.clear();
+            this.dropMovers(this.movers, this.scene);
             for (const b of this.boards.values()) {
                 this.scene.remove(b.group);
                 this.dispose(b.group);
@@ -2727,6 +2725,8 @@ class View3D {
                 },
                 e => {
                     console.warn(`3D view: the look ${url} couldn't be shown: ${e.message}`);
+                    //  the line may have dropped: read again when next wanted
+                    setTimeout(() => this.models.get(url) === p && this.models.delete(url), ReadAgainMs);
                     return null;
                 }
             ).finally(() => {
@@ -2775,7 +2775,24 @@ class View3D {
     }
 
     async warmNow(model, scene) {
+        //  pictures once each; a material once for each scene it's drawn in
+        //  and each set of lights there, as each has a shader of its own
         const done = (this.warmed ||= new WeakMap());
+        const lit = (this.warmedIn ||= new WeakMap());
+        if (model === scene || !lit.has(scene)) {
+            const lights = {};
+            scene.traverseVisible(o => {
+                if (o.isLight) {
+                    const kind = o.type + (o.castShadow ? '+' : '');
+                    lights[kind] = (lights[kind] || 0) + 1;
+                }
+            });
+            const as = JSON.stringify([lights, !!this.fx, !!scene.environment, !!scene.fog]);
+            if (lit.get(scene)?.as !== as) {
+                lit.set(scene, { as, done: new WeakMap() });
+            }
+        }
+        const made = lit.get(scene).done;
         const pictures = new Set();
         const meshes = [];
         const see = v => {
@@ -2792,8 +2809,8 @@ class View3D {
                 materials.add(m);
                 Object.values(m).forEach(see);
                 Object.values(m.uniforms || {}).forEach(u => see(u && u.value));
-                if (done.get(m) !== m.version) {
-                    done.set(m, m.version);
+                if (made.get(m) !== m.version) {
+                    made.set(m, m.version);
                     meshes.push(o);
                 }
             }
@@ -3082,6 +3099,7 @@ class View3D {
             waker.reach = Math.max(size.x, size.z) / 2 + WakeNear;
             waker.opens = clickAs && 'room' === clickAs.wakes ? 'room' : 'near';
             group.userData.opening = waker;
+            model.userData.mixer = waker.mixer;
             this.mixers.add(waker.mixer);
             this.doors.add(group);
             return model;
@@ -3269,9 +3287,25 @@ class View3D {
             const p = this.models.get(url);
             this.models.delete(url);
             this.ready.delete(url);
-            p?.then(gltf => gltf && gltf.scene && freeModel(gltf.scene));
+            p?.then(gltf => gltf && gltf.scene && this.freeLook(gltf.scene));
         }
         this.spare.clear();
+    }
+
+    //  A model read, handed back, and its flipbooks no longer turned
+    freeLook(model) {
+        this.dropFlipbooks(model);
+        freeModel(model);
+    }
+
+    dropFlipbooks(model) {
+        const maps = new Set();
+        model.traverse(o => [o.material].flat().forEach(m => m && maps.add(m.map).add(m.emissiveMap)));
+        for (const book of this.flipbooks) {
+            if (book.maps.some(map => maps.has(map))) {
+                this.flipbooks.delete(book);
+            }
+        }
     }
 
     //  |look|'s picture tiled over |mesh|, |across| by |up| tiles (a metre
@@ -3337,9 +3371,7 @@ class View3D {
             if (p.room) {
                 this.dispose(p.room);
             }
-            for (const m of p.movers.values()) {
-                this.dispose(m.group);
-            }
+            this.dropMovers(p.movers, p.scene);
         }
         this.portals = [];
     }
@@ -3969,6 +4001,11 @@ class View3D {
                 const w = Math.min(2, (1.0 * emblem.width) / emblem.height);
                 const face = new Mesh(new PlaneGeometry(w, 1.0), new MeshBasicMaterial({ transparent: true }));
                 this.textures.load(emblem.url, t => {
+                    //  the board may be gone by now
+                    if (face.userData.gone) {
+                        t.dispose();
+                        return;
+                    }
                     t.colorSpace = SRGBColorSpace;
                     face.material.map = t;
                     face.material.needsUpdate = true;
@@ -4992,12 +5029,15 @@ class View3D {
     //  |movers| (a scene's people and things, by id) made to be |want|,
     //  each made, changed or let go, in |into|
     settleMovers(want, movers, into) {
+        //  every shadow is the same disc
+        const disc = (this.shadowDisc ||= {
+            shape: new CircleGeometry(0.3, 20),
+            look: new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }),
+        });
         for (const [id, m] of movers) {
             const w = want.get(id);
             if (!w || w.key !== m.key) {
-                into.remove(m.group, m.shadow);
-                this.dispose(m.group);
-                movers.delete(id);
+                this.dropMover(id, movers, into);
             }
         }
         for (const [id, w] of want) {
@@ -5016,12 +5056,31 @@ class View3D {
                 });
             }
             //  a shadow, for things off the floor
-            const shadow = new Mesh(new CircleGeometry(0.3, 20), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
+            const shadow = new Mesh(disc.shape, disc.look);
             shadow.rotation.x = -Math.PI / 2;
             shadow.position.y = 0.02;
             into.add(shadow);
             into.add(group);
             movers.set(id, { key: w.key, item: w.item, group, shadow });
+        }
+    }
+
+    //  One of |movers| let go of, with its shadow, out of |from|. One that
+    //  can't be cleared away doesn't keep the rest from changing
+    dropMover(id, movers, from) {
+        const m = movers.get(id);
+        movers.delete(id);
+        from.remove(m.group, m.shadow);
+        try {
+            this.dispose(m.group);
+        } catch (e) {
+            console.warn(`3D view: ${id} wasn't all cleared away: ${e.message}`);
+        }
+    }
+
+    dropMovers(movers, from) {
+        for (const id of [...movers.keys()]) {
+            this.dropMover(id, movers, from);
         }
     }
 
@@ -5104,8 +5163,8 @@ class View3D {
     //  whole, build_asset_levels.md §7). Kept until the room changes
     roomCheck() {
         const limit = RoomLimits[this.detail];
-        const drawn = this.renderer.info.render;
-        if (!limit || (drawn.calls <= limit.calls && drawn.triangles <= limit.triangles)) {
+        const drawn = this.roomDrawn;
+        if (!limit || !drawn || (drawn.calls <= limit.calls && drawn.triangles <= limit.triangles)) {
             return;
         }
         const worn = new Map();
@@ -6326,12 +6385,8 @@ class View3D {
 
     //  a thing and its handles made again from what the hub has
     remake(id) {
-        const m = this.movers.get(id);
-        if (m) {
-            this.scene.remove(m.group);
-            this.scene.remove(m.shadow);
-            this.dispose(m.group);
-            this.movers.delete(id);
+        if (this.movers.has(id)) {
+            this.dropMover(id, this.movers, this.scene);
         }
         this.handlesKey = '';
         this.sync();
@@ -6474,11 +6529,23 @@ class View3D {
         this.bobDecks(now / 1000);
         this.showSpeakers(now / 1000);
         this.placeCamera(zone, me, dt);
+        //  what's drawn, by pass: High draws the room more than once, then
+        //  its labels, and the renderer remembers the last alone
+        this.drawnNow = { calls: 0, triangles: 0, most: 0 };
+        this.scene.onAfterRender = renderer => {
+            const { calls, triangles } = renderer.info.render;
+            this.drawnNow.calls += calls;
+            this.drawnNow.triangles += triangles;
+            if (triangles >= this.drawnNow.most) {
+                this.drawnNow.most = triangles;
+                this.roomDrawn = { calls, triangles };
+            }
+        };
         this.drawPortals();
         this.drawFrame();
         if (this.bench && this.bench.sampling) {
-            this.bench.calls += this.renderer.info.render.calls;
-            this.bench.triangles += this.renderer.info.render.triangles;
+            this.bench.calls += this.drawnNow.calls;
+            this.bench.triangles += this.drawnNow.triangles;
             this.bench.work += performance.now() - began;
             this.bench.n++;
         }
@@ -6825,12 +6892,7 @@ class View3D {
             this.sun.shadow.radius = 'high' === this.detail ? 2 : 4;
         }
         if (rebuild) {
-            for (const [, m] of this.movers) {
-                this.scene.remove(m.group, m.shadow);
-                this.dispose(m.group);
-                this.dispose(m.shadow);
-            }
-            this.movers.clear();
+            this.dropMovers(this.movers, this.scene);
             this.redrawRoom();
         }
     }
@@ -7037,15 +7099,22 @@ class View3D {
             group.userData.path.material.dispose();
             group.userData.path = null;
         }
+        const own = new Set();
         group.traverse(o => {
             //  a look being read for it is not put on when it comes
             o.userData.gone = true;
             if (o.userData.mixer) {
                 this.mixers.delete(o.userData.mixer);
             }
+            //  an avatar's parts are its own: all their pictures go with it
+            //  (what it wears is a look like any other)
             if (o.userData.vrm) {
                 this.vrms.delete(o.userData.vrm);
+                this.dropFlipbooks(o);
+                o.traverse(x => own.add(x));
             }
+            //  each copy has its own bones
+            o.skeleton?.dispose();
             //  a deck's live screen, drawn for it alone
             if (o.userData.liveScreen) {
                 o.userData.liveScreen.dispose();
@@ -7059,8 +7128,12 @@ class View3D {
                 return;
             }
             o.geometry?.dispose?.();
-            const m = o.material;
-            if (m) {
+            //  (an avatar's part drawn with an outline has two materials)
+            for (const m of o.material ? [o.material].flat() : []) {
+                if (own.has(o)) {
+                    freeMaterial(m);
+                    continue;
+                }
                 //  pictures are kept for the next time someone is drawn
                 if (m.map && ![...faces.values()].includes(m.map)) {
                     m.map.dispose();
@@ -7112,6 +7185,7 @@ class View3D {
             p.then(gltf => gltf && gltf.scene && freeModel(gltf.scene));
         }
         this.models.clear();
+        this.warmTarget?.dispose();
         this.renderer?.dispose();
         this.box.textContent = '';
     }

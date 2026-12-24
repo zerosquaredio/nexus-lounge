@@ -14,7 +14,8 @@
 //  Where each mob is, and whether it follows, is kept in a file beside the
 //  live objects' state, so a restart leaves it where it was.
 
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { keepWhole } from './kept_files.ts';
 import type { KeptObject } from './board_objects.ts';
 import type { HubConfig } from './config.ts';
 import { parseSet } from './groups.ts';
@@ -857,7 +858,6 @@ export class Mobs {
         if (!file) {
             return;
         }
-        writeFileSync(`${file}.new`, JSON.stringify(Object.fromEntries(this.kept), null, 2) + '\n');
-        renameSync(`${file}.new`, file);
+        keepWhole(file, JSON.stringify(Object.fromEntries(this.kept), null, 2) + '\n');
     }
 }

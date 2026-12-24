@@ -18,7 +18,8 @@
 
 import { houseRulesOf } from './house_rules.ts';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { keepWhole } from './kept_files.ts';
 import type { AtClient } from './atproto.ts';
 import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
@@ -803,8 +804,7 @@ export class BoardPlaces {
         if (!file) {
             return;
         }
-        writeFileSync(`${file}.new`, JSON.stringify(this.saved, null, 2) + '\n');
-        renameSync(`${file}.new`, file);
+        keepWhole(file, JSON.stringify(this.saved, null, 2) + '\n');
     }
 }
 

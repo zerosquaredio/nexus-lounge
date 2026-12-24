@@ -397,6 +397,7 @@ export class BoardManifests {
                 this.slots.delete(g);
                 this.looks.delete(g);
                 this.voiceOffers.delete(g);
+                this.galleries.delete(g);
             }
             if (gone.length) {
                 this.log(`board files: let go of ${gone.join(', ')}'s files`);
@@ -417,6 +418,7 @@ export class BoardManifests {
                 this.slots.delete(bbs.name);
                 this.looks.delete(bbs.name);
                 this.voiceOffers.delete(bbs.name);
+                this.galleries.delete(bbs.name);
                 continue;
             }
             //  not linked to its account just now: what it named stays,

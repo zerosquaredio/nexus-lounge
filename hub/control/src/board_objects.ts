@@ -30,8 +30,9 @@
 import { mobRecordOf, type MobRecord } from './mobs.ts';
 import { recordSets } from './groups.ts';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { keepWhole, readKept } from './kept_files.ts';
 import type { AtClient } from './atproto.ts';
 import { fileOrBlob, NotKeptYet, type BoardFiles } from './board_files.ts';
 import type { HubConfig } from './config.ts';
@@ -535,8 +536,7 @@ export class BoardObjects {
         this.follow = new BoardFollower({ name: 'board objects', list: () => this.deps.list(), now: () => this.now(), log: line => this.log(line) });
         mkdirSync(join(dir, 'files'), { recursive: true });
         const read = <T>(name: string): T[] => {
-            const path = join(dir, name);
-            return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as T[]) : [];
+            return readKept(join(dir, name), v => [...(v as T[])], () => [], this.log);
         };
         for (const { source, ...p } of read<OlderKeptProgram>('programs.json')) {
             this.programs.set(p.sha256, {
@@ -1261,15 +1261,13 @@ export class BoardObjects {
 
     private write(sha256: string, body: Buffer): void {
         const path = join(this.dir, 'files', sha256);
-        writeFileSync(`${path}.new`, body);
-        renameSync(`${path}.new`, path);
+        keepWhole(path, body);
     }
 
     private save(): void {
         const write = (name: string, value: unknown) => {
             const path = join(this.dir, name);
-            writeFileSync(`${path}.new`, JSON.stringify(value, null, 2) + '\n');
-            renameSync(`${path}.new`, path);
+            keepWhole(path, JSON.stringify(value, null, 2) + '\n');
         };
         write('programs.json', [...this.programs.values()]);
         write('objects.json', [...this.kept.values()]);

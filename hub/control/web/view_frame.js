@@ -180,10 +180,11 @@ export function startFrame(box, page, listing, options = {}) {
                 if (call && api[call] && 'string' === typeof m.id) {
                     const s = api.state();
                     const it = s && s.entities.get(m.id);
+                    //  a board is opened by its entity, the rest by id
                     if ('portal' === m.what) {
                         api.enterPortal(m.id);
                     } else if (it) {
-                        api[call](it);
+                        api[call]('board' === m.what ? it : m.id);
                     }
                 }
                 return;
@@ -236,13 +237,14 @@ export function startFrame(box, page, listing, options = {}) {
         //  its origin is no one's, so it can only be addressed as "*"
         frame.contentWindow.postMessage({ type: 'cyberspace-view', protocol: ViewProtocol }, '*', [channel.port2]);
     });
-    api.onDraw(stateSoon);
+    const drawnNoMore = api.onDraw(stateSoon);
 
     return {
         frame,
         listing,
         stop() {
             stopped = true;
+            drawnNoMore?.();
             clearInterval(positionsTimer);
             clearInterval(speakingTimer);
             clearTimeout(stateTimer);

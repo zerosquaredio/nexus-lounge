@@ -6,9 +6,10 @@
 //  where it changed (the hub's own, never a builder's), and its height and
 //  picture for the map set as the list says now.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
+import { keepWhole } from './kept_files.ts';
 import { galleryPath, isReference, type Gallery, type GalleryModel, type GalleryShow } from './gallery.ts';
 import { HipDeck, HoverDeck, type HubLooks, type LibraryCredit } from './looks.ts';
 
@@ -290,8 +291,7 @@ export class HubGalleries {
     put(kept: KeptGallery): void {
         mkdirSync(this.dir, { recursive: true });
         const file = join(this.dir, `${kept.name}.json`);
-        writeFileSync(`${file}.new`, `${JSON.stringify(kept, null, 1)}\n`);
-        renameSync(`${file}.new`, file);
+        keepWhole(file, `${JSON.stringify(kept, null, 1)}\n`);
     }
 
     remove(name: string): boolean {

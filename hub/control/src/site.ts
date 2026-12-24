@@ -73,6 +73,7 @@ import { hearsSaid, Live, LivePath, linksOf, MaxSpoken, personId, type Entity, t
 import { LocalesDir, Source, Strings, unitSystemOf, type Args, type UnitSystem } from './strings.ts';
 import { WorldStore } from './world_store.ts';
 import { BuildRights, setsFromText } from './build_rights.ts';
+import { served } from './feed.ts';
 import { boardActedThrough, throughBoard } from './through_board.ts';
 import { Building, playsOf } from './building.ts';
 import { LooseThings, resetIn, ResetTimes } from './carrying.ts';
@@ -4203,6 +4204,24 @@ it is your node's password on this hub. If you lose it, come back for a new toke
         return { bbs, door, allowed, member: { did, user } };
     }
 
+    //  A page's own script, with a tag of what it holds: a browser that has
+    //  it asks, and is told it's the same
+    function sendScript(req: IncomingMessage, res: ServerResponse, script: string | Buffer): void {
+        let f = scripts.get(script);
+        if (!f) {
+            f = served('string' === typeof script ? Buffer.from(script) : script);
+            scripts.set(script, f);
+        }
+        const headers = { 'Cache-Control': 'no-cache', ETag: f.etag, 'X-Content-Type-Options': 'nosniff' };
+        if (req.headers['if-none-match'] === f.etag) {
+            res.writeHead(304, headers);
+            return void res.end();
+        }
+        res.writeHead(200, { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' });
+        res.end('HEAD' === req.method ? undefined : f.body);
+    }
+    const scripts = new Map<string | Buffer, ReturnType<typeof served>>();
+
     //  Why a door was refused, for the BBS to show its member
     function doorError(status: number): string {
         return (
@@ -4855,6 +4874,9 @@ ${list || '<p class="dim">None.</p>'}
         }
         if (hubPowers(them) && !isAdmin(did)) {
             return refused(403, "You can't turn a hub admin's or moderator's sound off.");
+        }
+        if (!muteLimit.allow(did)) {
+            return refused(429, 'Too many changes; try again later.');
         }
         let forMs: number | null;
         try {
@@ -7997,21 +8019,11 @@ ${footer()}`,
         }
 
         if (chat && ChatScriptPath === path) {
-            res.writeHead(200, {
-                'Content-Type': 'text/javascript; charset=utf-8',
-                'Cache-Control': 'no-cache',
-                'X-Content-Type-Options': 'nosniff',
-            });
-            return void res.end('HEAD' === req.method ? undefined : ChatScript);
+            return sendScript(req, res, ChatScript);
         }
 
         if (moderation && (chat || live) && WhoScriptPath === path) {
-            res.writeHead(200, {
-                'Content-Type': 'text/javascript; charset=utf-8',
-                'Cache-Control': 'no-cache',
-                'X-Content-Type-Options': 'nosniff',
-            });
-            return void res.end('HEAD' === req.method ? undefined : WhoScript);
+            return sendScript(req, res, WhoScript);
         }
 
         if (chat && '/space/chat/people' === path) {
@@ -8025,8 +8037,7 @@ ${footer()}`,
         //  the theme page (design pass step 5): one's themes and those shared,
         //  or the editor for a new one or one's own; and its script
         if (ThemeScriptPath === path && ThemeScript) {
-            res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
-            return void res.end('HEAD' === req.method ? undefined : ThemeScript);
+            return sendScript(req, res, ThemeScript);
         }
         if (ThemePath === path) {
             if (!who) {
@@ -8065,8 +8076,7 @@ ${footer()}`,
             return who ? send(res, 200, page('Listen', listenBody(moderation ? panelFor(who) : ''), who), listenHeaders()) : redirect(res, '/signin');
         }
         if (deps.voice && world && ListenScriptPath === path) {
-            res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
-            return void res.end('HEAD' === req.method ? undefined : ListenScript);
+            return sendScript(req, res, ListenScript);
         }
         //  Your places and Everyone (places_page.ts)
         if (placeSound && world && moderation && PlacesPath === path) {
@@ -8086,8 +8096,7 @@ ${footer()}`,
             return send(res, 200, page('Everyone', everyoneBody(panelFor(who)), who), listenHeaders());
         }
         if (placeSound && world && moderation && PlacesScriptPath === path) {
-            res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
-            return void res.end('HEAD' === req.method ? undefined : PlacesScript);
+            return sendScript(req, res, PlacesScript);
         }
         if (placeSound && world && '/space/places.json' === path) {
             return placesData(res, who);
@@ -8134,25 +8143,14 @@ ${footer()}`,
             return voiceNear(res, who, null !== after && /^\d{1,12}$/.test(after) ? Number(after) : null);
         }
         if (ControlsScriptPath === path) {
-            res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
-            return void res.end('HEAD' === req.method ? undefined : ControlsScript);
+            return sendScript(req, res, ControlsScript);
         }
         if (live && MapScriptPath === path) {
-            res.writeHead(200, {
-                'Content-Type': 'text/javascript; charset=utf-8',
-                'Cache-Control': 'no-cache',
-                'X-Content-Type-Options': 'nosniff',
-            });
-            return void res.end('HEAD' === req.method ? undefined : MapScript);
+            return sendScript(req, res, MapScript);
         }
 
         if (live && chat && SpaceScriptPath === path) {
-            res.writeHead(200, {
-                'Content-Type': 'text/javascript; charset=utf-8',
-                'Cache-Control': 'no-cache',
-                'X-Content-Type-Options': 'nosniff',
-            });
-            return void res.end('HEAD' === req.method ? undefined : SpaceScript);
+            return sendScript(req, res, SpaceScript);
         }
 
         if ('/space' === path && presence) {

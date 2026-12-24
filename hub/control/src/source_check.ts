@@ -18,9 +18,10 @@
 
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { keepWhole } from './kept_files.ts';
 
 //  An option: how many words follow it, and what they may be
 type Option = { takes: 0 } | { takes: 1; value: RegExp };
@@ -291,8 +292,7 @@ export class SourceChecks {
         }
         const all = this.all();
         all[p.sha256] = check;
-        writeFileSync(`${this.path}.new`, JSON.stringify(all, null, 2) + '\n');
-        renameSync(`${this.path}.new`, this.path);
+        keepWhole(this.path, JSON.stringify(all, null, 2) + '\n');
         return check;
     }
 }

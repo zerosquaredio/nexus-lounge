@@ -26,8 +26,9 @@
 //  is kept beside the hub's database, so a restart neither loses the last
 //  reading nor looks a place up again.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { keepWhole, readKept } from './kept_files.ts';
 import type { BoardObjects, KeptObject, Look, OwnModel } from './board_objects.ts';
 import type { FileCredit } from './looks.ts';
 import type { HubConfig } from './config.ts';
@@ -206,12 +207,8 @@ export class LiveObjects {
         this.now = deps.now ?? Date.now;
         mkdirSync(dir, { recursive: true });
         const path = join(dir, 'state.json');
-        if (existsSync(path)) {
-            for (const [key, s] of Object.entries(
-                JSON.parse(readFileSync(path, 'utf8')) as Record<string, ObjectState>
-            )) {
-                this.states.set(key, { ...s, log: s.log ?? [] });
-            }
+        for (const [key, s] of readKept(path, v => Object.entries(v as Record<string, ObjectState>).map(([k, x]) => [k, { ...x, log: x.log ?? [] }] as const), () => [], this.log)) {
+            this.states.set(key, s);
         }
     }
 
@@ -751,7 +748,6 @@ export class LiveObjects {
 
     private save(): void {
         const path = join(this.dir, 'state.json');
-        writeFileSync(`${path}.new`, JSON.stringify(Object.fromEntries(this.states), null, 2) + '\n');
-        renameSync(`${path}.new`, path);
+        keepWhole(path, JSON.stringify(Object.fromEntries(this.states), null, 2) + '\n');
     }
 }
