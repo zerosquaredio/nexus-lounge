@@ -7,7 +7,7 @@ import { wholeWithin } from './net.ts';
 import { answer, ProtocolHeader, Protocols, versionOf } from './protocols.ts';
 
 //  how long it may take in all
-const WholeMs = 5 * 60_000;
+export const WholeMs = 5 * 60_000;
 
 //  What it answered, where that wasn't the file
 export class TunnelAnswer extends Error {

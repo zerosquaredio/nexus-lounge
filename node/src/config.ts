@@ -75,6 +75,9 @@ export interface NodeConfig {
     //  takes none. And the most one may be
     inbox?: string;
     receiveBytes: number;
+    //  its own connection to the hub (line.ts), in place of a tunnel agent:
+    //  the hub's site, and the file its token is in. None: an agent's
+    direct?: { hub: string; tokenFile: string };
 }
 
 export interface ShareRule {
@@ -119,6 +122,29 @@ function inboxOf(raw: unknown, folders: Folder[]): { inbox?: string } {
         throw new ConfigError('inbox is one of the node\'s folders, by name: copies sent to it go there');
     }
     return { inbox: raw };
+}
+
+//  "direct": { "tokenFile": "node-token.txt" }. The token crosses this
+//  connection, so it's https, but to a hub on this machine (for trying one)
+function directOf(raw: unknown, domain: string, base: string): { direct?: { hub: string; tokenFile: string } } {
+    if (undefined === raw) {
+        return {};
+    }
+    const { tokenFile, hub = `https://${domain}` } = (raw ?? {}) as Record<string, unknown>;
+    if ('string' !== typeof tokenFile || !tokenFile) {
+        throw new ConfigError('direct names the file the node\'s token is in: { "tokenFile": "node-token.txt" }');
+    }
+    let url: URL | null = null;
+    try {
+        url = new URL(String(hub));
+    } catch {
+        url = null;
+    }
+    const here = url && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+    if (!url || !('https:' === url.protocol || ('http:' === url.protocol && here)) || url.username || url.password) {
+        throw new ConfigError('direct.hub is the hub\'s site, https://, if it isn\'t at the domain itself');
+    }
+    return { direct: { hub: url.origin, tokenFile: isAbsolute(tokenFile) ? tokenFile : resolve(base, tokenFile) } };
 }
 
 function receiveOf(raw: unknown): number {
@@ -243,6 +269,7 @@ export function makeConfig(raw: unknown, base = process.cwd()): NodeConfig {
         rules: rulesOf(c.rules, new Set(folders.map(f => f.name))),
         ...inboxOf(c.inbox, folders),
         receiveBytes: receiveOf(c.receiveMB),
+        ...directOf(c.direct, c.domain.toLowerCase(), base),
     };
 }
 

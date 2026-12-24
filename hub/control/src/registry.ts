@@ -796,6 +796,11 @@ export interface RegistryOptions {
     now?: () => Date;
 }
 
+//  How a node connected by itself (node_lines.ts) is kept among the tunnel
+//  server's proxies, which it knows nothing of. Theirs start with a
+//  system's name and a dot, so none is taken for one
+export const DirectPrefix = 'direct:';
+
 export class Registry {
     db: KeptStatements;
     options: RegistryOptions;
@@ -1607,7 +1612,7 @@ export class Registry {
     //  as the list was being read may not be in it yet.
     reconcileProxies(online: ReadonlySet<string>, openedBefore: string): string[] {
         const rows = this.db
-            .prepare('SELECT name, proxy FROM tunnel_proxy WHERE opened_at < ?')
+            .prepare(`SELECT name, proxy FROM tunnel_proxy WHERE opened_at < ? AND proxy NOT LIKE '${DirectPrefix}%'`)
             .all(openedBefore) as { name: string; proxy: string }[];
         const closed: string[] = [];
         for (const row of rows) {
@@ -1619,9 +1624,18 @@ export class Registry {
         return closed;
     }
 
-    //  The tunnel server isn't running: no BBS is connected
+    //  The tunnel server isn't running: no BBS is connected through it
     closeAllProxies(): string[] {
-        const rows = this.db.prepare('SELECT name, proxy FROM tunnel_proxy').all() as {
+        return this.closeProxiesLike('NOT LIKE');
+    }
+
+    //  The hub's program started: no node is connected by itself yet
+    closeDirectProxies(): string[] {
+        return this.closeProxiesLike('LIKE');
+    }
+
+    private closeProxiesLike(like: 'LIKE' | 'NOT LIKE'): string[] {
+        const rows = this.db.prepare(`SELECT name, proxy FROM tunnel_proxy WHERE proxy ${like} '${DirectPrefix}%'`).all() as {
             name: string;
             proxy: string;
         }[];

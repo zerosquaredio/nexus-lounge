@@ -43,6 +43,7 @@ import { fetchPublicJson, type FetchReply } from './net.ts';
 import { readFileSync, statSync } from 'node:fs';
 import { MudGate } from './mud_gate.ts';
 import { NodeFiles } from './node_files.ts';
+import { NodeLines } from './node_lines.ts';
 import { NodeFileWatch } from './node_file_watch.ts';
 import { MudKeys } from './mud_keys.ts';
 import { MinVoiceSecret, Voice, VoiceKeyEnv, VoiceSecretEnv } from './voice.ts';
@@ -528,8 +529,9 @@ if (memberAssets) {
 }
 //  resource nodes' files (build_resource_nodes.md): lists read while their
 //  nodes are connected, files fetched when opened, in a cache of their own
+const nodeLines = config.nodes.enabled && config.nodes.direct ? new NodeLines({ config, registry, log }) : null;
 const nodeFiles = config.nodes.enabled
-    ? new NodeFiles({ config, registry, dir: join(dirname(config.database), 'node-files'), log, check: modelChecks.check })
+    ? new NodeFiles({ config, registry, lines: nodeLines, dir: join(dirname(config.database), 'node-files'), log, check: modelChecks.check })
     : null;
 if (nodeFiles) {
     let reading = false;
@@ -573,6 +575,7 @@ const site = createSite({
     access,
     mudKeys,
     nodeFiles,
+    nodeLines,
     pictures,
     orbits,
     epic,

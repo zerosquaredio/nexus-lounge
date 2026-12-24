@@ -4,12 +4,14 @@
 //    node src/main.ts node.json
 
 import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ConfigError, readConfig } from './config.ts';
 import { Dropbox, SyncEveryMs } from './dropbox.ts';
 import { Files } from './files.ts';
 import { openTokenStore } from './secrets.ts';
-import { createNodeServer, listedFiles } from './server.ts';
+import { createNodeServer, listedFiles, nodeHandler, NodeProtocol } from './server.ts';
+import { HubLine } from './line.ts';
 import { FolderWatch, ListChanges } from './changes.ts';
 import { settingsHandler } from './settings.ts';
 import { readPlaylist } from './playlists.ts';
@@ -110,8 +112,27 @@ const inbox = new Inbox(config, { log });
 changes = new ListChanges(() => listedFiles(config, files, sites, dropbox));
 changes.check();
 setInterval(() => changes!.check(), 2000).unref();
-const server = createNodeServer(config, files, log, sites, dropbox, screens, inbox, changes);
-server.listen(config.port, '127.0.0.1', () => log(`node ${config.name} on 127.0.0.1:${config.port}, for ${config.owner}`));
+//  reached by its own line to the hub, or by a tunnel agent on a port here
+const answers = [config, files, log, sites, dropbox, screens, inbox, changes] as const;
+let line: HubLine | null = null;
+let server: ReturnType<typeof createNodeServer> | null = null;
+if (config.direct) {
+    const { hub, tokenFile } = config.direct;
+    line = new HubLine({
+        hub,
+        name: config.name,
+        domain: config.domain,
+        token: () => readFileSync(tokenFile, 'utf8').trim(),
+        protocol: NodeProtocol,
+        handler: nodeHandler(...answers),
+        log,
+    });
+    log(`node ${config.name}, for ${config.owner}, connecting to ${hub} by itself`);
+    line.start();
+} else {
+    server = createNodeServer(...answers);
+    server.listen(config.port, '127.0.0.1', () => log(`node ${config.name} on 127.0.0.1:${config.port}, for ${config.owner}`));
+}
 
 //  the settings page, on loopback only (both of its addresses, as a
 //  browser may try either for "localhost"), never through the tunnel
@@ -133,6 +154,10 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
         pages.forEach(p => p.close());
         screens.stop();
         folderWatch.stop();
-        server.close(() => process.exit(0));
+        if (server) {
+            server.close(() => process.exit(0));
+        } else {
+            void line?.stop().finally(() => process.exit(0));
+        }
     });
 }

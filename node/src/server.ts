@@ -19,7 +19,7 @@
 //  each kind it opens, which the node keeps for what it fetches from Dropbox.
 
 import { createReadStream } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { createServer, type RequestListener, type Server } from 'node:http';
 import { forOf, type NodeConfig } from './config.ts';
 import type { Files } from './files.ts';
 import { parseLimits, type Dropbox } from './dropbox.ts';
@@ -41,7 +41,14 @@ export function listedFiles(config: NodeConfig, files: Files, sites: Sites | nul
 
 const FileRe = /^\/_node\/files\/([0-9a-f]{64})$/;
 
-export function createNodeServer(
+//  Listening on loopback, for a tunnel agent
+export function createNodeServer(...of: Parameters<typeof nodeHandler>): Server {
+    return createServer(nodeHandler(...of));
+}
+
+//  Its answers, however the hub's questions reach it: a tunnel agent, or the
+//  node's own line (line.ts)
+export function nodeHandler(
     config: NodeConfig,
     files: Files,
     log: (line: string) => void = () => {},
@@ -50,13 +57,13 @@ export function createNodeServer(
     screens: ScreenPrograms | null = null,
     inbox: Inbox | null = null,
     changes: ListChanges | null = null
-): Server {
+): RequestListener {
     const hosts = new Set([
         `${config.name}.${config.domain}`,
         `127.0.0.1:${config.port}`,
         `localhost:${config.port}`,
     ]);
-    return createServer((req, res) => {
+    return (req, res) => {
         const send = (status: number, text: string) => {
             res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
             res.end(`${text}\n`);
@@ -196,7 +203,7 @@ export function createNodeServer(
                 .on('error', () => res.destroy())
                 .pipe(res);
         });
-    });
+    };
 }
 
 //  The version of the hub's node protocol this program speaks

@@ -207,6 +207,9 @@ export interface HubConfig {
         maxPerPerson: number;
         cacheBytes: number;
         maxListed: number;
+        //  whether nodes may connect by themselves, over the site's own
+        //  https, with no tunnel agent (node_lines.ts): on trial
+        direct: boolean;
         //  the hub's own node, by its name (resource_node.md §1.2): a node
         //  on the hub's server, registered to an admin, that offers what
         //  the hub's places need from outside (the Workshop radio's
@@ -474,7 +477,7 @@ export const Defaults: HubConfig = {
         maxConnections: 200,
         perKey: 3,
     },
-    nodes: { enabled: false, approval: true, maxPerPerson: 1, cacheBytes: 2 * 1024 ** 3, maxListed: 10_000, hubNode: '', audio: 'trusted', audioTrusted: [], share: 'trusted', shareTrusted: [] },
+    nodes: { enabled: false, approval: true, maxPerPerson: 1, cacheBytes: 2 * 1024 ** 3, maxListed: 10_000, direct: false, hubNode: '', audio: 'trusted', audioTrusted: [], share: 'trusted', shareTrusted: [] },
     webTerminal: { root: '', digest: '' },
     directory: {
         enabled: true,
@@ -1113,8 +1116,8 @@ export function makeConfig(overrides: Partial<Record<keyof HubConfig, unknown>> 
     }
     {
         const n = config.nodes;
-        if ('boolean' !== typeof n.enabled || 'boolean' !== typeof n.approval) {
-            throw new HubError('config', 'nodes.enabled and nodes.approval are true or false');
+        if ('boolean' !== typeof n.enabled || 'boolean' !== typeof n.approval || 'boolean' !== typeof n.direct) {
+            throw new HubError('config', 'nodes.enabled, nodes.approval and nodes.direct are true or false');
         }
         if (!Number.isInteger(n.maxPerPerson) || n.maxPerPerson < 0 || n.maxPerPerson > 10) {
             throw new HubError('config', 'nodes.maxPerPerson is a whole number from 0 to 10');

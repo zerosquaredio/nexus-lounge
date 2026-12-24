@@ -231,6 +231,22 @@ Get-MpThreat | Where-Object { $_.ThreatName -match 'FRProxy' } | Select-Object T
 Within a few minutes, your profile on the hub says how many files it
 listed, and the map shows a small diamond beside you that opens them.
 
+## Without the tunnel agent (on trial)
+
+A node can connect to its hub by itself, with no `frpc` beside it, where the
+hub's admin has turned this on (`nodes.direct`). The public hub hasn't yet.
+Put the node's token by itself in a file, `node-token.txt` (keep it private,
+like the agent config), and name it in `node.json`:
+
+```json
+"direct": { "tokenFile": "node-token.txt" }
+```
+
+Then start the node alone. It connects to the hub's site over https, like a
+browser, and answers the hub over that one connection; it opens no port for
+the hub on your machine, and `port` isn't used. If the connection drops it
+connects again by itself.
+
 ## The settings page and Dropbox
 
 When it starts, the node prints a line like

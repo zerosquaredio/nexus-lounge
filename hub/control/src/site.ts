@@ -96,6 +96,8 @@ import { plain } from './input.ts';
 import { type ModelCheck } from './model_check.ts';
 import type { BoardArt } from './board_art.ts';
 import type { NodeFiles } from './node_files.ts';
+import { NodeConnectPath } from './node_lines.ts';
+import type { NodeLines } from './node_lines.ts';
 import { page } from './html.ts';
 import { type Bbs, type Registry } from './registry.ts';
 import type { AtClient } from './atproto.ts';
@@ -129,7 +131,7 @@ import { Limiter } from './limiter.ts';
 import type { SiteContext } from './site_context.ts';
 import { NotMine, type Visit } from './site_visit.ts';
 import {
-    clientAddress, Cookie, cookies, LeftLatelyMs, LibraryUploadPath, MaxLeftLately, MaxSaidKept, readForm,
+    clientAddress, Cookie, cookies, countedAddress, LeftLatelyMs, LibraryUploadPath, MaxLeftLately, MaxSaidKept, readForm,
     readRaw, SaidKeptMs,
 } from './site_http.ts';
 import {
@@ -219,6 +221,8 @@ export interface SiteDeps {
     mudKeys?: MudKeys | null;
     //  resource nodes' files (node_files.ts), when nodes are on
     nodeFiles?: NodeFiles | null;
+    //  nodes connected by themselves (node_lines.ts), where they may
+    nodeLines?: NodeLines | null;
     //  people's Bluesky pictures, for the map (pictures.ts)
     pictures?: Pictures | null;
     //  satellites' orbits (H50 step 2), where the admin turned them on
@@ -1763,7 +1767,7 @@ export function createSite(deps: SiteDeps): Site {
     //  The chat connection and the live model: only from the hub's own pages,
     //  for someone signed in. chat.ts and live.ts check the join rule. And
     //  MUDs' web terminals (mud_bridge.ts), where the hub serves enig-term
-    if (chat || live || deps.webterm) {
+    if (chat || live || deps.webterm || deps.nodeLines) {
         live?.start();
         //  the admin acts from the command line: act on it within seconds
         let seen = moderation?.version() ?? 0;
@@ -1822,6 +1826,7 @@ export function createSite(deps: SiteDeps): Site {
         const prune = mobs ? setInterval(() => mobs.prune(), 30_000) : null;
         prune?.unref();
         server.on('close', () => {
+            deps.nodeLines?.stop();
             if (prune) {
                 clearInterval(prune);
             }
@@ -1888,6 +1893,11 @@ export function createSite(deps: SiteDeps): Site {
                         refuse(refused, doorError(refused));
                     }
                     return;
+                }
+                //  a node, connecting by itself (node_lines.ts)
+                if (deps.nodeLines && NodeConnectPath === url.pathname && !labelForHost(req.headers.host, config.domain)) {
+                    const refused = deps.nodeLines.accept(req, socket, head, countedAddress(req));
+                    return refused ? refuse(refused.status, refused.error) : undefined;
                 }
                 //  a MUD's web terminal, through the bridge (mud_bridge.ts)
                 const play = /^\/mud\/play\/([a-z0-9-]{1,63})\/ws$/.exec(url.pathname);

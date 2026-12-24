@@ -5,6 +5,7 @@
 //  for the whole hub, the least recently used leaving first; served to
 //  those each file is for, who in this step are its node's owner alone.
 
+import type { NodeLines } from './node_lines.ts';
 import { throughTunnel } from './tunnel_fetch.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -96,6 +97,9 @@ export interface NodeFilesDeps {
     now?: () => Date;
     //  the model checker (model_check.ts); on this thread, if none
     check?: ModelCheck;
+    //  nodes connected by themselves (node_lines.ts), asked over their own
+    //  lines rather than the tunnel
+    lines?: NodeLines | null;
     //  a node's path, through its tunnel (tests stand one in)
     fetch?: (node: string, path: string, maxBytes: number, heldMs?: number) => Promise<Buffer>;
 }
@@ -174,6 +178,9 @@ export class NodeFiles {
                     : "it doesn't say which version of the node protocol it speaks: it needs an update (see /protocol)"
                 : null;
         };
+        if (this.deps.lines?.has(node)) {
+            return this.deps.lines.fetch(node, path, max, FetchMs + heldMs, spoke);
+        }
         return (this.deps.fetch ?? fetchThroughNode(this.deps.config, spoke))(node, path, max, heldMs);
     }
 
