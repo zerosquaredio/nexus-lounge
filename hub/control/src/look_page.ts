@@ -30,7 +30,7 @@ function shown(look: LookRef | null): Partial<Choice> {
     return {
         ...(look.icon ? { picture: look.icon.url } : {}),
         model: look.url,
-        ...creditOf(look, look.low?.hub ? SimplifiedNote : ''),
+        ...creditOf(look, look.low?.hub || look.mid ? SimplifiedNote : ''),
     };
 }
 

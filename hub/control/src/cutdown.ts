@@ -30,6 +30,12 @@ import { foldBones, invert, markedMaterial, markedPicture, markedUse, planVrm, r
 export interface CutTarget {
     triangles: number; //  of the whole model, each mesh counted for each node showing it
     textureSide: number; //  pixels, the longer side of any picture
+    //  a file past this many bytes gets a copy though all else is within:
+    //  its pictures compressed (none: bytes don't count)
+    bytes?: number;
+    //  the most bones and picture pixels, where not the light budget's
+    bones?: number;
+    texturePixels?: number;
     //  primitives, each once for each node showing it: `3d-low`'s checker
     //  ceiling (gltf.ts LightBudget)
     drawCalls?: number;
@@ -710,6 +716,22 @@ function skinRiders(doc: Document, bones: number): void {
     }
 }
 
+//  The colour of a glow picture's lit pixels on average, each part 0 to 1,
+//  as the 3D view reads it from a plain picture (glowColour); null for one
+//  all dark
+export function glowOf(p: Pixels): [number, number, number] | null {
+    const sum = [0, 0, 0];
+    let n = 0;
+    for (let i = 0; i < p.rgba.length; i += 4) {
+        const c = [p.rgba[i]!, p.rgba[i + 1]!, p.rgba[i + 2]!];
+        if (Math.max(...c) > 60) {
+            c.forEach((v, k) => (sum[k] = sum[k]! + v));
+            n++;
+        }
+    }
+    return n ? (sum.map(v => Math.round((v / n / 255) * 1000) / 1000) as [number, number, number]) : null;
+}
+
 //  What nothing uses any more, let go, so it isn't written
 function prune(doc: Document): void {
     const root = doc.getRoot();
@@ -758,13 +780,15 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
     const trianglesBefore = shownTriangles(doc);
     const largest = Math.max(0, ...doc.getRoot().listTextures().map(t => Math.max(...(t.getSize() ?? [0, 0]))));
     const drawCallsBefore = shownDrawCalls(doc);
-    if (trianglesBefore <= target.triangles && largest <= target.textureSide && drawCallsBefore <= (target.drawCalls ?? LightBudget.drawCalls) && bonesBefore <= LightBudget.bones) {
+    const bones = target.bones ?? LightBudget.bones;
+    const heavy = undefined !== target.bytes && bytes.length > target.bytes;
+    if (!heavy && trianglesBefore <= target.triangles && largest <= target.textureSide && drawCallsBefore <= (target.drawCalls ?? LightBudget.drawCalls) && bonesBefore <= bones) {
         return { fits: true };
     }
     //  bones first, so what's simplified is weighted as it'll be drawn
-    const folded = foldBones(doc, nodes, LightBudget.bones, vrm?.plan ?? null);
+    const folded = foldBones(doc, nodes, bones, vrm?.plan ?? null);
     //  parts riding moved nodes skinned to them, so they can be merged
-    skinRiders(doc, LightBudget.bones);
+    skinRiders(doc, bones);
     //  plain colours onto the vertices first, so the simplifier weighs them
     foldColours(doc);
     if (trianglesBefore > target.triangles) {
@@ -805,7 +829,7 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
         const scale = Math.min(1, sides.get(t)! / Math.max(w, h));
         return Math.round(w * scale) * Math.round(h * scale);
     };
-    while (pictures.reduce((n, t) => n + area(t), 0) > LightBudget.texturePixels) {
+    while (pictures.reduce((n, t) => n + area(t), 0) > (target.texturePixels ?? LightBudget.texturePixels)) {
         const largest = pictures.reduce((a, b) => (area(b) > area(a) ? b : a));
         if (sides.get(largest)! <= 64) {
             break;
@@ -819,6 +843,13 @@ export async function cutDown(bytes: Uint8Array, target: CutTarget): Promise<Cut
             continue;
         }
         const pixels = shrink(decode(image, type), sides.get(texture) ?? target.textureSide);
+        //  a compressed picture can't be read in the browser, so the colour a
+        //  part glows, for the light it gives, is said beside it
+        const glows = doc.getRoot().listMaterials().filter(m => m.getEmissiveTexture() === texture);
+        const glow = glows.length ? glowOf(pixels) : null;
+        for (const m of glow ? glows : []) {
+            m.setExtras({ ...m.getExtras(), hubGlow: glow });
+        }
         texture.setImage(await encodeKtx2(pixels, useOf(doc, texture))).setMimeType('image/ktx2');
         textures++;
     }

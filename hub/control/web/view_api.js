@@ -50,6 +50,8 @@ export const ViewCalls = {
     settings: [
         'detail', //  the level of detail chosen (Low, Standard, debug)
         'setDetail',
+        'detailFound', //  what this device came down to before, slow frames twice in a month
+        'foundSlow', //  told that it did now
         'labels', //  which name labels to show
         'labelSize',
         'wires', //  whether links are drawn

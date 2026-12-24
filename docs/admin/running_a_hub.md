@@ -821,14 +821,19 @@ would bring one at that budget to about 10 to 20 MB):
 object, a room) and its maker gave no `3d-low` of their own, the hub
 makes one the first time the look is given out: its triangles simplified
 toward the share, its pictures made no larger than `textureSide` and
-compressed for the graphics card (KTX2). Viewers at Low then draw that.
-One at a time, in the background, in a worker thread ended after
+compressed for the graphics card (KTX2). Viewers at Low then draw that,
+and viewers at Medium and High see it first, while the better one comes.
+A file over 1 MB gets one too, however few its triangles, and a second
+copy for **Medium**: the model as made, its pictures compressed and at
+most 2048 a side (not for people's looks), given three times as long.
+Each copy is also kept packed (gzip) and sent that way. One at a time, in the background, in a worker thread ended after
 `seconds` (5 to 3600); a few seconds a model is usual. Each is checked as
 the hub's own before it's kept, in `hub-cuts/` beside the database, not
 counted against any board's quota, and kept until its model has gone and
 nobody has wanted it for a week. What became of each (made, already
 light enough, or failed and why) is kept there too, so nothing is made
-twice; a failure is in the log as `looks: no 3d-low copy of …`, and is
+twice; a failure is in the log as `looks: no 3d-low copy of …` (or
+`3d-mid`), and is
 tried again only if you change the budget. `"enabled": false` makes
 none, and viewers draw each look's own file at every Detail.
 

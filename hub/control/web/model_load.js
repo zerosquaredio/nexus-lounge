@@ -559,12 +559,14 @@ export function spreadArms(vrm, angle) {
     }
 }
 
-//  A model fetched from the hub and read; |signal| stops it
-export async function fetchGlb(url, signal, fetcher = globalThis.fetch.bind(globalThis)) {
+//  A model fetched from the hub and read; |signal| stops it; |came| told
+//  the bytes it took to send (packed or not) and its address, once here
+export async function fetchGlb(url, signal, fetcher = globalThis.fetch.bind(globalThis), came = null) {
     const response = await fetcher(url, { signal, credentials: 'same-origin', redirect: 'error' });
     if (!response.ok) {
         throw new Error(`the model's address answered ${response.status}`);
     }
     const data = await response.arrayBuffer();
+    came?.(Number(response.headers.get('content-length')) || data.byteLength, response.url);
     return { gltf: await parseGlb(data), bytes: data.byteLength };
 }

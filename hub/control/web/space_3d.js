@@ -79,6 +79,7 @@ import { clone as cloneModel } from '../vendor/three/examples/jsm/utils/Skeleton
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
 import { HDRLoader } from '../vendor/three/examples/jsm/loaders/HDRLoader.js';
 import { avatarClips, fetchGlb, fitArms, freeModel, restingPose, sharedArmFit, useRenderer } from './model_load.js';
+import { firstDetail, lightFirst, Meter, seenSize, tooSlow, WorthSeeing } from './detail_guess.js';
 import { Effects } from './space_fx.js';
 import { meshBox, nodeColour, Wires } from './space_wires.js';
 import { gateFrame, waysOf } from './wire_plan.js';
@@ -972,6 +973,23 @@ class View3D {
         this.pace = 0;
         //  looks drawn as their low version as the room is over its total
         this.lowered = new Set();
+        //  light models first, then better ones (sharpen): those to better,
+        //  the addresses read, how many first ones and better ones are on
+        //  their way, light ones perhaps not needed any more, and how fast
+        //  files come. |lightBy|: staying with the light ones, as the
+        //  browser 'asked' or as files came 'slow'
+        this.better = new Set();
+        this.ready = new Set();
+        this.firsts = 0;
+        this.bettering = 0;
+        this.spare = new Set();
+        this.meter = new Meter();
+        this.lightBy = null;
+        this.sharpenAt = 0;
+        //  when a model last came, and whether any did in this stretch of
+        //  frames (adapt)
+        this.cameAt = 0;
+        this.cameNow = false;
         //  built things' name tags, by id, and the one under the pointer
         this.thingTags = new Map();
         this.hovered = null;
@@ -1040,6 +1058,7 @@ class View3D {
         this.showBackdrop();
         this.hemi = new HemisphereLight(0xffffff, 0x404060, PlainLight);
         this.scene.add(this.hemi);
+        this.firstGuess();
         this.applyDetail(false);
         this.camera = new PerspectiveCamera(65, 1.5, 0.1, 400);
         //  the labels' layer too, for a plain draw (drawFrame)
@@ -1910,7 +1929,7 @@ class View3D {
             this.placeSky = sky;
             this.showBackdrop();
         }
-        const key =zone && zone.layout ? JSON.stringify([zone.id, zone.layout, zone.gates, zone.exits, zone.portals, zone.physics, zone.looks, zone.grid, zone.tint]) : '';
+        const key =zone && zone.layout ? JSON.stringify([zone.id, zone.layout, zone.gates, zone.exits, zone.portals, zone.physics, zone.looks, zone.grid, zone.tint], (k, v) => ('mid' === k || 'bytes' === k ? undefined : v)) : '';
         if (key !== this.roomKey) {
             this.roomKey = key;
             this.lowered.clear();
@@ -2653,11 +2672,24 @@ class View3D {
     //  ── Looks ─────────────────────────────────────────────────────────
 
     //  A look's model, read once however many wear it
-    loadModel(url) {
+    loadModel(url, first = true) {
         let p = this.models.get(url);
         if (!p) {
-            p = fetchGlb(url).then(
+            let open = true;
+            const came = (bytes = 0, at = null) => {
+                if (open) {
+                    open = false;
+                    //  one from the browser's own cache says nothing of the
+                    //  connection
+                    const t = at && performance.getEntriesByName(at, 'resource').at(-1);
+                    this.meter.end(performance.now(), t && 0 === t.transferSize && t.encodedBodySize > 0 ? 0 : bytes);
+                }
+            };
+            this.meter.begin(performance.now());
+            this.firsts += first ? 1 : 0;
+            p = fetchGlb(url, undefined, undefined, came).then(
                 r => {
+                    this.ready.add(url);
                     //  its pictures kept sharp when seen at a slant (a floor
                     //  into the distance), once for every copy that shares them
                     const most = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
@@ -2677,7 +2709,11 @@ class View3D {
                     console.warn(`3D view: the look ${url} couldn't be shown: ${e.message}`);
                     return null;
                 }
-            );
+            ).finally(() => {
+                came();
+                this.firsts -= first ? 1 : 0;
+                this.cameAt = performance.now();
+            });
             this.models.set(url, p);
         }
         return p;
@@ -2692,245 +2728,407 @@ class View3D {
     //  the light from above still reaches inside)
     //  (|lampsInto|: a room whose lamps this model's glowing parts may be)
     wear(group, look, size, hide = [], clickAs = null, frozen = false, shell = false, lampsInto = null) {
-        const url = 'debug' === this.detail ? null : lookUrl(this.version(look));
+        if ('debug' === this.detail) {
+            return;
+        }
+        const apart = 'person' === group.userData.kind || !!(clickAs && 'deck' === clickAs.kind);
+        let want = this.version(look);
+        //  someone's look and a deck aren't changed once on: the light one
+        //  alone, while staying with those
+        if (apart && this.staysLight() && isLook(look) && isLook(look.low)) {
+            want = look.low;
+        }
+        const url = lookUrl(want);
         if (!url) {
             return;
         }
-        this.loadModel(url).then(async read => {
-            if (!read || !read.scene || this.stopped || group.userData.gone) {
-                return;
-            }
-            //  a VRM avatar (H43): one of its own for each who wears it, as
-            //  its spring bones and expressions are the copy's own (read
-            //  again: the browser has the file); not shared
-            let gltf = read;
-            let vrm = null;
-            if (read.userData && read.userData.vrm) {
-                try {
-                    gltf = (await fetchGlb(url)).gltf;
-                } catch {
-                    return;
-                }
-                vrm = gltf.userData.vrm;
-                if (this.stopped || group.userData.gone) {
-                    freeModel(gltf.scene);
-                    return;
-                }
-            }
-            //  what its maker set on the model (glTF extras): a door's
-            //  "opens", "near" or "use"
-            const extras = (gltf.scene && gltf.scene.userData) || {};
-            const model = vrm ? gltf.scene : cloneModel(gltf.scene);
-            //  its geometry and materials are the read model's, shared:
-            //  given back when the view stops, not when this is taken away
-            if (!vrm) {
-                model.traverse(o => {
-                    o.userData.shared = true;
-                });
-            }
-            //  an avatar with no clips of its own lowers its arms first, so
-            //  its size is its standing one
-            if (vrm && !(gltf.animations || []).length) {
-                restingPose(vrm);
-            }
-            let frame = null;
-            if (vrm) {
-                fitAvatar(vrm, model);
-            } else if (look && look.gate) {
-                frame = fitFrame(model, look.gate, extras);
-            } else if (size && look && look.asMade) {
-                fitAsMade(model, size);
-            } else if (size) {
-                fit(model, size);
-            }
-            //  someone's look: as tall as they set it, else a plain figure
-            //  at a figure's height (build_looks_content.md: scale)
-            const cm = look && Number(look.heightCm);
-            if ('person' === group.userData.kind && cm >= LookHeights[0] && cm <= LookHeights[1]) {
-                heightTo(model, cm / 100);
-            } else if ('person' === group.userData.kind && !vrm) {
-                heightTo(model, FigureMetres);
-            }
-            if ('person' === group.userData.kind) {
-                centreOnFeet(model, vrm);
-            } else if ('object' === group.userData.kind && cm >= ModelHeights[0] && cm <= ModelHeights[1]) {
-                //  a mob or an object as tall as it's said to be, whatever
-                //  its file (things keep the size their builders gave them)
-                heightTo(model, cm / 100);
-                if (group.userData.tag) {
-                    group.userData.tag.position.y = Math.max(group.userData.tag.position.y, cm / 100 + 0.25);
-                }
-            }
-            //  a look's options (H43, space 1.28) as its maker set them, or
-            //  for someone's look, as they chose: on this copy alone (a
-            //  copied mesh has its own shape weights and shows or hides by
-            //  itself; only its geometry is shared)
-            applyOptions(model, readOptions(gltf.userData), 'person' === group.userData.kind && look ? look.options : null);
-            if (clickAs) {
-                model.userData = { ...clickAs, shared: !vrm };
-            }
-            //  for the room's total (roomCheck): whose look, how heavy
-            model.userData.wornLook = look;
-            model.userData.wornTriangles = triangles(model);
-            group.add(model);
-            if (vrm) {
-                model.userData.vrm = vrm;
-                //  and on what wears it, for its hand (inHand)
-                group.userData.vrm = vrm;
-                this.vrms.add(vrm);
-                //  its springs start from where it now stands
-                if (vrm.springBoneManager) {
-                    model.updateWorldMatrix(true, true);
-                    vrm.springBoneManager.reset();
-                }
-            }
-            for (const h of hide) {
-                h.visible = false;
-            }
-            if (frame) {
-                this.framed(group, model, look.gate, frame, openingOf(extras));
-            }
-            //  someone's look come: their deck again, at the hip now it has
-            //  hips (it hovered while the look was on its way)
-            if ('person' === group.userData.kind && !this.stopped) {
-                const z = this.map.zone();
-                if (z && z.layout) {
-                    this.syncDecks(z);
-                }
-            }
-            for (const book of flipbooksOf(model)) {
-                this.flipbooks.add(book);
-            }
-            if (lampsInto) {
-                //  a place's own model that says it's out of doors (its ground
-                //  and sky, not a room): lit by the sun and the sky
-                if (shell && true === extras.outdoors) {
-                    this.lightAs(false, true);
-                }
-                this.lampsIn(model, lampsInto);
-            }
-            //  casting the sun's shadows, at Standard and Full; a room's
-            //  shell taking them instead (its ceiling would shade all inside)
-            if (this.shadows()) {
-                model.traverse(o => {
-                    if (o.isMesh) {
-                        o.castShadow = !shell;
-                        o.receiveShadow = shell;
-                    }
-                });
-            }
-            let clips = gltf.animations || [];
-            //  an avatar: its own clips made to play through its normalized
-            //  bones, and the hub's shared ones (H43 step e) for each it
-            //  hasn't, made for its bones (2026-12-18: an avatar with a walk
-            //  of its own sits as the hub's do)
-            if (vrm && !this.still && !frozen) {
-                const own = clips.length;
-                const made = await avatarClips(vrm, clips);
-                clips = made.clips;
-                //  its arms fitted to its shape (each frame, in tick), on the
-                //  hub's clips: turned out from the clips' as far as it
-                //  needs, its hands on its thighs as it sits
-                vrm.hubArms = sharedArmFit(vrm, made.shared, clips);
-                if (!own) {
-                    restingPose(vrm);
-                }
-                if (this.stopped || group.userData.gone) {
-                    return;
-                }
-            }
-            //  a door's or gate's look that opens: shut until someone comes
-            //  (doorsAt), its "open" played then, its "close" after
-            const openClip = clips.find(c => 'open' === c.name);
-            const closeClip = clips.find(c => 'close' === c.name);
-            if (openClip && closeClip && ('door' === group.userData.kind || 'gate' === group.userData.kind) && !frozen) {
-                const mixer = new AnimationMixer(model);
-                const once = c => {
-                    const a = mixer.clipAction(c);
-                    a.setLoop(LoopOnce, 1);
-                    a.clampWhenFinished = true;
-                    return a;
-                };
-                const opening = { mixer, open: once(openClip), close: once(closeClip), isOpen: false, opens: 'use' === extras.opens ? 'use' : 'near', name: group.userData.name };
-                //  shut: the close at its end
-                opening.close.play();
-                opening.close.time = closeClip.duration;
-                mixer.update(0);
-                model.userData.mixer = mixer;
-                group.userData.opening = opening;
-                this.mixers.add(mixer);
-                this.doors.add(group);
-                return;
-            }
-            //  a thing that wakes as someone comes (model_wake.js), near
-            //  enough as they step onto it or come within WakeNear of it;
-            //  or, a built thing whose builder said so, while anyone is in
-            //  the room
-            const waker = !vrm && !this.still && !frozen ? Waker.of(model, clips) : null;
-            if (waker) {
-                const size = new Box3().setFromObject(model).getSize(new Vector3());
-                waker.reach = Math.max(size.x, size.z) / 2 + WakeNear;
-                waker.opens = clickAs && 'room' === clickAs.wakes ? 'room' : 'near';
-                group.userData.opening = waker;
-                this.mixers.add(waker.mixer);
-                this.doors.add(group);
-                return;
-            }
-            if (clips.length && !this.still && !frozen) {
-                const mixer = new AnimationMixer(model);
-                const idle = clips.find(c => 'idle' === c.name) || clips[0];
-                const playing = mixer.clipAction(idle);
-                playing.play();
-                model.userData.mixer = mixer;
-                if (vrm) {
-                    vrm.hubMixer = mixer;
-                    vrm.hubClips = clips;
-                }
-                //  its walk and run, where it has them: played as it moves (tick)
-                const walk = clips.find(c => 'walk' === c.name);
-                const run = clips.find(c => 'run' === c.name);
-                //  and sitting down, sat, and standing up (H43 step c), where
-                //  it has them: the first and last once each
-                const once = name => {
-                    const c = clips.find(x => name === x.name);
-                    if (!c) {
-                        return null;
-                    }
-                    const a = mixer.clipAction(c);
-                    a.setLoop(LoopOnce, 1);
-                    a.clampWhenFinished = true;
-                    return a;
-                };
-                const sit = clips.find(c => 'sit' === c.name);
-                //  and the rest where it has them (2026-12-21): a jump (off,
-                //  in the air, landing), talking while one speaks (standing
-                //  or sitting), a wave and a dance (👋 and 🎉 on the wheel)
-                const loop = name => {
-                    const c = clips.find(x => name === x.name);
-                    return c ? mixer.clipAction(c) : null;
-                };
-                if (walk) {
-                    group.userData.moves = {
-                        mixer,
-                        idle: playing,
-                        walk: mixer.clipAction(walk),
-                        run: run ? mixer.clipAction(run) : null,
-                        sit: sit ? mixer.clipAction(sit) : null,
-                        sitDown: sit ? once('sit_down') : null,
-                        standUp: sit ? once('stand_up') : null,
-                        jumpStart: once('jump_start'),
-                        jump: loop('jump'),
-                        jumpLand: once('jump_land'),
-                        talk: loop('talk'),
-                        sitTalk: loop('sit_talk'),
-                        wave: once('wave'),
-                        dance: loop('dance'),
-                        now: playing,
-                    };
-                }
-                this.mixers.add(mixer);
+        const worn = { group, look, size, hide, clickAs, frozen, shell, lampsInto };
+        const light = !apart && !this.bench && !this.ready.has(url) && isLook(look.low) && lightFirst(look, want) ? look.low.url : null;
+        this.putOn(light || url, worn).then(model => {
+            if (light && model) {
+                this.better.add({ worn, model, url, light, bytes: want.bytes || 0, radius: 0 });
+            } else if (light && !this.stopped && !group.userData.gone) {
+                //  the light one couldn't be read
+                this.putOn(url, worn);
             }
         });
+    }
+
+    //  The model at |url| put on as wear() was asked (|worn|), in place of
+    //  |old| where it wears that; the model, or null if it wasn't put on
+    async putOn(url, worn, old = null) {
+        const { group, look, size, hide, clickAs, frozen, shell, lampsInto } = worn;
+        const read = await this.loadModel(url, !old);
+        if (!read || !read.scene || this.stopped || group.userData.gone) {
+            return null;
+        }
+        //  a VRM avatar (H43): one of its own for each who wears it, as
+        //  its spring bones and expressions are the copy's own (read
+        //  again: the browser has the file); not shared
+        let gltf = read;
+        let vrm = null;
+        if (read.userData && read.userData.vrm) {
+            try {
+                gltf = (await fetchGlb(url)).gltf;
+            } catch {
+                return null;
+            }
+            vrm = gltf.userData.vrm;
+            if (this.stopped || group.userData.gone) {
+                freeModel(gltf.scene);
+                return null;
+            }
+        }
+        //  what its maker set on the model (glTF extras): a door's
+        //  "opens", "near" or "use"
+        const extras = (gltf.scene && gltf.scene.userData) || {};
+        const model = vrm ? gltf.scene : cloneModel(gltf.scene);
+        //  in place of its light version: that taken off first
+        if (old) {
+            this.takeOff(group, old);
+        }
+        //  its geometry and materials are the read model's, shared:
+        //  given back when the view stops, not when this is taken away
+        if (!vrm) {
+            model.traverse(o => {
+                o.userData.shared = true;
+            });
+        }
+        //  an avatar with no clips of its own lowers its arms first, so
+        //  its size is its standing one
+        if (vrm && !(gltf.animations || []).length) {
+            restingPose(vrm);
+        }
+        let frame = null;
+        if (vrm) {
+            fitAvatar(vrm, model);
+        } else if (look && look.gate) {
+            frame = fitFrame(model, look.gate, extras);
+        } else if (size && look && look.asMade) {
+            fitAsMade(model, size);
+        } else if (size) {
+            fit(model, size);
+        }
+        //  someone's look: as tall as they set it, else a plain figure
+        //  at a figure's height (build_looks_content.md: scale)
+        const cm = look && Number(look.heightCm);
+        if ('person' === group.userData.kind && cm >= LookHeights[0] && cm <= LookHeights[1]) {
+            heightTo(model, cm / 100);
+        } else if ('person' === group.userData.kind && !vrm) {
+            heightTo(model, FigureMetres);
+        }
+        if ('person' === group.userData.kind) {
+            centreOnFeet(model, vrm);
+        } else if ('object' === group.userData.kind && cm >= ModelHeights[0] && cm <= ModelHeights[1]) {
+            //  a mob or an object as tall as it's said to be, whatever
+            //  its file (things keep the size their builders gave them)
+            heightTo(model, cm / 100);
+            if (group.userData.tag) {
+                group.userData.tag.position.y = Math.max(group.userData.tag.position.y, cm / 100 + 0.25);
+            }
+        }
+        //  a look's options (H43, space 1.28) as its maker set them, or
+        //  for someone's look, as they chose: on this copy alone (a
+        //  copied mesh has its own shape weights and shows or hides by
+        //  itself; only its geometry is shared)
+        applyOptions(model, readOptions(gltf.userData), 'person' === group.userData.kind && look ? look.options : null);
+        if (clickAs) {
+            model.userData = { ...clickAs, shared: !vrm };
+        }
+        //  for the room's total (roomCheck): whose look, how heavy
+        model.userData.wornLook = look;
+        model.userData.wornUrl = url;
+        model.userData.wornTriangles = triangles(model);
+        group.add(model);
+        if (vrm) {
+            model.userData.vrm = vrm;
+            //  and on what wears it, for its hand (inHand)
+            group.userData.vrm = vrm;
+            this.vrms.add(vrm);
+            //  its springs start from where it now stands
+            if (vrm.springBoneManager) {
+                model.updateWorldMatrix(true, true);
+                vrm.springBoneManager.reset();
+            }
+        }
+        for (const h of hide) {
+            h.visible = false;
+        }
+        if (frame) {
+            this.framed(group, model, look.gate, frame, openingOf(extras));
+        }
+        //  someone's look come: their deck again, at the hip now it has
+        //  hips (it hovered while the look was on its way)
+        if ('person' === group.userData.kind && !this.stopped) {
+            const z = this.map.zone();
+            if (z && z.layout) {
+                this.syncDecks(z);
+            }
+        }
+        for (const book of flipbooksOf(model)) {
+            this.flipbooks.add(book);
+        }
+        if (lampsInto) {
+            //  a place's own model that says it's out of doors (its ground
+            //  and sky, not a room): lit by the sun and the sky
+            if (shell && true === extras.outdoors) {
+                this.lightAs(false, true);
+            }
+            this.lampsIn(model, lampsInto);
+        }
+        //  casting the sun's shadows, at Standard and Full; a room's
+        //  shell taking them instead (its ceiling would shade all inside)
+        if (this.shadows()) {
+            model.traverse(o => {
+                if (o.isMesh) {
+                    o.castShadow = !shell;
+                    o.receiveShadow = shell;
+                }
+            });
+        }
+        let clips = gltf.animations || [];
+        //  an avatar: its own clips made to play through its normalized
+        //  bones, and the hub's shared ones (H43 step e) for each it
+        //  hasn't, made for its bones (2026-12-18: an avatar with a walk
+        //  of its own sits as the hub's do)
+        if (vrm && !this.still && !frozen) {
+            const own = clips.length;
+            const made = await avatarClips(vrm, clips);
+            clips = made.clips;
+            //  its arms fitted to its shape (each frame, in tick), on the
+            //  hub's clips: turned out from the clips' as far as it
+            //  needs, its hands on its thighs as it sits
+            vrm.hubArms = sharedArmFit(vrm, made.shared, clips);
+            if (!own) {
+                restingPose(vrm);
+            }
+            if (this.stopped || group.userData.gone) {
+                return model;
+            }
+        }
+        //  a door's or gate's look that opens: shut until someone comes
+        //  (doorsAt), its "open" played then, its "close" after
+        const openClip = clips.find(c => 'open' === c.name);
+        const closeClip = clips.find(c => 'close' === c.name);
+        if (openClip && closeClip && ('door' === group.userData.kind || 'gate' === group.userData.kind) && !frozen) {
+            const mixer = new AnimationMixer(model);
+            const once = c => {
+                const a = mixer.clipAction(c);
+                a.setLoop(LoopOnce, 1);
+                a.clampWhenFinished = true;
+                return a;
+            };
+            const opening = { mixer, open: once(openClip), close: once(closeClip), isOpen: false, opens: 'use' === extras.opens ? 'use' : 'near', name: group.userData.name };
+            //  shut: the close at its end
+            opening.close.play();
+            opening.close.time = closeClip.duration;
+            mixer.update(0);
+            model.userData.mixer = mixer;
+            group.userData.opening = opening;
+            this.mixers.add(mixer);
+            this.doors.add(group);
+            return model;
+        }
+        //  a thing that wakes as someone comes (model_wake.js), near
+        //  enough as they step onto it or come within WakeNear of it;
+        //  or, a built thing whose builder said so, while anyone is in
+        //  the room
+        const waker = !vrm && !this.still && !frozen ? Waker.of(model, clips) : null;
+        if (waker) {
+            const size = new Box3().setFromObject(model).getSize(new Vector3());
+            waker.reach = Math.max(size.x, size.z) / 2 + WakeNear;
+            waker.opens = clickAs && 'room' === clickAs.wakes ? 'room' : 'near';
+            group.userData.opening = waker;
+            this.mixers.add(waker.mixer);
+            this.doors.add(group);
+            return model;
+        }
+        if (clips.length && !this.still && !frozen) {
+            const mixer = new AnimationMixer(model);
+            const idle = clips.find(c => 'idle' === c.name) || clips[0];
+            const playing = mixer.clipAction(idle);
+            playing.play();
+            model.userData.mixer = mixer;
+            if (vrm) {
+                vrm.hubMixer = mixer;
+                vrm.hubClips = clips;
+            }
+            //  its walk and run, where it has them: played as it moves (tick)
+            const walk = clips.find(c => 'walk' === c.name);
+            const run = clips.find(c => 'run' === c.name);
+            //  and sitting down, sat, and standing up (H43 step c), where
+            //  it has them: the first and last once each
+            const once = name => {
+                const c = clips.find(x => name === x.name);
+                if (!c) {
+                    return null;
+                }
+                const a = mixer.clipAction(c);
+                a.setLoop(LoopOnce, 1);
+                a.clampWhenFinished = true;
+                return a;
+            };
+            const sit = clips.find(c => 'sit' === c.name);
+            //  and the rest where it has them (2026-12-21): a jump (off,
+            //  in the air, landing), talking while one speaks (standing
+            //  or sitting), a wave and a dance (👋 and 🎉 on the wheel)
+            const loop = name => {
+                const c = clips.find(x => name === x.name);
+                return c ? mixer.clipAction(c) : null;
+            };
+            if (walk) {
+                group.userData.moves = {
+                    mixer,
+                    idle: playing,
+                    walk: mixer.clipAction(walk),
+                    run: run ? mixer.clipAction(run) : null,
+                    sit: sit ? mixer.clipAction(sit) : null,
+                    sitDown: sit ? once('sit_down') : null,
+                    standUp: sit ? once('stand_up') : null,
+                    jumpStart: once('jump_start'),
+                    jump: loop('jump'),
+                    jumpLand: once('jump_land'),
+                    talk: loop('talk'),
+                    sitTalk: loop('sit_talk'),
+                    wave: once('wave'),
+                    dance: loop('dance'),
+                    now: playing,
+                };
+            }
+            this.mixers.add(mixer);
+        }
+        return model;
+    }
+
+    //  |group|'s model |old| taken off, and what moved, lit or opened as it
+    takeOff(group, old) {
+        group.remove(old);
+        const opening = group.userData.opening;
+        if (opening) {
+            this.mixers.delete(opening.mixer);
+            this.doors.delete(group);
+            delete group.userData.opening;
+        }
+        if (old.userData.mixer) {
+            this.mixers.delete(old.userData.mixer);
+        }
+        delete group.userData.moves;
+        old.traverse(o => {
+            if (o.userData.ownMaterial) {
+                o.material.dispose();
+            }
+        });
+        this.lampsWanted = (this.lampsWanted || []).filter(w => w.model !== old);
+    }
+
+    //  Whether to stay with the light models: not where the person chose
+    //  the Detail
+    staysLight() {
+        return !!this.lightBy && !this.detailChosen && !this.bench;
+    }
+
+    //  Where to start, from what the browser says and what was found on this
+    //  device before, if the person hasn't chosen (detail_guess.js)
+    firstGuess() {
+        if (this.detailChosen) {
+            return;
+        }
+        const line = navigator.connection || {};
+        const first = firstDetail({
+            maxTexture: this.renderer.capabilities.maxTextureSize,
+            saveData: line.saveData,
+            effectiveType: line.effectiveType,
+            deviceMemory: navigator.deviceMemory,
+            found: this.map.detailFound ? this.map.detailFound() : null,
+        });
+        this.detail = first.detail;
+        this.lightBy = first.light ? 'asked' : null;
+        this.detailButton.textContent = 'Detail: ' + DetailNames[this.detail];
+    }
+
+    //  Twice a second, once the light models are all here: the better ones
+    //  fetched for what looks large enough from here, the largest first, two
+    //  at a time; or not, where they'd take too long to come (tooSlow)
+    sharpen(now) {
+        if (now - this.sharpenAt < 500 || this.bench || this.firsts > 0) {
+            return;
+        }
+        this.sharpenAt = now;
+        this.letGoSpare();
+        const worth = WorthSeeing[this.detail];
+        const at = new Vector3();
+        const due = [];
+        for (const b of this.better) {
+            const { group, look, shell } = b.worn;
+            if (group.userData.gone) {
+                this.better.delete(b);
+                this.spare.add(b.light);
+                continue;
+            }
+            let root = group;
+            while (root.parent) {
+                root = root.parent;
+            }
+            //  (one seen through a gate stays light, and so does one the
+            //  room's total lowered; a door is left while it stands open)
+            if (!worth || b.coming || root !== this.scene || this.lowered.has(look.sha256) || group.userData.opening?.isOpen) {
+                continue;
+            }
+            b.radius ||= new Box3().setFromObject(b.model).getSize(new Vector3()).length() / 2;
+            const seen = shell ? Infinity : seenSize(b.radius, group.getWorldPosition(at).distanceTo(this.camera.position));
+            if (seen >= worth) {
+                due.push({ b, seen });
+            }
+        }
+        if (!due.length) {
+            return;
+        }
+        if (!this.detailChosen && 'asked' !== this.lightBy) {
+            const toCome = new Map(due.filter(d => !this.ready.has(d.b.url)).map(d => [d.b.url, d.b.bytes]));
+            const slow = tooSlow(this.meter.rate(), [...toCome.values()].reduce((n, v) => n + v, 0), 'slow' === this.lightBy);
+            if (slow && !this.saidSlow) {
+                this.saidSlow = true;
+                this.say('Files are coming slowly here, so things stay in their lighter versions. Pick a Detail to have the full ones anyway.');
+            }
+            this.lightBy = slow ? 'slow' : null;
+        }
+        due.sort((x, y) => y.seen - x.seen);
+        for (const { b } of due) {
+            if (this.bettering >= 2) {
+                break;
+            }
+            if (this.staysLight() && !this.ready.has(b.url)) {
+                continue;
+            }
+            b.coming = true;
+            this.bettering++;
+            this.putOn(b.url, b.worn, b.model).catch(e => console.warn(`3D view: ${b.url}: ${e.message}`)).finally(() => {
+                this.bettering--;
+                this.better.delete(b);
+                this.spare.add(b.light);
+            });
+        }
+    }
+
+    //  Light models nothing wears any more, given back
+    letGoSpare() {
+        if (!this.spare.size) {
+            return;
+        }
+        for (const scene of [this.scene, ...this.portals.map(p => p.scene)]) {
+            scene?.traverse(o => {
+                if (o.userData.wornUrl) {
+                    this.spare.delete(o.userData.wornUrl);
+                }
+            });
+        }
+        for (const url of this.spare) {
+            const p = this.models.get(url);
+            this.models.delete(url);
+            this.ready.delete(url);
+            p?.then(gltf => gltf && gltf.scene && freeModel(gltf.scene));
+        }
+        this.spare.clear();
     }
 
     //  |look|'s picture tiled over |mesh|, |across| by |up| tiles (a metre
@@ -3075,6 +3273,7 @@ class View3D {
                 o.layers.enable(BehindLayer);
             }
         });
+        this.pockets.get(g.name)?.target?.dispose();
         this.pockets.set(g.name, { model, plane, target: null });
     }
 
@@ -4279,7 +4478,7 @@ class View3D {
                 return;
             }
             const at = room.worldToLocal(box.getCenter(new Vector3()));
-            this.lampsWanted.push({ at, colour: this.glowColour(m), size: size.length() });
+            this.lampsWanted.push({ model, at, colour: this.glowColour(m), size: size.length() });
         });
         for (const l of this.lampLights) {
             l.parent?.remove(l);
@@ -4303,6 +4502,11 @@ class View3D {
     glowColour(m) {
         if (!m.emissiveMap) {
             return m.emissive.clone();
+        }
+        //  said beside it in the hub's own copy (cutdown.ts)
+        const said = m.userData && m.userData.hubGlow;
+        if (Array.isArray(said) && 3 === said.length && said.every(v => v >= 0 && v <= 1)) {
+            return new Color(...said);
         }
         this.glowColours ??= new WeakMap();
         let c = this.glowColours.get(m.emissiveMap);
@@ -4680,13 +4884,17 @@ class View3D {
 
     //  ── Choosing by Detail (build_asset_levels.md step 5) ─────────────
 
-    //  The version of |look| to draw: its hand-made low one at Low, or
-    //  where the room is more than this Detail draws and it was lowered
+    //  The version of |look| to end with: its low one at Low, or where the
+    //  room is more than this Detail draws and it was lowered; the hub's
+    //  compressed copy at Medium; the model as made at High
     version(look) {
-        if (isLook(look) && look.low && ('low' === this.detail || this.lowered.has(look.sha256))) {
-            return look.low;
+        if (!isLook(look)) {
+            return look;
         }
-        return look;
+        if ('low' === this.detail || this.lowered.has(look.sha256)) {
+            return look.low || look.mid || look;
+        }
+        return ('medium' === this.detail && look.mid) || look;
     }
 
     //  Say |text| over the view for a while
@@ -4710,6 +4918,7 @@ class View3D {
             return;
         }
         this.gaps.push(gap);
+        this.cameNow ||= this.firsts > 0 || this.bettering > 0 || now < this.cameAt + 1500;
         if (now - this.adaptAt < 3000) {
             return;
         }
@@ -4725,9 +4934,18 @@ class View3D {
         this.pace = Math.min(this.pace || Infinity, quick);
         const slow = gaps.slice(Math.floor(gaps.length * 0.95));
         const slowest = slow.reduce((s, g) => s + g, 0) / slow.length;
-        this.slowWindows = slowest > Math.max(20, this.pace * 1.25) ? this.slowWindows + 1 : 0;
+        //  while models come, reading each and putting it on holds up a few
+        //  frames on any device: judged by the middling frame then, as one
+        //  that can't keep up is slow in all of them
+        const middling = gaps[Math.floor(gaps.length / 2)];
+        const isSlow = this.cameNow ? middling > Math.max(30, this.pace * 1.25) : slowest > Math.max(20, this.pace * 1.25);
+        this.cameNow = false;
+        this.slowWindows = isSlow ? this.slowWindows + 1 : 0;
         if (this.slowWindows >= 2 && !this.detailChosen && 'low' !== this.detail) {
             this.slowWindows = 0;
+            if ('medium' === this.detail && this.map.foundSlow) {
+                this.map.foundSlow();
+            }
             this.detail = 'high' === this.detail ? 'medium' : 'low';
             this.detailButton.textContent = 'Detail: ' + DetailNames[this.detail];
             this.say(`Frames were slow here, so the view now draws less (Detail: ${DetailNames[this.detail]}). Detail changes it.`);
@@ -5989,6 +6207,7 @@ class View3D {
             this.bench.gaps.push(now - this.last);
         }
         this.adapt(now, now - this.last);
+        this.sharpen(now);
         this.last = now;
         this.thingTags_();
 

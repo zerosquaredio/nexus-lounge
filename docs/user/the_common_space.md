@@ -535,12 +535,21 @@ a place don't wear their names in 3D: point at one to see its name, or
 click (tap) it for its panel, with its name and what it is; in build
 mode every thing shows its name, and at Debug those within 6 m do.
 People's, boards' and doors' names always show. Your choice is
-kept in this browser. Until you choose, the view starts at Medium and
-draws less on its own if frames are slow, saying so. At Low, a look
-whose maker also made a lighter version is drawn as that; for a heavy
-look whose maker made none, the hub makes one itself (a little after the
-look is first seen), and Low draws that. In a crowded room the heaviest
-looks with a lighter version are drawn lighter first.
+kept in this browser. Until you choose, the view starts at Medium (at
+Low on a device that says it has little memory) and draws less on its
+own if frames are slow, saying so; where that has happened twice in a
+month, it starts at Low there. At Low, a look whose maker also made a
+lighter version is drawn as that; for a heavy look whose maker made
+none, the hub makes one itself (a little after the look is first seen),
+and Low draws that. In a crowded room the heaviest looks with a lighter
+version are drawn lighter first.
+
+At Medium and High a place comes in its lighter versions first, so you
+can look round soon, and what's near you is then sharpened, more of it
+as you walk. If files come slowly, or your browser is set to save data,
+things stay in their lighter versions; pick a Detail to have the full
+ones anyway. All of this is worked out in your browser: nothing about
+your device or connection is sent to the hub.
 
 **Bench:** in the Debug view, **Bench** measures how your device draws
 the room you're in at Low, Medium and High, first as it is and then with

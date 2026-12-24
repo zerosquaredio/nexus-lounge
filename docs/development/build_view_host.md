@@ -295,7 +295,7 @@ The map's 2D view and the 3D view move onto the same host API:
    (`state`, `you`, `zone`, `standing`, `here`, `peopleAt`, `mobsAt`,
    `objectsOf`, `nameOf`, `describe`, `emblemOf`, `posAt`, `physicsOf`,
    `walkingHere`, `speaking`, `expressions`, `mouths`, `kindSizes`); the
-   viewer's **settings** (`detail`, `labels`, `labelSize`, `wires`,
+   viewer's **settings** (`detail`, `detailFound`, `foundSlow`, `labels`, `labelSize`, `wires`,
    `backdrop` and their setters, `coarse`, `holdMs`, `keyTurn`, `isFull`,
    `toggleFull`, `keysOn`); **acting** as the viewer (`send`, `walkTo`,
    `setYaw`, `useAim`, `useOn`, `throwAim`, `throwAt`, `sitOn`, `edit`,

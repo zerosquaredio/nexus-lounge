@@ -12,12 +12,20 @@
 //  folder's index, so nothing is made twice, nor tried again once failed,
 //  until the budget changes; the copies aren't counted against any
 //  board's quota, and go when their model does (prune).
+//
+//  Two copies of each: the `3d-low` one, and one for Medium (|mid|), the
+//  model as made with its pictures compressed and at most 2048 a side, for
+//  a file heavy enough to be worth it. Not for people's looks: compressed
+//  pictures show first on a face. Each copy is also kept packed (gzip), as
+//  it's sent: what a model weighs is mostly its shapes, which pack well.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { Worker } from 'node:worker_threads';
 import type { CutFigures, CutTarget } from './cutdown.ts';
-import { budgetForLevel, checkGlb, hubCopyBudget } from './gltf.ts';
+import { budgetForLevel, checkGlb, FullBudget, hubCopyBudget } from './gltf.ts';
 import type { LevelBudgets, LookClass } from './levels.ts';
 
 const WorkerFile = new URL('./cutdown_worker.ts', import.meta.url);
@@ -31,7 +39,7 @@ export interface FillConfig {
 //  last wanted (ms)
 //  |v|, the copier's version that made it (none: 1)
 type Entry = { at: number; v?: number } & (
-    | { sha256: string; figures: CutFigures } //  made, and kept
+    | { sha256: string; figures: CutFigures; bytes?: number } //  made, and kept; its bytes as sent (packed)
     | { fits: true } //  already within the level: none needed
     | { failed: string }
 );
@@ -39,8 +47,28 @@ type Entry = { at: number; v?: number } & (
 //  The copier's version: raised when it learns what it couldn't do before,
 //  so what it failed at is tried again (2: avatars, H43, their bones folded
 //  and their VRM parts kept; their plain copies made again too; 3: an
-//  avatar's head keeps more of its triangles, so avatars are made again)
-export const CopierVersion = 3;
+//  avatar's head keeps more of its triangles, so avatars are made again; 4: a
+//  heavy file gets a copy though its triangles are few, so what fitted is
+//  looked at again)
+export const CopierVersion = 4;
+
+//  A file past this many bytes is heavy: a copy is made for its pictures alone
+const HeavyBytes = 1024 * 1024;
+//  and kept, where that's all it was made for, if it's sent in under this
+//  share of the model's own bytes
+const WorthIt = 0.8;
+//  Medium's pictures, a side
+const MidSide = 2048;
+
+type CopyLevel = '3d-low' | '3d-mid';
+const zipped = promisify(gzip);
+
+//  a copy as it's given out: |bytes|, what fetching it takes
+export interface Copy {
+    url: string;
+    sha256: string;
+    bytes?: number;
+}
 
 //  a model with VRM's parts (a glance at its JSON's start)
 function isVrm(body: Buffer | null): boolean {
@@ -99,11 +127,20 @@ export const cutInWorker: Cutter = (body, target, ms) =>
         worker.once('exit', () => finish({ error: 'the worker ended' }));
     });
 
+interface Job {
+    key: string;
+    source: string;
+    level: CopyLevel;
+    target: CutTarget;
+    read: () => Buffer | null;
+}
+
 export class HubCuts {
     private readonly deps: HubCutsDeps;
     private readonly dir: string;
     private readonly index: Map<string, Entry>;
-    private readonly queue: { key: string; source: string; target: CutTarget; read: () => Buffer | null }[] = [];
+    private readonly queue: Job[] = [];
+    private readonly packing = new Set<string>();
     private readonly waiting = new Set<string>();
     private running = false;
 
@@ -132,30 +169,43 @@ export class HubCuts {
         renameSync(`${path}.tmp`, path);
     }
 
-    //  `3d-low`'s share for a look of class |cls|
-    private target(cls: LookClass): CutTarget {
+    //  |level|'s share for a look of class |cls|
+    private target(level: CopyLevel, cls: LookClass): CutTarget {
+        if ('3d-mid' === level) {
+            return { triangles: FullBudget.triangles, textureSide: MidSide, drawCalls: FullBudget.drawCalls, bytes: HeavyBytes, bones: FullBudget.bones, texturePixels: FullBudget.texturePixels };
+        }
         const b = this.deps.budgets()['3d-low'];
-        return { triangles: b[cls], textureSide: b.textureSide, drawCalls: budgetForLevel('3d-low', b.fileBytes).drawCalls };
+        return { triangles: b[cls], textureSide: b.textureSide, drawCalls: budgetForLevel('3d-low', b.fileBytes).drawCalls, bytes: HeavyBytes };
     }
 
-    private keyOf(source: string, target: CutTarget): string {
-        return `${source}:3d-low:${target.triangles}:${target.textureSide}:${target.drawCalls}`;
+    private keyOf(source: string, level: CopyLevel, target: CutTarget): string {
+        return `${source}:${level}:${target.triangles}:${target.textureSide}:${target.drawCalls}`;
     }
 
     //  The hub's lighter copy of the served model |source| (whose bytes
     //  |read| gives) for a look of class |cls|, if it's made; otherwise
     //  null, and asked for if it may be wanted
-    low(source: string, cls: LookClass, read: () => Buffer | null): { url: string; sha256: string } | null {
+    low(source: string, cls: LookClass, read: () => Buffer | null): Copy | null {
+        return this.copy('3d-low', source, cls, read);
+    }
+
+    //  The same for Medium; none for a person's look
+    mid(source: string, cls: LookClass, read: () => Buffer | null): Copy | null {
+        return 'person' === cls ? null : this.copy('3d-mid', source, cls, read);
+    }
+
+    private copy(level: CopyLevel, source: string, cls: LookClass, read: () => Buffer | null): Copy | null {
         if (!this.deps.fill().enabled) {
             return null;
         }
-        const target = this.target(cls);
-        const key = this.keyOf(source, target);
+        const target = this.target(level, cls);
+        const key = this.keyOf(source, level, target);
         let e = this.index.get(key);
-        //  made by an older copier: what it failed at, and an avatar's
-        //  plain copy, made again
+        //  made by an older copier: what it failed at or thought fitted,
+        //  an avatar's plain copy, and one that glows (its glow's colour now
+        //  said in the copy), made again
         if (e && (e.v ?? 1) < CopierVersion) {
-            if ('failed' in e || ('sha256' in e && isVrm(read()))) {
+            if ('failed' in e || 'fits' in e || ('sha256' in e && (((e.v ?? 1) < 3 && isVrm(read())) || !!read()?.includes('"emissiveTexture"')))) {
                 this.index.delete(key);
                 e = undefined;
             } else {
@@ -164,19 +214,53 @@ export class HubCuts {
         }
         if (e) {
             e.at = this.now();
-            return 'sha256' in e && existsSync(join(this.dir, e.sha256)) ? { url: `/assets/${e.sha256}`, sha256: e.sha256 } : null;
+            if (!('sha256' in e) || !existsSync(join(this.dir, e.sha256))) {
+                return null;
+            }
+            if (undefined === e.bytes) {
+                void this.pack(e);
+            }
+            return { url: `/assets/${e.sha256}`, sha256: e.sha256, ...(undefined !== e.bytes ? { bytes: e.bytes } : {}) };
         }
         if (!this.waiting.has(key) && this.queue.length < MaxQueued) {
             this.waiting.add(key);
-            this.queue.push({ key, source, target, read });
+            const job = { key, source, level, target, read };
+            //  the light ones first: they're what a visitor sees first
+            const at = '3d-low' === level ? this.queue.findIndex(j => '3d-mid' === j.level) : -1;
+            this.queue.splice(at < 0 ? this.queue.length : at, 0, job);
             void this.next();
         }
         return null;
     }
 
+    //  A copy made before copies were packed: packed now
+    private async pack(e: Entry & { sha256: string; bytes?: number }): Promise<void> {
+        if (this.packing.has(e.sha256)) {
+            return;
+        }
+        this.packing.add(e.sha256);
+        try {
+            const packed = await zipped(readFileSync(join(this.dir, e.sha256)), { level: 9 });
+            this.keep(`${e.sha256}.gz`, packed);
+            e.bytes = packed.length;
+            this.writeIndex();
+        } catch (err) {
+            this.deps.log?.(`looks: a copy couldn't be packed: ${(err as Error).message}`);
+        } finally {
+            this.packing.delete(e.sha256);
+        }
+    }
+
+    private keep(name: string, body: Buffer): void {
+        mkdirSync(this.dir, { recursive: true });
+        const path = join(this.dir, name);
+        writeFileSync(`${path}.tmp`, body);
+        renameSync(`${path}.tmp`, path);
+    }
+
     //  how it went for |source|, for the preview and the technical view
     state(source: string, cls: LookClass): 'made' | 'fits' | 'failed' | 'waiting' | null {
-        const key = this.keyOf(source, this.target(cls));
+        const key = this.keyOf(source, '3d-low', this.target('3d-low', cls));
         const e = this.index.get(key);
         return e ? ('sha256' in e ? 'made' : 'fits' in e ? 'fits' : 'failed') : this.waiting.has(key) ? 'waiting' : null;
     }
@@ -203,14 +287,16 @@ export class HubCuts {
         }
     }
 
-    private async make(job: { key: string; source: string; target: CutTarget; read: () => Buffer | null }): Promise<void> {
+    private async make(job: Job): Promise<void> {
         const body = job.read();
         if (!body) {
             return; //  gone meanwhile: asked again if wanted
         }
         const cut = this.deps.cut ?? cutInWorker;
         const started = Date.now();
-        const made = await cut(body, job.target, this.deps.fill().seconds * 1000);
+        //  (Medium's larger pictures take about three times as long)
+        const mid = '3d-mid' === job.level;
+        const made = await cut(body, job.target, this.deps.fill().seconds * (mid ? 3000 : 1000));
         let e: Entry;
         const at = this.now();
         const v = CopierVersion;
@@ -220,12 +306,16 @@ export class HubCuts {
             e = { at, v, failed: made.error };
         } else {
             try {
-                const checked = checkGlb(made.glb, hubCopyBudget('3d-low', this.deps.budgets()['3d-low'].fileBytes));
-                mkdirSync(this.dir, { recursive: true });
-                const path = join(this.dir, checked.sha256);
-                writeFileSync(`${path}.tmp`, checked.cleaned);
-                renameSync(`${path}.tmp`, path);
-                e = { at, v, sha256: checked.sha256, figures: made.figures };
+                const as = mid ? '3d' : '3d-low';
+                const checked = checkGlb(made.glb, hubCopyBudget(as, this.deps.budgets()[as].fileBytes));
+                const packed = await zipped(checked.cleaned, { level: 9 });
+                if (body.length > HeavyBytes && made.figures.trianglesAfter >= made.figures.trianglesBefore && packed.length > body.length * WorthIt) {
+                    e = { at, v, fits: true };
+                } else {
+                    this.keep(checked.sha256, checked.cleaned);
+                    this.keep(`${checked.sha256}.gz`, packed);
+                    e = { at, v, sha256: checked.sha256, figures: made.figures, bytes: packed.length };
+                }
             } catch (err) {
                 e = { at, v, failed: `its copy didn't pass the check: ${(err as Error).message}` };
             }
@@ -235,21 +325,22 @@ export class HubCuts {
         const short = job.source.slice(0, 12);
         const seconds = ((Date.now() - started) / 1000).toFixed(1);
         if ('sha256' in e) {
-            this.deps.log?.(`looks: made a 3d-low copy of ${short} in ${seconds} s (${e.figures.trianglesBefore} to ${e.figures.trianglesAfter} triangles, ${e.figures.drawCallsBefore} to ${e.figures.drawCallsAfter} draw calls, ${e.figures.textures} textures)`);
+            this.deps.log?.(`looks: made a ${job.level} copy of ${short} in ${seconds} s (${e.figures.trianglesBefore} to ${e.figures.trianglesAfter} triangles, ${e.figures.drawCallsBefore} to ${e.figures.drawCallsAfter} draw calls, ${e.figures.textures} textures)`);
         } else if ('failed' in e) {
-            this.deps.log?.(`looks: no 3d-low copy of ${short}: ${e.failed}`);
+            this.deps.log?.(`looks: no ${job.level} copy of ${short}: ${e.failed}`);
         }
     }
 
-    //  A copy's file, to serve; null if it isn't one
-    file(sha256: string): { path: string; type: string } | null {
+    //  A copy's file, to serve, and the same packed (gzip) where it is;
+    //  null if it isn't one
+    file(sha256: string): { path: string; type: string; packed?: string } | null {
         if (!/^[0-9a-f]{64}$/.test(sha256)) {
             return null;
         }
         for (const e of this.index.values()) {
             if ('sha256' in e && e.sha256 === sha256) {
                 const path = join(this.dir, sha256);
-                return existsSync(path) ? { path, type: 'model/gltf-binary' } : null;
+                return existsSync(path) ? { path, type: 'model/gltf-binary', ...(undefined !== e.bytes && existsSync(`${path}.gz`) ? { packed: `${path}.gz` } : {}) } : null;
             }
         }
         return null;
@@ -276,7 +367,7 @@ export class HubCuts {
             return;
         }
         for (const f of kept) {
-            if (/^[0-9a-f]{64}$/.test(f) && !named.has(f)) {
+            if (/^[0-9a-f]{64}(\.gz)?$/.test(f) && !named.has(f.slice(0, 64))) {
                 rmSync(join(this.dir, f), { force: true });
             }
         }

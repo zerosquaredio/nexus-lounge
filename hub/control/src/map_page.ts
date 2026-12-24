@@ -544,9 +544,24 @@ ${RoomSoundJs}
         mapTools();
         if (state) { draw(); }
     }
+    //  when the 3D view's frames were slow enough here that it stepped down
+    //  to Low, kept on this device a month: after two, it starts there. A
+    //  Detail the person picks clears it
+    var SlowKept = 30 * 24 * 3600 * 1000;
+    function slowTimes() {
+        try {
+            var had = JSON.parse(localStorage.getItem('hub-detail-slow') || '[]'), now = Date.now();
+            return Array.isArray(had) ? had.filter(function (t) { return 'number' === typeof t && t <= now && now - t < SlowKept; }) : [];
+        } catch (e) { return []; }
+    }
+    function detailFound() { return slowTimes().length >= 2 ? 'low' : null; }
+    function foundSlow() {
+        try { localStorage.setItem('hub-detail-slow', JSON.stringify(slowTimes().concat(Date.now()).slice(-2))); } catch (e) { /* none kept */ }
+    }
     function setDetail(d) {
         var was = detail3d;
         detail3d = d;
+        try { localStorage.removeItem('hub-detail-slow'); } catch (e) { /* none kept */ }
         try { if (d) { localStorage.setItem('hub-detail-3d', d); } else { localStorage.removeItem('hub-detail-3d'); } } catch (e) { /* this page only */ }
         mapTools();
         if (state && ('debug' === was) !== ('debug' === d)) { draw(); }
@@ -3559,7 +3574,7 @@ ${RoomSoundJs}
             }
         };
         credit(c);
-        if (look.low && look.low.hub) { line.appendChild(document.createTextNode('; ' + SimplifiedNote)); }
+        if ((look.low && look.low.hub) || look.mid) { line.appendChild(document.createTextNode('; ' + SimplifiedNote)); }
         //  its maker's lighter version's own credit, where it has one
         var lc = look.low && !look.low.hub && look.low.credit;
         if (lc && 'string' === typeof lc.text) {
@@ -5621,6 +5636,8 @@ ${RoomSoundJs}
         setBackdrop: function (b) { backdrop3d = b; try { localStorage.setItem('hub-backdrop-3d', b); } catch (e) { /* this page only */ } },
         setWires: setWires,
         setDetail: setDetail,
+        detailFound: detailFound,
+        foundSlow: foundSlow,
         //  the hub's clock now, ms (decision 5): a globe turned to it (H50)
         hubNow: hubNow,
         throwAim: function () { return throwAim; },

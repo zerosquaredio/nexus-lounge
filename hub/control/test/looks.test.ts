@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkLook, HubLooks, isOggAudio, libraryOf, limitFor, lookLimits, MaxSoundSeconds, oggSeconds, slotInfo, slotOfFor, SlotNames, WorldLooks } from '../src/looks.ts';
@@ -388,10 +388,14 @@ test("where its maker made no low version, a model gets the hub's own copy once 
         assert.equal(first.low, undefined, 'asked for, not made yet');
         await cuts.idle();
         //  made from the cleaned file the hub serves
-        assert.deepEqual(asked, [first.sha256]);
+        assert.deepEqual(asked, [first.sha256, first.sha256], 'the light copy, and the one for Medium');
         const look = s.world.pick('cool', ['door'])!;
         assert.equal(look.low!.hub, true);
         assert.equal(look.low!.sha256, sha(copy));
+        //  each with what fetching it takes, packed; and the model's own
+        assert.equal(look.mid!.hub, true);
+        assert.equal(look.low!.bytes, readFileSync(join(dir, `${sha(copy)}.gz`)).length);
+        assert.ok(look.bytes! > 0);
         assert.equal(s.world.file(look.low!.sha256)!.path, join(dir, sha(copy)));
         //  the hub's own looks too
         const hubDoor = s.looks.set('gate', door(), 'gate.glb');
@@ -418,6 +422,7 @@ test("where its maker made no low version, a model gets the hub's own copy once 
         s.slots.cool!.person = { sha256: sha(full), kind: 'model', level: '3d', levels: { '3d-low': { sha256: sha(light) } } };
         const theirs = s.world.boardLook('cool', 'person')!;
         assert.equal(theirs.low!.hub, undefined);
+        assert.equal(theirs.mid, undefined, "none for a person's look");
         //  and a model made for 3d-low gets none
         s.slots.cool!.person = { sha256: sha(light), kind: 'model', level: '3d-low' };
         const n = asked.length;

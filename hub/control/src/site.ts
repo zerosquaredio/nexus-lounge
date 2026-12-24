@@ -7553,15 +7553,21 @@ ${footer()}`,
         //  a model and its picture: from disk, never held in memory
         const onDisk = asset && !art?.file(asset[1]!) && !boardArt?.file(asset[1]!) ? (boardModels?.file(asset[1]!) ?? deps.hubLooks?.file(asset[1]!) ?? deps.worldLooks?.file(asset[1]!) ?? null) : null;
         if (onDisk) {
+            //  the hub's own copies are kept packed too (hub_cuts.ts)
+            const zipped = 'packed' in onDisk && 'string' === typeof onDisk.packed ? onDisk.packed : null;
+            const packed = zipped && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')) ? zipped : null;
+            const from = packed ?? onDisk.path;
             let size: number;
             try {
-                size = statSync(onDisk.path).size;
+                size = statSync(from).size;
             } catch {
                 return send(res, 404, notFound(req));
             }
             res.writeHead(200, {
                 'Content-Type': onDisk.type,
                 'Content-Length': String(size),
+                ...(packed ? { 'Content-Encoding': 'gzip' } : {}),
+                ...(zipped ? { Vary: 'Accept-Encoding' } : {}),
                 //  a day, not art's year: a model taken down should not
                 //  linger long in caches between the hub and people
                 'Cache-Control': 'public, max-age=86400',
@@ -7572,7 +7578,7 @@ ${footer()}`,
             if ('HEAD' === req.method) {
                 return void res.end();
             }
-            const stream = createReadStream(onDisk.path);
+            const stream = createReadStream(from);
             stream.on('error', () => res.destroy());
             return void stream.pipe(res);
         }

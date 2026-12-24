@@ -130,8 +130,10 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  its dynamic (boards with no spot of their own stand there:
         //  dynamic, with on; board, with name and at, or remove, fixes one);
         //  1.43: a zone's scene (its own model from the library in place of
-        //  its floor and walls: surface scene, with look and variant)
-        version: '1.43',
+        //  its floor and walls: surface scene, with look and variant);
+        //  1.44: a look's mid (the hub's copy for Medium) and bytes (what
+        //  fetching it, or one of its copies, takes)
+        version: '1.44',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

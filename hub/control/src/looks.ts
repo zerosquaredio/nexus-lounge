@@ -951,7 +951,13 @@ export interface LookRef {
     //  Low, and in place of this one when a room is over its Detail's total
     //  (its credit, where its maker's isn't the model's: a record's
     //  modelLowCredit)
-    low?: { url: string; sha256: string; hub?: true; credit?: FileCredit };
+    low?: { url: string; sha256: string; hub?: true; credit?: FileCredit; bytes?: number };
+    //  the hub's own copy for Medium: the model as made, its pictures
+    //  compressed (space 1.44)
+    mid?: { url: string; sha256: string; hub: true; bytes?: number };
+    //  what fetching this one takes, where it has a lighter copy, so a
+    //  viewer can tell which to fetch (space 1.44)
+    bytes?: number;
     //  its picture for the 2D map (a `map`-level picture: build_asset_levels
     //  step 5), drawn there in place of a shape, where its maker gave one
     icon?: { url: string; sha256: string };
@@ -1059,6 +1065,8 @@ export class WorldLooks {
     private readonly dir: string;
     //  by the kind and the hash a board named it by
     private checked = new Map<string, Checked>();
+    //  served models' sizes, by hash (bytesOf)
+    private readonly sizes = new Map<string, number>();
 
     constructor(deps: WorldLooksDeps, dir: string) {
         this.deps = deps;
@@ -1148,7 +1156,7 @@ export class WorldLooks {
     //  otherwise: hub_cuts.ts)
     private withLow(look: LookRef, kind: SlotKind | undefined, slot: string): LookRef {
         const cuts = this.deps.cuts;
-        if (!cuts || 'model' !== kind || look.low) {
+        if (!cuts || 'model' !== kind) {
             return look;
         }
         const read = (): Buffer | null => {
@@ -1159,8 +1167,30 @@ export class WorldLooks {
                 return null;
             }
         };
-        const low = cuts.low(look.sha256, classOfSlot(slot), read);
-        return low && !this.deps.blocked?.(low.sha256) ? { ...look, low: { ...low, hub: true } } : look;
+        const cls = classOfSlot(slot);
+        const free = <T extends { sha256: string }>(c: T | null): T | null => (c && !this.deps.blocked?.(c.sha256) ? c : null);
+        const low = look.low ? null : free(cuts.low(look.sha256, cls, read));
+        const mid = free(cuts.mid(look.sha256, cls, read));
+        const bytes = low || mid || look.low ? this.bytesOf(look.sha256) : null;
+        return { ...look, ...(low ? { low: { ...low, hub: true } } : {}), ...(mid ? { mid: { ...mid, hub: true } } : {}), ...(null !== bytes ? { bytes } : {}) };
+    }
+
+    //  the size of the served model |sha256|, asked of the disk once
+    private bytesOf(sha256: string): number | null {
+        const had = this.sizes.get(sha256);
+        if (undefined !== had) {
+            return had;
+        }
+        const f = this.file(sha256) ?? this.deps.hub?.file(sha256) ?? null;
+        try {
+            const size = f ? statSync(f.path).size : null;
+            if (null !== size) {
+                this.sizes.set(sha256, size);
+            }
+            return size;
+        } catch {
+            return null;
+        }
     }
 
     //  |board|'s own look for |slot|, if its file is kept and passed, with
@@ -1185,7 +1215,7 @@ export class WorldLooks {
         const look = f.credit ? { ...pictured, credit: f.credit } : pictured;
         const lighter = low && low.sha256 !== f.sha256 ? this.checkedLook(board, slot, { kind: f.kind, sha256: low.sha256, level: '3d-low' }) : null;
         if (lighter) {
-            return { ...look, low: { url: lighter.url, sha256: lighter.sha256 } };
+            return this.withLow({ ...look, low: { url: lighter.url, sha256: lighter.sha256 } }, f.kind, slot);
         }
         //  the hub's copy, where the board made none: only of a model it
         //  gave for `3d` (or said nothing of)
@@ -1358,7 +1388,7 @@ export class WorldLooks {
     }
 
     //  A checked board look's file, to serve; null if it isn't one
-    file(sha256: string): { path: string; type: string } | null {
+    file(sha256: string): { path: string; type: string; packed?: string } | null {
         for (const c of this.checked.values()) {
             if (!('failed' in c) && c.sha256 === sha256 && c.path && !this.deps.blocked?.(sha256)) {
                 return { path: c.path, type: c.mediaType };

@@ -1171,6 +1171,16 @@ build_3d_view.md §4, build_places.md §8); these have no plan yet:
 - **Connecting to Overte** (vircadia_review.md §1): `vircadia-web-sdk` is
   the piece to read first.
 
+### H52. A text-only page, for Lynx and any browser without scripts (idea)
+
+| | |
+|---|---|
+| Implements | The owner's idea (2026-12-23): someone who comes with the Lynx browser is given a text-only page, the world as a MUD shows it |
+| What it is | The text way of seeing, in a plain page the hub makes itself: where one is, what and who is there and the ways out, as the hub's sentences already say it (`/look`), the last lines said, and one box to type in (`/go`, `/look`, say). No scripts and no live connection: each command sends the form and gives the page anew, with a link to look again (perhaps a slow refresh by itself, switched off by a link, as it interrupts screen readers) |
+| Who gets it | Any browser that runs no scripts: a link in the map page's `<noscript>`, and `/space/text` for anyone who'd rather have it (screen readers, slow lines). Lynx, w3m and Links sent there by name too, as a convenience only: a name is easily changed, so nothing else rests on it |
+| What works now | Most of the hub's pages already do without scripts; the map, chat, places' controls and listening pages don't |
+| The hard part | Signing in: the AT account's own sign-in page may need scripts, which the hub can't change. To try first. If it does, a one-time code made on another device and typed here, or looking round without speaking where a hub lets visitors in |
+
 ### H24. Compute (later)
 
 | | |

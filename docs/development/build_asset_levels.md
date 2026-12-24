@@ -325,19 +325,52 @@ card's model and memory; WebGL doesn't give the memory, and browsers
 increasingly hide the card's name. So the viewer starts from a guess and
 adjusts by frame rate.
 
-**A better first guess** (proposed 2026-12-23, after the owner asked; the Old
-Street is about 70 MB at Medium). Today every device starts at Medium, steps
-down only after the full files have come, and forgets that by the next visit.
-Proposed, all worked out in the page, nothing sent to the hub:
+**A better first guess** (built 2026-12-23, after the owner asked: the Old
+Street was about 75 MB at Medium). All worked out in the page
+(`web/detail_guess.js`, `sharpen()` in `space_3d.js`), nothing sent to the
+hub:
 
-- *Start at Low* where the browser asks to save data, reports a slow
-  connection or 4 GB of memory or less, or has a largest texture under 4096.
-  Safari and Firefox report little of this, so silence means Medium.
-- *Time the first files* as they come, which works in every browser: if the
-  room would take too long, take the Low copies of what's left.
-- *Remember* what the device settled on, apart from what the person chose.
-- *Low first, then better*: every look's Low copy at once, the full one after
-  for what's near.
+- *Light first, then better.* Every look's light copy at once; then, two at
+  a time and the largest-looking first, the better one for what looks large
+  enough from here (its size over its distance: 0.1 at Medium, 0.04 at
+  High), more as one walks. What's seen through a gate stays light. People's
+  looks and decks aren't changed once on, so they come as they are.
+- *A copy for Medium* (`mid`, space 1.44; `hub_cuts.ts`): the model as made,
+  its pictures compressed and at most 2048 a side; High has the file as
+  made. A file over 1 MB gets copies however few its triangles, where a copy
+  is sent in under 80% of it. Copies are kept packed and sent so (gzip), and
+  a look says what it and each copy take to fetch (`bytes`).
+- *Timing the files as they come*, in every browser: where the better ones
+  would take over 40 seconds, things stay light, saying so once.
+- *The browser's word only starts it lower*: Low for a largest texture under
+  4096 or 2 GB of memory or less; the light copies, drawn as well as ever,
+  for data saving or a slow connection. No word means Medium.
+- *Remembering*: frames slow enough to step down to Low twice in 30 days on
+  a device start it at Low there. A Detail the person picks wins over all of
+  this, and clears it.
+- *Stepping down is fairer*: while models come, the middling frame is judged
+  and not the slowest ones. Before, the hitches of files arriving put a
+  fast PC at Low.
+- *A glow's colour* is written beside its compressed picture (`hubGlow`), as
+  a browser can't read it from there for a room's lamps.
+
+Measured on the test hub, from the street's start, the page choosing for
+itself (one PC, its line held to each speed):
+
+| Line | Before: whole street shown | Now: whole street shown | Now: all sharpened | Fetched, before and now |
+|---|---|---|---|---|
+| 50 Mbit/s | 17 s | 4 s | 13 s | 93 MB, 32 MB |
+| 10 Mbit/s | over 78 s | 15 s | 37 s | over 90 MB, 32 MB |
+| 3 Mbit/s | not measured | 50 s | stays light | 10 MB now |
+
+(Before includes 11 MB of Low copies, fetched as it wrongly stepped down.)
+The first visits after a hub is updated are as before, until it has made its
+copies: 4 to 30 seconds each on this PC, one at a time, and about three
+times that on the public hub.
+
+**Later:** packing the files as made too, for High (about 75 to 59 MB); at
+3 Mbit/s, showing a place before all its light copies are here in order of
+nearness; Medium copies of people's looks, if faces hold up.
 
 **The room as a whole** (later): per-look budgets can't stop a room from
 simply being crowded. The viewer may add up what's in view and, when a

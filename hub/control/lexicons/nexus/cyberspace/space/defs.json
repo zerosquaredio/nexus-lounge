@@ -796,6 +796,16 @@
           "type": "ref",
           "ref": "#lowLook",
           "description": "A model's lighter version: made by hand (level 3d-low, build_asset_levels.md decision 3), where its board gave one (1.13), or else the hub's own cut-down copy once made (decision 10, with hub true; 1.14): drawn at a viewer's Low Detail, and in place of this one when a room is more than the viewer's Detail draws."
+        },
+        "mid": {
+          "type": "ref",
+          "ref": "#lowLook",
+          "description": "The hub's own copy of a model for a viewer's Medium Detail, once made: the model as made, its pictures compressed and no larger than 2048 a side (always with hub true; 1.44)."
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many bytes fetching the model takes, where it has a lighter version, so a viewer can tell which to fetch first (1.44)."
         }
       }
     },
@@ -819,6 +829,11 @@
         "hub": {
           "type": "boolean",
           "description": "True where the hub made it, from the look itself, and not the look's maker (1.14)."
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many bytes fetching it takes, packed as the hub sends it (gzip) where the viewer takes that (1.44)."
         }
       }
     },

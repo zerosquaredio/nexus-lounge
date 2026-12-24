@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cutDown, shrink } from '../src/cutdown.ts';
+import { gunzipSync } from 'node:zlib';
+import { cutDown, glowOf, shrink } from '../src/cutdown.ts';
 import { budgetForLevel, checkGlb, checkKtx2, hubCopyBudget } from '../src/gltf.ts';
 import { cutInWorker, HubCuts, type Cutter, type Made } from '../src/hub_cuts.ts';
 import { DefaultBudgets, type LevelBudgets } from '../src/levels.ts';
@@ -309,6 +310,66 @@ test("copies of models no longer served are let go once unwanted for a week", as
     } finally {
         s.done();
     }
+});
+
+test('one for Medium too, after the light ones; none for a person; each kept packed as well, and let go with it', async () => {
+    const s = setup();
+    try {
+        assert.equal(s.cuts.mid(Source, 'person', () => Body), null);
+        assert.equal(s.cuts.mid(Source, 'object', () => Body), null);
+        s.cuts.mid('b'.repeat(64), 'object', () => Buffer.from('another'));
+        s.cuts.low('c'.repeat(64), 'object', () => Buffer.from('a third'));
+        await s.cuts.idle();
+        assert.deepEqual(s.calls.map(String), ['the model', 'a third', 'another'], 'the light one before the Medium one waiting');
+        const mid = s.cuts.mid(Source, 'object', () => Body)!;
+        const file = s.cuts.file(mid.sha256)!;
+        assert.deepEqual(gunzipSync(readFileSync(file.packed!)), readFileSync(file.path));
+        assert.equal(mid.bytes, readFileSync(file.packed!).length);
+        s.clock.now += 30 * 24 * 60 * 60_000;
+        s.cuts.prune(() => false);
+        assert.ok(!existsSync(file.path) && !existsSync(file.packed!));
+    } finally {
+        s.done();
+    }
+});
+
+test('a copy made before copies were packed is packed when next wanted, and what an older copier thought fitted looked at again', async () => {
+    const s = setup();
+    try {
+        s.cuts.low(Source, 'object', () => Body);
+        await s.cuts.idle();
+        const { sha256 } = s.cuts.low(Source, 'object', () => Body)!;
+        const index = join(s.dir, 'index.json');
+        const old = JSON.parse(readFileSync(index, 'utf8'));
+        const text = JSON.stringify(old, (k, v) => ('bytes' === k ? undefined : 'v' === k ? 3 : v));
+        writeFileSync(index, text);
+        rmSync(join(s.dir, `${sha256}.gz`));
+        const again = s.make();
+        assert.equal(again.low(Source, 'object', () => Body)!.bytes, undefined, 'given out meanwhile');
+        for (let i = 0; i < 100 && undefined === again.low(Source, 'object', () => Body)!.bytes; i++) {
+            await new Promise(done => setTimeout(done, 10));
+        }
+        assert.ok(again.file(sha256)!.packed);
+        assert.equal(s.calls.length, 1, 'not made again');
+        //  one that glows is, for its glow's colour
+        writeFileSync(index, text);
+        assert.equal(s.make().low(Source, 'object', () => Buffer.from('{"emissiveTexture":0}')), null);
+    } finally {
+        s.done();
+    }
+});
+
+test('a heavy file gets a copy though its triangles are few; a glow says its colour beside its compressed picture', async () => {
+    const light = checkGlb(buildGlb({ meshes: [{ primitives: [{ ...box(), material: 0 }] }], materials: [{ texture: makePng({ width: 64, height: 64, colour: [200, 40, 40] }) }], nodes: [{ mesh: 0 }] })).cleaned;
+    assert.deepEqual(await cutDown(light, { ...Target, bytes: MB }), { fits: true });
+    const made = await cutDown(light, { ...Target, bytes: 100 });
+    assert.ok(!('fits' in made));
+    assert.equal(made.figures.trianglesAfter, made.figures.trianglesBefore);
+    assert.equal(made.figures.textures, 1);
+    //  the lit pixels alone, on average
+    const rgba = new Uint8Array([255, 0, 0, 255, 0, 0, 0, 255, 153, 0, 0, 255, 10, 10, 10, 255]);
+    assert.deepEqual(glowOf({ width: 2, height: 2, rgba }), [0.8, 0, 0]);
+    assert.equal(glowOf({ width: 1, height: 1, rgba: new Uint8Array([9, 9, 9, 255]) }), null);
 });
 
 //  ---- an avatar's copy (cutdown_vrm.ts, H43) ----
