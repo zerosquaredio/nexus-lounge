@@ -40,7 +40,7 @@ import type { Duplex } from 'node:stream';
 import type { Chat } from './chat.ts';
 import type { HubConfig } from './config.ts';
 import type { Directory } from './directory.ts';
-import type { Actor, ObjectEntity } from './live_objects.ts';
+import { mobStands, type Actor, type ObjectEntity } from './live_objects.ts';
 import { checkArgs, MobActionNames, sayLine, type ActionArgs, type ActionSpec } from './object_actions.ts';
 import type { DoorAccess, Presence } from './presence.ts';
 import type { Profiles } from './profiles.ts';
@@ -52,7 +52,7 @@ import { mudPlayPath, WebTermPath } from './webterm.ts';
 import { acceptWebSocket, isUpgrade, type WsPeer } from './websocket.ts';
 import type { Layout, Point } from './space.ts';
 import { furnitureSeatAt } from './board_places.ts';
-import type { GateFill, Move, Place, Seat, World } from './world.ts';
+import type { GateFill, Move, Place, Seat, Standing, World } from './world.ts';
 import type { NodeOf, RoomScreen, RoomStation } from './stations.ts';
 import { DefaultHeight, DefaultPhysics, type Physics, type Piece } from './physics.ts';
 import type { MobMove, Mobs } from './mobs.ts';
@@ -824,21 +824,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
             }
             const id = account(did);
             const zone = zoneId(at.place);
-            presence.push({
-                id: `${id}@${zone}`,
-                person: id,
-                place: zone,
-                since: at.since,
-                source: 'world',
-                near: at.near,
-                at: at.at,
-                from: at.from,
-                speed: at.speed,
-                ...(at.flight?.length ? { flight: at.flight } : {}),
-                ...(undefined !== at.facing ? { facing: at.facing } : {}),
-                ...(at.step ? { step: at.step } : {}),
-                ...(at.seat ? { seat: { thing: at.seat.thing, index: at.seat.index, ...(undefined !== at.seat.facing ? { facing: at.seat.facing } : {}), ...(at.seat.turning ? { turning: at.seat.turning } : {}) } } : {}),
-            });
+            presence.push(standingItem(id, zone, at));
             members.get(zone)?.push(id);
         }
         for (const [zone, ids] of members) {
@@ -931,6 +917,25 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
         presence: presence.sort(byId),
         groups,
         links: linksOf(entities),
+    };
+}
+
+//  Someone in the world, as they stand (|id|: their entity's)
+function standingItem(id: string, zone: string, at: Standing) {
+    return {
+        id: `${id}@${zone}`,
+        person: id,
+        place: zone,
+        since: at.since,
+        source: 'world' as const,
+        near: at.near,
+        at: at.at,
+        from: at.from,
+        speed: at.speed,
+        ...(at.flight?.length ? { flight: at.flight } : {}),
+        ...(undefined !== at.facing ? { facing: at.facing } : {}),
+        ...(at.step ? { step: at.step } : {}),
+        ...(at.seat ? { seat: { thing: at.seat.thing, index: at.seat.index, ...(undefined !== at.seat.facing ? { facing: at.seat.facing } : {}), ...(at.seat.turning ? { turning: at.seat.turning } : {}) } } : {}),
     };
 }
 
@@ -1323,20 +1328,88 @@ export class Live {
                 text = change ? message(change) : null;
                 v.view = view;
             }
-            if (!text) {
-                continue;
+            if (text) {
+                sent = this.send(v, text) || sent;
             }
-            //  a viewer who can't keep up falls behind alone
-            if (v.peer.backlog() > MaxBacklog) {
-                v.peer.close(1013, 'too far behind');
-                continue;
-            }
-            v.peer.send(text);
-            sent = true;
         }
         if (sent) {
             this.seq = seq;
         }
+    }
+
+    //  Someone went on, turned or stopped within their place: that one
+    //  change made to the state, and sent to those who see them, without
+    //  working the whole world out again. False if more than that changed,
+    //  or they aren't in the state yet: then the whole round is due. (It
+    //  comes every TickMs in any case, and would put right what this left)
+    private stepped(m: Move): boolean {
+        const at = this.sources.world?.where.get(m.did);
+        const seat = (s: Standing | null | undefined) => (s?.seat ? `${s.seat.thing} ${s.seat.index}` : '');
+        if (!at || !m.from || !m.to || m.by || m.from.place !== at.place || m.to.place !== at.place || seat(m.from) !== seat(at) || this.sources.world!.place(at.place)?.draftOf) {
+            return false;
+        }
+        const person = `person:${m.did}`;
+        const done = this.patch('presence', standingItem(person, zoneId(at.place), at));
+        //  what they carry goes with them, on the round this asks for
+        if (done && this.state.entities.some(e => (e as { heldBy?: string }).heldBy === person)) {
+            this.poke();
+        }
+        return done;
+    }
+
+    //  The same for a mob
+    private mobStepped(m: MobMove): boolean {
+        if (!m.from || !m.to || m.by || m.from.place !== m.to.place || !m.to.at) {
+            return false;
+        }
+        const was = this.state.entities.find(e => e.id === m.id) as ObjectEntity | undefined;
+        if (!was?.mob || was.zone !== zoneId(m.to.place)) {
+            return false;
+        }
+        const { facing: _, ...rest } = was as ObjectEntity & { facing?: number };
+        return this.patch('entities', { ...rest, near: m.to.near, ...mobStands(m.to) });
+    }
+
+    //  |item| put in place of the one of its id in |collection|, in the
+    //  state and in what each viewer was sent, and sent to those whose own
+    //  view has it (one they muted, or in a place shut to them, isn't in
+    //  it). False if the state has none of that id
+    private patch<C extends 'presence' | 'entities'>(collection: C, item: LiveState[C][number]): boolean {
+        const put = (state: LiveState): LiveState | null => {
+            const list = state[collection] as { id: string }[];
+            const i = list.findIndex(x => x.id === item.id);
+            return i < 0 ? null : { ...state, [collection]: list.with(i, item) };
+        };
+        const before = this.state;
+        const next = this.viewers.size ? put(before) : null;
+        if (!next) {
+            return false;
+        }
+        this.state = next;
+        const seq = this.seq + 1;
+        const text = JSON.stringify({ $type: `${this.nsid}.change`, version: LiveVersion, seq, now: new Date(this.now()).toISOString(), put: { [collection]: [item] }, remove: {} });
+        let sent = false;
+        for (const v of [...this.viewers]) {
+            const view = v.view === before ? next : put(v.view);
+            if (view) {
+                v.view = view;
+                sent = this.send(v, text) || sent;
+            }
+        }
+        if (sent) {
+            this.seq = seq;
+        }
+        return true;
+    }
+
+    //  |text| to |v|; a viewer who can't keep up falls behind alone
+    private send(v: Viewer, text: string): boolean {
+        if (v.peer.backlog() > MaxBacklog) {
+            v.peer.close(1013, 'too far behind');
+            return false;
+        }
+        v.peer.send(text);
+        return true;
     }
 
     //  |next| with how busy each link is: how often its thing changed lately
@@ -1677,7 +1750,9 @@ export class Live {
     //  A mob moved (mobs.ts): the state brought up to date, and everyone
     //  told how, as for people, with "object" in place of "person"
     mobMoved(m: MobMove): void {
-        this.tick();
+        if (!this.mobStepped(m)) {
+            this.tick();
+        }
         const text = JSON.stringify({
             $type: `${this.nsid}.moved`,
             version: LiveVersion,
@@ -1880,7 +1955,9 @@ export class Live {
                       : `A moderator moved you${to ? ` to ${to}` : ''}.`
             );
         }
-        this.tick();
+        if (!shown || !this.stepped(m)) {
+            this.tick();
+        }
         if (!shown) {
             return;
         }

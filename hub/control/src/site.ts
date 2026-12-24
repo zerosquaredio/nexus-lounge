@@ -74,6 +74,7 @@ import { LocalesDir, Source, Strings, unitSystemOf, type Args, type UnitSystem }
 import { WorldStore } from './world_store.ts';
 import { BuildRights, setsFromText } from './build_rights.ts';
 import { served } from './feed.ts';
+import { Standings } from './standings.ts';
 import { boardActedThrough, throughBoard } from './through_board.ts';
 import { Building, playsOf } from './building.ts';
 import { LooseThings, resetIn, ResetTimes } from './carrying.ts';
@@ -213,7 +214,7 @@ import { YourData, type Elsewhere } from './your_data.ts';
 import { done, isModerateVerb, parseModerate, refused, usage as moderateUsage, type Act, type Named } from './moderate_command.ts';
 import { parseReport, Presence, type DoorAccess, type ReportedMember } from './presence.ts';
 import { isDid, labelForHost } from './rules.ts';
-import { RememberMs, World, type Place, type Standing } from './world.ts';
+import { World, type Place, type Standing } from './world.ts';
 import type { Point } from './space.ts';
 import { entrancePlace } from './mud_leaf.ts';
 import { placeIdOf, placesOf as boardPlacesOf, type BoardPlaces, type RoomStatus } from './board_places.ts';
@@ -671,50 +672,9 @@ export function createSite(deps: SiteDeps): Site {
     const world = chat ? (deps.world ?? new World(worldConfig, now)) : null;
     //  who may build where (build_rights.ts, H36 step 2)
     let buildRights: BuildRights | null = null;
-    //  where people stood, kept across a restart: put back as having left
-    //  when the hub stopped (or when they did), for as long as the world
-    //  remembers someone who left (world.ts, RememberMs)
-    if (world) {
-        const started = now();
-        for (const row of registry.db.prepare('SELECT did, standing, left_at FROM world_standing').all() as {
-            did: string;
-            standing: string;
-            left_at: number | null;
-        }[]) {
-            try {
-                world.recall(row.did, JSON.parse(row.standing) as Standing, row.left_at ?? started);
-            } catch {
-                //  unreadable: they start at the entrance
-            }
-        }
-        registry.db.prepare('DELETE FROM world_standing WHERE COALESCE(left_at, ?) < ?').run(started, started - RememberMs);
-        //  and those who left more than half an hour ago go, every few
-        //  minutes (the privacy notice says so)
-        const forget = registry.db.prepare('DELETE FROM world_standing WHERE left_at IS NOT NULL AND left_at < ?');
-        const sweep = setInterval(() => {
-            try {
-                forget.run(now() - RememberMs);
-            } catch {
-                //  the registry closed as the hub stopped
-            }
-        }, 5 * 60_000);
-        sweep.unref();
-        const keep = registry.db.prepare(
-            'INSERT INTO world_standing (did, standing, left_at) VALUES (?, ?, ?) ' +
-                'ON CONFLICT (did) DO UPDATE SET standing = excluded.standing, left_at = excluded.left_at'
-        );
-        world.listeners.push(m => {
-            const s = m.to ?? m.from;
-            if (!s) {
-                return;
-            }
-            try {
-                keep.run(m.did, JSON.stringify({ ...s, at: world.whereNow(s), from: null }), m.to ? null : now());
-            } catch {
-                //  the registry closed as the hub stopped: what was kept stands
-            }
-        });
-    }
+    //  where people stood, kept across a restart (standings.ts)
+    const standings = world ? new Standings(registry.db, world, now) : null;
+    registry.closing.push(() => standings?.write());
     //  who left the common space lately, and from where, for the Everyone
     //  page (places_page.ts): the last hour's, the newest kept
     const leftLately = new Map<string, { at: number; place: string }>();
@@ -7145,7 +7105,7 @@ ${footer()}`,
                 if ('/me/forget' === path) {
                     profiles.remove(who.did);
                     //  and where they stood in the world
-                    registry.db.prepare('DELETE FROM world_standing WHERE did = ?').run(who.did);
+                    standings?.forget(who.did);
                     world?.left.delete(who.did);
                     //  their node goes with them (build_resource_nodes.md)
                     for (const l of registry.leavesOf(who.did)) {

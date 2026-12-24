@@ -37,7 +37,7 @@ import type { ActionArgs, ActionSpec } from './object_actions.ts';
 import { categoryShown, shownAs, specsOf, type KeptType } from './board_types.ts';
 import { checkObjectValues, GridTypes, ValueTypes, type Values } from './object_types.ts';
 import { allowedHosts, runStep, type Reply, type StepLimits, type StepResult } from './program.ts';
-import { mobAskOf, type Mobs } from './mobs.ts';
+import { mobAskOf, type Mobs, type MobStanding } from './mobs.ts';
 import { MobActionNames, MobActions } from './object_actions.ts';
 import type { Point } from './space.ts';
 import { recordNames } from './nsids.ts';
@@ -175,6 +175,11 @@ export interface LiveObjectsDeps {
 
 export const keyOf = (o: { bbs: string; rkey: string }) => `${o.bbs}/${o.rkey}`;
 export const pageOf = (o: { bbs: string; rkey: string }) => `/objects/${o.bbs}/${encodeURIComponent(o.rkey)}`;
+
+//  Where a mob stands and how it goes there, as its entity says
+export function mobStands(at: MobStanding) {
+    return at.at ? { at: at.at, from: at.from ?? null, speed: at.speed, since: at.since, ...(undefined !== at.facing ? { facing: at.facing } : {}) } : {};
+}
 
 export class LiveObjects {
     deps: LiveObjectsDeps;
@@ -725,7 +730,7 @@ export class LiveObjects {
                     ? {
                           near: at.near,
                           mob: { short: o.mob.short, long: o.mob.long, home: o.mob.home },
-                          ...(at.at ? { at: at.at, from: at.from ?? null, speed: at.speed, since: at.since, ...(undefined !== at.facing ? { facing: at.facing } : {}) } : {}),
+                          ...mobStands(at),
                       }
                     : {}),
                 look: {

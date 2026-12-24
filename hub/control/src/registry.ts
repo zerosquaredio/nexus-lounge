@@ -4,7 +4,7 @@
 
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { KeptStatements } from './kept_statements.ts';
 import { HubError } from './errors.ts';
 import { hashToken, newToken, tokenMatches } from './tokens.ts';
 import { HubNames, isDid, nameProblem } from './rules.ts';
@@ -796,7 +796,7 @@ export interface RegistryOptions {
 }
 
 export class Registry {
-    db: DatabaseSync;
+    db: KeptStatements;
     options: RegistryOptions;
     now: () => Date;
     //  by "name protocol": the version last written, and when
@@ -806,11 +806,13 @@ export class Registry {
         if (':memory:' !== path) {
             mkdirSync(dirname(path), { recursive: true });
         }
-        this.db = new DatabaseSync(path);
+        this.db = new KeptStatements(path);
         this.options = options;
         this.now = options.now ?? (() => new Date());
         this.db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
         this.migrate();
+        //  asked of the tables as they were
+        this.db.forgetStatements();
     }
 
     migrate(): void {
@@ -1021,7 +1023,11 @@ export class Registry {
             .run(key, value, by, new Date().toISOString());
     }
 
+    //  what's to be written before the database closes
+    closing: (() => void)[] = [];
+
     close(): void {
+        this.closing.forEach(fn => fn());
         this.db.close();
     }
 
