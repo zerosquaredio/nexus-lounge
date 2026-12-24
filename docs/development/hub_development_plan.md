@@ -1210,6 +1210,21 @@ build_3d_view.md §4, build_places.md §8); these have no plan yet:
 | The ENiGMA½ fork | Synced with upstream (25 commits) and **reviewed 2026-12-24**: sign-in, publishing and shape, by three reviewers; reports kept privately. **Fixed in the fork 2026-12-24**, and live on both test boards the same day: the faults in sign-in and safety; publishing that keeps what's listed when a step fails, one pass at a time, tried again soon after a failure; reports and connections that end cleanly; shared pieces (publishing helpers, records, one hub client and connection) and more of the fork's code out of upstream's files. The hub sets its sign-on cookies under their new names as well as the old, so older boards go on working; left: once every board is updated, drop the old names (`site_signon.ts`, `signOnHandOff()`). Its tests pass on Windows and Linux; those fixes are on a branch of their own (`fix/tests-on-windows`), offered upstream as [#1442](https://github.com/NuSkooler/enigma-bbs/pull/1442) |
 | Status | Reviewed 2026-12-24. The first fixes (sign-in, fetching, limits, boards' powers, the portal) live on the public hub the same day, and the rest marked built that evening; what each row says is left is to do |
 
+### H55. Your node's page: learn, install, and see your files (idea)
+
+| | |
+|---|---|
+| Implements | The owner's idea (2026-12-24): the hub's "Your node" page (`/node`) is where one learns what a node is, installs it, and looks after what's on it |
+| The page | At the top, in a few words and a picture, what a node does, with links to more. Then a button to install it. Once it's connected: its state, and its files as folders to open, with uploading |
+| Installing | Builds on H38 ([build_easy_setup.md](build_easy_setup.md), steps 2 and 3: one download, the node starting its own tunnel agent). A web page can't install by itself: the button downloads an installer, which one opens. To offer in it: which folder; starting with the computer; a drive letter |
+| Starting with Windows | Proposed: start when its owner signs in, as that user, which needs no administrator. A true Windows service (runs with nobody signed in) as a later choice: it needs an administrator, and under another account can't open the sign-ins sealed for the owner (DPAPI) nor give them a drive letter |
+| Drive letter | `subst`, made again by the node at each start: per user, no administrator. Off unless chosen; only a free letter |
+| Uploading | Browser to hub to node, by the way copies already reach the inbox (`inbox.ts`: size and hash checked, nothing overwritten). Only to folders the owner marks for it: until now a node only reads its folders, but for the inbox. Needs the node connected. Moving and deleting from the page later, deleted files kept in a bin on the node |
+| Organising | Proposed: done by the node, not the page, so files dropped in through Explorer or the drive letter are treated alike. Kind, size, triangles, animations and the credit inside a model read from the file; tags suggested from those, its name and its folder; the owner corrects them, and their words are never overwritten. Files stay where they were put unless the owner accepts a move |
+| The hard part | Trust. Microsoft Defender blocks `frpc` as a possibly unwanted program, and Windows warns of an installer that isn't signed. Proposed: look first at the node making its own connection to the hub in place of `frpc`; signing costs money or an application to a free scheme for open source, for the owner to decide |
+| Order | 1. The page's words, picture and file view (no installer needed). 2. Uploading, then tags. 3. The tunnel question, then the Windows installer with starting at sign-in and the drive letter. 4. Signing; a service; other systems |
+| Status | Noted 2026-12-24, nothing built |
+
 ### H24. Compute (later)
 
 | | |
