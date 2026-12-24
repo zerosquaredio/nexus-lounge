@@ -5,12 +5,38 @@
 //  script's variable may share a name with one of its functions.
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { ChatScript } from '../src/chat_page.ts';
 import { ListenScript } from '../src/listen_page.ts';
 import { MapScript } from '../src/map_page.ts';
 import { WhoScript } from '../src/moderation_page.ts';
 import { PlacesScript } from '../src/places_page.ts';
+
+//  The names scripts use that nothing declares: a script stops there when
+//  it runs (a portal's window, waiting on a variable since taken out). As
+//  the TypeScript compiler finds them, by script
+function unknownNames(scripts: Record<string, string>): string[] {
+    const dir = mkdtempSync(join(tmpdir(), 'page-names-'));
+    try {
+        const files = Object.entries(scripts).map(([name, script]) => {
+            writeFileSync(join(dir, `${name}.js`), script);
+            return `${name}.js`;
+        });
+        writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { allowJs: true, checkJs: true, noEmit: true, strict: false, types: [], moduleDetection: 'force', module: 'esnext', target: 'es2022', lib: ['es2022', 'dom', 'dom.iterable'] }, files }));
+        const tsc = fileURLToPath(new URL('../node_modules/typescript/bin/tsc', import.meta.url));
+        const out = spawnSync(process.execPath, [tsc, '-p', dir, '--pretty', 'false'], { encoding: 'utf8', cwd: dir });
+        assert.equal(out.error, undefined);
+        //  2304, 2552, 18004: cannot find a name (did you mean; as a shorthand)
+        return out.stdout.split(/\r?\n/).filter(l => /error TS(2304|2552|18004):/.test(l));
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+}
 
 //  The script's own functions and variables, at its top level (four spaces in)
 function names(script: string): { functions: Set<string>; variables: Set<string> } {
@@ -47,6 +73,11 @@ describe("the pages' scripts", () => {
             assert.deepEqual([...functions].filter(f => variables.has(f)), []);
         });
     }
+
+    it('uses no name that nothing declares', () => {
+        assert.deepEqual(unknownNames({ map: MapScript, chat: ChatScript, listen: ListenScript, who: WhoScript, places: PlacesScript }), []);
+        assert.equal(unknownNames({ broken: '(function () { var a = gone[1]; })();' }).length, 1, 'would have caught it');
+    });
 
     it('would have caught the map losing words()', () => {
         const { functions, variables } = names('(function () {\n    function words(k) { return k; }\n    var a = 1, words = null, b = { words: 2 };\n    function x() {}\n    function y() {}\n    function z() {}\n    var c, d, e;\n})();');

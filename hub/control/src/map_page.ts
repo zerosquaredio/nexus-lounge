@@ -909,8 +909,8 @@ ${RoomSoundJs}
         send('approach', { near: 'portal:' + x.name });
         var near = 'portal:' + x.name, started = Date.now();
         var wait = function () {
-            var mine = standing(), m = motion[you];
-            var there = mine && mine.near === near && m && Date.now() - m.start >= m.dur;
+            var mine = standing(), zone = mine && state.entities.get(mine.place);
+            var there = mine && mine.near === near && (!zone || !mine.at || !posAt(mine, zone).moving);
             if (there || Date.now() - started > 6000 || win.closed) {
                 if (!win.closed) { win.location.href = x.terminal; }
                 return;
