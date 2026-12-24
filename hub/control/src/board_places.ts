@@ -20,7 +20,6 @@ import { houseRulesOf } from './house_rules.ts';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { keepWhole } from './kept_files.ts';
-import type { AtClient } from './atproto.ts';
 import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
 import { BoardItems, DefaultPlaceMobs, itemsOf, PlaceIdRe, resetRuleOf, turningOf, type Exit, type Turning, type Items, type MobVisitors, type Place, type ResetRule } from './world.ts';
@@ -29,7 +28,7 @@ import { recordSets } from './groups.ts';
 import { roomSettingOf, type Granted } from './access.ts';
 import { isFinal, recordNames } from './nsids.ts';
 import { placeFromFinal } from './final_shapes.ts';
-import { BoardFollower } from './follower.ts';
+import { BoardReader, type BoardReaderDeps, inGoodStanding } from './board_reader.ts';
 import { fits, obj, Sha256Re } from './input.ts';
 import type { FileCredit } from './looks.ts';
 
@@ -244,16 +243,8 @@ interface Saved {
     approved: Record<string, BoardRoom>;
 }
 
-export interface BoardPlacesDeps {
-    config: HubConfig;
-    list: () => Bbs[];
-    at: AtClient | null;
-    //  whether a BBS's account is linked to it here (its listing names it)
-    linked: (bbs: Bbs) => boolean;
-    refused?: (did: string) => boolean;
+export interface BoardPlacesDeps extends BoardReaderDeps {
     file?: string | null;
-    log?: (line: string) => void;
-    now?: () => number;
     //  boards granted rooms on request (access.ts), beside hub.json's
     access?: Granted;
     //  where boards' doors stand, when the world store keeps them (H36 step
@@ -502,26 +493,12 @@ export function placesOf(rooms: BoardRoom[], host: string): Place[] {
     });
 }
 
-export class BoardPlaces {
-    deps: BoardPlacesDeps;
-    log: (line: string) => void;
-    now: () => number;
+export class BoardPlaces extends BoardReader<BoardPlacesDeps> {
     saved: Saved = { rooms: {}, status: {}, doors: {}, blocks: {}, approved: {} };
-    //  what every reader of boards' records shares (follower.ts)
-    follow: BoardFollower;
-    get settleMs(): number {
-        return this.follow.settleMs;
-    }
-    set settleMs(ms: number) {
-        this.follow.settleMs = ms;
-    }
     private listeners: ((bbs: string) => void)[] = [];
 
     constructor(deps: BoardPlacesDeps) {
-        this.deps = deps;
-        this.log = deps.log ?? (() => {});
-        this.now = deps.now ?? Date.now;
-        this.follow = new BoardFollower({ name: 'board places', list: () => this.deps.list(), now: () => this.now(), log: line => this.log(line) });
+        super(deps, 'board places');
         if (deps.file && existsSync(deps.file)) {
             try {
                 const s = JSON.parse(readFileSync(deps.file, 'utf8')) as Partial<Saved>;
@@ -569,12 +546,11 @@ export class BoardPlaces {
 
     //  whether the hub takes rooms from this BBS at all
     allowed(bbs: Bbs): boolean {
-        return (
-            this.config.space.enabled &&
-            !!this.setting(bbs.name) &&
-            'active' === bbs.state &&
-            !(bbs.bbsDid && (this.deps.refused?.(bbs.bbsDid) ?? false))
-        );
+        return this.config.space.enabled && !!this.setting(bbs.name) && inGoodStanding(bbs, this.deps.refused);
+    }
+
+    protected readsFrom(bbs: Bbs): boolean {
+        return this.allowed(bbs);
     }
 
     //  The rooms the hub has of |bbs| (whatever their say-so)
@@ -697,47 +673,29 @@ export class BoardPlaces {
         return ('waiting' === this.statusOf(placeId) ? this.saved.approved[placeId] : null) ?? this.find(placeId);
     }
 
-    refresh(only?: string[]): Promise<void> {
-        return this.follow.run(() => this.read(only));
+    protected override wanted(bbs: Bbs): boolean {
+        return !!this.setting(bbs.name);
     }
 
-    //  One account's records changed: read that BBS's again, soon
-    changed(did: string): void {
-        this.follow.later(did, names => this.refresh(names), bbs => !!this.setting(bbs.name));
-    }
-
-    private async read(only?: string[]): Promise<void> {
-        const bbses = this.deps.list();
-        const registered = new Set(bbses.map(b => b.name));
+    protected override forgetGone(registered: ReadonlySet<string>): void {
         for (const name of Object.keys(this.saved.rooms)) {
             if (!registered.has(name)) {
                 this.keep(name, []);
             }
         }
-        for (const bbs of bbses.filter(b => !only || only.includes(b.name))) {
-            await this.readOne(bbs);
-        }
     }
 
-    private async readOne(bbs: Bbs): Promise<void> {
-        if (!this.allowed(bbs)) {
-            //  A suspended board's rooms go while it is, but an admin's
-            //  say-so on each stays for when it is resumed
-            this.keep(bbs.name, [], 'suspended' === bbs.state);
-            return;
-        }
-        const at = this.deps.at;
-        if (!at || !bbs.bbsDid || !this.deps.linked(bbs)) {
-            return;
-        }
-        this.follow.reading(bbs);
+    //  A suspended board's rooms go while it is, but an admin's say-so on
+    //  each stays for when it is resumed
+    protected letGo(bbs: Bbs): void {
+        this.keep(bbs.name, [], 'suspended' === bbs.state);
+    }
+
+    protected async readOne(bbs: Bbs): Promise<void> {
         const limits = this.config.space.boardPlaceLimits;
         const max = this.setting(bbs.name)!.max ?? limits.rooms;
-        let records: { rkey: string; value: unknown }[];
-        try {
-            records = await at.listRecords(bbs.bbsDid, recordNames(this.config.directory.nsidPrefix).place, max + 50);
-        } catch (e) {
-            this.log(`board places: can't read ${bbs.name}'s records: ${(e as Error).message}`);
+        const records = await this.listed(bbs, recordNames(this.config.directory.nsidPrefix).place, max + 50);
+        if (!records) {
             return;
         }
         const read = records

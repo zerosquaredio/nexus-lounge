@@ -15,8 +15,8 @@ import type { AtClient } from './atproto.ts';
 import { TunnelAnswer } from './tunnel_fetch.ts';
 import { fetchThroughTunnel } from './board_art.ts';
 import type { BoardFiles, FileKind, NamedFile } from './board_files.ts';
-import type { HubConfig } from './config.ts';
-import { BoardFollower, RetrySoonMs } from './follower.ts';
+import { RetrySoonMs } from './follower.ts';
+import { BoardReader, type BoardReaderDeps, inGoodStanding } from './board_reader.ts';
 import { obj, plain } from './input.ts';
 import { recordNames } from './nsids.ts';
 import type { Bbs } from './registry.ts';
@@ -150,20 +150,11 @@ export function manifestVoices(value: unknown): { sha256: string; title: string;
     return out;
 }
 
-export interface BoardManifestsDeps {
-    config: HubConfig;
-    list: () => Bbs[];
-    at?: AtClient | null;
-    //  whether the board is linked to its account here
-    linked: (bbs: Bbs) => boolean;
-    //  an account whose files this hub refuses (blocked, or not active)
-    refused?: (did: string) => boolean;
+export interface BoardManifestsDeps extends BoardReaderDeps {
     //  a board's file by its hash, through its tunnel (tests replace it)
     fetch?: (bbs: Bbs, sha256: string, maxBytes: number) => Promise<Buffer>;
     //  files of |bbs| newly kept: its records read again
     onKept?: (bbs: Bbs) => void;
-    log?: (line: string) => void;
-    now?: () => number;
 }
 
 //  The files a manifest record names, as the store takes them; what isn't
@@ -235,12 +226,8 @@ export function manifestSlots(value: unknown): Record<string, SlotFile> {
     return out;
 }
 
-export class BoardManifests {
-    deps: BoardManifestsDeps;
+export class BoardManifests extends BoardReader<BoardManifestsDeps> {
     files: BoardFiles;
-    follow: BoardFollower;
-    log: (line: string) => void;
-    now: () => number;
     //  each board's slots, from its manifest as last read, of the files it
     //  took; and its look files, each at its level
     private slots = new Map<string, Record<string, SlotFile>>();
@@ -251,24 +238,15 @@ export class BoardManifests {
     private measured = new Map<string, { measured: string; over: string[] }>();
 
     constructor(deps: BoardManifestsDeps, files: BoardFiles) {
-        this.deps = deps;
+        super(deps, 'board files');
         this.files = files;
-        this.log = deps.log ?? (() => {});
-        this.now = deps.now ?? Date.now;
-        this.follow = new BoardFollower({ name: 'board files', list: () => deps.list(), now: () => this.now(), log: l => this.log(l) });
     }
 
     //  Whether the hub takes files from |bbs|
-    private allowed(bbs: Bbs): boolean {
-        return (
-            'bbs' === bbs.kind &&
-            'active' === bbs.state &&
-            !!bbs.bbsDid &&
-            !(this.deps.refused?.(bbs.bbsDid) ?? false)
-        );
+    protected readsFrom(bbs: Bbs): boolean {
+        return 'bbs' === bbs.kind && !!bbs.bbsDid && inGoodStanding(bbs, this.deps.refused);
     }
 
-    //  Read each board's manifest (or only those named), then fetch
     //  The slots |board|'s manifest fills with files the hub took
     slotFiles(board: string): Record<string, SlotFile> {
         return this.slots.get(board) ?? {};
@@ -379,110 +357,93 @@ export class BoardManifests {
         return `${m.board}/${m.file.sha256}/${m.file.level}/${m.over.join('; ')}${m.refused ? `/refused: ${m.refused}` : ''}`;
     }
 
-    refresh(only?: string[]): Promise<void> {
-        return this.follow.run(() => this.read(only));
-    }
-
-    //  A board's manifest changed (the stream says so): read it again soon
-    changed(did: string): void {
-        this.follow.later(did, names => this.refresh(names));
-    }
-
     //  What's wanted, fetched from boards connected now; boards connected
     //  are seen, and boards gone forgotten
     take(): Promise<void> {
         return this.follow.run(async () => {
             const bbses = this.deps.list();
-            const gone = this.files.sweep(bbses.filter(b => this.allowed(b)).map(b => b.name));
+            const gone = this.files.sweep(bbses.filter(b => this.readsFrom(b)).map(b => b.name));
             for (const g of gone) {
-                this.slots.delete(g);
-                this.looks.delete(g);
-                this.voiceOffers.delete(g);
-                this.galleries.delete(g);
+                this.forget(g);
             }
             if (gone.length) {
                 this.log(`board files: let go of ${gone.join(', ')}'s files`);
             }
             this.follow.forgetOldFailures();
-            for (const bbs of bbses.filter(b => this.allowed(b) && b.connected)) {
+            for (const bbs of bbses.filter(b => this.readsFrom(b) && b.connected)) {
                 this.files.seen(bbs.name);
                 await this.fetchWanted(bbs);
             }
         });
     }
 
-    private async read(only?: string[]): Promise<void> {
-        const at = this.deps.at;
-        const name = recordNames(this.deps.config.directory.nsidPrefix).manifest;
-        for (const bbs of this.deps.list().filter(b => !only || only.includes(b.name))) {
-            if (!this.allowed(bbs)) {
-                this.slots.delete(bbs.name);
-                this.looks.delete(bbs.name);
-                this.voiceOffers.delete(bbs.name);
-                this.galleries.delete(bbs.name);
-                continue;
+    //  What |board|'s manifest named, let go of
+    private forget(board: string): void {
+        for (const m of [this.slots, this.looks, this.voiceOffers, this.galleries]) {
+            m.delete(board);
+        }
+    }
+
+    protected letGo(bbs: Bbs): void {
+        this.forget(bbs.name);
+    }
+
+    //  Its manifest, then the files it names not kept yet
+    protected async readOne(bbs: Bbs, at: AtClient, did: string): Promise<void> {
+        let record: { cid: string; value: unknown } | null;
+        try {
+            record = await at.getRecord(did, recordNames(this.deps.config.directory.nsidPrefix).manifest, 'self');
+        } catch (e) {
+            this.log(`board files: couldn't read ${bbs.name}'s manifest: ${(e as Error).message}`);
+            return;
+        }
+        const { taken, refused } = this.files.name(bbs.name, record ? manifestFiles(record.value) : []);
+        const took = new Set(taken.map(t => t.sha256));
+        //  each slot's files taken, by level; drawn: the usual one if it
+        //  was taken, else the first taken
+        const slots: [string, SlotFile][] = [];
+        for (const [slot, v] of Object.entries(record ? manifestSlots(record.value) : {})) {
+            const levels = Object.fromEntries(Object.entries(v.levels).filter(([, f]) => took.has(f!.sha256))) as SlotFile['levels'];
+            const drawn = took.has(v.sha256) ? { sha256: v.sha256, level: v.level, made: v.made } : (Object.entries(levels).map(([level, f]) => ({ sha256: f!.sha256, level: level as Level, made: f!.made }))[0] ?? null);
+            if (drawn) {
+                slots.push([slot, { ...v, ...drawn, levels }]);
             }
-            //  not linked to its account just now: what it named stays,
-            //  so a short gap costs nothing to fetch again
-            if (!at || !this.deps.linked(bbs)) {
-                continue;
-            }
-            this.follow.reading(bbs);
-            let record: { cid: string; value: unknown } | null;
-            try {
-                record = await at.getRecord(bbs.bbsDid!, name, 'self');
-            } catch (e) {
-                this.log(`board files: couldn't read ${bbs.name}'s manifest: ${(e as Error).message}`);
-                continue;
-            }
-            const { taken, refused } = this.files.name(bbs.name, record ? manifestFiles(record.value) : []);
-            const took = new Set(taken.map(t => t.sha256));
-            //  each slot's files taken, by level; drawn: the usual one if it
-            //  was taken, else the first taken
-            const slots: [string, SlotFile][] = [];
-            for (const [slot, v] of Object.entries(record ? manifestSlots(record.value) : {})) {
-                const levels = Object.fromEntries(Object.entries(v.levels).filter(([, f]) => took.has(f!.sha256))) as SlotFile['levels'];
-                const drawn = took.has(v.sha256) ? { sha256: v.sha256, level: v.level, made: v.made } : (Object.entries(levels).map(([level, f]) => ({ sha256: f!.sha256, level: level as Level, made: f!.made }))[0] ?? null);
-                if (drawn) {
-                    slots.push([slot, { ...v, ...drawn, levels }]);
-                }
-            }
-            if (slots.length) {
-                this.slots.set(bbs.name, Object.fromEntries(slots));
-            } else {
-                this.slots.delete(bbs.name);
-            }
-            //  its gallery (H47), where it names one: those of its files taken
-            const gallery = record ? manifestGallery(record.value) : null;
-            const keptGallery = gallery ? { ...gallery, files: gallery.files.filter(f => took.has(f.sha256)) } : null;
-            if (keptGallery && keptGallery.files.some(f => f.path === keptGallery.top)) {
-                this.galleries.set(bbs.name, keptGallery);
-            } else {
-                this.galleries.delete(bbs.name);
-            }
-            //  its voices (leaf 1.3), those taken
-            const voices = (record ? manifestVoices(record.value) : []).filter(v => took.has(v.sha256));
-            if (voices.length) {
-                this.voiceOffers.set(bbs.name, voices);
-            } else {
-                this.voiceOffers.delete(bbs.name);
-            }
-            const looks = (record ? manifestLooks(record.value) : []).filter(f => took.has(f.sha256));
-            if (looks.length) {
-                this.looks.set(bbs.name, looks);
-            } else {
-                this.looks.delete(bbs.name);
-            }
-            if (record) {
-                this.log(
-                    `board files: ${bbs.name}'s manifest names ${taken.length + refused.length} file(s), ${taken.length} taken${
-                        refused.length ? `, ${refused.length} refused` : ''
-                    }`
-                );
-            }
-            if (bbs.connected) {
-                await this.fetchWanted(bbs);
-            }
+        }
+        if (slots.length) {
+            this.slots.set(bbs.name, Object.fromEntries(slots));
+        } else {
+            this.slots.delete(bbs.name);
+        }
+        //  its gallery (H47), where it names one: those of its files taken
+        const gallery = record ? manifestGallery(record.value) : null;
+        const keptGallery = gallery ? { ...gallery, files: gallery.files.filter(f => took.has(f.sha256)) } : null;
+        if (keptGallery && keptGallery.files.some(f => f.path === keptGallery.top)) {
+            this.galleries.set(bbs.name, keptGallery);
+        } else {
+            this.galleries.delete(bbs.name);
+        }
+        //  its voices (leaf 1.3), those taken
+        const voices = (record ? manifestVoices(record.value) : []).filter(v => took.has(v.sha256));
+        if (voices.length) {
+            this.voiceOffers.set(bbs.name, voices);
+        } else {
+            this.voiceOffers.delete(bbs.name);
+        }
+        const looks = (record ? manifestLooks(record.value) : []).filter(f => took.has(f.sha256));
+        if (looks.length) {
+            this.looks.set(bbs.name, looks);
+        } else {
+            this.looks.delete(bbs.name);
+        }
+        if (record) {
+            this.log(
+                `board files: ${bbs.name}'s manifest names ${taken.length + refused.length} file(s), ${taken.length} taken${
+                    refused.length ? `, ${refused.length} refused` : ''
+                }`
+            );
+        }
+        if (bbs.connected) {
+            await this.fetchWanted(bbs);
         }
     }
 

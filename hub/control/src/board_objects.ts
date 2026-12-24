@@ -35,7 +35,6 @@ import { join } from 'node:path';
 import { keepWhole, readKept } from './kept_files.ts';
 import type { AtClient } from './atproto.ts';
 import { fileOrBlob, NotKeptYet, type BoardFiles } from './board_files.ts';
-import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
 import type { Build } from './source_check.ts';
 import {
@@ -56,7 +55,7 @@ import { MaxMoreTypes, TypeNames } from './object_types.ts';
 import { checkProgram, type CheckedProgram } from './wasm_meter.ts';
 import { isFinal, recordNames } from './nsids.ts';
 import { objectFromFinal, typeFromFinal } from './final_shapes.ts';
-import { BoardFollower } from './follower.ts';
+import { BoardReader, type BoardReaderDeps, inGoodStanding } from './board_reader.ts';
 import { clean, obj } from './input.ts';
 import { creditOf as fileCreditOf, fileRefOf } from './board_places.ts';
 import { MaxModelHeight, MinModelHeight, type FileCredit } from './looks.ts';
@@ -80,19 +79,10 @@ const RecheckMs = 50 * 60 * 1000;
 //  a BBS's records are read no more often than this
 const HostRe = /^(?=.{1,200}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/;
 
-export interface BoardObjectsDeps {
+export interface BoardObjectsDeps extends BoardReaderDeps {
     //  boards' files kept by the hub (board_files.ts): taken from there
     //  before any blob, once a board serves them itself
     files?: BoardFiles | null;
-    config: HubConfig;
-    list: () => Bbs[];
-    at: AtClient | null;
-    //  whether a BBS's account is linked to it here (its listing names it)
-    linked: (bbs: Bbs) => boolean;
-    blocked?: (sha256: string) => boolean;
-    refused?: (did: string) => boolean;
-    log?: (line: string) => void;
-    now?: () => number;
     //  the admin's settings (compute_grants.ts); hub.json's alone if not given
     grants?: Grants;
     //  the hub's own DID, for its own objects (space.mobs): did:web of its
@@ -501,38 +491,21 @@ export interface KeptObject {
 //  board's own compute
 export type Running = { runs: 'hub' } | { runs: 'static' | 'waiting'; note: string };
 
-export class BoardObjects {
-    deps: BoardObjectsDeps;
+export class BoardObjects extends BoardReader<BoardObjectsDeps> {
     dir: string;
-    log: (line: string) => void;
-    now: () => number;
     //  by keyOf(bbs, rkey)
     kept = new Map<string, KeptObject>();
     //  by module hash
     programs = new Map<string, KeptProgram>();
     //  board types its programs' values are of, by their files' hashes
     types = new Map<string, KeptType>();
-    //  what every reader of boards' records shares (follower.ts)
-    follow: BoardFollower;
-    get settleMs(): number {
-        return this.follow.settleMs;
-    }
-    set settleMs(ms: number) {
-        this.follow.settleMs = ms;
-    }
-    get failed(): Map<string, number> {
-        return this.follow.failed;
-    }
     private checked = new Map<string, CheckedProgram>();
     //  when each kept program's record was last read, by module hash
     private programRead = new Map<string, number>();
 
     constructor(deps: BoardObjectsDeps, dir: string) {
-        this.deps = deps;
+        super(deps, 'board objects');
         this.dir = dir;
-        this.log = deps.log ?? (() => {});
-        this.now = deps.now ?? Date.now;
-        this.follow = new BoardFollower({ name: 'board objects', list: () => this.deps.list(), now: () => this.now(), log: line => this.log(line) });
         mkdirSync(join(dir, 'files'), { recursive: true });
         const read = <T>(name: string): T[] => {
             return readKept(join(dir, name), v => [...(v as T[])], () => [], this.log);
@@ -586,7 +559,7 @@ export class BoardObjects {
         if (HubKeeper === bbs.name) {
             return this.settings.enabled;
         }
-        return this.settings.enabled && 'active' === bbs.state && !(bbs.bbsDid && (this.deps.refused?.(bbs.bbsDid) ?? false));
+        return this.settings.enabled && inGoodStanding(bbs, this.deps.refused);
     }
 
     //  whether the hub runs objects of this BBS (compute.owners, or a grant)
@@ -594,8 +567,8 @@ export class BoardObjects {
         return this.taken(bbs) && (HubKeeper === bbs.name || this.grants.objectsFor(bbs.name));
     }
 
-    isBlocked(sha256: string): boolean {
-        return this.deps.blocked?.(sha256) ?? false;
+    protected readsFrom(bbs: Bbs): boolean {
+        return this.taken(bbs);
     }
 
     //  whether a program kept may run: vetted by the admin, neither it nor
@@ -658,7 +631,7 @@ export class BoardObjects {
         return [...this.kept.values()]
             .filter(o => {
                 const bbs = bbses.get(o.bbs);
-                const linked = !!bbs && (HubKeeper === bbs.name || this.deps.linked(bbs));
+                const linked = !!bbs && (HubKeeper === bbs.name || this.deps.linked?.(bbs));
                 if (!bbs || !this.allowed(bbs) || !linked || !this.runnable(o.program) || !(o.run ?? ['hub']).includes('hub')) {
                     return false;
                 }
@@ -721,7 +694,7 @@ export class BoardObjects {
         const runs = new Set(this.objects());
         return [...this.kept.values()].flatMap(o => {
             const bbs = bbses.get(o.bbs);
-            if (runs.has(o) || !bbs || !this.taken(bbs) || !this.deps.linked(bbs) || this.isBlocked(o.program)) {
+            if (runs.has(o) || !bbs || !this.taken(bbs) || !this.deps.linked?.(bbs) || this.isBlocked(o.program)) {
                 return [];
             }
             return [{ object: o, running: this.running(o, runs) }];
@@ -764,55 +737,40 @@ export class BoardObjects {
         return this.refresh();
     }
 
-    refresh(only?: string[]): Promise<void> {
-        return this.follow.run(() => this.read(only));
-    }
-
     //  One account's records changed: read that BBS's again, soon
-    changed(did: string): void {
+    override changed(did: string): void {
         for (const p of this.programs.values()) {
             if (p.did === did) {
                 this.programRead.delete(p.sha256);
             }
         }
-        this.follow.later(did, names => this.refresh(names), () => this.settings.enabled);
+        super.changed(did);
     }
 
-    private async read(only?: string[]): Promise<void> {
-        const bbses = this.deps.list();
-        const registered = new Set(bbses.map(b => b.name));
+    protected override wanted(): boolean {
+        return this.settings.enabled;
+    }
+
+    protected override forgetGone(registered: ReadonlySet<string>): void {
         this.drop(o => HubKeeper !== o.bbs && !registered.has(o.bbs));
-        this.follow.forgetOldFailures();
-        for (const bbs of bbses.filter(b => !only || only.includes(b.name))) {
-            await this.readOne(bbs);
-        }
+    }
+
+    protected letGo(bbs: Bbs): void {
+        this.drop(o => o.bbs === bbs.name);
+    }
+
+    protected override async afterBoards(only?: string[]): Promise<void> {
         if (!only) {
             await this.readHub();
         }
         this.prune();
     }
 
-    private async readOne(bbs: Bbs): Promise<void> {
-        if (!this.taken(bbs)) {
-            this.drop(o => o.bbs === bbs.name);
-            return;
-        }
-        const at = this.deps.at;
-        if (!at || !bbs.bbsDid || !this.deps.linked(bbs)) {
-            return;
-        }
-        this.follow.reading(bbs);
+    protected async readOne(bbs: Bbs): Promise<void> {
         const perOwner = this.settings.perOwner.objects;
         const listMax = perOwner + 100;
-        let records: { rkey: string; cid: string; value: unknown }[];
-        try {
-            records = await at.listRecords(
-                bbs.bbsDid,
-                recordNames(this.deps.config.directory.nsidPrefix).object,
-                listMax
-            );
-        } catch (e) {
-            this.log(`board objects: can't read ${bbs.name}'s records: ${(e as Error).message}`);
+        const records = await this.listed(bbs, recordNames(this.deps.config.directory.nsidPrefix).object, listMax);
+        if (!records) {
             return;
         }
         const published = new Map<string, { record: ObjectRecord; rkey: string; cid: string }>();

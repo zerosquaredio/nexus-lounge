@@ -32,6 +32,7 @@ import { memberKey } from './presence.ts';
 import type { Bbs } from './registry.ts';
 import { isDid } from './rules.ts';
 import { objOrNull as obj, Sha256Re } from './input.ts';
+import { artTakenFrom } from './board_reader.ts';
 
 //  the slots the hub takes; others are passed over (decision 1)
 export const PortraitSlot = 'portrait';
@@ -282,12 +283,7 @@ export class MemberAssets {
     //  Whether the hub takes members' art from a BBS: the same BBSes as its
     //  own art (decision 9)
     allowed(bbs: Bbs): boolean {
-        return (
-            this.enabled &&
-            'active' === bbs.state &&
-            (this.deps.config.assets.boardArt.includes(bbs.name) || !!this.deps.access?.has(bbs.name, 'art')) &&
-            !(bbs.bbsDid && (this.deps.refused?.(bbs.bbsDid) ?? false))
-        );
+        return this.enabled && artTakenFrom(bbs, this.deps);
     }
 
     //  A BBS's report: its claims replace what it claimed before. What's

@@ -47,6 +47,7 @@ import { NodeFileWatch } from './node_file_watch.ts';
 import { MudKeys } from './mud_keys.ts';
 import { MinVoiceSecret, Voice, VoiceKeyEnv, VoiceSecretEnv } from './voice.ts';
 import { VoiceWords } from './voice_words.ts';
+import { startReading } from './board_reader.ts';
 
 const config = loadConfig(process.argv[2] ?? process.env.HUB_CONFIG);
 const registry = new Registry(config.database, { ...config.registration, maxNodesPerPerson: config.nodes.maxPerPerson });
@@ -89,6 +90,10 @@ let stream: { stop(): void } | null = null;
 //  a change the stream brings goes to that kind's readers only (an account
 //  becoming active or not, to all of them)
 const readers: { kinds: RecordKind[]; changed: (did: string) => void }[] = [];
+const startReader = (reader: Parameters<typeof startReading>[0] & { changed(did: string): void }, kinds: RecordKind[], firstMs: number) => {
+    startReading(reader, firstMs);
+    readers.push({ kinds, changed: did => reader.changed(did) });
+};
 const recordsChanged = (did: string, kind?: RecordKind) => {
     for (const r of readers) {
         if (!kind || r.kinds.includes(kind)) {
@@ -280,12 +285,9 @@ const boardManifests = new BoardManifests(
     boardFiles
 );
 {
-    const read = () => void boardManifests.refresh().catch(e => log(`board files: ${(e as Error).message}`));
-    setTimeout(read, 10_000).unref();
-    setInterval(read, 60 * 60_000).unref();
+    startReader(boardManifests, ['manifest'], 10_000);
     const take = () => void boardManifests.take().catch(e => log(`board files: ${(e as Error).message}`));
     setInterval(take, 60_000).unref();
-    readers.push({ kinds: ['manifest'], changed: did => boardManifests.changed(did) });
 }
 //  which look each slot gets in the world: boards' own (from their
 //  manifests, checked when first wanted) over the hub's
@@ -337,16 +339,12 @@ let boardArt: BoardArt | null = null;
             },
             join(dirname(config.database), 'board-art')
         );
-        const take = () => void boardArt?.refresh().catch(e => log(`board art: ${(e as Error).message}`));
+        const take = () => void boardArt?.takeOffered().catch(e => log(`board art: ${(e as Error).message}`));
         setTimeout(take, 5_000).unref();
         setInterval(take, 60_000).unref();
         //  the art they publish from their accounts: as the stream says it
         //  changes, and hourly in case the stream missed something
-        const read = () =>
-            void boardArt?.refreshPieces().catch(e => log(`board art: ${(e as Error).message}`));
-        setTimeout(read, 20_000).unref();
-        setInterval(read, 60 * 60_000).unref();
-        readers.push({ kinds: ['asset'], changed: did => boardArt?.piecesChanged(did) });
+        startReader(boardArt, ['asset'], 20_000);
     } catch (e) {
         log(`board art: off: ${(e as Error).message}`);
     }
@@ -371,10 +369,7 @@ if (config.assets.models.enabled) {
             },
             join(dirname(config.database), 'board-models')
         );
-        const read = () => void boardModels?.refresh().catch(e => log(`board models: ${(e as Error).message}`));
-        setTimeout(read, 30_000).unref();
-        setInterval(read, 60 * 60_000).unref();
-        readers.push({ kinds: ['asset'], changed: did => boardModels?.changed(did) });
+        startReader(boardModels, ['asset'], 30_000);
     } catch (e) {
         log(`board models: off: ${(e as Error).message}`);
     }
@@ -426,9 +421,8 @@ if (config.compute.enabled) {
             },
             join(dirname(config.database), 'board-objects', 'running')
         );
-        const read = () => void boardObjects.refresh().catch(e => log(`board objects: ${(e as Error).message}`));
-        setTimeout(read, 30_000).unref();
-        setInterval(read, 60 * 60_000).unref();
+        //  objects, and the programs and types they name (asset records)
+        startReader(boardObjects, ['object', 'asset'], 30_000);
         setInterval(() => {
             const r = grants.refresh();
             if (r.changed) {
@@ -441,8 +435,6 @@ if (config.compute.enabled) {
         }, 30_000).unref();
         objectsChanged = () => void boardObjects.refresh().catch(e => log(`board objects: ${(e as Error).message}`));
         liveObjects.start();
-        //  objects, and the programs and types they name (asset records)
-        readers.push({ kinds: ['object', 'asset'], changed: did => boardObjects.changed(did) });
         log(`live objects: on, for ${'registered' === config.compute.owners ? 'every BBS' : config.compute.owners.join(', ') || 'no BBS'}`);
     } catch (e) {
         log(`live objects: off: ${(e as Error).message}`);
@@ -464,11 +456,7 @@ if (config.space.enabled) {
         //  doors in the world store (H36 step 1), each move a version
         doors: storeDoors(worldStore),
     });
-    const places = boardPlaces;
-    const read = () => void places.refresh().catch(e => log(`board places: ${(e as Error).message}`));
-    setTimeout(read, 30_000).unref();
-    setInterval(read, 60 * 60_000).unref();
-    readers.push({ kinds: ['place'], changed: did => places.changed(did) });
+    startReader(boardPlaces, ['place'], 30_000);
     log(`board places: on, for ${Object.keys(config.space.boardPlaces).join(', ') || 'boards granted rooms'}`);
 }
 //  a board granted something, or a grant taken back: what it concerns is
@@ -476,8 +464,8 @@ if (config.space.enabled) {
 access.onChange(boards => {
     log(`access: grants changed for ${boards.join(', ')}`);
     void boardPlaces?.refresh(boards).catch(e => log(`board places: ${(e as Error).message}`));
+    void boardArt?.takeOffered().catch(e => log(`board art: ${(e as Error).message}`));
     void boardArt?.refresh().catch(e => log(`board art: ${(e as Error).message}`));
-    void boardArt?.refreshPieces().catch(e => log(`board art: ${(e as Error).message}`));
     void boardModels?.refresh().catch(e => log(`board models: ${(e as Error).message}`));
     objectsChanged();
 });

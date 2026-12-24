@@ -18,9 +18,7 @@ import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { keepWhole, readKept } from './kept_files.ts';
 import { ShortIdLength } from './assets.ts';
-import type { AtClient } from './atproto.ts';
 import { keptFile, NotKeptYet, type BoardFiles } from './board_files.ts';
-import type { HubConfig } from './config.ts';
 import { budgetForLevel, checkPreviewPng, type ModelFigures } from './gltf.ts';
 import { checkHere, type ModelCheck } from './model_check.ts';
 import { modelBytes } from './levels.ts';
@@ -28,7 +26,7 @@ import { termsForbid } from './vrm.ts';
 import type { Bbs } from './registry.ts';
 import type { Granted } from './access.ts';
 import { recordNames } from './nsids.ts';
-import { BoardFollower } from './follower.ts';
+import { artTakenFrom, BoardReader, type BoardReaderDeps } from './board_reader.ts';
 import { clean, obj } from './input.ts';
 import { creditOf, licenceOf, namedFile, type NamedFile } from './asset_record.ts';
 import { ratingOf } from './listing.ts';
@@ -44,21 +42,12 @@ export const ModelType = 'model/gltf-binary';
 //  of models and previews, twice over. A BBS that keeps swapping its
 //  records for new ones is then held to that, and told so in the log.
 
-export interface BoardModelsDeps {
+export interface BoardModelsDeps extends BoardReaderDeps {
     //  boards' files kept by the hub (board_files.ts): a model's and its
     //  preview's taken only from there, once its board serves them
     files?: BoardFiles | null;
-    config: HubConfig;
-    list: () => Bbs[];
-    at: AtClient | null;
-    //  whether a BBS's account is linked to it here (its listing names it)
-    linked: (bbs: Bbs) => boolean;
     //  the model checker (model_check.ts); on this thread, if none
     check?: ModelCheck;
-    blocked?: (sha256: string) => boolean;
-    refused?: (did: string) => boolean;
-    log?: (line: string) => void;
-    now?: () => number;
     //  boards granted art on request (access.ts), whose models come with it
     access?: Granted;
 }
@@ -158,31 +147,14 @@ export interface ModelFile {
     type: string;
 }
 
-export class BoardModels {
-    deps: BoardModelsDeps;
+export class BoardModels extends BoardReader<BoardModelsDeps> {
     dir: string;
-    log: (line: string) => void;
-    now: () => number;
     //  by keyOf()
     kept = new Map<string, KeptModel>();
-    //  what every reader of boards' records shares (follower.ts)
-    follow: BoardFollower;
-    get settleMs(): number {
-        return this.follow.settleMs;
-    }
-    set settleMs(ms: number) {
-        this.follow.settleMs = ms;
-    }
-    get failed(): Map<string, number> {
-        return this.follow.failed;
-    }
 
     constructor(deps: BoardModelsDeps, dir: string) {
-        this.deps = deps;
+        super(deps, 'board models');
         this.dir = dir;
-        this.log = deps.log ?? (() => {});
-        this.now = deps.now ?? Date.now;
-        this.follow = new BoardFollower({ name: 'board models', list: () => this.deps.list(), now: () => this.now(), log: line => this.log(line) });
         mkdirSync(join(dir, 'files'), { recursive: true });
         const index = join(dir, 'models.json');
         for (const [key, kept] of readKept(index, v => (v as KeptModel[]).map(k => [keyOf(k.bbs, k.raw), k] as const), () => [], this.log)) {
@@ -203,16 +175,11 @@ export class BoardModels {
     }
 
     allowed(bbs: Bbs): boolean {
-        return (
-            this.settings.enabled &&
-            'active' === bbs.state &&
-            (this.deps.config.assets.boardArt.includes(bbs.name) || !!this.deps.access?.has(bbs.name, 'art')) &&
-            !(bbs.bbsDid && (this.deps.refused?.(bbs.bbsDid) ?? false))
-        );
+        return this.settings.enabled && artTakenFrom(bbs, this.deps);
     }
 
-    isBlocked(sha256: string): boolean {
-        return this.deps.blocked?.(sha256) ?? false;
+    protected readsFrom(bbs: Bbs): boolean {
+        return this.allowed(bbs);
     }
 
     //  whether a model kept may be shown now: its BBS still taken from and
@@ -222,7 +189,7 @@ export class BoardModels {
         return (
             !!bbs &&
             this.allowed(bbs) &&
-            this.deps.linked(bbs) &&
+            !!this.deps.linked?.(bbs) &&
             !this.isBlocked(kept.raw) &&
             !this.isBlocked(kept.id) &&
             !this.isBlocked(kept.preview) &&
@@ -278,51 +245,30 @@ export class BoardModels {
         return [...sizes.values()].reduce((sum, bytes) => sum + bytes, 0);
     }
 
-    //  Read what each BBS publishes (or only those named), and take what is
-    //  new. One reading at a time.
-    refresh(only?: string[]): Promise<void> {
-        return this.follow.run(() => this.read(only));
+    protected override wanted(): boolean {
+        return this.settings.enabled;
     }
 
-    //  One account's records changed (the network's stream says so): read
-    //  that BBS's again, soon, once however many changes come
-    changed(did: string): void {
-        this.follow.later(did, names => this.refresh(names), () => this.settings.enabled);
-    }
-
-    private async read(only?: string[]): Promise<void> {
-        const bbses = this.deps.list();
-        //  a BBS removed from the hub leaves nothing behind
-        const registered = new Set(bbses.map(b => b.name));
+    protected override forgetGone(registered: ReadonlySet<string>): void {
         this.drop(kept => !registered.has(kept.bbs));
-        this.follow.forgetOldFailures();
-        for (const bbs of bbses.filter(b => !only || only.includes(b.name))) {
-            await this.readOne(bbs);
-        }
+    }
+
+    protected letGo(bbs: Bbs): void {
+        this.drop(kept => kept.bbs === bbs.name);
+    }
+
+    protected override async afterBoards(): Promise<void> {
         this.prune();
     }
 
-    private async readOne(bbs: Bbs): Promise<void> {
-        if (!this.allowed(bbs)) {
-            //  not taken from (any more): what was taken goes
-            this.drop(kept => kept.bbs === bbs.name);
-            return;
-        }
-        const at = this.deps.at;
-        //  not linked to its account here just now: its models are hidden
-        //  (shown()), and kept, so a short gap costs nothing to fetch again
-        if (!at || !bbs.bbsDid || !this.deps.linked(bbs)) {
-            return;
-        }
-        this.follow.reading(bbs);
+    //  (one not linked to its account here just now has its models hidden,
+    //  shown(), and kept)
+    protected async readOne(bbs: Bbs): Promise<void> {
         //  the collection holds the BBS's ANSI art too: read far enough for
         //  all it may publish of both
         const listMax = this.deps.config.assets.boardPieces + this.settings.perBoard + 100;
-        let records: { rkey: string; cid: string; value: unknown }[];
-        try {
-            records = await at.listRecords(bbs.bbsDid, recordNames(this.deps.config.directory.nsidPrefix).asset, listMax);
-        } catch (e) {
-            this.log(`board models: can't read ${bbs.name}'s records: ${(e as Error).message}`);
+        const records = await this.listed(bbs, recordNames(this.deps.config.directory.nsidPrefix).asset, listMax);
+        if (!records) {
             return;
         }
         //  first what it publishes now, so what it withdrew makes room before

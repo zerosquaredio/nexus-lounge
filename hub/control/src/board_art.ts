@@ -19,13 +19,12 @@ import { MaxAnsiBytes } from './ansi.ts';
 import { readPsf, type Font } from './ansi_image.ts';
 import { AssetLibrary, type PublicItem } from './assets.ts';
 import { bakeOne, Prefix, type Library, type LibraryItem } from './bake.ts';
-import type { AtClient } from './atproto.ts';
 import { fileOrBlob, NotKeptYet, type BoardFiles } from './board_files.ts';
 import type { HubConfig } from './config.ts';
 import type { Bbs } from './registry.ts';
 import type { Granted } from './access.ts';
 import { recordNames } from './nsids.ts';
-import { BoardFollower } from './follower.ts';
+import { artTakenFrom, BoardReader, type BoardReaderDeps } from './board_reader.ts';
 import { LeafFilePath } from './rules.ts';
 import { clean, obj } from './input.ts';
 import { creditOf, licenceOf, namedFile } from './asset_record.ts';
@@ -40,29 +39,14 @@ export type ArtKind = 'splash' | 'emblem';
 export const ArtKinds: ArtKind[] = ['splash', 'emblem'];
 const KindName: Record<ArtKind, string> = { splash: 'splash screen', emblem: 'emblem' };
 
-export interface BoardArtDeps {
+export interface BoardArtDeps extends BoardReaderDeps {
     //  boards' files kept by the hub (board_files.ts): taken from there
     //  before any blob, once a board serves them itself
     files?: BoardFiles | null;
-    //  the time, for tests
-    now?: () => number;
-    config: HubConfig;
-    //  the BBSes registered here
-    list: () => Bbs[];
     //  the file of this kind a BBS's (linked) listing names, if any
     artOf: (bbs: Bbs, kind: ArtKind) => { sha256: string; size: number } | null;
-    log?: (line: string) => void;
     //  for tests: fetch a BBS's file through its tunnel
     fetch?: (bbs: Bbs, sha256: string) => Promise<Buffer>;
-    //  for the art BBSes publish from their accounts: the AT network, and
-    //  whether a BBS's account is linked to it here (its listing names it)
-    at?: AtClient | null;
-    linked?: (bbs: Bbs) => boolean;
-    //  whether a file is blocked on this hub (asset_blocks.ts): not taken,
-    //  and what was taken of it is neither shown nor served
-    blocked?: (sha256: string) => boolean;
-    //  whether the hub refuses all art from an account (hubctl asset refuse)
-    refused?: (did: string) => boolean;
     //  boards granted art on request (access.ts), beside assets.boardArt
     access?: Granted;
 }
@@ -110,10 +94,8 @@ interface Kept {
 //  emblems, is a splash)
 const keyOf = (kind: ArtKind, name: string) => `${kind}:${name}`;
 
-export class BoardArt {
-    deps: BoardArtDeps;
+export class BoardArt extends BoardReader<BoardArtDeps> {
     dir: string;
-    log: (line: string) => void;
     //  by keyOf()
     kept = new Map<string, Kept>();
     //  by BBS name: the baked items of the pieces it publishes now
@@ -121,25 +103,10 @@ export class BoardArt {
     library: AssetLibrary | null = null;
     busy = false;
     font: Font | null = null;
-    now: () => number;
-    //  what every reader of boards' records shares (follower.ts)
-    follow: BoardFollower;
-    get settleMs(): number {
-        return this.follow.settleMs;
-    }
-    set settleMs(ms: number) {
-        this.follow.settleMs = ms;
-    }
-    get failed(): Map<string, number> {
-        return this.follow.failed;
-    }
 
     constructor(deps: BoardArtDeps, dir: string) {
-        this.deps = deps;
+        super(deps, 'board art');
         this.dir = dir;
-        this.log = deps.log ?? (() => {});
-        this.now = deps.now ?? Date.now;
-        this.follow = new BoardFollower({ name: 'board art', list: () => this.deps.list(), now: () => this.now(), log: line => this.log(line) });
         mkdirSync(join(dir, 'files'), { recursive: true });
         const index = join(dir, 'boards.json');
         const none = () => [];
@@ -164,87 +131,79 @@ export class BoardArt {
             .filter((item): item is PublicItem => !!item);
     }
 
-    //  Read what each BBS publishes from its account (or only those named),
-    //  and take what is new. Pieces with a rating this hub's directory
-    //  doesn't show are left out. One reading at a time.
-    refreshPieces(only?: string[]): Promise<void> {
-        return this.follow.run(() => this.readPieces(only));
+    //  The pieces each publishes from its account (refresh()). Those with a
+    //  rating this hub's directory doesn't show are left out
+    protected override async read(only?: string[]): Promise<void> {
+        if (this.deps.at) {
+            await super.read(only);
+        }
     }
 
-    private async readPieces(only?: string[]): Promise<void> {
-        const at = this.deps.at;
-        if (!at) {
-            return;
-        }
-        this.follow.forgetOldFailures();
-        const collection = recordNames(this.deps.config.directory.nsidPrefix).asset;
-        const ratings = this.deps.config.directory.ratings;
-        const cap = this.deps.config.assets.boardPieces;
-        const listMax = cap + this.deps.config.assets.models.perBoard + 100;
-        for (const bbs of this.deps.list().filter(b => !only || only.includes(b.name))) {
-            if (!this.allowed(bbs)) {
-                //  no longer taken from: what was taken goes (see prune())
-                this.pieces.delete(bbs.name);
-                this.dropKept(key => key.startsWith(`piece:${bbs.name}:`));
-                continue;
-            }
-            if (!bbs.bbsDid || !(this.deps.linked?.(bbs) ?? false)) {
-                this.pieces.delete(bbs.name);
-                continue;
-            }
-            this.follow.reading(bbs);
-            let records: { rkey: string; cid: string; value: unknown }[];
-            try {
-                //  the collection holds its models too: read far enough for
-                //  all it may publish of both
-                records = await at.listRecords(bbs.bbsDid, collection, listMax);
-            } catch (e) {
-                this.log(`board art: can't read ${bbs.name}'s art: ${(e as Error).message}`);
-                continue;
-            }
-            const ids: string[] = [];
-            const published = new Set<string>();
-            for (const record of records) {
-                const piece = pieceOf(record.rkey, record.value);
-                if (!piece || !ratings.includes(piece.rating) || this.isBlocked(piece.sha256)) {
-                    continue;
-                }
-                if (ids.length >= cap) {
-                    this.log(`board art: ${bbs.name} publishes more than ${cap} pieces; the rest are left out`);
-                    break;
-                }
-                const key = `piece:${bbs.name}:${piece.sha256}`;
-                published.add(key);
-                if (!this.kept.has(key)) {
-                    if (this.follow.failedLately(key)) {
-                        continue;
-                    }
-                    try {
-                        await this.takePiece(bbs, piece, key);
-                    } catch (e) {
-                        if (e instanceof NotKeptYet) {
-                            //  read again once the board's file is kept
-                            continue;
-                        }
-                        this.follow.fail(key);
-                        this.log(`board art: ${bbs.name}'s ${piece.name || 'piece'} not taken: ${(e as Error).message}`);
-                        continue;
-                    }
-                }
-                const id = this.kept.get(key)?.id;
-                if (id && !ids.includes(id)) {
-                    ids.push(id);
-                }
-            }
-            this.pieces.set(bbs.name, ids);
-            //  a piece whose record is gone is withdrawn (assets spec §6.5);
-            //  not when the listing was cut short, where it may be further on
-            if (records.length < listMax) {
-                this.dropKept(key => key.startsWith(`piece:${bbs.name}:`) && !published.has(key));
-            }
-        }
+    //  no longer taken from: what was taken goes (see prune())
+    protected letGo(bbs: Bbs): void {
+        this.pieces.delete(bbs.name);
+        this.dropKept(key => key.startsWith(`piece:${bbs.name}:`));
+    }
+
+    protected override away(bbs: Bbs): void {
+        this.pieces.delete(bbs.name);
+    }
+
+    protected override async afterBoards(): Promise<void> {
         this.save(join(this.dir, 'pieces.json'), Object.fromEntries(this.pieces));
         this.prune();
+    }
+
+    protected async readOne(bbs: Bbs): Promise<void> {
+        const { ratings, nsidPrefix } = this.deps.config.directory;
+        const cap = this.deps.config.assets.boardPieces;
+        //  the collection holds its models too: read far enough for all it
+        //  may publish of both
+        const listMax = cap + this.deps.config.assets.models.perBoard + 100;
+        const records = await this.listed(bbs, recordNames(nsidPrefix).asset, listMax);
+        if (!records) {
+            return;
+        }
+        const ids: string[] = [];
+        const published = new Set<string>();
+        for (const record of records) {
+            const piece = pieceOf(record.rkey, record.value);
+            if (!piece || !ratings.includes(piece.rating) || this.isBlocked(piece.sha256)) {
+                continue;
+            }
+            if (ids.length >= cap) {
+                this.log(`board art: ${bbs.name} publishes more than ${cap} pieces; the rest are left out`);
+                break;
+            }
+            const key = `piece:${bbs.name}:${piece.sha256}`;
+            published.add(key);
+            if (!this.kept.has(key)) {
+                if (this.follow.failedLately(key)) {
+                    continue;
+                }
+                try {
+                    await this.takePiece(bbs, piece, key);
+                } catch (e) {
+                    if (e instanceof NotKeptYet) {
+                        //  read again once the board's file is kept
+                        continue;
+                    }
+                    this.follow.fail(key);
+                    this.log(`board art: ${bbs.name}'s ${piece.name || 'piece'} not taken: ${(e as Error).message}`);
+                    continue;
+                }
+            }
+            const id = this.kept.get(key)?.id;
+            if (id && !ids.includes(id)) {
+                ids.push(id);
+            }
+        }
+        this.pieces.set(bbs.name, ids);
+        //  a piece whose record is gone is withdrawn (assets spec §6.5);
+        //  not when the listing was cut short, where it may be further on
+        if (records.length < listMax) {
+            this.dropKept(key => key.startsWith(`piece:${bbs.name}:`) && !published.has(key));
+        }
     }
 
     async takePiece(bbs: Bbs, piece: Piece, key: string): Promise<void> {
@@ -296,27 +255,17 @@ export class BoardArt {
         return this.library?.file(sha256) ?? null;
     }
 
-    isBlocked(sha256: string): boolean {
-        return this.deps.blocked?.(sha256) ?? false;
-    }
-
     allowed(bbs: Bbs): boolean {
-        return (
-            'active' === bbs.state &&
-            (this.deps.config.assets.boardArt.includes(bbs.name) || !!this.deps.access?.has(bbs.name, 'art')) &&
-            !(bbs.bbsDid && (this.deps.refused?.(bbs.bbsDid) ?? false))
-        );
+        return artTakenFrom(bbs, this.deps);
     }
 
-    //  The art one account publishes changed (the network's stream says
-    //  so): read that BBS's again, soon, once however many changes come
-    piecesChanged(did: string): void {
-        this.follow.later(did, names => this.refreshPieces(names));
+    protected readsFrom(bbs: Bbs): boolean {
+        return this.allowed(bbs);
     }
 
     //  Fetch and bake what BBSes offer that isn't baked yet. Each BBS's
     //  failures wait an hour before another try
-    async refresh(): Promise<void> {
+    async takeOffered(): Promise<void> {
         if (this.busy) {
             return;
         }

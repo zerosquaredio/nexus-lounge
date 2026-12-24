@@ -77,7 +77,7 @@ describe("BBSes' own splash screens", () => {
     it('takes what a BBS offers, baked, credited from SAUCE, its menu codes blanked', async () => {
         const art = make();
         offer('coolbbs', splash());
-        await art.refresh();
+        await art.takeOffered();
         const item = art.splashFor(bbs('coolbbs'));
         assert.ok(item);
         assert.equal(item.name, 'Cool welcome');
@@ -91,9 +91,9 @@ describe("BBSes' own splash screens", () => {
 
     it('fetches each file once, and keeps it across a restart', async () => {
         offer('coolbbs', splash());
-        await make().refresh();
+        await make().takeOffered();
         const again = make();
-        await again.refresh();
+        await again.takeOffered();
         assert.deepEqual(fetched, [`coolbbs:${offers.get('coolbbs')!.sha256.slice(0, 8)}`]);
         assert.ok(again.splashFor(bbs('coolbbs')));
     });
@@ -101,10 +101,10 @@ describe("BBSes' own splash screens", () => {
     it('takes new art when the BBS offers it, and shows none once it stops', async () => {
         const art = make();
         offer('coolbbs', splash());
-        await art.refresh();
+        await art.takeOffered();
         offer('coolbbs', splash('A NEW LOOK'));
         assert.equal(art.splashFor(bbs('coolbbs')), null, 'not the old one meanwhile');
-        await art.refresh();
+        await art.takeOffered();
         assert.match(art.file(art.splashFor(bbs('coolbbs'))!.ansi.slice(8))!.body.toString('latin1'), /A NEW LOOK/);
         offers.delete('coolbbs');
         assert.equal(art.splashFor(bbs('coolbbs')), null);
@@ -116,7 +116,7 @@ describe("BBSes' own splash screens", () => {
         offer('coolbbs', splash());
         offer('other', splash('OTHER BOARD'));
         emblems.set('coolbbs', offers.get('other')!);
-        await art.refresh();
+        await art.takeOffered();
         const mine = art.splashFor(bbs('coolbbs'))!;
         const theirs = art.splashFor(bbs('other'))!;
         assert.ok(art.emblemFor(bbs('coolbbs')), "coolbbs's emblem is the other board's splash");
@@ -124,7 +124,7 @@ describe("BBSes' own splash screens", () => {
         const theirFiles = [theirs.ansi, theirs.thumb.url].map(u => u.replace('/assets/', ''));
 
         list.splice(0, 1);
-        await art.refresh();
+        await art.takeOffered();
         assert.equal(art.splashFor(bbs('coolbbs')), null);
         assert.equal(art.emblemFor(bbs('coolbbs')), null);
         for (const hash of mineFiles) {
@@ -145,17 +145,17 @@ describe("BBSes' own splash screens", () => {
     it('lets go of a splash replaced or no longer offered, files and all', async () => {
         const art = make();
         offer('coolbbs', splash());
-        await art.refresh();
+        await art.takeOffered();
         const first = art.splashFor(bbs('coolbbs'))!;
         const firstFiles = [first.ansi, first.thumb.url].map(u => u.replace('/assets/', ''));
         offer('coolbbs', splash('A NEW LOOK'));
-        await art.refresh();
+        await art.takeOffered();
         for (const hash of firstFiles) {
             assert.equal(existsSync(join(dir, 'board-art', 'files', hash)), false, 'the old one is gone');
         }
         const second = art.splashFor(bbs('coolbbs'))!;
         offers.delete('coolbbs');
-        await art.refresh();
+        await art.takeOffered();
         assert.equal(art.file(second.ansi.replace('/assets/', '')), null);
         assert.deepEqual(JSON.parse(readFileSync(join(dir, 'board-art', 'library.json'), 'utf8')).items, []);
     });
@@ -177,10 +177,10 @@ describe("BBSes' own splash screens", () => {
         );
         offer('coolbbs', splash());
         blocked.add(offers.get('coolbbs')!.sha256);
-        await art.refresh();
+        await art.takeOffered();
         assert.deepEqual(fetched, []);
         blocked.clear();
-        await art.refresh();
+        await art.takeOffered();
         assert.ok(art.splashFor(bbs('coolbbs')));
         blocked.add(offers.get('coolbbs')!.sha256);
         assert.equal(art.splashFor(bbs('coolbbs')), null, 'blocked by the file it offered');
@@ -190,11 +190,11 @@ describe("BBSes' own splash screens", () => {
         offer('other', splash());
         offer('coolbbs', splash('X'));
         const art = make(['coolbbs'], [bbs('other'), bbs('coolbbs', { connected: false })]);
-        await art.refresh();
+        await art.takeOffered();
         assert.deepEqual(fetched, []);
         assert.equal(art.splashFor(bbs('other')), null);
         const suspended = make(['coolbbs'], [bbs('coolbbs', { state: 'suspended' })]);
-        await suspended.refresh();
+        await suspended.takeOffered();
         assert.deepEqual(fetched, []);
     });
 
@@ -203,13 +203,13 @@ describe("BBSes' own splash screens", () => {
         const real = splash();
         files.set(sha(real), Buffer.from('something else entirely'));
         offers.set('coolbbs', { sha256: sha(real), size: real.length });
-        await art.refresh();
-        await art.refresh();
+        await art.takeOffered();
+        await art.takeOffered();
         assert.equal(fetched.length, 1, 'tried once, not again at once');
         assert.equal(art.splashFor(bbs('coolbbs')), null);
 
         offers.set('coolbbs', { sha256: 'a'.repeat(64), size: 100 * 1024 });
-        await art.refresh();
+        await art.takeOffered();
         assert.equal(fetched.length, 1, 'too large to fetch at all');
     });
 
@@ -219,7 +219,7 @@ describe("BBSes' own splash screens", () => {
         files.set(sha(mark), mark);
         emblems.set('coolbbs', { sha256: sha(mark), size: mark.length });
         const art = make();
-        await art.refresh();
+        await art.takeOffered();
         assert.match(art.emblemFor(bbs('coolbbs'))!.credit.note!, /coolbbs's emblem/);
         assert.match(art.splashFor(bbs('coolbbs'))!.credit.note!, /coolbbs's splash screen/);
         assert.notEqual(art.emblemFor(bbs('coolbbs'))!.id, art.splashFor(bbs('coolbbs'))!.id);
@@ -231,7 +231,7 @@ describe("BBSes' own splash screens", () => {
         const fetchedBefore = fetched.length;
         const again = make();
         assert.ok(again.splashFor(bbs('coolbbs')), 'still known');
-        await again.refresh();
+        await again.takeOffered();
         assert.equal(fetched.length, fetchedBefore + 1, 'only the emblem is fetched again');
     });
 
@@ -365,7 +365,7 @@ describe('the art BBSes publish from their accounts', () => {
     it('takes each piece, offline or not, named, credited and licensed as its record says', async () => {
         records = [record(art('SKULL'))];
         const hub = make();
-        await hub.refreshPieces();
+        await hub.refresh();
         const [piece] = hub.piecesFor(board());
         assert.ok(piece);
         assert.equal(piece.name, 'Skull', "the BBS's name for it");
@@ -379,12 +379,12 @@ describe('the art BBSes publish from their accounts', () => {
         const skull = record(art('SKULL'));
         const logo = record(art('LOGO'), { name: 'Logo' });
         records = [skull, logo];
-        await make().refreshPieces();
+        await make().refresh();
         assert.equal(fetched.length, 2);
         records = [logo];
         const again = make();
         assert.equal(again.piecesFor(board()).length, 2, 'as last read, until read again');
-        await again.refreshPieces();
+        await again.refresh();
         assert.equal(fetched.length, 2, 'nothing fetched again');
         assert.deepEqual(again.piecesFor(board()).map(p => p.name), ['Logo']);
     });
@@ -394,10 +394,10 @@ describe('the art BBSes publish from their accounts', () => {
         const logo = record(art('LOGO'), { name: 'Logo' });
         records = [skull, logo];
         const hub = make();
-        await hub.refreshPieces();
+        await hub.refresh();
         const gone = hub.piecesFor(board()).find(p => 'Skull' === p.name)!;
         records = [logo];
-        await hub.refreshPieces();
+        await hub.refresh();
         for (const hash of filesOf(gone)) {
             assert.equal(hub.file(hash), null, 'not served');
             assert.equal(existsSync(join(dir, 'board-art', 'files', hash)), false, 'not kept');
@@ -408,10 +408,10 @@ describe('the art BBSes publish from their accounts', () => {
 
     it('lets go of all of a BBS once the hub no longer takes its art', async () => {
         records = [record(art('SKULL'))];
-        await make().refreshPieces();
+        await make().refresh();
         const [piece] = make().piecesFor(board());
         const off = make(true, ['general'], { boardArt: [] });
-        await off.refreshPieces();
+        await off.refresh();
         assert.equal(off.file(filesOf(piece!)[0]!), null);
         assert.deepEqual(JSON.parse(readFileSync(join(dir, 'board-art', 'library.json'), 'utf8')).items, []);
     });
@@ -422,13 +422,13 @@ describe('the art BBSes publish from their accounts', () => {
         const blocked = new Set([skull.rkey]);
         records = [skull, logo];
         const hub = make(true, ['general'], { blocked: hash => blocked.has(hash) });
-        await hub.refreshPieces();
+        await hub.refresh();
         assert.deepEqual(fetched, [`cid-${logo.rkey.slice(0, 10)}`], 'the blocked one not fetched');
         assert.deepEqual(hub.piecesFor(board()).map(p => p.name), ['Logo']);
 
         //  blocked after it was taken: hidden and not served, by any of its files
         blocked.clear();
-        await hub.refreshPieces();
+        await hub.refresh();
         const taken = hub.piecesFor(board()).find(p => 'Skull' === p.name)!;
         blocked.add(filesOf(taken)[1]!);
         assert.deepEqual(hub.piecesFor(board()).map(p => p.name), ['Logo']);
@@ -443,14 +443,14 @@ describe('the art BBSes publish from their accounts', () => {
         records = [record(art('SKULL'))];
         const refused = new Set<string>();
         const hub = make(true, ['general'], { refused: did => refused.has(did) });
-        await hub.refreshPieces();
+        await hub.refresh();
         const [piece] = hub.piecesFor(board());
         refused.add('did:plc:cool');
-        await hub.refreshPieces();
+        await hub.refresh();
         assert.deepEqual(hub.piecesFor(board()), []);
         assert.equal(hub.file(filesOf(piece!)[0]!), null, 'let go of');
         records = [record(art('NEW'))];
-        await hub.refreshPieces();
+        await hub.refresh();
         assert.equal(fetched.length, 1, 'nothing new fetched');
     });
 
@@ -458,11 +458,11 @@ describe('the art BBSes publish from their accounts', () => {
         const hub = make();
         hub.settleMs = 10;
         records = [record(art('SKULL'))];
-        hub.piecesChanged('did:plc:cool');
-        hub.piecesChanged('did:plc:cool');
-        hub.piecesChanged('did:plc:someone-else');
+        hub.changed('did:plc:cool');
+        hub.changed('did:plc:cool');
+        hub.changed('did:plc:someone-else');
         await new Promise(resolve => setTimeout(resolve, 50));
-        await hub.refreshPieces([]);
+        await hub.refresh([]);
         assert.equal(hub.piecesFor(board()).length, 1);
         assert.equal(fetched.length, 1);
     });
@@ -470,7 +470,7 @@ describe('the art BBSes publish from their accounts', () => {
     it('takes no more pieces from a BBS than assets.boardPieces', async () => {
         records = [record(art('ONE')), record(art('TWO')), record(art('THREE'))];
         const hub = make(true, ['general'], { boardPieces: 2 });
-        await hub.refreshPieces();
+        await hub.refresh();
         assert.equal(hub.piecesFor(board()).length, 2);
         assert.equal(fetched.length, 2);
     });
@@ -478,11 +478,11 @@ describe('the art BBSes publish from their accounts', () => {
     it('takes nothing from BBSes not linked here or not allowed, nor ratings the hub does not show', async () => {
         records = [record(art('SKULL'))];
         const unlinked = make(false);
-        await unlinked.refreshPieces();
+        await unlinked.refresh();
         assert.deepEqual(unlinked.piecesFor(board()), []);
         records = [record(art('SPICY'), { rating: 'adult' })];
         const general = make();
-        await general.refreshPieces();
+        await general.refresh();
         assert.deepEqual(general.piecesFor(board()), []);
         assert.equal(fetched.length, 0);
         assert.deepEqual(general.piecesFor(board({ name: 'other' })), []);
@@ -493,7 +493,7 @@ describe('the art BBSes publish from their accounts', () => {
         blobs.set(((r.value as { versions: { blob: { ref: { $link: string } } }[] }).versions[0]!.blob.ref.$link), art('OTHER'));
         records = [r];
         const hub = make();
-        await hub.refreshPieces();
+        await hub.refresh();
         assert.deepEqual(hub.piecesFor(board()), []);
     });
 
@@ -510,11 +510,11 @@ describe('the art BBSes publish from their accounts', () => {
             },
             join(dir, 'board-art')
         );
-        await hub.refresh();
+        await hub.takeOffered();
         assert.match(hub.splashFor(board())!.licence.text!, /consent/);
         //  the same name as the splash took (its file's), so the same art
         records = [record(body, { name: 'coolbbs', credit: {} })];
-        await hub.refreshPieces();
+        await hub.refresh();
         const [piece] = hub.piecesFor(board());
         assert.equal(piece!.id, hub.splashFor(board())!.id, 'one copy of the art');
         assert.equal(piece!.licence.id, 'CC-BY-4.0');
