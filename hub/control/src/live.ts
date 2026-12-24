@@ -94,7 +94,8 @@ export function hearsSaid(profiles: Pick<Profiles, 'voice'>, moderation: Pick<Mo
 //  latest every HeadMinMs anyway. Under MaxSaid, steering for a few
 //  seconds used up the minute, and the "stop" after it was ignored
 export const MaxMovesPerSecond = 20;
-export const MaxMovesPerMinute = 600;
+//  (ten a second for running while turning, and as one turns on the spot)
+export const MaxMovesPerMinute = 900;
 //  Faces and emoji (build_avatars.md, faces and the wheel): what a person
 //  may show, and how often
 export const Faces = ['neutral', 'happy', 'sad', 'angry', 'surprised', 'relaxed'] as const;
@@ -211,7 +212,7 @@ export interface ZoneEntity {
     //  how things move there (build_places_physics.md): its mode and its
     //  numbers, so a view can draw a flight itself, the level the hub runs
     //  it at and who hosts it, and its height
-    physics?: ZonePhysics;
+    physics?: ZonePhysics & { walkSpeed: number; maxSpeed: number };
     //  walk-through openings joined in pairs (build_places_physics.md): on
     //  a wall, |at| along it, to a gate of the zone |to|
     gates?: { name: string; title: string; wall: string; at: number; width: number; height: number; to: string; toGate: string; see?: true; pass?: false;
@@ -594,6 +595,12 @@ export function zonePhysics(p: Pick<Place, 'physics' | 'height'>): ZonePhysics {
     return { ...(p.physics ?? DefaultPhysics), level: 1, host: 'hub', height: p.height ?? DefaultHeight };
 }
 
+//  A view's own name for a step it sent (H53), given back with it
+function stepOf(message: object): string | undefined {
+    const step = (message as { step?: unknown }).step;
+    return 'string' === typeof step && /^[A-Za-z0-9:_-]{1,32}$/.test(step) ? step : undefined;
+}
+
 //  Someone the hub's page says has a board open
 export interface Visit {
     did: string;
@@ -746,7 +753,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 entry: p.entry,
                 layout: world.layout(p.id)!,
                 ...(p.features && Object.keys(p.features).length ? { features: p.features } : {}),
-                physics: zonePhysics(p),
+                physics: { ...zonePhysics(p), walkSpeed: world.walkSpeed, maxSpeed: world.maxSpeed },
                 ...(p.gates?.length
                     ? {
                           gates: p.gates.map(g => ({
@@ -828,6 +835,7 @@ export function buildState(s: LiveSources, visits: Visit[] = []): LiveState {
                 speed: at.speed,
                 ...(at.flight?.length ? { flight: at.flight } : {}),
                 ...(undefined !== at.facing ? { facing: at.facing } : {}),
+                ...(at.step ? { step: at.step } : {}),
                 ...(at.seat ? { seat: { thing: at.seat.thing, index: at.seat.index, ...(undefined !== at.seat.facing ? { facing: at.seat.facing } : {}), ...(at.seat.turning ? { turning: at.seat.turning } : {}) } } : {}),
             });
             members.get(zone)?.push(id);
@@ -1357,7 +1365,10 @@ export class Live {
         ) {
             const moved = (v.moved ?? []).filter(t => t > minute);
             v.moved = moved;
-            if (moved.length >= MaxMovesPerMinute || moved.filter(t => t > now - 1000).length >= MaxMovesPerSecond) {
+            //  a stop is let through past the limits, up to twice them: one
+            //  dropped leaves someone running to the wall
+            const most = `${this.nsid}.stop` === message?.$type ? 2 : 1;
+            if (moved.length >= most * MaxMovesPerMinute || moved.filter(t => t > now - 1000).length >= most * MaxMovesPerSecond) {
                 return;
             }
             moved.push(now);
@@ -1490,7 +1501,8 @@ export class Live {
                 v.actor,
                 { x: n('x') as number, y: n('y') as number, z: n('z') as number },
                 true === m.run,
-                'number' === typeof m.facing ? m.facing : null
+                'number' === typeof m.facing ? m.facing : null,
+                stepOf(message)
             );
         } else if (`${this.nsid}.face` === message.$type) {
             //  { "$type": "<nsid>.face", "facing": <degrees> } or { "toward": "<id>" }
@@ -1505,7 +1517,7 @@ export class Live {
                 refused = "That isn't here.";
             }
         } else if (`${this.nsid}.stop` === message.$type) {
-            refused = world.stop(v.actor);
+            refused = world.stop(v.actor, stepOf(message));
         } else if (`${this.nsid}.jump` === message.$type) {
             //  { "$type": "<nsid>.jump" }, or with a direction: "x", "y", "z"
             const n = (k: 'x' | 'y' | 'z') => (message as Record<string, unknown>)[k];

@@ -23,6 +23,7 @@
 import type { HubConfig } from './config.ts';
 import { ballHit, CompassWalls, isSphere, lowOf, outlineOf, Shapes, type CompassWall } from '../web/room_shape.js';
 import { blockHit, type Block } from '../web/partition.js';
+import { headingOf } from '../web/own_walk.js';
 import { houseRulesOf, MaxHouseRules } from './house_rules.ts';
 import { HubError } from './errors.ts';
 import { parseSet, settingSets } from './groups.ts';
@@ -45,7 +46,7 @@ export const JumpHeight = 1;
 //  a person's heading changes, at most one in this many ms (the latest kept)
 export const HeadMinMs = 100;
 //  the ways round a heading is rounded to
-export const HeadSteps = 16;
+export { HeadSteps } from '../web/own_walk.js';
 //  how near a door, in metres, walking into the wall takes one through it
 export const DoorReach = 1.5;
 
@@ -344,6 +345,9 @@ export interface Standing {
     //  sitting (H43 step c): on which built thing, on which of its seats;
     //  |at| is then the seat, at its height. Any move stands them up first
     seat?: Seat;
+    //  the view's own name for the step this answers (hub plan H53), so it
+    //  knows which of those it has drawn already the hub has taken up
+    step?: string;
 }
 
 //  A seat someone sits on: a built thing's id and the place in its list;
@@ -1291,7 +1295,9 @@ export class World {
         } else {
             return 'Which way?';
         }
-        this.throttled(did, () => this.faceNow(did, turn));
+        //  (on its own count: a turn sent right after a stop took the place
+        //  of the stop still waiting, and one ran on)
+        this.throttled(`${did} facing`, () => this.faceNow(did, turn));
         return null;
     }
 
@@ -1384,7 +1390,7 @@ export class World {
     //  HeadSteps ways and quarter speeds. With |facing| (degrees, a view
     //  with a forward of its own: strafing, backing), one faces that way,
     //  not the way one goes (facing.md). Returns what to tell them
-    head(did: string, dir: { x: number; y: number; z: number }, run = false, facing: number | null = null): string | null {
+    head(did: string, dir: { x: number; y: number; z: number }, run = false, facing: number | null = null, step?: string): string | null {
         if (!this.where.has(did)) {
             return "You're not in the world: open the chat to step in.";
         }
@@ -1392,15 +1398,15 @@ export class World {
             return 'Which way?';
         }
         const turn = null !== facing && Number.isFinite(facing) ? roundFacing(facing) : null;
-        this.throttled(did, () => this.headNow(did, dir, run, turn));
+        this.throttled(did, () => this.headNow(did, dir, run, turn, step));
         return null;
     }
 
-    stop(did: string): string | null {
+    stop(did: string, step?: string): string | null {
         if (!this.where.has(did)) {
             return "You're not in the world: open the chat to step in.";
         }
-        this.throttled(did, () => this.stopNow(did));
+        this.throttled(did, () => this.stopNow(did, null, step));
         return null;
     }
 
@@ -1410,55 +1416,32 @@ export class World {
         return 'weightless' === physics.mode || physics.fly;
     }
 
-    private headNow(did: string, dir: { x: number; y: number; z: number }, run: boolean, turn: number | null = null): void {
+    private headNow(did: string, dir: { x: number; y: number; z: number }, run: boolean, turn: number | null = null, step?: string): void {
         const s = this.where.get(did);
         if (!s || (s.flight?.length && this.arrivesAt(s) > this.now())) {
             return;
         }
-        const fly = this.mayFly(s.place);
-        const y = fly ? dir.y : 0;
-        const amount = Math.min(1, Math.hypot(dir.x, y, dir.z));
-        if (amount < 0.1) {
-            return this.stopNow(did, turn);
-        }
-        if (s.seat) {
+        if (s.seat && Math.hypot(dir.x, this.mayFly(s.place) ? dir.y : 0, dir.z) >= 0.1) {
             //  moving off a seat: up first, then on from where they stand
             this.stand(did);
-            return this.headNow(did, dir, run, turn);
+            return this.headNow(did, dir, run, turn, step);
         }
-        //  a quarter of walking speed at a time; HeadSteps ways round, and
-        //  as many up and down
-        const share = Math.ceil(amount * 4) / 4;
-        const step = (2 * Math.PI) / HeadSteps;
-        const yaw = Math.round(Math.atan2(dir.z, dir.x) / step) * step;
-        const across = Math.hypot(dir.x, dir.z);
-        const pitch = Math.round(Math.atan2(y, across) / step) * step;
-        const u = { x: Math.cos(pitch) * Math.cos(yaw), y: Math.sin(pitch), z: Math.cos(pitch) * Math.sin(yaw) };
-        if (across < 1e-9) {
-            u.x = 0;
-            u.z = 0;
-        }
-        const speed = Math.min(this.maxSpeed, this.walkSpeed * share * (run ? 2 : 1));
         const from = this.whereNow(s);
-        const { box } = this.physicsIn(s.place);
-        //  out to the bounds along u: the floor or the top, or a wall of the
-        //  place's shape
-        const until = (p: number, v: number, lo: number, hi: number) => (v > 1e-9 ? (hi - p) / v : v < -1e-9 ? (lo - p) / v : Infinity);
-        const size = this.byId.get(s.place)!.size;
-        const low = box.low ?? 0;
-        //  a sphere's wall is all round, up and down too
-        const wall = isSphere(size.shape)
-            ? ballHit(box.hx, from, u).t
-            : Math.abs(u.x) > 1e-9 || Math.abs(u.z) > 1e-9
-              ? outlineOf(size).hit(from, u).t
-              : Infinity;
-        //  and a partition in the way (its doorways let one through)
-        const across2 = Math.abs(u.x) > 1e-9 || Math.abs(u.z) > 1e-9;
-        const part = across2 ? blockHit(this.blocksIn(s.place), from, { x: u.x, z: u.z }) : Infinity;
-        const t = Math.max(0, Math.min(wall, part, until(from.y, u.y, low, box.height)));
-        if (!Number.isFinite(t) || t < 0.01) {
-            return this.stopNow(did, turn);
+        const { physics, box } = this.physicsIn(s.place);
+        //  worked out as the view that sent it did (web/own_walk.js)
+        const way = headingOf(from, dir, run, {
+            size: this.byId.get(s.place)!.size,
+            mode: physics.mode,
+            fly: this.mayFly(s.place),
+            height: box.height,
+            blocks: this.blocksIn(s.place),
+            walkSpeed: this.walkSpeed,
+            maxSpeed: this.maxSpeed,
+        });
+        if (!way) {
+            return this.stopNow(did, turn, step);
         }
+        const { u, speed, t } = way;
         const at = point(from.x + u.x * t, from.z + u.z * t, from.y + u.y * t);
         //  keys move one without turning one (facing.md, as Minecraft): one turns
         //  by looking (the 3D view sends it as |turn|) or on the spot
@@ -1471,6 +1454,7 @@ export class World {
             from,
             speed,
             ...(undefined !== facing ? { facing } : {}),
+            ...(step ? { step } : {}),
         };
         this.where.set(did, to);
         this.tell({ did, from: s, to, exit: null, by: null });
@@ -1512,7 +1496,7 @@ export class World {
         return best;
     }
 
-    private stopNow(did: string, turn: number | null = null): void {
+    private stopNow(did: string, turn: number | null = null, step?: string): void {
         const s = this.where.get(did);
         if (!s || (s.flight?.length && this.arrivesAt(s) > this.now())) {
             return;
@@ -1544,6 +1528,9 @@ export class World {
             to.facing = turn;
         } else if (undefined !== s.facing) {
             to.facing = s.facing;
+        }
+        if (step) {
+            to.step = step;
         }
         this.where.set(did, to);
         this.tell({ did, from: s, to, exit: null, by: null });

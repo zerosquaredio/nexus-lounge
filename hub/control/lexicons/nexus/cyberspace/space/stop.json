@@ -5,7 +5,13 @@
     "main": {
       "type": "object",
       "description": "Stop moving.",
-      "properties": {}
+      "properties": {
+        "step": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "The view's own name for this step: letters, digits, : _ and -. The presence that answers it gives it back, so a view that drew the step at once knows it was taken up (1.45)."
+        }
+      }
     }
   }
 }

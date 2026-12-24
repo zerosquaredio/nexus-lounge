@@ -311,6 +311,22 @@ const FarBehind = 12;
 //  how long after turning oneself the hub's echo of one's facing is let
 //  catch up, not followed (it lags behind a drag)
 const OwnTurnMs = 800;
+//  The furthest from |near| toward |far| that |fits|, to a millimetre or so:
+//  the camera by a wall moved a quarter metre at a time as one turned
+const furthest = (near, far, fits) => {
+    if (far <= near || fits(far)) {
+        return Math.max(near, far);
+    }
+    for (let i = 0; i < 8; i++) {
+        const mid = (near + far) / 2;
+        if (fits(mid)) {
+            near = mid;
+        } else {
+            far = mid;
+        }
+    }
+    return near;
+};
 //  how near a live screen must be to be drawn on, in metres
 const ScreenSeen = 20;
 //  a deck's size, a little ball, in metres
@@ -1453,6 +1469,9 @@ class View3D {
                 this.setPitch(down.pitch - dy * 0.005);
             }
         });
+        //  the button still held after a turn: the hub's late word of one's
+        //  facing doesn't pull the camera meanwhile
+        this.turningByHand = () => !!(down && down.moved && !down.free);
         const hold = this.map.holdMs || 450;
         this.on(this.canvas, 'pointerup', e => {
             if (this.build.on) {
@@ -2703,7 +2722,8 @@ class View3D {
                             }
                         }
                     });
-                    return r.gltf;
+                    //  (an avatar's own copies are warmed as they're read)
+                    return (r.gltf.userData && r.gltf.userData.vrm ? Promise.resolve() : this.warm(r.gltf.scene)).then(() => r.gltf);
                 },
                 e => {
                     console.warn(`3D view: the look ${url} couldn't be shown: ${e.message}`);
@@ -2717,6 +2737,128 @@ class View3D {
             this.models.set(url, p);
         }
         return p;
+    }
+
+    //  |model|'s pictures and shaders given to the graphics card before it is
+    //  shown, a little each frame. Left to itself three.js does that the
+    //  moment a thing first comes into view, all at once, so turning round
+    //  stopped at each new thing (2026-12-24)
+    //  (|scene|: the one it's in or is for: the view's, or a far place's)
+    warm(model, scene = this.scene) {
+        const next = (this.warming || Promise.resolve())
+            .then(() => this.warmNow(model, scene))
+            .catch(e => {
+                console.warn(`3D view: not made ready ahead: ${e.message}`);
+                return [];
+            });
+        this.warming = next;
+        //  the browser makes several things' shaders at once: only this one
+        //  waits for its own, not the next in line
+        return next.then(ready => Promise.race([Promise.all(ready), new Promise(go => setTimeout(go, 1500))]));
+    }
+
+    //  Twice a second: whatever has come into the view's scene, or into one
+    //  seen through a gate, by some other way than a model's reading
+    warmScenes(now) {
+        if (now - (this.warmedAt || 0) < 500 || this.warmingScenes || this.bench) {
+            return;
+        }
+        this.warmedAt = now;
+        this.warmingScenes = true;
+        const far = (this.portals || []).filter(p => p.far && p.scene && 'low' !== this.detail);
+        for (const p of far) {
+            p.scene.environment = this.scene.environment;
+        }
+        Promise.all([this.scene, ...far.map(p => p.scene)].map(s => this.warm(s, s))).finally(() => {
+            this.warmingScenes = false;
+        });
+    }
+
+    async warmNow(model, scene) {
+        const done = (this.warmed ||= new WeakMap());
+        const pictures = new Set();
+        const meshes = [];
+        const see = v => {
+            if (v && v.isTexture && !v.isRenderTargetTexture && v.image && v.version && done.get(v) !== v.version) {
+                pictures.add(v);
+            }
+        };
+        const materials = new Set();
+        model.traverse(o => {
+            for (const m of o.material ? [o.material].flat() : []) {
+                if (materials.has(m)) {
+                    continue;
+                }
+                materials.add(m);
+                Object.values(m).forEach(see);
+                Object.values(m.uniforms || {}).forEach(u => see(u && u.value));
+                if (done.get(m) !== m.version) {
+                    done.set(m, m.version);
+                    meshes.push(o);
+                }
+            }
+        });
+        if (model === scene) {
+            see(scene.background);
+        }
+        //  (a tab not looked at has no frames)
+        const frame = () => new Promise(go => {
+            const t = setTimeout(go, 100);
+            requestAnimationFrame(() => {
+                clearTimeout(t);
+                go();
+            });
+        });
+        let began = performance.now();
+        let pixels = 0;
+        for (const t of pictures) {
+            const image = t.image;
+            const size = (image.width || 0) * (image.height || 0);
+            //  more at once while the first light models come: there's
+            //  little to see yet
+            const loading = this.firsts > 0;
+            if (pixels && (pixels + size > (loading ? 8 : 2) * 1024 * 1024 || performance.now() - began > (loading ? 12 : 4))) {
+                await frame();
+                began = performance.now();
+                pixels = 0;
+            }
+            if (image.decode && size > 512 * 512) {
+                //  unpacked off to the side, not as it's handed over
+                await image.decode().catch(() => {
+                    //  handed over as it is, then
+                });
+            }
+            if (this.stopped) {
+                return [];
+            }
+            this.renderer.initTexture(t);
+            done.set(t, t.version);
+            pixels += size;
+        }
+        //  the shaders: a few things a frame, made by the browser meanwhile
+        const ready = [];
+        for (let i = 0; i < meshes.length; i += 12) {
+            await frame();
+            if (this.stopped) {
+                return [];
+            }
+            const some = meshes.slice(i, i + 12);
+            //  what compile asks of a model, for these alone
+            const few = { traverse: fn => some.forEach(fn), traverseVisible: fn => some.forEach(fn) };
+            const was = this.renderer.getRenderTarget();
+            //  drawn into a picture, as far places and High's effects are,
+            //  a shader is another one than drawn on the page
+            if (scene !== this.scene || this.fx) {
+                this.renderer.setRenderTarget((this.warmTarget ||= new WebGLRenderTarget(1, 1)));
+            }
+            try {
+                ready.push(this.renderer.compileAsync(few, this.camera, scene));
+            } finally {
+                this.renderer.setRenderTarget(was);
+            }
+        }
+        //  (in a list, so that waiting for this doesn't wait for them)
+        return ready;
     }
 
     //  |look|'s model put in |group| once read, fitted into |size| (or at
@@ -2774,6 +2916,7 @@ class View3D {
                 return null;
             }
             vrm = gltf.userData.vrm;
+            await this.warm(gltf.scene);
             if (this.stopped || group.userData.gone) {
                 freeModel(gltf.scene);
                 return null;
@@ -6208,6 +6351,7 @@ class View3D {
         }
         this.adapt(now, now - this.last);
         this.sharpen(now);
+        this.warmScenes(now);
         this.last = now;
         this.thingTags_();
 
@@ -6243,7 +6387,7 @@ class View3D {
             this.yawTarget = null;
             this.turnedAt = now;
             this.setYaw(this.yaw + turn * TurnSpeed * dt);
-        } else if (now - (this.turnedAt || 0) < OwnTurnMs) {
+        } else if ((this.turningByHand && this.turningByHand()) || now - (this.turnedAt || 0) < OwnTurnMs) {
             //  turning oneself (keys, or dragging just now): the hub's word
             //  of one's facing lags behind it, so isn't followed back
             const mine = this.map.standing();
@@ -6577,6 +6721,7 @@ class View3D {
                 while (a > 0 && !o.contains({ x: me.x + forward.x * level * a, z: me.z + forward.z * level * a }, 0.3)) {
                     a = Math.max(0, a - 0.25);
                 }
+                a = furthest(a, Math.min(this.ahead || 0, a + 0.25), n => o.contains({ x: me.x + forward.x * level * n, z: me.z + forward.z * level * n }, 0.3));
                 const eye = new Vector3(me.x + forward.x * level * a, y + EyeHeight + Math.sin(pitch) * a, me.z + forward.z * level * a);
                 const top = this.ceiling > 0 ? this.ceiling - 0.2 : Infinity;
                 eye.y = Math.min(top, Math.max((this.low || 0) + 0.2, eye.y));
@@ -6594,6 +6739,16 @@ class View3D {
                 while (d > NearBehind && !o.contains({ x: me.x - forward.x * d * back, z: me.z - forward.z * d * back }, 0.4)) {
                     d -= 0.25;
                 }
+                d = furthest(d, Math.min(this.behind, d + 0.25), n => o.contains({ x: me.x - forward.x * n * back, z: me.z - forward.z * n * back }, 0.4));
+                //  one standing right by a wall: turning along it, the room
+                //  behind them comes and goes all at once: the camera eases
+                //  there
+                if (this.still || undefined === this.backed || this.backedIn !== zone.id) {
+                    this.backed = d;
+                }
+                this.backedIn = zone.id;
+                this.backed += (d - this.backed) * (1 - Math.exp(-dt * 8));
+                d = this.backed;
                 const top = this.ceiling > 0 ? this.ceiling - 0.2 : Infinity;
                 const cy = Math.min(top, Math.max((this.low || 0) + 0.2, y + 1.2 + Math.sin(over) * d));
                 this.camera.position.set(me.x - forward.x * d * back, cy, me.z - forward.z * d * back);

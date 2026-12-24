@@ -478,6 +478,9 @@ describe('places in the live model', () => {
             head(i < 20 ? (i % 2 ? -1 : 1) : 1);
         }
         assert.equal(world.where.get(Ana)?.facing, 270, 'the 20th (west) taken, the rest (east) ignored');
+        say({ $type: 'nexus.cyberspace.dev.space.stop', step: 'a:9' });
+        assert.equal(world.where.get(Ana)?.from, null, 'but a stop let through: nobody runs on to the wall');
+        assert.equal(world.where.get(Ana)?.step, 'a:9');
         t += 1000;
         head(1);
         assert.equal(world.where.get(Ana)?.facing, 90, 'taken again a second later');

@@ -939,7 +939,7 @@ ${RoomSoundJs}
         var kinds = ['entities', 'presence', 'groups', 'links'];
         //  the hub's clock, against this one's (decision 5)
         var told = 'string' === typeof message.now ? Date.parse(message.now) : NaN;
-        if (told) { clockOffset = told - Date.now(); }
+        if (told) { clockOffset = hubClock ? hubClock.hear(told, Date.now()) : told - Date.now(); }
         if (heard(message)) { return; }
         //  a line typed here, to be spoken (build_voice.md §2e)
         if (/\.said$/.test(message.$type)) { voiceLine(message); return; }
@@ -974,6 +974,7 @@ ${RoomSoundJs}
         } else {
             return;
         }
+        if (ownWalk) { ownWalk.heard(standing(), hubNow()); }
         draw();
     }
 
@@ -3032,8 +3033,43 @@ ${RoomSoundJs}
     var nearLayer = null, frame = 0, clockOffset = 0;
     function hubNow() { return Date.now() + clockOffset; }
     function physicsOf(zone) { return zone.physics || { mode: 'gravity', g: 9.8, damping: 0.8, height: 10, fly: false }; }
-    //  (|when|: at that time, ms since the epoch, else now)
+    //  One's own steps drawn at once, before the hub's answer (H53,
+    //  web/own_walk.js), and the hub's clock kept steady
+    var ownWalk = null, hubClock = null, stepName = Math.random().toString(36).slice(2, 8), stepCount = 0;
+    import('/web/own_walk.js').then(function (m) {
+        hubClock = new m.HubClock();
+        ownWalk = new m.OwnWalk(function (s, when) { return hubPosAt(s, state.entities.get(s.place) || {}, when); });
+        if (state) { ownWalk.heard(standing(), hubNow()); }
+    }).catch(function () { /* the hub's word alone, as it comes */ });
+    var partitions = null;
+    import('/web/partition.js').then(function (m) { partitions = m; }).catch(function () { /* the hub stops one at them */ });
+    //  a step sent: |dir|, or null for a stop; its name, for the hub to
+    //  give back with its answer
+    function stepped(dir, run) {
+        var id = stepName + ':' + (++stepCount), mine = standing(), zone = mine && state.entities.get(mine.place);
+        var ph = zone && zone.physics;
+        if (!ownWalk || !partitions || !ph || !ph.walkSpeed || !zone.layout) { return id; }
+        var blocks = [];
+        state.entities.forEach(function (e) {
+            if ('built' === e.type && 'partition' === e.kind && e.zone === zone.id && !e.heldBy) {
+                blocks = blocks.concat(partitions.blocksOf({ at: e.at, facing: e.facing || 0, size: e.size || KindSizes.partition, openings: e.openings || [] }));
+            }
+        });
+        ownWalk.sent(id, hubNow(), dir, !!run, {
+            size: zone.layout.size, mode: ph.mode, fly: mayFly(), height: ph.height || 10, blocks: blocks, walkSpeed: ph.walkSpeed, maxSpeed: ph.maxSpeed
+        });
+        walkOn();
+        return id;
+    }
     function posAt(item, zone, when) {
+        if (undefined === when && ownWalk && you === item.person && 'world' === item.source) {
+            var p = ownWalk.at(hubNow());
+            if (p) { return p; }
+        }
+        return hubPosAt(item, zone, when);
+    }
+    //  (|when|: at that time, ms since the epoch, else now)
+    function hubPosAt(item, zone, when) {
         var ms = (undefined === when ? hubNow() : when) - (Date.parse(item.since || '') || 0), at = item.at, y0 = at.y || 0;
         if (item.flight && item.flight.length) {
             //  a thing's own physics over the place's (10b: its drag)
@@ -3377,13 +3413,15 @@ ${RoomSoundJs}
         placeNodeMark();
         nearLayer = g;
         //  while something walks, drawn again each frame
-        if (moving && !frame) {
-            frame = requestAnimationFrame(function () {
-                frame = 0;
-                var z = shownZone();
-                if (z && z.layout && nearLayer && nearLayer.parentNode) { drawPlaced(z); }
-            });
-        }
+        if (moving) { walkOn(); }
+    }
+    function walkOn() {
+        if (frame) { return; }
+        frame = requestAnimationFrame(function () {
+            frame = 0;
+            var z = shownZone();
+            if (z && z.layout && nearLayer && nearLayer.parentNode) { drawPlaced(z); }
+        });
     }
     //  People who stand near something: by it, a name beside each
     function drawNear(zone, at, here) {
@@ -3782,7 +3820,7 @@ ${RoomSoundJs}
     //  Sent only when the way or speed, rounded as the hub rounds them,
     //  changes, and at most one in SteerMs (the latest kept), well under
     //  what the hub takes in a second (live.ts, MaxMovesPerSecond)
-    var SteerMs = 80, steerAt = 0, steerTimer = null;
+    var SteerMs = 100, HeadSteps = 64, steerAt = 0, steerTimer = null;
     function steer() {
         if (!inWorld()) { return; }
         var wait = steerAt + SteerMs - Date.now();
@@ -3790,13 +3828,19 @@ ${RoomSoundJs}
             if (!steerTimer) { steerTimer = setTimeout(function () { steerTimer = null; steer(); }, wait); }
             return;
         }
-        var v = turned(wanted()), q = function (n) { return Math.round(n * 4) / 4; };
+        var v = turned(wanted());
+        //  the way in HeadSteps, the speed in quarters (own_walk.js)
+        var across = Math.sqrt(v.x * v.x + v.z * v.z), size = Math.min(1, Math.sqrt(across * across + v.y * v.y));
+        var part = 2 * Math.PI / HeadSteps, share = Math.ceil(size * 4 - 0.02) / 4;
+        var way = Math.round(Math.atan2(v.z, v.x) / part) * part, rise = Math.round(Math.atan2(v.y, across) / part) * part;
+        var q = function (n) { return Math.round(n * share * 1000) / 1000; };
         //  the 3D view has a forward of its own: one faces it while moving
         //  any way (strafing, backing) (facing.md); not while building, when
         //  its camera goes round the room (one faces the way one walks)
         var facing = null === viewYaw || (building && building.on) ? null : roundFace(viewYaw * 180 / Math.PI);
         var moving = Math.abs(v.x) + Math.abs(v.y) + Math.abs(v.z) >= 0.1;
-        var key = moving ? [q(v.x), q(v.y), q(v.z), v.run, facing].join(',') : 'stop';
+        var to = { x: q(Math.cos(rise) * Math.cos(way)), y: q(Math.sin(rise)), z: q(Math.cos(rise) * Math.sin(way)) };
+        var key = moving ? [to.x, to.y, to.z, v.run, facing].join(',') : 'stop';
         if (key === sentKey) {
             if (!moving && null !== facing) { sendFace(facing); }
             return;
@@ -3806,12 +3850,13 @@ ${RoomSoundJs}
         sentKey = key;
         steerAt = Date.now();
         if (!moving) {
-            send('stop', {});
+            send('stop', { step: stepped(null) });
             if (null !== facing) { sendFace(facing); }
             return;
         }
-        var head = { x: q(v.x), y: q(v.y), z: q(v.z), run: v.run };
+        var head = { x: to.x, y: to.y, z: to.z, run: v.run };
         if (null !== facing) { head.facing = facing; faceSent = facing; }
+        head.step = stepped({ x: head.x, y: head.y, z: head.z }, head.run);
         send('head', head);
     }
 

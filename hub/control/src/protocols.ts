@@ -133,7 +133,11 @@ export const Protocols: Readonly<Record<ProtocolName, Protocol>> = {
         //  its floor and walls: surface scene, with look and variant);
         //  1.44: a look's mid (the hub's copy for Medium) and bytes (what
         //  fetching it, or one of its copies, takes)
-        version: '1.44',
+        //  1.45: a view's name for a step it sends (head's and stop's step),
+        //  given back on the presence that answers it; a place's walkSpeed
+        //  and maxSpeed in its physics, so a view can draw its own steps at
+        //  once (H53)
+        version: '1.45',
         about: 'The live model: who and what is where, and moving in it',
         lexicons: 'nexus.cyberspace.space',
     },

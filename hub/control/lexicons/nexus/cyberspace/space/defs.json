@@ -263,7 +263,7 @@
         },
         "physics": {
           "type": "unknown",
-          "description": "How things move there: its mode and its numbers."
+          "description": "How things move there: its mode and its numbers; walkSpeed and maxSpeed, in metres a second (1.45), so a view can work out its own steps as the hub will."
         },
         "gates": {
           "type": "array",
@@ -620,6 +620,11 @@
           "type": "ref",
           "ref": "#seat",
           "description": "Sitting (1.16): on which seat of which built thing; at is then the seat, at its height."
+        },
+        "step": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Which of a view's steps (head, stop) this answers, by the name that view gave it (1.45)."
         }
       }
     },

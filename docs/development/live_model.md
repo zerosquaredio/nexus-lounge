@@ -176,7 +176,7 @@ a door's member who confirmed their BBS) may move by sending:
 
 `head` (keys and controllers, since 2026-12-06) moves them that way, its
 length up to 1 the share of walking speed, until a `stop`, another
-`head`, or the place's bounds; rounded to 16 ways and quarter speeds, and
+`head`, or the place's bounds; rounded to 64 ways and quarter speeds, and
 taken at most every 100 ms (the latest kept, so a stop is never lost); up
 and down only where one may fly (`weightless`, or `fly`). Walking into a
 door or a gate takes them through it. `jump` (optionally `x`, `y`, `z`, a

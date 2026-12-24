@@ -299,6 +299,32 @@ describe('headings: moving one way, with keys or a controller', () => {
         assert.equal(w.where.get(Ana)!.facing, 270, 'looking west');
     });
 
+    it('keeps a stop still waiting when a turn comes right after it', async () => {
+        const { w, tick } = await world();
+        w.enter(Ana);
+        w.head(Ana, { x: 1, y: 0, z: 0 });
+        tick(50);
+        w.stop(Ana);
+        w.face(Ana, 180);
+        tick(200);
+        const s = w.where.get(Ana)!;
+        assert.equal(s.from, null, 'stopped, not running on');
+        assert.equal(s.facing, 180, 'and turned');
+    });
+
+    it("gives a view's step back with the standing that answers it (H53)", async () => {
+        const { w, tick } = await world();
+        w.enter(Ana);
+        w.head(Ana, { x: 1, y: 0, z: 0 }, false, null, 'a:1');
+        assert.equal(w.where.get(Ana)!.step, 'a:1');
+        tick(200);
+        w.stop(Ana, 'a:2');
+        assert.equal(w.where.get(Ana)!.step, 'a:2');
+        tick(200);
+        w.head(Ana, { x: 1, y: 0, z: 0 });
+        assert.equal(w.where.get(Ana)!.step, undefined);
+    });
+
     it('takes the share of a stick pushed part way, and runs at twice the speed', async () => {
         const { w, tick } = await world();
         w.enter(Ana);
