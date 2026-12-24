@@ -13,7 +13,7 @@
 //  the browser appears there (H14's first source). Names only ever reach
 //  the page as text.
 
-import { Colours, GrabAhead, KindSizes, MaxAnchors } from './building.ts';
+import { Colours, GrabAhead, KindSizes, MaxAnchors } from './building_ops.ts';
 import { SimplifiedNote } from './levels.ts';
 import { Protocols } from './protocols.ts';
 import { pageScript } from './page_script.ts';

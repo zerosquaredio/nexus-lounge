@@ -2,7 +2,7 @@
 //  uploads by those who may.
 import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { UploadRoom } from './building.ts';
+import type { UploadRoom } from './building_ops.ts';
 import { HubError } from './errors.ts';
 import { arrangeByGalleries, LibraryBrowser, libraryChoices, libraryKeyOf } from './gallery_pages.ts';
 import { budgetForLevel } from './gltf.ts';

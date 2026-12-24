@@ -14,7 +14,6 @@ import { basename, dirname, join } from 'node:path';
 import { checkLook, HubLooks, libraryOf, limitFor, lookLimits, SlotNames, type LibraryCredit, type LibraryName } from './looks.ts';
 import { galleryFromList, HubGalleries, importFigures, importGallery, importLibrary } from './library_import.ts';
 import { galleryPath, readGallery } from './gallery.ts';
-import { createHash } from 'node:crypto';
 import { BoardFiles } from './board_files.ts';
 import { chatScopes, HubAccount, HubAccountCallbackPath } from './hub_account.ts';
 import { AdminNotices, hubChat } from './admin_notices.ts';

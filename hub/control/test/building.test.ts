@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { BuildRights } from '../src/build_rights.ts';
-import { applyEdits, Building, freshId, HubActor, lengthOf, proportioned, splitAt, type BuildingState } from '../src/building.ts';
+import { applyEdits, Building, type BuildingState, HubActor } from '../src/building.ts';
+import { freshId, lengthOf, splitAt } from '../src/building_text.ts';
+import { proportioned } from '../src/building_ops.ts';
 import { readFileSync } from 'node:fs';
 import { makeConfig } from '../src/config.ts';
 import type { GroupPerson, GroupSet } from '../src/groups.ts';

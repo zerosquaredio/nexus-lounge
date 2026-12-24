@@ -28,7 +28,8 @@
 //  are left out of their state, and nobody else's. Someone the hub's admin
 //  blocked is in nobody's, and their own stream is closed, saying so.
 
-import type { BuildingState, BuiltEntity, EditReply } from './building.ts';
+import type { BuildingState } from './building.ts';
+import type { BuiltEntity, EditReply } from './building_ops.ts';
 import { boardActedThrough, notThroughBoard, throughBoard } from './through_board.ts';
 import { debugReply, DebugCommands } from './debug_text.ts';
 
