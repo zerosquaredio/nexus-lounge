@@ -8,6 +8,7 @@
 //  kept; until it is known, accountDays isn't met.
 
 import type { DatabaseSync } from 'node:sqlite';
+import { boardActedThrough } from './through_board.ts';
 import type { HubConfig } from './config.ts';
 import { HubError } from './errors.ts';
 import { isDid } from './rules.ts';
@@ -272,6 +273,17 @@ export class Groups {
 
     private matches(p: GroupPerson, set: GroupSet): boolean {
         const guest = this.isGuest(p);
+        //  through a board (through_board.ts), nobody is one of the hub's
+        //  admins or moderators, nor another board's sysop
+        const through = boardActedThrough(p.did);
+        if (
+            through &&
+            (('builtin' === set.kind && 'moderators' === set.group) ||
+                ('group' === set.kind && [this.config.admins.group, this.config.admins.moderators].includes(set.name)) ||
+                ('board' === set.kind && set.sysop && set.board !== through))
+        ) {
+            return false;
+        }
         switch (set.kind) {
             case 'person':
                 return !!p.did && p.did === set.did;

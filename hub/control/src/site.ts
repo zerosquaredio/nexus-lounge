@@ -73,6 +73,7 @@ import { hearsSaid, Live, LivePath, linksOf, MaxSpoken, personId, type Entity, t
 import { LocalesDir, Source, Strings, unitSystemOf, type Args, type UnitSystem } from './strings.ts';
 import { WorldStore } from './world_store.ts';
 import { BuildRights, setsFromText } from './build_rights.ts';
+import { boardActedThrough, throughBoard } from './through_board.ts';
 import { Building, playsOf } from './building.ts';
 import { LooseThings, resetIn, ResetTimes } from './carrying.ts';
 import { Drafts } from './drafts.ts';
@@ -1168,12 +1169,13 @@ export function createSite(deps: SiteDeps): Site {
     //  (unless the hub keeps them open without it) and the hub holding its
     //  chat room allow; to the hub's admins first, to look round
     const boardPlaces = deps.boardPlaces ?? null;
+    //  (nobody, through a board: groups.ts, through_board.ts)
     const isAdmin = (did: string) => groups.inAny({ did }, moderators);
     //  what someone may do on the whole hub (hub_powers.ts, H48 step 3):
     //  the admins everything; those hub.json's space.moderation.hubWide
     //  names (by default the moderators' group) what it gives them
     const hubPowers = (did: string): HubPowers | null =>
-        isAdmin(did) ? AdminPowers : powersOf(config.space.moderation?.hubWide ?? defaultHubWide(config.admins.moderators), sets => inSetsNamed(did, sets));
+        boardActedThrough(did) ? null : isAdmin(did) ? AdminPowers : powersOf(config.space.moderation?.hubWide ?? defaultHubWide(config.admins.moderators), sets => inSetsNamed(did, sets));
     //  the hub's admins and those below them with any of it (build_voice.md
     //  §2f, part 5): the All places and Everyone pages
     const mayModerate = (did: string) => !!hubPowers(did);
@@ -1435,13 +1437,13 @@ export function createSite(deps: SiteDeps): Site {
                       mayHandle,
                       admin: isAdmin,
                       //  those an object's record names for an action; its
-                      //  board's sysop and the hub's admins always may
+                      //  board's sysop always may
                       mayListed: (id, action, did) => {
                           const o = liveObjects?.deps.objects.objects().find(x => mobId(x) === id);
                           const sets = o?.who?.[action];
                           return (
                               !!o &&
-                              (registry.get(o.bbs)?.sysopDid === did || isAdmin(did) || (!!sets && inSetsNamed(did, sets)))
+                              ((registry.get(o.bbs)?.sysopDid === did && (boardActedThrough(did) ?? o.bbs) === o.bbs) || (!!sets && inSetsNamed(did, sets)))
                           );
                       },
                       act: async (id, action, args, by) => {
@@ -4373,13 +4375,14 @@ it is your node's password on this hub. If you lose it, come back for a new toke
             off: true === body.off ? 'yes' : 'no',
             ...(undefined !== body.for ? { for: body.for as string } : {}),
         });
-        return setPlaceSound(res, { did: door.did }, form);
+        const did = door.did;
+        return throughBoard(did, door.bbs, () => setPlaceSound(res, { did }, form));
     }
 
     //  A typed moderation command from a board's door (board.moderate, H48):
     //  /kick, /ban, /unban, /silence, /unsilence, /respawn, as on the chat
     //  page, for a member who confirmed the board at the hub, acting where
-    //  they have the say
+    //  they have the say in that board's own rooms (through_board.ts)
     async function doorModerate(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
         const found = doorFor(req, url);
         if ('status' in found) {
@@ -4398,7 +4401,9 @@ it is your node's password on this hub. If you lose it, come back for a new toke
         if (!body || 'object' !== typeof body || 'string' !== typeof body.command || 'string' !== typeof body.text || body.text.length > 500) {
             return json(res, 400, { error: 'A command (kick, ban, unban, silence, unsilence or respawn) and what follows it.' });
         }
-        return reply(res, moderateCommand(door.did, body.command, body.text));
+        const { did } = door;
+        const { command, text } = body;
+        return reply(res, throughBoard(did, door.bbs, () => moderateCommand(did, command, text)));
     }
 
     //  Someone in the space, by the live model's id: how they are shown, and
@@ -4572,6 +4577,10 @@ ${list || '<p class="dim">None.</p>'}
     }
 
     function boardSysop(did: string, bbs: string): boolean {
+        //  through one board, not another's
+        if ((boardActedThrough(did) ?? bbs) !== bbs) {
+            return false;
+        }
         return registry.get(bbs)?.sysopDid === did || !!presence?.reportedSysop(bbs, did);
     }
 
@@ -4579,7 +4588,7 @@ ${list || '<p class="dim">None.</p>'}
     //  as given room rights there by them; null if none (or not a board's)
     function boardSay(did: string, placeId: string): 'sysop' | 'rights' | null {
         const bbs = world?.place(placeId)?.owner;
-        if (!bbs) {
+        if (!bbs || (boardActedThrough(did) ?? bbs) !== bbs) {
             return null;
         }
         if (boardSysop(did, bbs)) {
@@ -4688,6 +4697,10 @@ ${list || '<p class="dim">None.</p>'}
         //  a place's moderators (H48 step 4): kick, silence, respawn
         const placeMod = !hubWide && !board && !owner && !!here && !!buildRights?.moderates({ did }, here);
         if (!hubWide && !board && !owner && !placeMod) {
+            const through = boardActedThrough(did);
+            if (through) {
+                return refused(403, `From ${through}, only its sysops, and those they name, have a say, and only in its own rooms. Anything else you look after, look after on the hub's own pages.`);
+            }
             return refused(403, "You don't have the say here: only the hub's moderators, a board's sysops in its rooms, and a place's owners do.");
         }
         //  who may be named: those in one's place (anyone in the world, for

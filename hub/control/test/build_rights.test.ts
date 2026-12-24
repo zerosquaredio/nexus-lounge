@@ -4,6 +4,7 @@ import { BuildRights, setsFromText } from '../src/build_rights.ts';
 import { makeConfig } from '../src/config.ts';
 import type { GroupPerson, GroupSet } from '../src/groups.ts';
 import { Registry } from '../src/registry.ts';
+import { boardActedThrough, notThroughBoard, throughBoard } from '../src/through_board.ts';
 import { placesOf } from '../src/world.ts';
 import { WorldStore } from '../src/world_store.ts';
 
@@ -82,6 +83,35 @@ describe('who may build where', () => {
         assert.equal(rights.owns({ did: null, bbs: 'coolbbs', user: 'guest' }, 'garden'), false);
         assert.deepEqual(rights.ownedBy({ did: Ana }).map(p => p.id), ['garden']);
         assert.deepEqual(rights.ownedBy({ did: Admin }).map(p => p.id), ['entry', 'garden']);
+    });
+
+    it("a hub admin isn't a board's owner; and through a board, one is only what that board is given", () => {
+        const { rights } = made();
+        assert.equal(rights.owns({ did: Admin }, 'coolbbs.reading'), false, "a board's rooms are its sysop's");
+        //  owners by their own name have it on the hub's pages, not through a board
+        throughBoard(Ana, 'coolbbs', () => {
+            assert.equal(rights.owns({ did: Ana }, 'garden'), false);
+            assert.equal(rights.mayBuild({ did: Ana }, 'garden'), false);
+            assert.equal(rights.owns({ did: Admin }, 'entry'), true, 'about someone else: as they are');
+            assert.equal(notThroughBoard(() => rights.owns({ did: Ana }, 'garden')), true, "the hub's own work");
+        });
+        //  what a place gives a board holds through that board, not another
+        rights.setOwners('garden', ['board:coolbbs/sysop'], Admin);
+        assert.equal(throughBoard(Ben, 'coolbbs', () => rights.owns({ did: Ben }, 'garden')), true);
+        assert.equal(throughBoard(Ben, 'otherbbs', () => rights.owns({ did: Ben }, 'garden')), false);
+        //  and what it gives everyone
+        rights.setBuilders('garden', ['group:signed-in'], Admin);
+        assert.equal(throughBoard(Cal, 'otherbbs', () => rights.mayBuild({ did: Cal }, 'garden')), true);
+    });
+
+    it('is remembered through what an act awaits, and ends with it', async () => {
+        const seen = throughBoard(Ana, 'coolbbs', async () => {
+            await new Promise(r => setTimeout(r, 5));
+            return boardActedThrough(Ana);
+        });
+        assert.equal(boardActedThrough(Ana), null);
+        assert.equal(await seen, 'coolbbs');
+        assert.equal(boardActedThrough(Ana), null);
     });
 
     it("builders are those a place's owners name, and only those the hub lets build", () => {

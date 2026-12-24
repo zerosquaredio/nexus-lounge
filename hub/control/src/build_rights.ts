@@ -16,6 +16,7 @@
 //  6), which needs no rights at all.
 
 import type { HubConfig } from './config.ts';
+import { boardActedThrough } from './through_board.ts';
 import { parseSet, type GroupPerson, type GroupSet } from './groups.ts';
 import { HubError } from './errors.ts';
 import { buildSets, resetRuleOf, TextRules, type TextRule } from './world.ts';
@@ -67,14 +68,24 @@ export class BuildRights {
         return this.places().find(p => p.id === placeId) ?? null;
     }
 
-    //  Whether |person| owns |placeId|: an admin owns every place
+    //  Whether |person| is in one of a place's |sets|. Acting through a
+    //  board (through_board.ts), only as what the place gives everyone, or
+    //  gives that board: not by their own name or groups
+    private named(person: GroupPerson, sets: string[]): boolean {
+        const through = boardActedThrough(person.did);
+        const given = sets.map(parseSet);
+        return this.deps.inAny(
+            person,
+            through ? given.filter(s => ('board' === s.kind ? s.board === through : 'builtin' === s.kind && ('everyone' === s.group || 'signed-in' === s.group))) : given
+        );
+    }
+
+    //  Whether |person| owns |placeId|: an admin owns each of the hub's
+    //  places; a board's rooms are its sysop's, not the hub's admins'
     owns(person: GroupPerson, placeId: string): boolean {
-        if (person.did && this.deps.isAdmin(person.did)) {
-            return true;
-        }
         const place = this.hubPlace(placeId);
         if (place) {
-            return this.deps.inAny(person, place.owners.map(parseSet));
+            return (!!person.did && this.deps.isAdmin(person.did)) || this.named(person, place.owners);
         }
         //  a board's room, BOARD.ROOM: its sysop's
         const dot = placeId.indexOf('.');
@@ -88,7 +99,7 @@ export class BuildRights {
             return true;
         }
         const place = this.hubPlace(placeId);
-        return !!place && this.deps.inAny(person, place.mods.map(parseSet));
+        return !!place && this.named(person, place.mods);
     }
 
     //  Whether |person| may build in |placeId| for everyone (not only as a
@@ -100,7 +111,7 @@ export class BuildRights {
         const place = this.hubPlace(placeId);
         return (
             !!place &&
-            this.deps.inAny(person, place.build.map(parseSet)) &&
+            this.named(person, place.build) &&
             this.deps.inAny(person, this.deps.config.space.building.builders.map(parseSet))
         );
     }

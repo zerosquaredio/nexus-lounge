@@ -12,7 +12,8 @@ import { World } from '../src/world.ts';
 import { Profiles } from '../src/profiles.ts';
 import { Presence } from '../src/presence.ts';
 import { Voice } from '../src/voice.ts';
-import { OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
+import { BoardHeader, boardPath, OtherSysopDid, SysopDid, draftConfig } from './helpers.ts';
+import { checkInput, checkOutput } from './lexicon_check.ts';
 
 const Ana = SysopDid;
 const Ben = OtherSysopDid;
@@ -482,7 +483,7 @@ describe("a board's other sysops, and those its rooms give rights (build_voice.m
         const base = setting('free');
         const config = { ...base, space: { ...base.space, voice: { ...base.space.voice, enabled: true, url: 'wss://voice.hub.test' } } };
         const registry = new Registry(':memory:', config.registration);
-        registry.add('coolbbs', Ben, Board, { web: 8080, ws: 8810 });
+        const { token } = registry.add('coolbbs', Ben, Board, { web: 8080, ws: 8810 });
         registry.proxyOpened('coolbbs', 'web', null);
         const profiles = new Profiles(registry.db);
         for (const did of [Ana, Ben, Carl, Dee, Eve]) {
@@ -537,6 +538,38 @@ describe("a board's other sysops, and those its rooms give rights (build_voice.m
             //  keeping out sent him out; back in
             world.go(Carl, 'the reading room');
             assert.equal((await get('/space/reports')).status, 200);
+            //  the same through the board's own door (through_board.ts): Dee
+            //  has her say in its rooms; and through another board, none
+            const presence = new Presence(registry, config, profiles);
+            presence.answer(Dee, 'coolbbs', 'confirmed');
+            const other = registry.add('otherbbs', Ana, null, { web: 8080, ws: 8810 }).token;
+            registry.proxyOpened('otherbbs', 'web', null);
+            presence.report(registry.mustGet('otherbbs'), [{ did: Dee, name: 'dee', memberSince: '2026-01-01T00:00:00.000Z', online: true }]);
+            presence.answer(Dee, 'otherbbs', 'confirmed');
+            const through = async (bbs: string, call: 'roomsound' | 'moderate', body: object) => {
+                const r = await fetch(`http://127.0.0.1:${port}${boardPath(`/api/bbs/${call}?bbs=${bbs}&did=${encodeURIComponent(Dee)}`)}`, {
+                    method: 'POST',
+                    headers: { Authorization: `Bearer ${'coolbbs' === bbs ? token : other}`, 'Content-Type': 'application/json', Host: 'hub.test', ...BoardHeader },
+                    body: JSON.stringify(body),
+                });
+                return { status: r.status, body: (await r.json()) as Record<string, unknown> };
+            };
+            const sound = { volume: 30, for: '1h' };
+            const kick = { command: 'kick', text: '@carl.example' };
+            assert.equal((await through('otherbbs', 'roomsound', sound)).status, 403);
+            assert.equal((await through('otherbbs', 'moderate', kick)).status, 403);
+            assert.equal(world.where.get(Carl)!.place, 'coolbbs.reading');
+            const set = await through('coolbbs', 'roomsound', sound);
+            assert.equal(set.status, 200, JSON.stringify(set.body));
+            checkInput('nexus.cyberspace.board.setRoomSound', sound);
+            checkOutput('nexus.cyberspace.board.setRoomSound', set.body);
+            assert.equal((set.body.sound as { volume: number }).volume, 30);
+            const kicked = await through('coolbbs', 'moderate', kick);
+            assert.equal(kicked.status, 200, JSON.stringify(kicked.body));
+            checkInput('nexus.cyberspace.board.moderate', kick);
+            checkOutput('nexus.cyberspace.board.moderate', kicked.body);
+            assert.equal(world.where.get(Carl)!.place, 'entry');
+            world.go(Carl, 'the reading room');
             //  Eve, with room rights: the sound and someone's sound off there, and sending out
             as = Eve;
             assert.equal((await post('/space/place/sound', { off: 'yes' })).status, 200);

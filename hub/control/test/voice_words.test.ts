@@ -700,11 +700,10 @@ describe('spoken lines on the running hub', () => {
             assert.equal((await h.asBbs('POST', `/api/bbs/roomsound?${door}`, { off: true })).status, 403, 'only for a member who confirmed the board');
             h.member(Ana);
             h.world.enter(Ana);
-            const set = await h.asBbs('POST', `/api/bbs/roomsound?${door}`, { volume: 30, for: '1h' });
-            assert.equal(set.status, 200, JSON.stringify(set.body));
-            checkInput('nexus.cyberspace.board.setRoomSound', { volume: 30, for: '1h' });
-            checkOutput('nexus.cyberspace.board.setRoomSound', set.body);
-            assert.equal((set.body.sound as { volume: number }).volume, 30);
+            //  the hub's admin has no say in the hub's places through a board
+            //  (in the board's own rooms: board_places.test.ts)
+            assert.equal((await h.asBbs('POST', `/api/bbs/roomsound?${door}`, { volume: 30, for: '1h' })).status, 403);
+            assert.equal((await h.call('POST', '/space/place/sound', 'ana', 'volume=30&for=1h')).status, 200, "on the hub's own page");
             assert.match(h.announced.at(-1)!, /lowered voices here to 30%/);
             assert.equal((await h.asBbs('POST', `/api/bbs/roomsound?${door}`, { volume: 'loud' })).status, 400);
             //  Ben has no say over the entryway
@@ -768,11 +767,14 @@ describe('spoken lines on the running hub', () => {
             const ask = { command: 'silence', text: '@ben.test 1d' };
             assert.equal((await h.asBbs('POST', `/api/bbs/moderate?${door}`, ask)).status, 403, 'only for a member who confirmed the board');
             h.member(Ana);
-            const fromDoor = await h.asBbs('POST', `/api/bbs/moderate?${door}`, ask);
-            assert.equal(fromDoor.status, 200, JSON.stringify(fromDoor.body));
-            checkInput('nexus.cyberspace.board.moderate', ask);
-            checkOutput('nexus.cyberspace.board.moderate', fromDoor.body);
-            assert.equal(canPublish((await h.call('POST', '/space/voice/pass', 'ben')).text), false);
+            //  even the hub's root admin has no hub-wide power through a board
+            for (const command of ['silence', 'kick', 'ban', 'respawn']) {
+                const fromDoor = await h.asBbs('POST', `/api/bbs/moderate?${door}`, { command, text: '@ben.test' });
+                assert.equal(fromDoor.status, 403, command);
+                assert.match(String(fromDoor.body.message), /From coolbbs, only its sysops/);
+            }
+            assert.equal(canPublish((await h.call('POST', '/space/voice/pass', 'ben')).text), true);
+            assert.equal(moderation.blockOf([Ben], 'space'), null);
             assert.equal((await h.asBbs('POST', `/api/bbs/moderate?${door}`, { command: 'kick' })).status, 400);
         } finally {
             await h.close();

@@ -29,6 +29,7 @@
 //  blocked is in nobody's, and their own stream is closed, saying so.
 
 import type { BuildingState, BuiltEntity, EditReply } from './building.ts';
+import { boardActedThrough, notThroughBoard, throughBoard } from './through_board.ts';
 import { debugReply, DebugCommands } from './debug_text.ts';
 
 //  /orbits (H50 step 2), where the hub follows satellites
@@ -1169,7 +1170,7 @@ export class Live {
             this.state = buildState(this.sources, this.visits());
         }
         const peer = acceptWebSocket(req, socket, head);
-        const own = this.sources.overlay && who.actor ? this.sources.overlay(who.actor, this.state) : this.state;
+        const own = this.sources.overlay && who.actor ? this.asViewer(who, () => this.sources.overlay!(who.actor!, this.state)) : this.state;
         const view = hideMuted(own, this.muted(who.muter), this.seesZone(who));
         const accept = req.headers['accept-language'];
         const v: Viewer = {
@@ -1195,7 +1196,7 @@ export class Live {
         //  only the hub's own page opens boards (a BBS reports its own); a
         //  door may move its member
         if (v.did || v.actor) {
-            peer.onText(text => this.hear(v, text));
+            peer.onText(text => this.asViewer(v, () => this.hear(v, text)));
         }
         peer.send(
             JSON.stringify({
@@ -1221,7 +1222,7 @@ export class Live {
             peer.send(JSON.stringify({ $type: `${this.nsid}.editing`, version: LiveVersion, seq: this.seq, ...editing }));
         }
         //  in build mode already (from another window): this one shows it too
-        const building = v.actor ? this.sources.buildingOf?.(v.actor, v.accept) : undefined;
+        const building = v.actor ? this.asViewer(v, () => this.sources.buildingOf?.(v.actor!, v.accept)) : undefined;
         if (building?.on) {
             peer.send(JSON.stringify({ $type: `${this.nsid}.building`, version: LiveVersion, seq: this.seq, ...building }));
         }
@@ -1233,7 +1234,7 @@ export class Live {
 
     //  Which shut places a viewer sees: all, for an admin; else those dug
     //  in drafts they may see
-    seesZone(v: Pick<Viewer, 'did' | 'actor'>): boolean | ((zone: string) => boolean) {
+    seesZone(v: Pick<Viewer, 'did' | 'actor' | 'bbs'>): boolean | ((zone: string) => boolean) {
         if (this.seesShut(v.did)) {
             return true;
         }
@@ -1242,13 +1243,13 @@ export class Live {
         const world = this.sources.world;
         return zone => {
             const place = zone.replace(/^zone:/, '');
-            return !!who && !!maySee && !!world?.place(place)?.draftOf && maySee(who, place);
+            return !!who && !!maySee && !!world?.place(place)?.draftOf && this.asViewer(v, () => maySee(who, place));
         };
     }
 
     //  Whether a viewer sees someone or something moving between |from|
     //  and |to|: not out of or into a place shut to them
-    seesMove(v: Pick<Viewer, 'did' | 'actor'>, from: string | undefined, to: string | undefined): boolean {
+    seesMove(v: Pick<Viewer, 'did' | 'actor' | 'bbs'>, from: string | undefined, to: string | undefined): boolean {
         const sees = this.seesZone(v);
         if (true === sees) {
             return true;
@@ -1263,7 +1264,18 @@ export class Live {
 
     private slowSaid = -Infinity;
 
+    //  Something |v| does, or is shown: through their board, if that's how
+    //  they're here (through_board.ts)
+    private asViewer<T>(v: Pick<Viewer, 'actor' | 'bbs'>, fn: () => T): T {
+        return v.bbs && v.actor ? throughBoard(v.actor, v.bbs, fn) : fn();
+    }
+
+    //  The hub's own work, for everyone, whoever's act led to it
     tick(): void {
+        notThroughBoard(() => this.round());
+    }
+
+    private round(): void {
         for (const v of [...this.viewers]) {
             if (!v.allowed()) {
                 const why = v.why();
@@ -1301,7 +1313,7 @@ export class Live {
             let text: string | null;
             const sees = this.seesShut(v.did);
             //  their drafts, and those shared with them, over the places (H36 step 3b)
-            const own = this.sources.overlay && v.actor ? this.sources.overlay(v.actor, next) : next;
+            const own = this.sources.overlay && v.actor ? this.asViewer(v, () => this.sources.overlay!(v.actor!, next)) : next;
             if (own === next && !muted.size && (sees || (!anyShut(next) && !anyShut(before))) && v.view === before) {
                 text = sharedText;
                 v.view = next;
@@ -1695,7 +1707,7 @@ export class Live {
     //  owner (its board's sysop) always may. Returns why not, if not
     mayUse(actor: string, object: ObjectEntity, who: ActionSpec['who'], action = ''): string | null {
         const bbs = object.owner.startsWith('leaf:') ? this.sources.registry.get(object.owner.slice(5)) : null;
-        if (bbs && bbs.sysopDid === actor) {
+        if (bbs && bbs.sysopDid === actor && (boardActedThrough(actor) ?? bbs.name) === bbs.name) {
             return null;
         }
         //  the hub's own: its admins are its owner

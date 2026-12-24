@@ -539,8 +539,8 @@ Closing a report lets go of what was said in it.
 
 Besides you at the command line, people look after the space from inside
 it, each where they have the say. They act from a person's card (click
-their name on the map or in the chat) or by typing, in the hub's chat or
-a board's door, with the same words as `hubctl` (Resonite's):
+their name on the map or in the chat) or by typing, in the hub's chat (or,
+for a board's own rooms, its door), with the same words as `hubctl` (Resonite's):
 
 | Type | Does |
 |---|---|
@@ -573,6 +573,19 @@ there an @handle that has signed in here, or a DID. Who may do what:
   owners or another moderator; an owner never on another owner.
 - **Where one acts:** on the whole hub where one has that power; else in
   the place one stands in, where one has the say there.
+- **Through a board, only in that board's rooms.** A board speaks for its
+  members by its own token, and the hub can't tell whether the member
+  asked. So in a board's door everyone, you included, is an ordinary
+  member, but for the board's sysops and those its rooms give room
+  rights, in that board's own rooms. The hub's admins and moderators, and
+  places' owners, moderators and named builders, use their say on the
+  hub's own pages. A place can let a board's people act through it by
+  naming the board (`board:NAME`, or `board:NAME/sysop`) among its owners,
+  moderators or builders.
+- **A hub admin isn't a board's owner.** Its rooms are its sysops' to
+  build and look after, and its objects its sysop's, unless the admin is
+  one of them or is named by them. An admin still moderates people
+  anywhere on the hub, and decides whether a board's rooms are open.
 - **People are told** who did it and why, at the door or when they speak.
 - **Every act is logged** with who did it (`hubctl space log`, the admin
   page's **Log**).
@@ -1234,7 +1247,7 @@ someone, an admin may also send them to the entryway, ban them from
 the common space for an hour, a day, a week or for good, and unban
 them: the same as `hubctl space kick` and `space ban`, in the
 moderation log with which admin did it. Never another admin. The same
-may be typed in the chat or a board's door (`/kick`, `/ban`, ...): §4,
+may be typed in the hub's chat (`/kick`, `/ban`, ...; not in a board's door): §4,
 "Who may do what in the common space".
 
 **The hub's moderators** (below the admins; build_voice.md §2f part 5).

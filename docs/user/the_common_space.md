@@ -234,6 +234,11 @@ there (to unban them), their @handle. Who may do what:
   (`/moderators` alone says who they are): kick, silence and respawn
   there, but not keep people out, and never on its owners or each other.
 
+**From a board's door**, you only have a say in that board's own rooms, as
+one of its sysops or someone its rooms give room rights. Anything else you
+look after, or build in, look after on the hub's own pages: a board can't
+use your say elsewhere, even if it's broken into.
+
 Owners and moderators also have **In your places** on a person's card.
 
 Nobody may act on the hub's admins or moderators but an admin. The same
