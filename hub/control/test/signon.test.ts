@@ -266,11 +266,11 @@ const handOver = (t: string, from = origin) =>
         body: `t=${t}`,
     });
 
-async function start(signOn: Partial<HubConfig['signOn']> = {}): Promise<void> {
+async function start(signOn: Partial<HubConfig['signOn']> = {}, publicUrl = origin): Promise<void> {
     await stop();
     config = makeConfig({
         database: ':memory:',
-        site: { port, publicUrl: origin },
+        site: { port, publicUrl },
         space: { enabled: true },
         signOn: { enabled: true, boards: ['coolbbs'], ...signOn },
         edge: { httpsPort: 443 },
@@ -326,7 +326,7 @@ describe('sign-on through the site', () => {
         const cookie = await signedIn();
         const t = ticketIn(await go(cookie));
 
-        //  from the hub's own page: into a cookie for the WebSocket
+        //  from the hub's own page: into a cookie for that address
         const handed = await handOver(t);
         assert.equal(handed.status, 303);
         assert.equal(handed.location, Terminal);
@@ -356,6 +356,7 @@ describe('sign-on through the site', () => {
         assert.ok(kept, 'a session cookie beside the ticket');
         assert.match(kept, /^hub_signon_session=[A-Za-z0-9_-]{43}; Path=\/ws; Max-Age=43200; HttpOnly; SameSite=Strict/);
         const session = kept.split(';')[0]!.split('=')[1]!;
+        assert.equal(handed.cookies.length, 2, 'no prefixed names without https');
         const resume = (bearer = token, bbs = 'coolbbs') => json('/api/bbs/signon', { bbs, session }, bearer);
 
         //  the board redeems the ticket as before, then the session, as often as it reconnects
@@ -379,6 +380,24 @@ describe('sign-on through the site', () => {
         //  signing out of the hub ends it
         assert.equal((await call('POST', '/signout', { headers: form, body: '' })).status, 303);
         assert.equal((await resume()).status, 404);
+    });
+
+    it('over https, sets both cookies by the names no other address can set, too', async () => {
+        const hub = 'https://hub.test';
+        await start({}, hub);
+        await report(true);
+        const t = ticketIn(await go(await signedIn()));
+        const { cookies } = await handOver(t, hub);
+        assert.equal(cookies.length, 4);
+        const [old, ticket, oldSession, session] = cookies;
+        assert.equal(old, `hub_signon=${t}; Path=/ws; Max-Age=60; HttpOnly; SameSite=Strict; Secure`);
+        assert.equal(ticket, `__Host-hub_signon=${t}; Path=/; Max-Age=60; HttpOnly; SameSite=Strict; Secure`);
+        const kept = /^hub_signon_session=([A-Za-z0-9_-]{43}); Path=\/ws; /.exec(oldSession ?? '')?.[1];
+        assert.ok(kept);
+        assert.equal(
+            session,
+            `__Host-hub_signon_session=${kept}; Path=/; Max-Age=43200; HttpOnly; SameSite=Strict; Secure`
+        );
     });
 
     it('asks first when the browser does not say the hub sent it', async () => {

@@ -36,6 +36,7 @@ export const TicketsPerMinute = 10;
 //  waiting at once, across everyone
 export const MaxWaiting = 1000;
 //  the cookie that carries a ticket to the board, on its address alone
+//  (with HostPrefix over https: site_signon.ts, signOnHandOff())
 export const TicketCookie = 'hub_signon';
 //  where the hub hands a ticket to a board's address (and the hub's own
 //  route that makes one: /signon/<board>)

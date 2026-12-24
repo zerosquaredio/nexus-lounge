@@ -61,7 +61,9 @@ hub's word misses nothing it would have had from its own sign-in.
       which the hub serves (boards can't put pages there). It sets the
       cookie `hub_signon=<ticket>` for that host alone, with `Path=/ws`,
       `Max-Age=60`, `HttpOnly`, `Secure` and `SameSite=Strict`, then
-      redirects to the terminal.
+      redirects to the terminal. Since 2026-12-24 it also sets it as
+      `__Host-hub_signon` (`Path=/`), which boards now read; the plain
+      name goes once every board is updated.
    3. enig-term connects to `wss://<board>.<domain>/ws` as now. The
       cookie goes with it, down the tunnel, to the board.
 
@@ -177,7 +179,8 @@ which keeps the hub the authority:
 
 - **The hand-off sets a second cookie,** `hub_signon_session`, beside
   the ticket, on the board's address alone, on `/ws`, HttpOnly,
-  SameSite=Strict: a random token whose hash the hub keeps (schema 32,
+  SameSite=Strict (and as `__Host-hub_signon_session`, as the ticket): a
+  random token whose hash the hub keeps (schema 32,
   `signon_session`) with the board and the **hub session** it was made
   from. One per hub session and board; a new hand-off replaces it.
 - **A connection with no ticket, or one the hub refuses,** sends the

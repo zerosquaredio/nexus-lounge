@@ -10,7 +10,7 @@ import {
     HandOffPath, portalOf, SessionCookie, SessionSeconds, SignOnPath, SignOnScriptPath, TicketCookie,
     TicketSeconds,
 } from './signon.ts';
-import { readForm } from './site_http.ts';
+import { HostPrefix, readForm } from './site_http.ts';
 import { hashToken } from './tokens.ts';
 import { WebTermPath } from './webterm.ts';
 import type { SiteContext } from './site_context.ts';
@@ -359,7 +359,7 @@ it is your node's password on this hub. If you lose it, come back for a new toke
     }
 
     //  At a BBS's address: the ticket goes into a cookie for that address
-    //  alone, on the WebSocket's path, and on to the terminal. Taken only
+    //  alone, and on to the terminal. Taken only
     //  as posted from the hub's own page (signOnStart); brought by a link,
     //  from elsewhere or from another board's page, it may be someone
     //  else's sign-in planted here, so a page names whose it is first, and
@@ -400,12 +400,20 @@ it is your node's password on this hub. If you lose it, come back for a new toke
         }
         //  and a sign-on session, so that reconnecting signs them in again
         const session = signOn.session(ticket, bbs.name);
-        const cookie = (name: string, value: string, seconds: number) =>
-            `${name}=${value}; Path=/ws; Max-Age=${seconds}; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`;
+        //  Each under two names: with the prefix that keeps other addresses
+        //  from setting it (which needs Path=/ and https), and as boards
+        //  from before that read it, until none are left (plan H54)
+        const cookie = (name: string, value: string, seconds: number) => {
+            const rest = `Max-Age=${seconds}; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`;
+            return [
+                `${name}=${value}; Path=/ws; ${rest}`,
+                ...(secure ? [`${HostPrefix}${name}=${value}; Path=/; ${rest}`] : []),
+            ];
+        };
         return redirect(res, terminal, {
             'Set-Cookie': [
-                cookie(TicketCookie, ticket ?? '', TicketSeconds),
-                ...(session ? [cookie(SessionCookie, session, SessionSeconds)] : []),
+                ...cookie(TicketCookie, ticket ?? '', TicketSeconds),
+                ...(session ? cookie(SessionCookie, session, SessionSeconds) : []),
             ],
             'Referrer-Policy': 'no-referrer',
         });
