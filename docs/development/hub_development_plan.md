@@ -1207,7 +1207,7 @@ build_3d_view.md §4, build_places.md §8); these have no plan yet:
 | Boards and their members' powers | **Built** (the owner's decision, 2026-12-24): through a board, everyone is an ordinary member but in that board's own rooms, where its sysops and those they name have their say; a hub admin isn't a board's owner unless they own it or are named (`through_board.ts`, asked wherever a right is). A place may give a board's people a say through it by naming the board |
 | Left as they are | The database stores, `Poller`, `PlaceBans`, and published programs: sound, or fixed by their hashes |
 | Next | The ENiGMA½ fork's own review |
-| Status | Reviewed 2026-12-24. The first fixes, on sign-in, fetching and limits, are built and tested, not yet deployed. Everything above is to do |
+| Status | Reviewed 2026-12-24. The first fixes (sign-in, fetching, limits, boards' powers, the portal) live on the public hub the same day. The rest above is to do |
 
 ### H24. Compute (later)
 
